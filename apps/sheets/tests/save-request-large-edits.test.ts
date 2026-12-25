@@ -52,9 +52,6 @@ const EMPTY: WorkbookSaveRequest = {
   themeState: null,
   workbookProtectionState: null,
   protectedRangeStates: [],
-  redactionStates: null,
-  slicerState: null,
-  externalLinkOps: null,
 }
 
 /** The request as the main process gets it, or the error that refuses the save. */
