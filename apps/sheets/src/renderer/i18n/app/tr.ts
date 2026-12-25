@@ -619,6 +619,8 @@ export const tr = {
     'Bu grafik türü bu düzenlemeyi desteklemiyor; kaydetme durduruldu — grafik değişikliğini geri alın.',
   appSaveErrMoveOverlap:
     'Bir formül, biçimlendirilmiş aralık, çizim veya tablo taşınan satırları kapsıyor; kaydetme durduruldu — taşımayı geri alın.',
+  appSaveErrPushedOff:
+    'Eklenen satırlar veya sütunlar kullanılan hücreleri sayfanın sonundan dışarı itiyor; kaydetme durduruldu — eklemeyi geri alın.',
   appFromTextCsvTitle: 'Bir CSV/metin dosyasını geçerli seçime içe aktar',
   appCsvImported: 'Dosyadan {rows} satır × {columns} sütun {cell} hücresine içe aktarıldı.',
   appCsvEmpty: 'CSV dosyasında veri yok.',
