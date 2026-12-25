@@ -7,10 +7,11 @@ export const MAX_SAVE_EDITS = 1_000_000
 
 /// Cap on structural ops (row/column inserts, sizes, visibility, outline,
 /// merges) in one save request. Unmerging a sheet journals one op per merged
-/// region and restoring row heights one per line, so a sheet-scale edit runs
-/// into the thousands. The save applies consecutive ops of one kind in a
-/// single pass, so this guards the transfer size, not the save's cost.
-export const MAX_SAVE_STRUCTURAL_OPS = 100_000
+/// region, restoring row heights one per line, and deleting the rows that a
+/// filter shows one per block of them, at most every second row of a sheet.
+/// The save applies consecutive ops of one kind in a single pass, so this
+/// guards the transfer size, not the save's cost.
+export const MAX_SAVE_STRUCTURAL_OPS = 524_288
 
 /// Above this, the renderer stages edits through the chunked transfer
 /// instead of the inline request: live object graphs cross the context
