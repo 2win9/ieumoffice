@@ -48,3 +48,6 @@ packages/pipelines/src/slides/template-samples/design-diversity/*.ts
 
 # Infographic output fixtures: written by apps/html/tests/infographic-output.test.ts (UPDATE_INFOGRAPHIC_FIXTURES=1), compared byte for byte.
 apps/html/tests/fixtures/infographics/*.html
+
+# Cells as Hancom Hangul puts them on the clipboard: keep byte-identical.
+apps/hwp/tests/fixtures/hangul-copied-cells.html

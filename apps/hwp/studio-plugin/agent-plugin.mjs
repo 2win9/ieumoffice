@@ -20,6 +20,7 @@ import {
   checkCharCountLabels,
   countCollector,
 } from './char-count.mjs'
+import { directly, pasteHtmlIntoCell, takeFromCell } from './cell-edits.mjs'
 import { documentStats, engineChars, engineLength, engineSlice } from './document-info.mjs'
 import {
   MARK_PREFIXES,
@@ -90,6 +91,9 @@ import {
   titleBoxCells,
 } from './document-looks.mjs'
 import { equationSvgForThisPc, isEquationSvgFamily } from './equation-fonts.mjs'
+import { settleTables } from './hancom-keys.mjs'
+import { holdsCell } from './table-grid.mjs'
+import { measureAnew } from './table-structure.mjs'
 import { gridOf as sizeGridOf, spanUpdates } from './table-sizes.mjs'
 import {
   fontOnPc,
@@ -1049,13 +1053,12 @@ function gatherSelection(doc, seen, out) {
     const key = tableKey(sec, para, path)
     return tablesNow().findIndex((table) => tableKey(table.sec, table.para, table.path) === key)
   }
-  /** the cells a block between two corners covers, a merged cell by any of its places */
-  const within = (range, skip) => (cell) =>
+  /** the cells a stretch between two of them covers, a merged one by any of its places */
+  const within = (range) => (cell) =>
     cell.row <= range.endRow &&
     cell.row + cell.rowSpan - 1 >= range.startRow &&
     cell.col <= range.endCol &&
-    cell.col + cell.colSpan - 1 >= range.startCol &&
-    !skip.has(`${cell.row},${cell.col}`)
+    cell.col + cell.colSpan - 1 >= range.startCol
   let inTable = false
   if (seen.block) {
     const { table, range, excluded } = seen.block
@@ -1065,7 +1068,9 @@ function gatherSelection(doc, seen, out) {
         : [{ controlIndex: table.ci, cellIndex: 0, cellParaIndex: 0 }]
     const index = tableAt(table.sec, table.ppi, path)
     if (index < 0) return { ok: false, reason: 'unsupported' }
-    collectTable(doc, tablesNow(), index, out, within(range, new Set(excluded)))
+    const skip = new Set(excluded)
+    const held = (cell) => holdsCell(range, cell) && !skip.has(`${cell.row},${cell.col}`)
+    collectTable(doc, tablesNow(), index, out, held)
     inTable = true
   } else {
     const start = endOf(seen.start)
@@ -1096,7 +1101,7 @@ function gatherSelection(doc, seen, out) {
         startCol: Math.min(a.col, b.col),
         endCol: Math.max(a.col + a.colSpan - 1, b.col + b.colSpan - 1),
       }
-      collectTable(doc, tablesNow(), index, out, within(range, new Set()))
+      collectTable(doc, tablesNow(), index, out, within(range))
       inTable = true
     } else {
       // across the body: an end inside a table takes that table whole
@@ -1615,6 +1620,33 @@ function breakOutcome(meta, kind) {
 }
 
 /**
+ * The tables in which the change under way can have left a row too tall, by document: the engine
+ * leaves it as tall as what was taken out of a cell, and one that holds a table as tall as that was.
+ */
+const LOOSE_TABLES = new WeakMap()
+
+function noteLoose(doc, sec, para, path) {
+  const tables = LOOSE_TABLES.get(doc) ?? new Map()
+  tables.set(tableKey(sec, para, path), { sec, para, path })
+  LOOSE_TABLES.set(doc, tables)
+}
+
+/** The last step of a change: rows as low as what is left in them asks, and tables as tall. */
+function settleLoose(doc) {
+  const tables = LOOSE_TABLES.get(doc)
+  if (!LOOSE_TABLES.delete(doc)) return
+  const bridge = directly(doc)
+  measureAnew(bridge, { sec: 0, ppi: 0 })
+  for (const { sec, para, path } of tables.values()) settleTables(bridge, { sec, ppi: para }, path)
+}
+
+/** Takes something out of a cell from the paragraph at the end of a path on, by an engine call. */
+function takeOut(doc, sec, para, path, what, call) {
+  expectOk(takeFromCell(directly(doc), sec, para, path, call), what)
+  noteLoose(doc, sec, para, path)
+}
+
+/**
  * The run of paragraphs a match sits in (the body of a section, or one table cell) with the
  * engine calls that address a paragraph of it by index. `index` is the matched paragraph.
  */
@@ -1781,15 +1813,21 @@ function containerOf(doc, hit) {
     deleteText: (k, count) =>
       expectOk(doc.deleteTextInCellByPath(sec, para, at(k), 0, count), 'delete'),
     deleteRange: (k1, o1, k2, o2) =>
-      expectOk(doc.deleteRangeInCellByPath(sec, para, at(k1), k1, o1, k2, o2), 'delete'),
+      takeOut(doc, sec, para, parse(at(k1)), 'delete', () =>
+        doc.deleteRangeInCellByPath(sec, para, at(k1), k1, o1, k2, o2),
+      ),
     // the engine removes a paragraph of the body only
     remove: (k) =>
-      expectOk(
+      takeOut(doc, sec, para, parse(at(k - 1)), 'remove the paragraph', () =>
         doc.deleteRangeInCellByPath(sec, para, at(k - 1), k - 1, lengthOf(k - 1), k, lengthOf(k)),
-        'remove the paragraph',
       ),
     pasteHtml: (k, html) =>
-      expectOk(doc.pasteHtmlInCellByPath(sec, para, at(k), 0, html), 'insert the table'),
+      expectOk(
+        pasteHtmlIntoCell(directly(doc), sec, para, parse(at(k)), () =>
+          doc.pasteHtmlInCellByPath(sec, para, at(k), 0, html),
+        ),
+        'insert the table',
+      ),
     formatChars: (k, start, end, json) =>
       expectOk(
         doc.applyCharFormatInCellByPath(sec, para, at(k), start, end, json),
@@ -6137,13 +6175,43 @@ function refusingDrawnBorders(refusal, edit) {
   }
 }
 
+/** The calls of tableCalls after which a table can be taller or lower than it was. */
+const SIZING_CALLS = [
+  'setCellProps',
+  'resizeCells',
+  'insertRow',
+  'insertColumn',
+  'deleteRow',
+  'deleteColumn',
+  'merge',
+  'unmerge',
+  'split',
+]
+
 /**
- * The engine's calls on one table. A body table takes the calls by table and cell number, as
- * it always did; a table inside another table's cell takes the same calls by its cell path,
- * which change that table alone (rhwp patch 0055).
+ * The engine's calls on one table. The ones around a table in a cell get as tall as that asks at the
+ * end of the change (settleLoose).
  */
 function tableCalls(doc, table) {
   const { sec, para, path } = table
+  const calls = engineTableCalls(doc, table)
+  if (path.length === 1) return calls
+  const noted = SIZING_CALLS.map((name) => [
+    name,
+    (...args) => {
+      noteLoose(doc, sec, para, path)
+      return calls[name](...args)
+    },
+  ])
+  return { ...calls, ...Object.fromEntries(noted) }
+}
+
+/**
+ * A body table takes the calls by table and cell number, as it always did; a table inside another
+ * table's cell takes the same calls by its cell path, which change that table alone (rhwp patch
+ * 0055).
+ */
+function engineTableCalls(doc, { sec, para, path }) {
   if (path.length === 1) {
     const control = path[0].controlIndex
     return {
@@ -9902,7 +9970,9 @@ export const agentPlugin = {
             const watched = MEMO_CHANGES.has(label) || allowMemoRemoval ? null : memoEntriesOf(doc)
             const appMarksBefore = trackAppMarks ? appMarkLabelsOf(doc) : null
             const known = headsBefore(doc)
+            LOOSE_TABLES.delete(doc)
             const changed = fn(doc)
+            settleLoose(doc)
             const { heads, taller } = settleHeads(doc, known)
             const result = options?.settled ? options.settled(changed, heads) : changed
             if (watched && watched.length > 0) {
@@ -13002,12 +13072,13 @@ export const agentPlugin = {
           number,
           (doc, picture) => {
             const { sec, para, control, cellPath } = picture
-            expectOk(
-              cellPath
-                ? doc.deleteCellPictureControlByPath(sec, para, JSON.stringify(cellPath), control)
-                : doc.deletePictureControl(sec, para, control),
-              'delete the picture',
-            )
+            const what = 'delete the picture'
+            if (!cellPath) expectOk(doc.deletePictureControl(sec, para, control), what)
+            else {
+              takeOut(doc, sec, para, cellPath, what, () =>
+                doc.deleteCellPictureControlByPath(sec, para, JSON.stringify(cellPath), control),
+              )
+            }
             return { ok: true, place: picturePlace(picture) }
           },
           options,
@@ -14123,17 +14194,15 @@ export const agentPlugin = {
               const { sec, para, path } = table
               const last = path[path.length - 1]
               const cellPath = path.slice(0, -1)
-              expectOk(
-                cellPath.length === 0
-                  ? doc.deleteTableControl(sec, para, last.controlIndex)
-                  : doc.deleteCellTableControlByPath(
-                      sec,
-                      para,
-                      JSON.stringify(cellPath),
-                      last.controlIndex,
-                    ),
-                'remove the table',
-              )
+              const what = 'remove the table'
+              if (cellPath.length === 0) {
+                expectOk(doc.deleteTableControl(sec, para, last.controlIndex), what)
+              } else {
+                const inCell = JSON.stringify(cellPath)
+                takeOut(doc, sec, para, cellPath, what, () =>
+                  doc.deleteCellTableControlByPath(sec, para, inCell, last.controlIndex),
+                )
+              }
               const box = containerOf(
                 doc,
                 cellPath.length === 0 ? { sec, para } : { sec, para, cellPath },

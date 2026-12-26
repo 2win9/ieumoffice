@@ -406,7 +406,7 @@ describe('HWP mobile table structure UI', () => {
     expect(onExitEdit).toHaveBeenCalledTimes(1)
   })
 
-  it('validates split sheet 1x1 disable, merged cell toggle visibility, and multi-cell hint', async () => {
+  it('validates split sheet 1x1 disable, merge-first toggle visibility, and multi-cell hint', async () => {
     await mountHwp({ mode: 'edit', width: 390 })
     // Single regular cell: merge-first switch hidden
     emitTableState(sampleTableState({ isMergedCell: false }))
@@ -431,8 +431,17 @@ describe('HWP mobile table structure UI', () => {
       false,
     )
 
-    // Single merged cell shows merge-first switch
+    // One merged cell is one already; several cells can be merged first, as on the PC
     emitTableState(sampleTableState({ rowSpan: 2, isMergedCell: true }))
+    await settle()
+    expect(host.querySelector('[data-testid="hwp-split-merge-first"]')).toBeNull()
+    emitTableState(
+      sampleTableState({
+        inCellSelectionMode: true,
+        hasMultiCellSelection: true,
+        selectionRange: { startRow: 0, startCol: 0, endRow: 1, endCol: 1 },
+      }),
+    )
     await settle()
     expect(host.querySelector('[data-testid="hwp-split-merge-first"]')).not.toBeNull()
   })

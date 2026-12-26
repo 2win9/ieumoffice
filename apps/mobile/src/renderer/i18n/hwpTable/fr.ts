@@ -43,7 +43,7 @@ export const fr = {
   splitColsDec: 'Réduire le nombre de colonnes',
   splitColsInc: 'Augmenter le nombre de colonnes',
   splitEqualHeight: 'Répartir uniformément les hauteurs de ligne',
-  splitMergeFirst: 'Fusionner la cellule avant de fractionner',
+  splitMergeFirst: 'Fusionner les cellules avant de fractionner',
   splitApply: 'Fractionner',
   menuLabel: 'Actions sur les cellules sélectionnées',
   menuMerge: 'Fusionner',

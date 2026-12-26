@@ -303,7 +303,7 @@ async function fillInDialog(frame: Frame, color: string): Promise<void> {
     const dialog = dialogs[dialogs.length - 1]
     const tab = dialog.querySelector('.dialog-tab[data-tab="background"]') as HTMLElement | null
     tab?.click()
-    const panel = dialog.querySelector('.dialog-tab-panel[data-tab="background"]')!
+    const panel = dialog.querySelector('[role="tabpanel"][data-tab="background"]')!
     const picker = panel.querySelector('input[type="color"]') as HTMLInputElement
     picker.value = value
     picker.dispatchEvent(new Event('input', { bubbles: true }))
@@ -320,14 +320,14 @@ async function alignBottomInDialog(frame: Frame): Promise<void> {
     const dialog = dialogs[dialogs.length - 1]
     const cellTab = dialog.querySelector('.dialog-tab[data-tab="cell"]') as HTMLElement | null
     cellTab?.click()
-    const bottom = [...dialog.querySelectorAll('button')].find((b) => b.textContent === '아래쪽')
-    bottom?.click()
+    const align = dialog.querySelector('[role="radiogroup"][aria-label="세로 정렬"]')!
+    ;(align.querySelector('input[aria-label="아래"]') as HTMLInputElement).click()
   })
   await confirmDialog(frame)
 }
 
-/** In the open 줄/칸 추가하기 or 지우기: pick a mode (and a count), OK. */
-async function rowColumnDialog(frame: Frame, mode: string, count?: number): Promise<void> {
+/** In the open 줄/칸 추가하기 or 지우기: pick a side or 줄/칸 (and a count), OK. */
+async function rowColumnDialog(frame: Frame, choice: string, count?: number): Promise<void> {
   await frame.locator('.modal-overlay').last().waitFor({ timeout: 5_000 })
   await frame.evaluate(
     ([value, n]) => {
@@ -336,15 +336,14 @@ async function rowColumnDialog(frame: Frame, mode: string, count?: number): Prom
       const radio = dialog.querySelector(
         `input[type="radio"][value="${value}"]`,
       ) as HTMLInputElement
-      radio.checked = true
-      radio.dispatchEvent(new Event('change', { bubbles: true }))
+      radio.click()
       if (n !== undefined) {
         const input = dialog.querySelector('input[type="number"]') as HTMLInputElement
         input.value = String(n)
         input.dispatchEvent(new Event('input', { bubbles: true }))
       }
     },
-    [mode, count] as const,
+    [choice, count] as const,
   )
   await confirmDialog(frame)
 }
@@ -442,6 +441,8 @@ const cols = (delta: number) => (before: State, after: State) => {
 const lastCell = (fx: Fixture) => (fx.file === 'nested-form.hwp' ? 11 : 3)
 
 const RED = '#ff0000'
+/** One press of a size key, in HWPUNIT. */
+const MILLIMETRE = 283
 
 const CASES: Case[] = [
   { name: 'Ctrl+Enter', place: caret(0), act: key('Control+Enter'), check: rows(1) },
@@ -463,7 +464,7 @@ const CASES: Case[] = [
     place: caret(0),
     act: async (frame, hwp) => {
       await key('Alt+Insert')(frame, hwp)
-      await rowColumnDialog(frame, 'row-below', 2)
+      await rowColumnDialog(frame, 'below', 2)
     },
     check: rows(2),
   },
@@ -472,7 +473,7 @@ const CASES: Case[] = [
     place: caret(0),
     act: async (frame, hwp) => {
       await key('Alt+Insert')(frame, hwp)
-      await rowColumnDialog(frame, 'col-left')
+      await rowColumnDialog(frame, 'left')
     },
     check: cols(1),
   },
@@ -500,7 +501,7 @@ const CASES: Case[] = [
     act: async (frame) => {
       await frame.locator('#menu-bar .menu-item[data-menu="table"] .menu-title').click()
       await frame.locator('.md-item[data-cmd="table:insert-row-col"]').click()
-      await rowColumnDialog(frame, 'row-above')
+      await rowColumnDialog(frame, 'above')
     },
     check: rows(1),
   },
@@ -512,7 +513,7 @@ const CASES: Case[] = [
       expect(box).toBeTruthy()
       await hwp.mouse.click(box!.x + 2, box!.y + box!.height / 2, { button: 'right' })
       await frame.locator('.context-menu .md-item[data-cmd="table:insert-row-col"]').click()
-      await rowColumnDialog(frame, 'col-right')
+      await rowColumnDialog(frame, 'right')
     },
     check: cols(1),
   },
@@ -635,8 +636,8 @@ const CASES: Case[] = [
     place: block(0, [1, 0]),
     act: key('Control+ArrowRight'),
     check: (before, after) => {
-      expect(at(after, 0, 0).width).toBe(at(before, 0, 0).width + 300)
-      expect(sum(after, 0)).toBe(sum(before, 0) + 300)
+      expect(at(after, 0, 0).width).toBe(at(before, 0, 0).width + MILLIMETRE)
+      expect(sum(after, 0)).toBe(sum(before, 0) + MILLIMETRE)
     },
     after: 'block',
   },
@@ -645,18 +646,35 @@ const CASES: Case[] = [
     place: block(0, [1, 0]),
     act: key('Alt+ArrowRight'),
     check: (before, after) => {
-      expect(at(after, 0, 0).width).toBe(at(before, 0, 0).width + 300)
+      expect(at(after, 0, 0).width).toBe(at(before, 0, 0).width + MILLIMETRE)
       expect(sum(after, 0)).toBe(sum(before, 0))
     },
     after: 'block',
+  },
+  {
+    name: 'T on the selected table, through the flip dialog (줄/칸 뒤집기)',
+    place: object(),
+    act: async (frame, hwp) => {
+      await key('t')(frame, hwp)
+      await rowColumnDialog(frame, 'both')
+    },
+    check: (before, after) => {
+      const { rowCount, colCount } = before.inner.dims
+      expect(after.inner.dims).toMatchObject({ rowCount: colCount, colCount: rowCount })
+      for (const cell of before.inner.cells) {
+        expect(at(after, cell.col, cell.row).text).toBe(cell.text)
+      }
+      expect(sum(after, 0)).toBe(sum(before, 0))
+    },
+    after: 'object',
   },
   {
     name: 'Shift+Right on the selected table (every column grows)',
     place: object(),
     act: key('Shift+ArrowRight'),
     check: (before, after) => {
-      expect(at(after, 0, 0).width).toBe(at(before, 0, 0).width + 300)
-      expect(at(after, 0, 1).width).toBe(at(before, 0, 1).width + 300)
+      expect(at(after, 0, 0).width).toBe(at(before, 0, 0).width + MILLIMETRE)
+      expect(at(after, 0, 1).width).toBe(at(before, 0, 1).width + MILLIMETRE)
     },
     after: 'object',
   },
@@ -679,12 +697,28 @@ const EQUALIZE: Case[] = [
     place: (fx) => block(0, [fx.file === 'nested-form.hwp' ? 5 : 1, 1])(fx),
     act: key('h'),
     check: (before, after) => {
-      expect(new Set(before.inner.cells.map((c) => c.height)).size).toBeGreaterThan(1)
-      expect(new Set(after.inner.cells.map((c) => c.height)).size).toBe(1)
+      // shared out in whole units, so two cells can be one apart
+      const spread = (s: State) => {
+        const heights = s.inner.cells.map((c) => c.height!)
+        return Math.max(...heights) - Math.min(...heights)
+      }
+      expect(spread(before)).toBeGreaterThan(1)
+      expect(spread(after)).toBeLessThanOrEqual(1)
     },
     after: 'block',
   },
 ]
+
+/** What the cells hold and their sizes: a column line that falls out of use is not counted any more. */
+const contents = (cells: CellState[]) =>
+  cells.map(({ row, text, width, height, fill, valign }) => ({
+    row,
+    text,
+    width,
+    height,
+    fill,
+    valign,
+  }))
 
 /** The cells of the rows from `from` on, as a table that starts there has them. */
 const rowsFrom = (cells: CellState[], from: number) =>
@@ -697,7 +731,6 @@ const REFUSED: { name: string; place: (fx: Fixture) => ProbeCall; act: Case['act
     place: caret(0),
     act: async (frame) => void (await command(frame, 'table:thousand-sep')),
   },
-  { name: 'T (flip) on the selected table', place: object(), act: key('t') },
 ]
 
 test.describe.configure({ timeout: 900_000 })
@@ -805,7 +838,7 @@ for (const fx of FIXTURES_UNDER_TEST) {
       // 표 나누기 from the second row: the rows from there on are a table of their own below, in the
       // same cell; 표 붙이기 joins the two again, and each is one undo step
       const whole = await state(frame, fx)
-      const { rowCount, colCount } = whole.inner.dims
+      const { rowCount } = whole.inner.dims
       let backCaret: Step[] = []
       await runCase(
         {
@@ -815,8 +848,9 @@ for (const fx of FIXTURES_UNDER_TEST) {
             expect(await command(frame2, 'table:split')).toMatchObject({ ok: true })
           },
           check: (before, after) => {
-            expect(after.inner.dims).toMatchObject({ rowCount: 1, colCount })
-            expect(after.inner.cells).toEqual(before.inner.cells.filter((c) => c.row === 0))
+            expect(after.inner.dims.rowCount).toBe(1)
+            const first = before.inner.cells.filter((c) => c.row === 0)
+            expect(contents(after.inner.cells)).toEqual(contents(first))
             backCaret = after.caret!
           },
           after: 'back',
@@ -826,8 +860,8 @@ for (const fx of FIXTURES_UNDER_TEST) {
       const split = await state(frame, fx)
       const back = [...backCaret.slice(0, -1), step(backCaret[backCaret.length - 1].controlIndex)]
       const below = await state(frame, { ...fx, inner: back })
-      expect(below.inner.dims).toMatchObject({ rowCount: rowCount - 1, colCount })
-      expect(below.inner.cells).toEqual(rowsFrom(whole.inner.cells, 1))
+      expect(below.inner.dims.rowCount).toBe(rowCount - 1)
+      expect(contents(below.inner.cells)).toEqual(contents(rowsFrom(whole.inner.cells, 1)))
       await runCase({
         name: 'table:attach on the front table',
         place: caret(0),
