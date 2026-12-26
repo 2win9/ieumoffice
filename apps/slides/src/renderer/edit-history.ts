@@ -129,16 +129,23 @@ export class EditHistory {
     Object.assign(last, { from, to, placed: true })
   }
 
-  step(by: -1 | 1): void {
-    if (this.composing) return
+  /** Whether the text is as it was opened */
+  get untouched(): boolean {
+    return this.now === 0
+  }
+
+  /** False when there is no step that way */
+  step(by: -1 | 1): boolean {
+    if (this.composing) return true
     leaveMark()
     this.take()
     const to = this.states[this.now + by]
-    if (!to) return
+    if (!to) return false
     this.now += by
     this.root.innerHTML = to.html
     if (to.from && to.to) selectPoints(this.root, to.from, to.to)
     to.kind = undefined
     this.observer.takeRecords()
+    return true
   }
 }

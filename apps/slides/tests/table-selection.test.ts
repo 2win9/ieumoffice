@@ -9,7 +9,6 @@ import {
   makeTableCellSelection,
   parseTsvGrid,
   selectAllTableCells,
-  tableMergeRangePlan,
   tableSelectionBounds,
 } from '../src/renderer/table-selection'
 
@@ -139,31 +138,6 @@ describe('table multi-cell selection & navigation', () => {
     expect(isOnTableBorder({ w: 300, h: 120 }, { x: 2, y: 60 }, 6)).toBe(true)
     expect(isOnTableBorder({ w: 300, h: 120 }, { x: 150, y: 118 }, 6)).toBe(true)
     expect(isOnTableBorder({ w: 300, h: 120 }, { x: 50, y: 20 }, 6)).toBe(false)
-  })
-
-  it('plans single-row and single-column range merges and rejects 2D blocks', () => {
-    const tbl = makeGridTable()
-    expect(
-      tableMergeRangePlan(tbl, [
-        { row: 0, col: 0 },
-        { row: 0, col: 1 },
-        { row: 0, col: 2 },
-      ]),
-    ).toEqual({ kind: 'merge-right', anchor: { row: 0, col: 0 }, steps: 2 })
-    expect(
-      tableMergeRangePlan(tbl, [
-        { row: 0, col: 1 },
-        { row: 1, col: 1 },
-      ]),
-    ).toEqual({ kind: 'merge-down', anchor: { row: 0, col: 1 }, steps: 1 })
-    expect(
-      tableMergeRangePlan(tbl, [
-        { row: 0, col: 0 },
-        { row: 0, col: 1 },
-        { row: 1, col: 0 },
-        { row: 1, col: 1 },
-      ]),
-    ).toBeNull()
   })
 
   it('serializes and parses TSV grids for multi-cell copy/paste', () => {

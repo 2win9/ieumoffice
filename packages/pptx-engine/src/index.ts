@@ -106,6 +106,7 @@ import {
 } from './effects-xml'
 import {
   buildTableXml,
+  DEFAULT_TABLE_STYLE_ID,
   nextCNvPrId,
   buildGrpSpXml,
   calcBoundingBox,
@@ -149,6 +150,7 @@ import type {
   ReflectionEffect,
 } from './types'
 import { patchTableStyleXml, ensureTableStyleXml, type TableStyleEdit } from './table-edit'
+import { builtinTableStyleDefinition } from './table-style'
 import { splitTableCellsXml } from './table-split'
 import { clearTcText, tableStructureXml, type TableStructureOp } from './table-structure'
 import type { ChartBarShape } from './chart'
@@ -429,6 +431,7 @@ export {
   resolveBuiltinTableStyleId,
   type BuiltinTableStyle,
 } from './table-style'
+export { isTableBorderPreset, type TableBorderPreset } from './table-borders'
 export {
   canGroupElement,
   elementCNvPrId,
@@ -4184,6 +4187,7 @@ export function addTable(
   const slide = opened.deck.slides[slideIndex]
   if (!slide) return null
   const xml = buildTableXml(slide, opts, deckTextLang(opened))
+  ensureBuiltinTableStyle(opened, DEFAULT_TABLE_STYLE_ID)
   const r = appendRawElements(opened, slideIndex, [xml])
   return r ? { slide: r.slide, elementId: r.elementIds[r.elementIds.length - 1]! } : null
 }
@@ -4321,9 +4325,20 @@ function generatedCellXml(tcXml: string, paragraphs: Paragraph[]): string | null
 export function editTableStyle(slide: Slide, elementId: string, edit: TableStyleEdit): boolean {
   const el = slide.elements.find((e) => e.id === elementId)
   if (!el || el.type !== 'table') return false
-  el.anchor.originalXml = patchTableStyleXml(el.anchor.originalXml, edit)
+  const xml = editedTableXml(el.anchor.originalXml, (table) => patchTableStyleXml(table, edit))
+  if (xml === null) return false
+  el.anchor.originalXml = xml
   slide.structureDirty = true
   return true
+}
+
+/**
+ * The definition of a built-in table style in ppt/tableStyles.xml, where PowerPoint puts it as soon
+ * as a table has the style: a reader that does not know PowerPoint's own ones by heart goes by it.
+ */
+export function ensureBuiltinTableStyle(opened: OpenedPptx, styleId: string): void {
+  const definition = builtinTableStyleDefinition(styleId)
+  if (definition) ensureTableStylePart(opened, styleId, definition)
 }
 
 /**
@@ -5737,6 +5752,21 @@ export function setGroupChildParagraphFormat(
 
 export type { TableStructureOp } from './table-structure'
 
+/**
+ * What `edit` makes of a table's XML; null when it makes nothing of it. A table that holds an
+ * equation comes in a wrapper with a copy for other readers: the table itself is edited, and the
+ * copy follows.
+ */
+function editedTableXml(xml: string, edit: (table: string) => string | null): string | null {
+  const own = alternateContentBranches(xml)?.find((b) => !b.fallback && b.tag === 'p:graphicFrame')
+  if (!own) return edit(xml)
+  const table = edit(xml.slice(own.start, own.end))
+  return table && settleMathWrapper(xml.slice(0, own.start) + table + xml.slice(own.end))
+}
+/** The same for an edit that went to the table itself already. */
+const settledTableXml = (xml: string): string =>
+  xml.startsWith('<mc:') ? settleMathWrapper(xml) : xml
+
 /** Adjust one dimension of the graphicFrame <p:xfrm><a:ext> (cx/cy delta, EMU). */
 function bumpFrameExt(xml: string, attr: 'cx' | 'cy', delta: number): string {
   const m = /<p:xfrm[^>]*>[\s\S]*?<a:ext\s[^>]*\/>/.exec(xml)
@@ -5769,11 +5799,12 @@ export function editTableStructure(
   if (!el || el.type !== 'table') return null
 
   // Bake the element's unsaved patches into the slice first; the surgery works on the latest bytes
-  const edited = tableStructureXml(patchedElementXml(el), op)
-  if (!edited) return null
   const byRow = op.kind === 'insert-row' || op.kind === 'delete-row'
-  const xml = bumpFrameExt(edited.xml, byRow ? 'cy' : 'cx', edited.delta)
-  return reparseTable(opened, slideIndex, elIndex, xml)
+  const xml = editedTableXml(patchedElementXml(el), (table) => {
+    const edited = tableStructureXml(table, op)
+    return edited && bumpFrameExt(edited.xml, byRow ? 'cy' : 'cx', edited.delta)
+  })
+  return xml === null ? null : reparseTable(opened, slideIndex, elIndex, xml)
 }
 
 // ── Table merge/split cells ─────────────────────────────────────────────
@@ -5836,22 +5867,20 @@ export function mergeTableCells(
   const el = slide.elements[elIndex]
   if (!el || el.type !== 'table') return null
 
-  let xml = patchedElementXml(el)
-  if (op.kind === 'merge-range') {
-    const merged = mergeTableRangeXml(xml, op)
-    if (!merged) return null
-    return reparseTable(opened, slideIndex, elIndex, merged)
-  }
-  if (op.kind === 'split' && (op.cols !== undefined || op.rows !== undefined)) {
-    const split = splitTableCellsXml(
+  const next = editedTableXml(patchedElementXml(el), (table) => mergedCellsXml(table, op))
+  return next === null ? null : reparseTable(opened, slideIndex, elIndex, next)
+}
+
+function mergedCellsXml(xml: string, op: TableMergeOp): string | null {
+  if (op.kind === 'merge-range') return mergeTableRangeXml(xml, op)
+  if (op.kind === 'split' && (op.cols !== undefined || op.rows !== undefined))
+    return splitTableCellsXml(
       xml,
       op.cells ?? [{ row: op.row, col: op.col }],
       op.cols ?? 1,
       op.rows ?? 1,
       op.rowHeights,
     )
-    return split ? reparseTable(opened, slideIndex, elIndex, split) : null
-  }
   const tr = nthTagSpan(xml, 'a:tr', op.row)
   if (!tr) return null
   let trXml = xml.slice(tr.start, tr.end)
@@ -5928,7 +5957,7 @@ export function mergeTableCells(
     }
   }
 
-  return reparseTable(opened, slideIndex, elIndex, xml)
+  return xml
 }
 
 function reparseTable(
@@ -6077,7 +6106,7 @@ export function setTableColWidth(
     )
     el.transform.offset.x = newX
   }
-  el.anchor.originalXml = xml
+  el.anchor.originalXml = settledTableXml(xml)
   el.transform.offset.cx = sum
   slide.structureDirty = true
   return true
@@ -6114,7 +6143,7 @@ export function setTableRowHeight(
     /(<p:xfrm[^>]*>[\s\S]*?<a:ext\s[^>]*\bcy=")-?\d+(")/,
     (_a, pre: string, post: string) => `${pre}${sum}${post}`,
   )
-  el.anchor.originalXml = xml
+  el.anchor.originalXml = settledTableXml(xml)
   el.transform.offset.cy = sum
   slide.structureDirty = true
   return true
@@ -6178,7 +6207,7 @@ export function resizeTable(slide: Slide, elementId: string, cx: number, cy: num
 
   table.colWidths = widths
   table.rowHeights = heights
-  el.anchor.originalXml = xml
+  el.anchor.originalXml = settledTableXml(xml)
   el.transform.offset.cx = sumW
   el.transform.offset.cy = sumH
   slide.structureDirty = true
@@ -6226,7 +6255,7 @@ export function setTableCellAnchor(
 
   el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = false
   el.dirtyPPr = undefined
-  el.anchor.originalXml = xml
+  el.anchor.originalXml = settledTableXml(xml)
   if (cell.text) {
     cell.text.anchor = anchor
     if (centered) cell.text.anchorCtr = true
@@ -6291,12 +6320,40 @@ export function setTableCellMargins(
 
   el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = false
   el.dirtyPPr = undefined
-  el.anchor.originalXml = xml
+  el.anchor.originalXml = settledTableXml(xml)
   cells.forEach(({ row, col }, i) => {
     const text = table.rows[row]![col]!.text
     if (text) text.insets = { ...written[i]! }
   })
   slide.structureDirty = true
+  return true
+}
+
+/**
+ * The text of a table and its cell margins `by` times as large: what PowerPoint does along with
+ * the grid when a table is resized in proportion. Sizes come out in whole points, and every cell
+ * states its margins from then on.
+ */
+export function scaleTableText(slide: Slide, elementId: string, by: number): boolean {
+  const el = slide.elements.find((e) => e.id === elementId)
+  if (!el || el.type !== 'table' || !(by > 0) || !Number.isFinite(by)) return false
+  type Insets = NonNullable<TextBody['insets']>
+  const alike = new Map<string, { cells: Array<{ row: number; col: number }>; insets: Insets }>()
+  ;(el as TableElement).rows.forEach((cells, row) =>
+    cells.forEach((cell, col) => {
+      if (cell.merged) return
+      const insets = cell.text?.insets ?? DEFAULT_CELL_MARGINS_EMU
+      const key = [insets.l, insets.r, insets.t, insets.b].join()
+      const group = alike.get(key) ?? { cells: [], insets: { ...insets } }
+      group.cells.push({ row, col })
+      alike.set(key, group)
+    }),
+  )
+  for (const { cells, insets } of alike.values()) {
+    const { l, r, t, b } = insets
+    setTableCellMargins(slide, elementId, cells, { l: l * by, r: r * by, t: t * by, b: b * by })
+  }
+  setElementFont(slide, elementId, {}, (pt) => Math.max(1, Math.round((pt ?? 18) * by)))
   return true
 }
 
@@ -6334,7 +6391,7 @@ export function setTableCellVert(
 
   el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = false
   el.dirtyPPr = undefined
-  el.anchor.originalXml = xml
+  el.anchor.originalXml = settledTableXml(xml)
   for (const { row, col } of cells) {
     const text = table.rows[row]![col]!.text
     if (!text) continue

@@ -33,7 +33,7 @@ import { createSystemFontMetrics, deckFontsFrom, resetFontRegistry, type DeckFon
 import { tiffToPng } from './tiff-decode'
 import { neutralizeJpegOrientation } from './jpeg-orientation'
 import { displayMime } from './media-mime'
-import type { SlideUpdate } from '../shared/ipc'
+import type { DeckView, SlideUpdate } from '../shared/ipc'
 
 export interface RuntimePaths {
   preloadPath: string
@@ -84,6 +84,8 @@ export interface Session {
   fitWidthPx: number
   undoStack: HistorySnapshot[]
   redoStack: HistorySnapshot[]
+  /** What the renderer shows and has picked, as it last told */
+  view?: DeckView | undefined
   /** Split-view save guard (@genoffice/electron-utils/save-conflict): the disk
    *  snapshot of `path` this deck last read or wrote. Recorded at open and
    *  after every successful save. */
@@ -117,6 +119,8 @@ export interface Session {
   transformPreview?: boolean
   /** Redo stack as it was before the preview gesture's pushHistory cleared it; a cancel puts it back */
   previewRedo?: HistorySnapshot[]
+  /** Width of the object before the preview gesture (EMU) */
+  previewFrom?: number
   /** The part currently edited in master view (exception to the fidelity rule: only that part is written back) */
   masterEdit?: { partPath: string; slide: Slide } | null
   /** A history-state notification is already queued for this session (coalesces per task) */
@@ -185,6 +189,8 @@ export interface HistorySnapshot {
   size: { cx: number; cy: number }
   /** archive-only edits (notes, theme) flag the session, so undo must restore that too */
   metaDirty: boolean
+  /** what the edit between this state and its neighbor in the stack was made on */
+  view?: DeckView | undefined
 }
 const MAX_HISTORY = 50
 
@@ -198,6 +204,7 @@ export function takeSnapshot(session: Session): HistorySnapshot {
     entries: new Map(session.opened.archive.entries.parts()),
     size: { ...session.opened.deck.size },
     metaDirty: !!session.metaDirty,
+    view: session.view,
   }
 }
 

@@ -114,6 +114,7 @@ export async function insertImage(ctx: ActionCtx): Promise<void> {
   }
   ctx.applySlide(ctx.current, r.slide)
   ctx.setSelectedIds([r.sourceId])
+  ctx.openContextTab('pictureFormat')
 }
 
 export async function insertTable(ctx: ActionCtx, rows: number, cols: number): Promise<void> {
@@ -134,6 +135,7 @@ export async function insertTable(ctx: ActionCtx, rows: number, cols: number): P
   if (r) {
     ctx.applySlide(current, r.slide)
     ctx.setSelectedIds([r.sourceId])
+    ctx.openContextTab('tableDesign')
     ctx.setStatus(t('appStatusTableInserted', { rows, cols }))
   }
 }
@@ -170,6 +172,7 @@ export async function insertIcon(ctx: ActionCtx, def: IconDef, color: string): P
     if (r && !('error' in r)) {
       ctx.applySlide(current, r.slide)
       ctx.setSelectedIds([r.sourceId])
+      ctx.openContextTab('pictureFormat')
       ctx.setStatus(t('appStatusIconInserted', { name: def.name }))
     }
   } catch {
@@ -196,6 +199,7 @@ export async function insertChart(ctx: ActionCtx, kind: ChartPresetDef['kind']):
   if (r) {
     ctx.applySlide(current, r.slide)
     ctx.setSelectedIds([r.sourceId])
+    ctx.openContextTab('chartDesign')
     ctx.setStatus(t('appStatusChartInserted'))
   }
 }
@@ -366,6 +370,7 @@ export async function insertMediaFile(ctx: ActionCtx, kind: 'video' | 'audio'): 
   if (r) {
     ctx.applySlide(ctx.current, r.slide)
     ctx.setSelectedIds([r.sourceId])
+    ctx.openContextTab('pictureFormat')
     ctx.setStatus(kind === 'video' ? t('appStatusVideoInserted') : t('appStatusAudioInserted'))
   }
 }
@@ -399,6 +404,7 @@ export async function insertDroppedMedia(
   if (!r) return
   ctx.applySlide(slideIndex, r.slide)
   ctx.setSelectedIds([r.sourceId])
+  ctx.openContextTab('pictureFormat')
   ctx.setStatus(
     r.warning ?? (kind === 'video' ? t('appStatusVideoInserted') : t('appStatusAudioInserted')),
   )
@@ -419,6 +425,7 @@ export async function insertModel3dFile(ctx: ActionCtx): Promise<void> {
   if (r) {
     ctx.applySlide(ctx.current, r.slide)
     ctx.setSelectedIds([r.sourceId])
+    ctx.openContextTab('pictureFormat')
     ctx.setStatus(t('appStatusModel3dInserted'))
   }
 }
@@ -463,6 +470,7 @@ export async function toggleScreenRecord(ctx: ActionCtx): Promise<void> {
       if (r) {
         ctx.applySlide(slideIndex, r.slide)
         ctx.setSelectedIds([r.sourceId])
+        ctx.openContextTab('pictureFormat')
         ctx.setStatus(t('appStatusRecordingInserted'))
       }
     }

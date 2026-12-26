@@ -325,7 +325,7 @@ export interface NewTableOptions {
 }
 
 /** PowerPoint's default style for new tables (Medium Style 2 - Accent 1, built-in fallback in the render layer) */
-const DEFAULT_TABLE_STYLE_ID = '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}'
+export const DEFAULT_TABLE_STYLE_ID = '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}'
 
 /** Largest row/column count an inserted table may have (PowerPoint's Insert Table limit). */
 export const MAX_INSERT_TABLE_DIM = 75

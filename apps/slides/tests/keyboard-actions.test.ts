@@ -80,6 +80,42 @@ function selectText(): void {
   sel.addRange(range)
 }
 
+describe('undo from the text being edited', () => {
+  const typing = () => {
+    const editor = document.createElement('div')
+    editor.className = 'slide-text-editor'
+    editor.contentEditable = 'true'
+    // jsdom has no isContentEditable
+    Object.defineProperty(editor, 'isContentEditable', { value: true })
+    editor.tabIndex = 0
+    document.body.appendChild(editor)
+    editor.focus()
+    return editor
+  }
+  const undoKey = () => keydown('z', { metaKey: false, ctrlKey: true, bubbles: true })
+
+  it('goes on with the deck when the text has no more steps', () => {
+    const editor = typing()
+    const undo = vi.fn(async () => {})
+    const ctx = makeCtx({ undo, editing: { sourceId: 'a' } })
+    const event = undoKey()
+    editor.addEventListener('keydown', () => handleGlobalKeydown(ctx, event, 'Win32'))
+    editor.dispatchEvent(event)
+    expect(undo).toHaveBeenCalledOnce()
+    // else the browser would take a step of its own
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('leaves the deck alone after a step of the text', () => {
+    typing()
+    const undo = vi.fn(async () => {})
+    const event = undoKey()
+    event.preventDefault()
+    handleGlobalKeydown(makeCtx({ undo, editing: { sourceId: 'a' } }), event, 'Win32')
+    expect(undo).not.toHaveBeenCalled()
+  })
+})
+
 describe('AI composer history shortcuts', () => {
   beforeEach(() => {
     vi.clearAllMocks()

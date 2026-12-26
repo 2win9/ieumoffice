@@ -110,10 +110,6 @@ export const vi = {
   appStatusSectionMovedUp: 'Đã di chuyển phần lên trên',
   appStatusSectionMovedDown: 'Đã di chuyển phần xuống dưới',
   appStatusSlideMoved: 'Đã di chuyển đến trang chiếu {page}',
-  appStatusTableDeleteLimit:
-    'Phải giữ lại ít nhất một hàng và một cột (chưa hỗ trợ bảng có các ô đã hợp nhất)',
-  appStatusTableMergedUnsupported:
-    'Chưa hỗ trợ chèn hoặc xóa hàng/cột đối với bảng có các ô đã hợp nhất',
   appStatusInkCleared: 'Đã xóa nét vẽ tay trên trang chiếu hiện tại',
   appCtxNewSlide: 'Trang chiếu mới',
   appCtxDuplicateSlide: 'Nhân bản trang chiếu',
@@ -148,10 +144,7 @@ export const vi = {
   appCtxInsertColRight: 'Chèn cột sang bên phải',
   appCtxDeleteRow: 'Xóa hàng',
   appCtxDeleteCol: 'Xóa cột',
-  appCtxMergeRight: 'Hợp nhất sang phải',
   appCtxCellShading: 'Màu nền ô',
-  appCtxMergeDown: 'Hợp nhất xuống dưới',
-  appCtxSplitCell: 'Tách ô',
   appCtxCellAnchorTop: 'Căn văn bản lên trên cùng',
   appCtxCellAnchorMiddle: 'Căn giữa văn bản theo chiều dọc',
   appCtxCellAnchorBottom: 'Căn văn bản xuống dưới cùng',
@@ -306,4 +299,7 @@ export const vi = {
   appAcAdd: 'Thêm',
   appAcDelete: 'Xóa',
   appLangNoText: 'Không có văn bản để đặt ngôn ngữ',
+  appStatusTableInsertFailed: 'Không thể chèn hàng hoặc cột vào bảng này',
+  appStatusTableSplitFailed: 'Không thể tách các ô này như vậy',
+  appStatusTableFailed: 'Không thể thay đổi bảng',
 } satisfies Record<keyof typeof zh, string>

@@ -96,10 +96,10 @@ describe('patchTableStyleXml', () => {
     expect(result).toContain('<a:lnB')
   })
 
-  it('clear-borders preset → tcPr gains w=0 noFill borders', () => {
+  it('clear-borders preset → tcPr says of every side that there is no line', () => {
     const result = patchTableStyleXml(MINIMAL_TABLE_XML, { borderPreset: 'none' })
-    expect(result).toContain('<a:lnL w="0"><a:noFill/></a:lnL>')
-    expect(result).toContain('<a:lnT w="0"><a:noFill/></a:lnT>')
+    expect(result).toContain('<a:lnL w="12700" cmpd="sng"><a:noFill/></a:lnL>')
+    expect(result).toContain('<a:lnT w="12700" cmpd="sng"><a:noFill/></a:lnT>')
   })
 
   it('clearDirectFormatting → removes direct tcPr fills and borders, keeps text and margins', () => {

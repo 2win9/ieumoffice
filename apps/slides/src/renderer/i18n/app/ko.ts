@@ -108,9 +108,6 @@ export const ko = {
   appStatusSectionMovedUp: '구역을 위로 이동했습니다',
   appStatusSectionMovedDown: '구역을 아래로 이동했습니다',
   appStatusSlideMoved: '슬라이드 {page}(으)로 이동했습니다',
-  appStatusTableDeleteLimit:
-    '최소 1행 1열은 있어야 합니다(병합된 셀이 있는 표는 아직 지원되지 않음)',
-  appStatusTableMergedUnsupported: '병합된 셀이 있는 표는 행/열 삽입·삭제를 아직 지원하지 않습니다',
   appStatusInkCleared: '현재 슬라이드의 잉크를 지웠습니다',
   appCtxNewSlide: '새 슬라이드',
   appCtxDuplicateSlide: '슬라이드 복제',
@@ -145,10 +142,7 @@ export const ko = {
   appCtxInsertColRight: '오른쪽에 열 삽입',
   appCtxDeleteRow: '행 삭제',
   appCtxDeleteCol: '열 삭제',
-  appCtxMergeRight: '오른쪽과 병합',
   appCtxCellShading: '셀 음영',
-  appCtxMergeDown: '아래와 병합',
-  appCtxSplitCell: '셀 분할',
   appCtxCellAnchorTop: '텍스트 위쪽 맞춤',
   appCtxCellAnchorMiddle: '텍스트 세로 가운데',
   appCtxCellAnchorBottom: '텍스트 아래쪽 맞춤',
@@ -302,4 +296,7 @@ export const ko = {
   appAcAdd: '추가',
   appAcDelete: '삭제',
   appLangNoText: '언어를 지정할 글이 없습니다',
+  appStatusTableInsertFailed: '이 표에는 행이나 열을 삽입할 수 없습니다',
+  appStatusTableSplitFailed: '이렇게는 셀을 나눌 수 없습니다',
+  appStatusTableFailed: '표를 고치지 못했습니다',
 } satisfies Record<keyof typeof zh, string>

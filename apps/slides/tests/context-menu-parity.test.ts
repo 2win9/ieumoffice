@@ -380,6 +380,7 @@ describe('shape context menu (PowerPoint order)', () => {
       ctxMenu: { kind: 'element', x: 0, y: 0, targetId: 't1', cell: { row: 0, col: 0 } },
       selectedIds: ['t1'],
       slide: { nodes: [{ type: 'table', sourceId: 't1', cells: [], rows: [], cols: [] }] },
+      table: { canMerge: false },
     })
     expect(find(buildCtxItems(table), t('appCtxSaveAsPicture'))).toBeUndefined()
   })

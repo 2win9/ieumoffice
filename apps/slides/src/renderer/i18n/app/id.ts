@@ -113,10 +113,6 @@ export const id = {
   appStatusSectionMovedUp: 'Bagian dipindahkan ke atas',
   appStatusSectionMovedDown: 'Bagian dipindahkan ke bawah',
   appStatusSlideMoved: 'Dipindahkan ke slide {page}',
-  appStatusTableDeleteLimit:
-    'Minimal harus tersisa satu baris dan satu kolom (tabel dengan sel gabungan belum didukung)',
-  appStatusTableMergedUnsupported:
-    'Menyisipkan atau menghapus baris/kolom belum didukung untuk tabel dengan sel gabungan',
   appStatusInkCleared: 'Tinta pada slide saat ini dihapus',
   appCtxNewSlide: 'Slide Baru',
   appCtxDuplicateSlide: 'Duplikat Slide',
@@ -151,10 +147,7 @@ export const id = {
   appCtxInsertColRight: 'Sisipkan Kolom di Kanan',
   appCtxDeleteRow: 'Hapus Baris',
   appCtxDeleteCol: 'Hapus Kolom',
-  appCtxMergeRight: 'Gabung ke Kanan',
   appCtxCellShading: 'Bayangan sel',
-  appCtxMergeDown: 'Gabung ke Bawah',
-  appCtxSplitCell: 'Pisahkan Sel',
   appCtxCellAnchorTop: 'Teks Rata Atas',
   appCtxCellAnchorMiddle: 'Teks Tengah Vertikal',
   appCtxCellAnchorBottom: 'Teks Rata Bawah',
@@ -311,4 +304,7 @@ export const id = {
   appAcAdd: 'Tambah',
   appAcDelete: 'Hapus',
   appLangNoText: 'Tidak ada teks untuk diatur bahasanya',
+  appStatusTableInsertFailed: 'Tidak dapat menyisipkan baris atau kolom di tabel ini',
+  appStatusTableSplitFailed: 'Sel ini tidak dapat dipisah seperti itu',
+  appStatusTableFailed: 'Tabel tidak dapat diubah',
 } satisfies Record<keyof typeof zh, string>

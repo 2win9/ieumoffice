@@ -225,55 +225,6 @@ export function tableSelectionBounds(
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
 
-/**
- * Check whether the selected cells can be merged with the existing merge-right / merge-down ops
- * (single-row contiguous horizontal span or single-column contiguous vertical span).
- */
-export function tableMergeRangePlan(
-  table: Pick<TableRenderNode, 'cells'>,
-  cells: readonly CellCoord[],
-): { kind: 'merge-right' | 'merge-down'; anchor: CellCoord; steps: number } | null {
-  if (cells.length < 2) return null
-  const resolved = sortCells([...cells])
-    .map((coord) => table.cells.find((c) => c.row === coord.row && c.col === coord.col))
-    .filter((c): c is TableRenderCell => !!c)
-  if (resolved.length !== cells.length) return null
-
-  const first = resolved[0]!
-  const allSameRow = resolved.every((c) => c.row === first.row && (c.rowSpan ?? 1) === 1)
-  if (allSameRow) {
-    // First cell may already have gridSpan >= 1; each subsequent cell must be plain and contiguous
-    let expectedCol = first.col + (first.gridSpan ?? 1)
-    for (let i = 1; i < resolved.length; i++) {
-      const c = resolved[i]!
-      if (c.col !== expectedCol || (c.gridSpan ?? 1) !== 1 || (c.rowSpan ?? 1) !== 1) return null
-      expectedCol += 1
-    }
-    return {
-      kind: 'merge-right',
-      anchor: { row: first.row, col: first.col },
-      steps: resolved.length - 1,
-    }
-  }
-
-  const allSameCol = resolved.every((c) => c.col === first.col && (c.gridSpan ?? 1) === 1)
-  if (allSameCol) {
-    let expectedRow = first.row + (first.rowSpan ?? 1)
-    for (let i = 1; i < resolved.length; i++) {
-      const c = resolved[i]!
-      if (c.row !== expectedRow || (c.gridSpan ?? 1) !== 1 || (c.rowSpan ?? 1) !== 1) return null
-      expectedRow += 1
-    }
-    return {
-      kind: 'merge-down',
-      anchor: { row: first.row, col: first.col },
-      steps: resolved.length - 1,
-    }
-  }
-
-  return null
-}
-
 // ── Cell text extraction & multi-cell formatting patch ───────────────────
 
 function groupParagraphLines(lines: TextLine[]): TextLine[][] {

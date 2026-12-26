@@ -126,10 +126,12 @@ text block across the cell (Top Centered, Middle Centered, Bottom Centered);
 
 ### setTableCellTextDirection
 
-`{cells:[{row,col}],vert:"horz"|"vert"|"vert270"|"wordArtVert"|"eaVert"}`
+`{cells:[{row,col}],vert:"horz"|"vert"|"vert270"|"eaVert"|"wordArtVert"|"wordArtVertRtl"}`
 
 Text direction of every cell listed: `vert` turns the text 90° clockwise,
-`vert270` 270°, `wordArtVert` stacks the letters, `horz` is the default.
+`vert270` 270°, `eaVert` sets East Asian text down the cell from the right,
+`wordArtVert` stacks the letters (`wordArtVertRtl`: the first line at the
+right, as Korean, Japanese and Chinese PowerPoint does), `horz` is the default.
 
 ```json
 {
@@ -172,7 +174,7 @@ Sets one column's width in EMU.
 
 ### setTableStyle
 
-`{styleName} | {styleId?,firstRow?,lastRow?,firstCol?,lastCol?,bandRow?,bandCol?,keepFormatting?,shadingColor?,borderColor?,borderWidthPt?,borderPreset?}`
+`{styleName} | {styleId?,firstRow?,lastRow?,firstCol?,lastCol?,bandRow?,bandCol?,keepFormatting?,shadingColor?,borderPreset?,borderColor?,borderWidthPt?,borderDash?,cells?}`
 
 Restyles the whole table: apply one fixed-color preset by `styleName`, pick one
 of PowerPoint's 74 built-in styles by `styleId` (gallery name such as
@@ -182,6 +184,10 @@ preset wins over the other fields; a preset or `styleId` clears direct cell
 fills and borders like PowerPoint's style gallery (`keepFormatting: true`
 keeps them). `slides read` shows a table's current `style`.
 
+Border commands work on the block of cells given in `cells`, or on the whole
+table: `outside` is the frame around the block, `insideH` and `insideV` the lines
+between its rows and columns, `bottom` the line under it.
+
 | Field                               | Type                  | Notes                                                                                                                                                                                                                                          |
 | ----------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | styleName                           | string                | `none`, `lightGrid`, `zebraBlue`, `zebraGray`, `headerDarkBlue`, `headerOrange`, `noBorder`, `fullBorder`                                                                                                                                      |
@@ -190,10 +196,12 @@ keeps them). `slides read` shows a table's current `style`.
 | lastRow, firstCol, lastCol, bandCol | boolean               | Total row, first/last column emphasis, banded columns                                                                                                                                                                                          |
 | bandRow                             | boolean               | Banded rows                                                                                                                                                                                                                                    |
 | keepFormatting                      | boolean               | With `styleId`: keep direct cell fills/borders instead of clearing them                                                                                                                                                                        |
-| shadingColor                        | `#RRGGBB` or `"none"` | Cell fill for every cell                                                                                                                                                                                                                       |
-| borderColor                         | `#RRGGBB`             | Border line color                                                                                                                                                                                                                              |
-| borderWidthPt                       | number (pt)           | Border line width; 0 < pt <= 1584                                                                                                                                                                                                              |
-| borderPreset                        | `"all"` or `"none"`   | Draw all border lines, or clear them                                                                                                                                                                                                           |
+| shadingColor                        | `#RRGGBB` or `"none"` | Cell fill                                                                                                                                                                                                                                      |
+| borderColor                         | `#RRGGBB`             | Color of the lines `borderPreset` draws; omitted: the theme's text color                                                                                                                                                                       |
+| borderWidthPt                       | number (pt)           | Their width; 0 < pt <= 1584, omitted: 1                                                                                                                                                                                                        |
+| borderDash                          | string                | `solid` (default), `sysDash`, `sysDot`, `sysDashDot`, `sysDashDotDot`, `dot`, `dash`, `lgDash`, `dashDot`, `lgDashDot`, `lgDashDotDot`, `none`                                                                                                 |
+| borderPreset                        | string                | `all`, `none`, `outside`, `inside`, `top`, `bottom`, `left`, `right`, `insideH`, `insideV`, `diagonalDown`, `diagonalUp`; `all` when only a color, width or dash is given                                                                      |
+| cells                               | `[{row, col}]`        | Only these cells get the shading and borders; omitted: the whole table                                                                                                                                                                         |
 
 ```json
 { "op": "setTableStyle", "target": { "slide": 0, "el": "e_TABLE" }, "styleName": "zebraBlue" }
@@ -217,6 +225,19 @@ keeps them). `slides read` shows a table's current `style`.
   "borderPreset": "all",
   "borderColor": "#BFBFBF",
   "borderWidthPt": 1
+}
+```
+
+```json
+{
+  "op": "setTableStyle",
+  "target": { "slide": 0, "el": "e_TABLE" },
+  "borderPreset": "bottom",
+  "borderWidthPt": 2.25,
+  "cells": [
+    { "row": 0, "col": 0 },
+    { "row": 0, "col": 1 }
+  ]
 }
 ```
 

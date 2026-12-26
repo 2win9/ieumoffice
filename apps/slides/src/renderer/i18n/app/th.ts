@@ -107,9 +107,6 @@ export const th = {
   appStatusSectionMovedUp: 'ย้ายส่วนขึ้นแล้ว',
   appStatusSectionMovedDown: 'ย้ายส่วนลงแล้ว',
   appStatusSlideMoved: 'ย้ายไปยังสไลด์ {page} แล้ว',
-  appStatusTableDeleteLimit:
-    'ต้องมีอย่างน้อยหนึ่งแถวและหนึ่งคอลัมน์ (ยังไม่รองรับตารางที่มีเซลล์ที่ผสาน)',
-  appStatusTableMergedUnsupported: 'ยังไม่รองรับการแทรกหรือลบแถว/คอลัมน์ในตารางที่มีเซลล์ที่ผสาน',
   appStatusInkCleared: 'ล้างหมึกบนสไลด์ปัจจุบันแล้ว',
   appCtxNewSlide: 'สไลด์ใหม่',
   appCtxDuplicateSlide: 'ทำสำเนาสไลด์',
@@ -144,10 +141,7 @@ export const th = {
   appCtxInsertColRight: 'แทรกคอลัมน์ทางขวา',
   appCtxDeleteRow: 'ลบแถว',
   appCtxDeleteCol: 'ลบคอลัมน์',
-  appCtxMergeRight: 'ผสานไปทางขวา',
   appCtxCellShading: 'การแรเงาเซลล์',
-  appCtxMergeDown: 'ผสานลงล่าง',
-  appCtxSplitCell: 'แยกเซลล์',
   appCtxCellAnchorTop: 'ข้อความชิดบน',
   appCtxCellAnchorMiddle: 'ข้อความกึ่งกลางแนวตั้ง',
   appCtxCellAnchorBottom: 'ข้อความชิดล่าง',
@@ -300,4 +294,7 @@ export const th = {
   appAcAdd: 'เพิ่ม',
   appAcDelete: 'ลบ',
   appLangNoText: 'ไม่มีข้อความให้ตั้งภาษา',
+  appStatusTableInsertFailed: 'ไม่สามารถแทรกแถวหรือคอลัมน์ในตารางนี้ได้',
+  appStatusTableSplitFailed: 'แยกเซลล์แบบนี้ไม่ได้',
+  appStatusTableFailed: 'เปลี่ยนแปลงตารางไม่ได้',
 } satisfies Record<keyof typeof zh, string>

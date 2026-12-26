@@ -17,7 +17,6 @@ import { FONT_SIZE_PT_MAX, FONT_SIZE_PT_MIN } from '@genoffice/pptx-ops/font-siz
 import {
   useDismissablePopover,
   useRibbonCollapse,
-  Dropdown,
   QuickPrintButton,
   THEME_COLORS,
   THEME_COLOR_SHADES,
@@ -31,7 +30,6 @@ import { ICON_COLORS } from '../insert-presets'
 import { THEME_PRESETS, type SlideThemePreset } from '../themes'
 import { armColorInput, toPickerHex } from '../color-input'
 import { nextPreset, prevPreset } from '../zoom-steps'
-import { TABLE_SHADING_COLORS } from './table-shading-colors'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useEscOverlay } from '../esc-overlay'
 import {
@@ -70,7 +68,6 @@ import {
   IconEditChartData,
   IconChangeChartType,
   IconPageBorders,
-  IconNoneX,
   IconShapes,
   IconShapeStyle,
   IconFillColor,
@@ -112,10 +109,11 @@ import { formatCmdLive } from './ribbon-shared'
 import { RibbonHomeTab } from './RibbonHomeTab'
 import { RibbonAnimationsTab } from './RibbonAnimationsTab'
 import { RibbonInsertTab } from './RibbonInsertTab'
+import { RibbonTableDesignTab, RibbonTableLayoutTab } from './RibbonTableTabs'
 import { RibbonTransitionsTab } from './RibbonTransitionsTab'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
 import { fitGallery } from './gallery-fit'
-import { autoContextTabForElement, contextTabForElement, type ContextTab } from './context-tabs'
+import { contextTabsFor, type ContextTab } from './context-tabs'
 import {
   defaultNewSlideSize,
   isPortrait,
@@ -168,6 +166,7 @@ const TAB_LABEL: Record<MainTab | ContextTab, StringKey> = {
   review: 'ribbonTabReview',
   view: 'ribbonTabView',
   tableDesign: 'ribbonTabTableDesign',
+  tableLayout: 'ribbonTabTableLayout',
   chartDesign: 'ribbonTabChartDesign',
   pictureFormat: 'ribbonTabPictureFormat',
   shapeFormat: 'ribbonTabShapeFormat',
@@ -266,100 +265,6 @@ function PenThumb({ kind, color }: { kind: PenPreset['kind']; color: string }) {
 }
 
 // ── Constants + helper components used by contextual tabs ─────────────────────
-
-/** Mini table thumbnail of a preset style (colors match the engine-side TABLE_STYLE_PRESETS literals) */
-function TableMiniPreview({
-  header,
-  band,
-  rowLine,
-  gridLine,
-  outline,
-}: {
-  /** Header row background color */
-  header?: string
-  /** Banded stripe color (rows 2/4) */
-  band?: string
-  /** Horizontal line color between rows */
-  rowLine?: string
-  /** All-gridlines color (horizontal + vertical) */
-  gridLine?: string
-  /** Outer border color */
-  outline?: string
-}) {
-  const W = 44
-  const H = 26
-  const rows = 4
-  const cols = 3
-  const rh = H / rows
-  const cw = W / cols
-  const hLines = [1, 2, 3].map((i) => i * rh)
-  const line = gridLine ?? rowLine
-  return (
-    <svg width={W} height={H} shapeRendering="crispEdges" aria-hidden>
-      <rect x={0} y={0} width={W} height={H} fill="#fff" />
-      {band &&
-        [1, 3].map((r) => <rect key={r} x={0} y={r * rh} width={W} height={rh} fill={band} />)}
-      {header && <rect x={0} y={0} width={W} height={rh} fill={header} />}
-      {line &&
-        hLines.map((y) => (
-          <line key={y} x1={0} y1={y} x2={W} y2={y} stroke={line} strokeWidth={1} />
-        ))}
-      {gridLine &&
-        [1, 2].map((c) => (
-          <line key={c} x1={c * cw} y1={0} x2={c * cw} y2={H} stroke={gridLine} strokeWidth={1} />
-        ))}
-      <rect
-        x={0.5}
-        y={0.5}
-        width={W - 1}
-        height={H - 1}
-        fill="none"
-        stroke={outline ?? '#E3E3E3'}
-        strokeWidth={1}
-      />
-    </svg>
-  )
-}
-
-/** UI descriptions of the 8 table preset styles */
-const TABLE_STYLE_PRESETS_UI: Array<{
-  key: string
-  label: StringKey
-  preview: { header?: string; band?: string; rowLine?: string; gridLine?: string; outline?: string }
-}> = [
-  { key: 'none', label: 'ribbonTableStyleNone', preview: {} },
-  {
-    key: 'lightGrid',
-    label: 'ribbonTableStyleLightGrid',
-    preview: { gridLine: '#BFBFBF', outline: '#BFBFBF' },
-  },
-  {
-    key: 'zebraBlue',
-    label: 'ribbonTableStyleZebraBlue',
-    preview: { header: '#4472C4', band: '#D6E4F0', outline: '#C9D8EA' },
-  },
-  {
-    key: 'zebraGray',
-    label: 'ribbonTableStyleZebraGray',
-    preview: { header: '#595959', band: '#EDEDED', outline: '#D0D0D0' },
-  },
-  {
-    key: 'headerDarkBlue',
-    label: 'ribbonTableStyleHeaderDarkBlue',
-    preview: { header: '#1F3864', rowLine: '#D9D9D9', outline: '#D0D0D0' },
-  },
-  {
-    key: 'headerOrange',
-    label: 'ribbonTableStyleHeaderOrange',
-    preview: { header: '#ED7D31', rowLine: '#D9D9D9', outline: '#D0D0D0' },
-  },
-  { key: 'noBorder', label: 'ribbonTableStyleNoBorder', preview: { band: '#F2F2F2' } },
-  {
-    key: 'fullBorder',
-    label: 'ribbonTableStyleFullBorder',
-    preview: { gridLine: '#595959', outline: '#595959' },
-  },
-]
 
 /** Chart style presets (legend/gridlines/data labels/bar width combinations, applied to the same-named EditChartOp fields) */
 interface ChartStylePreset {
@@ -598,33 +503,6 @@ const CHART_COLOR_SCHEME_UI: Array<{ key: string; label: StringKey; colors: stri
   { key: 'mono', label: 'ribbonSchemeMono', colors: ['#404040', '#666666', '#888888', '#AAAAAA'] },
 ]
 
-/** Table option toggle button (state can't be displayed, click only toggles). */
-function TableToggleBtn({
-  label,
-  on,
-  disabled,
-  onClick,
-  offClick,
-}: {
-  label: string
-  on: boolean
-  disabled?: boolean
-  onClick: () => void
-  offClick: () => void
-}) {
-  const { t } = useI18n()
-  return (
-    <button
-      className={`rb-icon ${on ? 'active' : ''}`}
-      disabled={disabled}
-      data-tip={t(on ? 'ribbonToggleOffTip' : 'ribbonToggleOnTip', { name: label })}
-      onClick={() => (on ? offClick() : onClick())}
-    >
-      {label}
-    </button>
-  )
-}
-
 function DisabledBig({ icon, label }: { icon: ReactNode; label: string }) {
   const { t } = useI18n()
   return (
@@ -642,6 +520,8 @@ const COLLAPSE_ORDER: Record<string, string[]> = {
   insert: ['media', 'links', 'symbols', 'images', 'illustrations', 'text'],
   transitions: ['transitions'],
   animations: ['animation'],
+  tableDesign: ['tblStyles', 'tblOptions'],
+  tableLayout: ['tblSelect', 'tblSize', 'tblMerge', 'tblCellSize', 'tblAlign', 'tblRows'],
 }
 
 /** Bundled seamless texture-fill presets (tiled at natural size when applied). */
@@ -666,29 +546,6 @@ async function urlToBase64(url: string): Promise<string> {
 }
 
 /** Right-pointing chevron on the gradient/texture submenu rows. */
-/** Table border weight picker (the old <select> was uncontrolled; the picked value lives here). */
-function BorderWeightDropdown({
-  tip,
-  onPick,
-}: {
-  readonly tip?: string
-  readonly onPick: (pt: number) => void
-}) {
-  const [val, setVal] = useState('1')
-  return (
-    <Dropdown
-      className="rb-border-weight-dd"
-      value={val}
-      tip={tip}
-      options={['0.5', '1', '1.5', '2.25', '3'].map((v) => ({ value: v, label: `${v}pt` }))}
-      onPick={(v) => {
-        setVal(v)
-        onPick(Number(v))
-      }}
-    />
-  )
-}
-
 function RbSubCaret() {
   return (
     <svg
@@ -1056,6 +913,7 @@ export function Ribbon({
   onTextColor,
   curBulletChar,
   curAlign,
+  table,
   text,
   curRtl,
   curFontFamily,
@@ -1145,10 +1003,6 @@ export function Ribbon({
   onPictureCutout,
   onPictureReplace,
   onPictureRotate,
-  onEditTableStyle,
-  tableStyleFlags,
-  tableActiveCell,
-  tableActiveCells,
   onEditChart,
   onOpenChartDataDialog,
   onArrange,
@@ -1164,8 +1018,7 @@ export function Ribbon({
   onToggleSelectionPane,
 }: Props) {
   const { t, lang } = useI18n()
-  const contextTab = contextTabForElement(contextElementType ?? null)
-  const autoContextTab = autoContextTabForElement(contextElementType ?? null)
+  const contextTabs = contextTabsFor(contextElementType)
 
   const [tab, setTab] = useState<MainTab | ContextTab>('home')
   useEffect(() => onTab?.(tab), [tab, onTab])
@@ -1307,8 +1160,8 @@ export function Ribbon({
   // commits). The shared installer covers outside mousedown, window blur and
   // the shell app:chrome-pressed relay; panels survive via stopPropagation.
   useDismissablePopover(anyPanelOpen, closePanels)
-  // Escape closes the popup and leaves the selection on the slide alone
-  useEscOverlay(anyPanelOpen || fileOpen, closePanels)
+  // Escape closes the popup and leaves the selection on the slide, and the text being edited, alone
+  useEscOverlay(anyPanelOpen || fileOpen, closePanels, true)
 
   // ── Responsive collapse (PowerPoint model): the collapsed set is a pure
   // function of the current width, never of resize history — a gallery shows
@@ -1326,7 +1179,13 @@ export function Ribbon({
   })
   // what the tab's gallery has in use: the cards that fit are found anew when it changes
   const galleryPick =
-    tab === 'transitions' ? transitions.info.kind : tab === 'animations' ? animations.current : null
+    tab === 'transitions'
+      ? transitions.info.kind
+      : tab === 'animations'
+        ? animations.current
+        : tab === 'tableDesign'
+          ? table.target?.table.styleId
+          : null
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const inlineWidthsRef = useRef(new Map<string, number>())
   const collapsedWidthsRef = useRef(new Map<string, number>())
@@ -1408,28 +1267,20 @@ export function Ribbon({
     }
   }, [tab, collapsedGroups, galleryPick])
 
-  // Contextual tab auto-switch: pictures/tables/charts jump to their format
-  // tab; shapes only reveal Shape Format (PowerPoint parity, so Home stays put for
-  // text formatting). Leaving a tab that is no longer offered falls back to Home.
-  const prevContextTab = useRef<ContextTab | null>(null)
+  // A tab that is no longer offered makes way for Home
+  const prevContextTabs = useRef(contextTabs)
   useEffect(() => {
-    const previousContextTab = prevContextTab.current
-    if (contextTab !== previousContextTab) {
-      if (autoContextTab) {
-        setTab(autoContextTab)
-      } else if (previousContextTab) {
-        setTab((cur) => (cur === previousContextTab ? 'home' : cur))
-      }
-    }
-    prevContextTab.current = contextTab
-  }, [contextTab, autoContextTab])
+    const gone = prevContextTabs.current.filter((was) => !contextTabs.includes(was))
+    prevContextTabs.current = contextTabs
+    if (gone.length) setTab((cur) => (gone.includes(cur as ContextTab) ? 'home' : cur))
+  }, [contextTabs])
 
   const handledTabRequest = useRef(0)
   useEffect(() => {
     if (!tabRequest || tabRequest.seq === handledTabRequest.current) return
     handledTabRequest.current = tabRequest.seq
-    if (tabRequest.tab === contextTab) setTab(tabRequest.tab)
-  }, [tabRequest, contextTab])
+    if (contextTabs.includes(tabRequest.tab)) setTab(tabRequest.tab)
+  }, [tabRequest, contextTabs])
 
   /** Insert tab dropdown big button (click toggles, content stopPropagation) */
   const dropBig = (
@@ -1603,6 +1454,7 @@ export function Ribbon({
     onToggleScreenRecord,
     recording,
     slideCount,
+    table,
     text,
     zoom,
     arrangeOpen,
@@ -1826,7 +1678,7 @@ export function Ribbon({
             {t(TAB_LABEL[tb])}
           </button>
         ))}
-        {contextTab && (
+        {contextTabs.map((contextTab) => (
           <button
             key={contextTab}
             className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(tab === contextTab)}`}
@@ -1839,7 +1691,7 @@ export function Ribbon({
           >
             {t(TAB_LABEL[contextTab])}
           </button>
-        )}
+        ))}
         <span className="ribbon-tabs-spacer" />
       </div>
 
@@ -2487,151 +2339,9 @@ export function Ribbon({
             </Group>
           </>
         ) : tab === 'tableDesign' ? (
-          <>
-            <Group label={t('ribbonGroupTableStyles')}>
-              {TABLE_STYLE_PRESETS_UI.map((p) => (
-                <button
-                  key={p.key}
-                  className="rb-table-style-card"
-                  data-tip={t(p.label)}
-                  disabled={!onEditTableStyle}
-                  onClick={() => onEditTableStyle?.({ styleName: p.key })}
-                >
-                  <span className="rb-table-style-preview">
-                    <TableMiniPreview {...p.preview} />
-                  </span>
-                  <span className="rb-table-style-label">{t(p.label)}</span>
-                </button>
-              ))}
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupTableOptions')}>
-              <TableToggleBtn
-                label={t('ribbonHeaderRow')}
-                on={tableStyleFlags?.firstRow ?? false}
-                disabled={!onEditTableStyle}
-                onClick={() => onEditTableStyle?.({ firstRow: true })}
-                offClick={() => onEditTableStyle?.({ firstRow: false })}
-              />
-              <TableToggleBtn
-                label={t('ribbonBandedRows')}
-                on={tableStyleFlags?.bandRow ?? false}
-                disabled={!onEditTableStyle}
-                onClick={() => onEditTableStyle?.({ bandRow: true })}
-                offClick={() => onEditTableStyle?.({ bandRow: false })}
-              />
-              <TableToggleBtn
-                label={t('ribbonTableRtl')}
-                on={tableStyleFlags?.rtl ?? false}
-                disabled={!onEditTableStyle}
-                onClick={() => onEditTableStyle?.({ rtl: true })}
-                offClick={() => onEditTableStyle?.({ rtl: false })}
-              />
-            </Group>
-            <div className="ribbon-sep" />
-            {(() => {
-              const targetCells =
-                tableActiveCells && tableActiveCells.length > 0
-                  ? tableActiveCells
-                  : tableActiveCell
-                    ? [tableActiveCell]
-                    : null
-              const cellScope = targetCells ? { cells: targetCells } : {}
-              return (
-                <>
-                  <Group
-                    label={targetCells ? t('ribbonGroupShadingCell') : t('ribbonGroupShading')}
-                  >
-                    <div className="rb-table-shading">
-                      {TABLE_SHADING_COLORS.map((c) => (
-                        <button
-                          key={c}
-                          className="rb-color-swatch"
-                          style={{ background: c }}
-                          data-tip={c}
-                          aria-label={c}
-                          disabled={!onEditTableStyle}
-                          // preventDefault keeps a cell text-edit session alive so shading targets that cell
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() =>
-                            onEditTableStyle?.({
-                              shadingColor: c,
-                              ...cellScope,
-                            })
-                          }
-                        />
-                      ))}
-                      <button
-                        className="rb-color-swatch rb-color-none"
-                        data-tip={t('ribbonNoShading')}
-                        aria-label={t('ribbonNoShading')}
-                        disabled={!onEditTableStyle}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() =>
-                          onEditTableStyle?.({
-                            shadingColor: 'none',
-                            ...cellScope,
-                          })
-                        }
-                      >
-                        <IconNoneX size={12} />
-                      </button>
-                    </div>
-                  </Group>
-                  <div className="ribbon-sep" />
-                  <Group label={t('ribbonGroupBorders')}>
-                    <div className="rb-table-border-row">
-                      <button
-                        className="rb-icon"
-                        data-tip={t('ribbonAllBordersTip')}
-                        aria-label={t('ribbonAllBordersTip')}
-                        disabled={!onEditTableStyle}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() =>
-                          onEditTableStyle?.({
-                            borderPreset: 'all',
-                            borderColor: '#000000',
-                            borderWidthPt: 1,
-                            ...cellScope,
-                          })
-                        }
-                      >
-                        ⊞
-                      </button>
-                      <button
-                        className="rb-icon"
-                        data-tip={t('ribbonClearBordersTip')}
-                        aria-label={t('ribbonClearBordersTip')}
-                        disabled={!onEditTableStyle}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => onEditTableStyle?.({ borderPreset: 'none', ...cellScope })}
-                      >
-                        ⊟
-                      </button>
-                    </div>
-                    <div className="rb-table-border-row">
-                      <span className="rb-label">{t('ribbonBorderColorLabel')}</span>
-                      <input
-                        type="color"
-                        defaultValue="#000000"
-                        className="rb-color-input"
-                        data-tip={t('ribbonBorderColorTip')}
-                        onPointerDown={(e) => armColorInput(e.currentTarget)}
-                        onChange={(e) =>
-                          onEditTableStyle?.({ borderColor: e.target.value, ...cellScope })
-                        }
-                      />
-                      <span className="rb-label">{t('ribbonBorderWeightLabel')}</span>
-                      <BorderWeightDropdown
-                        tip={t('ribbonBorderWeightTip')}
-                        onPick={(pt) => onEditTableStyle?.({ borderWidthPt: pt, ...cellScope })}
-                      />
-                    </div>
-                  </Group>
-                </>
-              )
-            })()}
-          </>
+          <RibbonTableDesignTab rb={tabCtx} />
+        ) : tab === 'tableLayout' ? (
+          <RibbonTableLayoutTab rb={tabCtx} />
         ) : tab === 'chartDesign' ? (
           <>
             {/* Chart Design group order: chart layout | chart styles | data | type */}

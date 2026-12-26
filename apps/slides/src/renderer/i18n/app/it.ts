@@ -120,10 +120,6 @@ export const it = {
   appStatusSectionMovedUp: 'Sezione spostata in alto',
   appStatusSectionMovedDown: 'Sezione spostata in basso',
   appStatusSlideMoved: 'Spostato alla diapositiva {page}',
-  appStatusTableDeleteLimit:
-    'Devono rimanere almeno una riga e una colonna (le tabelle con celle unite non sono ancora supportate)',
-  appStatusTableMergedUnsupported:
-    "L'inserimento o l'eliminazione di righe/colonne non è ancora supportato per le tabelle con celle unite",
   appStatusInkCleared: 'Input penna cancellato nella diapositiva corrente',
   appCtxNewSlide: 'Nuova diapositiva',
   appCtxDuplicateSlide: 'Duplica diapositiva',
@@ -158,10 +154,7 @@ export const it = {
   appCtxInsertColRight: 'Inserisci colonna a destra',
   appCtxDeleteRow: 'Elimina riga',
   appCtxDeleteCol: 'Elimina colonna',
-  appCtxMergeRight: 'Unisci a destra',
   appCtxCellShading: 'Ombreggiatura cella',
-  appCtxMergeDown: 'Unisci in basso',
-  appCtxSplitCell: 'Dividi cella',
   appCtxCellAnchorTop: 'Allinea testo in alto',
   appCtxCellAnchorMiddle: 'Centra testo verticalmente',
   appCtxCellAnchorBottom: 'Allinea testo in basso',
@@ -319,4 +312,7 @@ export const it = {
   appAcAdd: 'Aggiungi',
   appAcDelete: 'Elimina',
   appLangNoText: 'Nessun testo di cui impostare la lingua',
+  appStatusTableInsertFailed: 'Impossibile inserire righe o colonne in questa tabella',
+  appStatusTableSplitFailed: 'Non è possibile dividere queste celle in questo modo',
+  appStatusTableFailed: 'Impossibile modificare la tabella',
 } satisfies Record<keyof typeof zh, string>

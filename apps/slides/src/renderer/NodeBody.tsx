@@ -57,6 +57,7 @@ import { ChartBody } from './ChartBody'
 import { needsTextFrameHitArea } from './text-hit-area'
 import { warpGlyphs, measureGlyph } from './text-warp'
 import { CANVAS_COLORS } from './canvas-colors'
+import { cellFace, solidCells } from './table-fills'
 
 export interface NodeBodyProps {
   node: RenderNode
@@ -310,20 +311,20 @@ export const NodeBody = React.memo(function NodeBody({
             {...fillToKonva(table.bgFill, tblW, tblH, images, { x: box.x, y: box.y })}
           />
         )}
+        {[...solidCells(table)].map(([color, data]) => (
+          <Path key={color} data={data} {...fillToKonva({ kind: 'solid', color }, 0, 0, images)} />
+        ))}
         {table.cells.map((cell, i) => (
           <React.Fragment key={i}>
-            {/* Bevel bands tile the outer ring, so the face keeps to the inner rect and a
-                translucent fill never composites twice */}
-            <Rect
-              x={cell.x + (cell.bevel?.widthPx ?? 0)}
-              y={cell.y + (cell.bevel?.widthPx ?? 0)}
-              width={cell.w - 2 * (cell.bevel?.widthPx ?? 0)}
-              height={cell.h - 2 * (cell.bevel?.widthPx ?? 0)}
-              {...fillToKonva(cell.fill, cell.w, cell.h, images, {
-                x: box.x + cell.x,
-                y: box.y + cell.y,
-              })}
-            />
+            {cell.fill.kind !== 'solid' && (
+              <Rect
+                {...cellFace(cell)}
+                {...fillToKonva(cell.fill, cell.w, cell.h, images, {
+                  x: box.x + cell.x,
+                  y: box.y + cell.y,
+                })}
+              />
+            )}
             {cell.bevel && <CellBevelBands cell={cell} bevel={cell.bevel} />}
           </React.Fragment>
         ))}

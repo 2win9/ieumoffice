@@ -399,7 +399,7 @@ describe('vector export: composites', () => {
       ],
     }
     const { svg } = await renderSlideToSvg(slide([table]), new Map())
-    expect(svg).toContain('<rect x="0" y="0" width="200" height="40" fill="#EEEEEE"/>')
+    expect(svg).toContain('<path d="M0 0h200v40h-200z" fill="#EEEEEE"/>')
     expect(svg).toContain(
       '<line x1="0" y1="40" x2="200" y2="40" stroke="#000000" stroke-width="1"/>',
     )

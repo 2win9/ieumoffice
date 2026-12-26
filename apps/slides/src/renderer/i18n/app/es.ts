@@ -117,10 +117,6 @@ export const es = {
   appStatusSectionMovedUp: 'La sección se movió hacia arriba',
   appStatusSectionMovedDown: 'La sección se movió hacia abajo',
   appStatusSlideMoved: 'Se movió a la diapositiva {page}',
-  appStatusTableDeleteLimit:
-    'Debe quedar al menos una fila y una columna (aún no se admiten tablas con celdas combinadas)',
-  appStatusTableMergedUnsupported:
-    'Aún no se admite insertar o eliminar filas/columnas en tablas con celdas combinadas',
   appStatusInkCleared: 'Entrada de lápiz borrada en la diapositiva actual',
   appCtxNewSlide: 'Nueva diapositiva',
   appCtxDuplicateSlide: 'Duplicar diapositiva',
@@ -155,10 +151,7 @@ export const es = {
   appCtxInsertColRight: 'Insertar columna a la derecha',
   appCtxDeleteRow: 'Eliminar fila',
   appCtxDeleteCol: 'Eliminar columna',
-  appCtxMergeRight: 'Combinar a la derecha',
   appCtxCellShading: 'Sombreado de celda',
-  appCtxMergeDown: 'Combinar hacia abajo',
-  appCtxSplitCell: 'Dividir celda',
   appCtxCellAnchorTop: 'Texto arriba',
   appCtxCellAnchorMiddle: 'Texto centrado verticalmente',
   appCtxCellAnchorBottom: 'Texto abajo',
@@ -315,4 +308,7 @@ export const es = {
   appAcAdd: 'Agregar',
   appAcDelete: 'Eliminar',
   appLangNoText: 'No hay texto cuyo idioma se pueda definir',
+  appStatusTableInsertFailed: 'No se pueden insertar filas ni columnas en esta tabla',
+  appStatusTableSplitFailed: 'No se pueden dividir así estas celdas',
+  appStatusTableFailed: 'No se pudo cambiar la tabla',
 } satisfies Record<keyof typeof zh, string>

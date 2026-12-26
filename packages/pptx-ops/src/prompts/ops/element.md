@@ -127,13 +127,14 @@ Moves, resizes and rotates an element. `box` is the full new frame in EMU; pass
 all four numbers even when only one changes (read the current values from
 `read_slide` or an `execute_slide_script` `els` entry).
 
-| Field           | Type                 | Notes                                                                      |
-| --------------- | -------------------- | -------------------------------------------------------------------------- |
-| box             | `{x, y, cx, cy}` EMU | Required for top-level elements                                            |
-| rotDeg          | number               | Degrees clockwise; omitted = 0                                             |
-| absBox          | `{x, y, cx, cy}` EMU | Group children only: document-space frame (the op converts to child space) |
-| group           | string               | Group children only                                                        |
-| resizeTableGrid | boolean              | Tables only: redistribute columns/rows to the new frame                    |
+| Field           | Type                 | Notes                                                                                           |
+| --------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
+| box             | `{x, y, cx, cy}` EMU | Required for top-level elements                                                                 |
+| rotDeg          | number               | Degrees clockwise; omitted = 0. Tables and charts are never turned                              |
+| absBox          | `{x, y, cx, cy}` EMU | Group children only: document-space frame (the op converts to child space)                      |
+| group           | string               | Group children only                                                                             |
+| resizeTableGrid | boolean              | Tables only: redistribute columns/rows to the new frame                                         |
+| scaleText       | number               | Tables only, with resizeTableGrid: makes the text and the cell margins that many times as large |
 
 ```json
 {

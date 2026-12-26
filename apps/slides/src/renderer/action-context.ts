@@ -19,9 +19,11 @@ import type {
 import type { BrushFormat } from './format-brush'
 import type { InkTool } from './ink'
 import type { PathPointMenuRow } from './motion-path-edit'
+import type { ContextTab } from './components/context-tabs'
 import type { SlidesViewMode } from './components/ribbon-shared'
 import type { CustomShow } from './slideshow-utils'
 import type { TableCellSelection } from './table-selection'
+import type { TableRibbon } from './use-table-tools'
 import type { TextRibbon } from './use-text-tools'
 
 type Set<T> = React.Dispatch<React.SetStateAction<T>>
@@ -307,6 +309,10 @@ export interface ActionCtx {
     preview?: boolean,
     groupId?: string,
   ) => Promise<void>
+  /** Bring up the tab of what was just inserted; one that is merely picked leaves the tab as it is */
+  openContextTab: (tab: ContextTab) => void
+  /** The commands for what is picked in a table */
+  table: TableRibbon
   /** Open the format-background pane (canvas context menu entry) */
   openBgFormat: () => void
   /** Open the format pane for the selection; 'size' lands on its Size & Properties tab */

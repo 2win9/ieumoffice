@@ -109,10 +109,6 @@ export const en = {
   appStatusSectionMovedUp: 'Section moved up',
   appStatusSectionMovedDown: 'Section moved down',
   appStatusSlideMoved: 'Moved to slide {page}',
-  appStatusTableDeleteLimit:
-    'At least one row and one column must remain (tables with merged cells are not supported yet)',
-  appStatusTableMergedUnsupported:
-    'Inserting or deleting rows/columns is not supported for tables with merged cells yet',
   appStatusInkCleared: 'Ink cleared on the current slide',
   appCtxNewSlide: 'New Slide',
   appCtxDuplicateSlide: 'Duplicate Slide',
@@ -147,10 +143,7 @@ export const en = {
   appCtxInsertColRight: 'Insert Column to the Right',
   appCtxDeleteRow: 'Delete Row',
   appCtxDeleteCol: 'Delete Column',
-  appCtxMergeRight: 'Merge Right',
   appCtxCellShading: 'Cell Shading',
-  appCtxMergeDown: 'Merge Down',
-  appCtxSplitCell: 'Split Cell',
   appCtxCellAnchorTop: 'Align Text Top',
   appCtxCellAnchorMiddle: 'Center Text Vertically',
   appCtxCellAnchorBottom: 'Align Text Bottom',
@@ -305,4 +298,7 @@ export const en = {
   appAcAdd: 'Add',
   appAcDelete: 'Delete',
   appLangNoText: 'There is no text to set the language of',
+  appStatusTableInsertFailed: 'Cannot insert rows or columns in this table',
+  appStatusTableSplitFailed: 'These cells cannot be split like that',
+  appStatusTableFailed: 'The table could not be changed',
 } satisfies Record<keyof typeof zh, string>

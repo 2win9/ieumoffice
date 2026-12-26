@@ -61,18 +61,15 @@ import type {
   PasteElementsOp,
   DuplicateElementsOp,
   EditTableCellOp,
-  EditTableStyleOp,
   EditChartOp,
   EditPictureSrcRectOp,
   EditPictureOpacityOp,
   GroupElementsOp,
   UngroupElementOp,
   BatchEditTransformOp,
-  SetTableColWidthOp,
   SetTableRowHeightOp,
   SetTableCellAnchorOp,
   TableStructureIpcOp,
-  TableMergeIpcOp,
   ReorderElementOp,
   SetAdvanceTimesOp,
   SetAnimationsOp,
@@ -359,16 +356,18 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:set-element-name', op),
   editTableCell: (op: EditTableCellOp) => ipcRenderer.invoke('slides:edit-table-cell', op),
   tableStructure: (op: TableStructureIpcOp) => ipcRenderer.invoke('slides:table-structure', op),
-  tableMerge: (op: TableMergeIpcOp) => ipcRenderer.invoke('slides:table-merge', op),
-  setTableColWidth: (op: SetTableColWidthOp) =>
-    ipcRenderer.invoke('slides:set-table-col-width', op),
+  editTable: (op: Parameters<SlidesApi['editTable']>[0]) =>
+    ipcRenderer.invoke('slides:edit-table', op),
+  fitTableColumn: (op: Parameters<SlidesApi['fitTableColumn']>[0]) =>
+    ipcRenderer.invoke('slides:fit-table-column', op),
+  tableStyleSamples: (op: Parameters<SlidesApi['tableStyleSamples']>[0]) =>
+    ipcRenderer.invoke('slides:table-style-samples', op),
   setTableRowHeight: (op: SetTableRowHeightOp) =>
     ipcRenderer.invoke('slides:set-table-row-height', op),
   setTableCellVert: (op: Parameters<SlidesApi['setTableCellVert']>[0]) =>
     ipcRenderer.invoke('slides:set-table-cell-vert', op),
   setTableCellAnchor: (op: SetTableCellAnchorOp) =>
     ipcRenderer.invoke('slides:set-table-cell-anchor', op),
-  editTableStyle: (op: EditTableStyleOp) => ipcRenderer.invoke('slides:edit-table-style', op),
   editChart: (op: EditChartOp) => ipcRenderer.invoke('slides:edit-chart', op),
   getChartColorSchemes: () => ipcRenderer.invoke('slides:chart-color-schemes'),
   getChartData: (slideIndex: number, sourceId: string) =>
@@ -452,6 +451,9 @@ const api: SlidesApi = {
   aiSnapshotAlive: (ids: number[]) => ipcRenderer.invoke('slides:ai-snapshot-alive', ids),
   undo: () => ipcRenderer.invoke('slides:undo'),
   redo: () => ipcRenderer.invoke('slides:redo'),
+  noteView: (view: Parameters<SlidesApi['noteView']>[0]) =>
+    ipcRenderer.send('slides:note-view', view),
+  historyView: () => ipcRenderer.invoke('slides:history-view'),
   pickExportDir: () => ipcRenderer.invoke('slides:pick-export-dir'),
   exportImages: (op: ExportImagesOp) => ipcRenderer.invoke('slides:export-images', op),
   pickExportPdfPath: (defaultName: string) =>

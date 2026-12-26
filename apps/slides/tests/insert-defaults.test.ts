@@ -152,6 +152,7 @@ describe('insert actions use the measured frames', () => {
   const setCurrent = vi.fn()
   const setSelectedSlides = vi.fn()
   const setDirty = vi.fn()
+  const openContextTab = vi.fn()
   const titled = (text: string) => ({
     type: 'text',
     placeholder: 'title',
@@ -186,6 +187,7 @@ describe('insert actions use the measured frames', () => {
     setCurrent,
     setSelectedSlides,
     setDirty,
+    openContextTab,
   } as unknown as ActionCtx
 
   beforeEach(() => {
@@ -211,6 +213,8 @@ describe('insert actions use the measured frames', () => {
     expect(api.addChart).toHaveBeenCalledWith(
       expect.objectContaining({ slideIndex: 0, xPx: 214, yPx: 76, wPx: 853, hPx: 569 }),
     )
+    // what comes in brings its tools along; selecting it later does not
+    expect(openContextTab).toHaveBeenCalledWith('chartDesign')
     await insertSmartArt(ctx, SMARTART_GALLERY[0]!)
     expect(api.addSmartArt).toHaveBeenCalledWith(
       expect.objectContaining({ slideIndex: 0, xPx: 214, yPx: 76, wPx: 853, hPx: 569 }),

@@ -13,7 +13,12 @@ import type { SlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
  */
 import type { RenderSlide, TextLine } from '@genoffice/pptx-render'
 import type { SlideTemplatePreviewRole } from '@genoffice/pipelines/slides/templates'
-import type { CustGeomPathCmd, SlideComment, SectionInfo } from '@genoffice/pptx-engine'
+import type {
+  CustGeomPathCmd,
+  SlideComment,
+  SectionInfo,
+  TableBorderPreset,
+} from '@genoffice/pptx-engine'
 import type { AnimPresetKind } from '@genoffice/pptx-engine/anim-presets'
 import type {
   SlideTransitionKind,
@@ -1036,23 +1041,83 @@ export interface TableStructureIpcOp {
   before?: boolean
 }
 
-/** Merge/split cells (row/col are model coordinates; col is the tc index). */
-export interface TableMergeIpcOp {
-  slideIndex: number
-  sourceId: string
-  kind: 'merge-right' | 'merge-down' | 'split'
-  row: number
-  col: number
+/** What an edit is made on: the slide shown and what is picked there */
+export interface DeckView {
+  /** part path of the slide, which it keeps when slides move */
+  slide: string
+  /** durable ids of the objects picked, or typed in */
+  ids: string[]
+  /** the cells picked in a table, or the one typed in */
+  cells?: Array<{ row: number; col: number }>
 }
 
-/** Drag-resize column width (pixel value; the main process converts back to EMU). */
-export interface SetTableColWidthOp {
-  slideIndex: number
-  sourceId: string
-  col: number
-  wPx: number
-  fitWidthPx: number
+/** The options of a table style: which rows and columns stand out */
+export type TableStyleFlags = Partial<
+  Record<'firstRow' | 'lastRow' | 'firstCol' | 'lastCol' | 'bandRow' | 'bandCol', boolean>
+>
+
+/** A built-in table style on a table of five rows and columns, for its picture in the gallery */
+export interface TableStyleSample {
+  id: string
+  /** PowerPoint's English name of it, "Medium Style 2 - Accent 1" */
+  name: string
+  /** what shows through where a cell has no fill */
+  bg?: string
+  /** row by row */
+  cells: Array<{ fill: string | null; ink: string; bold: boolean }>
+  /** colors of the lines from the top one on, each by column */
+  across: Array<Array<string | null>>
+  /** colors of the lines beside the cells of a row, from its left one on, row by row */
+  down: Array<Array<string | null>>
 }
+
+/** The look of a table: what is left out stays as it is */
+export interface TableStylePatch extends TableStyleFlags {
+  /** A built-in style, by its GUID */
+  styleId?: string
+  /** Right-to-left table (tblPr rtl: mirrored grid) */
+  rtl?: boolean
+  /** #RRGGBB or 'none' */
+  shadingColor?: string
+  /** #RRGGBB; without it the text color of the theme */
+  borderColor?: string
+  borderWidthPt?: number
+  /** a:prstDash val; 'none' = no line */
+  borderDash?: string
+  borderPreset?: TableBorderPreset
+  /** Its lines go when they are all there already */
+  borderToggle?: boolean
+}
+
+/** One op on a table as pptx-ops has it (prompts/ops/table.md), without its target; lengths in EMU */
+export type TableOp =
+  | {
+      op: 'tableStructure'
+      kind: TableStructureIpcOp['kind']
+      index: number
+      before?: boolean
+      count?: number
+    }
+  | { op: 'tableMerge'; kind: 'merge-range'; row: number; col: number; row2: number; col2: number }
+  | {
+      op: 'tableMerge'
+      kind: 'split'
+      row: number
+      col: number
+      cells: Array<{ row: number; col: number }>
+      cols: number
+      rows: number
+      /** the rows as they are drawn: it is what is seen that is divided */
+      rowHeights: number[]
+    }
+  | { op: 'setTableRowHeight'; row: number; hEmu: number }
+  | { op: 'setTableColWidth'; col: number; wEmu: number }
+  | {
+      op: 'setTableCellMargins'
+      cells: Array<{ row: number; col: number }>
+      margins: Partial<Record<'l' | 'r' | 't' | 'b', number>> | null
+    }
+  | ({ op: 'setTableStyle'; cells?: Array<{ row: number; col: number }> } & TableStylePatch)
 
 /** Drag-resize row height (pixel value; the main process converts back to EMU). */
 export interface SetTableRowHeightOp {
@@ -1135,6 +1200,9 @@ export interface EditTransformOp {
    * and the final commit (preview omitted/false) push nothing — a whole drag takes one undo step.
    */
   preview?: boolean
+  /** A table: with the commit its text and cell margins become as much larger as it is wider now
+   *  than before the gesture (Shift on a corner, Lock aspect ratio) */
+  scaleText?: boolean
 }
 
 /**
@@ -1310,30 +1378,6 @@ export interface HeaderFooterOp {
   /** Write the date as a dynamic datetime field (auto-updates when opened in PowerPoint) */
   dateAuto?: boolean
   fitWidthPx: number
-}
-
-/** Table style edit: apply a preset style (whole table) or change header/banding toggles/shading/borders. */
-export interface EditTableStyleOp {
-  slideIndex: number
-  sourceId: string
-  /** Preset style name (see TABLE_STYLE_PRESETS); takes precedence over the other fields */
-  styleName?: string
-  /** Header row toggle (first-row emphasis) */
-  firstRow?: boolean
-  /** Banded rows toggle */
-  bandRow?: boolean
-  /** Right-to-left table toggle (tblPr rtl: mirrored grid) */
-  rtl?: boolean
-  /** Shading color #RRGGBB or 'none' (null = unchanged) */
-  shadingColor?: string | null
-  /** Border color #RRGGBB (null = unchanged) */
-  borderColor?: string | null
-  /** Border width (pt, null = unchanged) */
-  borderWidthPt?: number | null
-  /** 'all' = all border lines; 'none' = clear border lines; null = unchanged */
-  borderPreset?: 'all' | 'none' | null
-  /** Cells the shading/border edit applies to, as (row, tc index); undefined = whole table */
-  cells?: Array<{ row: number; col: number }>
 }
 
 /** Chart edit (charts created by this app): change type / data / colors. */
@@ -1814,10 +1858,24 @@ export interface SlidesApi {
   tableStructure: (
     op: TableStructureIpcOp,
   ) => Promise<{ slide: RenderSlide; sourceId: string } | null>
-  /** Merge/split cells */
-  tableMerge: (op: TableMergeIpcOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
-  /** Drag-resize column width (element id stable) */
-  setTableColWidth: (op: SetTableColWidthOp) => Promise<RenderSlide | null>
+  /** A command on a table: its ops run in order and are one undo step. The table may have another id then */
+  editTable: (op: {
+    slideIndex: number
+    sourceId: string
+    ops: TableOp[]
+  }) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  /** Makes a column as wide as its longest line; null when there is no text in it */
+  fitTableColumn: (op: {
+    slideIndex: number
+    sourceId: string
+    col: number
+  }) => Promise<RenderSlide | null>
+  /** The built-in table styles as a table on that slide is drawn with them, in the order of the gallery */
+  tableStyleSamples: (op: {
+    slideIndex: number
+    flags: TableStyleFlags
+  }) => Promise<TableStyleSample[]>
+  /** Drag-resize row height (element id stable) */
   setTableRowHeight: (op: SetTableRowHeightOp) => Promise<RenderSlide | null>
   setTableCellAnchor: (op: SetTableCellAnchorOp) => Promise<RenderSlide | null>
   /** Text direction of the cells given, in one undo step */
@@ -1993,14 +2051,13 @@ export interface SlidesApi {
   /** Undo/redo (main-process snapshot history): returns the restored full RenderSlide array, null when nothing to undo */
   undo: () => Promise<RenderSlide[] | null>
   redo: () => Promise<RenderSlide[] | null>
+  /** What is shown and picked from now on: the next edit is made on it */
+  noteView: (view: DeckView) => void
+  /** After undo or redo: what the edit undone or redone was made on */
+  historyView: () => Promise<DeckView | null>
   // slides: after saving, the main process reopens the file (clears dirty + refreshes byte
   // anchors) and all element ids update; the renderer must replace its RenderSlide with this,
   // or old sourceIds dangle and later edits silently fail
-  /** Table style edit (works for tables created by this app or already modeled); returns the updated page */
-  /** sourceId: the table's new element id after reparse (the renderer uses it to keep the selection), null on error */
-  editTableStyle: (
-    op: EditTableStyleOp,
-  ) => Promise<{ slide: RenderSlide; sourceId: string | null } | null>
   /** Chart edit (charts created by this app, rebuilds the chart part); returns the updated page */
   /** sourceId: the chart's new element id after reparse (the renderer uses it to keep the selection), null on error */
   editChart: (op: EditChartOp) => Promise<{ slide: RenderSlide; sourceId: string | null } | null>

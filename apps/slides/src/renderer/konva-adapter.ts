@@ -1886,6 +1886,11 @@ export function isConnectorNode(node: RenderNode): boolean {
   return (node.type === 'shape' || node.type === 'text') && !!(node as ShapeRenderNode).line
 }
 
+/** PowerPoint turns no table and no chart: it draws them upright whatever their frame says */
+export function canTurn(node: RenderNode): boolean {
+  return node.type !== 'table' && node.type !== 'chart'
+}
+
 export function isEditableText(node: RenderNode): node is ShapeRenderNode {
   if (node.type !== 'text' && node.type !== 'shape') return false
   // A shape with no text body yet is still editable — setText creates the body and the

@@ -185,6 +185,14 @@ describe('a step back in the text being edited', () => {
     expect(text()).toBe('base z')
   })
 
+  it('tells when it has no step that way, and when the text is as it was opened', () => {
+    expect([history.step(-1), history.step(1), history.untouched]).toEqual([false, false, true])
+    type('abc')
+    expect([history.step(1), history.untouched]).toEqual([false, false])
+    expect([history.step(-1), history.untouched]).toEqual([true, true])
+    expect(history.step(-1)).toBe(false)
+  })
+
   it('takes a syllable an input method was still at with the rest', () => {
     history.compose(true)
     const node = window.getSelection()!.anchorNode as Text

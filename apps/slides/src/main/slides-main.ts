@@ -237,6 +237,7 @@ import type {
   PasteSlideOp,
   PasteSlideResult,
   CopySlidesOp,
+  DeckView,
   DeleteSlidesOp,
   DuplicateSlidesOp,
   MoveSlidesOp,
@@ -276,7 +277,6 @@ import type {
   SetTextLanguageOp,
   SetElementParagraphFormatOp,
   FindReplaceOp,
-  TableMergeIpcOp,
   SetSlideLayoutOp,
   SetSlideSizeOp,
   MasterEditTextOp,
@@ -298,9 +298,7 @@ import type {
   PasteElementsOp,
   DuplicateElementsOp,
   EditTableCellOp,
-  EditTableStyleOp,
   EditChartOp,
-  SetTableColWidthOp,
   SetTableRowHeightOp,
   SetTableCellAnchorOp,
   TableStructureIpcOp,
@@ -383,6 +381,7 @@ import { listMetafileFonts } from './metafile-fonts'
 import { initFontStore, installLocalFontFiles } from './font-store'
 import { initTemplateFonts, registerTemplateFontsIpc } from './template-fonts'
 import { registerTemplateCoverIpc } from './template-cover'
+import { registerTableIpc } from './table-ipc'
 
 /** One slide, copied from any deck open in this process, waiting to be pasted into another. */
 let slideClipboard: { bundles: SlideBundle[]; pngs?: string[] } | null = null
@@ -1943,6 +1942,7 @@ export function registerSlidesIpc(): void {
     }
     return r
   }
+  registerTableIpc(sessionTxn)
 
   ipcMain.handle('slides:open', async (e, fitWidthPx: number) => {
     const parent = dialogParent()
@@ -2234,6 +2234,10 @@ export function registerSlidesIpc(): void {
     }
     // The preview frames of a gesture have already put the new size into the model
     const before = session.transformPreview ? '' : sizeOf()
+    if (before) session.previewFrom = parseInt(before, 10)
+    // The text of a table grows once, at the end: whole points would add up to nothing on the way
+    const grown = op.scaleText && !op.preview && payload.box.cx / (session.previewFrom || Infinity)
+    const ops = [grown ? { ...payload, scaleText: Math.min(100, Math.max(0.01, grown)) } : payload]
     // Undo semantics for preview gestures: one whole drag = one undo step.
     // The first preview pushes a pre-gesture snapshot; later previews and the final commit do not.
     let pushed = false
@@ -2253,9 +2257,7 @@ export function registerSlidesIpc(): void {
     }
     // Journal only the settled commit: preview frames would flood the ring with
     // intermediate boxes (undo coalesces the gesture the same way via transformPreview).
-    const r = op.preview
-      ? runTxn(session.opened, { ops: [payload] })
-      : journaledTxn(session, 'edit', { ops: [payload] })
+    const r = op.preview ? runTxn(session.opened, { ops }) : journaledTxn(session, 'edit', { ops })
     if (!r.applied) {
       // Apply-time failure (e.g. a group-child slice that validation cannot see):
       // unwind everything this call did, including the preview flag it set — a stuck
@@ -3761,27 +3763,6 @@ export function registerSlidesIpc(): void {
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
-  ipcMain.handle('slides:table-merge', (e, op: TableMergeIpcOp) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const r = sessionTxn(session, {
-      ops: [
-        {
-          op: 'tableMerge',
-          target: { slide: op.slideIndex, el: op.sourceId },
-          kind: op.kind,
-          row: op.row,
-          col: op.col,
-        },
-      ],
-    })
-    if (!r) return null
-    const rebuilt = rebuildSlide(session, op.slideIndex)
-    return rebuilt
-      ? { slide: rebuilt, sourceId: (r.records![0]!.after as { elementId: string }).elementId }
-      : null
-  })
-
   ipcMain.handle('slides:table-structure', (e, op: TableStructureIpcOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
@@ -3856,47 +3837,6 @@ export function registerSlidesIpc(): void {
       return r ? rebuildSlide(session, op.slideIndex) : null
     },
   )
-
-  ipcMain.handle('slides:set-table-col-width', (e, op: SetTableColWidthOp) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-    const scale = op.fitWidthPx / baseWidthPx
-    const r = sessionTxn(session, {
-      ops: [
-        {
-          op: 'setTableColWidth',
-          target: { slide: op.slideIndex, el: op.sourceId },
-          col: op.col,
-          wEmu: (op.wPx / scale) * EMU_PER_PX_96,
-        },
-      ],
-    })
-    return r ? rebuildSlide(session, op.slideIndex) : null
-  })
-
-  ipcMain.handle('slides:edit-table-style', (e, op: EditTableStyleOp) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const slide = session.opened.deck.slides[op.slideIndex]
-    if (!slide) return null
-    // A reparse regenerates element ids: look up the new id by element index; the renderer uses it to keep the selection
-    const elIdx = slide.elements.findIndex((el) => matchesElementRef(el, op.sourceId))
-    pushHistory(session)
-    const { slideIndex, sourceId, ...style } = op
-    const r = journaledTxn(session, 'edit', {
-      ops: [{ op: 'setTableStyle', target: { slide: slideIndex, el: sourceId }, ...style }],
-    })
-    if (!r.applied) {
-      session.undoStack.pop()
-      return null
-    }
-    // The patch is written on anchor.originalXml; a materialize reparse is needed before it shows in the render model
-    const rebuilt = rebuildSlideWithReparse(session, op.slideIndex)
-    if (!rebuilt) return null
-    const newId = session.opened.deck.slides[op.slideIndex]?.elements[elIdx]?.id ?? null
-    return { slide: rebuilt, sourceId: newId }
-  })
 
   ipcMain.handle('slides:edit-chart', async (e, op: EditChartOp) => {
     const session = sessions.get(e.sender.id)
@@ -5328,8 +5268,10 @@ export function registerSlidesIpc(): void {
     if (!session || session.masterEdit) return null
     settleStaleHistoryBatch(session)
     if (session.undoStack.length === 0) return null
-    session.redoStack.push(takeSnapshot(session))
-    restoreSnapshot(session, session.undoStack.pop()!)
+    const step = session.undoStack.pop()!
+    session.redoStack.push({ ...takeSnapshot(session), view: step.view })
+    restoreSnapshot(session, step)
+    session.view = step.view
     scheduleHistoryNotify(session)
     scheduleDeckBroadcast(session)
     return buildAllRenderSlides(session.opened, session.fitWidthPx)
@@ -5340,12 +5282,20 @@ export function registerSlidesIpc(): void {
     if (!session || session.masterEdit) return null
     settleStaleHistoryBatch(session)
     if (session.redoStack.length === 0) return null
-    session.undoStack.push(takeSnapshot(session))
-    restoreSnapshot(session, session.redoStack.pop()!)
+    const step = session.redoStack.pop()!
+    session.undoStack.push({ ...takeSnapshot(session), view: step.view })
+    restoreSnapshot(session, step)
+    session.view = step.view
     scheduleHistoryNotify(session)
     scheduleDeckBroadcast(session)
     return buildAllRenderSlides(session.opened, session.fitWidthPx)
   })
+
+  ipcMain.on('slides:note-view', (e, view: DeckView) => {
+    const session = sessions.get(e.sender.id)
+    if (session) session.view = view
+  })
+  ipcMain.handle('slides:history-view', (e) => sessions.get(e.sender.id)?.view ?? null)
 
   ipcMain.handle('slides:is-dirty', (e, contentOnly?: unknown) => {
     const session = sessions.get(e.sender.id)

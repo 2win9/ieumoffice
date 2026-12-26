@@ -57,6 +57,7 @@ import {
   type ShadowGeom,
   displayFontFamily,
 } from './konva-adapter'
+import { cellFace, solidCells } from './table-fills'
 
 /** Raster of one top-level node in slide px (data URL), for effects SVG cannot express. */
 export interface NodeRaster {
@@ -1118,17 +1119,16 @@ function emitTable(b: PageBuilder, table: TableRenderNode): string {
         ...b.fillAttrs(b.fillPaint(table.bgFill, tblW, tblH)),
       }),
     )
+  for (const [color, d] of solidCells(table))
+    out.push(el('path', { d, ...b.fillAttrs(b.fillPaint({ kind: 'solid', color }, tblW, tblH)) }))
   for (const cell of table.cells) {
-    const bw = cell.bevel?.widthPx ?? 0
-    out.push(
-      el('rect', {
-        x: cell.x + bw,
-        y: cell.y + bw,
-        width: cell.w - 2 * bw,
-        height: cell.h - 2 * bw,
-        ...b.fillAttrs(b.fillPaint(cell.fill, cell.w, cell.h, { x: cell.x, y: cell.y })),
-      }),
-    )
+    if (cell.fill.kind !== 'solid')
+      out.push(
+        el('rect', {
+          ...cellFace(cell),
+          ...b.fillAttrs(b.fillPaint(cell.fill, cell.w, cell.h, { x: cell.x, y: cell.y })),
+        }),
+      )
     if (cell.bevel) out.push(bevelBands(b, cell, cell.bevel))
   }
   for (const { stroke, ...at } of table.lines)

@@ -9,7 +9,7 @@ import type { PictureRenderNode, RenderNode, ShapeRenderNode } from '@genoffice/
 import type { GradientFillSpec, SetEffectsPatch, TextVert } from '../../shared/ipc'
 import { Dropdown, useDismissablePopover } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
-import { pathGradientCanvas } from '../konva-adapter'
+import { canTurn, pathGradientCanvas } from '../konva-adapter'
 import { listedVert, TEXT_DIRECTIONS, writtenVert } from '../text-direction'
 import { ColorWell } from './ColorWell'
 import { IconSidebarCollapse } from './icons'
@@ -1568,15 +1568,17 @@ export function FormatPane({
                     },
                     (dir) => sizeCommit({ w: box.w + dir * 0.1 * pxPerCm }),
                   )}
-                  {spinRow(
-                    t('paneSizeRotation'),
-                    `${Math.round(box.rotationDeg)}°`,
-                    (raw) => {
-                      const v = parseFloat(raw)
-                      if (!Number.isNaN(v)) commit({ rotationDeg: ((v % 360) + 360) % 360 })
-                    },
-                    (dir) => commit({ rotationDeg: (((box.rotationDeg + dir) % 360) + 360) % 360 }),
-                  )}
+                  {canTurn(node) &&
+                    spinRow(
+                      t('paneSizeRotation'),
+                      `${Math.round(box.rotationDeg)}°`,
+                      (raw) => {
+                        const v = parseFloat(raw)
+                        if (!Number.isNaN(v)) commit({ rotationDeg: ((v % 360) + 360) % 360 })
+                      },
+                      (dir) =>
+                        commit({ rotationDeg: (((box.rotationDeg + dir) % 360) + 360) % 360 }),
+                    )}
                   {spinRow(
                     t('paneSizeScaleH'),
                     `${Math.round((box.h / (scaleBasis?.h ?? box.h)) * 100)}%`,

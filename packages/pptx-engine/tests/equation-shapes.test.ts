@@ -4,12 +4,16 @@
  * the Fallback a picture of the shape.
  */
 import { describe, it, expect } from 'vitest'
+import JSZip from 'jszip'
 import {
   createBlankPptx,
   editTableCellText,
+  editTableStructure,
+  editTableStyle,
   getSlideNotes,
   getSlideNotesEquations,
   groupChildSlices,
+  mergeTableCells,
   openPptx,
   patchGroupChildText,
   patchSlideXml,
@@ -472,6 +476,36 @@ describe('the last equation of a wrapped object', () => {
     expect(fallback).not.toContain('a:blipFill')
     expect(fallback).toContain('<a:t>gone</a:t>')
     expect(fallback).toContain('<a:t>A=\u03c0r^2</a:t>')
+  })
+
+  it('does not keep a table from new rows and columns, merges and lines: both of its copies follow', async () => {
+    const zip = await JSZip.loadAsync(await createBlankPptx())
+    zip.file('ppt/slides/slide1.xml', EQUATION_TABLE_CELL_SLIDE)
+    const opened = await openPptx(await zip.generateAsync({ type: 'nodebuffer' }))
+    const table = () =>
+      opened.deck.slides[0]!.elements.find((e) => e.type === 'table') as TableElement
+    const copies = () => {
+      const xml = table().anchor.originalXml
+      return [xml.slice(0, xml.indexOf('<mc:Fallback')), xml.slice(xml.indexOf('<mc:Fallback'))]
+    }
+    const [rows, cols] = [table().rowHeights.length, table().colWidths.length]
+    const structure = (kind: 'insert-row' | 'insert-col') =>
+      expect(editTableStructure(opened, 0, table().id, { kind, index: 0 })).not.toBeNull()
+    structure('insert-col')
+    structure('insert-row')
+    for (const copy of copies()) {
+      expect(copy.match(/<a:gridCol /g)).toHaveLength(cols + 1)
+      expect(copy.match(/<a:tr /g)).toHaveLength(rows + 1)
+    }
+    const merge = { kind: 'merge-range', row: 0, col: 0, row2: 1, col2: 1 } as const
+    expect(mergeTableCells(opened, 0, table().id, merge)).not.toBeNull()
+    editTableStyle(opened.deck.slides[0]!, table().id, { borderPreset: 'outside' })
+    for (const copy of copies()) {
+      expect(copy).toContain('gridSpan="2"')
+      expect(copy.match(/<a:lnT /g)).toHaveLength(cols)
+    }
+    expect(copies()[0]).toContain('<a14:m>')
+    expect(copies()[1]).toContain('<a:t>A=\u03c0r^2</a:t>')
   })
 
   it('removed from a group member leaves a plain member; one of two keeps the wrapper', () => {

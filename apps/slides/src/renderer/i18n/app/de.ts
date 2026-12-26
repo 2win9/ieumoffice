@@ -122,10 +122,6 @@ export const de = {
   appStatusSectionMovedUp: 'Abschnitt nach oben verschoben',
   appStatusSectionMovedDown: 'Abschnitt nach unten verschoben',
   appStatusSlideMoved: 'Zu Folie {page} verschoben',
-  appStatusTableDeleteLimit:
-    'Mindestens eine Zeile und eine Spalte müssen erhalten bleiben (Tabellen mit verbundenen Zellen werden noch nicht unterstützt)',
-  appStatusTableMergedUnsupported:
-    'Das Einfügen und Löschen von Zeilen/Spalten wird für Tabellen mit verbundenen Zellen noch nicht unterstützt',
   appStatusInkCleared: 'Freihandeingaben auf der aktuellen Folie gelöscht',
   appCtxNewSlide: 'Neue Folie',
   appCtxDuplicateSlide: 'Folie duplizieren',
@@ -160,10 +156,7 @@ export const de = {
   appCtxInsertColRight: 'Spalte rechts einfügen',
   appCtxDeleteRow: 'Zeile löschen',
   appCtxDeleteCol: 'Spalte löschen',
-  appCtxMergeRight: 'Nach rechts verbinden',
   appCtxCellShading: 'Zellenschattierung',
-  appCtxMergeDown: 'Nach unten verbinden',
-  appCtxSplitCell: 'Zelle teilen',
   appCtxCellAnchorTop: 'Text oben ausrichten',
   appCtxCellAnchorMiddle: 'Text vertikal zentrieren',
   appCtxCellAnchorBottom: 'Text unten ausrichten',
@@ -322,4 +315,7 @@ export const de = {
   appAcAdd: 'Hinzufügen',
   appAcDelete: 'Löschen',
   appLangNoText: 'Kein Text vorhanden, dessen Sprache festgelegt werden kann',
+  appStatusTableInsertFailed: 'In diese Tabelle können keine Zeilen oder Spalten eingefügt werden',
+  appStatusTableSplitFailed: 'Diese Zellen lassen sich so nicht teilen',
+  appStatusTableFailed: 'Die Tabelle konnte nicht geändert werden',
 } satisfies Record<keyof typeof zh, string>

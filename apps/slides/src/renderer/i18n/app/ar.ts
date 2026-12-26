@@ -108,10 +108,6 @@ export const ar = {
   appStatusSectionMovedUp: 'تم نقل المقطع لأعلى',
   appStatusSectionMovedDown: 'تم نقل المقطع لأسفل',
   appStatusSlideMoved: 'تم النقل إلى الشريحة {page}',
-  appStatusTableDeleteLimit:
-    'يجب أن يبقى صف واحد وعمود واحد على الأقل (الجداول التي تحتوي على خلايا مدمجة غير مدعومة بعد)',
-  appStatusTableMergedUnsupported:
-    'إدراج الصفوف/الأعمدة أو حذفها غير مدعوم بعد للجداول التي تحتوي على خلايا مدمجة',
   appStatusInkCleared: 'تم مسح الحبر من الشريحة الحالية',
   appCtxNewSlide: 'شريحة جديدة',
   appCtxDuplicateSlide: 'تكرار الشريحة',
@@ -146,10 +142,7 @@ export const ar = {
   appCtxInsertColRight: 'إدراج عمود لليمين',
   appCtxDeleteRow: 'حذف صف',
   appCtxDeleteCol: 'حذف عمود',
-  appCtxMergeRight: 'دمج لليمين',
   appCtxCellShading: 'تظليل الخلية',
-  appCtxMergeDown: 'دمج للأسفل',
-  appCtxSplitCell: 'تقسيم الخلية',
   appCtxCellAnchorTop: 'محاذاة النص لأعلى',
   appCtxCellAnchorMiddle: 'توسيط النص عموديًا',
   appCtxCellAnchorBottom: 'محاذاة النص لأسفل',
@@ -303,4 +296,7 @@ export const ar = {
   appAcAdd: 'إضافة',
   appAcDelete: 'حذف',
   appLangNoText: 'لا يوجد نص لتعيين لغته',
+  appStatusTableInsertFailed: 'تعذر إدراج صفوف أو أعمدة في هذا الجدول',
+  appStatusTableSplitFailed: 'لا يمكن تقسيم هذه الخلايا بهذه الطريقة',
+  appStatusTableFailed: 'تعذر تغيير الجدول',
 } satisfies Record<keyof typeof zh, string>

@@ -10,8 +10,10 @@ import {
   editTableCellText,
   editTableStructure,
   deckTextLang,
+  ensureBuiltinTableStyle,
   ensureTableStylePart,
   findGroupMember,
+  isTableBorderPreset,
   isTextVert,
   markChartEditable,
   cleanupSupersededSlideResources,
@@ -369,9 +371,25 @@ const STYLE_FIELDS = [
   'shadingColor',
   'borderColor',
   'borderWidthPt',
+  'borderDash',
   'borderPreset',
   'cells',
 ] as const
+/** a:prstDash's values, and 'none' for no line */
+const BORDER_DASHES = [
+  'solid',
+  'dot',
+  'dash',
+  'lgDash',
+  'dashDot',
+  'lgDashDot',
+  'lgDashDotDot',
+  'sysDash',
+  'sysDot',
+  'sysDashDot',
+  'sysDashDotDot',
+  'none',
+]
 
 interface ResolvedTableStyle {
   edit: TableStyleEdit
@@ -406,7 +424,7 @@ function resolveTableStyle(op: Op): ResolvedTableStyle {
   }
   if (!STYLE_FIELDS.some((f) => op[f] != null)) {
     throw new GuidedError(
-      'op "setTableStyle" needs "styleName", "styleId" (a built-in style name or GUID) or at least one of firstRow, lastRow, firstCol, lastCol, bandRow, bandCol, shadingColor, borderColor, borderWidthPt, borderPreset.',
+      'op "setTableStyle" needs "styleName", "styleId" (a built-in style name or GUID) or at least one of firstRow, lastRow, firstCol, lastCol, bandRow, bandCol, shadingColor, borderColor, borderWidthPt, borderDash, borderPreset.',
     )
   }
   let styleId: string | undefined
@@ -439,8 +457,15 @@ function resolveTableStyle(op: Op): ResolvedTableStyle {
       )
     }
   }
-  if (op.borderPreset != null && op.borderPreset !== 'all' && op.borderPreset !== 'none') {
-    throw new GuidedError('op "setTableStyle": borderPreset must be "all" or "none".')
+  if (op.borderDash != null && !BORDER_DASHES.includes(String(op.borderDash))) {
+    throw new GuidedError(
+      `op "setTableStyle": borderDash must be one of ${BORDER_DASHES.join(', ')}.`,
+    )
+  }
+  if (op.borderPreset != null && !isTableBorderPreset(op.borderPreset)) {
+    throw new GuidedError(
+      'op "setTableStyle": borderPreset must be one of none, all, outside, inside, top, bottom, left, right, insideH, insideV, diagonalDown, diagonalUp.',
+    )
   }
   return {
     edit: {
@@ -459,7 +484,11 @@ function resolveTableStyle(op: Op): ResolvedTableStyle {
       ...(op.borderWidthPt != null
         ? { borderWidthEmu: Math.round(Number(op.borderWidthPt) * EMU_PER_PT) }
         : {}),
-      ...(op.borderPreset != null ? { borderPreset: op.borderPreset as 'all' | 'none' } : {}),
+      ...(op.borderDash != null ? { borderDash: String(op.borderDash) } : {}),
+      ...(op.borderPreset != null
+        ? { borderPreset: op.borderPreset as TableStyleEdit['borderPreset'] }
+        : {}),
+      ...(op.borderToggle === true ? { borderToggle: true } : {}),
       ...(op.cells != null ? { cells: resolveStyleCells(op.cells) } : {}),
     },
   }
@@ -475,9 +504,13 @@ register({
     const { slide, el } = resolveElement(ctx, op, { types: ['table'] })
     const { edit, stylePart } = resolveTableStyle(op)
     if (stylePart) ensureTableStylePart(ctx.opened, stylePart.styleId, stylePart.styleDefXml)
+    const styleOf = () => /<a:tableStyleId>([^<]*)</.exec(el.anchor.originalXml)?.[1]
+    const before = styleOf()
     if (!editTableStyle(slide, el.id, edit)) {
       throw new GuidedError(`op "setTableStyle": table "${el.id}" rejected the style edit.`)
     }
+    const after = styleOf()
+    if (after && after !== before) ensureBuiltinTableStyle(ctx.opened, after)
     return { op, after: edit }
   },
 })

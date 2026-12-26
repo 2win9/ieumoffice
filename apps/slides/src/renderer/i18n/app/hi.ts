@@ -117,10 +117,6 @@ export const hi = {
   appStatusSectionMovedUp: 'अनुभाग ऊपर ले जाया गया',
   appStatusSectionMovedDown: 'अनुभाग नीचे ले जाया गया',
   appStatusSlideMoved: 'स्लाइड {page} पर ले जाया गया',
-  appStatusTableDeleteLimit:
-    'कम से कम एक पंक्ति और एक स्तंभ रहना चाहिए (मर्ज किए गए कक्षों वाली तालिकाएँ अभी समर्थित नहीं हैं)',
-  appStatusTableMergedUnsupported:
-    'मर्ज किए गए कक्षों वाली तालिकाओं में पंक्तियाँ/स्तंभ जोड़ना या हटाना अभी समर्थित नहीं है',
   appStatusInkCleared: 'वर्तमान स्लाइड की स्याही साफ़ की गई',
   appCtxNewSlide: 'नई स्लाइड',
   appCtxDuplicateSlide: 'स्लाइड की प्रतिलिपि बनाएँ',
@@ -155,10 +151,7 @@ export const hi = {
   appCtxInsertColRight: 'दाईं ओर स्तंभ सम्मिलित करें',
   appCtxDeleteRow: 'पंक्ति हटाएँ',
   appCtxDeleteCol: 'स्तंभ हटाएँ',
-  appCtxMergeRight: 'दाईं ओर मर्ज करें',
   appCtxCellShading: 'सेल छायांकन',
-  appCtxMergeDown: 'नीचे मर्ज करें',
-  appCtxSplitCell: 'कक्ष विभाजित करें',
   appCtxCellAnchorTop: 'टेक्स्ट ऊपर संरेखित करें',
   appCtxCellAnchorMiddle: 'टेक्स्ट लंबवत केंद्रित करें',
   appCtxCellAnchorBottom: 'टेक्स्ट नीचे संरेखित करें',
@@ -314,4 +307,7 @@ export const hi = {
   appAcAdd: 'जोड़ें',
   appAcDelete: 'हटाएँ',
   appLangNoText: 'भाषा सेट करने के लिए कोई पाठ नहीं है',
+  appStatusTableInsertFailed: 'इस तालिका में पंक्तियाँ या स्तंभ सम्मिलित नहीं किए जा सकते',
+  appStatusTableSplitFailed: 'इन कक्षों को इस तरह विभाजित नहीं किया जा सकता',
+  appStatusTableFailed: 'तालिका को बदला नहीं जा सका',
 } satisfies Record<keyof typeof zh, string>

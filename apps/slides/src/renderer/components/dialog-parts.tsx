@@ -1,6 +1,8 @@
 /** What the text dialogs are made of: the card with its OK, tabs, a field with step buttons, a check that can be mixed. */
 import { useId, type KeyboardEvent, type ReactNode } from 'react'
+import { EMU_PER, UNIT_STEP, formatLength, parseLengthEmu } from '@genoffice/ui/measurement'
 import { useI18n } from '../i18n/locale'
+import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'
 import { useModalDialog } from './modal-dialog'
 
 /**
@@ -210,4 +212,21 @@ export function stepNumber(
   const now = parseFloat(text.replace(',', '.'))
   const next = Math.round(((Number.isFinite(now) ? now : from) + by) * 100) / 100
   return next < min || next > max ? null : String(next)
+}
+
+const TWIPS_PER_EMU = 1 / 635
+
+/** Lengths as they are typed and stepped in the unit of the window; EMU is what a file holds. */
+export function useLengths() {
+  const { t } = useI18n()
+  const unit = useMeasurementUnit()
+  const suffixes = unitSuffixes(t)
+  const show = (emu: number | null) =>
+    emu === null ? '' : formatLength(emu * TWIPS_PER_EMU, unit, suffixes[unit])
+  const parse = (text: string) => parseLengthEmu(text, unit, suffixes)
+  const step = (text: string, dir: 1 | -1) => {
+    const next = (parse(text) ?? 0) + dir * UNIT_STEP[unit] * EMU_PER[unit]
+    return next < 0 ? null : show(next)
+  }
+  return { show, parse, step }
 }

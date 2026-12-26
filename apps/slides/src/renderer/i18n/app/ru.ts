@@ -113,10 +113,6 @@ export const ru = {
   appStatusSectionMovedUp: 'Раздел перемещен вверх',
   appStatusSectionMovedDown: 'Раздел перемещен вниз',
   appStatusSlideMoved: 'Перемещено на слайд {page}',
-  appStatusTableDeleteLimit:
-    'Должны остаться хотя бы одна строка и один столбец (таблицы с объединенными ячейками пока не поддерживаются)',
-  appStatusTableMergedUnsupported:
-    'Вставка и удаление строк/столбцов пока не поддерживаются для таблиц с объединенными ячейками',
   appStatusInkCleared: 'Рукописный ввод на текущем слайде очищен',
   appCtxNewSlide: 'Создать слайд',
   appCtxDuplicateSlide: 'Дублировать слайд',
@@ -151,10 +147,7 @@ export const ru = {
   appCtxInsertColRight: 'Вставить столбец справа',
   appCtxDeleteRow: 'Удалить строку',
   appCtxDeleteCol: 'Удалить столбец',
-  appCtxMergeRight: 'Объединить вправо',
   appCtxCellShading: 'Заливка ячейки',
-  appCtxMergeDown: 'Объединить вниз',
-  appCtxSplitCell: 'Разделить ячейку',
   appCtxCellAnchorTop: 'Текст сверху',
   appCtxCellAnchorMiddle: 'Текст по центру',
   appCtxCellAnchorBottom: 'Текст снизу',
@@ -312,4 +305,7 @@ export const ru = {
   appAcAdd: 'Добавить',
   appAcDelete: 'Удалить',
   appLangNoText: 'Нет текста, для которого можно задать язык',
+  appStatusTableInsertFailed: 'В эту таблицу нельзя вставить строки или столбцы',
+  appStatusTableSplitFailed: 'Эти ячейки нельзя так разделить',
+  appStatusTableFailed: 'Не удалось изменить таблицу',
 } satisfies Record<keyof typeof zh, string>

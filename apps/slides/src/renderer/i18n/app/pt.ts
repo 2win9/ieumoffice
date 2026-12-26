@@ -117,10 +117,6 @@ export const pt = {
   appStatusSectionMovedUp: 'Seção movida para cima',
   appStatusSectionMovedDown: 'Seção movida para baixo',
   appStatusSlideMoved: 'Movido para o slide {page}',
-  appStatusTableDeleteLimit:
-    'Pelo menos uma linha e uma coluna devem permanecer (tabelas com células mescladas ainda não são compatíveis)',
-  appStatusTableMergedUnsupported:
-    'Inserir ou excluir linhas/colunas ainda não é compatível com tabelas com células mescladas',
   appStatusInkCleared: 'Tinta apagada no slide atual',
   appCtxNewSlide: 'Novo Slide',
   appCtxDuplicateSlide: 'Duplicar Slide',
@@ -155,10 +151,7 @@ export const pt = {
   appCtxInsertColRight: 'Inserir Coluna à Direita',
   appCtxDeleteRow: 'Excluir Linha',
   appCtxDeleteCol: 'Excluir Coluna',
-  appCtxMergeRight: 'Mesclar à Direita',
   appCtxCellShading: 'Sombreado da célula',
-  appCtxMergeDown: 'Mesclar Abaixo',
-  appCtxSplitCell: 'Dividir Célula',
   appCtxCellAnchorTop: 'Alinhar Texto na Parte Superior',
   appCtxCellAnchorMiddle: 'Centralizar Texto Verticalmente',
   appCtxCellAnchorBottom: 'Alinhar Texto na Parte Inferior',
@@ -316,4 +309,7 @@ export const pt = {
   appAcAdd: 'Adicionar',
   appAcDelete: 'Excluir',
   appLangNoText: 'Não há texto para definir o idioma',
+  appStatusTableInsertFailed: 'Não é possível inserir linhas ou colunas nesta tabela',
+  appStatusTableSplitFailed: 'Não é possível dividir essas células assim',
+  appStatusTableFailed: 'Não foi possível alterar a tabela',
 } satisfies Record<keyof typeof zh, string>

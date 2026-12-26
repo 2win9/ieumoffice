@@ -117,10 +117,6 @@ export const ms = {
   appStatusSectionMovedUp: 'Seksyen dialihkan ke atas',
   appStatusSectionMovedDown: 'Seksyen dialihkan ke bawah',
   appStatusSlideMoved: 'Dialihkan ke slaid {page}',
-  appStatusTableDeleteLimit:
-    'Sekurang-kurangnya satu baris dan satu lajur mesti dikekalkan (jadual dengan sel tercantum belum disokong)',
-  appStatusTableMergedUnsupported:
-    'Penyelitan atau pemadaman baris/lajur belum disokong untuk jadual dengan sel tercantum',
   appStatusInkCleared: 'Dakwat dipadamkan pada slaid semasa',
   appCtxNewSlide: 'Slaid Baharu',
   appCtxDuplicateSlide: 'Duplikasi Slaid',
@@ -155,10 +151,7 @@ export const ms = {
   appCtxInsertColRight: 'Selitkan Lajur di Kanan',
   appCtxDeleteRow: 'Padam Baris',
   appCtxDeleteCol: 'Padam Lajur',
-  appCtxMergeRight: 'Cantumkan ke Kanan',
   appCtxCellShading: 'Lorekan sel',
-  appCtxMergeDown: 'Cantumkan ke Bawah',
-  appCtxSplitCell: 'Pisahkan Sel',
   appCtxCellAnchorTop: 'Jajarkan Teks ke Atas',
   appCtxCellAnchorMiddle: 'Tengahkan Teks Secara Menegak',
   appCtxCellAnchorBottom: 'Jajarkan Teks ke Bawah',
@@ -314,4 +307,7 @@ export const ms = {
   appAcAdd: 'Tambah',
   appAcDelete: 'Padam',
   appLangNoText: 'Tiada teks untuk ditetapkan bahasanya',
+  appStatusTableInsertFailed: 'Tidak dapat menyisipkan baris atau lajur dalam jadual ini',
+  appStatusTableSplitFailed: 'Sel ini tidak boleh dipisahkan begitu',
+  appStatusTableFailed: 'Jadual tidak dapat diubah',
 } satisfies Record<keyof typeof zh, string>

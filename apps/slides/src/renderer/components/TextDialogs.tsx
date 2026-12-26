@@ -1,9 +1,7 @@
 /** Font…, Paragraph… and Columns…: the dialogs of the Home tab's text groups. */
 import { useState } from 'react'
 import { Dropdown } from '@genoffice/ui'
-import { EMU_PER, UNIT_STEP, formatLength, parseLengthEmu } from '@genoffice/ui/measurement'
 import { useI18n, type StringKey } from '../i18n/locale'
-import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'
 import { useFontOptions } from '../font-options'
 import {
   BREAK_SWITCHES,
@@ -31,7 +29,7 @@ import {
   type SpecialIndent,
 } from '../text-dialogs'
 import { ColorWell } from './ColorWell'
-import { Check, DialogCard, DialogTabs, StepField, stepNumber } from './dialog-parts'
+import { Check, DialogCard, DialogTabs, StepField, stepNumber, useLengths } from './dialog-parts'
 
 const FONT_STYLES = [
   ['regular', 'ribbonTdRegular'],
@@ -88,7 +86,6 @@ const BREAK_LABELS = {
   latinLnBrk: 'ribbonTdBreakWords',
   hangingPunct: 'ribbonTdHangingPunct',
 } as const satisfies Record<(typeof BREAK_SWITCHES)[number], StringKey>
-const TWIPS_PER_EMU = 1 / 635
 
 const DASHES: Record<string, string> = {
   dotted: '1.5 2.5',
@@ -313,21 +310,6 @@ export function FontDialog({
       </DialogTabs>
     </DialogCard>
   )
-}
-
-/** Lengths as they are typed and stepped in the unit of the window; EMU is what a file holds. */
-function useLengths() {
-  const { t } = useI18n()
-  const unit = useMeasurementUnit()
-  const suffixes = unitSuffixes(t)
-  const show = (emu: number | null) =>
-    emu === null ? '' : formatLength(emu * TWIPS_PER_EMU, unit, suffixes[unit])
-  const parse = (text: string) => parseLengthEmu(text, unit, suffixes)
-  const step = (text: string, dir: 1 | -1) => {
-    const next = (parse(text) ?? 0) + dir * UNIT_STEP[unit] * EMU_PER[unit]
-    return next < 0 ? null : show(next)
-  }
-  return { show, parse, step }
 }
 
 export function ParagraphDialog({

@@ -104,10 +104,6 @@ export const he = {
   appStatusSectionMovedUp: 'המקטע הועבר למעלה',
   appStatusSectionMovedDown: 'המקטע הועבר למטה',
   appStatusSlideMoved: 'הועבר לשקופית {page}',
-  appStatusTableDeleteLimit:
-    'חייבות להישאר לפחות שורה אחת ועמודה אחת (טבלאות עם תאים ממוזגים עדיין אינן נתמכות)',
-  appStatusTableMergedUnsupported:
-    'הוספה או מחיקה של שורות/עמודות עדיין אינה נתמכת בטבלאות עם תאים ממוזגים',
   appStatusInkCleared: 'הדיו נמחק בשקופית הנוכחית',
   appCtxNewSlide: 'שקופית חדשה',
   appCtxDuplicateSlide: 'שכפל שקופית',
@@ -142,10 +138,7 @@ export const he = {
   appCtxInsertColRight: 'הוסף עמודה מימין',
   appCtxDeleteRow: 'מחק שורה',
   appCtxDeleteCol: 'מחק עמודה',
-  appCtxMergeRight: 'מזג ימינה',
   appCtxCellShading: 'הצללת תא',
-  appCtxMergeDown: 'מזג למטה',
-  appCtxSplitCell: 'פצל תא',
   appCtxCellAnchorTop: 'ישר טקסט למעלה',
   appCtxCellAnchorMiddle: 'מרכז טקסט אנכית',
   appCtxCellAnchorBottom: 'ישר טקסט למטה',
@@ -297,4 +290,7 @@ export const he = {
   appAcAdd: 'הוסף',
   appAcDelete: 'מחק',
   appLangNoText: 'אין טקסט שאפשר להגדיר לו שפה',
+  appStatusTableInsertFailed: 'לא ניתן להוסיף שורות או עמודות לטבלה זו',
+  appStatusTableSplitFailed: 'לא ניתן לפצל כך את התאים האלה',
+  appStatusTableFailed: 'לא ניתן היה לשנות את הטבלה',
 } satisfies Record<keyof typeof zh, string>

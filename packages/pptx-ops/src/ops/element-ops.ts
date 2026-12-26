@@ -21,6 +21,7 @@ import {
   setGroupMemberNvProps,
   setElementNvProps,
   resizeTable,
+  scaleTableText,
   setElementConnection,
   setElementImageFill,
   setElementLink,
@@ -104,6 +105,12 @@ register({
     // rotDeg is coerced with Math.round(rotDeg * 60000) in apply — NaN/Infinity
     // would reach the xfrm rot attribute (angleAttr clamps Infinity to -2147483648)
     if (op.rotDeg !== undefined) requireFinite(op.rotDeg, 'setTransform', 'rotDeg')
+    if (
+      op.scaleText !== undefined &&
+      !(typeof op.scaleText === 'number' && op.scaleText >= 0.01 && op.scaleText <= 100)
+    ) {
+      throw new GuidedError('op "setTransform": "scaleText" is a factor from 0.01 to 100.')
+    }
     if (op.group) {
       const { index, slide } = resolveSlide(ctx, op)
       resolveGroup(op, index, slide.elements)
@@ -112,8 +119,9 @@ register({
     resolveElement(ctx, op, { allowPart: true })
   },
   apply(op, ctx): OpRecord {
-    const rotDeg = typeof op.rotDeg === 'number' ? op.rotDeg : 0
+    const asked = typeof op.rotDeg === 'number' ? op.rotDeg : 0
     if (op.group) {
+      const rotDeg = asked
       const { index, slide } = resolveSlide(ctx, op)
       const groupId = resolveGroup(op, index, slide.elements)
       const id = resolveGroupChildId(slide, groupId, String(op.target?.el ?? ''))
@@ -142,8 +150,12 @@ register({
     const box = emuRect(op)
     const { slide, el } = resolveElement(ctx, op, { allowPart: true })
     const before = { ...el.transform.offset, rot: el.transform.rot }
+    // no table or chart is ever drawn turned
+    const rotDeg = el.type === 'table' || el.type === 'chart' ? 0 : asked
     const isTable = el.type === 'table' && op.resizeTableGrid === true
     if (isTable) resizeTable(slide, el.id, box.cx, box.cy)
+    if (isTable && typeof op.scaleText === 'number' && op.scaleText !== 1)
+      scaleTableText(slide, el.id, op.scaleText)
     el.transform = {
       ...el.transform,
       offset: {

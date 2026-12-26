@@ -113,10 +113,6 @@ export const tr = {
   appStatusSectionMovedUp: 'Bölüm yukarı taşındı',
   appStatusSectionMovedDown: 'Bölüm aşağı taşındı',
   appStatusSlideMoved: 'Slayt {page} konumuna taşındı',
-  appStatusTableDeleteLimit:
-    'En az bir satır ve bir sütun kalmalı (birleştirilmiş hücreli tablolar henüz desteklenmiyor)',
-  appStatusTableMergedUnsupported:
-    'Birleştirilmiş hücreli tablolarda satır/sütun ekleme veya silme henüz desteklenmiyor',
   appStatusInkCleared: 'Geçerli slayttaki mürekkep temizlendi',
   appCtxNewSlide: 'Yeni Slayt',
   appCtxDuplicateSlide: 'Slaytı Çoğalt',
@@ -151,10 +147,7 @@ export const tr = {
   appCtxInsertColRight: 'Sağa Sütun Ekle',
   appCtxDeleteRow: 'Satırı Sil',
   appCtxDeleteCol: 'Sütunu Sil',
-  appCtxMergeRight: 'Sağa Birleştir',
   appCtxCellShading: 'Hücre Gölgelendirme',
-  appCtxMergeDown: 'Aşağı Birleştir',
-  appCtxSplitCell: 'Hücreyi Böl',
   appCtxCellAnchorTop: 'Metni Üste Hizala',
   appCtxCellAnchorMiddle: 'Metni Dikey Ortala',
   appCtxCellAnchorBottom: 'Metni Alta Hizala',
@@ -311,4 +304,7 @@ export const tr = {
   appAcAdd: 'Ekle',
   appAcDelete: 'Sil',
   appLangNoText: 'Dili ayarlanacak metin yok',
+  appStatusTableInsertFailed: 'Bu tabloya satır veya sütun eklenemiyor',
+  appStatusTableSplitFailed: 'Bu hücreler böyle bölünemez',
+  appStatusTableFailed: 'Tablo değiştirilemedi',
 } satisfies Record<keyof typeof zh, string>

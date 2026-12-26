@@ -99,7 +99,7 @@ function grownSize(el: TextElement, ctx: RefitContext): { w: number; h: number }
 }
 
 /** Length of the longest line, from where its paragraph starts (px). */
-function longest(laid: LaidText): number {
+export function longest(laid: Pick<LaidText, 'lines' | 'vert'>): number {
   let max = 0
   for (const line of laid.lines) {
     let start = Infinity

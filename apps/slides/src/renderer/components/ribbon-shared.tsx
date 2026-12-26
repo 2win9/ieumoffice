@@ -10,13 +10,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react'
-import type {
-  EditChartOp,
-  EditTableStyleOp,
-  GetLayoutsResult,
-  GradientFillSpec,
-  InsertKind,
-} from '../../shared/ipc'
+import type { EditChartOp, GetLayoutsResult, GradientFillSpec, InsertKind } from '../../shared/ipc'
 import type { InkPenSettings, InkTool } from '../ink'
 import type { WordArtPreset } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
@@ -25,6 +19,7 @@ import type { SlideThemePreset } from '../themes'
 import type { CaseMode } from '../text-case'
 import type { MergeMode } from '../merge-shapes'
 import type { ParaAlign, ParagraphFormatPatch } from '../style-actions'
+import type { TableRibbon } from '../use-table-tools'
 import type { TextRibbon } from '../use-text-tools'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
 import { BUILTIN_FONT_FAMILIES } from '@genoffice/ui'
@@ -56,6 +51,14 @@ export type InsertDropKey =
   | 'columns'
   | 'alignText'
   | 'find'
+  | 'tableStyles'
+  | 'tableShading'
+  | 'tableBorders'
+  | 'tablePen'
+  | 'tableSelect'
+  | 'tableDelete'
+  | 'tableDirection'
+  | 'tableMargins'
 
 export const BIG = 28
 
@@ -765,14 +768,8 @@ export interface Props {
   onShapeFillImage?: (mode: 'stretch' | 'tile', source?: { base64: string; ext: string }) => void
   /** Selected shape's current fill (#RRGGBB, 'none' = no fill, null = non-solid): picker highlight + gradient preset base */
   contextShapeFill?: string | null
-  /** Execute a table style operation */
-  onEditTableStyle?: (op: Omit<EditTableStyleOp, 'slideIndex' | 'sourceId'>) => void
-  /** Selected table's header-row/banded-rows current state (toggle display) */
-  tableStyleFlags?: { firstRow: boolean; bandRow: boolean; rtl?: boolean } | null
-  /** Cell being edited in the selected table; shading applies to just this cell */
-  tableActiveCell?: { row: number; col: number } | null
-  /** One or more targeted table cells (active edited cell or multi-cell selection) */
-  tableActiveCells?: Array<{ row: number; col: number }> | null
+  /** The Table Design and Table Layout tabs: the table picked and what can be done with it */
+  table: TableRibbon
   /** Execute a chart edit operation */
   onEditChart?: (op: Omit<EditChartOp, 'slideIndex' | 'sourceId'>) => void
   /** Open the chart data edit dialog */
@@ -877,6 +874,7 @@ export interface RibbonTabCtx extends Pick<
   | 'onToggleScreenRecord'
   | 'recording'
   | 'slideCount'
+  | 'table'
   | 'text'
   | 'zoom'
 > {

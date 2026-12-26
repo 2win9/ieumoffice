@@ -14,7 +14,6 @@ import type {
   EditBackgroundOp,
   EditChartOp,
   EditStrokeOp,
-  EditTableStyleOp,
   GradientFillSpec,
   SetElementFontOp,
   SetElementParagraphFormatOp,
@@ -397,31 +396,6 @@ export async function applyThemePreset(ctx: ActionCtx, preset: SlideThemePreset)
     ctx.setEditing(null)
     ctx.setDirty(true)
     ctx.setStatus(t('appStatusThemeApplied', { name: preset.name }))
-  }
-}
-
-/** Table style operations (delegated to IPC) */
-export async function onEditTableStyle(
-  ctx: ActionCtx,
-  op: Omit<EditTableStyleOp, 'slideIndex' | 'sourceId'>,
-): Promise<void> {
-  if (!ctx.selectedNode || ctx.selectedNode.type !== 'table') return
-  const oldId = ctx.selectedNode.sourceId
-  const result = await window.slidesApi.editTableStyle({
-    ...op,
-    slideIndex: ctx.current,
-    sourceId: oldId,
-  })
-  if (result) {
-    ctx.applySlide(ctx.current, result.slide)
-    // Element ids change after reparse: re-select so the "Table Design" tab doesn't jump away
-    if (result.sourceId) {
-      ctx.setSelectedIds([result.sourceId])
-      if (ctx.editingCell?.sourceId === oldId)
-        ctx.setEditingCell({ ...ctx.editingCell, sourceId: result.sourceId })
-      if (ctx.tableSelection?.sourceId === oldId)
-        ctx.setTableSelection({ ...ctx.tableSelection, sourceId: result.sourceId })
-    }
   }
 }
 

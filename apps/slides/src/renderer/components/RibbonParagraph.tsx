@@ -62,7 +62,7 @@ const EMU_PER_PX = 9525
 const ICON = 18
 
 /** A button of the row; the caret stays in the text being typed. */
-function Tool({
+export function Tool({
   label,
   on,
   disabled,
@@ -155,7 +155,7 @@ function PanelTool({
 }
 
 /** The rows of a menu; `now` is the one in use. */
-function MenuRows<K extends string | number>({
+export function MenuRows<K extends string | number>({
   rows,
   now,
   onPick,

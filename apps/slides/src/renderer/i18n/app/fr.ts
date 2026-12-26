@@ -119,10 +119,6 @@ export const fr = {
   appStatusSectionMovedUp: 'Section déplacée vers le haut',
   appStatusSectionMovedDown: 'Section déplacée vers le bas',
   appStatusSlideMoved: 'Déplacé vers la diapositive {page}',
-  appStatusTableDeleteLimit:
-    'Au moins une ligne et une colonne doivent être conservées (les tableaux avec cellules fusionnées ne sont pas encore pris en charge)',
-  appStatusTableMergedUnsupported:
-    'L’insertion et la suppression de lignes/colonnes ne sont pas encore prises en charge pour les tableaux avec cellules fusionnées',
   appStatusInkCleared: 'Encre effacée sur la diapositive actuelle',
   appCtxNewSlide: 'Nouvelle diapositive',
   appCtxDuplicateSlide: 'Dupliquer la diapositive',
@@ -157,10 +153,7 @@ export const fr = {
   appCtxInsertColRight: 'Insérer une colonne à droite',
   appCtxDeleteRow: 'Supprimer la ligne',
   appCtxDeleteCol: 'Supprimer la colonne',
-  appCtxMergeRight: 'Fusionner à droite',
   appCtxCellShading: 'Trame de cellule',
-  appCtxMergeDown: 'Fusionner en bas',
-  appCtxSplitCell: 'Fractionner la cellule',
   appCtxCellAnchorTop: 'Texte en haut',
   appCtxCellAnchorMiddle: 'Texte centré verticalement',
   appCtxCellAnchorBottom: 'Texte en bas',
@@ -319,4 +312,7 @@ export const fr = {
   appAcAdd: 'Ajouter',
   appAcDelete: 'Supprimer',
   appLangNoText: 'Aucun texte dont définir la langue',
+  appStatusTableInsertFailed: 'Impossible d’insérer des lignes ou des colonnes dans ce tableau',
+  appStatusTableSplitFailed: 'Impossible de fractionner ces cellules ainsi',
+  appStatusTableFailed: 'Impossible de modifier le tableau',
 } satisfies Record<keyof typeof zh, string>

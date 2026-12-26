@@ -19,12 +19,10 @@ import * as pictureEditActions from './picture-edit-actions'
 import * as redactActions from './redact-actions'
 import * as styleActions from './style-actions'
 import * as tableActions from './table-actions'
-import { flushActiveEdit } from './active-edit'
-import { isCellSelected, tableMergeRangePlan } from './table-selection'
 import { TABLE_SHADING_COLORS } from './components/table-shading-colors'
 import { saveDefaultShapeStyle, shapeStyleOf } from './default-shape'
 import { layoutLabel } from './layout-names'
-import { t } from './i18n/locale'
+import { t, type StringKey } from './i18n/locale'
 import { groupSections, setAllCollapsed } from './section-groups'
 
 export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
@@ -243,16 +241,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
         onClick: native('paste'),
       },
       null,
-      // The cell text being typed is committed first; the row or column then changes around it
-      ...(ctx.editingCell
-        ? [
-            ...rowColumnItems(ctx, ctx.editingCell.sourceId, ctx.editingCell, (change) => {
-              restoreEditSelection()
-              void flushActiveEdit(ctx).then(change)
-            }),
-            null,
-          ]
-        : []),
+      ...(ctx.editingCell ? [...cellItems(ctx), null] : []),
       { label: t('ribbonBold'), hint: '⌘B', onClick: onSel(() => styleActions.onFormat('bold')) },
       {
         label: t('ribbonItalic'),
@@ -302,7 +291,6 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
   const node = slide?.nodes.find((n) => n.sourceId === ctxMenu.targetId)
   const single = selectedIds.length === 1
   const pictureIds = selectedIds.length ? selectedIds : [ctxMenu.targetId]
-  const cell = ctxMenu.cell
   // Group: multi-select and all are text/shape/picture
   const canGroup =
     selectedIds.length >= 2 &&
@@ -314,114 +302,24 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
   const canUngroup = single && node?.type === 'group'
   const canRegroup =
     !!slide && !!arrangeActions.regroupCandidates(ctx.ungroupedSets, slide, selectedIds)
-  const tableCellsTarget =
-    cell &&
-    isCellSelected(ctx.tableSelection, ctxMenu.targetId, cell.row, cell.col) &&
-    ctx.tableSelection!.cells.length > 1
-      ? ctx.tableSelection!.cells
-      : cell
-        ? [cell]
-        : []
-  const multiCells = tableCellsTarget.length > 1
-  const tblNode = node?.type === 'table' ? node : null
-  const rangeMergePlan =
-    multiCells && tblNode ? tableMergeRangePlan(tblNode, tableCellsTarget) : null
-  const tableItems: Array<CtxItem | null> = cell
+  // a cell that was not among those picked has been picked by the right click
+  const cells = ctx.tableSelection?.cells ?? []
+  const anchorItem = (label: StringKey, anchor: 'top' | 'middle' | 'bottom'): CtxItem => ({
+    label: t(label),
+    onClick: () => void tableActions.setTableCellsAnchor(ctx, ctxMenu.targetId, cells, anchor),
+  })
+  const tableItems: Array<CtxItem | null> = ctxMenu.cell
     ? [
-        ...rowColumnItems(ctx, ctxMenu.targetId, cell),
+        ...cellItems(ctx),
         null,
-        ...(multiCells
-          ? [
-              {
-                label:
-                  rangeMergePlan?.kind === 'merge-down'
-                    ? t('appCtxMergeDown')
-                    : t('appCtxMergeRight'),
-                disabled: !rangeMergePlan,
-                onClick: () =>
-                  void tableActions.mergeSelectedCells(ctx, ctxMenu.targetId, tableCellsTarget),
-              } as CtxItem,
-            ]
-          : [
-              {
-                label: t('appCtxMergeRight'),
-                onClick: () =>
-                  void tableActions.tableMergeOp(
-                    ctx,
-                    ctxMenu.targetId,
-                    'merge-right',
-                    cell.row,
-                    cell.col,
-                  ),
-              } as CtxItem,
-              {
-                label: t('appCtxMergeDown'),
-                onClick: () =>
-                  void tableActions.tableMergeOp(
-                    ctx,
-                    ctxMenu.targetId,
-                    'merge-down',
-                    cell.row,
-                    cell.col,
-                  ),
-              } as CtxItem,
-            ]),
-        {
-          label: t('appCtxCellAnchorTop'),
-          onClick: () =>
-            void tableActions.setTableCellsAnchor(ctx, ctxMenu.targetId, tableCellsTarget, 'top'),
-        },
-        {
-          label: t('appCtxCellAnchorMiddle'),
-          onClick: () =>
-            void tableActions.setTableCellsAnchor(
-              ctx,
-              ctxMenu.targetId,
-              tableCellsTarget,
-              'middle',
-            ),
-        },
-        {
-          label: t('appCtxCellAnchorBottom'),
-          onClick: () =>
-            void tableActions.setTableCellsAnchor(
-              ctx,
-              ctxMenu.targetId,
-              tableCellsTarget,
-              'bottom',
-            ),
-        },
-        {
-          label: t('appCtxSplitCell'),
-          disabled: (() => {
-            const cr = tblNode?.cells.find((c) => c.row === cell.row && c.col === cell.col)
-            return !((cr?.gridSpan ?? 1) > 1 || (cr?.rowSpan ?? 1) > 1)
-          })(),
-          onClick: () =>
-            void tableActions.tableMergeOp(ctx, ctxMenu.targetId, 'split', cell.row, cell.col),
-        },
+        anchorItem('appCtxCellAnchorTop', 'top'),
+        anchorItem('appCtxCellAnchorMiddle', 'middle'),
+        anchorItem('appCtxCellAnchorBottom', 'bottom'),
         null,
         {
           label: t('appCtxCellShading'),
           swatches: [...TABLE_SHADING_COLORS, 'none'],
-          onSwatch: (c) =>
-            void window.slidesApi
-              .editTableStyle({
-                slideIndex: current,
-                sourceId: ctxMenu.targetId,
-                shadingColor: c,
-                cells: tableCellsTarget,
-              })
-              .then((r) => {
-                if (!r) return
-                ctx.applySlide(current, r.slide)
-                if (r.sourceId) {
-                  ctx.setSelectedIds([r.sourceId])
-                  if (ctx.tableSelection?.sourceId === ctxMenu.targetId) {
-                    ctx.setTableSelection({ ...ctx.tableSelection, sourceId: r.sourceId })
-                  }
-                }
-              }),
+          onSwatch: ctx.table.shadeCells,
         },
         null,
       ]
@@ -717,27 +615,17 @@ function nodeTypeName(node: { type: string } | undefined): string {
   }
 }
 
-/** Insert or delete a row or column at `cell`; `run` lets a cell under edit commit first. */
-function rowColumnItems(
-  ctx: ActionCtx,
-  sourceId: string,
-  cell: { row: number; col: number },
-  run: (change: () => void) => void = (change) => change(),
-): CtxItem[] {
-  const op =
-    (
-      kind: 'insert-row' | 'insert-col' | 'delete-row' | 'delete-col',
-      index: number,
-      before?: boolean,
-    ) =>
-    () =>
-      run(() => void tableActions.tableStructureOp(ctx, sourceId, kind, index, before))
+/** Rows, columns and merging, for the cells picked or the one typed in */
+function cellItems({ table }: ActionCtx): Array<CtxItem | null> {
   return [
-    { label: t('appCtxInsertRowAbove'), onClick: op('insert-row', cell.row, true) },
-    { label: t('appCtxInsertRowBelow'), onClick: op('insert-row', cell.row) },
-    { label: t('appCtxInsertColLeft'), onClick: op('insert-col', cell.col, true) },
-    { label: t('appCtxInsertColRight'), onClick: op('insert-col', cell.col) },
-    { label: t('appCtxDeleteRow'), danger: true, onClick: op('delete-row', cell.row) },
-    { label: t('appCtxDeleteCol'), danger: true, onClick: op('delete-col', cell.col) },
+    { label: t('appCtxInsertRowAbove'), onClick: () => table.insert('above') },
+    { label: t('appCtxInsertRowBelow'), onClick: () => table.insert('below') },
+    { label: t('appCtxInsertColLeft'), onClick: () => table.insert('left') },
+    { label: t('appCtxInsertColRight'), onClick: () => table.insert('right') },
+    { label: t('appCtxDeleteRow'), danger: true, onClick: () => table.remove('rows') },
+    { label: t('appCtxDeleteCol'), danger: true, onClick: () => table.remove('cols') },
+    null,
+    { label: t('ribbonTblMergeCells'), disabled: !table.canMerge, onClick: table.merge },
+    { label: `${t('ribbonTblSplitCells')}…`, onClick: table.openSplit },
   ]
 }

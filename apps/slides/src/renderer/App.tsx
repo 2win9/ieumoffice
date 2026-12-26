@@ -7,16 +7,15 @@ import type {
   ShapeRenderNode,
   ChartRenderNode,
   PictureRenderNode,
-  TableRenderNode,
 } from '@genoffice/pptx-render'
 import { handleSlidesControl, type ControlRequest } from './control'
 import type {
   AiSettings,
   AttachmentMeta,
+  DeckView,
   EditChartOp,
   EditParagraph,
   EditStrokeOp,
-  EditTableStyleOp,
   GetLayoutsResult,
   GradientFillSpec,
   InsertKind,
@@ -29,7 +28,12 @@ import type {
 } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
 import { mergeBroadcastUpdate, mergeSlideUpdate, setDeckRefresh } from '../shared/slide-update'
-import { SlideCanvas, selectionChromeColor, type SlideCanvasHandle } from './SlideCanvas'
+import {
+  SlideCanvas,
+  selectionChromeColor,
+  type GestureBox,
+  type SlideCanvasHandle,
+} from './SlideCanvas'
 import { tableCellOverlayBox } from './table-hit'
 import { isCellSelected, type TableCellSelection } from './table-selection'
 import { ZOOM_PREVIEW_EVENT } from './zoom-preview'
@@ -203,9 +207,11 @@ import * as pictureEditActions from './picture-edit-actions'
 import * as redactActions from './redact-actions'
 import * as arrangeActions from './arrange-actions'
 import * as tableActions from './table-actions'
+import { fitColumn, moveColumnEdge } from './table-commands'
 import * as styleActions from './style-actions'
 import { handleGlobalKeydown, slideRailHasFocus } from './keyboard-actions'
-import { clickSelection, currentAfterHistory, normalizeSelection } from '../shared/slide-selection'
+import { clickSelection, normalizeSelection } from '../shared/slide-selection'
+import { viewAfter, viewOf } from './history-view'
 import {
   notesBaselineAfterFlush,
   notesDraftIndex,
@@ -218,6 +224,7 @@ import { useEscOverlay, useEscOverlayOpen } from './esc-overlay'
 import { useMeasurementUnit } from './measurement-unit'
 import { fontStatusOf, pickedText, textOf, type FontStatus } from './picked-text'
 import { useMotion } from './use-motion'
+import { useTableTools } from './use-table-tools'
 import { useTextTools } from './use-text-tools'
 import type { ParaAlign } from './style-actions'
 import { useFieldAutocorrect } from './autocorrect-field'
@@ -1218,15 +1225,25 @@ export function App() {
     return !!sel && !sel.isCollapsed
   }
 
-  /** Apply the full slides set after undo/redo, keeping the current slide when it still exists. */
+  useEffect(() => {
+    const shown = { slide, selectedIds, enteredGroupId, editing, editingCell, tableSelection }
+    const view = masterItems ? null : viewOf(shown)
+    if (view) window.slidesApi.noteView(view)
+  }, [slide, selectedIds, enteredGroupId, editing, editingCell, tableSelection, masterItems])
+
+  /** Apply the full slides set after undo/redo and show what changed (history-view.ts). */
   const applyHistoryResult = useCallback(
-    (r: RenderSlide[] | null, current: number, partPath?: string) => {
+    (r: RenderSlide[] | null, was: ActionCtx, view: DeckView | null) => {
       if (!r) return
+      const shown = viewAfter(r, was, view)
       setSlides(r)
-      setCurrent(currentAfterHistory(r, current, partPath))
+      setCurrent(shown.current)
       setSelectedSlides([])
-      setSelectedIds([])
+      setSelectedIds(shown.ids)
+      setTableSelection(shown.cells)
+      setEnteredGroupId(null)
       setEditing(null)
+      setEditingCell(null)
       setPasteFloater(null) // The paste the floater refers to may have just been undone
       notesDraftRef.current = null // Undo overrides the unsaved draft, avoiding writing an old draft back
       setAnnotationsNonce((n) => n + 1) // Notes/comments aren't in RenderSlide; re-fetch
@@ -1235,26 +1252,24 @@ export function App() {
     [],
   )
 
-  const undo = useCallback(async () => {
-    // Preserve native undo while typing. The cleared AI composer explicitly yields to deck undo.
-    const target = document.activeElement as HTMLElement | null
-    if (editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))) {
-      if (!stepEditHistory(-1)) document.execCommand('undo')
-      return
-    }
-    const { current, slide } = ctxRef.current
-    applyHistoryResult(await window.slidesApi.undo(), current, slide?.partPath)
-  }, [editing, applyHistoryResult])
-
-  const redo = useCallback(async () => {
-    const target = document.activeElement as HTMLElement | null
-    if (editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))) {
-      if (!stepEditHistory(1)) document.execCommand('redo')
-      return
-    }
-    const { current, slide } = ctxRef.current
-    applyHistoryResult(await window.slidesApi.redo(), current, slide?.partPath)
-  }, [editing, applyHistoryResult])
+  const stepHistory = useCallback(
+    async (by: -1 | 1) => {
+      const inText = stepEditHistory(by)
+      if (inText) return
+      // Preserve native undo while typing. The cleared AI composer explicitly yields to deck undo.
+      const target = document.activeElement as HTMLElement | null
+      const typing = editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))
+      if (inText === null && typing) {
+        document.execCommand(by < 0 ? 'undo' : 'redo')
+        return
+      }
+      const r = await (by < 0 ? window.slidesApi.undo() : window.slidesApi.redo())
+      applyHistoryResult(r, ctxRef.current, await window.slidesApi.historyView())
+    },
+    [editing, applyHistoryResult],
+  )
+  const undo = useCallback(() => stepHistory(-1), [stepHistory])
+  const redo = useCallback(() => stepHistory(1), [stepHistory])
 
   // Global shortcuts (keyboard-actions.ts): the handler reads the latest state via ctxRef, so attach once
   useEffect(() => {
@@ -2480,9 +2495,10 @@ export function App() {
       void window.slidesApi.clipboardProbe().then(setHasClipboard)
       if (sourceId) {
         setSelectedIds((prev) => (prev.includes(sourceId) ? prev : [sourceId]))
-        if (!cell || !isCellSelected(tableSelection, sourceId, cell.row, cell.col)) {
-          setTableSelection(null)
-        }
+        // the menu is for the cell under the pointer, unless that is one of those picked
+        if (!cell) setTableSelection(null)
+        else if (!isCellSelected(tableSelection, sourceId, cell.row, cell.col))
+          setTableSelection({ sourceId, anchor: cell, focus: cell, cells: [cell] })
         setCtxMenu({ kind: 'element', x, y, targetId: sourceId, ...(cell ? { cell } : {}) })
       } else {
         setSelectedIds([])
@@ -2686,7 +2702,11 @@ export function App() {
   // Table editing (table-actions.ts)
   const onTableColResize = useCallback(
     (sourceId: string, col: number, wPx: number) =>
-      tableActions.onTableColResize(ctxRef.current, sourceId, col, wPx),
+      void moveColumnEdge(() => ctxRef.current, sourceId, col, wPx),
+    [],
+  )
+  const onTableColFit = useCallback(
+    (sourceId: string, col: number) => void fitColumn(() => ctxRef.current, sourceId, col),
     [],
   )
   const onTableRowResize = useCallback(
@@ -2771,12 +2791,7 @@ export function App() {
   )
 
   const onTransform = useCallback(
-    async (
-      sourceId: string,
-      box: { x: number; y: number; w: number; h: number; rotationDeg: number },
-      preview?: boolean,
-      groupId?: string,
-    ) => {
+    async (sourceId: string, box: GestureBox, preview?: boolean, groupId?: string) => {
       const updated = await window.slidesApi.editTransform({
         slideIndex: current,
         sourceId,
@@ -2788,6 +2803,7 @@ export function App() {
         fitWidthPx: FIT_WIDTH,
         ...(preview ? { preview: true } : {}),
         ...(groupId ? { groupId } : {}),
+        ...(box.scaleText ? { scaleText: true } : {}),
       })
       if (updated) {
         setSlides((s) => s.map((sl, i) => (i === current ? updated : sl)))
@@ -3101,38 +3117,6 @@ export function App() {
     [selectedNode],
   )
 
-  const tableStyleFlags = useMemo(() => {
-    if (selectedNode?.type !== 'table') return null
-    const tbl = selectedNode as TableRenderNode
-    const flags = tbl.styleFlags ?? { firstRow: false, bandRow: false }
-    return { ...flags, rtl: tbl.rtl === true }
-  }, [selectedNode])
-
-  const tableActiveCell = useMemo(
-    () =>
-      editingCell &&
-      selectedNode?.type === 'table' &&
-      selectedNode.sourceId === editingCell.sourceId
-        ? { row: editingCell.row, col: editingCell.col }
-        : null,
-    [editingCell, selectedNode],
-  )
-
-  const tableActiveCells = useMemo(() => {
-    if (selectedNode?.type !== 'table') return null
-    if (editingCell && editingCell.sourceId === selectedNode.sourceId) {
-      return [{ row: editingCell.row, col: editingCell.col }]
-    }
-    if (
-      tableSelection &&
-      tableSelection.sourceId === selectedNode.sourceId &&
-      tableSelection.cells.length > 0
-    ) {
-      return tableSelection.cells
-    }
-    return null
-  }, [editingCell, tableSelection, selectedNode])
-
   // Theme-derived chart colors (fetched when a chart is selected; re-selecting after applying a theme refreshes)
   const [chartColorSchemes, setChartColorSchemes] = useState<Array<{
     key: string
@@ -3151,11 +3135,6 @@ export function App() {
     }
   }, [selectedNode])
 
-  const onEditTableStyle = useCallback(
-    (op: Omit<EditTableStyleOp, 'slideIndex' | 'sourceId'>) =>
-      styleActions.onEditTableStyle(ctxRef.current, op),
-    [],
-  )
   const onEditChart = useCallback(
     (op: Omit<EditChartOp, 'slideIndex' | 'sourceId'>) =>
       styleActions.onEditChart(ctxRef.current, op),
@@ -3307,6 +3286,10 @@ export function App() {
     openTextOptions,
   })
   textRefreshRef.current = textTools.refresh
+  const tableTools = useTableTools({
+    ctxRef,
+    view: { slide, current, selectedIds, tableSelection, editingCell },
+  })
 
   // Refresh the action-module context every render so extracted actions never see stale state
   ctxRef.current = {
@@ -3408,6 +3391,8 @@ export function App() {
     undo,
     redo,
     onTransform,
+    openContextTab,
+    table: tableTools.ribbon,
     openBgFormat,
     openFormat,
     textDialogs: textTools.ribbon,
@@ -3844,10 +3829,7 @@ export function App() {
             .editPictureOpacity({ slideIndex: current, sourceId: selectedNode.sourceId, opacity })
             .then((r) => r && applySlide(current, r))
         }}
-        onEditTableStyle={(op) => void onEditTableStyle(op)}
-        tableStyleFlags={tableStyleFlags}
-        tableActiveCell={tableActiveCell}
-        tableActiveCells={tableActiveCells}
+        table={tableTools.ribbon}
         onEditChart={(op) => void onEditChart(op)}
         onOpenChartDataDialog={() => void openChartDataDialog()}
         onArrange={(op) => void alignSelected(op)}
@@ -4356,6 +4338,8 @@ export function App() {
                               onTableRowResize={(id, row, hPx) =>
                                 void onTableRowResize(id, row, hPx)
                               }
+                              onTableColFit={onTableColFit}
+                              tableGridlines={tableTools.ribbon.gridlines}
                               onPlayMedia={(id) => void startMediaPlayback(id)}
                               onOpenContextTab={openContextTab}
                               onContextMenu={onCanvasContextMenu}
@@ -4986,6 +4970,7 @@ export function App() {
         />
       )}
       {textTools.dialogs}
+      {tableTools.dialogs}
       {zoomDialog && (
         <ZoomDialog
           mode={zoomDialog}

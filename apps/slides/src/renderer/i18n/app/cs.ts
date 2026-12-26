@@ -111,10 +111,6 @@ export const cs = {
   appStatusSectionMovedUp: 'Oddíl přesunut nahoru',
   appStatusSectionMovedDown: 'Oddíl přesunut dolů',
   appStatusSlideMoved: 'Přesunuto na snímek {page}',
-  appStatusTableDeleteLimit:
-    'Musí zůstat alespoň jeden řádek a jeden sloupec (tabulky se sloučenými buňkami zatím nejsou podporovány)',
-  appStatusTableMergedUnsupported:
-    'Vkládání a odstraňování řádků/sloupců zatím není podporováno u tabulek se sloučenými buňkami',
   appStatusInkCleared: 'Rukopis na aktuálním snímku vymazán',
   appCtxNewSlide: 'Nový snímek',
   appCtxDuplicateSlide: 'Duplikovat snímek',
@@ -149,10 +145,7 @@ export const cs = {
   appCtxInsertColRight: 'Vložit sloupec vpravo',
   appCtxDeleteRow: 'Odstranit řádek',
   appCtxDeleteCol: 'Odstranit sloupec',
-  appCtxMergeRight: 'Sloučit vpravo',
   appCtxCellShading: 'Stínování buňky',
-  appCtxMergeDown: 'Sloučit dolů',
-  appCtxSplitCell: 'Rozdělit buňku',
   appCtxCellAnchorTop: 'Zarovnat text nahoru',
   appCtxCellAnchorMiddle: 'Zarovnat text svisle na střed',
   appCtxCellAnchorBottom: 'Zarovnat text dolů',
@@ -307,4 +300,7 @@ export const cs = {
   appAcAdd: 'Přidat',
   appAcDelete: 'Odstranit',
   appLangNoText: 'Není zde text, kterému by šlo nastavit jazyk',
+  appStatusTableInsertFailed: 'Do této tabulky nelze vložit řádky ani sloupce',
+  appStatusTableSplitFailed: 'Tyto buňky takto rozdělit nelze',
+  appStatusTableFailed: 'Tabulku se nepodařilo změnit',
 } satisfies Record<keyof typeof zh, string>

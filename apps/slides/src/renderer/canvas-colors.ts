@@ -16,6 +16,8 @@ export const CANVAS_COLORS = {
     point: '#000000',
     control: '#ffffff',
   },
+  /** View Gridlines: the sides of a table's cells that have no line of their own */
+  tableGridline: 'rgba(128,128,136,0.75)',
 } as const
 
 /**

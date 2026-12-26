@@ -117,10 +117,6 @@ export const pl = {
   appStatusSectionMovedUp: 'Przeniesiono sekcję w górę',
   appStatusSectionMovedDown: 'Przeniesiono sekcję w dół',
   appStatusSlideMoved: 'Przeniesiono do slajdu {page}',
-  appStatusTableDeleteLimit:
-    'Musi pozostać co najmniej jeden wiersz i jedna kolumna (tabele ze scalonymi komórkami nie są jeszcze obsługiwane)',
-  appStatusTableMergedUnsupported:
-    'Wstawianie i usuwanie wierszy/kolumn nie jest jeszcze obsługiwane w tabelach ze scalonymi komórkami',
   appStatusInkCleared: 'Wyczyszczono pismo odręczne na bieżącym slajdzie',
   appCtxNewSlide: 'Nowy slajd',
   appCtxDuplicateSlide: 'Duplikuj slajd',
@@ -155,10 +151,7 @@ export const pl = {
   appCtxInsertColRight: 'Wstaw kolumnę z prawej',
   appCtxDeleteRow: 'Usuń wiersz',
   appCtxDeleteCol: 'Usuń kolumnę',
-  appCtxMergeRight: 'Scal w prawo',
   appCtxCellShading: 'Cieniowanie komórki',
-  appCtxMergeDown: 'Scal w dół',
-  appCtxSplitCell: 'Podziel komórkę',
   appCtxCellAnchorTop: 'Wyrównaj tekst do góry',
   appCtxCellAnchorMiddle: 'Wyśrodkuj tekst w pionie',
   appCtxCellAnchorBottom: 'Wyrównaj tekst do dołu',
@@ -316,4 +309,7 @@ export const pl = {
   appAcAdd: 'Dodaj',
   appAcDelete: 'Usuń',
   appLangNoText: 'Brak tekstu, dla którego można ustawić język',
+  appStatusTableInsertFailed: 'Nie można wstawić wierszy ani kolumn w tej tabeli',
+  appStatusTableSplitFailed: 'Nie można tak podzielić tych komórek',
+  appStatusTableFailed: 'Nie udało się zmienić tabeli',
 } satisfies Record<keyof typeof zh, string>

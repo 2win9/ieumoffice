@@ -122,10 +122,6 @@ export const nl = {
   appStatusSectionMovedUp: 'Sectie omhoog verplaatst',
   appStatusSectionMovedDown: 'Sectie omlaag verplaatst',
   appStatusSlideMoved: 'Verplaatst naar dia {page}',
-  appStatusTableDeleteLimit:
-    'Er moeten minstens één rij en één kolom overblijven (tabellen met samengevoegde cellen worden nog niet ondersteund)',
-  appStatusTableMergedUnsupported:
-    'Rijen/kolommen invoegen of verwijderen wordt nog niet ondersteund voor tabellen met samengevoegde cellen',
   appStatusInkCleared: 'Inkt gewist op de huidige dia',
   appCtxNewSlide: 'Nieuwe dia',
   appCtxDuplicateSlide: 'Dia dupliceren',
@@ -160,10 +156,7 @@ export const nl = {
   appCtxInsertColRight: 'Kolom rechts invoegen',
   appCtxDeleteRow: 'Rij verwijderen',
   appCtxDeleteCol: 'Kolom verwijderen',
-  appCtxMergeRight: 'Naar rechts samenvoegen',
   appCtxCellShading: 'Celarcering',
-  appCtxMergeDown: 'Omlaag samenvoegen',
-  appCtxSplitCell: 'Cel splitsen',
   appCtxCellAnchorTop: 'Tekst boven uitlijnen',
   appCtxCellAnchorMiddle: 'Tekst verticaal centreren',
   appCtxCellAnchorBottom: 'Tekst onder uitlijnen',
@@ -322,4 +315,7 @@ export const nl = {
   appAcAdd: 'Toevoegen',
   appAcDelete: 'Verwijderen',
   appLangNoText: 'Er is geen tekst om de taal van in te stellen',
+  appStatusTableInsertFailed: 'In deze tabel kunnen geen rijen of kolommen worden ingevoegd',
+  appStatusTableSplitFailed: 'Deze cellen kunnen zo niet worden gesplitst',
+  appStatusTableFailed: 'De tabel kon niet worden gewijzigd',
 } satisfies Record<keyof typeof zh, string>

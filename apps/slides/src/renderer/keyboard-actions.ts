@@ -27,7 +27,9 @@ import {
   makeTableCellSelection,
   selectAllTableCells,
   type CellNavDir,
+  type CellCoord,
 } from './table-selection'
+import { cellBeside, targetIn, wholeLines } from './table-target'
 
 /** Whether focus is in a text input (input/textarea/contentEditable) — these cases use native undo/delete */
 export function inTextField(): boolean {
@@ -142,16 +144,13 @@ export function handleGlobalKeydown(
     return
   }
   // Undo/redo (menu accelerators normally intercept; fallback for shell/menuless scenarios)
-  if (mod && !e.altKey && letter === 'z') {
-    if (editing || (inField && !shouldRouteHistoryToDeck(e.target as HTMLElement))) return
+  if (mod && !e.altKey && (letter === 'z' || letter === 'y')) {
+    // the text being edited has taken its own steps by now
+    if (e.defaultPrevented) return
+    const elsewhere = editing || (inField && !shouldRouteHistoryToDeck(e.target as HTMLElement))
+    if (elsewhere && !inEditorOverlay()) return
     e.preventDefault()
-    void (e.shiftKey ? ctx.redo() : ctx.undo())
-    return
-  }
-  if (mod && !e.altKey && letter === 'y') {
-    if (editing || (inField && !shouldRouteHistoryToDeck(e.target as HTMLElement))) return
-    e.preventDefault()
-    void ctx.redo()
+    void (letter === 'y' || e.shiftKey ? ctx.redo() : ctx.undo())
     return
   }
   // F4 repeats the last repeatable action (PowerPoint); inside the text editor it hits
@@ -311,8 +310,8 @@ export function handleGlobalKeydown(
     void clipboardActions.pasteClipboard(ctx)
     return
   }
-  // Esc exits multi-cell table selection back to whole-table selection (PowerPoint)
-  if (e.key === 'Escape' && ctx.tableSelection) {
+  // Esc and F2 exit multi-cell table selection back to whole-table selection (PowerPoint)
+  if ((e.key === 'Escape' || (e.key === 'F2' && !mod && !e.altKey)) && ctx.tableSelection) {
     e.preventDefault()
     ctx.setTableSelection?.(null)
     return
@@ -331,7 +330,7 @@ export function handleGlobalKeydown(
     return
   }
   // Multi-cell table selection shortcuts (PowerPoint): arrow/Shift+arrow navigation, Tab, Ctrl+A,
-  // Delete/Backspace clears cell text, typing/Enter/F2 edits the anchor cell.
+  // Delete clears cell text and Backspace whole rows too, typing/Enter edits the anchor cell.
   if (ctx.tableSelection && ctx.tableSelection.cells.length > 0 && slide) {
     const tsel = ctx.tableSelection
     const tbl = slide.nodes.find((n) => n.sourceId === tsel.sourceId)
@@ -344,7 +343,10 @@ export function handleGlobalKeydown(
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
-        void tableActions.clearSelectedTableCells(ctx)
+        // whole rows or columns: Backspace takes them out of the table, Delete only their text
+        const lines = e.key === 'Backspace' && wholeLines(targetIn(tbl, tsel.cells))
+        if (lines) ctx.table.remove(lines)
+        else void tableActions.clearSelectedTableCells(ctx)
         return
       }
       const arrowDir: CellNavDir | null =
@@ -359,17 +361,15 @@ export function handleGlobalKeydown(
                 : null
       if (arrowDir && !mod && !e.altKey) {
         e.preventDefault()
-        const next = adjacentTableCell(tbl, tsel.focus, arrowDir)
         if (e.shiftKey) {
+          const next = adjacentTableCell(tbl, tsel.focus, arrowDir)
           if (next) ctx.setTableSelection?.(makeTableCellSelection(tbl, tsel.anchor, next))
         } else {
-          const target = next ?? tsel.focus
           ctx.setTableSelection?.(null)
           ctx.setEditingCell({
             sourceId: tbl.sourceId,
-            row: target.row,
-            col: target.col,
-            caret: { place: arrowDir === 'left' || arrowDir === 'up' ? 'end' : 'start' },
+            ...cellBeside(targetIn(tbl, tsel.cells), arrowDir),
+            selectAll: true,
             session: tableActions.nextCellSession(),
           })
         }
@@ -377,9 +377,14 @@ export function handleGlobalKeydown(
       }
       if (e.key === 'Tab' && !mod && !e.altKey) {
         e.preventDefault()
-        const sorted = [...tbl.cells].sort((a, b) => a.row - b.row || a.col - b.col)
+        const inOrder = (a: CellCoord, b: CellCoord) => a.row - b.row || a.col - b.col
+        const sorted = [...tbl.cells].sort(inOrder)
         const idx = sorted.findIndex((c) => c.row === tsel.focus.row && c.col === tsel.focus.col)
-        const next = sorted[idx + (e.shiftKey ? -1 : 1)] ?? sorted[idx] ?? sorted[0]
+        // out of several cells into the first of them, out of one into the next
+        const next =
+          tsel.cells.length > 1
+            ? [...tsel.cells].sort(inOrder)[0]
+            : (sorted[idx + (e.shiftKey ? -1 : 1)] ?? sorted[idx] ?? sorted[0])
         if (next) {
           ctx.setTableSelection?.(null)
           ctx.setEditingCell({

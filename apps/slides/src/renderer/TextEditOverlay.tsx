@@ -1184,7 +1184,7 @@ export function TextEditOverlay({
             : inputType === 'deleteContentBackward'
               ? takeBulletAtCaret(div)
               : inputType.startsWith('history') &&
-                stepEditHistory(inputType === 'historyRedo' ? 1 : -1))
+                stepEditHistory(inputType === 'historyRedo' ? 1 : -1) !== null)
       if (taken) ev.preventDefault()
       else if (EDITS.test(inputType)) {
         openHistory?.expect(true)
@@ -1394,8 +1394,8 @@ export function TextEditOverlay({
             const chord =
               (e.metaKey || e.ctrlKey) && !e.altKey ? shortcutLetterOf(e.nativeEvent) : null
             if (chord === 'z' || chord === 'y') {
-              e.preventDefault()
-              stepEditHistory(chord === 'y' || e.shiftKey ? 1 : -1)
+              // left to the shortcuts of the deck when the text has no more steps
+              if (stepEditHistory(chord === 'y' || e.shiftKey ? 1 : -1)) e.preventDefault()
               return
             }
             if (/^(?:Arrow|Home|End|Page|Backspace|Delete)/.test(e.key)) leaveMark()
@@ -1973,12 +1973,15 @@ let savedSel: { root: HTMLElement; range: Range } | null = null
 /** The steps of the text being edited */
 let openHistory: EditHistory | null = null
 
-/** Undo (-1) or redo (1) in the text being edited; false when the caret is not in it. */
-export function stepEditHistory(by: -1 | 1): boolean {
-  if (!openHistory || document.activeElement !== openHistory.root) return false
-  openHistory.step(by)
+/**
+ * Undo (-1) or redo (1) in the text being edited; null when the caret is not in it. False when it is
+ * as it was opened and has no more steps that way: those of the deck go on from there, as in PowerPoint.
+ */
+export function stepEditHistory(by: -1 | 1): boolean | null {
+  if (!openHistory || document.activeElement !== openHistory.root) return null
+  const stepped = openHistory.step(by)
   saveEditSelection()
-  return true
+  return stepped || !openHistory.untouched
 }
 
 /** A field of the ribbon that has the focus gives it back to the text being edited, if one is. */

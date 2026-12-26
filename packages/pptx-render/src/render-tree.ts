@@ -10,7 +10,7 @@
  * All geometry units = px (absolute target-canvas coordinates), with viewport
  * scale and nested group offsets already applied.
  */
-import type { Fill, Stroke, TextVert } from '@genoffice/pptx-engine'
+import type { Fill, Stroke, TableElement, TextVert } from '@genoffice/pptx-engine'
 import type { PlacedBox } from './coords'
 import type { PictureProjection } from './picture-3d'
 import type { ExtrusionRender, Scene3DProps } from './scene3d'
@@ -641,8 +641,9 @@ export interface TableRenderNode extends RenderNodeBase {
   gridY: number[]
   /** tblPr rtl="1": cell geometry is mirrored (logical column 1 rendered rightmost) */
   rtl?: boolean
-  /** tblPr header-row / banded-row toggles (for the Ribbon "Table Design" display) */
-  styleFlags?: { firstRow: boolean; bandRow: boolean }
+  /** tblPr's toggles for the rows and columns that stand out, and the id of the style (for the Ribbon "Table Design" display) */
+  styleFlags?: TableElement['styleFlags']
+  styleId?: string
 }
 
 // ── Charts (precomputed draw primitives, coordinates relative to the chart box top-left, px) ──
