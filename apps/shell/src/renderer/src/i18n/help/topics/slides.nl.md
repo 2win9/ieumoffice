@@ -43,13 +43,22 @@ Probeer het: selecteer het tekstvak met de titel ▸ tabblad Animaties ▸ kies 
 - Tijdens het typen wordt `1/2` ½, komt de st van `1st` in superscript, wordt `--` een gedachtestreepje en worden rechte aanhalingstekens gekruld. Druk meteen op Ctrl+Z (⌘Z) om terug te krijgen wat u typte. Bij **Controleren → AutoCorrectie** zet u elk van deze correcties uit.
 - Een Latijns lettertype verandert in gemengde tekst alleen de Latijnse letters en cijfers; Koreaanse, Chinese en Japanse tekst houdt het eigen lettertype. Een Koreaans lettertype verandert beide.
 
+## Tabellen
+
+- Als u een tabel selecteert, komen er twee tabbladen bij op het lint. Op **Tabelontwerp** staan de tabelstijlen, arcering en randen. Op **Tabelindeling** voegt u rijen en kolommen in of verwijdert u ze, voegt u cellen samen of splitst u ze, en stelt u grootte, uitlijning en marges in.
+
+![Tabelontwerp](img/slides-table-design.png)
+
+- Wijs net buiten de rand van de tabel en er verschijnt een pijl. Klik om de hele rij of kolom te selecteren, of sleep om er meer te selecteren. Zijn hele rijen of kolommen geselecteerd, dan verwijdert Backspace ze en wist Delete alleen de tekst.
+- Sleep de lijn tussen twee kolommen om de breedte te wijzigen, of dubbelklik erop om de kolom aan de tekst aan te passen. Houd Shift ingedrukt terwijl u een hoek van de tabel sleept en de tekst wordt mee groter of kleiner.
+
 ## Contextmenu's
 
 Het menu volgt de plek waar je met de rechtermuisknop klikt:
 
 - **Op een leeg tekenvlak**: nieuwe dia (indeling te kiezen), dia knippen/kopiëren/plakken (ook **plakken als afbeelding** en **plakken met behoud van bronopmaak**), dia dupliceren/verwijderen/verbergen, **sectie toevoegen** (ervoor), sectie hernoemen/omhoog/omlaag/verwijderen/alles inklappen/alles uitklappen, **achtergrond opmaken** / **achtergrondafbeelding wijzigen**, dia-indeling herstellen.
 - **Op een geselecteerd element**: tekst bewerken, hyperlink, grootte en positie, **uitlijnen** (links/midden horizontaal/rechts/boven/midden verticaal/onder) en horizontaal en verticaal verdelen, naar voren / naar achteren, groeperen/degroeperen/opnieuw groeperen, horizontaal/verticaal spiegelen, afbeelding bijsnijden / afbeelding vervangen / opslaan als afbeelding, vorm wijzigen, **instellen als standaardvorm**, punten bewerken; tekstelementen krijgen ook vet/curatief/onderstreept/opsommingstekenken/nummering. Tijdens het bewerken van tekst opent u hier ook de vensters **Lettertype…** en **Alinea…**.
-- **Op een geselecteerde tabel**: rijen/kolommen invoegen (boven/onder/links/rechts), rijen/kolommen verwijderen, samenvoegen / naar rechts samenvoegen / naar beneden samenvoegen, cel splitsen, **celarcering**, celinhoud verankeren (boven/midden/onder).
+- **Op een geselecteerde tabel**: rijen/kolommen invoegen (boven/onder/links/rechts), rijen/kolommen verwijderen, cellen samenvoegen, cellen splitsen in het ingevoerde aantal kolommen en rijen, **celarcering**, celinhoud verankeren (boven/midden/onder).
 
 ## Inhoud
 

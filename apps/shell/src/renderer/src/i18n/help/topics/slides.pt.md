@@ -43,13 +43,22 @@ Experimente: selecione a caixa de texto do título ▸ separador Animações ▸
 - Durante a digitação, `1/2` vira ½, o st de `1st` fica sobrescrito, `--` vira um travessão e as aspas retas ficam curvas. Pressione Ctrl+Z (⌘Z) logo em seguida para voltar ao que você digitou. Em **Revisão → Correção Automática** é possível desativar cada correção.
 - Em um texto misto, uma fonte latina muda só as letras latinas e os números; o texto em coreano, chinês ou japonês mantém a própria fonte. Uma fonte coreana muda os dois.
 
+## Tabelas
+
+- Ao selecionar uma tabela, a faixa de opções ganha mais duas guias. Em **Design da Tabela** estão os estilos de tabela, o sombreamento e as bordas. Em **Layout da Tabela** você insere e exclui linhas e colunas, mescla e divide células e define tamanho, alinhamento e margens.
+
+![Design da Tabela](img/slides-table-design.png)
+
+- Coloque o ponteiro logo fora da borda da tabela e aparece uma seta. Clique para selecionar a linha ou a coluna inteira, ou arraste para selecionar várias. Com linhas ou colunas inteiras selecionadas, Backspace as remove e Delete apaga só o texto.
+- Arraste a linha entre duas colunas para mudar a largura, ou clique duas vezes nela para ajustar a coluna ao texto. Segure Shift ao arrastar um canto da tabela e o tamanho do texto muda junto.
+
 ## Menus de contexto
 
 O menu depende de onde clicou com o botão direito:
 
 - **Sobre a tela vazia**: novo slide (pode escolher o layout), recortar/copiar/colar o slide (também **colar como imagem** e **colar mantendo a formatação de origem**), duplicar/excluir/ocultar o slide, **adicionar seção** (antes), renomear/mover para cima/mover para baixo/remover/recolher tudo/expandir tudo da seção, **formatar plano de fundo** / **substituir imagem de fundo**, repor o layout do slide.
 - **Sobre um elemento selecionado**: editar o texto, a hiperligação, o tamanho e a posição, **alinhar** (à esquerda/centrar horizontalmente/à direita/ao topo/centrar verticalmente/na base) e distribuir na horizontal e na vertical, trazer para a frente / enviar para trás, agrupar/desagrupar/reagrupar, inverter horizontalmente/verticalmente, cortar imagem / substituir imagem / salvar como imagem, alterar a forma, **definir como forma predefinida**, editar pontos; os elementos de texto recebem também negrito/itálico/sublinhado/marcadores/numeração. Durante a edição de texto, as caixas **Fonte…** e **Parágrafo…** também são abertas por aqui.
-- **Sobre uma tabela selecionada**: inserir linhas/colunas (acima/abaixo/esquerda/direita), eliminar linhas/colunas, mesclar / mesclar à direita / mesclar para baixo, dividir célula, **sombreamento da célula**, ancoragem do conteúdo na célula (topo/centro/base).
+- **Sobre uma tabela selecionada**: inserir linhas/colunas (acima/abaixo/esquerda/direita), eliminar linhas/colunas, mesclar células, dividir células no número de colunas e linhas indicado, **sombreamento da célula**, ancoragem do conteúdo na célula (topo/centro/base).
 
 ## Conteúdo
 

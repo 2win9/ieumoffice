@@ -43,13 +43,22 @@ Essayez: sélectionnez la zone de texte du titre ▸ onglet Animations ▸ chois
 - Pendant la frappe, `1/2` devient ½, le st de `1st` passe en exposant, `--` devient un tiret et les guillemets droits deviennent typographiques. Appuyez aussitôt sur Ctrl+Z (⌘Z) pour retrouver ce que vous avez tapé. **Révision → Correction automatique** permet de désactiver chacune de ces corrections.
 - Dans un texte mixte, une police latine ne change que les lettres latines et les chiffres; le texte coréen, chinois ou japonais garde sa police. Une police coréenne change les deux.
 
+## Tableaux
+
+- Lorsqu’un tableau est sélectionné, deux onglets s’ajoutent au ruban. **Création de tableau** contient les styles de tableau, la trame de fond et les bordures. **Disposition du tableau** permet d’insérer et de supprimer des lignes et des colonnes, de fusionner et de fractionner des cellules, et de régler la taille, l’alignement et les marges.
+
+![Création de tableau](img/slides-table-design.png)
+
+- Placez le pointeur juste à l’extérieur du bord du tableau : une flèche apparaît. Cliquez pour sélectionner toute la ligne ou la colonne, ou faites glisser pour en sélectionner plusieurs. Lorsque des lignes ou des colonnes entières sont sélectionnées, Retour arrière les supprime et Suppr n’efface que leur texte.
+- Faites glisser la ligne entre deux colonnes pour modifier leur largeur, ou double-cliquez dessus pour ajuster la colonne à son texte. Maintenez Maj en faisant glisser un coin du tableau : la taille du texte change avec lui.
+
 ## Menus contextuels
 
 Le menu dépend de l’endroit du clic droit:
 
 - **Sur le canevas vide**: nouvelle diapositive (disposition au choix), couper/copier/coller la diapositive (aussi **coller comme image** et **coller en conservant la mise en forme source**), dupliquer/supprimer/masquer la diapositive, **ajouter une section** (avant), renommer/déplacer vers le haut ou le bas/supprimer/replier tout/déplier tout la section, **mise en forme de l’arrière-plan** / **changer l’image d’arrière-plan**, réinitialiser la disposition.
 - **Sur un élément sélectionné**: modifier le texte, lien hypertexte, taille et position, **aligner** (gauche/centrage horizontal/droite/haut/centrage vertical/bas) et répartir horizontalement et verticalement, mettre au premier plan / envoyer à l’arrière-plan, grouper/dégrouper/regrouper, miroir horizontal/vertical, rogner l’image / remplacer l’image / enregistrer comme image, changer la forme, **définir comme forme par défaut**, modifier les points; les éléments de texte ont aussi gras/italique/souligné/puces/numérotation. Pendant la modification d’un texte, les boîtes de dialogue **Police…** et **Paragraphe…** s’ouvrent aussi d’ici.
-- **Sur un tableau sélectionné**: insérer lignes/colonnes (au-dessus/en dessous/à gauche/à droite), supprimer lignes/colonnes, fusionner / fusionner à droite / fusionner vers le bas, fractionner une cellule, **trame de fond de cellule**, ancrage du contenu de la cellule (haut/milieu/bas).
+- **Sur un tableau sélectionné**: insérer lignes/colonnes (au-dessus/en dessous/à gauche/à droite), supprimer lignes/colonnes, fusionner les cellules, fractionner les cellules selon le nombre de colonnes et de lignes saisi, **trame de fond de cellule**, ancrage du contenu de la cellule (haut/milieu/bas).
 
 ## Contenu
 

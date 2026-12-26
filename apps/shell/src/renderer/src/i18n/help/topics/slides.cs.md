@@ -43,13 +43,22 @@ Vyzkoušejte: vyberte textové pole názvu ▸ karta Animace ▸ zvolte vstupní
 - Při psaní se `1/2` změní na ½, st v `1st` se posune do horního indexu, z `--` bude pomlčka a rovné uvozovky se změní na typografické. Když hned stisknete Ctrl+Z (⌘Z), vrátí se, co jste napsali. V části **Revize → Automatické opravy** lze každou opravu vypnout.
 - Latinské písmo změní ve smíšeném textu jen latinská písmena a číslice; korejský, čínský a japonský text si své písmo ponechá. Korejské písmo změní obojí.
 
+## Tabulky
+
+- Po výběru tabulky se na pásu karet objeví další dvě karty. **Návrh tabulky** obsahuje styly tabulky, stínování a ohraničení. **Rozložení tabulky** slouží ke vkládání a odstraňování řádků a sloupců, slučování a dělení buněk a k nastavení velikosti, zarovnání a okrajů.
+
+![Návrh tabulky](img/slides-table-design.png)
+
+- Umístěte ukazatel těsně za okraj tabulky a objeví se šipka. Kliknutím vyberete celý řádek nebo sloupec, tažením několik najednou. Jsou-li vybrány celé řádky nebo sloupce, Backspace je odstraní a Delete vymaže jen jejich text.
+- Tažením čáry mezi dvěma sloupci změníte jejich šířku, dvojitým kliknutím přizpůsobíte sloupec textu. Když při tažení rohu tabulky podržíte Shift, změní se s ní i velikost textu.
+
 ## Kontextové nabídky
 
 Nabídka závisí na místě, kde jste klikli pravým tlačítkem:
 
 - **Na prázdném plátně**: nový snímek (s volbou rozvržení), vystřihnout/kopírovat/vložit snímek (také **vložit jako obrázek** a **vložit zachovávající formátování zdroje**), duplikovat/odstranit/skrýt snímek, **přidat oddíl** (před), přejmenovat oddíl/posunout nahoru a dolů/odstranit/sbalit vše/rozbalit vše, **formátovat pozadí** / **změnit obrázek pozadí**, obnovit rozvržení snímku.
 - **Na vybraném prvku**: úprava textu, hypertextový odkaz, velikost a poloha, **zarovnat** (doleva/vodorovně na střed/doprava/nahoru/svisle na střed/dolů) a rozložit vodorovně i svisle, přenést dopředu / odeslat dozadu, seskupit/rozsksupit/znovu seskupit, převrátit vodorovně/svisle, oříznout obrázek / nahradit obrázek / uložit jako obrázek, změnit tvar, **nastavit jako výchozí tvar**, upravit body; textové prvky dostanou navíc tučné/kurzíva/podtržené/odrážky/číslování. Při úpravě textu odtud otevřete také okna **Písmo…** a **Odstavec…**.
-- **Na vybrané tabulce**: vložit řádky/sloupce (nad/pod/vlevo/vpravo), odstranit řádky/sloupce, sloučit / sloučit doprava / sloučit dolů, rozdělit buňku, **stínování buňky**, ukotvení obsahu buňky (nahoru/uprostřed/dolů).
+- **Na vybrané tabulce**: vložit řádky/sloupce (nad/pod/vlevo/vpravo), odstranit řádky/sloupce, sloučit buňky, rozdělit buňky na zadaný počet sloupců a řádků, **stínování buňky**, ukotvení obsahu buňky (nahoru/uprostřed/dolů).
 
 ## Obsah
 

@@ -43,13 +43,22 @@ Thử xem: chọn hộp văn bản tiêu đề ▸ thẻ Hoạt hình ▸ chọn
 - Khi gõ, `1/2` thành ½, chữ st của `1st` thành chỉ số trên, `--` thành dấu gạch ngang và dấu nháy thẳng thành nháy cong. Nhấn ngay Ctrl+Z (⌘Z) để lấy lại những gì bạn đã gõ. Bạn có thể tắt từng mục trong **Xem lại → Tự sửa lỗi**.
 - Với văn bản pha trộn, phông La-tinh chỉ đổi chữ cái La-tinh và chữ số; chữ Hàn, Trung và Nhật giữ phông của mình. Phông tiếng Hàn đổi cả hai.
 
+## Bảng
+
+- Khi chọn một bảng, dải lệnh có thêm hai thẻ. **Thiết kế bảng** có kiểu bảng, đổ bóng và viền. **Bố trí bảng** dùng để chèn và xóa hàng, cột, gộp và tách ô, đặt kích thước, căn chỉnh và lề.
+
+![Thiết kế bảng](img/slides-table-design.png)
+
+- Đưa con trỏ ra ngay ngoài mép bảng, một mũi tên sẽ hiện ra. Bấm để chọn cả hàng hoặc cả cột, hoặc kéo để chọn nhiều hàng, nhiều cột. Khi đã chọn cả hàng hoặc cả cột, phím Backspace xóa hẳn chúng, còn Delete chỉ xóa chữ.
+- Kéo đường giữa hai cột để đổi độ rộng, hoặc bấm đúp vào đó để cột vừa với chữ. Giữ Shift khi kéo góc bảng thì cỡ chữ cũng thay đổi theo.
+
 ## Menu chuột phải
 
 Menu đi theo chỗ bạn nhấp chuột phải:
 
 - **Trên canvas trống**: trang chiếu mới (chọn được bố cục), cắt/sao chép/dán trang chiếu (cũng có **Dán thành hình ảnh** và **Dán trang chiếu (Giữ định dạng nguồn)**), nhân bản/xóa/ẩn trang chiếu, **Thêm phần** (trước trang này), đổi tên/di chuyển phần lên/dưới/xóa/xóa tất cả các phần/xóa phần và các trang chiếu, **Định dạng nền…** / **Đổi hình ảnh nền…**, đặt lại bố cục trang chiếu.
 - **Trên một phần tử đang chọn**: sửa văn bản, siêu liên kết, kích thước và vị trí, **Căn chỉnh** (trái/giữa ngang/phải/trên/giữa dọc/dưới) và phân phối ngang, dọc, đưa lên trên cùng / đưa xuống dưới cùng, nhóm/bỏ nhóm/nhóm lại, lật ngang, lật dọc, cắt hình ảnh / thay hình ảnh / lưu thành hình ảnh…, đổi hình dạng, **Đặt làm hình dạng mặc định**, chỉnh sửa điểm; các phần tử văn bản còn có đậm/nghiêng/gạch chân/dấu đầu dòng/đánh số. Khi đang sửa văn bản, các hộp thoại **Phông chữ…** và **Đoạn văn…** cũng mở được từ đây.
-- **Trên một bảng đang chọn**: chèn hàng/cột (trên/dưới/trái/phải), xóa hàng/cột, gộp / gộp sang phải / gộp xuống dưới, tách ô, **Đổ bóng ô**, căn chỉnh dọc cho nội dung ô (trên/giữa/dưới).
+- **Trên một bảng đang chọn**: chèn hàng/cột (trên/dưới/trái/phải), xóa hàng/cột, gộp ô, tách ô thành số cột và số hàng bạn nhập, **Đổ bóng ô**, căn chỉnh dọc cho nội dung ô (trên/giữa/dưới).
 
 ## Nội dung
 

@@ -43,13 +43,22 @@ Spróbuj: zaznacz ramkę tekstową tytułu ▸ karta Animacje ▸ wybierz efekt 
 - Podczas pisania `1/2` zmienia się w ½, st w `1st` przechodzi do indeksu górnego, `--` staje się myślnikiem, a proste cudzysłowy drukarskimi. Naciśnij od razu Ctrl+Z (⌘Z), aby wrócić do tego, co wpisano. W **Recenzja → Autokorekta** można wyłączyć każdą z tych poprawek.
 - W tekście mieszanym czcionka łacińska zmienia tylko litery łacińskie i cyfry; tekst koreański, chiński i japoński zachowuje swoją czcionkę. Czcionka koreańska zmienia jedno i drugie.
 
+## Tabele
+
+- Po zaznaczeniu tabeli na wstążce pojawiają się dwie dodatkowe karty. **Projekt tabeli** zawiera style tabeli, cieniowanie i obramowania. **Układ tabeli** służy do wstawiania i usuwania wierszy i kolumn, scalania i dzielenia komórek oraz ustawiania rozmiaru, wyrównania i marginesów.
+
+![Projekt tabeli](img/slides-table-design.png)
+
+- Gdy wskaźnik znajdzie się tuż za krawędzią tabeli, pojawia się strzałka. Kliknięcie zaznacza cały wiersz lub kolumnę, a przeciągnięcie kilka z nich. Gdy zaznaczone są całe wiersze lub kolumny, Backspace je usuwa, a Delete czyści tylko tekst.
+- Przeciągnij linię między dwiema kolumnami, aby zmienić ich szerokość, albo kliknij ją dwukrotnie, aby dopasować kolumnę do tekstu. Przytrzymaj Shift podczas przeciągania rogu tabeli, a rozmiar tekstu zmieni się razem z nią.
+
 ## Menu kontekstowe
 
 Menu zależy od miejsca, w którym klikniesz prawym przyciskiem:
 
 - **Na pustej planszy**: nowy slajd (z wyborem układu), wytnij/kopiuj/wklej slajd (także **wklej jako obraz** i **wklej zachowując formatowanie źródłowe**), zduplikuj/ukryj slajd, **dodaj sekcję** (przed), zmiana nazwy sekcji/przesunięcie w górę i w dół/usunięcie/zwinięcie wszystkich/rozwinięcie wszystkich, **formatuj tło** / **zmień obraz tła**, zresetuj układ slajdu.
 - **Na zaznaczonym elemencie**: edycja tekstu, hiperłącze, rozmiar i położenie, **wyrównaj** (do lewej/środek w poziomie/do prawej/góra/środek w pionie/dół) i rozkład w poziomie i w pionie, przenieś na wierzch / wyślij na spód, grupuj/rozgrupuj/zgrupuj ponownie, odwróć w poziomie/w pionie, przytnij obraz / zastąp obraz / zapisz jako obraz, zmień kształt, **ustaw jako domyślny kształt**, edytuj punkty; elementy tekstowe dostają też pogrubienie/pochylenie/podkreślenie/wypunktowanie/numerowanie. Podczas edycji tekstu można stąd otworzyć także okna **Czcionka…** i **Akapit…**.
-- **Na zaznaczonej tabeli**: wstawianie wierszy i kolumn (powyżej/poniżej/po lewej/po prawej), usuwanie wierszy i kolumn, scalanie / scalanie w prawo / scalanie w dół, dzielenie komórki, **cieniowanie komórki**, zakotwiczenie zawartości komórki (góra/środek/dół).
+- **Na zaznaczonej tabeli**: wstawianie wierszy i kolumn (powyżej/poniżej/po lewej/po prawej), usuwanie wierszy i kolumn, scalanie komórek, dzielenie komórek na podaną liczbę kolumn i wierszy, **cieniowanie komórki**, zakotwiczenie zawartości komórki (góra/środek/dół).
 
 ## Treść
 

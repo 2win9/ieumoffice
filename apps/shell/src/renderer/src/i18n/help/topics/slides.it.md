@@ -43,13 +43,22 @@ Prova: seleziona la casella di testo del titolo ▸ scheda Animazioni ▸ scegli
 - Durante la digitazione `1/2` diventa ½, la st di `1st` va in apice, `--` diventa un trattino lungo e le virgolette dritte diventano tipografiche. Premi subito Ctrl+Z (⌘Z) per riavere ciò che hai scritto. In **Revisione → Correzione automatica** puoi disattivare ogni correzione.
 - In un testo misto un carattere latino cambia solo le lettere latine e i numeri; il testo coreano, cinese e giapponese mantiene il suo. Un carattere coreano cambia entrambi.
 
+## Tabelle
+
+- Quando si seleziona una tabella, nella barra multifunzione compaiono altre due schede. **Progettazione Tabella** contiene gli stili tabella, lo sfondo e i bordi. **Layout tabella** serve a inserire ed eliminare righe e colonne, unire e dividere celle e impostare dimensioni, allineamento e margini.
+
+![Progettazione Tabella](img/slides-table-design.png)
+
+- Portando il puntatore appena fuori dal bordo della tabella compare una freccia. Fare clic per selezionare tutta la riga o la colonna, oppure trascinare per selezionarne più di una. Con righe o colonne intere selezionate, Backspace le elimina e Canc cancella solo il testo.
+- Trascinare la linea tra due colonne per cambiarne la larghezza, oppure fare doppio clic per adattare la colonna al testo. Tenendo premuto Maiusc mentre si trascina un angolo della tabella, anche il testo cambia dimensione.
+
 ## Menu contestuali
 
 Il menu cambia in base al punto in cui fai clic destro:
 
 - **Sul telaio vuoto**: nuova diapositiva (layout selezionabile), taglia/copia/incolla della diapositiva (anche **incolla come immagine** e **incolla mantenendo la formattazione originale**), duplica/elimina/nascondi diapositiva, **aggiungi sezione** (prima), rinomina/sposta su/sposta giù/rimuovi/comprimi tutto/espandi tutto la sezione, **formatta sfondo** / **cambia immagine di sfondo**, reimposta il layout della diapositiva.
 - **Su un elemento selezionato**: modifica il testo, collegamento ipertestuale, dimensione e posizione, **allinea** (sinistra/centra orizzontalmente/destra/sopra/centra verticalmente/sotto) e distribuisci in orizzontale e in verticale, porta in primo piano / manda in secondo piano, raggruppa/scogruppa/raggruppa di nuovo, capovolgi in orizzontale/verticale, ritaglia immagine / sostituisci immagine / salva come immagine, cambia forma, **imposta come forma predefinita**, modifica punti; per gli elementi di testo si aggiungono anche grassetto/corsivo/sottolineato/elenchi puntati/numerazione. Mentre modifichi il testo, da qui si aprono anche le finestre **Carattere…** e **Paragrafo…**.
-- **Su una tabella selezionata**: inserisci righe/colonne (sopra/sotto/a sinistra/a destra), elimina righe/colonne, unisci / unisci a destra / unisci verso il basso, dividi cella, **ombreggiatura cella**, ancoraggio del contenuto della cella (alto/centrato/basso).
+- **Su una tabella selezionata**: inserisci righe/colonne (sopra/sotto/a sinistra/a destra), elimina righe/colonne, unisci celle, dividi celle nel numero di colonne e righe indicato, **ombreggiatura cella**, ancoraggio del contenuto della cella (alto/centrato/basso).
 
 ## Contenuti
 

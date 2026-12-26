@@ -43,13 +43,22 @@ Deneyin: başlık metin kutusunu seçin ▸ Animasyonlar sekmesi ▸ bir giriş 
 - Yazarken `1/2` ½ olur, `1st` içindeki st üst simge olur, `--` tireye, düz tırnaklar kıvrık tırnaklara dönüşür. Yazdığınız hâline dönmek için hemen Ctrl+Z (⌘Z) tuşlarına basın. **Gözden Geçir → Otomatik Düzeltme** altında bunların her biri kapatılabilir.
 - Karışık metinde Latin yazı tipi yalnızca Latin harflerini ve sayıları değiştirir; Korece, Çince ve Japonca metin kendi yazı tipinde kalır. Korece yazı tipi ikisini de değiştirir.
 
+## Tablolar
+
+- Bir tablo seçtiğinizde şeritte iki sekme daha belirir. **Tablo Tasarımı** sekmesinde tablo stilleri, gölgelendirme ve kenarlıklar bulunur. **Tablo Düzeni** sekmesinde satır ve sütun ekleyip silebilir, hücreleri birleştirip bölebilir, boyutu, hizalamayı ve kenar boşluklarını ayarlayabilirsiniz.
+
+![Tablo Tasarımı](img/slides-table-design.png)
+
+- İşaretçiyi tablo kenarının hemen dışına getirdiğinizde bir ok görünür. Tıklayınca satırın veya sütunun tamamı, sürükleyince birkaçı birden seçilir. Satırlar veya sütunlar bütün olarak seçiliyken Backspace onları kaldırır, Delete yalnızca metinlerini siler.
+- Genişliği değiştirmek için iki sütun arasındaki çizgiyi sürükleyin; sütunu metne sığdırmak için çizgiyi çift tıklayın. Shift tuşunu basılı tutup tablonun köşesini sürüklerseniz metin boyutu da onunla birlikte değişir.
+
 ## Sağ tık menüleri
 
 Menü sağ tıkladığınız yeri izler:
 
 - **Boş tuvalde**: yeni slayt (düzeni seçilebilir), slaytı kes/kopyala/yapıştır (ayrıca **resim olarak yapıştır** ve **kaynak biçimlendirmeyi koruyarak yapıştır**), slaytı çoğalt/sil/gizle, **bölüm ekle** (önce), bölümü yeniden adlandır/yukarı taşı/aşağı taşı/kaldır/tümünü daralt/tümünü genişlet, **arka planı biçimlendir** / **arka plan resmini değiştir**, slayt düzenini sıfırla.
 - **Seçili bir öğede**: metni düzenle, köprü, boyut ve konum, **hizala** (sol/orta-y/sağ/üst/orta-d/alt) ve yatay/dikey eşit dağıt, öne getir / arkaya gönder, grupla/grubu kaldır/yeniden grupla, yatay/dikey çevir, resmi kırp / resmi değiştir / resim olarak kaydet, şekli değiştir, **varsayılan şekil olarak ayarla**, noktaları düzenle; metin öğeleri ayrıca kalın/eğik/altı çizili/madde işaretleri/numaralandırma alır. Metni düzenlerken **Yazı Tipi…** ve **Paragraf…** pencereleri de buradan açılır.
-- **Seçili bir tabloda**: satır/sütun ekle (üst/alt/sol/sağ), satır/sütun sil, birleştir / sağa birleştir / aşağı birleştir, hücreyi böl, **hücre gölgelendirmesi**, hücre içeriğini sabitleme (üst/orta/alt).
+- **Seçili bir tabloda**: satır/sütun ekle (üst/alt/sol/sağ), satır/sütun sil, hücreleri birleştir, hücreleri girdiğiniz sayıda sütuna ve satıra böl, **hücre gölgelendirmesi**, hücre içeriğini sabitleme (üst/orta/alt).
 
 ## İçerik
 

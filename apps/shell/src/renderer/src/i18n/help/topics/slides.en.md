@@ -43,13 +43,22 @@ Try it: select the title text box ▸ Animations tab ▸ pick an entrance effect
 - As you type, `1/2` becomes ½, the st of `1st` is raised, `--` becomes a dash and straight quotes turn curly. Press Ctrl+Z (⌘Z) right away to get back what you typed. **Review → AutoCorrect** turns each of these off.
 - A Latin font picked for mixed text changes the Latin letters and numbers only; Korean, Chinese and Japanese text keeps its own font. A Korean font changes both.
 
+## Tables
+
+- Select a table and the ribbon gets two more tabs. **Table Design** has the table styles, shading and borders. **Table Layout** inserts and deletes rows and columns, merges and splits cells, and sets sizes, alignment and margins.
+
+![Table Design](img/slides-table-design.png)
+
+- Point just outside the edge of a table and an arrow appears. Click to select that whole row or column, or drag to select several. With whole rows or columns selected, Backspace removes them and Delete clears only their text.
+- Drag the line between two columns to change their widths, or double-click it to fit the column to its text. Hold Shift while dragging a corner of the table and the text grows or shrinks with it.
+
 ## Right-click menus
 
 The menu follows where you right-click:
 
 - **On empty canvas**: new slide (layout selectable), cut/copy/paste the slide (also **paste as picture** and **paste keeping source formatting**), duplicate/delete/hide slide, **add section** (before), section rename/move up/down/remove/collapse-all/expand-all, **format background** / **change background image**, reset slide layout.
 - **On a selected element**: edit text, hyperlink, size & position, **align** (left/center-h/right/top/center-v/bottom) and distribute horizontally/vertically, bring to front / send to back, group/ungroup/regroup, flip horizontal/vertical, crop picture / replace picture / save as picture, change shape, **set as default shape**, edit points; text elements also get bold/italic/underline/bullets/numbering. While you edit text, the **Font…** and **Paragraph…** dialogs open from here too.
-- **On a selected table**: insert rows/columns (above/below/left/right), delete rows/columns, merge / merge right / merge down, split cell, **cell shading**, cell content anchoring (top/middle/bottom).
+- **On a selected table**: insert rows/columns (above/below/left/right), delete rows/columns, merge cells, split cells into the number of columns and rows you enter, **cell shading**, cell content anchoring (top/middle/bottom).
 
 ## Content
 

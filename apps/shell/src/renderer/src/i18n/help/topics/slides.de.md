@@ -43,13 +43,22 @@ Ausprobieren: Titelfeld auswählen ▸ Tab „Animationen“ ▸ Eingangseffekt 
 - Beim Tippen wird aus `1/2` das Zeichen ½, das st in `1st` wird hochgestellt, aus `--` wird ein Gedankenstrich und aus geraden werden typografische Anführungszeichen. Drücken Sie sofort Strg+Z (⌘Z), um zurückzubekommen, was Sie getippt haben. Unter **Überprüfen → AutoKorrektur** lässt sich jede dieser Korrekturen ausschalten.
 - Eine lateinische Schriftart ändert in gemischtem Text nur lateinische Buchstaben und Ziffern; koreanischer, chinesischer und japanischer Text behält seine Schriftart. Eine koreanische Schriftart ändert beides.
 
+## Tabellen
+
+- Wenn Sie eine Tabelle auswählen, erscheinen im Menüband zwei weitere Registerkarten. Unter **Tabellenentwurf** finden Sie Tabellenformatvorlagen, Schattierung und Rahmen. Unter **Tabellenlayout** fügen Sie Zeilen und Spalten ein oder löschen sie, verbinden und teilen Zellen und legen Größe, Ausrichtung und Ränder fest.
+
+![Tabellenentwurf](img/slides-table-design.png)
+
+- Zeigen Sie knapp außerhalb des Tabellenrands, erscheint ein Pfeil. Ein Klick markiert die ganze Zeile oder Spalte, Ziehen markiert mehrere. Sind ganze Zeilen oder Spalten markiert, entfernt die Rücktaste sie, und Entf löscht nur ihren Text.
+- Ziehen Sie die Linie zwischen zwei Spalten, um die Breite zu ändern, oder doppelklicken Sie darauf, um die Spalte an den Text anzupassen. Ziehen Sie bei gedrückter Umschalttaste an einer Ecke der Tabelle, ändert sich die Schriftgröße mit.
+
 ## Rechtsklick-Menüs
 
 Das Menü richtet sich danach, wo Sie rechtsklicken:
 
 - **Auf leerer Arbeitsfläche**: neue Folie (Layout wählbar), Folie ausschneiden/kopieren/einfügen (auch **als Bild einfügen** und **unter Beibehaltung der Quellformatierung einfügen**), Folie duplizieren/löschen/ausblenden, **Abschnitt hinzufügen** (davor), Abschnitt umbenennen/nach oben/nach unten verschieben/entfernen/alle einklappen/alle ausklappen, **Hintergrund formatieren** / **Hintergrundbild ändern**, Folienlayout zurücksetzen.
 - **Auf einem ausgewählten Element**: Text bearbeiten, Hyperlink, Größe und Position, **Ausrichten** (links/horizontal zentriert/rechts/oben/vertikal zentriert/unten) sowie horizontal und vertikal verteilen, in den Vordergrund / in den Hintergrund, gruppieren/Gruppierung aufheben/neu gruppieren, horizontal/vertikal spiegeln, Bild zuschneiden / Bild ersetzen / als Bild speichern, Form ändern, **als Standardform festlegen**, Punkte bearbeiten; Textelemente erhalten zusätzlich Fett/Kursiv/Unterstrichen/Aufzählung/Nummerierung. Beim Bearbeiten von Text öffnen Sie hier auch die Dialoge **Schriftart…** und **Absatz…**.
-- **Auf einer ausgewählten Tabelle**: Zeilen/Spalten einfügen (oben/unten/links/rechts), Zeilen/Spalten löschen, verbinden / nach rechts verbinden / nach unten verbinden, Zelle teilen, **Zellschattierung**, Zellinhalt ausrichten (oben/Mitte/unten).
+- **Auf einer ausgewählten Tabelle**: Zeilen/Spalten einfügen (oben/unten/links/rechts), Zeilen/Spalten löschen, Zellen verbinden, Zellen in die eingegebene Zahl von Spalten und Zeilen teilen, **Zellschattierung**, Zellinhalt ausrichten (oben/Mitte/unten).
 
 ## Inhalte
 

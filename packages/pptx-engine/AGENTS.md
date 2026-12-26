@@ -50,6 +50,11 @@ pptx 한 파일의 모델과 저장을 맡는다. `openPptx`는 zip 전체를 �
 - 요소 영속 id는 요소 자신의 `p:cNvPr` 안에서만 찾는다. `a16:creationId`가 있으면 `e_<GUID 앞 8자>`, 없으면 `e_<cNvPr id>`다. 그룹 조각에는 자식의 바이트가 들어 있어서 범위를 좁히지 않으면 그룹이 자식의 GUID를 물려받는다. GUID를 새긴 뒤에도 예전 `e_<cNvPr id>` 형태는 별칭으로 계속 통한다.
 - 레이아웃 관계를 잃은 손상된 슬라이드는 열기를 거부하지 않고 첫 마스터의 레이아웃으로 그린다. 가운데 제목 자리표시자가 있으면 제목 레이아웃, 아니면 첫 레이아웃이다.
 - 어두운 마스터는 색 이름을 바꿔 매핑한다(`clrMap`). 색을 풀기 전에 매핑부터 세운다.
+- **색 조절은 파일에 적힌 차례대로 한다(`applyColorMods`, 결정 0285).** `tint` 다음의 `satMod`와 그 반대는 다른 색이다. 채도는 100%를 넘겨도 자르지 않고, 단계마다 RGB만 자른다. PowerPoint가 그린 색 360개가 `color-mods-powerpoint.test.ts`에 있다. 조절을 손으로 만들어 넘길 때도 차례를 지킨다.
+- **표의 선은 칸이 아니라 표에 있다(`table-lines.ts`, 결정 0285).** 두 칸이 맞닿은 변에는 선이 하나이고, 위 칸의 아래 선과 왼쪽 칸의 오른쪽 선이 이긴다. `TableElement.lines`가 그 결과다. 테두리를 쓸 때는 맞닿은 두 칸에 모두 적는다(`table-borders.ts`). 한쪽에만 적으면 PowerPoint에서 다른 선이 보인다.
+- **기본 표 스타일의 정의는 `table-style-builtin.ts`가 PowerPoint의 글자 그대로 만든다.** 파일에 스타일을 새로 쓰면 `ensureBuiltinTableStyle`로 정의도 `ppt/tableStyles.xml`에 넣는다.
+- **수식이 든 표는 파일에 두 벌 있다(`mc:AlternateContent`).** 표의 XML을 고치는 함수는 `editedTableXml`을 지나야 한 벌만 고치고 다른 벌을 맞춘다. 정규식을 전체에 돌리면 행을 두 배로 센다.
+- 표와 차트의 틀에 적힌 각도는 읽지 않는다(`uprightFrame`). PowerPoint가 돌려 그리지 않는다. 손대지 않은 파일에는 그대로 남는다.
 
 ## 원본과 다른 점
 

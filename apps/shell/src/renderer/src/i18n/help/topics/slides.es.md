@@ -43,13 +43,22 @@ Pruébelo: seleccione el cuadro de texto del título ▸ pestaña Animaciones �
 - Al escribir, `1/2` pasa a ½, el st de `1st` se convierte en superíndice, `--` pasa a ser un guion largo y las comillas rectas se vuelven tipográficas. Pulse Ctrl+Z (⌘Z) enseguida para recuperar lo que escribió. En **Revisar → Autocorrección** puede desactivar cada corrección.
 - En un texto mixto, una fuente latina solo cambia las letras latinas y los números; el texto en coreano, chino o japonés conserva su fuente. Una fuente coreana cambia ambos.
 
+## Tablas
+
+- Al seleccionar una tabla aparecen dos pestañas más en la cinta. En **Diseño de tabla** están los estilos de tabla, el sombreado y los bordes. En **Disposición de tabla** se insertan y eliminan filas y columnas, se combinan y dividen celdas, y se ajustan el tamaño, la alineación y los márgenes.
+
+![Diseño de tabla](img/slides-table-design.png)
+
+- Coloque el puntero justo fuera del borde de la tabla y aparecerá una flecha. Haga clic para seleccionar toda la fila o la columna, o arrastre para seleccionar varias. Con filas o columnas enteras seleccionadas, Retroceso las quita y Supr borra solo su texto.
+- Arrastre la línea entre dos columnas para cambiar su ancho, o haga doble clic en ella para ajustar la columna al texto. Mantenga pulsada la tecla Mayús mientras arrastra una esquina de la tabla y el tamaño del texto cambiará con ella.
+
 ## Menús contextuales
 
 El menú depende de dónde haga clic derecho:
 
 - **Sobre el lienzo vacío**: diapositiva nueva (diseño a elegir), cortar/copiar/pegar la diapositiva (también **Pegar como imagen** y **Pegar conservando el formato de origen**), duplicar/quitar/ocultar la diapositiva, **agregar sección** (antes), renombrar la sección/mover arriba/mover abajo/quitar/contraer todo/expandir todo, **formato del fondo** / **cambiar la imagen del fondo**, restablecer el diseño de la diapositiva.
 - **Sobre un elemento seleccionado**: editar texto, hipervínculo, tamaño y posición, **alinear** (izquierda/centrar horizontal/derecha/arriba/centrar vertical/abajo) y distribuir horizontal y verticalmente, traer al frente / enviar al fondo, agrupar/desagrupar/reagrupar, voltear horizontal/verticalmente, recortar imagen / reemplazar imagen / guardar como imagen, cambiar la forma, **establecer como forma predeterminada**, editar puntos; los elementos de texto reciben además negrita/cursiva/subrayado/viñetas/numeración. Mientras edita texto, desde aquí también se abren los cuadros **Fuente…** y **Párrafo…**.
-- **Sobre una tabla seleccionada**: insertar filas/columnas (arriba/abajo/izquierda/derecha), quitar filas/columnas, combinar / combinar a la derecha / combinar hacia abajo, dividir celdas, **sombreado de celda**, anclar el contenido de la celda (arriba/centro/abajo).
+- **Sobre una tabla seleccionada**: insertar filas/columnas (arriba/abajo/izquierda/derecha), quitar filas/columnas, combinar celdas, dividir celdas en el número de columnas y filas que indique, **sombreado de celda**, anclar el contenido de la celda (arriba/centro/abajo).
 
 ## Contenido
 

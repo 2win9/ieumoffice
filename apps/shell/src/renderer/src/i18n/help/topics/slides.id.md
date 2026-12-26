@@ -43,13 +43,22 @@ Coba: pilih kotak teks judul ▸ tab Animasi ▸ pilih efek masuk ▸ **Pratinja
 - Saat mengetik, `1/2` menjadi ½, st pada `1st` menjadi superskrip, `--` menjadi tanda pisah, dan kutip lurus menjadi kutip lengkung. Segera tekan Ctrl+Z (⌘Z) untuk mengembalikan yang Anda ketik. Masing-masing dapat dimatikan di **Tinjau → Koreksi Otomatis**.
 - Pada teks campuran, font Latin hanya mengubah huruf Latin dan angka; teks Korea, Tionghoa, dan Jepang tetap memakai fontnya sendiri. Font Korea mengubah keduanya.
 
+## Tabel
+
+- Saat tabel dipilih, pita mendapat dua tab tambahan. **Desain Tabel** berisi gaya tabel, arsiran, dan batas. **Tata Letak Tabel** untuk menyisipkan dan menghapus baris dan kolom, menggabungkan dan memisahkan sel, serta mengatur ukuran, perataan, dan margin.
+
+![Desain Tabel](img/slides-table-design.png)
+
+- Arahkan penunjuk tepat di luar tepi tabel dan sebuah panah akan muncul. Klik untuk memilih seluruh baris atau kolom, atau seret untuk memilih beberapa. Jika seluruh baris atau kolom dipilih, Backspace menghapusnya dan Delete hanya menghapus teksnya.
+- Seret garis di antara dua kolom untuk mengubah lebarnya, atau klik dua kali untuk menyesuaikan kolom dengan teksnya. Tahan Shift sambil menyeret sudut tabel, dan ukuran teks ikut berubah.
+
 ## Menu klik kanan
 
 Menu menyesuaikan tempat Anda klik:
 
 - **Di kanvas kosong**: slide baru (bisa pilih tata letak), potong/salin/tempel slide (juga **tempel sebagai gambar** dan **tempel dengan mempertahankan format sumber**), duplikat/hapus/sembunyikan slide, **tambahkan bagian** (sebelumnya), ganti nama/naik/turun/hapus/ciutkan semua/ekspansi semua bagian, **format latar belakang** / **ganti gambar latar**, atur ulang tata letak slide.
 - **Pada elemen yang dipilih**: edit teks, hyperlink, ukuran & posisi, **ratakan** (kiri/tengah-horizontal/kanan/atas/tengah/bawah) dan sebarkan secara horizontal/vertikal, bawa ke depan / kirim ke belakang, kelompokkan/pisahkan kelompok/kelompokkan ulang, balik horizontal/vertikal, pangkas gambar / ganti gambar / simpan sebagai gambar, ubah bentuk, **jadikan bentuk bawaan**, edit titik; elemen teks juga mendapat tebal/miring/garis bawah/daftar poin/penomoran. Saat menyunting teks, dialog **Font…** dan **Paragraf…** juga dapat dibuka dari sini.
-- **Pada tabel yang dipilih**: sisip baris/kolom (atas/bawah/kiri/kanan), hapus baris/kolom, gabungkan / gabungkan ke kanan / gabungkan ke bawah, pisahkan sel, **arsir sel**, perataan isi sel (atas/tengah/bawah).
+- **Pada tabel yang dipilih**: sisip baris/kolom (atas/bawah/kiri/kanan), hapus baris/kolom, gabungkan sel, pisahkan sel menjadi jumlah kolom dan baris yang dimasukkan, **arsir sel**, perataan isi sel (atas/tengah/bawah).
 
 ## Isi
 

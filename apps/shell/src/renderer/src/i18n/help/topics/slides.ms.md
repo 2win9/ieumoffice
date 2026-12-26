@@ -41,13 +41,22 @@ Baris tab bermula pada Laman Utama dalam macOS, manakala Windows turut menambah 
 - Semasa menaip, `1/2` menjadi ½, st pada `1st` menjadi superskrip, `--` menjadi sengkang, dan petikan lurus menjadi petikan melengkung. Tekan Ctrl+Z (⌘Z) serta-merta untuk mendapatkan semula apa yang anda taip. Setiap satu boleh dimatikan di **Semakan → AutoBetul**.
 - Dalam teks bercampur, fon Latin hanya mengubah huruf Latin dan nombor; teks Korea, Cina dan Jepun mengekalkan fonnya sendiri. Fon Korea mengubah kedua-duanya.
 
+## Jadual
+
+- Apabila jadual dipilih, reben mendapat dua tab lagi. **Reka Bentuk Jadual** mengandungi gaya jadual, lorekan dan sempadan. **Tataletak Jadual** digunakan untuk menyisipkan dan memadam baris dan lajur, menggabung dan memisah sel, serta menetapkan saiz, penjajaran dan jidar.
+
+![Reka Bentuk Jadual](img/slides-table-design.png)
+
+- Halakan penuding betul-betul di luar tepi jadual dan anak panah akan muncul. Klik untuk memilih seluruh baris atau lajur, atau seret untuk memilih beberapa. Apabila seluruh baris atau lajur dipilih, Backspace membuangnya dan Delete hanya memadam teksnya.
+- Seret garisan antara dua lajur untuk menukar lebarnya, atau dwiklik untuk memadankan lajur dengan teksnya. Tahan Shift semasa menyeret bucu jadual, dan saiz teks turut berubah.
+
 ## Menu konteks
 
 Menu berubah mengikut tempat anda klik kanan:
 
 - **Pada kanvas kosong**: slaid baharu dengan susun atur yang boleh dipilih, potong / salin / tampal slaid, dan juga **tampal sebagai imej** serta **tampal dengan mengekalkan format sumber**. Anda juga boleh menduplikasi, memadam, atau menyembunyikan slaid, menambah **seksyen** sebelum slaid, menukar nama seksyen, memindahkannya ke atas atau ke bawah, membuangnya, mengepakkan semua, serta **format latar belakang**, **tukar imej latar belakang**, dan menetapkan semula susun atur slaid.
 - **Pada elemen yang dipilih**: edit teks, hiperpautan, saiz dan kedudukan, **jajarkan** ke kiri, tengah secara mendatar, kanan, atas, tengah secara menegak, atau bawah, serta agihkan secara mendatar dan menegak. Anda juga boleh membawa ke hadapan atau menghantar ke belakang, mengelompokkan, membuka kumpulan, atau mengelompokkan semula, membalikkan secara mendatar atau menegak, memotong, menggantikan, atau menyimpan imej, menukar bentuk, **menetapkan sebagai bentuk lalai**, atau menyunting titik. Elemen teks turut menerima tebal, condong, garis bawah, dan penomboran. Semasa menyunting teks, dialog **Fon…** dan **Perenggan…** juga boleh dibuka dari sini.
-- **Pada jadual yang dipilih**: sisip baris dan lajur di atas, bawah, kiri, atau kanan, padam baris dan lajur, gabung ke kanan atau ke bawah, pisah sel, **warna latar sel**, dan orientasikan kandungan sel ke atas, tengah, atau bawah.
+- **Pada jadual yang dipilih**: sisip baris dan lajur di atas, bawah, kiri, atau kanan, padam baris dan lajur, gabung sel, pisah sel kepada bilangan lajur dan baris yang dimasukkan, **warna latar sel**, dan orientasikan kandungan sel ke atas, tengah, atau bawah.
 
 ## Kandungan
 
