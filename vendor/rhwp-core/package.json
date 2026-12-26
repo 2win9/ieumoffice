@@ -1,6 +1,6 @@
 {
   "name": "@rhwp/core",
-  "version": "0.9.3-ieum.61",
+  "version": "0.9.3-ieum.62",
   "description": "rhwp v0.9.3 HWP/HWPX engine (WebAssembly) rebuilt with the patches in ./patches",
   "private": true,
   "type": "module",
@@ -102,9 +102,13 @@
       "0107-pdf-line-text-boxes.patch",
       "0108-pdf-shade-below-a-row-of-text.patch",
       "0109-pdf-zero-width-mark-keeps-spacing.patch",
-      "0110-pdf-cell-lines-on-one-ladder.patch"
+      "0110-pdf-cell-lines-on-one-ladder.patch",
+      "0111-edited-tac-table-settles-at-once.patch",
+      "0112-resized-tac-table-moves-its-line.patch",
+      "0113-emptied-cell-lowers-its-row.patch",
+      "0114-captioned-table-moves-its-line.patch"
     ],
     "wasmPack": "0.15.0",
-    "wasmSha256": "164aa774e50c419bc73dee4160e8dfaa5291d0ded45f6d8c6dae97e261b47c7f"
+    "wasmSha256": "b6ba8d961037472abf1479f1a78bdf928a7a99767bfd025f62cc7a44082466ba"
   }
 }
