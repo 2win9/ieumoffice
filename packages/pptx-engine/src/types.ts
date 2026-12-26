@@ -478,6 +478,13 @@ export interface Paragraph {
   }
 }
 
+/**
+ * Text that does not lie level (vert of a:bodyPr and a:tcPr). Stacked text, every letter upright
+ * and one on another, comes in two: wordArtVert has its columns from left to right, wordArtVertRtl
+ * from right to left. PowerPoint's Stacked writes the first, or the second where it is Korean.
+ */
+export type TextVert = 'eaVert' | 'vert' | 'vert270' | 'wordArtVert' | 'wordArtVertRtl'
+
 /** Text-box body-level properties */
 export interface TextBody {
   paragraphs: Paragraph[]
@@ -497,7 +504,7 @@ export interface TextBody {
   lnSpcReduction?: number
   wrap?: boolean
   /** <a:bodyPr vert>: vertical text (Japanese tategaki etc.). Read-only display — write-back keeps original bodyPr bytes */
-  vert?: 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
+  vert?: TextVert
   /** <a:bodyPr numCol>: body text flows across N columns (fill one, then the next) */
   numCol?: number
   /** <a:bodyPr spcCol>: gap between columns (EMU) */
@@ -875,7 +882,10 @@ export interface TableCell {
   text?: TextBody
   /** Cell fill (explicit tcPr fill; table-style inheritance not yet supported) */
   fill?: Fill
+  /** The lines drawn on its four sides, the first of several where neighbours differ (see TableElement.lines) */
   borders?: TableCellBorders
+  /** Lines from corner to corner: `down` from the top left (a:lnTlToBr), `up` from the bottom left */
+  diagonals?: { down?: Stroke; up?: Stroke }
   /** <a:tcPr><a:cell3D>: bevelled cell (width EMU from a:bevel@w, default 76200) */
   bevel?: { widthEmu: number; preset?: string; lightDir?: string }
   /** Horizontal merge span in columns (gridSpan, default 1) */
@@ -894,6 +904,8 @@ export interface TableElement extends ElementBase {
   rowHeights: number[]
   /** rows[r][c], aligned with rowHeights/colWidths */
   rows: TableCell[][]
+  /** Every line of the table, the cells' own and the style's settled (table-lines.ts); without it no line is drawn */
+  lines?: import('./table-style').TableLines
   /** a:tblPr/a:tableStyleId (built-in GUID or a custom style in ppt/tableStyles.xml) */
   styleId?: string
   /** tblPr's region toggles (echoed in the Ribbon's "Table Design") */

@@ -1735,10 +1735,19 @@ export function layoutText(input: TextLayoutInput): LaidText {
     ...(body.anchorCtr ? { anchorCtr: true as const } : {}),
     ...(input.textRect ? { bodyInsets } : {}),
   }
-  if (body.vert === 'wordArtVert')
+  if (body.vert === 'wordArtVert' || body.vert === 'wordArtVertRtl')
     return {
       ...centred,
-      ...layoutTextStacked(body, availWidth, availHeight, insets, wrap, metrics, vp.scale),
+      ...layoutTextStacked(
+        body,
+        body.vert,
+        availWidth,
+        availHeight,
+        insets,
+        wrap,
+        metrics,
+        vp.scale,
+      ),
       autofit: body.autofit ?? 'none',
     }
   if (body.vert) return { ...layoutTextRotated(input, body.vert), ...centred }
@@ -2011,15 +2020,16 @@ function layoutTextRotated(input: TextLayoutInput, vert: 'vert' | 'vert270' | 'e
 }
 
 /**
- * Stacked text (vert="wordArtVert"): every letter upright, one on top of another, the columns
- * from left to right (wordArtVertRtl is the separate right-to-left variant). Measured on
- * PowerPoint for Windows with 21 faces: a letter takes 7/6 of its face's height, or that height
- * and one and a half times the gap the face leaves between lines where that is more. A column is
- * as wide as its largest letter is high, times the line spacing.
+ * Stacked text: every letter upright, one on top of another, the columns from left to right
+ * (vert="wordArtVert") or, in the same places counted from the other side, from right to left
+ * (wordArtVertRtl). Measured on PowerPoint for Windows with 21 faces: a letter takes 7/6 of its
+ * face's height, or that height and one and a half times the gap the face leaves between lines
+ * where that is more. A column is as wide as its largest letter is high, times the line spacing.
  * Approximations: margins, indents, tabs, justification and super/subscript shifts are skipped.
  */
 function layoutTextStacked(
   body: TextBody,
+  vert: 'wordArtVert' | 'wordArtVertRtl',
   availWidth: number,
   availHeight: number,
   insets: { l: number; t: number; r: number; b: number },
@@ -2225,7 +2235,8 @@ function layoutTextStacked(
   let contentHeight = 0
   const lines: TextLine[] = cols.map((c) => {
     const { align } = c.para
-    const middle = xFlow + c.gapBefore + c.step / 2
+    const along = xFlow + c.gapBefore + c.step / 2
+    const middle = vert === 'wordArtVertRtl' ? availWidth - along : along
     xFlow += c.gapBefore + widthOf(c) + c.gapAfter
     // Paragraph alignment acts down the column: ctr centers, r hugs the bottom (justify treated as left)
     const dy =
@@ -2255,7 +2266,7 @@ function layoutTextStacked(
     contentHeight,
     stackedPx: contentW,
     wrap,
-    vert: 'wordArtVert',
+    vert,
   }
 }
 

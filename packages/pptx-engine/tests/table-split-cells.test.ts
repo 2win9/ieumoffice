@@ -90,7 +90,7 @@ describe('Split Cells', () => {
     expect(shape(tableOf(r.slide))).toEqual(['1x1 1x1 1x2', '1x1 1x1 x', '2x1 x 1x1'])
   })
 
-  it('shares a merged cell out over the grid cells it already has before making new ones', async () => {
+  it('divides a merged cell evenly, whatever the lines of the cells it was made of', async () => {
     const { opened, table } = await tableSlide(2, 3)
     const merged = mergeTableCells(opened, 0, table.id, {
       kind: 'merge-range',
@@ -106,17 +106,20 @@ describe('Split Cells', () => {
       cols: 2,
       rows: 1,
     })!
-    expect(shape(tableOf(two.slide))).toEqual(['2x1 x 1x1', '1x1 1x1 1x1'])
-    const four = mergeTableCells(opened, 0, two.elementId, {
+    const width = sum(table.colWidths)
+    expect(shape(tableOf(two.slide))).toEqual(['2x1 x 2x1 x', '1x1 2x1 x 1x1'])
+    expect(tableOf(two.slide).colWidths).toEqual([2, 1, 1, 2].map((sixths) => (width * sixths) / 6))
+    // a line that is where one is due serves
+    const six = mergeTableCells(opened, 0, two.elementId, {
       kind: 'split',
       row: 0,
       col: 0,
-      cols: 4,
+      cols: 3,
       rows: 1,
     })!
-    const t = tableOf(four.slide)
-    expect(shape(t)).toEqual(['1x1 1x1 1x1 1x1 1x1', '2x1 x 2x1 x 1x1'])
-    expect(sum(t.colWidths)).toBe(sum(table.colWidths))
+    const t = tableOf(six.slide)
+    expect(shape(t)).toEqual(['1x1 1x1 1x1 2x1 x', '2x1 x 2x1 x 1x1'])
+    expect(t.colWidths).toEqual([1, 1, 1, 1, 2].map((sixths) => (width * sixths) / 6))
   })
 
   it('splits every cell given, following the columns the earlier splits added', async () => {

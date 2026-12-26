@@ -5,12 +5,12 @@ import {
   editTableCellText,
   openPptx,
   setTableCellVert,
-  type TableCellVert,
+  type TextVert,
 } from '@genoffice/pptx-engine'
 import { buildRenderSlide } from '../src/index'
 import type { TableRenderNode } from '../src/render-tree'
 
-async function drawn(vert: TableCellVert | null, text = 'Quarter', align?: 'center' | 'right') {
+async function drawn(vert: TextVert | null, text = 'Quarter', align?: 'center' | 'right') {
   const opened = await openPptx(await createBlankPptx())
   const r = addTable(opened, 0, {
     rows: 1,

@@ -39,6 +39,7 @@ import {
   type PictureTarget,
   setShapePresetGeometry,
   has3dPatch,
+  isTextVert,
   setGroupChildShapePresetGeometry,
   setShapeAdjustValues,
   setShapeCustomGeometry,
@@ -879,9 +880,9 @@ register({
     if (props.numCol !== undefined && !(Number.isFinite(props.numCol) && props.numCol >= 1)) {
       throw new GuidedError('op "setTextBodyProps": "numCol" must be a number from 1 to 16.')
     }
-    if (props.vert && !['horz', 'eaVert', 'vert', 'vert270', 'wordArtVert'].includes(props.vert)) {
+    if (props.vert && props.vert !== 'horz' && !isTextVert(props.vert)) {
       throw new GuidedError(
-        'op "setTextBodyProps": "vert" must be horz/eaVert/vert/vert270/wordArtVert.',
+        'op "setTextBodyProps": "vert" must be horz/eaVert/vert/vert270/wordArtVert/wordArtVertRtl.',
       )
     }
     if (props.autofit && !['none', 'shrink', 'resize'].includes(props.autofit)) {

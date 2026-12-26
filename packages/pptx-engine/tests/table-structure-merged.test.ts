@@ -151,8 +151,8 @@ describe('insert column in a table with merged cells', () => {
       '<a:tc>',
     ])
     expect(texts(t)[1]).toEqual(['1,0', '', '1,1', '1,2'])
-    expect(t.colWidths).toHaveLength(4)
-    expect(t.transform.offset.cx).toBe(width + table.colWidths[0]!)
+    expect(t.colWidths).toEqual([0, 1, 2, 3].map(() => Math.round(width / 4)))
+    expect(t.transform.offset.cx).toBe(width)
     const again = await merged(3, 3, [0, 0, 0, 1])
     const left = run(again.opened, again.table, { kind: 'insert-col', index: 1, before: true })
     expect(shape(left)).toEqual(shape(t))

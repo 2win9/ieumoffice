@@ -142,6 +142,7 @@ import type {
   PictureSrcRect,
   Stroke,
   TextBody,
+  TextVert,
   Scene3D,
   ShadowEffect,
   GlowEffect,
@@ -497,6 +498,7 @@ export {
 export {
   parsePlaceholderMap,
   resolvePlaceholderTransform,
+  isTextVert,
   parseMasterTextStyles,
   parseLstStyleLevels,
   placeholderStyleChain,
@@ -2092,7 +2094,7 @@ export function autofitGeneratedTextBoxes(slide: Slide): number {
 /** Patch for setElementTextBodyProps; only the provided fields are written. */
 export interface TextBodyPropsPatch {
   /** Text direction ('horz' clears the vert attribute) */
-  vert?: 'horz' | 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
+  vert?: 'horz' | TextVert
   /** Autofit mode (noAutofit / normAutofit / spAutoFit) */
   autofit?: 'none' | 'shrink' | 'resize'
   /** The ratio 'shrink' is stored with; without one PowerPoint opens the text at full size */
@@ -5781,7 +5783,10 @@ export type TableMergeOp =
   | { kind: 'merge-down'; row: number; col: number }
   /** the rectangle from (row, col) to (row2, col2), both inclusive */
   | { kind: 'merge-range'; row: number; col: number; row2: number; col2: number }
-  /** no cols/rows: a merged cell goes back to its grid cells; with them, each cell given is divided into cols × rows */
+  /**
+   * no cols/rows: a merged cell goes back to its grid cells; with them, each cell given is divided
+   * into cols × rows equal ones (`rowHeights`: the rows as they are drawn, in EMU)
+   */
   | {
       kind: 'split'
       row: number
@@ -5789,6 +5794,7 @@ export type TableMergeOp =
       cols?: number
       rows?: number
       cells?: Array<{ row: number; col: number }>
+      rowHeights?: number[]
     }
 
 const tcAttr = (tcOpen: string, name: string): number => {
@@ -5842,6 +5848,7 @@ export function mergeTableCells(
       op.cells ?? [{ row: op.row, col: op.col }],
       op.cols ?? 1,
       op.rows ?? 1,
+      op.rowHeights,
     )
     return split ? reparseTable(opened, slideIndex, elIndex, split) : null
   }
@@ -6293,14 +6300,12 @@ export function setTableCellMargins(
   return true
 }
 
-export type TableCellVert = 'horz' | 'vert' | 'vert270' | 'wordArtVert' | 'eaVert'
-
 /** Cell text direction (tcPr vert) on each cell given; 'horz' takes the attribute away. Byte surgery + model sync. */
 export function setTableCellVert(
   slide: Slide,
   elementId: string,
   cells: ReadonlyArray<{ row: number; col: number }>,
-  vert: TableCellVert,
+  vert: 'horz' | TextVert,
 ): boolean {
   const el = slide.elements.find((e) => e.id === elementId)
   if (!el || el.type !== 'table' || !cells.length) return false

@@ -70,6 +70,7 @@ import { imageAspect, layoutText, type TextLayoutInput } from './text-layout'
 import { formatDateField } from './date-field'
 import { HeuristicMetrics, type FontMetricsProvider } from './metrics'
 import { bevelFaceColor, buildCellBevel } from './cell-bevel'
+import { tableLinesPx } from './table-lines'
 import {
   isConnectorPreset,
   isPillPreset,
@@ -1110,6 +1111,7 @@ function buildTable(
   if (totalH > box.h + 0.5) box = { ...box, h: totalH }
 
   const cells: TableCellRender[] = []
+  const diagonals: Parameters<typeof tableLinesPx>[3][number][] = []
   el.rows.forEach((row, r) => {
     const gridCols = tableRowGridCols(row)
     row.forEach((cell, tcIdx) => {
@@ -1153,6 +1155,7 @@ function buildTable(
         if (s) borders[el.rtl && k === 'l' ? 'r' : el.rtl && k === 'r' ? 'l' : k] = s
       }
       if (Object.keys(borders).length) out.borders = borders
+      if (cell.diagonals) diagonals.push({ x, y, w, h, ...cell.diagonals })
       if (cell.text && cell.text.paragraphs.length) {
         out.text = layoutText({
           body: cell.text,
@@ -1175,6 +1178,7 @@ function buildTable(
     box,
     sourceId: el.id,
     cells,
+    lines: tableLinesPx(el, colX, rowY, diagonals, vp),
     ...(el.bgFill ? { bgFill: resolveFill(el.bgFill, vp, media) } : {}),
     gridX: colX,
     gridY: rowY,

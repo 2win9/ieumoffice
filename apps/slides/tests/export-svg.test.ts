@@ -374,7 +374,7 @@ describe('vector export: composites', () => {
     )
   })
 
-  it('draws table cells with fills, borders and text offset into the cell', async () => {
+  it('draws table cells with fills, the lines and text offset into the cell', async () => {
     const table: TableRenderNode = {
       id: 't',
       type: 'table',
@@ -391,9 +391,11 @@ describe('vector export: composites', () => {
           row: 0,
           col: 0,
           fill: { kind: 'solid', color: '#EEEEEE' },
-          borders: { b: { color: '#000000', widthPx: 1, widthPt: 0.75 } },
           text: text([{ text: 'cell' }]),
         },
+      ],
+      lines: [
+        { x1: 0, y1: 40, x2: 200, y2: 40, stroke: { color: '#000000', widthPx: 1, widthPt: 0.75 } },
       ],
     }
     const { svg } = await renderSlideToSvg(slide([table]), new Map())

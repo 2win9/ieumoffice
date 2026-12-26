@@ -306,10 +306,14 @@ export function applyColorMods(hex: string, mods: XmlNode | undefined): string {
     g = rgb2.g
     b = rgb2.b
   }
-  // tint/shade blend in linear-gamma space (PowerPoint semantics: black + 55% tint
-  // renders ≈#B1, not #73; verified against PowerPoint for Mac gradient stops)
-  const lin = (v: number) => Math.pow(Math.max(v, 0) / 255, 2.2)
-  const unlin = (v: number) => 255 * Math.pow(Math.max(v, 0), 1 / 2.2)
+  // tint/shade blend in linear light, by the sRGB curve: what PowerPoint for Windows draws for
+  // 32 of them to the last bit (black with 55% tint is #B3B3B3, not #737373)
+  const lin = (v: number) => {
+    const c = Math.max(v, 0) / 255
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  }
+  const unlin = (c: number) =>
+    255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)
   if (shade != null) {
     r = unlin(lin(r) * shade)
     g = unlin(lin(g) * shade)

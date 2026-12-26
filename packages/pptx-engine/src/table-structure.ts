@@ -2,9 +2,12 @@
  * Insert or delete one table row or column, merged cells included, the way
  * PowerPoint does: a new row or column inside a merged area joins it (the span
  * grows and the new cells are continuations); deleting the row or column that
- * holds an area's anchor hands the anchor to the next one. Only the cells that
- * change are rewritten.
+ * holds an area's anchor hands the anchor to the next one. A new column makes room
+ * for itself: the table stays as wide as it was, all its columns narrower by the same
+ * part. New cells go on in the format of the cell they stand beside. Only the cells
+ * that change are rewritten.
  */
+import { emptiedCell } from './table-cell-text'
 
 export type TableStructureOp =
   | { kind: 'insert-row'; index: number; before?: boolean }
@@ -123,7 +126,7 @@ export function tableStructureXml(
   /** a new cell outside every merge takes its look from the cell drawn there, not from a covered one */
   const plain = (r: number, c: number): string => {
     const a = areas.find((x) => r >= x.r0 && r < x.r0 + x.rs && c >= x.c0 && c < x.c0 + x.gs)
-    return bare(clearTcText(rows[a ? a.r0 : r]!.tcs[a ? a.c0 : c]!.xml))
+    return bare(emptiedCell(rows[a ? a.r0 : r]!.tcs[a ? a.c0 : c]!.xml))
   }
 
   const at = op.index
@@ -134,7 +137,11 @@ export function tableStructureXml(
     if (!ref) return null
     const p = op.before ? at : at + 1
     const crossing = areas.filter((a) => a.r0 < p && p < a.r0 + a.rs)
-    let row = ref.xml
+    // the new row is not the one it stands beside: it does without that one's a16:rowId
+    let row = ref.xml.replace(
+      /<a:extLst>(?:(?!<\/a:extLst>)[\s\S])*<\/a:extLst>(\s*<\/a:tr>)$/,
+      '$1',
+    )
     for (let c = ref.tcs.length - 1; c >= 0; c--) {
       const cell = ref.tcs[c]!
       const inside = crossing.some((a) => c >= a.c0 && c < a.c0 + a.gs)
@@ -182,10 +189,20 @@ export function tableStructureXml(
       edits.push({ start: where, end: where, text: tc })
     })
     for (const a of crossing) respan(a, 'gridSpan', a.gs + 1)
-    delta = sizeOf(refCol.xml, 'w')
+    const widths = gridCols.map((col) => sizeOf(col.xml, 'w'))
+    const wide = widths.reduce((sum, w) => sum + w, 0)
+    const fit = (w: number) => Math.round((w * wide) / (wide + widths[at]!))
+    gridCols.forEach((col, i) =>
+      edits.push({
+        start: col.start,
+        end: col.end,
+        text: col.xml.replace(/(\sw=")\d+"/, `$1${fit(widths[i]!)}"`),
+      }),
+    )
     // a fresh gridCol: a copy would repeat the reference column's a16:colId
     const where = op.before ? refCol.start : refCol.end
-    edits.push({ start: where, end: where, text: `<a:gridCol w="${delta}"/>` })
+    edits.push({ start: where, end: where, text: `<a:gridCol w="${fit(widths[at]!)}"/>` })
+    delta = 0
   } else {
     const goneCol = gridCols[at]
     if (!goneCol || nCols <= 1) return null

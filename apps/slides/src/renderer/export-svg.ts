@@ -1130,14 +1130,10 @@ function emitTable(b: PageBuilder, table: TableRenderNode): string {
       }),
     )
     if (cell.bevel) out.push(bevelBands(b, cell, cell.bevel))
-    const line = (x1: number, y1: number, x2: number, y2: number, s: RenderStroke | undefined) =>
-      s ? el('line', { x1, y1, x2, y2, ...b.strokeAttrs(s) }) : ''
-    out.push(line(cell.x, cell.y, cell.x + cell.w, cell.y, cell.borders?.t))
-    out.push(line(cell.x, cell.y + cell.h, cell.x + cell.w, cell.y + cell.h, cell.borders?.b))
-    out.push(line(cell.x, cell.y, cell.x, cell.y + cell.h, cell.borders?.l))
-    out.push(line(cell.x + cell.w, cell.y, cell.x + cell.w, cell.y + cell.h, cell.borders?.r))
-    out.push(textBody(b, cell.text, false, cell.x, cell.y))
   }
+  for (const { stroke, ...at } of table.lines)
+    out.push(el('line', { ...at, ...b.strokeAttrs(stroke) }))
+  for (const cell of table.cells) out.push(textBody(b, cell.text, false, cell.x, cell.y))
   return out.join('')
 }
 

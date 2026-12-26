@@ -28,6 +28,7 @@ import {
   resolvePlaceholderAnchorCtr,
   parseAlgn,
   parseTabs,
+  isTextVert,
   parseBodyFlow,
   resolvePlaceholderFlow,
   resolvePlaceholderInsets,
@@ -81,10 +82,11 @@ import { parseCustGeom } from './custgeom'
 import {
   resolveTableStyle,
   cellPartStyle,
-  cellStyleBorders,
+  tableStyleLines,
   type TablePartStyle,
   type TableStyleFlags,
 } from './table-style'
+import { tableLines, type LinedCell, type OwnLines } from './table-lines'
 import { decodeNumericCharRefs, escapeXmlText, isObjectBlock, percentPoints } from './xml-utils'
 
 export { isObjectBlock }
@@ -3486,6 +3488,19 @@ const xsdBool = (v: unknown): boolean => {
   return s === '1' || s === 'true'
 }
 
+/** A fill of the theme (<a:fillRef>) with its color in it. */
+function themeFill(
+  ref: { idx: number; phClr?: string } | undefined,
+  ctx: ParseContext,
+): Fill | undefined {
+  if (!ref) return undefined
+  const { idx, phClr } = ref
+  const tpl = idx > 1000 ? ctx.theme?.bgFillStyles?.[idx - 1001] : ctx.theme?.fillStyles?.[idx - 1]
+  const fill =
+    tpl && parseFill(tpl, { ...ctx, phClr, mediaRels: ctx.themeMediaRels ?? ctx.mediaRels })
+  return fill ?? (phClr ? { type: 'solid', color: phClr } : undefined)
+}
+
 function parseTable(
   node: any,
   tbl: any,
@@ -3517,17 +3532,7 @@ function parseTable(
     ctx.tableStyles,
     ctx.theme,
   )
-  // <a:tblBg>: direct fill, or a fillRef instantiated from the theme fill styles
-  let bgFill = styleDef?.tblBg
-  if (!bgFill && styleDef?.tblBgRef) {
-    const { idx, phClr } = styleDef.tblBgRef
-    const tpl =
-      idx > 1000 ? ctx.theme?.bgFillStyles?.[idx - 1001] : ctx.theme?.fillStyles?.[idx - 1]
-    bgFill = tpl
-      ? parseFill(tpl, { ...ctx, phClr, mediaRels: ctx.themeMediaRels ?? ctx.mediaRels })
-      : undefined
-    if (!bgFill && phClr) bgFill = { type: 'solid', color: phClr }
-  }
+  const bgFill = styleDef?.tblBg ?? themeFill(styleDef?.tblBgRef, ctx)
   const flags: TableStyleFlags = {
     firstRow: xsdBool(tblPr['@_firstRow']),
     lastRow: xsdBool(tblPr['@_lastRow']),
@@ -3540,6 +3545,7 @@ function parseTable(
   const nRows = trs.length
   const nCols = colWidths.length
   const rowHeights = trs.map((tr) => intOr(tr['@_h'], 0))
+  const lined: Array<LinedCell & { cell: TableCell }> = []
   const rows: TableCell[][] = trs.map((tr, r) => {
     const tcsRaw = tr['a:tc']
     const tcs: any[] = Array.isArray(tcsRaw) ? tcsRaw : tcsRaw ? [tcsRaw] : []
@@ -3552,10 +3558,36 @@ function parseTable(
     return tcs.map((tc, i) => {
       const c = gridCols[i]!
       const part = styleDef ? cellPartStyle(styleDef, flags, r, c, nRows, nCols) : undefined
-      const inside = styleDef ? cellStyleBorders(styleDef, flags, r, c, nRows, nCols) : undefined
-      return parseTableCell(tc, ctx, part, inside)
+      const cell = parseTableCell(tc, ctx, part)
+      if (!cell.merged)
+        lined.push({
+          cell,
+          row: r,
+          col: c,
+          rows: Math.min(cell.rowSpan ?? 1, nRows - r),
+          cols: Math.min(cell.gridSpan ?? 1, nCols - c),
+          own: ownLines(tc['a:tcPr'], ctx),
+        })
+      return cell
     })
   })
+  const lines = tableLines(
+    lined,
+    styleDef && tableStyleLines(styleDef, flags, nRows, nCols),
+    nRows,
+    nCols,
+  )
+  for (const { cell, row, col, rows: high, cols: wide } of lined) {
+    const drawn = {
+      l: lines.v[row]?.[col],
+      r: lines.v[row]?.[col + wide],
+      t: lines.h[row]?.[col],
+      b: lines.h[row + high]?.[col],
+    }
+    const borders: TableCellBorders = {}
+    for (const k of ['l', 'r', 't', 'b'] as const) if (drawn[k]) borders[k] = drawn[k]
+    if (Object.keys(borders).length) cell.borders = borders
+  }
 
   return {
     id: uid('tbl'),
@@ -3566,6 +3598,7 @@ function parseTable(
     colWidths,
     rowHeights,
     rows,
+    lines,
     ...(styleId ? { styleId } : {}),
     styleFlags: { ...flags },
     ...(xsdBool(tblPr['@_rtl']) ? { rtl: true } : {}),
@@ -3573,12 +3606,26 @@ function parseTable(
   }
 }
 
-function parseTableCell(
-  tc: any,
-  ctx: ParseContext,
-  part?: TablePartStyle,
-  inside?: { l?: Stroke; r?: Stroke; t?: Stroke; b?: Stroke },
-): TableCell {
+/** What a cell says of its own sides. PowerPoint draws a line of no width too, as thin as can be. */
+function ownLines(tcPr: any, ctx: ParseContext): OwnLines {
+  const own: OwnLines = {}
+  for (const [key, tag] of [
+    ['l', 'a:lnL'],
+    ['r', 'a:lnR'],
+    ['t', 'a:lnT'],
+    ['b', 'a:lnB'],
+  ] as const) {
+    const stroke = lineOf(tcPr?.[tag], ctx)
+    if (stroke !== undefined) own[key] = stroke
+  }
+  return own
+}
+
+/** a:lnL and the like share a:ln's structure. With no fill in it, it says that there is no line. */
+const lineOf = (ln: any, ctx: ParseContext): Stroke | null | undefined =>
+  ln === undefined ? undefined : (parseStroke({ 'a:ln': ln || {} }, ctx) ?? null)
+
+function parseTableCell(tc: any, ctx: ParseContext, part?: TablePartStyle): TableCell {
   const tcPr = tc['a:tcPr'] ?? {}
   const cell: TableCell = {}
 
@@ -3632,17 +3679,14 @@ function parseTableCell(
       b: intOr(tcPr['@_marB'], 45720),
     }
     const vert = tcPr['@_vert']
-    if (vert === 'vert' || vert === 'vert270' || vert === 'wordArtVert' || vert === 'eaVert')
-      text.vert = vert
+    if (isTextVert(vert)) text.vert = vert
     cell.text = text
   }
 
   // Fill: explicit tcPr fill > table-style region fill; an explicit <a:noFill/> means
   // transparent and still overrides the style fill (only an absent fill falls through)
-  const fill = parseFill(tcPr, ctx)
-  if (fill) {
-    if (fill.type !== 'none') cell.fill = fill
-  } else if (part?.fill) cell.fill = part.fill
+  const fill = parseFill(tcPr, ctx) ?? part?.fill ?? themeFill(part?.fillRef, ctx)
+  if (fill && fill.type !== 'none') cell.fill = fill
 
   const cell3D = tcPr['a:cell3D']
   if (cell3D && typeof cell3D === 'object') {
@@ -3656,29 +3700,9 @@ function parseTableCell(
     }
   }
 
-  // Borders on four edges: a:lnL/R/T/B share a:ln's structure, so reuse parseStroke; style inside-borders as fallback
-  const borders: TableCellBorders = {}
-  // an explicit <a:noFill/> edge switches the table style's line off
-  const cleared = new Set<keyof TableCellBorders>()
-  for (const [key, tag] of [
-    ['l', 'a:lnL'],
-    ['r', 'a:lnR'],
-    ['t', 'a:lnT'],
-    ['b', 'a:lnB'],
-  ] as const) {
-    const ln = tcPr[tag]
-    if (!ln || typeof ln !== 'object') continue
-    // PowerPoint ignores a zero-width cell border and draws the table style's
-    // line instead; a shape outline at w="0" is a hairline, a cell border is not
-    if (ln['@_w'] === '0' && !('a:noFill' in ln)) continue
-    const stroke = parseStroke({ 'a:ln': ln }, ctx)
-    if (stroke) borders[key] = stroke
-    else if (stroke === null) cleared.add(key)
-  }
-  for (const k of ['l', 'r', 't', 'b'] as const) {
-    if (inside?.[k] && !borders[k] && !cleared.has(k)) borders[k] = inside[k]
-  }
-  if (Object.keys(borders).length) cell.borders = borders
+  const down = lineOf(tcPr['a:lnTlToBr'], ctx)
+  const up = lineOf(tcPr['a:lnBlToTr'], ctx)
+  if (down || up) cell.diagonals = { ...(down ? { down } : {}), ...(up ? { up } : {}) }
 
   const gridSpan = tc['@_gridSpan'] ? parseInt(tc['@_gridSpan'], 10) : undefined
   const rowSpan = tc['@_rowSpan'] ? parseInt(tc['@_rowSpan'], 10) : undefined

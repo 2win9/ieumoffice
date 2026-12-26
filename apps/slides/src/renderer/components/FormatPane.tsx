@@ -6,10 +6,11 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import type { PictureRenderNode, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
-import type { GradientFillSpec, SetEffectsPatch } from '../../shared/ipc'
+import type { GradientFillSpec, SetEffectsPatch, TextVert } from '../../shared/ipc'
 import { Dropdown, useDismissablePopover } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { pathGradientCanvas } from '../konva-adapter'
+import { listedVert, TEXT_DIRECTIONS, writtenVert } from '../text-direction'
 import { ColorWell } from './ColorWell'
 import { IconSidebarCollapse } from './icons'
 
@@ -408,8 +409,6 @@ function ReflectionPresetPicker({
   )
 }
 
-type TextVert = 'horz' | 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
-
 /** PPT-style text-direction glyph: a CJK sample word + ABC laid out the way the
  * option lays out text. Icon art (like WordArt previews), so the glyph text is fixed. */
 function TextDirIcon({ kind }: { readonly kind: TextVert }): React.JSX.Element {
@@ -494,7 +493,7 @@ interface Props {
   onTextBodyProps?: (
     sourceId: string,
     props: {
-      vert?: 'horz' | 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
+      vert?: TextVert
       autofit?: 'none' | 'shrink' | 'resize'
       insets?: Partial<{ l: number; t: number; r: number; b: number }>
       wrap?: boolean
@@ -2343,27 +2342,19 @@ export function FormatPane({
                     <span>{t('paneTextboxDirection')}</span>
                     <Dropdown
                       className="fp-dd-textdir"
-                      value={shape.text.vert ?? 'horz'}
+                      value={listedVert(shape.text.vert)}
                       ariaLabel={t('paneTextboxDirection')}
-                      options={(
-                        [
-                          ['horz', t('paneTextDirH')],
-                          ['eaVert', t('paneTextDirV')],
-                          ['vert', t('paneTextDirRot90')],
-                          ['vert270', t('paneTextDirRot270')],
-                          ['wordArtVert', t('paneTextDirStacked')],
-                        ] as const
-                      ).map(([k, label]) => ({
+                      options={TEXT_DIRECTIONS.map(([k, label]) => ({
                         value: k,
-                        label,
+                        label: t(label),
                         render: (
                           <>
                             <TextDirIcon kind={k} />
-                            <span className="fp-dirico-label">{label}</span>
+                            <span className="fp-dirico-label">{t(label)}</span>
                           </>
                         ),
                       }))}
-                      onPick={(vert) => onTextBodyProps(node.sourceId, { vert })}
+                      onPick={(vert) => onTextBodyProps(node.sourceId, { vert: writtenVert(vert) })}
                     />
                   </div>
                   <div className="fp-radios">

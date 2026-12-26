@@ -310,6 +310,31 @@ export const NodeBody = React.memo(function NodeBody({
             {...fillToKonva(table.bgFill, tblW, tblH, images, { x: box.x, y: box.y })}
           />
         )}
+        {table.cells.map((cell, i) => (
+          <React.Fragment key={i}>
+            {/* Bevel bands tile the outer ring, so the face keeps to the inner rect and a
+                translucent fill never composites twice */}
+            <Rect
+              x={cell.x + (cell.bevel?.widthPx ?? 0)}
+              y={cell.y + (cell.bevel?.widthPx ?? 0)}
+              width={cell.w - 2 * (cell.bevel?.widthPx ?? 0)}
+              height={cell.h - 2 * (cell.bevel?.widthPx ?? 0)}
+              {...fillToKonva(cell.fill, cell.w, cell.h, images, {
+                x: box.x + cell.x,
+                y: box.y + cell.y,
+              })}
+            />
+            {cell.bevel && <CellBevelBands cell={cell} bevel={cell.bevel} />}
+          </React.Fragment>
+        ))}
+        {/* The lines lie over every fill and under every text: half of each is in the next cell */}
+        {table.lines.map((line, i) => (
+          <Line
+            key={`line${i}`}
+            points={[line.x1, line.y1, line.x2, line.y2]}
+            {...strokeToKonva(line.stroke)}
+          />
+        ))}
         {table.cells.map((cell, i) => {
           const cellGlyphs =
             hideCellText && cell.row === hideCellText.row && cell.col === hideCellText.col
@@ -317,43 +342,6 @@ export const NodeBody = React.memo(function NodeBody({
               : layoutGlyphs(cell.text)
           return (
             <React.Fragment key={i}>
-              {/* Bevel bands tile the outer ring, so the face keeps to the inner rect and a
-                  translucent fill never composites twice */}
-              <Rect
-                x={cell.x + (cell.bevel?.widthPx ?? 0)}
-                y={cell.y + (cell.bevel?.widthPx ?? 0)}
-                width={cell.w - 2 * (cell.bevel?.widthPx ?? 0)}
-                height={cell.h - 2 * (cell.bevel?.widthPx ?? 0)}
-                {...fillToKonva(cell.fill, cell.w, cell.h, images, {
-                  x: box.x + cell.x,
-                  y: box.y + cell.y,
-                })}
-              />
-              {cell.bevel && <CellBevelBands cell={cell} bevel={cell.bevel} />}
-              {cell.borders?.t && (
-                <Line
-                  points={[cell.x, cell.y, cell.x + cell.w, cell.y]}
-                  {...strokeToKonva(cell.borders.t)}
-                />
-              )}
-              {cell.borders?.b && (
-                <Line
-                  points={[cell.x, cell.y + cell.h, cell.x + cell.w, cell.y + cell.h]}
-                  {...strokeToKonva(cell.borders.b)}
-                />
-              )}
-              {cell.borders?.l && (
-                <Line
-                  points={[cell.x, cell.y, cell.x, cell.y + cell.h]}
-                  {...strokeToKonva(cell.borders.l)}
-                />
-              )}
-              {cell.borders?.r && (
-                <Line
-                  points={[cell.x + cell.w, cell.y, cell.x + cell.w, cell.y + cell.h]}
-                  {...strokeToKonva(cell.borders.r)}
-                />
-              )}
               {/* Highlight backgrounds first, so a run's highlight never covers a neighbor's glyphs */}
               {cellGlyphs.map(
                 (g, j) =>

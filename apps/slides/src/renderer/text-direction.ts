@@ -6,6 +6,7 @@ import type { TableRenderNode } from '@genoffice/pptx-render'
 import type { ElementTarget, TextVert } from '../shared/ipc'
 import type { ActionCtx } from './action-context'
 import { afterActiveEdit, flushActiveEdit } from './active-edit'
+import { getLang } from './i18n/locale'
 import { hasTextBody, selectionNodes } from './selection-targets'
 import { setTableCellsAnchor, targetCellRefs } from './table-actions'
 
@@ -19,6 +20,14 @@ export const TEXT_DIRECTIONS = [
   ['vert270', 'paneTextDirRot270'],
   ['wordArtVert', 'paneTextDirStacked'],
 ] as const
+
+/** The direction as the lists have it: the columns of stacked text may start on either side */
+export const listedVert = (vert: TextVert | undefined): TextVert =>
+  vert === 'wordArtVertRtl' ? 'wordArtVert' : (vert ?? 'horz')
+
+/** What picking a direction writes: Stacked has its columns the way the language of the app is read */
+export const writtenVert = (listed: TextVert): TextVert =>
+  listed === 'wordArtVert' && /^(?:ko|ja|zh)/.test(getLang()) ? 'wordArtVertRtl' : listed
 
 export const TEXT_ANCHORS = [
   ['top', 'paneVAlignTop'],
@@ -50,7 +59,7 @@ function shapeTargets(ctx: Picked): Array<ElementTarget & { vert: TextVert; anch
   )
   return picked.flatMap(({ node, ...target }) =>
     (node.type === 'text' || node.type === 'shape') && node.text
-      ? [{ ...target, vert: node.text.vert ?? 'horz', anchor: node.text.anchor }]
+      ? [{ ...target, vert: listedVert(node.text.vert), anchor: node.text.anchor }]
       : [],
   )
 }
@@ -68,7 +77,7 @@ export interface TextBodyState {
 export function readTextBody(ctx: Picked): TextBodyState {
   const at =
     cellTargets(ctx)?.cells.map((c) => ({
-      vert: (c.text?.vert ?? 'horz') as TextVert,
+      vert: listedVert(c.text?.vert),
       anchor: c.text?.anchor ?? 'top',
     })) ?? shapeTargets(ctx)
   return {
@@ -89,7 +98,7 @@ export function applyTextDirection(getCtx: () => ActionCtx, vert: TextVert): voi
   const table = cellTargets(ctx)
   if (table) {
     const cells = table.cells
-      .filter((c) => (c.text?.vert ?? 'horz') !== vert)
+      .filter((c) => listedVert(c.text?.vert) !== vert)
       .map(({ row, col }) => ({ row, col }))
     if (!cells.length) return
     void flushActiveEdit(ctx)
@@ -98,7 +107,7 @@ export function applyTextDirection(getCtx: () => ActionCtx, vert: TextVert): voi
           slideIndex: ctx.current,
           sourceId: table.sourceId,
           cells,
-          vert,
+          vert: writtenVert(vert),
         }),
       )
       .then((r) => r && getCtx().applySlide(ctx.current, r))
@@ -113,7 +122,7 @@ export function applyTextDirection(getCtx: () => ActionCtx, vert: TextVert): voi
       slideIndex: ctx.current,
       sourceId: targets[0]!.sourceId,
       targets,
-      props: { vert },
+      props: { vert: writtenVert(vert) },
     })
     if (r) getCtx().applySlide(ctx.current, r)
   })()

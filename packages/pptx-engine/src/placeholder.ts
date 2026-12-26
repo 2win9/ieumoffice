@@ -16,7 +16,7 @@
  * written back to the original pptx.
  */
 import { XMLParser } from 'fast-xml-parser'
-import type { JustifyKind, Transform, TextAlign, TextBody } from './types'
+import type { JustifyKind, Transform, TextAlign, TextBody, TextVert } from './types'
 import { type Theme, resolveFontRef } from './theme'
 import { resolveColorNode } from './color'
 import {
@@ -153,12 +153,20 @@ export interface BodyFlow {
   /** The autofit choice together with the ratio stored in it */
   autofit?: Pick<TextBody, 'autofit' | 'fontScale' | 'lnSpcReduction'>
   wrap?: boolean
-  vert?: NonNullable<TextBody['vert']> | 'horz'
+  vert?: TextVert | 'horz'
   numCol?: number
   spcCol?: number
 }
 
-const VERT_VALUES = new Set(['horz', 'eaVert', 'vert', 'vert270', 'wordArtVert'])
+const TEXT_VERTS: readonly unknown[] = [
+  'eaVert',
+  'vert',
+  'vert270',
+  'wordArtVert',
+  'wordArtVertRtl',
+] satisfies TextVert[]
+
+export const isTextVert = (value: unknown): value is TextVert => TEXT_VERTS.includes(value)
 
 export function parseBodyFlow(bodyPr: XmlNode): BodyFlow {
   const flow: BodyFlow = {}
@@ -180,7 +188,7 @@ export function parseBodyFlow(bodyPr: XmlNode): BodyFlow {
   else if ('a:noAutofit' in bodyPr) flow.autofit = { autofit: 'none' }
   if (bodyPr['@_wrap'] != null) flow.wrap = bodyPr['@_wrap'] !== 'none'
   const vert = bodyPr['@_vert']
-  if (VERT_VALUES.has(String(vert))) flow.vert = vert as BodyFlow['vert']
+  if (vert === 'horz' || isTextVert(vert)) flow.vert = vert
   for (const [key, attr] of [
     ['numCol', '@_numCol'],
     ['spcCol', '@_spcCol'],

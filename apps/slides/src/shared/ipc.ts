@@ -814,7 +814,7 @@ export interface ShapeKey {
 }
 
 /** bodyPr / tcPr vert: how the text of a box or a cell runs */
-export type TextVert = 'horz' | 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
+export type TextVert = 'horz' | import('@genoffice/pptx-engine').TextVert
 
 export type NativeClipboardOp = 'cut' | 'copy' | 'paste' | 'pasteAndMatchStyle'
 

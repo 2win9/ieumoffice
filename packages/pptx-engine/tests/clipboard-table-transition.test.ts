@@ -272,11 +272,11 @@ describe('table structure ops', () => {
     expect(tbl.rows[0]![0]!.text!.paragraphs[0]!.runs[0]!.text).toBe('A1')
     elementId = r.elementId
 
-    // Insert column on the left → 3 columns, frame gets wider
+    // Insert column on the left → 3 columns in the same width
     r = editTableStructure(opened, 0, elementId, { kind: 'insert-col', index: 1, before: true })!
     tbl = r.slide.elements.find((e) => e.id === r!.elementId) as TableElement
-    expect(tbl.colWidths.length).toBe(3)
-    expect(tbl.transform.offset.cx).toBeGreaterThan(TBL_OFF.cx)
+    expect(tbl.colWidths).toEqual([1, 1, 1].map(() => TBL_OFF.cx / 3))
+    expect(tbl.transform.offset.cx).toBe(TBL_OFF.cx)
     elementId = r.elementId
 
     // Delete row/column back to 2×2

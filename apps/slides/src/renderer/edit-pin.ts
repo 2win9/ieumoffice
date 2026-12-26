@@ -13,7 +13,7 @@ import { displayFontFamily, konvaBaselineDrop } from './konva-adapter'
 /**
  * How the lines of the text under edit lie: level (a turned box is edited as level text, with its
  * frame turned), in columns from right to left with the East Asian letters upright (eaVert), or
- * as letters stacked one on another (wordArtVert).
+ * as letters stacked one on another (wordArtVert, wordArtVertRtl).
  */
 export type EditorFlow = 'level' | 'columns' | 'stack'
 

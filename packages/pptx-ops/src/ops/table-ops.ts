@@ -12,6 +12,7 @@ import {
   deckTextLang,
   ensureTableStylePart,
   findGroupMember,
+  isTextVert,
   markChartEditable,
   cleanupSupersededSlideResources,
   mergeTableCells,
@@ -32,6 +33,7 @@ import {
   type TableMergeOp,
   type TableStructureOp,
   type TableStyleEdit,
+  type TextVert,
 } from '@genoffice/pptx-engine'
 import {
   BUILTIN_TABLE_STYLES,
@@ -157,6 +159,15 @@ register({
           'op "tableMerge" with kind "split": "cols" and "rows" are whole numbers from 1, "cells" a list of {row, col}.',
         )
       }
+      const heights = op.rowHeights
+      if (
+        heights !== undefined &&
+        !(Array.isArray(heights) && heights.every((h) => Number.isFinite(h) && h >= 0))
+      ) {
+        throw new GuidedError(
+          'op "tableMerge" with kind "split": "rowHeights" is a list of row heights in EMU.',
+        )
+      }
     }
   },
   apply(op, ctx): OpRecord {
@@ -169,6 +180,7 @@ register({
       ...(op.kind === 'split' && op.cols !== undefined ? { cols: op.cols } : {}),
       ...(op.kind === 'split' && op.rows !== undefined ? { rows: op.rows } : {}),
       ...(op.kind === 'split' && op.cells ? { cells: op.cells } : {}),
+      ...(op.kind === 'split' && op.rowHeights ? { rowHeights: op.rowHeights } : {}),
     } as TableMergeOp)
     if (!r) {
       throw new GuidedError(
@@ -297,8 +309,6 @@ register({
   },
 })
 
-const CELL_VERTS = ['horz', 'vert', 'vert270', 'wordArtVert', 'eaVert'] as const
-
 register({
   name: 'setTableCellTextDirection',
   validate(op, ctx) {
@@ -306,16 +316,16 @@ register({
     if (!cellList(op.cells)) {
       throw new GuidedError('op "setTableCellTextDirection" needs "cells": [{row, col}, …].')
     }
-    if (!CELL_VERTS.includes(op.vert as (typeof CELL_VERTS)[number])) {
+    if (op.vert !== 'horz' && !isTextVert(op.vert)) {
       throw new GuidedError(
-        `op "setTableCellTextDirection" needs "vert": ${CELL_VERTS.join(' / ')}.`,
+        'op "setTableCellTextDirection" needs "vert": horz / vert / vert270 / eaVert / wordArtVert / wordArtVertRtl.',
       )
     }
   },
   apply(op, ctx): OpRecord {
     const { slide, el } = resolveElement(ctx, op, { types: ['table'] })
     const cells = op.cells as Array<{ row: number; col: number }>
-    if (!setTableCellVert(slide, el.id, cells, op.vert as (typeof CELL_VERTS)[number])) {
+    if (!setTableCellVert(slide, el.id, cells, op.vert as 'horz' | TextVert)) {
       throw new GuidedError(
         `op "setTableCellTextDirection": a cell given does not exist on "${el.id}".`,
       )

@@ -10,10 +10,11 @@
  * All geometry units = px (absolute target-canvas coordinates), with viewport
  * scale and nested group offsets already applied.
  */
-import type { Fill, Stroke } from '@genoffice/pptx-engine'
+import type { Fill, Stroke, TextVert } from '@genoffice/pptx-engine'
 import type { PlacedBox } from './coords'
 import type { PictureProjection } from './picture-3d'
 import type { ExtrusionRender, Scene3DProps } from './scene3d'
+import type { TableLine } from './table-lines'
 
 export type RenderNodeType =
   | 'shape' // vector shape (may contain text)
@@ -399,10 +400,10 @@ export interface RenderTextLayout {
   autofit?: 'none' | 'shrink' | 'resize'
   /** bodyPr numCol / spcCol when the text flows in more than one column, surfaced for the Columns dialog */
   columns?: { count: number; gapEmu: number }
-  /** bodyPr vert. eaVert/wordArtVert: vertical column layout (lines = columns, right→left;
-   * wordArtVert keeps Latin upright too). vert/vert270: whole-block rotation (lines keep
+  /** bodyPr vert. eaVert, wordArtVert, wordArtVertRtl: vertical column layout (lines = columns;
+   * the last two keep Latin upright too). vert/vert270: whole-block rotation (lines keep
    * pre-rotation tops/heights; every run carries rotate90/rotate270). */
-  vert?: 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
+  vert?: TextVert
   /** vert, vert270 and eaVert: the lines before the turn, as level text in a box as wide as this
    * one is high, from the top left of its content area. Text is edited by these. */
   levelLines?: TextLine[]
@@ -620,7 +621,7 @@ export interface TableCellRender {
   gridSpan?: number
   rowSpan?: number
   fill: RenderFill
-  /** Border lines on the four sides (default none) */
+  /** The lines on its four sides (default none); drawn from the table's `lines` */
   borders?: { l?: RenderStroke; r?: RenderStroke; t?: RenderStroke; b?: RenderStroke }
   /** <a:cell3D> bevel bands drawn over the (already darkened) fill */
   bevel?: import('./cell-bevel').CellBevelRender
@@ -630,6 +631,8 @@ export interface TableCellRender {
 export interface TableRenderNode extends RenderNodeBase {
   type: 'table'
   cells: TableCellRender[]
+  /** Every line of the table in the order they are drawn, over the fills and under the text */
+  lines: TableLine[]
   /** Table-style <a:tblBg>: drawn under the cells (alpha band fills composite over it) */
   bgFill?: TableCellRender['fill']
   /** Grid line offsets relative to the box (px): gridX has nCols+1 entries, gridY nRows+1.

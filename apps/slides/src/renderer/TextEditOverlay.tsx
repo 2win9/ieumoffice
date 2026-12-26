@@ -999,12 +999,17 @@ export function TextEditOverlay({
   // bodyPr vert. vert and vert270 are level text in a box turned a quarter, so they are edited as
   // level text in a frame turned the same way. The upright letters of the other two need a
   // vertical writing mode: eaVert has columns from right to left with Latin text lying in them,
-  // wordArtVert stacks every letter, its columns from left to right.
+  // the stacked ones have every letter upright, their columns from either side.
   const vertMode = node.text?.vert
   const turn = vertMode === 'vert' ? 90 : vertMode === 'vert270' ? 270 : 0
   const flow: EditorFlow =
-    vertMode === 'eaVert' ? 'columns' : vertMode === 'wordArtVert' ? 'stack' : 'level'
+    vertMode === 'eaVert'
+      ? 'columns'
+      : vertMode === 'wordArtVert' || vertMode === 'wordArtVertRtl'
+        ? 'stack'
+        : 'level'
   const vertText = flow !== 'level'
+  const leftFirst = vertMode === 'wordArtVert'
   const levelLines = node.text?.levelLines ?? node.text?.lines ?? []
   const box = turn ? turnedBox(node.box) : node.box
   // A shape with no text body yet: preview the body setText is about to create so the
@@ -1268,7 +1273,7 @@ export function TextEditOverlay({
         display: 'flex',
         // Vertical text: the row direction keeps the anchor mapping (top = the
         // flow-start edge, like the engine's anchoring)
-        flexDirection: vertText ? (flow === 'stack' ? 'row' : 'row-reverse') : 'column',
+        flexDirection: vertText ? (leftFirst ? 'row' : 'row-reverse') : 'column',
         justifyContent:
           anchor === 'middle' ? 'center' : anchor === 'bottom' ? 'flex-end' : 'flex-start',
         // 2 device px, zoom-compensated: the canvas is CSS-scaled, and 2 CSS px reads
@@ -1555,7 +1560,7 @@ export function TextEditOverlay({
           // row flex stretch pins the height to the box so wrap breaks columns at box height.
           ...(vertText
             ? {
-                writingMode: flow === 'stack' ? ('vertical-lr' as const) : ('vertical-rl' as const),
+                writingMode: leftFirst ? ('vertical-lr' as const) : ('vertical-rl' as const),
                 textOrientation: flow === 'stack' ? ('upright' as const) : ('mixed' as const),
                 width: 'max-content',
                 minWidth: undefined,
