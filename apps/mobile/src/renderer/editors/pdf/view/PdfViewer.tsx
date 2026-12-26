@@ -44,7 +44,7 @@ import {
 } from './layout'
 import { pdfPageGeom, type PdfOpenedDocument } from './model'
 import { filePageCss, type PageGrowth } from './pageGrowth'
-import { pageTouches, subscribePagePresses, writingOnPages } from './pagePresses'
+import { notePagesMoved, pageTouches, subscribePagePresses, writingOnPages } from './pagePresses'
 import { slotIndex, type PdfPageSlots } from './pendingPages'
 import { shownPageGeom } from './shownPage'
 import { PdfFastScrollbar } from './PdfFastScrollbar'
@@ -649,6 +649,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
   const onScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
+    notePagesMoved()
     const across = layoutRef.current.flow === 'across'
     const at = across ? el.scrollLeft : el.scrollTop
     // the view moved on: coming back to the same place by hand does not count
@@ -846,6 +847,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
         }
       }
       if (!pinch.panning) return
+      notePagesMoved()
       if (pinch.zooming) {
         const target = clampScale((pinch.startScale * distance) / pinch.startDistance)
         pinch.ratio = target / pinch.startScale

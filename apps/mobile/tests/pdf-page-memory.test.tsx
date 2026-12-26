@@ -22,6 +22,7 @@ import { ZoomPicture } from '../src/renderer/editors/pdf/features/ink/zoom/ZoomP
 import { PdfPageCanvas } from '../src/renderer/editors/pdf/view/PdfPageCanvas'
 import { INITIAL_PDF_VIEW_STATE, PdfViewer } from '../src/renderer/editors/pdf/view/PdfViewer'
 import { pdfPageGeom } from '../src/renderer/editors/pdf/view/model'
+import { notePagesMoved } from '../src/renderer/editors/pdf/view/pagePresses'
 import { drawPagePictures } from '../src/renderer/editors/pdf/view/text/pagePictures'
 
 const PAGES = 60
@@ -93,8 +94,11 @@ let host: HTMLElement
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
+/** The clock goes on from test to test: the app remembers when the pages last moved. */
+let clock = 0
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.advanceTimersByTime((clock += 60_000))
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null as never)
   Element.prototype.scrollTo = (() => {}) as unknown as typeof Element.prototype.scrollTo
   const inView = (size: number) =>
@@ -225,6 +229,61 @@ describe('a page whose picture was lost', () => {
     await wait(1000)
     expect(renders).toEqual([1, 1])
     expect(cleanups).toEqual([])
+  })
+
+  it('is not looked at while the pages move, nor right after', async () => {
+    const { doc, renders, control } = fakeDoc()
+    control.picture = true
+    await show(canvas(doc))
+    const reads = vi.mocked(HTMLCanvasElement.prototype.getContext).mock.calls
+    const before = reads.length
+    for (let t = 0; t < 3000; t += 100) {
+      notePagesMoved()
+      await wait(100)
+    }
+    await wait(250)
+    expect(reads).toHaveLength(before)
+    expect(renders).toEqual([1])
+    await wait(600)
+    expect(renders).toEqual([1, 1])
+  })
+
+  it('is made small by the browser before it is read, where it can', async () => {
+    const { doc, renders, control } = fakeDoc()
+    control.picture = true
+    const close = vi.fn()
+    const shrink = vi.fn(async () => ({ close }))
+    vi.stubGlobal('createImageBitmap', shrink)
+    await show(canvas(doc))
+    await wait(500)
+    expect(shrink).toHaveBeenCalledWith(
+      expect.any(HTMLCanvasElement),
+      expect.objectContaining({ resizeWidth: 32, resizeHeight: 32 }),
+    )
+    expect(close).toHaveBeenCalledOnce()
+    expect(renders).toEqual([1, 1])
+
+    // refused: the page itself is read, as where the browser cannot
+    shrink.mockRejectedValue(new Error('no'))
+    await show(canvas(doc, { scale: 2 }))
+    await wait(500)
+    expect(renders).toEqual([1, 1, 1, 1])
+    vi.unstubAllGlobals()
+  })
+
+  it('is left alone when it goes while it is read', async () => {
+    const { doc, renders, control, held } = fakeDoc()
+    control.picture = true
+    let answer = (_: unknown) => {}
+    vi.stubGlobal('createImageBitmap', () => new Promise((resolve) => (answer = resolve)))
+    await show(canvas(doc))
+    await wait(500)
+    await show(null)
+    await act(async () => answer({ close: () => {} }))
+    await wait(1000)
+    expect(renders).toEqual([1])
+    expect(held()).toHaveLength(0)
+    vi.unstubAllGlobals()
   })
 
   it('is drawn again when PDF.js fails on it, once', async () => {

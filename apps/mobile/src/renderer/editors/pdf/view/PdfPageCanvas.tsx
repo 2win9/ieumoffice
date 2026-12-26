@@ -6,7 +6,7 @@ import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
 import { latestRender } from './latestRender'
 import { looksLost } from './lostPicture'
 import { removePhotos, startPhotos, PHOTOS_CLASS, type DrawnPicture } from './look/photos'
-import { writingOnPages } from './pagePresses'
+import { fingersOnPages, pagesStillFor, writingOnPages } from './pagePresses'
 import { beginInTurn, beginPageRender } from './pageRenders'
 import { usePageInUse } from './pageUse'
 import { AnnotationMode, TextLayer } from './pdfjs'
@@ -61,6 +61,9 @@ export interface PdfPageCanvasProps {
 
 /** A page that shows for this long is looked at, whether its picture came out. */
 const LOOK_AFTER_MS = 400
+
+/** Reading a canvas holds the screen up for a frame or two: not while anything moves on it. */
+const atRest = () => !writingOnPages() && !fingersOnPages() && pagesStillFor() >= LOOK_AFTER_MS
 
 /** Zero a canvas's backing store: iOS WebKit frees canvas memory only on GC otherwise. */
 function releaseCanvas(canvas: HTMLCanvasElement): void {
@@ -206,14 +209,16 @@ export function PdfPageCanvas({
       })
       void textLayer.render().catch(() => {})
       const { task } = picture
-      const look = () => {
+      const look = async () => {
         if (retried) return
-        // reading the canvas would hold up the stroke
-        if (writingOnPages()) lookTimer = setTimeout(look, LOOK_AFTER_MS)
-        else if (looksLost(task, canvas)) {
-          retried = true
-          drawAfresh(page)
+        if (!atRest()) {
+          lookTimer = setTimeout(look, LOOK_AFTER_MS)
+          return
         }
+        // it may be gone, or another in its place, once it is read
+        if (!(await looksLost(task, canvas)) || cancelled || retried || !canvas.isConnected) return
+        retried = true
+        drawAfresh(page)
       }
       clearTimeout(lookTimer)
       lookTimer = setTimeout(look, LOOK_AFTER_MS)
