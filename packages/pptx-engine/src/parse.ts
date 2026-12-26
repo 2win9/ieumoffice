@@ -1628,7 +1628,7 @@ function graphicFramePassthrough(node: any, anchor: ByteAnchor, ctx: ParseContex
         id: uid('chart'),
         type: 'chart',
         anchor,
-        transform: parseXfrm(node['p:xfrm']),
+        transform: uprightFrame(node),
         name: cNvPr?.['@_name'],
         ...(cNvPr?.['@_descr'] ? { descr: cNvPr['@_descr'] } : {}),
         chart: model,
@@ -1653,7 +1653,7 @@ function graphicFramePassthrough(node: any, anchor: ByteAnchor, ctx: ParseContex
       : null
     if (model && ctx.chartStyleRels?.has(String(rid))) model.hasStylePart = true
     let userShapes: TextElement[] = []
-    const frameXfrm = parseXfrm(node['p:xfrm'])
+    const frameXfrm = uprightFrame(node)
     if (model) {
       const usXml = rid ? ctx.chartUserShapes?.get(String(rid)) : undefined
       if (usXml) {
@@ -3593,7 +3593,7 @@ function parseTable(
     id: uid('tbl'),
     type: 'table',
     anchor,
-    transform: parseXfrm(node['p:xfrm']),
+    transform: uprightFrame(node),
     name: node['p:nvGraphicFramePr']?.['p:cNvPr']?.['@_name'],
     colWidths,
     rowHeights,
@@ -3747,6 +3747,9 @@ function parseXfrm(xfrm: any): Transform {
     flipV: xfrm['@_flipV'] === '1' || xfrm['@_flipV'] === 'true',
   }
 }
+
+/** The frame of a table or chart. PowerPoint draws those upright whatever angle the file gives them. */
+const uprightFrame = (node: any): Transform => ({ ...parseXfrm(node['p:xfrm']), rot: 0 })
 
 function lacksExt(xfrm: any): boolean {
   return !xfrm || !xfrm['a:ext']
