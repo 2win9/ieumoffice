@@ -23,6 +23,7 @@ const TRACK_SUBPATHS = [
   'home',
   'mindmap',
   'scan',
+  'drive',
   'input-access',
 ] as const
 

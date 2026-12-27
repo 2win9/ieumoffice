@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod commands;
 pub mod device_log;
+pub mod drive;
 pub mod error;
 pub mod hwp;
 pub mod scan_ffi;
@@ -15,7 +16,7 @@ use crate::ai::MobileAiService;
 use crate::search::DocSearchService;
 use crate::storage::MobileFileService;
 use std::sync::Arc;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_ieum_mobile::fs::NativeFileBridge;
 use tauri_plugin_ieum_mobile::{resolve_auth_bridge, resolve_file_bridge};
 
@@ -33,6 +34,31 @@ pub fn handle_opened_urls(bridge: &dyn NativeFileBridge, urls: &[url::Url]) -> u
         }
     }
     queued
+}
+
+/// Google Drive, in a build made with a Google client.
+fn open_drive(
+    app: &tauri::AppHandle,
+    app_data_dir: &std::path::Path,
+    auth_bridge: Arc<dyn tauri_plugin_ieum_mobile::auth::NativeAuthBridge>,
+) -> commands::drive::MobileDrive {
+    let platform = resolve_file_bridge(app);
+    let (Some(client), Ok(dirs)) = (drive::auth::compiled_drive_client(), platform.native_dirs()) else {
+        return commands::drive::MobileDrive(None);
+    };
+    let teller = app.clone();
+    let changed = Arc::new(move || {
+        let _ = teller.emit(drive::DRIVE_EVENT, ());
+    });
+    let service = drive::DriveService::new(client, app_data_dir, &dirs.cache_dir, auth_bridge, changed);
+    // The copies come back from Drive, and the sealed token is of no use on another phone.
+    let folder = app_data_dir.join("drive");
+    if std::fs::create_dir_all(&folder).is_ok() {
+        let _ = platform.exclude_from_backup(&folder);
+    }
+    let bridge = drive::bridge::DriveFileBridge::new(platform, service.files.clone());
+    tauri_plugin_ieum_mobile::replace_file_bridge(app, Arc::new(bridge));
+    commands::drive::MobileDrive(Some(service))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -54,8 +80,10 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("ieumoffice-mobile"));
-            let file_bridge = resolve_file_bridge(app.handle());
             let auth_bridge = resolve_auth_bridge(app.handle());
+            // Drive comes first: everything below asks for the file bridge, which it wraps.
+            app.manage(open_drive(app.handle(), &app_data_dir, auth_bridge.clone()));
+            let file_bridge = resolve_file_bridge(app.handle());
             let file_service = Arc::new(
                 MobileFileService::new(app_data_dir.clone(), file_bridge)
                     .map_err(|e| std::io::Error::other(e.to_string()))?,
@@ -166,6 +194,22 @@ pub fn run() {
             commands::files::mobile_print_stage_send,
             commands::files::mobile_print_stage_abort,
             commands::files::mobile_print_session_pdf,
+            commands::drive::mobile_drive_state,
+            commands::drive::mobile_drive_set_training_ack,
+            commands::drive::mobile_drive_set_ai_access,
+            commands::drive::mobile_drive_connect,
+            commands::drive::mobile_drive_disconnect,
+            commands::drive::mobile_drive_pick,
+            commands::drive::mobile_drive_list,
+            commands::drive::mobile_drive_open,
+            commands::drive::mobile_drive_wake,
+            commands::drive::mobile_drive_take_notices,
+            commands::drive::mobile_drive_answer,
+            commands::drive::mobile_drive_clear_copies,
+            commands::drive::mobile_drive_is_document,
+            commands::drive::mobile_drive_ai_search,
+            commands::drive::mobile_drive_ai_read,
+            commands::drive::mobile_drive_ai_pdf,
             commands::prefs::mobile_get_app_prefs,
             commands::prefs::mobile_set_app_prefs,
             commands::input_access::mobile_input_access,

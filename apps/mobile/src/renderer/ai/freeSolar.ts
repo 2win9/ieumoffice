@@ -81,6 +81,11 @@ let runtime: Runtime | null = null
 
 const POW_EXPIRED = 'mobile.ai.freePowExpired'
 
+/** Solar Free's consent as saved, in PC's shape. */
+export const storedFreeSolarConsent = (
+  raw: MobileFreePartnerDataConsent | undefined,
+): StoredFreePartnerDataConsent | undefined => storedOf(raw)
+
 function storedOf(
   raw: MobileFreePartnerDataConsent | undefined,
 ): StoredFreePartnerDataConsent | undefined {
