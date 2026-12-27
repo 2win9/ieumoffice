@@ -52,10 +52,10 @@ function lineUnits(text: string): TextUnit[] {
 }
 
 /**
- * How much XML a file may hold for its text to fit into the memory of a worker
- * (`HEAP_LIMIT_MB` in `worker-pool.ts`): units take several times the size of their parts.
+ * How much XML a file may hold for a worker to have the memory to read and to change it
+ * (`HEAP_LIMIT_MB` in `worker-pool.ts`): a workbook of 1.6 million cells is just below.
  */
-export const MAX_XML_BYTES = 96 * 1024 * 1024
+const MAX_XML_BYTES = 56 * 1024 * 1024
 const ZIPPED: ReadonlySet<string> = new Set(['docx', 'xlsx', 'xlsm', 'pptx', 'hwpx'])
 
 function holdsTooMuch(ext: string, bytes: Uint8Array): boolean {

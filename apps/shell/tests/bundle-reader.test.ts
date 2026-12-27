@@ -9,6 +9,7 @@ import { editDocument, readDocument } from '../src/main/projects/bundle/files'
 import type { BundleDocument, LookResult } from '../src/main/projects/bundle/types'
 import { WorkFailed } from '../src/main/projects/bundle/worker-pool'
 import { box, control, fixture, hangul5, list, para as hwpPara } from './helpers/bundle-hangul5'
+import { packZip } from './helpers/bundle-files'
 import { officeFile, para, run, textPara, wordPart, XML } from './helpers/bundle-office'
 import {
   BUDGET,
@@ -252,6 +253,16 @@ describe('a file that is not read', () => {
     files.opened = []
     expect(await why(large)).toEqual(['too-large', 209_715_201])
     expect(files.opened).toEqual([])
+  })
+
+  it('holds more than a worker has the memory for, which is known before it is unpacked', async () => {
+    const file = packZip([{ name: 'xl/worksheets/sheet1.xml', data: '<a/>', claims: 60_000_000 }])
+    const result = await readerWithoutThreads().look(save('a.xlsx', file), WHAT)
+    expect(result).toMatchObject({ status: 'refused', why: 'too-large' })
+    // pictures do not count
+    const picture = packZip([{ name: 'xl/media/image1.png', data: '-', claims: 60_000_000 }])
+    const other = await readerWithoutThreads().look(save('b.xlsx', picture), WHAT)
+    expect(other).toMatchObject({ status: 'refused', why: 'damaged' })
   })
 
   it('may be too much for the worker', async () => {

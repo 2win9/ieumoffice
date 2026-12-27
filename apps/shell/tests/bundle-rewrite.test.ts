@@ -107,6 +107,23 @@ describe('a rewritten document', () => {
     expect(again.filter(isOpen).map((place) => place.kept)).toEqual([true])
   })
 
+  it('knows where a place went behind several that grew or shrank', () => {
+    const line = Buffer.from('가 3월 13일 나 125만 원 다 125만 원 라 3월 13일 마')
+    const longer = { ...DAY, value: '2027-11-21' }
+    const { hash: whole, places } = found('txt', line, lookFor([longer, BUDGET]))
+    const { changed } = done(rewriteDocument('txt', line, { hash: whole, places }))
+    expect(changed.map(({ before, now, after }) => before + now + after)).toEqual(
+      Array(4).fill('가 11월 21일 나 118만 원 다 118만 원 라 11월 21일 마'),
+    )
+    expect(changed.map(({ now }) => now)).toEqual([
+      '11월 21일',
+      '118만 원',
+      '118만 원',
+      '11월 21일',
+    ])
+    expect(changed.map(({ after }) => after.slice(0, 2))).toEqual([' 나', ' 다', ' 라', ' 마'])
+  })
+
   it('hands over memory of its own', () => {
     const { hash: whole, places } = found('txt', bytes, lookFor([DAY]))
     const { before, after } = done(rewriteDocument('txt', bytes, { hash: whole, places }))

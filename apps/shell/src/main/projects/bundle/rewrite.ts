@@ -22,7 +22,9 @@ interface Span {
 
 interface Chosen extends Span {
   place: LookPlace
-  unit: number
+  unit: TextUnit
+  /** which of the units it is */
+  index: number
 }
 
 /** A place that is not what the look said it is */
@@ -35,8 +37,15 @@ function typedSpan(unit: TextUnit, edit: TypedEdit): Span {
   return own[0]!
 }
 
+const unitIdOf = ({ edit }: LookPlace): string | undefined =>
+  edit && ('text' in edit ? edit.text.unitId : edit.typed.unitId)
+
 function chosenPlaces(units: readonly TextUnit[], places: readonly LookPlace[]): Chosen[] {
-  const byId = new Map(units.map((unit, n) => [unit.id, n]))
+  const wanted = new Set(places.map(unitIdOf))
+  const indexes = new Map<string | undefined, number>()
+  units.forEach(({ id }, n) => {
+    if (wanted.has(id)) indexes.set(id, n)
+  })
   const hashes = new Map<TextUnit, string>()
   const hashOf = (unit: TextUnit) => {
     let hash = hashes.get(unit)
@@ -46,15 +55,15 @@ function chosenPlaces(units: readonly TextUnit[], places: readonly LookPlace[]):
   return places.map((place, n) => {
     const { edit } = place
     if (!edit || place.current || place.manual) throw new NotAsShown(`place ${n} is only shown`)
-    const at = byId.get('text' in edit ? edit.text.unitId : edit.typed.unitId)
-    const unit = at === undefined ? undefined : units[at]
-    if (at === undefined || !unit?.editable) throw new NotAsShown(`place ${n} has no unit`)
+    const index = indexes.get(unitIdOf(place))
+    const unit = index === undefined ? undefined : units[index]
+    if (index === undefined || !unit?.editable) throw new NotAsShown(`place ${n} has no unit`)
     const { start, end } = 'text' in edit ? edit.text : typedSpan(unit, edit.typed)
     const was = inOneLine(unit.text.slice(start, end))
     if (was !== place.was || hashOf(unit) !== place.text) {
       throw new NotAsShown(`place ${n} reads differently`)
     }
-    return { place, unit: at, start, end }
+    return { place, unit, index, start, end }
   })
 }
 
@@ -132,34 +141,52 @@ function owned(bytes: Uint8Array): Uint8Array {
   return isWhole ? new Uint8Array(bytes.buffer as ArrayBuffer) : new Uint8Array(bytes)
 }
 
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+/**
+ * What is needed of the text of before. The rest of it is let go here: while a large
+ * workbook is changed there is no memory for one more copy of it.
+ */
+function readBefore(ext: string, bytes: Uint8Array, places: readonly LookPlace[]) {
+  const read = readDocument(ext, bytes)
+  if ('refused' in read) return read
+  return { chosen: chosenPlaces(read.units, places), count: read.units.length }
+}
+
 export function rewriteDocument(
   ext: string,
   file: Uint8Array,
   { hash, places }: RewriteRequest,
 ): RewriteResult {
   const bytes = owned(file)
-  const was = readDocument(ext, bytes)
-  if ('refused' in was) return { status: 'refused', why: refusalFor(was.refused) }
-  if (was.hash !== hash) return { status: 'changed-since' }
+  if (sha256(bytes) !== hash) return { status: 'changed-since' }
   try {
-    const chosen = chosenPlaces(was.units, places)
+    const was = readBefore(ext, bytes, places)
+    if ('refused' in was) return { status: 'refused', why: refusalFor(was.refused) }
     const { edits, typed } = editsFor(places)
     const after = editDocument(ext, bytes, edits, typed)
     const now = readDocument(ext, after)
-    if ('refused' in now || now.units.length !== was.units.length) {
+    if ('refused' in now || now.units.length !== was.count) {
       throw new Error('the new file has other units')
     }
 
     const byUnit = new Map<number, Chosen[]>()
-    for (const one of [...chosen].sort((a, b) => a.start - b.start)) {
-      const own = byUnit.get(one.unit)
+    for (const one of was.chosen.sort((a, b) => a.index - b.index || a.start - b.start)) {
+      const own = byUnit.get(one.index)
       if (own) own.push(one)
-      else byUnit.set(one.unit, [one])
+      else byUnit.set(one.index, [one])
     }
     const changed = new Map<LookPlace, ChangedPlace>()
-    for (const [at, own] of byUnit) {
-      const unit = now.units[at]!
-      readAgain(was.units[at]!, unit, own).forEach((span, n) => {
+    const moved = new Map<string, { from: string; to: string }>()
+    // `editDocument` has checked that every other unit reads as before
+    for (const [index, own] of byUnit) {
+      const before = own[0]!.unit
+      const unit = now.units[index]!
+      if (unit.text !== before.text) {
+        const move = { from: paragraphHash(before.text), to: paragraphHash(unit.text) }
+        moved.set(`${move.from} ${move.to}`, move)
+      }
+      readAgain(before, unit, own).forEach((span, n) => {
         const { start, end } = span
         const { sharedId, where, was: old } = own[n]!.place
         const isCell = where.area === 'cell'
@@ -178,18 +205,11 @@ export function rewriteDocument(
       })
     }
 
-    const moved = new Map<string, { from: string; to: string }>()
-    was.units.forEach(({ text }, n) => {
-      const next = now.units[n]!.text
-      if (next === text) return
-      const move = { from: paragraphHash(text), to: paragraphHash(next) }
-      moved.set(`${move.from} ${move.to}`, move)
-    })
     return {
       status: 'ok',
       before: bytes,
       after: after === bytes ? bytes.slice() : owned(after),
-      afterHash: createHash('sha256').update(after).digest('hex'),
+      afterHash: sha256(after),
       changed: places.map((place) => changed.get(place)!),
       moved: [...moved.values()],
     }
