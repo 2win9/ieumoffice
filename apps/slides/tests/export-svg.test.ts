@@ -134,13 +134,38 @@ describe('vector export: shapes', () => {
       slide([
         shape({ id: 'e', presetGeometry: 'ellipse' }),
         shape({ id: 'p', polygonPoints: [0, 0, 200, 0, 100, 100] }),
-        shape({ id: 'c', pathData: 'M0 0L200 100Z', fill: { kind: 'none' } }),
+        shape({ id: 'c', pathData: 'M0 0L200 100Z' }),
+        shape({ id: 'n', pathData: 'M0 0L20 10Z', fill: { kind: 'none' } }),
       ]),
       new Map(),
     )
     expect(svg).toContain('<ellipse cx="100" cy="50" rx="100" ry="50" fill="#FF0000"/>')
     expect(svg).toContain('<polygon points="0 0 200 0 100 100" fill="#FF0000"/>')
-    expect(svg).toContain('<path d="M0 0L200 100Z" fill="none"/>')
+    expect(svg).toContain('<path d="M0 0L200 100Z" fill-rule="evenodd" fill="#FF0000"/>')
+    // neither filled nor outlined: nothing to draw
+    expect(svg).not.toContain('M0 0L20 10Z')
+  })
+
+  it('fills the shaded parts of a shape one by one and outlines it last', async () => {
+    const { svg } = await renderSlideToSvg(
+      slide([
+        shape({
+          fillPathData: 'M0 0Z M1 1Z',
+          strokePathData: 'M2 2L3 3',
+          fills: [{ path: 'M0 0Z' }, { path: 'M1 1Z', tint: 'darken' }],
+          stroke: { color: '#0000FF', widthPx: 2, widthPt: 1.5 },
+        }),
+      ]),
+      new Map(),
+    )
+    expect(
+      [...svg.matchAll(/<path d="([^"]*)"[^>]*? fill="([^"]*)"/g)].map((m) => m.slice(1)),
+    ).toEqual([
+      ['M0 0Z M1 1Z', '#FF0000'],
+      ['M0 0Z', '#FF0000'],
+      ['M1 1Z', '#990000'],
+      ['M2 2L3 3', 'none'],
+    ])
   })
 
   it('keeps the round join of polygons under a stroke without an explicit join', async () => {
@@ -270,7 +295,7 @@ describe('vector export: shapes', () => {
       ]),
       new Map(),
     )
-    expect(svg).toContain('<path d="M 0 0 L 50 30 L 100 0" fill="#00FF00"/>')
+    expect(svg).toContain('<path d="M 0 0 L 50 30 L 100 0" fill-rule="evenodd" fill="#00FF00"/>')
     expect(svg).toContain('<path d="M 4 3 L 50 30 L 100 0" fill="none" stroke="#0000FF"')
     expect(svg).toContain('<path d="M 4 9 L 0 0 L 9 1 Z" fill="#0000FF"/>')
   })

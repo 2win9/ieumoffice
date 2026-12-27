@@ -36,7 +36,10 @@ const workspaceAlias = {
     here,
     '../../packages/pptx-engine/src/chart-subkind.ts',
   ),
-  '@genoffice/pptx-engine/text-rect': resolve(here, '../../packages/pptx-engine/src/text-rect.ts'),
+  '@genoffice/pptx-engine/preset-shape': resolve(
+    here,
+    '../../packages/pptx-engine/src/preset-shape.ts',
+  ),
   '@genoffice/pptx-engine/anim-presets': resolve(
     here,
     '../../packages/pptx-engine/src/anim-presets.ts',

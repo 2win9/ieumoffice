@@ -281,3 +281,4 @@
 | [0289](0289-new-objects-look-from-theme.md)                   | 슬라이드에 새로 넣는 도형·선·글상자의 모양은 덱의 테마가 정한다                                                   | 2026-12-27 |
 | [0291](0291-line-ends-and-partial-stroke.md)                  | 슬라이드의 선은 PowerPoint가 그리는 모양대로 그리고, 고칠 때는 고른 것만 적는다                                   | 2026-12-27 |
 | [0292](0292-hwp-tables-engine-gaps.md)                        | 한글 표에서 한컴과 남은 차이는 엔진을 고쳐 메우고, 규칙은 한컴에서 잰 줄로 정한다                                 | 2026-12-27 |
+| [0293](0293-preset-shapes-from-definitions.md)                | 기본 도형은 규격의 도형 정의로 그린다                                                                             | 2026-12-27 |

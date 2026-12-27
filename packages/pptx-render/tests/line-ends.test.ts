@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { ArrowEnd } from '@genoffice/pptx-engine'
-import { drawLine, hasLooseEnds } from '../src/line-ends'
+import { drawLine, drawLines, hasLooseEnds } from '../src/line-ends'
 import { connectorPath, connectorPoints } from '../src/preset-geometry'
 
 const PT = 0.75
@@ -70,10 +70,10 @@ describe('the heads of a straight line', () => {
 
   it('stand on the end of it when they are a diamond or an oval', () => {
     const diamond = draw(LINE, 3, { tail: { type: 'diamond', w: 'sm', len: 'lg' } })
-    expectPoints(diamond.heads[0]!, '120,-3 112.5,0 120,3 127.5,0')
+    expectPoints(diamond.heads[0]!, '120,3 112.5,0 120,-3 127.5,0')
     expectPoints(diamond.line, '0,0 120,0')
     const oval = draw(LINE, 3, { tail: { type: 'oval', w: 'lg', len: 'sm' } })
-    expectPoints(oval.heads[0]!, '120,-7.5 117,0 120,7.5 123,0 120,-7.5')
+    expectPoints(oval.heads[0]!, '120,7.5 117,0 120,-7.5 123,0 120,7.5')
     expectPoints(oval.line, '0,0 120,0')
   })
 
@@ -83,13 +83,13 @@ describe('the heads of a straight line', () => {
       draw(LINE, width, { tail: { type: 'arrow', w, len } })
     expectPoints(
       open(3).heads[0]!,
-      '120,0 108.79,-6.55 106.73,-6.01 107.27,-3.95 114.04,0 107.27,3.95 106.73,6.01 108.79,6.55',
+      '120,0 108.79,6.55 106.73,6.01 107.27,3.95 114.04,0 107.27,-3.95 106.73,-6.01 108.79,-6.55',
     )
     expectPoints(open(3).line, '0,0 117.03,0')
     expectPoints(open(0.25).line, '0,0 119.75,0')
-    expectPoints([open(0.25).heads[0]![1]!], '113.82,-3.61')
-    expectPoints([open(3, 'sm', 'sm').heads[0]![1]!], '111.97,-5.02')
-    expectPoints([open(3, 'lg', 'lg').heads[0]![1]!], '104.14,-8.81')
+    expectPoints([open(0.25).heads[0]![1]!], '113.82,3.61')
+    expectPoints([open(3, 'sm', 'sm').heads[0]![1]!], '111.97,5.02')
+    expectPoints([open(3, 'lg', 'lg').heads[0]![1]!], '104.14,8.81')
   })
 
   it('are drawn whole on a line too short for them, which is not drawn itself', () => {
@@ -165,15 +165,42 @@ describe('the heads of a freeform', () => {
     expect(draw('M 0 0 L 40 30 M 60 30 L 100 0', 3, arrows).heads).toHaveLength(4)
     // back where it started, but not closed: the ends are still loose
     expect(draw('M 0 0 L 50 30 L 100 0 L 0 0', 3, arrows).heads).toHaveLength(2)
+    // a path that is closed anywhere has none, not even on the part that is open
     const closed = draw('M 0 0 L 50 30 L 100 0 Z M 0 40 L 100 40', 3, arrows)
-    expect(closed.heads).toHaveLength(2)
-    expectPoints(closed.line.slice(0, 3), '0,0 50,30 100,0')
+    expect(closed.heads).toEqual([])
+    expectPoints(closed.line, '0,0 50,30 100,0 0,40 100,40')
   })
 
-  it('are offered where nothing of it is closed', () => {
-    expect(hasLooseEnds('M 0 0 L 40 30 M 60 30 L 100 0')).toBe(true)
-    expect(hasLooseEnds('M 0 0 L 40 30 M 0 0 L 9 0 L 9 9 Z')).toBe(false)
-    expect(hasLooseEnds('')).toBe(false)
+  it('are shared out over the paths of a shape: the start on the first, the end on the last', () => {
+    const stroke = { widthPx: 3, headEnd: { type: 'triangle' }, tailEnd: { type: 'oval' } } as const
+    const line = (y: number) => `M 0 ${y} L 100 ${y}`
+    const RING = 'M 30 30 L 70 30 L 50 70 Z'
+    const heads = (...paths: string[]) => drawLines(paths, stroke, PT).heads?.match(/M [^LC]*/g)
+    const [start, end] = [(y: number) => `M 9 ${y + 4.5} `, (y: number) => `M 100 ${y + 4.5} `]
+    expect(heads(line(10), line(50), line(90))).toEqual([start(10), end(90)])
+    expect(heads(line(10), RING, line(90))).toEqual([start(10), end(90)])
+    // the paths that have none do not count
+    expect(heads(RING, line(10))).toEqual([start(10), end(10)])
+    expect(heads(line(10), `${RING} ${line(90)}`)).toEqual([start(10), end(10)])
+    expect(heads(RING)).toBeUndefined()
+  })
+
+  it('leave no hole where two of them overlap', () => {
+    const turn = (points: number[][]) =>
+      points.reduce((sum, [x, y], i) => {
+        const [nx, ny] = points[(i + 1) % points.length]!
+        return sum + x! * ny! - nx! * y!
+      }, 0)
+    for (const type of ['triangle', 'stealth', 'diamond', 'oval', 'arrow'] as const)
+      for (const head of draw('M 0 0 L 50 30', 3, { head: { type }, tail: { type } }).heads)
+        expect(turn(head), type).toBeGreaterThan(0)
+  })
+
+  it('are offered where anything of it is open', () => {
+    expect(hasLooseEnds(['M 0 0 L 40 30 M 60 30 L 100 0'])).toBe(true)
+    expect(hasLooseEnds(['M 0 0 L 9 0 L 9 9 Z', 'M 0 0 L 40 30'])).toBe(true)
+    expect(hasLooseEnds(['M 0 0 L 40 30 M 0 0 L 9 0 L 9 9 Z'])).toBe(false)
+    expect(hasLooseEnds([''])).toBe(false)
   })
 
   it('turn with its curves', () => {

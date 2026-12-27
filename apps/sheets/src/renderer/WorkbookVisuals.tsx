@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { BooleanNumber, numfmt } from '@univerjs/core'
+import { presetPath } from '@genoffice/pptx-render/preset-geometry'
 import { Dropdown, shapePreviewPath, useDismissablePopover } from '@genoffice/ui'
 
 import type { createUniver } from './create-univer'
@@ -1537,7 +1538,7 @@ function gradientEndpoints(angle: number): { x1: number; y1: number; x2: number;
   return { x1: round(0.5 - dx), y1: round(0.5 - dy), x2: round(0.5 + dx), y2: round(0.5 + dy) }
 }
 
-function ShapeVisual({
+export function ShapeVisual({
   file,
   visual,
   frame,
@@ -1605,6 +1606,9 @@ function ShapeVisual({
     : isStraightLine
       ? `M ${lineX0} ${lineY0} L ${boxWidth - lineX0} ${boxHeight - lineY0}`
       : shapePreviewPath(type, boxWidth, boxHeight)
+  // A can, a cube or a brace is filled in other places than it is outlined
+  const presetFill =
+    customPath || isStraightLine ? undefined : presetPath(type, boxWidth, boxHeight)?.fillPath
   if (!d) {
     // Unsupported geometry: never leak the internal shape name (Excel shows
     // no frame at all) — an empty frame only when the shape carries text.
@@ -1662,11 +1666,12 @@ function ShapeVisual({
             transform={`scale(${boxWidth / customPath.width}, ${boxHeight / customPath.height})`}
           />
         )}
+        {presetFill && !fillImage && <path d={presetFill} fill={fill} stroke="none" />}
         {fillImage && !isStraightLine && (
           <>
             <clipPath id={clipId}>
               <path
-                d={d}
+                d={presetFill ?? d}
                 {...(customPath
                   ? {
                       transform: `scale(${boxWidth / customPath.width}, ${boxHeight / customPath.height})`,
@@ -1691,7 +1696,7 @@ function ShapeVisual({
         <path
           d={d}
           fill={
-            isStraightLine || customPath?.strokeOnly || customPath?.fillD || fillImage
+            isStraightLine || customPath?.strokeOnly || customPath?.fillD || presetFill || fillImage
               ? 'transparent'
               : fill
           }

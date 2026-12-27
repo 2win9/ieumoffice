@@ -161,7 +161,10 @@ function halfRound(centre: Point, side: Point, out: Point): string {
   return `C ${on(1, k)} ${on(k, 1)} ${on(0, 1)} C ${on(-k, 1)} ${on(-1, k)} ${on(-1, 0)}`
 }
 
-/** The outline of a head that stands on `tip`, with the line coming from the direction `back`. */
+/**
+ * The outline of a head that stands on `tip`, with the line coming from the direction `back`.
+ * All of them turn the same way round, so that two that overlap leave no hole.
+ */
 function headPath(head: Head, tip: Point, back: Point, lineWidth: number): string {
   const by = (along: number, across: number): Point => [
     back[0] * along - back[1] * across,
@@ -176,9 +179,9 @@ function headPath(head: Head, tip: Point, back: Point, lineWidth: number): strin
     case 'stealth':
       return polygon(on(stop, 0), on(l, half), on(0, 0), on(l, -half))
     case 'diamond':
-      return polygon(on(0, half), on(l / 2, 0), on(0, -half), on(-l / 2, 0))
+      return polygon(on(0, -half), on(l / 2, 0), on(0, half), on(-l / 2, 0))
     case 'oval': {
-      const side = by(0, half)
+      const side = by(0, -half)
       const out = by(l / 2, 0)
       return `M ${at(plus(tip, side))} ${halfRound(tip, side, out)} ${halfRound(tip, less(side), less(out))} Z`
     }
@@ -186,8 +189,8 @@ function headPath(head: Head, tip: Point, back: Point, lineWidth: number): strin
       // two strokes as wide as the line, round where they end and pointed where they meet
       const slope = Math.hypot(l, half) / (lineWidth / 2)
       const [c, s] = [l / slope, half / slope]
-      const near = { centre: on(stop + l, half), side: by(-s, c), out: by(c, s) }
-      const far = { centre: on(stop + l, -half), side: by(s, c), out: by(c, -s) }
+      const near = { centre: on(stop + l, -half), side: by(-s, -c), out: by(c, -s) }
+      const far = { centre: on(stop + l, half), side: by(s, -c), out: by(c, s) }
       return (
         `M ${at(tip)} L ${at(plus(near.centre, near.side))} ${halfRound(near.centre, near.side, near.out)} ` +
         `L ${at(on(2 * stop, 0))} L ${at(plus(far.centre, far.side))} ${halfRound(far.centre, far.side, far.out)} Z`
@@ -221,27 +224,54 @@ const drawn = (start: Point, stretches: readonly Stretch[]): string =>
     .map((s) => (s.bend ? ` C ${s.bend.map(at).join(' ')} ${at(s.to)}` : ` L ${at(s.to)}`))
     .join('')
 
-/** Whether every part of a path that is there to be stroked is left open. */
-export function hasLooseEnds(path: string): boolean {
-  return path !== '' && !path.includes('Z')
+const goesSomewhere = ({ stretches }: Trail): boolean =>
+  stretches.some((s) => s.bend || apart(s.from, s.to) > 0)
+
+/** Whether a path takes heads. One that is closed anywhere takes none, not even on its open parts. */
+const isLoose = (path: string): boolean => !path.includes('Z') && trailsOf(path).some(goesSomewhere)
+
+/** Whether any of the paths of a shape takes heads: a smiley does, for its mouth. */
+export function hasLooseEnds(paths: readonly string[]): boolean {
+  return paths.some(isLoose)
 }
 
-/** A path with the heads of its stroke on its loose ends; a part of it that is closed takes none. */
-export function drawLine(
-  path: string,
-  stroke: Pick<RenderStroke, 'widthPx' | 'headEnd' | 'tailEnd'>,
+/** The paths of a shape with the heads of its stroke: the first loose one has the start, the last the end. */
+export function drawLines(
+  paths: readonly string[],
+  stroke: HeadedStroke,
   scale: number,
 ): DrawnLine {
+  const loose = paths.filter(isLoose)
+  const drawn = paths.map((path) => {
+    const { headEnd, tailEnd } = stroke
+    return drawLine(
+      path,
+      {
+        widthPx: stroke.widthPx,
+        ...(path === loose[0] ? { headEnd } : {}),
+        ...(path === loose.at(-1) ? { tailEnd } : {}),
+      },
+      scale,
+    )
+  })
+  const heads = drawn.flatMap((line) => line.heads ?? []).join(' ')
+  return { path: drawn.map((line) => line.path).join(' '), ...(heads ? { heads } : {}) }
+}
+
+type HeadedStroke = Pick<RenderStroke, 'widthPx' | 'headEnd' | 'tailEnd'>
+
+/** A path with the heads of its stroke on both ends of every part of it. */
+export function drawLine(path: string, stroke: HeadedStroke, scale: number): DrawnLine {
   const { widthPx } = stroke
   const headEnd = stroke.headEnd && headOf(stroke.headEnd, widthPx, scale)
   const tailEnd = stroke.tailEnd && headOf(stroke.tailEnd, widthPx, scale)
-  if (!headEnd && !tailEnd) return { path }
+  if ((!headEnd && !tailEnd) || !isLoose(path)) return { path }
   const lines: string[] = []
   const heads: string[] = []
-  for (const { start, stretches, closed } of trailsOf(path)) {
-    const goesSomewhere = stretches.some((s) => s.bend || apart(s.from, s.to) > 0)
-    if (closed || !goesSomewhere) {
-      lines.push(drawn(start, stretches) + (closed ? ' Z' : ''))
+  for (const trail of trailsOf(path)) {
+    const { start, stretches } = trail
+    if (!goesSomewhere(trail)) {
+      lines.push(drawn(start, stretches))
       continue
     }
     const last = stretches.length - 1

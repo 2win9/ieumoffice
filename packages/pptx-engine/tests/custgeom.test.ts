@@ -170,7 +170,7 @@ describe('parseCustGeom', () => {
     }
   })
 
-  it('fill="none"/stroke="0" bucketed separately, multiple paths concatenated', () => {
+  it('what is filled and what is stroked are told apart, multiple paths concatenated', () => {
     const xml = spWrap(
       `<a:custGeom><a:pathLst>` +
         `<a:path w="10" h="10" stroke="0"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="10" y="10"/></a:lnTo><a:close/></a:path>` +
@@ -179,9 +179,10 @@ describe('parseCustGeom', () => {
         `</a:pathLst></a:custGeom>`,
     )
     const geo = parseCustGeom(xml, 914400, 914400)
-    expect(geo?.fillPath).toBe('M 0 0 L 1 1 Z')
-    expect(geo?.strokePath).toBe('M 0 1 L 1 0')
-    expect(geo?.path).toBe('M 0 0 L 1 0 Z')
+    expect(geo?.fillPath).toBe('M 0 0 L 1 1 Z M 0 0 L 1 0 Z')
+    expect(geo?.strokePath).toBe('M 0 1 L 1 0 M 0 0 L 1 0 Z')
+    expect(geo?.path).toBeUndefined()
+    expect(geo?.fills).toEqual([{ path: 'M 0 0 L 1 1 Z' }, { path: 'M 0 0 L 1 0 Z' }])
   })
 
   it('close resets the current point to the subpath start, subsequent arcTo center is correct', () => {

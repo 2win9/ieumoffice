@@ -457,7 +457,6 @@ export function lettersOnly(node: RenderNode): RenderNode {
     fill: { kind: 'none' },
     fillOverlay: undefined,
     stroke: undefined,
-    shadePathData: undefined,
     extrusion: undefined,
     shadow: undefined,
     glow: undefined,

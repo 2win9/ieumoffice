@@ -154,7 +154,7 @@ describe('buildRenderSlide (end-to-end on real fixture)', () => {
     expect((rs.nodes[0] as any).srcRect).toEqual({ l: 0.1, t: 0.2, r: 0.3, b: 0 })
   })
 
-  it('picture presetGeometry -> clip three channels (ellipse/roundRect/polygon/unknown fallback)', async () => {
+  it('picture presetGeometry -> clip (ellipse/roundRect/any other preset/unknown fallback)', async () => {
     const { deck } = await openPptx(enginePptx('01_standard_business.pptx'))
     const slide = deck.slides[0]!
     const mk = (presetGeometry?: string, adjust?: Record<string, number>): any => ({
@@ -183,7 +183,7 @@ describe('buildRenderSlide (end-to-end on real fixture)', () => {
     expect(round.clip?.cornerRadiusPx).toBeCloseTo(build(mk('ellipse')).box.w / 2, 1)
 
     const hex = build(mk('hexagon'))
-    expect(hex.clip?.polygonPoints?.length).toBeGreaterThanOrEqual(12)
+    expect(hex.clip?.pathData?.match(/[ML]/g)).toHaveLength(6)
 
     expect(build(mk()).clip).toBeUndefined()
     expect(build(mk('rect')).clip).toBeUndefined()
@@ -944,7 +944,7 @@ describe('buildRenderSlide (end-to-end on real fixture)', () => {
     expect(n.box.flipV).toBe(false)
   })
 
-  it('builds preset polygons (triangle) and renders decorations as flagged nodes', async () => {
+  it('builds preset outlines (triangle) and renders decorations as flagged nodes', async () => {
     const { deck } = await openPptx(enginePptx('01_standard_business.pptx'))
     const slide = deck.slides[0]!
     const anchor = { spIndex: -1, originalXml: '', range: [0, 0] }
@@ -981,9 +981,9 @@ describe('buildRenderSlide (end-to-end on real fixture)', () => {
     expect(rs.nodes[0]!.decoration).toBe(true)
     expect(rs.nodes[0]!.sourceId).toBe('logo1')
     const n = rs.nodes[1] as any
-    expect(n.polygonPoints).toBeTruthy()
-    expect(n.polygonPoints.length).toBe(6)
-    expect(n.polygonPoints[0]).toBeCloseTo(n.box.w / 2, 3)
+    const points = n.pathData.match(/[\d.]+/g).map(Number)
+    expect(points).toHaveLength(6)
+    expect(points[2]).toBeCloseTo(n.box.w / 2, 1)
   })
 
   it('scales customGeometry unit path to box px (pathData)', async () => {

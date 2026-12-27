@@ -7,7 +7,7 @@ import {
   type SlideElement,
   type TextElement,
 } from '../src/index'
-import { PRESET_CONNECTION_SITES } from '../src/preset-connection-sites'
+import { PRESET_SHAPES } from '../src/preset-shapes'
 
 const M = 1_000_000
 
@@ -87,7 +87,8 @@ describe('connection sites', () => {
   })
 
   it('every listed preset has sites inside or near its box', () => {
-    for (const [names] of PRESET_CONNECTION_SITES) {
+    for (const [names, , , , , where] of PRESET_SHAPES) {
+      if (!where) continue
       for (const prst of names.split(' ')) {
         const sites = connectionSites(shape(prst))
         expect(sites.length, prst).toBeGreaterThan(0)

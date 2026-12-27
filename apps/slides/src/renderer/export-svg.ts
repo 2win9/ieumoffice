@@ -26,7 +26,7 @@ import type {
   TableCellRender,
   TableRenderNode,
 } from '@genoffice/pptx-render'
-import { extrusionFrontFace, isMirrored } from '@genoffice/pptx-render'
+import { extrusionFrontFace, fillLayers, isMirrored, outlineStroke } from '@genoffice/pptx-render'
 import {
   anchoredTileCanvas,
   averageColor,
@@ -593,7 +593,7 @@ function outlineElement(
   h: number,
   a: Record<string, string | number | undefined>,
 ): string {
-  if (geom.pathData) return el('path', { d: geom.pathData, ...a })
+  if (geom.pathData) return el('path', { d: geom.pathData, 'fill-rule': 'evenodd', ...a })
   if (geom.polygonPoints)
     return el('polygon', { points: geom.polygonPoints.map(n).join(' '), ...a })
   if (geom.ellipse) return el('ellipse', { cx: w / 2, cy: h / 2, rx: w / 2, ry: h / 2, ...a })
@@ -1276,7 +1276,7 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
   const region = { x: 0, y: 0, w: box.w, h: box.h }
   const fill = b.fillPaint(shape.fill, box.w, box.h, undefined, gradientOutline(shape))
   const fillA = b.fillAttrs(fill)
-  const strokeA = b.strokeAttrs(shape.stroke, { w: box.w, h: box.h })
+  const strokeA = b.strokeAttrs(outlineStroke(shape), { w: box.w, h: box.h })
   const filter = b.shadowFilter(shape.shadow, shape.glow, region)
   const geom = shapeGeom(shape)
   const out: string[] = []
@@ -1304,12 +1304,30 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
         'stroke-linejoin': 'round',
       })
   } else if (shape.pathData || shape.fillPathData || shape.strokePathData) {
-    if (shape.fillPathData) geometry += el('path', { d: shape.fillPathData, ...fillA, filter })
-    if (shape.pathData)
-      geometry += el('path', { d: shape.pathData, ...fillA, ...(line ? {} : strokeA), filter })
+    const layers = fillLayers(shape)
+    const together = !line && !shape.strokePathData && !shape.fillPathData && layers.length === 1
+    for (const layer of layers) {
+      const paint =
+        layer.fill === shape.fill
+          ? fillA
+          : b.fillAttrs(b.fillPaint(layer.fill, box.w, box.h, undefined, gradientOutline(shape)))
+      geometry += el('path', {
+        d: layer.path,
+        'fill-rule': 'evenodd',
+        ...paint,
+        ...(together ? strokeA : {}),
+        filter: layer.shadow ? filter : undefined,
+      })
+    }
+    const outline = [shape.pathData, shape.strokePathData].filter(Boolean).join(' ')
     if (line) geometry += line
-    else if (shape.strokePathData)
-      geometry += el('path', { d: shape.strokePathData, fill: 'none', ...strokeA })
+    else if (!together && outline && shape.stroke)
+      geometry += el('path', {
+        d: outline,
+        fill: 'none',
+        ...strokeA,
+        filter: layers.length ? undefined : filter,
+      })
   } else if (
     !geom.polygonPoints &&
     !geom.ellipse &&
