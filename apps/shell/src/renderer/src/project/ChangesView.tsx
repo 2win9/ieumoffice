@@ -244,7 +244,7 @@ function Run({ run, children }: { run: ChangeRun; children: ReactNode }): ReactE
     <section className="project-frame" aria-labelledby={`run-${run.id}`}>
       <div className="align-document-head">
         <h3 id={`run-${run.id}`}>
-          {what}{' '}
+          <bdi>{what}</bdi>{' '}
           <time className="project-faint" dateTime={run.at}>
             {projectFullTime(run.at, lang)}
           </time>

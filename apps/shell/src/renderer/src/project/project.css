@@ -110,11 +110,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
 .project-view-foot p {
-  flex: 1 1 240px;
+  flex: 1 1 160px;
   margin: 0;
   font-size: 13px;
   color: var(--text-secondary);
