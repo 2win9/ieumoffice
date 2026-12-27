@@ -105,7 +105,7 @@ it('is read without holding up the app', { timeout: 120_000 }, async () => {
     clearInterval(timer)
   }
   console.info('took, held up (ms):', JSON.stringify(times))
-  // a machine that is busy with other things holds everybody up: far from what a person feels
-  for (const [name, [, held]] of Object.entries(times))
-    expect([name, held < 400]).toEqual([name, true])
+  // about 60 on a PC with nothing else to do; one that is busy holds everybody up
+  const isFree = Object.entries(times).map(([name, [, held]]) => [name, held < 1_000])
+  expect(isFree).toEqual(Object.keys(times).map((name) => [name, true]))
 })

@@ -18,6 +18,7 @@ import type {
   PreviewPlace,
   StoredBundle,
 } from '@genoffice/project-store/bundle-api'
+import { vi } from 'vitest'
 import { atomicWriteFile } from '../../src/main/atomic-write'
 import { readProjectsSettings } from '../../src/main/app-settings'
 import type { OpenState } from '../../src/main/projects/bundle/aligner'
@@ -36,6 +37,9 @@ import { readerWithoutThreads, SameThread } from './bundle-reader'
  * The service over real project folders, the real project guide and the real reader (without
  * its threads), with an app of plain values around it.
  */
+
+// real files, and many of them: a busy PC takes its time
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 /** What an AI window without a document says of itself */
 export const TAB: ContextAsking = { kind: 'home', docPath: null, hiding: false }
@@ -215,6 +219,8 @@ export class ServiceWorld {
 
   dispose(): void {
     this.service.close()
+    // the time a project was used is written later, into a folder that is gone then
+    this.guide.flushTouches()
     rmSync(this.base, { recursive: true, force: true })
   }
 }

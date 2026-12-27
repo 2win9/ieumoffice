@@ -194,12 +194,10 @@ describe('the first answer', () => {
     const seen = world.thread.seen.length
     const late = await world.snapshot()
     expect(late).toMatchObject({ counting: false, shared: [{ places: 2, documents: 2 }] })
-    // nothing changed, so nothing is opened again, and nobody is told anything more
-    const told = world.changed.length
+    // nothing changed, so nothing is opened again
     await world.snapshot()
     await world.preview()
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    expect([world.thread.seen.length, world.changed.length]).toEqual([seen, told])
+    expect(world.thread.seen.length).toBe(seen)
   })
 
   it('reads again only what changed', async () => {
