@@ -439,7 +439,10 @@ export function useProjectPanel(options: ProjectPanelOptions): ProjectPanel {
           lang={lang}
           notices={shown}
           onView={(section) => {
-            if (projectId) void bridge.openProjectScreen({ projectId, section }).catch(() => {})
+            if (!projectId) return
+            void bridge
+              .openProjectScreen({ projectId, ...(section ? { section } : {}) })
+              .catch(() => {})
           }}
           onConsolidate={busy || consolidating ? undefined : () => void consolidate()}
           onDismiss={(index) =>

@@ -134,7 +134,7 @@ export function ProjectNoticeList({
           key={`${notice.kind}-${index}`}
           lang={lang}
           notice={notice}
-          onView={onView}
+          {...(onView ? { onView } : {})}
           onConsolidate={onConsolidate}
           onDismiss={onDismiss ? () => onDismiss(index) : undefined}
         />
