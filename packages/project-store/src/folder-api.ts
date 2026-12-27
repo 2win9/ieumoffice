@@ -406,6 +406,8 @@ export const PROJECT_TOOL_NAMES = {
   search: 'project_search',
   read: 'project_read',
   remember: 'project_remember',
+  /** Only in the AI panel of a project's own tab */
+  proposeShared: 'project_propose_shared',
 } as const
 
 export type ProjectToolName = (typeof PROJECT_TOOL_NAMES)[keyof typeof PROJECT_TOOL_NAMES]

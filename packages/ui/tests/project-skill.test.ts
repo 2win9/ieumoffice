@@ -17,6 +17,7 @@ import {
   memoryLinesOf,
   panelProjectSkill,
   projectSystemPrompt,
+  proposalIdOf,
   windowProjectFolderBridge,
   type ProjectMemoryLine,
 } from '../src/project-skill'
@@ -615,5 +616,127 @@ describe('memory lines against the current memory', () => {
       'b',
       'c',
     ])
+  })
+})
+
+describe('proposing shared content', () => {
+  type Propose = NonNullable<Parameters<typeof panelProjectSkill>[0]['proposals']>['propose']
+  const CHANGE = { name: 'Date', kind: 'date', value: '2027-03-21', from: 'minutes.docx' }
+
+  async function project(context = contextBundle(), answer?: Awaited<ReturnType<Propose>>) {
+    const run = createProjectRun({
+      bridge: fakeProjectBridge({ context }).bridge,
+      projectId: () => 'p1',
+    })!
+    const propose = vi.fn<Propose>(
+      async ({ items }) =>
+        answer ?? {
+          status: 'ok',
+          proposalId: 'card-1',
+          items: items.map(({ name, kind, raw }) => ({ name: name!, kind, to: raw })),
+        },
+    )
+    const onProposed = vi.fn<(id: string) => void>()
+    const [skill] = panelProjectSkill({
+      run,
+      lang: () => 'en',
+      proposals: { propose, onProposed },
+    })
+    await run.prepare()
+    const call = (input: Record<string, unknown>) =>
+      skill!.executeTool({ id: 'c', name: 'project_propose_shared', input })
+    return { skill: skill!, propose, onProposed, call }
+  }
+
+  it('is there only for a panel that asks for it, whatever may be remembered', async () => {
+    const { skill, run } = setup()
+    await run.prepare()
+    expect(toolNames(skill)).not.toContain('project_propose_shared')
+    expect(skill.systemPrompt).not.toContain('project_propose_shared')
+    const refused = await skill.executeTool({
+      id: 'c',
+      name: 'project_propose_shared',
+      input: { changes: [CHANGE] },
+    })
+    expect(refused.isError).toBe(true)
+
+    for (const context of [
+      contextBundle(),
+      contextBundle({ trust: 'without', canRemember: false }),
+    ]) {
+      const tab = await project(context)
+      expect(toolNames(tab.skill)).toContain('project_propose_shared')
+      expect(tab.skill.systemPrompt).toContain('project_propose_shared')
+      expect(tab.skill.systemPrompt).toMatch(/do not say that .*documents? (was|were) changed/i)
+      expect(tab.skill.systemPrompt).toMatch(/corrected copy/i)
+    }
+  })
+
+  it('hands the changes over with the scope of the run, without what was left blank', async () => {
+    const { propose, call } = await project()
+    await call({
+      changes: [
+        { ...CHANGE, id: '', currency: ' ', short: '' },
+        { id: 'fee', name: 'Fee', kind: 'amount', value: 1180000, currency: 'KRW' },
+      ],
+    })
+    expect(propose).toHaveBeenCalledTimes(1)
+    const [args] = propose.mock.calls[0]!
+    expect(Object.keys(args).sort()).toEqual(['items', 'scope'])
+    expect(args.scope).toBe('scope-p1-1')
+    expect(args.items).toEqual([
+      { name: 'Date', kind: 'date', raw: '2027-03-21', from: 'minutes.docx' },
+      { id: 'fee', name: 'Fee', kind: 'amount', raw: '1180000', currency: 'KRW' },
+    ])
+  })
+
+  it('tells the AI that a card is shown and what it proposed, and names the card first', async () => {
+    const { onProposed, call } = await project()
+    const result = await call({ changes: [CHANGE] })
+    expect(onProposed).toHaveBeenCalledWith('card-1')
+    expect(result.isError).toBeUndefined()
+    expect(result.mutated).toBeUndefined()
+    expect(result.output).toMatch(/nothing has changed/i)
+    expect(result.output).toMatch(/the person decides/i)
+    expect(result.output).toContain('- Date (date): 2027-03-21')
+    expect(proposalIdOf({ name: 'project_propose_shared', output: result.output })).toBe('card-1')
+  })
+
+  it('hands on why main refused, and shows no card', async () => {
+    const { onProposed, call } = await project(contextBundle(), {
+      status: 'invalid',
+      why: 'At most 8 changes can be proposed at once.',
+    })
+    const result = await call({ changes: Array.from({ length: 9 }, () => CHANGE) })
+    expect(result).toMatchObject({ isError: true })
+    expect(result.output).toContain('At most 8 changes can be proposed at once.')
+    expect(onProposed).not.toHaveBeenCalled()
+  })
+
+  it('refuses what is no list, and survives a bridge that fails', async () => {
+    const { propose, onProposed, call } = await project()
+    expect(await call({ changes: 'the date' })).toMatchObject({ isError: true })
+    expect(propose).not.toHaveBeenCalled()
+    // main says what is wrong with an entry
+    await call({ changes: [null, 'x'] })
+    expect(propose.mock.lastCall![0].items).toEqual([null, 'x'])
+    propose.mockRejectedValueOnce(new Error('gone'))
+    onProposed.mockClear()
+    expect(await call({ changes: [CHANGE] })).toMatchObject({ isError: true })
+    expect(onProposed).not.toHaveBeenCalled()
+  })
+
+  it('reads a card back only from a proposal that was made', () => {
+    const name = 'project_propose_shared'
+    expect(proposalIdOf({ name, output: 'Proposal a-1_b' })).toBe('a-1_b')
+    for (const record of [
+      { name },
+      { name, output: 'Proposal a', isError: true },
+      { name, output: 'Proposal ../a' },
+      { name, output: 'Nothing was proposed.' },
+      { name: 'project_read', output: 'Proposal a' },
+    ]) {
+      expect(proposalIdOf(record), JSON.stringify(record)).toBeNull()
+    }
   })
 })

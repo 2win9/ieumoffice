@@ -657,6 +657,7 @@ export {
   memoryLinesOf,
   panelProjectSkill,
   projectSystemPrompt,
+  proposalIdOf,
   windowProjectFolderBridge,
 } from './project-skill'
 export type {
