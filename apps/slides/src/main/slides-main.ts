@@ -184,6 +184,7 @@ import {
   atomicWriteVia,
   withDocumentWriteLock,
 } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import {
   decryptOfficeFile,
   encryptOoxml,
@@ -568,6 +569,11 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
   // now that the deck reads as saved, so a copy written during the steps
   // above (it still looked unsaved) goes too
   recoveryCopiesSaved(session, previousPath)
+  // every window of the deck shows the same document; one of them stands for it
+  const [webContentsId] = attachedIds(session)
+  if (webContentsId !== undefined) {
+    noteDocumentWritten({ path: session.path, webContentsId, auto: false })
+  }
 }
 
 const RECENT_PATH = () => join(app.getPath('userData'), 'slides-recent.json')
@@ -5177,6 +5183,7 @@ export function registerSlidesIpc(): void {
       // but the renderer still expects the render tree in the response.
       commitSaved(session.opened)
       if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+      noteDocumentWritten({ path: session.path, webContentsId: e.sender.id, auto: auto === true })
       return {
         ok: true,
         path: session.path,
@@ -5221,6 +5228,7 @@ export function registerSlidesIpc(): void {
       recoveryCopiesSaved(session, '')
       commitSaved(session.opened)
       if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+      noteDocumentWritten({ path: session.path, webContentsId: e.sender.id, auto: false })
       return {
         ok: true,
         path: written,
@@ -5270,6 +5278,7 @@ export function registerSlidesIpc(): void {
       // after the deck reads as saved: a copy a pass wrote while the steps
       // above awaited (the deck still looked unsaved) is removed too
       recoveryCopiesSaved(session, previousPath)
+      noteDocumentWritten({ path: session.path, webContentsId: e.sender.id, auto: false })
       return {
         ok: true,
         path: target,
