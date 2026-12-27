@@ -101,6 +101,8 @@ export interface QuickLookWindowDeps {
   readSettings(): QuickLookSettings
   writeSettings(next: QuickLookSettings): void
   openInEditor(filePath: string): void
+  /** a page that is neither the shell's nor a window's own (a project's tab) may see this file */
+  mayPreview?(contentsId: number, filePath: string): boolean
   showShellWindow(): void
   quitApp(): void
   /** current file-panel width and tab-strip height in window DIP px */
@@ -635,7 +637,8 @@ function registerIpc(): void {
   ipcRegistered = true
 
   ipcMain.handle(QUICK_LOOK_HOME_CHANNELS.preview, async (event, filePath: unknown) => {
-    if (!fromParentOrAnyShellWindow(event) || typeof filePath !== 'string' || !filePath.trim()) {
+    if (typeof filePath !== 'string' || !filePath.trim()) return null
+    if (!fromParentOrAnyShellWindow(event) && !deps?.mayPreview?.(event.sender.id, filePath)) {
       return null
     }
     return extractQuickLook(filePath)

@@ -92,9 +92,9 @@ describe('the tab context menu split entries', () => {
   })
 
   it('stay off Home, the manual and chrome-free Present tabs', () => {
-    // Home returns before the menu is built; Present is excluded by canDetachTab
+    // Home returns before the menu is built; which tab may split is the manager's rule
     expect(source).toMatch(/tab\.kind === 'home'\) return/)
-    expect(source).toMatch(/canDetachTab\(id\) && tab\.kind !== 'help'/)
+    expect(source).toMatch(/if \(tabManager\.canSplitTab\(id\)\) \{/)
   })
 })
 

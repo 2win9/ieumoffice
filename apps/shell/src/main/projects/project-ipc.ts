@@ -59,6 +59,8 @@ import { canonicalPath, relativeInside, samePath } from './paths'
 /** The calling window as main identified it */
 export type ProjectWindow =
   | { kind: 'home' }
+  /** a project's own tab: everything home may do for one project, for that one only */
+  | { kind: 'project'; projectId: ProjectId }
   | { kind: 'editor'; editor: Exclude<ProjectEditor, 'home'>; docPath: string | null }
 
 export interface ProjectFolderServices {
@@ -147,6 +149,8 @@ export interface ProjectIpcDeps {
   showHome: () => number | null
   /** the list, a folder or a project's place changed (the search index follows) */
   projectsChanged: () => void
+  /** part of a project changed through a request (a new name, its folder's place, ...) */
+  projectChanged?: (projectId: ProjectId, part: ProjectChangedPart) => void
   /** "not on this PC" for the project screen's ignored-files list (a cached detector) */
   resolveCloudOnly?: CloudOnlyResolver
   /**
@@ -189,7 +193,22 @@ export const PROJECT_IPC_BAD_REQUEST = 'invalid project folder request'
 /** the request came from a window that has no AI panel the shell knows */
 export const PROJECT_IPC_UNKNOWN_WINDOW = 'not an AI window'
 
+/** a project's own tab named another project, or asked for something about the list of projects */
+export const PROJECT_IPC_OTHER_PROJECT = 'a project tab works with its own project only'
+
+/** `projectId` is not the one project this window may work with; home and editors may name any */
+export function namesOtherProject(win: ProjectWindow | null, projectId: unknown): boolean {
+  return win?.kind === 'project' && projectId !== win.projectId
+}
+
 const EVENT_METHODS = Object.keys(PROJECT_FOLDER_EVENTS) as ProjectFolderEventMethod[]
+
+/** Requests about the list of projects: a project's own tab has no part in it */
+const LIST_REQUESTS: ReadonlySet<keyof typeof PROJECT_FOLDER_CHANNELS> = new Set([
+  'addFolder',
+  'getDefaultParentFolder',
+  'createProject',
+] as const)
 
 /** Editors that can hide text of a document from AIs; the others have nothing to say about it */
 const HIDING_EDITORS: ReadonlySet<ProjectEditor> = new Set<ProjectEditor>([
@@ -336,8 +355,10 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     const event: ProjectChangedEvent = { projectId, part }
     for (const [target, methods] of [...listening]) {
       if (!methods.has('onProjectChanged')) continue
+      if (namesOtherProject(deps.windowOf(target), projectId)) continue
       if (!deps.send(target, PROJECT_FOLDER_EVENTS.onProjectChanged, event)) forget(target)
     }
+    deps.projectChanged?.(projectId, part)
   }
 
   /** runs a write and announces it when `wrote` says it went through */
@@ -386,6 +407,8 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
 
   const targetOf = async (sender: number, win: ProjectWindow): Promise<SelectionTarget> => {
     if (win.kind === 'home') return { kind: 'home' }
+    // a given project that is kept nowhere: home's last choice stays home's
+    if (win.kind === 'project') return { kind: 'untitled', projectId: win.projectId }
     if (win.docPath) return { kind: 'document', path: win.docPath }
     if (untitled.has(sender)) return { kind: 'untitled', projectId: untitled.get(sender) ?? null }
     // a tab a create flow opened in a project starts in it (spec 5.2)
@@ -458,7 +481,11 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     [K in keyof typeof C]: (sender: number, raw: unknown) => unknown
   } = {
     // ---- list ----
-    listProjects: () => svc().guide.listProjects(),
+    listProjects: async (sender) => {
+      const win = deps.windowOf(sender)
+      const projects = await svc().guide.listProjects()
+      return projects.filter((project) => !namesOtherProject(win, project.id))
+    },
 
     addFolder: async (sender): Promise<AddFolderResult> => {
       const folder = await deps.dialogs.pickFolder(sender, 'add')
@@ -518,7 +545,11 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       const projectId = projectIdOf(raw)
       const folder = await deps.dialogs.pickFolder(sender, 'relocate')
       if (!folder) return { status: 'cancelled', stage: 'dialog' }
-      return afterAdd(await svc().guide.relocateProject(projectId, folder, askTrustFor(sender)))
+      const moved = afterAdd(
+        await svc().guide.relocateProject(projectId, folder, askTrustFor(sender)),
+      )
+      if (moved.status === 'added') announce(moved.project.id, 'settings')
+      return moved
     },
 
     openInFileManager: async (_sender, raw) => {
@@ -654,7 +685,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       const win = windowOf(sender)
       const args = { ...record(raw), ...ref } as unknown as AppendProjectChatArgs
       const result = await svc().chats.append(args, {
-        editor: win.kind === 'home' ? 'home' : win.editor,
+        editor: win.kind === 'editor' ? win.editor : 'home',
         docPath: docPathOf(win),
         key: sender,
       })
@@ -689,8 +720,9 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       return svc().chats.attachDocument(ref, docPath)
     },
 
-    openDocumentChat: async (_sender, raw) => {
+    openDocumentChat: async (sender, raw) => {
       const ref = chatRefOf(raw)
+      const inProjectTab = deps.windowOf(sender)?.kind === 'project'
       const info = await svc().chats.chatInfo(ref)
       if (!info) return
       const event: OpenProjectChatEvent = ref
@@ -702,7 +734,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
         if (path) target = await deps.openDocument(path)
       }
       // no document (or one that cannot be opened), or a chat last used at home
-      if (target === null) target = deps.showHome()
+      if (target === null) target = inProjectTab ? sender : deps.showHome()
       if (target !== null) deliver(target, 'onOpenChat', event)
     },
 
@@ -773,17 +805,33 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
         : files
       return flagged.map(toEntry)
     },
-    openProjectScreen: (_sender, raw) => {
+    openProjectScreen: (sender, raw) => {
       const projectId = projectIdOf(raw)
       const section = sectionOf(record(raw).section)
       const event: OpenProjectScreenEvent = { projectId, ...(section ? { section } : {}) }
-      const home = deps.showHome()
+      // the project's own tab shows its settings itself
+      const home = deps.windowOf(sender)?.kind === 'project' ? sender : deps.showHome()
       if (home !== null) deliver(home, 'onOpenProjectScreen', event)
     },
   }
 
+  /** what a project's own tab may not ask is refused here, before any handler */
+  const refuseOtherProject = (
+    name: keyof typeof C,
+    win: ProjectWindow | null,
+    raw: unknown,
+  ): void => {
+    if (win?.kind !== 'project') return
+    const args = record(raw)
+    if (LIST_REQUESTS.has(name) || ('projectId' in args && namesOtherProject(win, args.projectId)))
+      throw new Error(PROJECT_IPC_OTHER_PROJECT)
+  }
+
   for (const name of Object.keys(handlers) as Array<keyof typeof C>) {
-    deps.handle(C[name], handlers[name])
+    deps.handle(C[name], (sender, raw) => {
+      refuseOtherProject(name, deps.windowOf(sender), raw)
+      return handlers[name](sender, raw)
+    })
   }
 
   return {

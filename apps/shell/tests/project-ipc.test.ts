@@ -12,7 +12,9 @@ import {
 import type { ChatAppendedListener, ChatSender } from '../src/main/projects/chat-store'
 import {
   PROJECT_IPC_BAD_REQUEST,
+  PROJECT_IPC_OTHER_PROJECT,
   PROJECT_IPC_UNKNOWN_WINDOW,
+  namesOtherProject,
   registerProjectFolderIpc,
   waitForPageReturn,
   type ProjectFolderServices,
@@ -39,6 +41,8 @@ const SHEETS = 3
 const UNTITLED = 4
 const STRANGER = 99
 const NEW_TAB = 50
+/** the tab of project p1 */
+const PROJECT = 5
 
 type Handler = (sender: number, args?: unknown) => unknown
 
@@ -64,6 +68,7 @@ function setup(extra: Partial<ProjectIpcDeps> = {}) {
     [DOCS, { kind: 'editor', editor: 'docs', docPath: DOC }],
     [SHEETS, { kind: 'editor', editor: 'sheets', docPath: OUTSIDE_DOC }],
     [UNTITLED, { kind: 'editor', editor: 'markdown', docPath: null }],
+    [PROJECT, { kind: 'project', projectId: 'p1' }],
   ])
   const sent: Array<{ target: number; channel: string; payload: unknown }> = []
   const gone = new Set<number>()
@@ -1010,6 +1015,187 @@ describe('"open the project screen"', () => {
     t.controller.listen(HOME, 'onOpenProjectScreen', false)
     await t.call('openProjectScreen', DOCS, { projectId: 'p1' })
     expect(screenTo(HOME)).toEqual([])
+  })
+})
+
+describe('a project’s own tab', () => {
+  type Method = keyof typeof PROJECT_FOLDER_CHANNELS
+
+  /** every request that names a project, with what else it needs */
+  const NAMED: Partial<Record<Method, Record<string, unknown>>> = {
+    removeFromList: {},
+    setPinned: { pinned: true },
+    renameProject: { name: 'New' },
+    relocateProject: {},
+    openInFileManager: {},
+    retryUnwritable: {},
+    setSelection: {},
+    readContext: {},
+    openScope: {},
+    editMemory: { change: { op: 'add', text: 'x' } },
+    saveMemory: { text: 'x' },
+    applyMemoryConsolidation: { entries: [] },
+    undoMemoryConsolidation: { backupName: 'b' },
+    listChats: {},
+    newChat: {},
+    openChat: { chatId: 'c1' },
+    appendChat: { chatId: 'c1', role: 'user', text: 'hi' },
+    renameChat: { chatId: 'c1', title: 'New' },
+    deleteChat: { chatId: 'c1' },
+    attachDocument: { chatId: 'c1' },
+    openDocumentChat: { chatId: 'c1' },
+    getProjectDetail: {},
+    getSettings: {},
+    setSettings: { settings: { memoryEnabled: false } },
+    decideTrust: { decision: 'use' },
+    saveInstructions: { text: 'x' },
+    addIgnore: { relPath: 'a.md' },
+    removeIgnore: { relPath: 'a.md' },
+    listIgnoredFiles: {},
+    openProjectScreen: {},
+  }
+  /** requests that name no project: about this window, its run, or the whole list */
+  const UNNAMED: Method[] = [
+    'listProjects',
+    'addFolder',
+    'getDefaultParentFolder',
+    'createProject',
+    'getSelection',
+    'adoptFolderHint',
+    'noteRun',
+    'closeScope',
+    'listFiles',
+    'search',
+    'read',
+    'remember',
+    'alignMarks',
+  ]
+  const called = (): number =>
+    [t.guide, t.chats, t.tools].reduce(
+      (sum, part) =>
+        sum +
+        Object.entries(part).reduce(
+          (n, [name, fn]) => n + (name === 'onAppended' ? 0 : vi.mocked(fn).mock.calls.length),
+          0,
+        ),
+      0,
+    )
+
+  it('has every request sorted into one of the two kinds here', () => {
+    expect([...Object.keys(NAMED), ...UNNAMED].sort()).toEqual(
+      Object.keys(PROJECT_FOLDER_CHANNELS).sort(),
+    )
+  })
+
+  for (const [method, args] of Object.entries(NAMED) as Array<[Method, Record<string, unknown>]>) {
+    it(`${method}: its own project only`, async () => {
+      await expect(t.call(method, PROJECT, { ...args, projectId: 'p2' })).rejects.toThrow(
+        PROJECT_IPC_OTHER_PROJECT,
+      )
+      expect(called()).toBe(0)
+      expect(t.dialogs.pickFolder).not.toHaveBeenCalled()
+      expect(t.showHome).not.toHaveBeenCalled()
+      await t.call(method, PROJECT, { ...args, projectId: 'p1' })
+      // home may name any project, as before
+      await t.call(method, HOME, { ...args, projectId: 'p2' })
+    })
+  }
+
+  it('cannot add, make or place projects', async () => {
+    for (const method of ['addFolder', 'getDefaultParentFolder', 'createProject'] as const) {
+      await expect(t.call(method, PROJECT, { name: 'New' })).rejects.toThrow(
+        PROJECT_IPC_OTHER_PROJECT,
+      )
+    }
+    expect(called()).toBe(0)
+    expect(t.dialogs.pickFolder).not.toHaveBeenCalled()
+  })
+
+  it('sees its own row of the list', async () => {
+    t.guide.listProjects.mockResolvedValue([
+      projectItem,
+      { ...projectItem, id: 'p2', name: 'Trip' },
+    ] as never)
+    expect(await t.call('listProjects', PROJECT)).toEqual([projectItem])
+    expect(await t.call('listProjects', HOME)).toHaveLength(2)
+    expect(await t.call('listProjects', DOCS)).toHaveLength(2)
+  })
+
+  it('always has its project chosen, and cannot choose none', async () => {
+    expect(await t.call('getSelection', PROJECT)).toEqual({ projectId: 'p1', initialChatId: null })
+    expect(t.guide.getSelection).toHaveBeenCalledWith({ kind: 'untitled', projectId: 'p1' })
+    expect(await t.controller.windowProject(PROJECT)).toBe('p1')
+    await expect(t.call('setSelection', PROJECT, { projectId: null })).rejects.toThrow(
+      PROJECT_IPC_OTHER_PROJECT,
+    )
+    // home's own choice is not touched
+    expect(t.guide.setSelection).not.toHaveBeenCalled()
+  })
+
+  it('asks as a window without a document, like home', async () => {
+    await t.call('readContext', PROJECT, { projectId: 'p1', hiding: true })
+    expect(t.guide.readContext).toHaveBeenCalledWith('p1', {
+      kind: 'home',
+      docPath: null,
+      hiding: false,
+    })
+    await t.call('appendChat', PROJECT, { projectId: 'p1', chatId: 'c1', role: 'user', text: 'hi' })
+    expect(t.chats.append.mock.calls[0]?.[1]).toEqual({
+      editor: 'home',
+      docPath: null,
+      key: PROJECT,
+    })
+    expect(await t.call('alignMarks', PROJECT)).toEqual([])
+  })
+
+  it('opens a chat without a document and its own settings in itself', async () => {
+    t.chats.chatInfo.mockResolvedValue(chatInfo({ documents: [], lastEditor: 'home' }))
+    t.controller.listen(PROJECT, 'onOpenChat', true)
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', true)
+    await t.call('openDocumentChat', PROJECT, { projectId: 'p1', chatId: 'c1' })
+    await t.call('openProjectScreen', PROJECT, { projectId: 'p1', section: 'memory' })
+    expect(t.showHome).not.toHaveBeenCalled()
+    expect(t.sent).toEqual([
+      {
+        target: PROJECT,
+        channel: PROJECT_FOLDER_EVENTS.onOpenChat,
+        payload: { projectId: 'p1', chatId: 'c1' },
+      },
+      {
+        target: PROJECT,
+        channel: PROJECT_FOLDER_EVENTS.onOpenProjectScreen,
+        payload: { projectId: 'p1', section: 'memory' },
+      },
+    ])
+  })
+
+  it('hears of changes to its own project only', async () => {
+    t.controller.listen(PROJECT, 'onProjectChanged', true)
+    await t.call('saveMemory', HOME, { projectId: 'p2', text: 'x' })
+    expect(t.sent).toEqual([])
+    await t.call('saveMemory', HOME, { projectId: 'p1', text: 'x' })
+    expect(t.sent).toHaveLength(1)
+  })
+
+  it('tells the shell which project changed, a relocated one included', async () => {
+    const projectChanged = vi.fn()
+    t = setup({ projectChanged })
+    await t.call('renameProject', HOME, { projectId: 'p1', name: 'New' })
+    expect(projectChanged).toHaveBeenLastCalledWith('p1', 'settings')
+    t.guide.renameProject.mockResolvedValueOnce({ status: 'unwritable' } as never)
+    await t.call('renameProject', HOME, { projectId: 'p1', name: 'Newer' })
+    expect(projectChanged).toHaveBeenCalledTimes(1)
+    await t.call('relocateProject', HOME, { projectId: 'p1' })
+    expect(projectChanged).toHaveBeenCalledTimes(2)
+  })
+
+  it('names what counts as another project for the channels outside this layer', () => {
+    const own = { kind: 'project', projectId: 'p1' } as const
+    expect(namesOtherProject(own, 'p2')).toBe(true)
+    expect(namesOtherProject(own, null)).toBe(true)
+    expect(namesOtherProject(own, 'p1')).toBe(false)
+    expect(namesOtherProject({ kind: 'home' }, 'p2')).toBe(false)
+    expect(namesOtherProject(null, 'p2')).toBe(false)
   })
 })
 
