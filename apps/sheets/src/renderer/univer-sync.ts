@@ -1278,8 +1278,11 @@ function workbookNameRef(
   const [defined, ...rest] = univerDefinedNames(runtime).filter((entry) => same(entry.getName()))
   if (!defined || rest.length > 0) return ''
   if ((defined.getLocalSheetId() ?? 'AllDefaultWorkbook') !== 'AllDefaultWorkbook') return ''
-  if (fileNames.some((entry) => entry.sheetIndex !== undefined && same(entry.name))) return ''
-  return defined.getFormulaOrRefString().replace(/^=/, '')
+  if (fileNames.some((entry) => entry.sheetIndex != null && same(entry.name))) return ''
+  const ref = defined.getFormulaOrRefString().replace(/^=/, '')
+  // Only a lone cell or range reference is a place to go. A name defined by
+  // an expression (Sheet!A1+1, OFFSET(...), a constant) must not move.
+  return parseSheetQualifiedRef(ref) ? ref : ''
 }
 
 export function navigateToAnchor(
@@ -1289,9 +1292,16 @@ export function navigateToAnchor(
   fileNames: WorkbookFile['definedNames'],
 ): void {
   const match = /^'?([^'!]+)'?!(\$?[A-Z]+\$?[0-9]+)/.exec(location)
-  const parsed = parseSheetQualifiedRef(
-    location.includes('!') ? location : workbookNameRef(runtime, fileNames, location),
-  )
+  // The location comes from the workbook file, so a malformed one must end in
+  // the message below, not in an error escaping the click handler.
+  let parsed: ReturnType<typeof parseSheetQualifiedRef>
+  try {
+    parsed = parseSheetQualifiedRef(
+      location.includes('!') ? location : workbookNameRef(runtime, fileNames, location),
+    )
+  } catch {
+    parsed = null
+  }
   // The parser trims, but an unquoted sheet name may start with a space.
   const name = /^\s/.test(location) ? match?.[1] : (parsed?.sheetName ?? match?.[1])
   const cells = parsed?.range ?? match?.[2]
@@ -1311,12 +1321,21 @@ export function navigateToAnchor(
     // each range it rejects leaks a slot in Univer's injector.
     const { startRow, startColumn, endRow, endColumn } = deserializeRangeWithSheet(cells).range
     const inGrid = (row: number, column: number): boolean =>
-      !(row < 0 || row >= sheet.getMaxRows() || column >= sheet.getMaxColumns())
-    if (!inGrid(startRow, startColumn)) throw new Error('The target is outside the grid.')
-    const range = inGrid(endRow, endColumn)
-      ? sheet.getRange(cells)
-      : // A whole column or row has no start row or column of its own.
-        sheet.getRange(startRow || 0, startColumn || 0)
+      Number.isInteger(row) &&
+      Number.isInteger(column) &&
+      row >= 0 &&
+      row < sheet.getMaxRows() &&
+      column >= 0 &&
+      column < sheet.getMaxColumns()
+    // A whole column or row has no start row or column of its own: that axis
+    // deserializes to a non-integer and counts as the first row or column.
+    const firstRow = Number.isInteger(startRow) ? startRow : 0
+    const firstColumn = Number.isInteger(startColumn) ? startColumn : 0
+    if (!inGrid(firstRow, firstColumn)) throw new Error('The target is outside the grid.')
+    const endFits =
+      (!Number.isInteger(endRow) || inGrid(endRow, firstColumn)) &&
+      (!Number.isInteger(endColumn) || inGrid(firstRow, endColumn))
+    const range = endFits ? sheet.getRange(cells) : sheet.getRange(firstRow, firstColumn)
     workbook.setActiveRange(range)
     void revealCellBelowFreeze(sheet, range.getRow(), range.getColumn())
   } catch {

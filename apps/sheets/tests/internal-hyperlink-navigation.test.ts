@@ -48,6 +48,8 @@ const HYPERLINKS =
   '<hyperlink ref="A18" location=" Leading!B2"/>' +
   '<hyperlink ref="A19" location="도착!B2,도착!C3"/>' +
   '<hyperlink ref="A20" location="도착!A:A"/>' +
+  '<hyperlink ref="A21" location="Expr"/>' +
+  '<hyperlink ref="A22" location="Shifted"/>' +
   '</hyperlinks>'
 
 const DEFINED_NAMES =
@@ -57,6 +59,8 @@ const DEFINED_NAMES =
   '<definedName name="Both" localSheetId="0">시작!$D$4</definedName>' +
   '<definedName name="MyTarget">도착!$C$3</definedName>' +
   '<definedName name="Total">SUM(도착!$A$1:$A$2)</definedName>' +
+  '<definedName name="Expr">도착!$A$1+1</definedName>' +
+  '<definedName name="Shifted">OFFSET(도착!$A$1,1,1)</definedName>' +
   '</definedNames>'
 
 async function linkedWorkbook(): Promise<Buffer> {
@@ -224,6 +228,8 @@ describe('internal hyperlinks', () => {
     ["another sheet's own name", 'A15', 'Away'],
     ['a name with both a workbook and a sheet definition', 'A16', 'Both'],
     ['a name that is a formula', 'A17', 'Total'],
+    ['a name defined by an expression', 'A21', 'Expr'],
+    ['a name defined by OFFSET', 'A22', 'Shifted'],
   ])('stays put and says so for a link to %s', (_, cell, named) => {
     expect(follow(cell)).toBe('시작!A1')
     expect(setMessage).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(named))
