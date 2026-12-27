@@ -309,4 +309,5 @@ export const fr = {
   paneSelHide: 'Masquer',
   paneSelShow: 'Afficher',
   paneSelRenameTip: 'Double-cliquez pour renommer',
+  paneEffReflOffset: 'Décalage de {n} points',
 } satisfies Record<keyof typeof zh, string>

@@ -309,4 +309,5 @@ export const de = {
   paneSelHide: 'Ausblenden',
   paneSelShow: 'Anzeigen',
   paneSelRenameTip: 'Zum Umbenennen doppelklicken',
+  paneEffReflOffset: '{n} Punkt Versatz',
 } satisfies Record<keyof typeof zh, string>

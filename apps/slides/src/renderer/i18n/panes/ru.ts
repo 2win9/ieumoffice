@@ -304,4 +304,5 @@ export const ru = {
   paneSelHide: 'Скрыть',
   paneSelShow: 'Показать',
   paneSelRenameTip: 'Дважды щелкните, чтобы переименовать',
+  paneEffReflOffset: 'Смещение {n} пт',
 } satisfies Record<keyof typeof zh, string>

@@ -70,8 +70,13 @@ describe('a rectangle of 36 pt depth under a camera', () => {
 
   it('matte, warmMatte and plastic are lit as the default material is', () => {
     const plain = box('isometricLeftDown')
-    for (const material of ['matte', 'warmMatte', 'plastic'])
-      expect(box('isometricLeftDown', material)).toEqual(plain)
+    expect(box('isometricLeftDown', 'warmMatte')).toEqual(plain)
+    // their highlights differ, which this camera hardly shows
+    for (const material of ['matte', 'plastic']) {
+      const lit = box('isometricLeftDown', material)
+      expect(Math.abs(lit.face - plain.face)).toBeLessThan(0.02)
+      lit.walls.forEach((w, i) => expect(Math.abs(w - plain.walls[i]!)).toBeLessThan(0.02))
+    }
   })
 
   it('flat is one tone on the face and both walls; dkEdge is a fifth darker', () => {

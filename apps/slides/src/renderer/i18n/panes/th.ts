@@ -303,4 +303,5 @@ export const th = {
   paneSelHide: 'ซ่อน',
   paneSelShow: 'แสดง',
   paneSelRenameTip: 'ดับเบิลคลิกเพื่อเปลี่ยนชื่อ',
+  paneEffReflOffset: 'ออฟเซ็ต {n} พอยต์',
 } satisfies Record<keyof typeof zh, string>

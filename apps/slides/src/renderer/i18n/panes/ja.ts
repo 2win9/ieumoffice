@@ -304,4 +304,5 @@ export const ja = {
   paneSelHide: '非表示',
   paneSelShow: '表示',
   paneSelRenameTip: 'ダブルクリックで名前を変更',
+  paneEffReflOffset: 'オフセット {n} pt',
 } satisfies Record<keyof typeof zh, string>

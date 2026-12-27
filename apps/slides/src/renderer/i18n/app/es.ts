@@ -324,4 +324,11 @@ export const es = {
   appStatusTableInsertFailed: 'No se pueden insertar filas ni columnas en esta tabla',
   appStatusTableSplitFailed: 'No se pueden dividir así estas celdas',
   appStatusTableFailed: 'No se pudo cambiar la tabla',
+  appStatusAutoCropNothing: 'Nada que recortar: la imagen no tiene un borde liso',
+  appStatusClipboardNoPicture: 'No hay ninguna imagen en el Portapapeles',
+  appStatusPictureEffectUnsupported: 'Este tipo de imagen no admite ese efecto',
+  appStatusPicturesCompressNone: 'Ninguna imagen necesitaba compresión',
+  appStatusPicturesCompressed: 'Se comprimieron {n} imágenes ({size} menos)',
+  appStatusTransparentNone: 'Ese punto no tiene ningún color que hacer transparente',
+  appStatusTransparentPick: 'Haga clic en el color de la imagen que desea hacer transparente',
 } satisfies Record<keyof typeof zh, string>

@@ -314,4 +314,11 @@ export const vi = {
   appStatusTableInsertFailed: 'Không thể chèn hàng hoặc cột vào bảng này',
   appStatusTableSplitFailed: 'Không thể tách các ô này như vậy',
   appStatusTableFailed: 'Không thể thay đổi bảng',
+  appStatusAutoCropNothing: 'Không có gì để cắt xén: ảnh không có viền trơn',
+  appStatusClipboardNoPicture: 'Không có ảnh nào trên Bảng tạm',
+  appStatusPictureEffectUnsupported: 'Loại ảnh này không thể áp dụng hiệu ứng đó',
+  appStatusPicturesCompressNone: 'Không có ảnh nào cần nén',
+  appStatusPicturesCompressed: 'Đã nén {n} ảnh (giảm {size})',
+  appStatusTransparentNone: 'Điểm đó không có màu để làm trong suốt',
+  appStatusTransparentPick: 'Bấm vào màu trong ảnh để làm trong suốt',
 } satisfies Record<keyof typeof zh, string>

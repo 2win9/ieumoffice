@@ -304,4 +304,11 @@ export const he = {
   appStatusTableInsertFailed: 'לא ניתן להוסיף שורות או עמודות לטבלה זו',
   appStatusTableSplitFailed: 'לא ניתן לפצל כך את התאים האלה',
   appStatusTableFailed: 'לא ניתן היה לשנות את הטבלה',
+  appStatusAutoCropNothing: 'אין מה לחתוך: לתמונה אין שוליים אחידים',
+  appStatusClipboardNoPicture: 'אין תמונה בלוח',
+  appStatusPictureEffectUnsupported: 'לא ניתן להחיל אפקט זה על סוג תמונה זה',
+  appStatusPicturesCompressNone: 'אף תמונה לא נזקקה לדחיסה',
+  appStatusPicturesCompressed: '{n} תמונות נדחסו (קטן ב-{size})',
+  appStatusTransparentNone: 'בנקודה זו אין צבע שניתן להפוך לשקוף',
+  appStatusTransparentPick: 'לחץ על הצבע בתמונה שברצונך להפוך לשקוף',
 } satisfies Record<keyof typeof zh, string>

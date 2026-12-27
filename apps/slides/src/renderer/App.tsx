@@ -234,6 +234,7 @@ import { useMeasurementUnit } from './measurement-unit'
 import { fontStatusOf, pickedText, textOf, type FontStatus } from './picked-text'
 import { useMotion } from './use-motion'
 import { useNewObjectLook } from './use-new-object-look'
+import { usePictureTools } from './use-picture-tools'
 import { useTableTools } from './use-table-tools'
 import { useTextTools } from './use-text-tools'
 import type { ParaAlign } from './style-actions'
@@ -2127,8 +2128,10 @@ export function App() {
   // Picture crop / cutout (picture-edit-actions.ts)
   const startCrop = useCallback(() => pictureEditActions.startCrop(ctxRef.current), [])
   const commitCrop = useCallback(
-    (rect: { l: number; t: number; r: number; b: number } | null) =>
-      pictureEditActions.commitCrop(ctxRef.current, rect),
+    (
+      rect: Parameters<typeof pictureEditActions.commitCrop>[1],
+      frame: Parameters<typeof pictureEditActions.commitCrop>[2],
+    ) => pictureEditActions.commitCrop(ctxRef.current, rect, frame),
     [],
   )
   const cancelCrop = useCallback(() => pictureEditActions.cancelCrop(ctxRef.current), [])
@@ -3343,6 +3346,13 @@ export function App() {
     view: { slide, current, selectedIds, tableSelection, editingCell },
   })
 
+  const pictureTools = usePictureTools({
+    ctxRef,
+    view: { slide, current, selectedIds, findNodeCtx, enteredGroupId, cropTarget },
+    hasDoc,
+    onTransform,
+  })
+
   // Refresh the action-module context every render so extracted actions never see stale state
   ctxRef.current = {
     slides,
@@ -3871,17 +3881,10 @@ export function App() {
                 : null
             : null
         }
-        onPictureCrop={startCrop}
-        cropActive={cropTarget != null}
+        pictures={pictureTools.ribbon}
         onPictureCutout={startCutout}
         onPictureReplace={() => void replacePicture()}
         onPictureRotate={(delta) => void rotateSelected(delta)}
-        onPictureOpacity={(opacity) => {
-          if (!selectedNode || selectedNode.type !== 'picture') return
-          void window.slidesApi
-            .editPictureOpacity({ slideIndex: current, sourceId: selectedNode.sourceId, opacity })
-            .then((r) => r && applySlide(current, r))
-        }}
         table={tableTools.ribbon}
         onEditChart={(op) => void onEditChart(op)}
         onOpenChartDataDialog={() => void openChartDataDialog()}
@@ -4665,12 +4668,14 @@ export function App() {
                               </div>
                             )}
                             {motion.overlay}
+                            {pictureTools.overlay}
                             {cropTarget && (
                               <CropOverlay
                                 box={cropTarget.box}
                                 fullBox={cropTarget.fullBox}
                                 imgSrc={cropTarget.dataUrl}
-                                onConfirm={(rect) => void commitCrop(rect)}
+                                {...(cropTarget.matrix ? { matrix: cropTarget.matrix } : {})}
+                                onConfirm={(rect, frame) => void commitCrop(rect, frame)}
                                 onCancel={cancelCrop}
                               />
                             )}
@@ -5027,6 +5032,7 @@ export function App() {
       )}
       {textTools.dialogs}
       {tableTools.dialogs}
+      {pictureTools.dialogs}
       {zoomDialog && (
         <ZoomDialog
           mode={zoomDialog}

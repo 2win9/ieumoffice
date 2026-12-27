@@ -50,7 +50,6 @@ import {
   IconPrintLayout,
   IconReadMode,
   IconRecord,
-  IconRemoveBg,
   IconRedo,
   IconRehearse,
   IconSave,
@@ -71,16 +70,10 @@ import {
   IconShapes,
   IconShapeStyle,
   IconFillColor,
-  IconObjFlipH,
-  IconObjFlipV,
-  IconReplacePicture,
-  IconRotateLeft,
-  IconRotateRight,
 } from './icons'
 // brand-supplied Review AI icon art (44px = 22px @2x), color baked in
 import iconSpelling from '../assets/icon-spelling.png'
 import iconTranslate from '../assets/icon-translate.png'
-import iconTransparency from '../assets/icon-transparency.png'
 import texPaper from '../assets/textures/paper.png'
 import texCanvas from '../assets/textures/canvas.png'
 import texWood from '../assets/textures/wood.png'
@@ -89,7 +82,6 @@ import texGranite from '../assets/textures/granite.png'
 import texDenim from '../assets/textures/denim.png'
 import texCork from '../assets/textures/cork.png'
 import texParchment from '../assets/textures/parchment.png'
-import iconCrop from '../assets/icon-crop.png'
 import { ChartTypeDialog, chartDialogKind } from './ChartTypeDialog'
 import { ArrowStyles } from './LineEnds'
 import {
@@ -110,6 +102,10 @@ import { formatCmdLive } from './ribbon-shared'
 import { RibbonHomeTab } from './RibbonHomeTab'
 import { RibbonAnimationsTab } from './RibbonAnimationsTab'
 import { RibbonInsertTab } from './RibbonInsertTab'
+import { shapeEffectSections } from '../effect-presets'
+import { PictureIcon } from './picture-icons'
+import { EffectsMenu } from './RibbonPictureMenus'
+import { DropButton, RibbonPictureTab } from './RibbonPictureTab'
 import { RibbonTableDesignTab, RibbonTableLayoutTab } from './RibbonTableTabs'
 import { RibbonTransitionsTab } from './RibbonTransitionsTab'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
@@ -523,6 +519,7 @@ const COLLAPSE_ORDER: Record<string, string[]> = {
   animations: ['animation'],
   tableDesign: ['tblStyles', 'tblOptions'],
   tableLayout: ['tblSelect', 'tblSize', 'tblMerge', 'tblCellSize', 'tblAlign', 'tblRows'],
+  pictureFormat: ['picArrange', 'picStyles', 'picAdjust'],
 }
 
 /** Bundled seamless texture-fill presets (tiled at natural size when applied). */
@@ -915,6 +912,7 @@ export function Ribbon({
   curBulletChar,
   curAlign,
   table,
+  pictures,
   text,
   curRtl,
   curFontFamily,
@@ -999,9 +997,6 @@ export function Ribbon({
   onShapeFill,
   onShapeFillImage,
   contextShapeFill,
-  onPictureCrop,
-  cropActive,
-  onPictureOpacity,
   onPictureCutout,
   onPictureReplace,
   onPictureRotate,
@@ -1031,7 +1026,6 @@ export function Ribbon({
   const [layoutPickOpen, setLayoutPickOpen] = useState(false)
   const [slideSizeOpen, setSlideSizeOpen] = useState(false)
   const [deckSize, setDeckSize] = useState<{ cx: number; cy: number } | null>(null)
-  const [transparencyOpen, setTransparencyOpen] = useState(false)
   const [pictureBorderOpen, setPictureBorderOpen] = useState(false)
   const [changeShapeOpen, setChangeShapeOpen] = useState(false)
   const [shapeStyleOpen, setShapeStyleOpen] = useState(false)
@@ -1052,6 +1046,12 @@ export function Ribbon({
     }
     if (immediate) fire()
     else pictureBorderTimer.current = window.setTimeout(fire, 200)
+  }
+  /** A border change that still waits holds the draft before it and would undo what is sent now */
+  const dropPictureBorder = () => {
+    if (pictureBorderTimer.current) window.clearTimeout(pictureBorderTimer.current)
+    pictureBorderTimer.current = null
+    pictureBorderDraft.current = null
   }
   const [lastColor, setLastColor] = useState('#C43E1C')
   // Bullet color "more colors" native picker echo
@@ -1102,7 +1102,6 @@ export function Ribbon({
     if (!keep.includes('size')) setSizeOpen(false)
     if (!keep.includes('layoutPick')) setLayoutPickOpen(false)
     if (!keep.includes('slideSize')) setSlideSizeOpen(false)
-    if (!keep.includes('transparency')) setTransparencyOpen(false)
     if (!keep.includes('pictureBorder')) setPictureBorderOpen(false)
     if (!keep.includes('changeShape')) setChangeShapeOpen(false)
     if (!keep.includes('shapeStyle')) setShapeStyleOpen(false)
@@ -1146,7 +1145,6 @@ export function Ribbon({
     shapeFillOpen ||
     layoutPickOpen ||
     slideSizeOpen ||
-    transparencyOpen ||
     collapseOpen != null
 
   // Clicking elsewhere collapses every popup (the font color palette uses
@@ -1376,6 +1374,7 @@ export function Ribbon({
   }
 
   const tabCtx: RibbonTabCtx = {
+    contextElementType,
     aiOn,
     aiOpen,
     brushMode,
@@ -2569,194 +2568,20 @@ export function Ribbon({
             )}
           </>
         ) : tab === 'pictureFormat' ? (
-          <>
-            <Group label={t('ribbonGroupAdjust')}>
-              <button
-                className="rb-big"
-                data-tip={
-                  contextPictureCanCutout ? t('ribbonRemoveBgTip') : t('ribbonRemoveBgDisabledTip')
-                }
-                disabled={!onPictureCutout || !contextPictureCanCutout}
-                onClick={onPictureCutout}
-              >
-                <span className="rb-big-icon">
-                  {/* BIG, not BIG+2: the shared 28px glyph size keeps this button's
-                      icon-row height (and label line) identical to its neighbors */}
-                  <IconRemoveBg size={BIG} />
-                </span>
-                <span>{t('ribbonRemoveBg')}</span>
-              </button>
-              <button
-                className="rb-big"
-                data-tip={t('ribbonReplacePicture')}
-                disabled={!onPictureReplace || contextElementType !== 'picture'}
-                onClick={onPictureReplace}
-              >
-                <span className="rb-big-icon">
-                  <IconReplacePicture size={BIG} />
-                </span>
-                <span>{t('ribbonReplacePicture')}</span>
-              </button>
-              <div className="rb-drop-wrap">
-                <button
-                  className={`rb-big ${transparencyOpen ? 'active' : ''}`}
-                  disabled={!onPictureOpacity || contextElementType !== 'picture'}
-                  onMouseDown={(e) => {
-                    e.stopPropagation()
-                    closeSiblingPanels(e, closePanels, 'transparency')
-                  }}
-                  onClick={() => setTransparencyOpen((v) => !v)}
-                  data-tip={t('ribbonTransparency')}
-                >
-                  <span className="rb-big-icon">
-                    {/* 28px box around the 22px art so the icon row matches the SVG glyphs' height */}
-                    <span className="ai-feature-icon" aria-hidden="true">
-                      <img src={iconTransparency} width={22} height={22} alt="" />
-                    </span>
-                    <RbCaret />
-                  </span>
-                  <span>{t('ribbonTransparency')}</span>
-                </button>
-                {transparencyOpen && (
-                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                    {[0, 15, 30, 50, 65, 80, 95].map((pct) => (
-                      <button
-                        key={pct}
-                        onClick={() => {
-                          setTransparencyOpen(false)
-                          onPictureOpacity?.(1 - pct / 100)
-                        }}
-                      >
-                        {pct}%
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('paneFormatOutline')}>
-              <div className="rb-drop-wrap">
-                <button
-                  className={`rb-big ${pictureBorderOpen ? 'active' : ''}`}
-                  disabled={!onPictureStroke}
-                  onMouseDown={(e) => {
-                    e.stopPropagation()
-                    closeSiblingPanels(e, closePanels, 'pictureBorder')
-                  }}
-                  onClick={() => {
-                    pictureBorderDraft.current = null
-                    setPictureBorderOpen((v) => !v)
-                  }}
-                  data-tip={t('paneFormatOutline')}
-                >
-                  <span className="rb-big-icon">
-                    <IconPageBorders size={BIG} />
-                    <RbCaret />
-                  </span>
-                  <span>{t('paneFormatOutline')}</span>
-                </button>
-                {pictureBorderOpen && (
-                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                    <label className="rb-menu-input">
-                      {t('paneFormatOutlineColor')}
-                      <input
-                        type="color"
-                        defaultValue={toPickerHex(contextPictureStroke?.color) ?? '#000000'}
-                        onPointerDown={(e) => armColorInput(e.currentTarget)}
-                        onChange={(e) => commitPictureBorder({ color: e.target.value })}
-                      />
-                    </label>
-                    <div className="rb-menu-sep" />
-                    {[0.5, 1, 1.5, 2.25, 3, 4.5, 6].map((pt) => (
-                      <button
-                        key={pt}
-                        className={contextPictureStroke?.widthPt === pt ? 'active' : ''}
-                        onClick={() => {
-                          setPictureBorderOpen(false)
-                          commitPictureBorder({ widthPt: pt }, true)
-                        }}
-                      >
-                        {pt} pt
-                      </button>
-                    ))}
-                    <div className="rb-menu-sep" />
-                    <button
-                      className={!contextPictureStroke ? 'active' : ''}
-                      onClick={() => {
-                        setPictureBorderOpen(false)
-                        // A pending debounced color commit still holds the prior draft
-                        // in its closure and would re-apply the border after the clear
-                        if (pictureBorderTimer.current) {
-                          window.clearTimeout(pictureBorderTimer.current)
-                          pictureBorderTimer.current = null
-                        }
-                        pictureBorderDraft.current = null
-                        onPictureStroke?.(null)
-                      }}
-                    >
-                      {t('paneFormatNoOutline')}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupSize')}>
-              <button
-                className={`rb-big ${cropActive ? 'active' : ''}`}
-                data-tip={t('ribbonCropTip')}
-                disabled={!onPictureCrop || contextElementType !== 'picture'}
-                onClick={onPictureCrop}
-              >
-                <span className="rb-big-icon">
-                  <span className="ai-feature-icon" aria-hidden="true">
-                    <img src={iconCrop} width={22} height={22} alt="" />
-                  </span>
-                </span>
-                <span>{t('ribbonCrop')}</span>
-              </button>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupArrange')}>
-              <div className="rb-col">
-                {(
-                  [
-                    [90, 'ribbonRotateRight', IconRotateRight],
-                    [-90, 'ribbonRotateLeft', IconRotateLeft],
-                  ] as const
-                ).map(([delta, key, Icon]) => (
-                  <button
-                    key={key}
-                    className="rb-small"
-                    disabled={!onPictureRotate || contextElementType !== 'picture'}
-                    onClick={() => onPictureRotate?.(delta)}
-                  >
-                    <Icon size={18} />
-                    <span>{t(key)}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="rb-col">
-                {(
-                  [
-                    ['h', 'ribbonFlipH', IconObjFlipH],
-                    ['v', 'ribbonFlipV', IconObjFlipV],
-                  ] as const
-                ).map(([axis, key, Icon]) => (
-                  <button
-                    key={key}
-                    className="rb-small"
-                    disabled={!onFlip || contextElementType !== 'picture'}
-                    onClick={() => onFlip?.(axis)}
-                  >
-                    <Icon size={18} />
-                    <span>{t(key)}</span>
-                  </button>
-                ))}
-              </div>
-            </Group>
-          </>
+          <RibbonPictureTab
+            rb={tabCtx}
+            tab={{
+              tools: pictures,
+              canCutout: !!contextPictureCanCutout,
+              onCutout: onPictureCutout,
+              onReplace: onPictureReplace,
+              onRotate: onPictureRotate,
+              stroke: contextPictureStroke ?? null,
+              onStroke: onPictureStroke,
+              commitBorder: commitPictureBorder,
+              dropBorder: dropPictureBorder,
+            }}
+          />
         ) : tab === 'shapeFormat' ? (
           <>
             <Group label={t('ribbonShapes')}>
@@ -3015,6 +2840,25 @@ export function Ribbon({
                   </div>
                 )}
               </div>
+              <DropButton
+                rb={tabCtx}
+                dropKey="shapeEffects"
+                label={t('ribbonShapeEffects')}
+                icon={<PictureIcon name="effects" size={BIG} />}
+                disabled={!pictures.hasEffectTargets}
+              >
+                <EffectsMenu
+                  sections={shapeEffectSections(pictures.accents)}
+                  onPick={(effects) => {
+                    setInsertDrop(null)
+                    pictures.setEffects(effects)
+                  }}
+                  onOptions={() => {
+                    setInsertDrop(null)
+                    if (!formatOpen) onToggleFormat()
+                  }}
+                />
+              </DropButton>
             </Group>
           </>
         ) : null}

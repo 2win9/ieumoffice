@@ -332,4 +332,11 @@ export const nl = {
   appStatusTableInsertFailed: 'In deze tabel kunnen geen rijen of kolommen worden ingevoegd',
   appStatusTableSplitFailed: 'Deze cellen kunnen zo niet worden gesplitst',
   appStatusTableFailed: 'De tabel kon niet worden gewijzigd',
+  appStatusAutoCropNothing: 'Niets bij te snijden: de afbeelding heeft geen effen rand',
+  appStatusClipboardNoPicture: 'Er staat geen afbeelding op het Klembord',
+  appStatusPictureEffectUnsupported: 'Dit effect kan niet op dit type afbeelding worden toegepast',
+  appStatusPicturesCompressNone: 'Geen enkele afbeelding hoefde te worden gecomprimeerd',
+  appStatusPicturesCompressed: '{n} afbeeldingen gecomprimeerd ({size} kleiner)',
+  appStatusTransparentNone: 'Op die plek is geen kleur om transparant te maken',
+  appStatusTransparentPick: 'Klik in de afbeelding op de kleur die transparant moet worden',
 } satisfies Record<keyof typeof zh, string>

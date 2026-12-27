@@ -12,6 +12,9 @@ const notify = (): void => listeners.forEach((l) => l())
  * the ribbon is open while the caret stays in the text, and the text would end its editing. A field in
  * the overlay itself still gets it.
  */
+/** Open overlays that take the key first, outermost first: a flyout closes before its menu */
+const layers: object[] = []
+
 export function useEscOverlay(open: boolean, onEscape?: () => void, first = false): void {
   const cb = useRef(onEscape)
   useEffect(() => {
@@ -21,8 +24,10 @@ export function useEscOverlay(open: boolean, onEscape?: () => void, first = fals
     if (!open) return
     openCount++
     notify()
+    const me = {}
+    if (first) layers.push(me)
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || (first && layers.at(-1) !== me)) return
       if (first && !(e.target instanceof HTMLInputElement)) {
         e.preventDefault()
         e.stopPropagation()
@@ -32,6 +37,7 @@ export function useEscOverlay(open: boolean, onEscape?: () => void, first = fals
     window.addEventListener('keydown', onKey, first)
     return () => {
       window.removeEventListener('keydown', onKey, first)
+      if (first) layers.splice(layers.indexOf(me), 1)
       openCount--
       notify()
     }

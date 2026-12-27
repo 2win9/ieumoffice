@@ -323,4 +323,11 @@ export const ms = {
   appStatusTableInsertFailed: 'Tidak dapat menyisipkan baris atau lajur dalam jadual ini',
   appStatusTableSplitFailed: 'Sel ini tidak boleh dipisahkan begitu',
   appStatusTableFailed: 'Jadual tidak dapat diubah',
+  appStatusAutoCropNothing: 'Tiada apa-apa untuk dipangkas: gambar tiada sempadan kosong',
+  appStatusClipboardNoPicture: 'Tiada gambar pada Papan Klip',
+  appStatusPictureEffectUnsupported: 'Jenis gambar ini tidak boleh menerima kesan itu',
+  appStatusPicturesCompressNone: 'Tiada gambar yang perlu dimampatkan',
+  appStatusPicturesCompressed: '{n} gambar dimampatkan ({size} lebih kecil)',
+  appStatusTransparentNone: 'Tempat itu tiada warna untuk dijadikan lut sinar',
+  appStatusTransparentPick: 'Klik warna dalam gambar untuk dijadikan lut sinar',
 } satisfies Record<keyof typeof zh, string>

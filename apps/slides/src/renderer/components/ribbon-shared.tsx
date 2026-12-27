@@ -25,6 +25,7 @@ import type { SlideThemePreset } from '../themes'
 import type { CaseMode } from '../text-case'
 import type { MergeMode } from '../merge-shapes'
 import type { ParaAlign, ParagraphFormatPatch } from '../style-actions'
+import type { PictureRibbon } from '../use-picture-tools'
 import type { TableRibbon } from '../use-table-tools'
 import type { TextRibbon } from '../use-text-tools'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
@@ -66,6 +67,18 @@ export type InsertDropKey =
   | 'tableDelete'
   | 'tableDirection'
   | 'tableMargins'
+  | 'picCorrections'
+  | 'picColor'
+  | 'picArtistic'
+  | 'picTransparency'
+  | 'picCompress'
+  | 'picChange'
+  | 'picReset'
+  | 'picStyles'
+  | 'picBorder'
+  | 'picEffects'
+  | 'picCrop'
+  | 'shapeEffects'
 
 export const BIG = 28
 
@@ -241,7 +254,6 @@ export type RibbonPanelKey =
   | 'size'
   | 'layoutPick'
   | 'slideSize'
-  | 'transparency'
   | 'pictureBorder'
   | 'changeShape'
   | 'shapeStyle'
@@ -748,12 +760,6 @@ export interface Props {
   chartColorSchemes?: Array<{ key: string; label: string; colors: string[] }> | null
   /** Whether the selected picture supports background removal (audio/video poster frames etc. don't) */
   contextPictureCanCutout?: boolean
-  /** Picture: enter crop mode */
-  onPictureCrop?: () => void
-  /** Crop mode is live — the Crop button shows its selected state */
-  cropActive?: boolean
-  /** Picture opacity (1 = opaque) */
-  onPictureOpacity?: (opacity: number) => void
   /** Picture: enter cutout (background removal) mode */
   onPictureCutout?: () => void
   /** Picture: pick a file and swap the image in place */
@@ -779,6 +785,8 @@ export interface Props {
   contextShapeFill?: string | null
   /** The Table Design and Table Layout tabs: the table picked and what can be done with it */
   table: TableRibbon
+  /** The Picture Format tab: the pictures picked and what can be done with them */
+  pictures: PictureRibbon
   /** Execute a chart edit operation */
   onEditChart?: (op: Omit<EditChartOp, 'slideIndex' | 'sourceId'>) => void
   /** Open the chart data edit dialog */
@@ -885,6 +893,7 @@ export interface RibbonTabCtx extends Pick<
   | 'slideCount'
   | 'table'
   | 'text'
+  | 'contextElementType'
   | 'zoom'
 > {
   arrangeOpen: boolean

@@ -324,4 +324,11 @@ export const pl = {
   appStatusTableInsertFailed: 'Nie można wstawić wierszy ani kolumn w tej tabeli',
   appStatusTableSplitFailed: 'Nie można tak podzielić tych komórek',
   appStatusTableFailed: 'Nie udało się zmienić tabeli',
+  appStatusAutoCropNothing: 'Brak obszaru do przycięcia: obraz nie ma jednolitego obramowania',
+  appStatusClipboardNoPicture: 'W Schowku nie ma obrazu',
+  appStatusPictureEffectUnsupported: 'Tego efektu nie można zastosować do obrazu tego typu',
+  appStatusPicturesCompressNone: 'Żaden obraz nie wymagał kompresji',
+  appStatusPicturesCompressed: 'Skompresowano obrazy: {n} (mniej o {size})',
+  appStatusTransparentNone: 'W tym miejscu nie ma koloru, który można ustawić jako przezroczysty',
+  appStatusTransparentPick: 'Kliknij na obrazie kolor, który ma być przezroczysty',
 } satisfies Record<keyof typeof zh, string>

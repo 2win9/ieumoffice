@@ -304,4 +304,5 @@ export const vi = {
   paneSelHide: 'Ẩn',
   paneSelShow: 'Hiện',
   paneSelRenameTip: 'Nhấp đúp để đổi tên',
+  paneEffReflOffset: 'Độ lệch {n} điểm',
 } satisfies Record<keyof typeof zh, string>

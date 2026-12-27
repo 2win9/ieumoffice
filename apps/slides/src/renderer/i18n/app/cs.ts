@@ -315,4 +315,11 @@ export const cs = {
   appStatusTableInsertFailed: 'Do této tabulky nelze vložit řádky ani sloupce',
   appStatusTableSplitFailed: 'Tyto buňky takto rozdělit nelze',
   appStatusTableFailed: 'Tabulku se nepodařilo změnit',
+  appStatusAutoCropNothing: 'Není co oříznout: obrázek nemá jednobarevný okraj',
+  appStatusClipboardNoPicture: 'Ve schránce není žádný obrázek',
+  appStatusPictureEffectUnsupported: 'U tohoto typu obrázku nelze tento efekt použít',
+  appStatusPicturesCompressNone: 'Žádný obrázek nebylo potřeba komprimovat',
+  appStatusPicturesCompressed: 'Zkomprimované obrázky: {n} (úspora {size})',
+  appStatusTransparentNone: 'V tomto místě není žádná barva, kterou by šlo zprůhlednit',
+  appStatusTransparentPick: 'Klikněte v obrázku na barvu, která má být průhledná',
 } satisfies Record<keyof typeof zh, string>

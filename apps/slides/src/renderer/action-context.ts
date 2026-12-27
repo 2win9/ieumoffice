@@ -86,6 +86,12 @@ export type CtxMenuState =
 
 export interface CropTargetState {
   sourceId: string
+  /** the entered group the picture is a member of */
+  groupId?: string
+  /** the picture's own turn and flip: `box` and `fullBox` are upright, in the space its box lies in */
+  turn?: { rotationDeg: number; flipH: boolean; flipV: boolean }
+  /** takes that upright space to the slide (CSS matrix); absent when it is the slide's */
+  matrix?: [number, number, number, number, number, number]
   /** Current (possibly cropped) on-screen box */
   box: { x: number; y: number; w: number; h: number }
   srcRect?: { l: number; t: number; r: number; b: number }

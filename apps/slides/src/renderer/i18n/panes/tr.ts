@@ -306,4 +306,5 @@ export const tr = {
   paneSelHide: 'Gizle',
   paneSelShow: 'Göster',
   paneSelRenameTip: 'Yeniden adlandırmak için çift tıklayın',
+  paneEffReflOffset: '{n} nk uzaklık',
 } satisfies Record<keyof typeof zh, string>

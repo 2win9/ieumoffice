@@ -320,4 +320,11 @@ export const tr = {
   appStatusTableInsertFailed: 'Bu tabloya satır veya sütun eklenemiyor',
   appStatusTableSplitFailed: 'Bu hücreler böyle bölünemez',
   appStatusTableFailed: 'Tablo değiştirilemedi',
+  appStatusAutoCropNothing: 'Kırpılacak bir şey yok: resmin düz renkli kenarlığı yok',
+  appStatusClipboardNoPicture: 'Panoda resim yok',
+  appStatusPictureEffectUnsupported: 'Bu tür resme bu efekt uygulanamaz',
+  appStatusPicturesCompressNone: 'Hiçbir resmin sıkıştırılması gerekmedi',
+  appStatusPicturesCompressed: '{n} resim sıkıştırıldı ({size} daha küçük)',
+  appStatusTransparentNone: 'Bu noktada saydam yapılacak renk yok',
+  appStatusTransparentPick: 'Resimde saydam yapılacak renge tıklayın',
 } satisfies Record<keyof typeof zh, string>

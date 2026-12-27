@@ -14,6 +14,7 @@ import type { SlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
 import type { RenderSlide, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
 import type { SlideTemplatePreviewRole } from '@genoffice/pipelines/slides/templates'
 import type {
+  PictureFormatPatch,
   ArrowEnd,
   CustGeomPathCmd,
   SlideComment,
@@ -81,6 +82,14 @@ export interface AutoSaveDefault {
   updatedAt: number
 }
 
+export interface SetEffectsOp {
+  slideIndex: number
+  sourceId: string
+  effects: SetEffectsPatch
+  /** every object to change, as one undo step; without it, `sourceId` alone */
+  targets?: ElementTarget[]
+}
+
 /** Effects patch for setEffects (mirrors pptx-engine's EffectsPatch): null clears an
  * effect, undefined leaves it untouched. Distances/radii in EMU (12700 per pt),
  * colors #RRGGBB or #RRGGBBAA. */
@@ -97,11 +106,40 @@ export interface SetEffectsPatch {
     kxDeg?: number
     kyDeg?: number
     algn?: string
+    /** black written by name, as PowerPoint's shadow gallery does */
+    blackAsPreset?: boolean
+    /** outer shadow that turns with the shape (PowerPoint's presets); left out, it does not */
+    rotWithShape?: boolean
   } | null
-  glow?: { color: string; radius: number } | null
-  /** startA/endPos as 0..1 fractions, blurRad/dist in EMU */
-  reflection?: { blurRad: number; startA: number; endPos: number; dist: number } | null
+  /** `scheme` names the theme colour (accent1…) `color` is, written with PowerPoint's saturation */
+  glow?: { color: string; radius: number; scheme?: string } | null
+  /** startA/endPos/endA as 0..1 fractions, blurRad/dist in EMU; endA is 0.003 when left out */
+  reflection?: {
+    blurRad: number
+    startA: number
+    endPos: number
+    dist: number
+    endA?: number
+  } | null
   softEdge?: number | null
+  /** 3-D rotation: <a:camera prst>, rot in 60,000ths of a degree; null is the flat camera */
+  camera?: {
+    prst: string
+    rot?: { lat: number; lon: number; rev: number }
+    /** field of view, 60,000ths of a degree */
+    fov?: number
+  } | null
+  /** null puts back the three-point rig a scene starts with */
+  lightRig?: { rig: string; dir?: string; rot?: { lat: number; lon: number; rev: number } } | null
+  /** Top bevel <a:bevelT>: preset name, width and height in EMU */
+  bevel?: { prst: string; w?: number; h?: number } | null
+  /** Bottom bevel <a:bevelB> */
+  bevelBottom?: { prst: string; w?: number; h?: number } | null
+  material?: string | null
+  /** Depth <a:sp3d extrusionH> (EMU) */
+  extrusion?: number | null
+  /** a width of 0 writes the contour colour alone */
+  contour?: { w: number; color: string } | null
 }
 
 export interface OpenResult {
@@ -1169,6 +1207,10 @@ export interface SetTableCellAnchorOp {
 export interface EditPictureSrcRectOp {
   slideIndex: number
   sourceId: string
+  /** the group the picture is a member of: its frame then changes by `frame`, not `boxPx` */
+  groupId?: string
+  /** a member's new frame in its own axes: left and top edges and size, as fractions of the present frame */
+  frame?: { l: number; t: number; w: number; h: number }
   /** Crop ratio per edge 0..1; null = remove the crop (full image) */
   srcRect: { l: number; t: number; r: number; b: number } | null
   /** Crop confirm also shrinks the element frame to the on-screen crop frame; applied
@@ -1176,6 +1218,13 @@ export interface EditPictureSrcRectOp {
    * the fitWidthPx viewport (rotation is left unchanged). Requires fitWidthPx. */
   boxPx?: { x: number; y: number; w: number; h: number }
   fitWidthPx?: number
+}
+
+/** The crop of several pictures of one slide, as one undo step. */
+export interface EditPictureSrcRectsOp {
+  slideIndex: number
+  fitWidthPx: number
+  items: Array<Pick<EditPictureSrcRectOp, 'sourceId' | 'groupId' | 'frame' | 'srcRect' | 'boxPx'>>
 }
 
 /** Group elements: merge ≥2 editable elements into one group. */
@@ -1355,6 +1404,43 @@ export type AddImageBytesOp = {
   | { xPx: number; yPx: number; wPx: number; hPx: number }
   | { naturalPx: { width: number; height: number }; centerPx?: { x: number; y: number } }
 )
+
+export type { PictureFormatPatch }
+/** Corrections, Color, Picture Styles and Reset Picture on the Picture Format tab */
+export interface FormatPictureOp {
+  slideIndex: number
+  sourceId: string
+  patch: PictureFormatPatch
+  /** the renderer could not measure the image: `patch.size` takes its height from the image part */
+  sizeFromImage?: boolean
+  /** every picture the pick reaches (default: `sourceId` alone), each with its own baked image */
+  targets?: Array<
+    ElementTarget & {
+      baked?: { base64: string; ext: string }
+      imageEffects?: PictureFormatPatch['imageEffects']
+    }
+  >
+}
+export interface PictureTargetRef {
+  slideIndex: number
+  sourceId: string
+  groupId?: string
+}
+export type PictureImageEffects = NonNullable<PictureFormatPatch['imageEffects']>
+/** Compress Pictures: `sourceIds` limits it to those pictures of `slideIndex`; `ppi` null keeps the resolution */
+export interface CompressPicturesOp {
+  slideIndex: number
+  sourceIds?: string[]
+  ppi: number | null
+  deleteCropped: boolean
+  /** Use Original Quality: a rewritten JPEG is stored at the highest quality */
+  original?: boolean
+}
+export interface SetAltTextOp {
+  slideIndex: number
+  sourceId: string
+  text: string
+}
 
 /** Swap a picture's backing image in place: frame, z-order, border and effects survive. */
 export interface ReplacePictureBytesOp {
@@ -1765,6 +1851,27 @@ export interface SlidesApi {
   getRenderSlides: () => Promise<RenderSlide[] | null>
   /** Update the picture crop srcRect (0..1 ratios; null = full image); returns the updated page */
   editPictureSrcRect: (op: EditPictureSrcRectOp) => Promise<RenderSlide | null>
+  editPictureSrcRects: (op: EditPictureSrcRectsOp) => Promise<RenderSlide | null>
+  /** the slide is reparsed: `sourceId` is the picture's new id */
+  formatPicture: (
+    op: FormatPictureOp,
+  ) => Promise<{ slide: RenderSlide; sourceId: string; targets: ElementTarget[] } | null>
+  /** The image a picture's saturation, tone and artistic effect are applied to, and those it has now */
+  pictureEffectSource: (
+    op: PictureTargetRef,
+  ) => Promise<{ base64: string; ext: string; effects: PictureImageEffects | null } | null>
+  compressPictures: (op: CompressPicturesOp) => Promise<{
+    changed: number
+    savedBytes: number
+    slides: RenderSlide[] | null
+    /** a layout or master changed, so every slide was read again and its element ids are new */
+    reparsed?: boolean
+    /** run from Slide Master view: every layout and master as it shows now */
+    master?: Array<{ partPath: string; slide: RenderSlide }>
+  } | null>
+  getAltText: (op: { slideIndex: number; sourceId: string }) => Promise<string>
+  setAltText: (op: SetAltTextOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  getThemeColors: () => Promise<{ name: string; colors: Record<string, string> } | null>
   /** Whole-picture opacity */
   editPictureOpacity: (op: EditPictureOpacityOp) => Promise<RenderSlide | null>
   /** Shape picture fill (the main process shows the image picker dialog; cancel returns null) */
@@ -1799,11 +1906,7 @@ export interface SlidesApi {
     anchor: 'top' | 'middle' | 'bottom'
   }) => Promise<RenderSlide | null>
   /** Shape/picture effects (shadow / glow / soft edge); null clears an effect */
-  setEffects: (op: {
-    slideIndex: number
-    sourceId: string
-    effects: SetEffectsPatch
-  }) => Promise<RenderSlide | null>
+  setEffects: (op: SetEffectsOp) => Promise<RenderSlide | null>
   /** Text box body properties (direction / autofit / internal margins / wrap) */
   setTextBodyProps: (op: {
     slideIndex: number

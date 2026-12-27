@@ -320,4 +320,11 @@ export const id = {
   appStatusTableInsertFailed: 'Tidak dapat menyisipkan baris atau kolom di tabel ini',
   appStatusTableSplitFailed: 'Sel ini tidak dapat dipisah seperti itu',
   appStatusTableFailed: 'Tabel tidak dapat diubah',
+  appStatusAutoCropNothing: 'Tidak ada yang dipotong: gambar tidak memiliki batas polos',
+  appStatusClipboardNoPicture: 'Tidak ada gambar di Clipboard',
+  appStatusPictureEffectUnsupported: 'Jenis gambar ini tidak dapat diberi efek tersebut',
+  appStatusPicturesCompressNone: 'Tidak ada gambar yang perlu dikompres',
+  appStatusPicturesCompressed: '{n} gambar dikompres ({size} lebih kecil)',
+  appStatusTransparentNone: 'Titik itu tidak memiliki warna untuk dijadikan transparan',
+  appStatusTransparentPick: 'Klik warna pada gambar yang ingin dijadikan transparan',
 } satisfies Record<keyof typeof zh, string>

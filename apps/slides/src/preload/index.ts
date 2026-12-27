@@ -63,7 +63,11 @@ import type {
   DuplicateElementsOp,
   EditTableCellOp,
   EditChartOp,
+  CompressPicturesOp,
   EditPictureSrcRectOp,
+  EditPictureSrcRectsOp,
+  FormatPictureOp,
+  PictureTargetRef,
   EditPictureOpacityOp,
   GroupElementsOp,
   UngroupElementOp,
@@ -124,7 +128,8 @@ import type {
   SlidesApi,
   AutoSaveDefault,
   UiTheme,
-  SetEffectsPatch,
+  SetAltTextOp,
+  SetEffectsOp,
 } from '../shared/ipc'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
 import {
@@ -284,6 +289,15 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:edit-connector-endpoints', op),
   editPictureSrcRect: (op: EditPictureSrcRectOp) =>
     ipcRenderer.invoke('slides:edit-picture-src-rect', op),
+  editPictureSrcRects: (op: EditPictureSrcRectsOp) =>
+    ipcRenderer.invoke('slides:edit-picture-src-rects', op),
+  formatPicture: (op: FormatPictureOp) => ipcRenderer.invoke('slides:format-picture', op),
+  pictureEffectSource: (op: PictureTargetRef) =>
+    ipcRenderer.invoke('slides:picture-effect-source', op),
+  compressPictures: (op: CompressPicturesOp) => ipcRenderer.invoke('slides:compress-pictures', op),
+  getAltText: (op) => ipcRenderer.invoke('slides:get-alt-text', op),
+  setAltText: (op: SetAltTextOp) => ipcRenderer.invoke('slides:set-alt-text', op),
+  getThemeColors: () => ipcRenderer.invoke('slides:get-theme-colors'),
   editPictureOpacity: (op: EditPictureOpacityOp) =>
     ipcRenderer.invoke('slides:edit-picture-opacity', op),
   editImageFill: (op: EditFillImageOp) => ipcRenderer.invoke('slides:edit-image-fill', op),
@@ -305,8 +319,7 @@ const api: SlidesApi = {
   setTextBodyProps: (op: Parameters<SlidesApi['setTextBodyProps']>[0]) =>
     ipcRenderer.invoke('slides:set-text-body-props', op),
   clipboardContents: () => ipcRenderer.invoke('slides:clipboard-contents'),
-  setEffects: (op: { slideIndex: number; sourceId: string; effects: SetEffectsPatch }) =>
-    ipcRenderer.invoke('slides:set-effects', op),
+  setEffects: (op: SetEffectsOp) => ipcRenderer.invoke('slides:set-effects', op),
   clipboardExternal: (only?: 'image' | 'text') =>
     ipcRenderer.invoke('slides:clipboard-external', only),
   groupElements: (op: GroupElementsOp) => ipcRenderer.invoke('slides:group-elements', op),

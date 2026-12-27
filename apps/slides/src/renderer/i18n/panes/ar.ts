@@ -303,4 +303,5 @@ export const ar = {
   paneSelHide: 'إخفاء',
   paneSelShow: 'إظهار',
   paneSelRenameTip: 'انقر نقرًا مزدوجًا لإعادة التسمية',
+  paneEffReflOffset: 'إزاحة {n} نقطة',
 } satisfies Record<keyof typeof zh, string>

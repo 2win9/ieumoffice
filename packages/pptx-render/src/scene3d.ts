@@ -49,6 +49,8 @@ export interface ExtrusionFaceRender {
 export interface ReliefLight {
   gain: [number, number, number]
   add: number
+  /** How much of what lies behind it is hidden (0..1), when that is not all */
+  hides?: number
 }
 
 /** One lit piece of a bitmap's surface: a strip of its bevel or a wall */
@@ -584,6 +586,10 @@ const LAMBERT: MaterialParams = { diffuse: 1, ambient: 1 }
 // are the default to the digit; metal and softEdge a twentieth lighter; dkEdge 0.8 of it on
 // the face and both walls; flat one tone, 0.965 of the fill, on all three
 const MATERIALS: Record<string, MaterialParams> = {
+  // the same but for the highlight, which that camera does not show (a picture with a bevel under
+  // two rigs and three cameras: matte has none, plastic 1.85 of the default's)
+  matte: { diffuse: 1, ambient: 1, sheen: 0 },
+  plastic: { diffuse: 1, ambient: 1, sheen: 1.85 * 0.295 },
   metal: { diffuse: 1.05, ambient: 1 },
   softEdge: { diffuse: 1.05, ambient: 1 },
   legacyMetal: { diffuse: 0.55, ambient: 0.6 },
@@ -879,9 +885,13 @@ interface Face3 {
 // A bitmap's round bevel is cut finer than a shape's and lit smoothly across each strip
 const RELIEF_ROUND_STEPS = 10
 
-function reliefLight(light: { f: number[]; s: number }): ReliefLight {
+function reliefLight(light: { f: number[]; s: number; a?: number }): ReliefLight {
   const g = (i: number) => Math.round(Math.max(0, light.f[i]!) * 1000) / 1000
-  return { gain: [g(0), g(1), g(2)], add: Math.max(0, Math.min(255, Math.round(light.s))) }
+  return {
+    gain: [g(0), g(1), g(2)],
+    add: Math.max(0, Math.min(255, Math.round(light.s))),
+    ...(light.a != null ? { hides: Math.round(light.a * 1000) / 1000 } : {}),
+  }
 }
 
 /**
@@ -1715,7 +1725,11 @@ export function buildBevelFaces(input: BuildBevelInput): ExtrusionRender | null 
   const eye: Vec3 = [0, 0, 1]
   const lit = (normal: Vec3) => parseRgb(shade(base, normal, eye, rig, lightXf))
   const litFace = lit(eye)
-  const reliefAt = (normal: Vec3) => reliefLight(surfaceLight(normal, eye, rig, lightXf))
+  // on a picture: matte has no highlight, plastic more of it, and clear lets the page through
+  const coated = ['matte', 'plastic', 'clear'].includes(scene.material ?? '')
+  const pictureMat = coated ? MATERIALS[scene.material!] : undefined
+  const reliefAt = (normal: Vec3) =>
+    reliefLight(surfaceLight(normal, eye, rig, lightXf, pictureMat))
   const relief: ReliefFaceRender[] = []
   const fillAlpha = alpha ? parseInt(alpha, 16) / 255 : 1
   // the strips keep their distance from the face

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PictureRenderNode } from '@genoffice/pptx-render'
 import { biLevelPixels, lumChannel } from '../src/renderer/konva-adapter'
-import { outsideOf, pictureLine, reflectedSpan } from '../src/renderer/picture-draw'
+import { bandsOf, outsideOf, pictureLine, reflectedSpan } from '../src/renderer/picture-draw'
 
 const stroke = { color: '#C00000', widthPx: 8, widthPt: 6 }
 const pic = (over: Partial<PictureRenderNode> = {}) =>
@@ -32,6 +32,17 @@ describe('the line of a picture', () => {
 
   it('lies on the edge of one that has a body', () => {
     expect(pictureLine(pic({ body: true }))).toMatchObject({ x: 0, w: 100, widthPx: 8 })
+  })
+
+  it('has the thick strand of a compound line on the outside', () => {
+    const near = (compound?: 'thickThin' | 'tri') =>
+      bandsOf({ ...stroke, compound }).map((band) => band.map((v) => Math.round(v * 100) / 100))
+    expect(near('thickThin')).toEqual([
+      [0.4, 1],
+      [0, 0.2],
+    ])
+    expect(near('tri')).toHaveLength(3)
+    expect(near()).toEqual([[0, 1]])
   })
 
   it('is part of what a reflection mirrors', () => {

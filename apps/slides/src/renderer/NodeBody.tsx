@@ -69,6 +69,7 @@ import {
   reflectedSpan,
   type PictureLine,
 } from './picture-draw'
+import { usePicturePreview } from './picture-preview'
 import { castGlow, castShadow, laidOver, sheet, softenEdges, type Laid } from './silhouette'
 
 export interface NodeBodyProps {
@@ -99,6 +100,7 @@ export const NodeBody = React.memo(function NodeBody({
   // subscription re-renders past React.memo so glyph y props recompute (a batchDraw alone
   // repaints stale positions).
   useSyncExternalStore(subscribeFontsEpoch, getFontsEpoch)
+  const preview = usePicturePreview(node.sourceId)
   const { box } = node
 
   // Reflection: a flipped fading copy of the node drawn below it, then the node itself
@@ -153,12 +155,18 @@ export const NodeBody = React.memo(function NodeBody({
 
   if (node.type === 'picture') {
     const pic = node as PictureRenderNode
-    const rawImg = pic.dataUrl ? images.get(pic.dataUrl) : undefined
+    // a hovered gallery cell stands in for the image; recolor and corrections still go over it
+    const rawImg = preview
+      ? (preview.image as unknown as HTMLImageElement)
+      : pic.dataUrl
+        ? images.get(pic.dataUrl)
+        : undefined
+    const rawKey = preview ? preview.key : (pic.dataUrl ?? '')
     // recolor effects change the pixels; the derived key keeps processed variants out of raw cache slots
-    const srcKey = processedImageKey(pic.dataUrl ?? '', pic)
+    const srcKey = processedImageKey(rawKey, pic)
     const procImg =
       rawImg && hasBlipEffects(pic)
-        ? (processedImage(rawImg, pic.dataUrl ?? '', pic) as HTMLImageElement)
+        ? (processedImage(rawImg, rawKey, pic) as HTMLImageElement)
         : rawImg
     // ≤2×2 pictures stretch to one flat color in PowerPoint (crop is meaningless there)
     const tiny = !!procImg && isDegenerateImage(procImg)
