@@ -15,7 +15,8 @@ export function spotOf(element: Element | null): FocusSpot | null {
   return { element, row: element.closest<HTMLElement>('[data-row]')?.dataset.row }
 }
 
-function rowMain(box: HTMLElement, row: string | undefined): HTMLElement | null {
+/** What takes the focus for a row, in whichever list it is */
+export function rowMain(box: HTMLElement, row: string | undefined): HTMLElement | null {
   const rows = [...box.querySelectorAll<HTMLElement>('[data-row]')]
   const found = rows.find((each) => each.dataset.row === row)
   if (!found) return null

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import type { ProjectId } from '@genoffice/project-store'
 import type {
@@ -13,6 +13,7 @@ import { diskPath, nameOf } from './document-path'
 import type { DocumentActions } from './document-rows'
 import { DocumentSection } from './DocumentSection'
 import { doneText } from './done-text'
+import { rowMain } from './focus'
 import { QuickLook } from './QuickLook'
 import { ReferenceSection, shownReferences } from './ReferenceSection'
 import type { DraggedDocument } from './section-drop'
@@ -38,6 +39,7 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
   const [traced, setTraced] = useState<string | null>(null)
   const [dragged, setDragged] = useState<DraggedDocument | null>(null)
   const [previewed, setPreviewed] = useState<string | null>(null)
+  const box = useRef<HTMLDivElement>(null)
   const { folderPath } = snapshot.project
   const readOnly = snapshot.newer || snapshot.unwritable
 
@@ -114,7 +116,7 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
   )
 
   return (
-    <div className="project-view is-documents">
+    <div ref={box} className="project-view is-documents">
       {readOnly && (
         <p className="project-notice" role="note">
           {shell(snapshot.newer ? 'newer' : 'unwritable')}
@@ -164,7 +166,9 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
             onStep={(path) => {
               const rows = [...snapshot.made, ...snapshot.reference]
               const next = rows.find((row) => diskPath(folderPath, row.path) === path)
-              if (next) setPreviewed(next.path)
+              if (!next || !box.current) return
+              setPreviewed(next.path)
+              rowMain(box.current, `document:${next.path}`)?.focus()
             }}
             onOpen={() => {
               setPreviewed(null)

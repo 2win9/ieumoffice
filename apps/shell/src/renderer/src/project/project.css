@@ -209,7 +209,7 @@
 }
 
 .project-rows > li + li,
-.project-rows + *,
+.project-frame > .project-rows + *,
 .project-line-offer + * {
   border-top: 1px solid var(--border);
 }
@@ -371,7 +371,7 @@ button.project-written:hover,
 }
 
 .project-shared-value {
-  flex: 1 1 200px;
+  flex: 1 1 136px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -390,6 +390,14 @@ button.project-written:hover,
 
 .project-shared-old strong {
   font-weight: 600;
+}
+
+.project-shared-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-inline-start: auto;
 }
 
 /* the same room before and after the places were counted */
@@ -568,13 +576,10 @@ fieldset.project-field > legend {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  padding: 8px 8px 8px 16px;
+  padding-block: 8px;
+  padding-inline: 16px 8px;
   cursor: default;
   user-select: none;
-}
-
-[dir='rtl'] .project-row {
-  padding: 8px 16px 8px 8px;
 }
 
 .project-row:hover,
@@ -611,6 +616,10 @@ fieldset.project-field > legend {
   font-weight: 400;
 }
 
+[aria-labelledby='project-reference'] .project-row {
+  padding-block: 4px;
+}
+
 .project-trace {
   color: var(--accent);
   font-size: 13px;
@@ -634,6 +643,7 @@ fieldset.project-field > legend {
   gap: 4px 8px;
   min-width: 0;
   min-height: 28px;
+  margin-inline-start: auto;
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -666,6 +676,9 @@ fieldset.project-field > legend {
 .project-menu-place {
   position: fixed;
   z-index: 20;
+  /* as wide as its words, also when it opens near the edge */
+  width: max-content;
+  max-width: calc(100vw - 16px);
 }
 
 .project-menu {

@@ -16,18 +16,23 @@ export function formatValue(kind: SharedKind, held: HeldValue, lang: Lang): stri
 /** An amount that does not name its currency is in won */
 export const currencyOf = (held: Pick<HeldValue, 'currency'>): string => held.currency ?? 'KRW'
 
+const KO_WEEKDAYS = '일월화수목금토'
+
 function dateText(value: string, lang: Lang): string | null {
   const read = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (!read) return null
-  const text = new Intl.DateTimeFormat(lang, {
+  const [year, month, day] = [Number(read[1]), Number(read[2]), Number(read[3])]
+  const at = Date.UTC(year, month - 1, day)
+  // written out: how `Intl` sets the weekday apart in Korean changes with its version
+  if (lang === 'ko')
+    return `${year}년 ${month}월 ${day}일(${KO_WEEKDAYS[new Date(at).getUTCDay()]})`
+  return new Intl.DateTimeFormat(lang, {
     timeZone: 'UTC',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
     weekday: 'short',
-  }).format(Date.UTC(Number(read[1]), Number(read[2]) - 1, Number(read[3])))
-  // Korean documents write the weekday right after the day
-  return lang === 'ko' ? text.replace(' (', '(') : text
+  }).format(at)
 }
 
 function timeText(value: string, lang: Lang): string | null {

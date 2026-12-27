@@ -104,7 +104,8 @@ export interface SharedEditorProps {
   /** ISO 4217, for a new amount */
   defaultCurrency: string
   aiOn: boolean
-  onSaved: (result: Extract<SaveSharedResult, { status: 'ok' }>) => void
+  /** done when the editor may go; until then nothing is saved again */
+  onSaved: (result: Extract<SaveSharedResult, { status: 'ok' }>) => Promise<void>
   /** takes the item off the list; false when that did not work */
   onRemove?: () => Promise<boolean>
   onClose: () => void
@@ -172,7 +173,7 @@ export function SharedEditor(props: SharedEditorProps): ReactElement {
           ai,
         },
       })
-      if (result?.status === 'ok') props.onSaved(result)
+      if (result?.status === 'ok') await props.onSaved(result)
       else if (result?.status === 'invalid') setInvalid(result.field)
       else setProblem(doneText(shell, result?.status))
     })

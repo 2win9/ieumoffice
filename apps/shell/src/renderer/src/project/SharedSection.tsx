@@ -64,7 +64,7 @@ export function SharedSection(props: SharedSectionProps): ReactElement {
     projectId,
     defaultCurrency: snapshot.defaultCurrency,
     aiOn: props.aiOn,
-    onSaved: (result: Saved) => void saved(result),
+    onSaved: saved,
     onClose: () => edit(null),
   }
 
@@ -198,33 +198,35 @@ function SharedLine(props: SharedLineProps): ReactElement {
             </button>
           </span>
         )}
-        {row.places > 0 ? (
-          <button
-            type="button"
-            className="project-written"
-            aria-pressed={tracing}
-            aria-label={tx('writtenAria', { name: row.name, written })}
-            onClick={() => props.onTrace(tracing ? null : row.id)}
-          >
-            {written}
-          </button>
-        ) : (
-          <span className="project-written">
-            {tx(snapshot.counting ? 'counting' : 'notWritten')}
-          </span>
-        )}
-        {!readOnly && (
-          <button
-            type="button"
-            className="project-link"
-            data-row-main=""
-            aria-expanded={props.editing}
-            aria-label={`${tx('edit')}: ${row.name}`}
-            onClick={props.onEdit}
-          >
-            {tx('edit')}
-          </button>
-        )}
+        <span className="project-shared-end">
+          {row.places > 0 ? (
+            <button
+              type="button"
+              className="project-written"
+              aria-pressed={tracing}
+              aria-label={tx('writtenAria', { name: row.name, written })}
+              onClick={() => props.onTrace(tracing ? null : row.id)}
+            >
+              {written}
+            </button>
+          ) : (
+            <span className="project-written">
+              {tx(snapshot.counting ? 'counting' : 'notWritten')}
+            </span>
+          )}
+          {!readOnly && (
+            <button
+              type="button"
+              className="project-link"
+              data-row-main=""
+              aria-expanded={props.editing}
+              aria-label={`${tx('edit')}: ${row.name}`}
+              onClick={props.onEdit}
+            >
+              {tx('edit')}
+            </button>
+          )}
+        </span>
       </div>
       {link && (
         <LinkNote row={row} link={link}>
@@ -264,7 +266,7 @@ function SharedLine(props: SharedLineProps): ReactElement {
         </p>
       )}
       {aiOn && !row.heldBack && !row.ai && <p className="project-shared-note">{tx('notSent')}</p>}
-      {asksWas && <WasQuestion {...props} />}
+      {asksWas && !props.editing && <WasQuestion {...props} />}
     </>
   )
 }
