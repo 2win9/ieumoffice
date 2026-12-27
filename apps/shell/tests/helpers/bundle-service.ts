@@ -100,7 +100,8 @@ export class ServiceWorld {
           .map(({ id, path }) => ({ id, root: path })),
       // every walk is a new one: tests change files faster than a list grows old
       files: createCachedFileLister({ ttlMs: 0 }),
-      fileChanged: () => {},
+      filesChanged: () => {},
+      fileWritten: () => {},
       resolveCloudOnly: async (paths) =>
         new Map(paths.map((path) => [path, this.cloudOnly.has(path)])),
       indexedText: (path) => this.indexed.get(path) ?? null,
@@ -188,11 +189,14 @@ export class ServiceWorld {
 
   /** The project's tab once everything is read */
   async snapshot(id = this.id): Promise<BundleSnapshot> {
+    // a screen that asks because it was told gets what was read then; this one looks anew
+    this.time += 5_000
     for (;;) {
+      const told = this.changed.length
       const answer = await this.service.open(id)
       if (answer.status !== 'ok') throw new Error(answer.status)
       if (!answer.counting) return answer
-      await new Promise((resolve) => setTimeout(resolve, 5))
+      while (this.changed.length === told) await new Promise((resolve) => setTimeout(resolve, 5))
     }
   }
 

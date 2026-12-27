@@ -50,7 +50,6 @@ export interface Found {
   unconfirmed: Record<string, number>
   values: Map<string, DocumentValues>
   suggestions: Suggestion[]
-  isCounting: boolean
 }
 
 export interface ReadingDeps {
@@ -108,6 +107,9 @@ export class ProjectReading {
     return this.running !== null
   }
 
+  /** A first reading began at some time */
+  isStarted = false
+
   /** Done when a reading that began after this call has ended. Never rejects */
   again(): Promise<void> {
     if (!this.running) return this.start()
@@ -120,16 +122,16 @@ export class ProjectReading {
 
   /** Done as soon as the folder is known: its documents can be shown before they are read */
   async known(): Promise<void> {
-    if (!this.running) void this.start()
     if (!this.found) await this.begun
   }
 
-  /** The reading that runs, or a new one */
-  current(): Promise<void> {
-    return this.running ?? this.start()
+  /** The end of what is going on, if anything is */
+  async current(): Promise<void> {
+    await (this.next ?? this.running)
   }
 
   private start(): Promise<void> {
+    this.isStarted = true
     let begin = (): void => {}
     this.begun = new Promise((resolve) => (begin = resolve))
     this.running = this.read(begin)
@@ -139,7 +141,6 @@ export class ProjectReading {
       .catch((error: unknown) => {
         this.deps.log("[bundle] a project's documents could not be read", error)
         this.failure = error ?? true
-        if (this.found) this.found.isCounting = false
       })
       .finally(() => {
         begin()
@@ -177,7 +178,6 @@ export class ProjectReading {
       unconfirmed: await aligner.unconfirmed(id),
       values: kept(before?.values),
       suggestions: before?.suggestions ?? [],
-      isCounting: true,
     }
     this.found = found
     begin()
@@ -216,7 +216,6 @@ export class ProjectReading {
     found.suggestions = await this.suggestions(found, away)
     // a document that has a password now has no copies any more
     found.unconfirmed = await aligner.unconfirmed(id)
-    found.isCounting = false
     this.remember(found)
   }
 

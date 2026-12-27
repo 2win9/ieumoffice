@@ -31,10 +31,10 @@ import type {
 import { BUNDLE_LIMITS } from '@genoffice/project-store/bundle-api'
 import { canonicalPath, relativeInside } from '../paths'
 import type { CloudOnlyResolver, VisibleFile, VisibleFileLister } from '../project-files'
-import type { BundleUpdateResult, ContextAsking } from '../project-guide'
+import type { BundleUpdateResult } from '../project-guide'
 import { createAligner, type Aligner, type AlignerDeps } from './aligner'
 import { CloudVerdicts } from './cloud'
-import { extOf, locate, nameIn, pathKeys, type BundleGuide, type ProjectFolder } from './documents'
+import { extOf, locate, nameIn, pathKeys, type BundleGuide } from './documents'
 import { bundlePath, withOldValue, type BundleChange, type ValueSearch } from './file'
 import { ForAi } from './for-ai'
 import { linkView } from './links'
@@ -44,7 +44,6 @@ import { Proposals } from './proposals'
 import { canAlign, Roles } from './roles'
 import {
   currencyFor,
-  isSameHeld,
   itemOf,
   namesWithSameValue,
   readName,
@@ -88,8 +87,10 @@ export interface BundleServiceDeps extends Pick<
   writeState(path: string, value: unknown): void
   /** The files of a project an AI may see */
   files: VisibleFileLister
-  /** A file is new, or another one now: lists and the search index read it again */
-  fileChanged(path: string): void
+  /** There are other files than a moment ago, or other versions: `files` walks again */
+  filesChanged(): void
+  /** The app itself changed the file: the search index reads it again */
+  fileWritten(path: string): void
   resolveCloudOnly: CloudOnlyResolver
   /** The text the search index has for this version of a file */
   indexedText(path: string, version: FileVersion): string | null
@@ -183,7 +184,7 @@ export interface BundleService {
 const OPEN_WAIT_MS = 80
 /** A screen is told at most this often that there is more */
 const TELL_EVERY_MS = 300
-/** The answer to being told needs no reading of its own: nothing happened since */
+/** A screen that asks because it was told needs no reading of its own */
 const TOLD_FRESH_MS = 2_000
 const REFERENCES_SHOWN = 5
 const REFERENCES_SEARCHED = 200
@@ -249,7 +250,8 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     reopenFile: deps.reopenFile,
     noteWritten: (path) => {
       cloud.isHere(path)
-      deps.fileChanged(path)
+      deps.filesChanged()
+      deps.fileWritten(path)
     },
     chooseExportPath: deps.chooseExportPath,
     log,
@@ -311,10 +313,8 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     if (!project || project.tellTimer) return
     project.tellTimer = setTimeout(() => {
       project.tellTimer = null
-      if (!project.reading.isRunning) {
-        project.owesTell = false
-        project.toldAt = deps.now()
-      }
+      if (!project.reading.isRunning) project.owesTell = false
+      project.toldAt = deps.now()
       deps.changed(id)
     }, TELL_EVERY_MS)
     project.tellTimer.unref?.()
@@ -481,7 +481,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       reference: shown.map((file) => documentRow(id, found, file.relPath, file, unconfirmed)),
       otherCount: others.length - shown.length,
       suggestionCount: found.suggestions.length,
-      counting: found.isCounting,
+      counting: false,
       defaultCurrency: currencyFor(found.values.values(), deps.language()),
     }
   }
@@ -489,24 +489,25 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
   const open = async (id: ProjectId): Promise<OpenBundleResult> => {
     const project = projectOf(id)
     const { reading } = project
-    const isFresh = !reading.isRunning && deps.now() - project.toldAt < TOLD_FRESH_MS
+    const isTold = deps.now() - project.toldAt < TOLD_FRESH_MS
     project.toldAt = 0
-    if (!isFresh) {
-      const reads = reading.current()
-      await reading.known()
-      await Promise.race([reads, new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_MS))])
-    }
+    // asked for a reason of its own: a file may have changed after the running reading saw it
+    const reads = isTold && reading.isStarted ? reading.current() : reading.again()
+    let isDone = false
+    const end = reads.then(() => {
+      isDone = true
+    })
+    await reading.known()
+    await Promise.race([end, new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_MS))])
     const { found } = reading
     if (!found && reading.failure) throw new Error('the project could not be read')
-    const snapshot = found && (await snapshotOf(id, found))
-    if (!snapshot) return { status: 'missing' }
-    if (snapshot.counting) {
+    const isCounting = !isDone
+    if (isCounting) {
       project.owesTell = true
-      // it may have ended while this answer was made
-      if (reading.isRunning) void reading.current().then(() => tell(id))
-      else tell(id)
+      void end.then(() => tell(id))
     }
-    return snapshot
+    const snapshot = found && (await snapshotOf(id, found))
+    return snapshot ? { ...snapshot, counting: isCounting } : { status: 'missing' }
   }
 
   // ────────────────────────── shared content ──────────────────────────
@@ -898,7 +899,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
   const documentSaved: BundleService['documentSaved'] = (path) =>
     inTurn(async () => {
       cloud.isHere(path)
-      deps.fileChanged(path)
+      deps.filesChanged()
       const joined = await roles.edited(path)
       for (const { id, relPath } of roles.holdersOf(path)) {
         const isListed = projects.has(id)
@@ -931,14 +932,14 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
 
   const documentMade: BundleService['documentMade'] = (path, sources) =>
     inTurn(async () => {
-      deps.fileChanged(path)
+      deps.filesChanged()
       const id = await roles.made(path, sources)
       if (id) refresh(id)
     }, undefined)
 
   const moved: BundleService['moved'] = (oldPath, newPath) =>
     inTurn(async () => {
-      deps.fileChanged(newPath)
+      deps.filesChanged()
       const [from, to] = [canonicalPath(oldPath), canonicalPath(newPath)]
       for (const { id, root } of deps.projects()) {
         const oldRel = bundlePath(relativeInside(root, from, platform))

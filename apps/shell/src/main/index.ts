@@ -705,6 +705,8 @@ import {
   type ProjectWindow,
 } from './projects/project-ipc'
 import { createProjectWorkspace, isInProjectFolder } from './projects/project-workspace'
+import { ProjectBundles } from './project-bundles'
+import { forgetAiRun, noteAiRun } from '@genoffice/electron-utils/ai-activity'
 import { PROJECT_UNAVAILABLE, ProjectFolderTools, type DownloadAsk } from './projects/project-tools'
 import {
   runExporterWithLegacyConversion,
@@ -5862,6 +5864,7 @@ function applyPendingDir(wcId: number, filePath: string): string {
     return filePath
   }
   afterFileMoved(filePath, target)
+  projectBundles.moved(filePath, target)
   return target
 }
 
@@ -5933,6 +5936,7 @@ function fileTargetSources(): FileTargetSources {
 /** a folder moved/renamed: re-key every tracked file that lived under it */
 function afterFolderMoved(oldDir: string, newDir: string, filesBefore: readonly string[]): void {
   for (const file of filesBefore) afterFileMoved(file, rebasePath(file, oldDir, newDir))
+  projectBundles.moved(oldDir, newDir)
 }
 
 const folderWatchers = new Map<string, FolderWatcher>()
@@ -7799,6 +7803,7 @@ function projectFolderServices(): ProjectFolderRuntime {
       resolveCloudOnly: projectListCloudOnly,
       list: projectFileLister,
     }),
+    sharedForAi: (project, asking) => projectBundles.service.sharedForAi(project, asking),
   })
   const chats = new ProjectChatStore({ guide, trash: (path) => shell.trashItem(path) })
   const scopes = new KbRunScopes()
@@ -7848,6 +7853,7 @@ async function writeProjectNewDocument(
   const written = await newDocuments.writeFor(webContentsId, fileName, bytes)
   // the new file belongs in the next file list right away
   if (written) projectFileLister.invalidate()
+  if (written) void projectBundles.service.documentMade(written, [])
   return written
 }
 
@@ -7927,11 +7933,15 @@ function trackProjectContents(contents: WebContents): void {
     projectTrackedContents.delete(id)
     projectFolderIpc?.forget(id)
     projectWorkspace.forget(id)
+    projectBundles.forget(id)
+    forgetAiRun(id)
   })
   contents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return
     projectFolderIpc?.reset(id)
     projectWorkspace.reset(id)
+    projectBundles.forget(id)
+    forgetAiRun(id)
   })
 }
 
@@ -7967,7 +7977,32 @@ const projectWorkspace = createProjectWorkspace({
   send: sendToContents,
 })
 
+/** The projects' linked documents: the shared content, aligning, taking back */
+const projectBundles = new ProjectBundles({
+  guide: () => projectFolderServices().guide,
+  scopes: () => projectFolderServices().scopes,
+  settingsPath: APP_SETTINGS_PATH,
+  tabs: () => tabManager,
+  files: projectFileLister,
+  resolveCloudOnly: (paths) => resolveCloudOnly(paths),
+  index: () => (ensureFileIndexer() ? fileIndexStore : null),
+  refreshIndex: () => fileIndexer?.refresh(),
+  recentFiles: () => readRecentFiles(),
+  saveFolder: () => defaultSaveDir(),
+  language: () => currentLang(),
+  windowOf: projectWindowOf,
+  // a project's tab is never in a window of its own
+  dialogParent: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow : null),
+  openDocument: async (path) => (await openDocumentPathAnswered(path)) === true,
+  openWorkspace: (projectId, view) => projectWorkspace.open(projectId, view),
+  listens: (sender) => projectWorkspace.listens(sender),
+  track: trackProjectContents,
+  send: sendToContents,
+  alignMarksChanged: (path) => projectFolderIpc?.alignMarksChanged(path),
+})
+
 function registerProjectFolderChannels(): void {
+  projectBundles.registerIpc()
   projectFolderIpc = registerProjectFolderIpc({
     services: projectFolderServices,
     handle: (channel, handler) =>
@@ -8016,12 +8051,16 @@ function registerProjectFolderChannels(): void {
     },
     // the index walks the listed project folders: follow additions, removals and moves
     projectsChanged: () => {
+      projectBundles.projectsChanged()
       projectFileLister.invalidate()
       fileIndexer?.refresh()
     },
     projectChanged: (projectId, part) => {
       if (part === 'settings') void projectWorkspace.refreshTitles(projectId)
+      if (part === 'settings') projectBundles.projectChanged(projectId)
     },
+    noteRun: noteAiRun,
+    alignMarks: (docPath) => projectBundles.service.marksOf(docPath),
     resolveCloudOnly: projectListCloudOnly,
     presetProjectOf: (sender) => newDocuments.presetProjectOf(sender),
   })
@@ -8499,6 +8538,7 @@ function registerHomeIpc(): void {
         return { ok: false, error: err instanceof Error ? err.message : tm('errRenameFailed') }
       }
       afterFileMoved(path, target)
+      projectBundles.moved(path, target)
       return { ok: true, path: target }
     },
   )
@@ -8891,7 +8931,10 @@ function registerHomeIpc(): void {
       for (const { from, to } of result.moved) {
         const files = dirFiles.get(from)
         if (files) afterFolderMoved(from, to, files)
-        else afterFileMoved(from, to)
+        else {
+          afterFileMoved(from, to)
+          projectBundles.moved(from, to)
+        }
       }
       return result
     },
@@ -12806,6 +12849,7 @@ app.whenReady().then(async () => {
     menuKind: () => linkMenuKind(),
     applyMenu: (kind) => applyMenuFor(kind),
   })
+  projectBundles.start()
   configureMcpRuntime({
     version: app.getVersion(),
     defaultSaveDir: () => defaultSaveDir(),
@@ -13245,6 +13289,7 @@ function releaseAppResources(): void {
     // the settings file is not writable now; the list order is only a convenience
   }
   fileIndexer?.stop()
+  projectBundles.close()
   stopParseSidecar()
   fileIndexStore?.close()
   for (const watcher of folderWatchers.values()) watcher.close()
@@ -13271,6 +13316,7 @@ function releaseAppResources(): void {
 // the app. A process killed outright runs nothing: the next start cleans up.
 process.on('exit', () => {
   fileIndexer?.stop()
+  projectBundles.close()
   stopParseSidecar()
   cleanupPdfToolsOnQuit()
   stopGosuBuilds()
