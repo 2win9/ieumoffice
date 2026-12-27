@@ -9,6 +9,7 @@ import { projectTabText, type ProjectTabTextOf } from '../../src/renderer/src/i1
 import type { ProjectTabGroup } from '../../src/renderer/src/i18n/project-tab/types'
 import { ProjectApp } from '../../src/renderer/src/project/ProjectApp'
 import { fakeBundleBridge, fakeFolderBridge, PROJECT, snapshotOf } from './fake-project-bundle'
+import { fakeAiOffice } from './fake-project-ai'
 
 /** A project's tab on a page with fake bridges, and what a person does there */
 
@@ -36,7 +37,9 @@ export function openPage() {
   const page = window as unknown as Record<string, unknown>
   window.projectBundleApi = bundle as unknown as ProjectBundleApi
   window.projectFolderApi = fakeFolderBridge() as unknown as ProjectFolderApi
-  page.aiOffice = { revealPath: async () => undefined }
+  page.aiOffice = { ...fakeAiOffice(), revealPath: async () => undefined }
+  // the AI panel scrolls to its newest message, which jsdom cannot
+  Element.prototype.scrollTo = () => undefined
   const host = document.createElement('div')
   document.body.append(host)
   const root: Root = createRoot(host)
