@@ -1285,12 +1285,13 @@ function workbookNameRef(
   return parseSheetQualifiedRef(ref) ? ref : ''
 }
 
-export function navigateToAnchor(
+/// The sheet name and cells a location names. `sheetName` is null for a location
+/// without one (`D20`), which Excel follows on the sheet that holds the link.
+function anchorTarget(
   runtime: UniverRuntime,
   location: string,
-  setMessage: (message: string) => void,
   fileNames: WorkbookFile['definedNames'],
-): void {
+): { sheetName: string | null; cells: string } | null {
   const match = /^'?([^'!]+)'?!(\$?[A-Z]+\$?[0-9]+)/.exec(location)
   // The location comes from the workbook file, so a malformed one must end in
   // the message below, not in an error escaping the click handler.
@@ -1305,14 +1306,56 @@ export function navigateToAnchor(
   // The parser trims, but an unquoted sheet name may start with a space.
   const name = /^\s/.test(location) ? match?.[1] : (parsed?.sheetName ?? match?.[1])
   const cells = parsed?.range ?? match?.[2]
+  if (name && cells) return { sheetName: name, cells }
+  if (location.includes('!')) return null
+  const bare = parseSheetQualifiedRef(`Sheet!${location}`)
+  return bare && { sheetName: null, cells: bare.range }
+}
+
+/// Some programs write the link as a URL and percent-encode the sheet name.
+function percentDecoded(location: string): string {
+  try {
+    return decodeURIComponent(location)
+  } catch {
+    return location
+  }
+}
+
+export function navigateToAnchor(
+  runtime: UniverRuntime,
+  location: string,
+  setMessage: (message: string) => void,
+  fileNames: WorkbookFile['definedNames'],
+): void {
   const workbook = runtime.univerAPI.getActiveWorkbook()
-  if (!name || !cells || !workbook) {
+  // Excel does not tell sheet names apart by case, so an exact name only wins
+  // when a damaged file has both.
+  const sheetNamed = (name: string) => {
+    const sheets = workbook?.getSheets() ?? []
+    return (
+      sheets.find((candidate) => candidate.getSheetName() === name) ??
+      sheets.find((candidate) => candidate.getSheetName().toLowerCase() === name.toLowerCase())
+    )
+  }
+  const resolve = (text: string) => {
+    const target = anchorTarget(runtime, text, fileNames)
+    if (!target) return null
+    const sheet =
+      target.sheetName === null ? workbook?.getActiveSheet() : sheetNamed(target.sheetName)
+    return { ...target, sheet }
+  }
+  let target = resolve(location)
+  // The text as written goes first: a sheet name may hold a percent sign.
+  if (!target?.sheet && location.includes('%')) {
+    target = resolve(percentDecoded(location)) ?? target
+  }
+  if (!workbook || !target) {
     setMessage(t('appLinkInternal', { location }))
     return
   }
-  const sheet = workbook.getSheets().find((candidate) => candidate.getSheetName() === name)
+  const { cells, sheet } = target
   if (!sheet) {
-    setMessage(t('appLinkSheetNotFound', { name }))
+    setMessage(t('appLinkSheetNotFound', { name: target.sheetName ?? location }))
     return
   }
   try {
@@ -6899,8 +6942,8 @@ async function preloadEntireWorkbookInner(
   }
 }
 
-function recordHyperlinks(
-  state: LazyWorkbookState,
+export function recordHyperlinks(
+  state: Pick<LazyWorkbookState, 'hyperlinkTargets' | 'hyperlinkAreas'>,
   sheetId: string,
   hyperlinks: WorkbookRangeResult['hyperlinks'],
 ): void {
@@ -6911,8 +6954,41 @@ function recordHyperlinks(
     state.hyperlinkTargets.set(sheetId, targets)
   }
   for (const link of hyperlinks) {
-    targets.set(`${link.row}:${link.column}`, link.target)
+    const key = `${link.row}:${link.column}`
+    targets.set(key, link.target)
+    if (link.endRow === undefined || link.endColumn === undefined) continue
+    let areas = state.hyperlinkAreas.get(sheetId)
+    if (!areas) state.hyperlinkAreas.set(sheetId, (areas = new Map()))
+    areas.set(key, {
+      startRow: link.row,
+      startColumn: link.column,
+      endRow: link.endRow,
+      endColumn: link.endColumn,
+      target: link.target,
+    })
   }
+}
+
+/// The link the file puts on a cell: its own, or one whose range covers it.
+export function fileHyperlinkAt(
+  state: Pick<LazyWorkbookState, 'hyperlinkTargets' | 'hyperlinkAreas'>,
+  sheetId: string,
+  row: number,
+  column: number,
+): string | undefined {
+  const own = state.hyperlinkTargets.get(sheetId)?.get(`${row}:${column}`)
+  if (own !== undefined) return own
+  for (const area of state.hyperlinkAreas.get(sheetId)?.values() ?? []) {
+    if (
+      row >= area.startRow &&
+      row <= area.endRow &&
+      column >= area.startColumn &&
+      column <= area.endColumn
+    ) {
+      return area.target
+    }
+  }
+  return undefined
 }
 
 /// Wait for the file state available at EOF, including print settings and

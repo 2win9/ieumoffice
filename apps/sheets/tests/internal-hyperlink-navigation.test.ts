@@ -14,12 +14,18 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { saveWorkbookViaSidecar } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
 import { XlsxSidecarClient } from '../src/main/xlsx-sidecar-client'
-import { applyDefinedNames, navigateToAnchor } from '../src/renderer/univer-sync'
+import {
+  applyDefinedNames,
+  fileHyperlinkAt,
+  navigateToAnchor,
+  recordHyperlinks,
+} from '../src/renderer/univer-sync'
 import type { LazyWorkbookState, UniverRuntime } from '../src/renderer/univer-state'
 import {
   workbookFileSchema,
   workbookRangeResultSchema,
   type WorkbookFile,
+  type WorkbookRangeResult,
 } from '../src/shared/desktop-api'
 
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -50,6 +56,12 @@ const HYPERLINKS =
   '<hyperlink ref="A20" location="도착!A:A"/>' +
   '<hyperlink ref="A21" location="Expr"/>' +
   '<hyperlink ref="A22" location="Shifted"/>' +
+  '<hyperlink ref="A23" location="$C$12"/>' +
+  '<hyperlink ref="A24" location="LEADING!B4"/>' +
+  // Percent-encoded by a program that treats the link as a URL.
+  '<hyperlink ref="A25" location="%EB%8F%84%EC%B0%A9!B2"/>' +
+  '<hyperlink ref="A26" location="100%!B2"/>' +
+  '<hyperlink ref="A27:C28" location="도착!C7"/>' +
   '</hyperlinks>'
 
 const DEFINED_NAMES =
@@ -129,6 +141,11 @@ describe('internal hyperlinks', () => {
   const univer = new Univer({ locale: LocaleType.EN_US, locales: {} })
   const setMessage = vi.fn()
   const targets = new Map<string, string>()
+  const links = { hyperlinkTargets: new Map(), hyperlinkAreas: new Map() } as Pick<
+    LazyWorkbookState,
+    'hyperlinkTargets' | 'hyperlinkAreas'
+  >
+  let sheetId: string
   let directory: string
   let path: string
   let runtime: UniverRuntime
@@ -145,6 +162,7 @@ describe('internal hyperlinks', () => {
       readOnly: false,
     })
     const range = { startRow: 0, endRow: 29, startColumn: 0, endColumn: 3 }
+    sheetId = file.sheets[0]!.id
     await vi.waitFor(async () => {
       const result = workbookRangeResultSchema.parse(
         await client.readRange({ sessionId: file.sessionId, sheetId: file.sheets[0]!.id, range }),
@@ -153,6 +171,7 @@ describe('internal hyperlinks', () => {
       for (const link of result.hyperlinks) {
         targets.set(`${'ABCD'[link.column]}${link.row + 1}`, link.target)
       }
+      recordHyperlinks(links, sheetId, result.hyperlinks)
     }, 10_000)
     await client.close(file.sessionId)
 
@@ -217,6 +236,9 @@ describe('internal hyperlinks', () => {
     ['an unquoted sheet name that starts with a space', 'A18', ' Leading!B2'],
     ['the first of several areas', 'A19', '도착!B2'],
     ['a whole column', 'A20', '도착!A1:A1000'],
+    ['a cell without a sheet name', 'A23', '시작!C12'],
+    ['a sheet name in another case', 'A24', 'Leading!B4'],
+    ['a percent-encoded sheet name', 'A25', '도착!B2'],
   ])('selects the target of a link to %s', (_, cell, expected) => {
     expect(follow(cell)).toBe(expected)
     expect(setMessage).not.toHaveBeenCalled()
@@ -224,6 +246,7 @@ describe('internal hyperlinks', () => {
 
   it.each([
     ['a missing sheet', 'A7', '없음'],
+    ['a missing sheet with a percent sign', 'A26', '100%'],
     ['a deleted reference', 'A11', '#REF!'],
     ["another sheet's own name", 'A15', 'Away'],
     ['a name with both a workbook and a sheet definition', 'A16', 'Both'],
@@ -242,6 +265,51 @@ describe('internal hyperlinks', () => {
 
   it('keeps an external link as its URL', () => {
     expect(targets.get('A8')).toBe('https://example.com/')
+  })
+
+  it('puts a link that covers a range on each of its cells', () => {
+    const at = (row: number, column: number) => fileHyperlinkAt(links, sheetId, row - 1, column)
+    for (const row of [27, 28]) {
+      expect([0, 1, 2, 3].map((column) => at(row, column))).toEqual([
+        '#도착!C7',
+        '#도착!C7',
+        '#도착!C7',
+        undefined,
+      ])
+    }
+    expect(at(29, 0)).toBeUndefined()
+    expect(at(3, 0)).toBe('#도착!A1')
+  })
+
+  it('clears one cell of a link that covers a range and reopens without it', async () => {
+    const targetPath = join(directory, 'cleared.xlsx')
+    await saveWorkbookViaSidecar({
+      client,
+      sourcePath: path,
+      targetPath,
+      edits: [],
+      hyperlinkEdits: [{ sheetName: '시작', edits: [{ row: 26, column: 1, target: null }] }],
+    })
+    const file = (await client.open(targetPath)) as WorkbookFile
+    const reopened = { hyperlinkTargets: new Map(), hyperlinkAreas: new Map() }
+    const id = file.sheets[0]!.id
+    await vi.waitFor(async () => {
+      const result = (await client.readRange({
+        sessionId: file.sessionId,
+        sheetId: id,
+        range: { startRow: 26, endRow: 27, startColumn: 0, endColumn: 3 },
+      })) as WorkbookRangeResult
+      expect(result.indexingComplete).toBe(true)
+      recordHyperlinks(reopened, id, result.hyperlinks)
+    }, 10_000)
+    await client.close(file.sessionId)
+    const linked = [26, 27].map((row) =>
+      [0, 1, 2].map((column) => fileHyperlinkAt(reopened, id, row, column) === '#도착!C7'),
+    )
+    expect(linked).toEqual([
+      [true, false, true],
+      [true, true, true],
+    ])
   })
 
   it('keeps every link when another cell is saved', async () => {

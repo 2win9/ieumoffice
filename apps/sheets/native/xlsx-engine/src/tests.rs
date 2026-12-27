@@ -5290,3 +5290,48 @@ fn rich_run_underline_keeps_its_variant() {
     assert!(runs[2].underline);
     assert_eq!(runs[2].underline_style, None);
 }
+
+/// A `<hyperlink>` whose ref is a range (`A4:C4`) links every cell in it, so
+/// the record says where it ends. One cell keeps the short record.
+#[test]
+fn a_hyperlink_over_a_range_reports_its_last_cell() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:D10"/><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><hyperlinks><hyperlink ref="A1" location="S!B2"/><hyperlink ref="$A$4:$C$5" location="S!B3"/><hyperlink ref="A6:A6" location="S!B4"/></hyperlinks></worksheet>"#,
+        ),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let range = CellRange {
+        start_row: 0,
+        end_row: 9,
+        start_column: 0,
+        end_column: 3,
+    };
+    let links = loop {
+        let result = sessions
+            .read_range(&metadata.session_id, &metadata.sheets[0].id, &range)
+            .unwrap();
+        if result.indexing_complete {
+            break serde_json::to_value(&result.hyperlinks).unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert_eq!(
+        links,
+        serde_json::json!([
+            { "row": 0, "column": 0, "target": "#S!B2" },
+            { "row": 3, "column": 0, "endRow": 4, "endColumn": 2, "target": "#S!B3" },
+            { "row": 5, "column": 0, "target": "#S!B4" },
+        ])
+    );
+}
