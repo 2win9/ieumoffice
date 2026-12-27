@@ -301,4 +301,5 @@ export const zh = {
   paneSelHide: '隐藏',
   paneSelShow: '显示',
   paneSelRenameTip: '双击可重命名',
+  paneEffReflOffset: '偏移量 {n} 磅',
 }

@@ -83,7 +83,8 @@ function layThrough(
 const GAIN_UNIT = 128
 const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v)))
 const gainColor = (l: ReliefLight) => `rgb(${l.gain.map((v) => byte(v * GAIN_UNIT)).join(',')})`
-const addColor = (l: ReliefLight) => `rgb(${byte(l.add)},0,0)`
+// the highlight in red, how much shows through in green
+const addColor = (l: ReliefLight) => `rgb(${byte(l.add)},${byte((1 - (l.hides ?? 1)) * 255)},0)`
 
 /**
  * The picture on its lit surface: each wall and each strip of the bevel carries the piece
@@ -169,7 +170,9 @@ function reliefPicture(
     return lit
   }
   const gains = paint(gainColor)
-  const adds = relief.face.add > 0 || lights.some((l) => l.add > 0) ? paint(addColor) : null
+  const adds = [relief.face, ...lights].some((l) => l.add > 0 || l.hides != null)
+    ? paint(addColor)
+    : null
   if (!gains) return out
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   let px: ImageData
@@ -191,6 +194,7 @@ function reliefPicture(
     if (!d[i + 3]) continue
     const lift = ad ? ad[i]! : 0
     for (let c = 0; c < 3; c++) d[i + c] = (d[i + c]! * gd[i + c]!) / GAIN_UNIT + lift
+    if (ad?.[i + 1]) d[i + 3] = d[i + 3]! * (1 - ad[i + 1]! / 255)
   }
   ctx.putImageData(px, 0, 0)
   return out

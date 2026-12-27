@@ -326,4 +326,11 @@ export const pt = {
   appStatusTableInsertFailed: 'Não é possível inserir linhas ou colunas nesta tabela',
   appStatusTableSplitFailed: 'Não é possível dividir essas células assim',
   appStatusTableFailed: 'Não foi possível alterar a tabela',
+  appStatusAutoCropNothing: 'Nada para cortar: a imagem não tem borda lisa',
+  appStatusClipboardNoPicture: 'Não há nenhuma imagem na Área de Transferência',
+  appStatusPictureEffectUnsupported: 'Este tipo de imagem não aceita esse efeito',
+  appStatusPicturesCompressNone: 'Nenhuma imagem precisou ser compactada',
+  appStatusPicturesCompressed: '{n} imagens compactadas ({size} a menos)',
+  appStatusTransparentNone: 'Esse ponto não tem cor para tornar transparente',
+  appStatusTransparentPick: 'Clique na cor da imagem que deseja tornar transparente',
 } satisfies Record<keyof typeof zh, string>

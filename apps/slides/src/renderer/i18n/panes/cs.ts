@@ -304,4 +304,5 @@ export const cs = {
   paneSelHide: 'Skrýt',
   paneSelShow: 'Zobrazit',
   paneSelRenameTip: 'Dvojklikem přejmenujete',
+  paneEffReflOffset: 'Posun o {n} b.',
 } satisfies Record<keyof typeof zh, string>

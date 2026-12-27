@@ -297,4 +297,11 @@ export const zhTW = {
   appStatusTableInsertFailed: '無法在此表格中插入列或欄',
   appStatusTableSplitFailed: '無法這樣分割儲存格',
   appStatusTableFailed: '無法變更表格',
+  appStatusAutoCropNothing: '沒有可裁剪的部分: 圖片沒有單色邊框',
+  appStatusClipboardNoPicture: '剪貼簿中沒有圖片',
+  appStatusPictureEffectUnsupported: '這種圖片無法套用該效果',
+  appStatusPicturesCompressNone: '沒有需要壓縮的圖片',
+  appStatusPicturesCompressed: '已壓縮 {n} 張圖片 (減少 {size})',
+  appStatusTransparentNone: '該位置沒有可設為透明的色彩',
+  appStatusTransparentPick: '按一下圖片中要設為透明的色彩',
 } satisfies Record<keyof typeof zh, string>

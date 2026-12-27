@@ -24,6 +24,7 @@ import { readFile, writeFile, mkdir, open, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { compressOps } from './picture-compress'
 import { animationItems } from './anim-targets'
 import { cleanupExpiredGeneratedPages } from './generated-page-temp'
 import { buildExportImagePaths } from './export-images'
@@ -154,6 +155,11 @@ import {
   readSlideSoundBytes,
   readSlideTransitionSoundBytes,
   readSlideTransitionSoundXml,
+  elementAltText,
+  findGroupMember,
+  isSupportedImageExt,
+  pageMasterPath,
+  pictureEffectBase,
   readThemeScheme,
   elementSpid,
   listEmbeddedFonts,
@@ -199,7 +205,7 @@ import {
   imageDpiFromBytes,
   type RenderSlide,
 } from '@genoffice/pptx-render'
-import { DEFAULT_PICTURE_DPI, pictureFrame } from './picture-frame'
+import { DEFAULT_PICTURE_DPI, pictureFrame, pictureNaturalSize } from './picture-frame'
 import { fitNewBox, lastingRefs, refitBoxes } from './refit-boxes'
 import { refineComplexWidths, shapedMetricsReady } from './shaped-metrics'
 import { cfbKind, isCfbHeader } from './cfb-sniff'
@@ -268,7 +274,13 @@ import type {
   EditStrokeOp,
   StrokeEdit,
   FlipElementOp,
+  CompressPicturesOp,
   EditPictureSrcRectOp,
+  EditPictureSrcRectsOp,
+  FormatPictureOp,
+  PictureTargetRef,
+  SetAltTextOp,
+  SetEffectsOp,
   GroupElementsOp,
   UngroupElementOp,
   BatchEditTransformOp,
@@ -329,7 +341,6 @@ import type {
   ApplyTxnResult,
   AnimationItem,
   ShapeKey,
-  SetEffectsPatch,
 } from '../shared/ipc'
 import { DECK_LINK_PROTOCOLS } from '../shared/run-link'
 import { planSlideDuplicates, planSlideMoves } from '../shared/slide-selection'
@@ -2946,34 +2957,249 @@ export function registerSlidesIpc(): void {
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
+  const srcRectOps = (
+    session: Session,
+    slideIndex: number,
+    fitWidthPx: number | undefined,
+    items: EditPictureSrcRectsOp['items'],
+  ): TxnRequest['ops'] => {
+    const scale = fitWidthPx ? fitWidthPx / (session.opened.deck.size.cx / EMU_PER_PX_96) : 0
+    const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
+    return items.flatMap((item): TxnRequest['ops'] => {
+      const target = { slide: slideIndex, el: item.sourceId }
+      const box =
+        item.boxPx && scale
+          ? {
+              x: toEmu(item.boxPx.x),
+              y: toEmu(item.boxPx.y),
+              cx: toEmu(item.boxPx.w),
+              cy: toEmu(item.boxPx.h),
+            }
+          : null
+      if (!item.groupId) {
+        return [{ op: 'setPictureSrcRect', target, srcRect: item.srcRect, ...(box ? { box } : {}) }]
+      }
+      // a member: crop and frame go into its own bytes inside the group, the frame in its own axes
+      return [
+        {
+          op: 'setPictureSrcRect',
+          target,
+          group: item.groupId,
+          srcRect: item.srcRect,
+          ...(item.frame ? { frame: item.frame } : {}),
+        },
+      ]
+    })
+  }
+
   ipcMain.handle('slides:edit-picture-src-rect', (e, op: EditPictureSrcRectOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
-    let box: { x: number; y: number; cx: number; cy: number } | undefined
-    if (op.boxPx && op.fitWidthPx) {
-      const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-      const scale = op.fitWidthPx / baseWidthPx
-      const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
-      box = {
-        x: toEmu(op.boxPx.x),
-        y: toEmu(op.boxPx.y),
-        cx: toEmu(op.boxPx.w),
-        cy: toEmu(op.boxPx.h),
-      }
-    }
     const r = sessionTxn(session, {
-      ops: [
-        {
-          op: 'setPictureSrcRect',
-          target: { slide: op.slideIndex, el: op.sourceId },
-          srcRect: op.srcRect,
-          ...(box ? { box } : {}),
-        },
-      ],
+      ops: srcRectOps(session, op.slideIndex, op.fitWidthPx, [op]),
     })
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
+  ipcMain.handle('slides:get-theme-colors', (e) => {
+    const session = sessions.get(e.sender.id)
+    return session ? readThemeScheme(session.opened) : null
+  })
+
+  ipcMain.handle('slides:edit-picture-src-rects', (e, op: EditPictureSrcRectsOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session || !Array.isArray(op.items) || op.items.length === 0) return null
+    const r = sessionTxn(session, {
+      ops: srcRectOps(session, op.slideIndex, op.fitWidthPx, op.items),
+    })
+    return r ? rebuildSlide(session, op.slideIndex) : null
+  })
+
+  // Both reparse the slide, so the answer names the object's new id
+  const reparsedEdit = (
+    e: Electron.IpcMainInvokeEvent,
+    slideIndex: number,
+    op: TxnRequest['ops'][number],
+  ) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const r = sessionTxn(session, { ops: [op] })
+    const rebuilt = r && rebuildSlide(session, slideIndex)
+    return rebuilt
+      ? { slide: rebuilt, sourceId: (r.records![0]!.after as { elementId: string }).elementId }
+      : null
+  }
+  ipcMain.handle('slides:format-picture', (e, op: FormatPictureOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    let patch = op.patch
+    if (op.sizeFromImage && patch.size) {
+      const { opened } = session
+      const el = opened.deck.slides[op.slideIndex]?.elements.find((x) => x.id === op.sourceId)
+      const natural =
+        el?.type === 'picture'
+          ? pictureNaturalSize(opened.archive.readBytes(el.mediaRef), (bytes) => {
+              try {
+                const s = nativeImage.createFromBuffer(Buffer.from(bytes)).getSize()
+                return s.width > 0 && s.height > 0 ? s : null
+              } catch {
+                return null
+              }
+            })
+          : null
+      if (natural) {
+        const cy = Math.round((patch.size.cx * natural.height) / natural.width)
+        patch = { ...patch, size: { cx: patch.size.cx, cy } }
+      }
+    }
+    const targets = op.targets ?? [{ sourceId: op.sourceId }]
+    const r = sessionTxn(session, {
+      ops: [
+        {
+          op: 'formatPicture',
+          target: { slide: op.slideIndex, el: targets[0]!.sourceId },
+          targets: targets.map((t) => ({
+            el: t.sourceId,
+            ...(t.groupId ? { group: t.groupId } : {}),
+            ...(t.baked ? { baked: t.baked } : {}),
+            ...(t.imageEffects !== undefined ? { imageEffects: t.imageEffects } : {}),
+          })),
+          patch,
+        },
+      ],
+    })
+    const rebuilt = r && rebuildSlide(session, op.slideIndex)
+    if (!rebuilt) return null
+    const after = r.records![0]!.after as {
+      elementId: string
+      targets: Array<{ elementId: string; groupId?: string }>
+    }
+    return {
+      slide: rebuilt,
+      sourceId: after.elementId,
+      targets: after.targets.map((t) => ({
+        sourceId: t.elementId,
+        ...(t.groupId ? { groupId: t.groupId } : {}),
+      })),
+    }
+  })
+  // The image a picture's effects are worked out from, and the effects it has now
+  ipcMain.handle('slides:picture-effect-source', (e, op: PictureTargetRef) => {
+    const session = sessions.get(e.sender.id)
+    const slide = session?.opened.deck.slides[op.slideIndex]
+    if (!session || !slide) return null
+    const el = op.groupId
+      ? findGroupMember(slide, op.groupId, op.sourceId)?.chain.at(-1)
+      : slide.elements.find((x) => x.id === op.sourceId)
+    if (!el || el.type !== 'picture') return null
+    const base = pictureEffectBase(el)
+    const bytes = session.opened.archive.readBytes(base.path)
+    const ext = base.path.split('.').pop()!.toLowerCase()
+    if (!bytes || !isSupportedImageExt(ext)) return null
+    return {
+      base64: Buffer.from(bytes).toString('base64'),
+      ext,
+      effects: base.burnIn ? null : (el.imgEffects ?? null),
+    }
+  })
+  ipcMain.handle('slides:compress-pictures', (e, op: CompressPicturesOp) => {
+    const session = sessions.get(e.sender.id)
+    const me = session?.masterEdit
+    if (!session) return null
+    const { opened } = session
+    // the open master is a live model: the swaps land on it, so its ids stay
+    const partOf = (partPath: string, page: boolean) => {
+      const slide = me?.partPath === partPath ? me.slide : parseMasterPart(opened.archive, partPath)
+      if (!slide) return []
+      const { elements, bodyPrefix, background } = slide
+      return [{ part: partPath, slide, elements, ...(page ? { bodyPrefix, background } : {}) }]
+    }
+    const handout = pageMasterPath(opened.archive, 'handout')
+    // the whole file takes its layouts, slide masters and handout master too; never the notes master
+    const parts = op.sourceIds
+      ? me
+        ? partOf(me.partPath, true)
+        : []
+      : [
+          ...listMasterParts(opened.archive).flatMap((p) => partOf(p.partPath, true)),
+          ...(handout ? partOf(handout, false) : []),
+        ]
+    const { ops, before, after } = compressOps(
+      [...opened.deck.slides, ...parts],
+      (path) => opened.archive.readBytes(path),
+      {
+        ...op,
+        // in Slide Master view the selection is on the open layout or master
+        ...(me ? { slideIndex: opened.deck.slides.length } : {}),
+        pageSize: opened.deck.size,
+      },
+      {
+        size: (bytes) => {
+          const image = nativeImage.createFromBuffer(Buffer.from(bytes))
+          return image.isEmpty() ? null : image.getSize()
+        },
+        dpi: (bytes) => imageDpiFromBytes(bytes),
+        opaque: (bytes) => {
+          const bgra = nativeImage.createFromBuffer(Buffer.from(bytes)).toBitmap()
+          for (let i = 3; i < bgra.length; i += 4) if (bgra[i] !== 255) return false
+          return bgra.length > 0
+        },
+        render: (bytes, plan, quality) => {
+          let image = nativeImage.createFromBuffer(Buffer.from(bytes))
+          if (plan.crop) image = image.crop(plan.crop)
+          image = image.resize({ ...plan.size, quality: 'best' })
+          return new Uint8Array(quality === null ? image.toPNG() : image.toJPEG(quality))
+        },
+      },
+    )
+    if (!ops.length) return { changed: 0, savedBytes: 0, slides: null }
+    // the ops name elements by the ids of this parse, so the same models take them
+    const touched = new Map(
+      parts
+        .filter((p) => ops.some((o) => 'part' in o.target && o.target.part === p.part))
+        .map((p) => [p.part, p.slide] as const),
+    )
+    const r = sessionTxn(session, { ops, ...(touched.size ? { parts: touched } : {}) })
+    if (!r) return null
+    if (touched.size) markMetaDirty(session)
+    const master = me
+      ? listMasterParts(session.opened.archive).flatMap((p) => {
+          const slide =
+            p.partPath === me.partPath
+              ? me.slide
+              : parseMasterPart(session.opened.archive, p.partPath)
+          if (!slide) return []
+          const rendered = buildRenderSlide(slide, session.opened.deck.size, {
+            fitWidthPx: session.fitWidthPx,
+            media: makeMediaResolver(session.opened),
+            metrics: getFontMetrics(),
+            now: new Date(),
+          })
+          return [{ partPath: p.partPath, slide: rendered }]
+        })
+      : undefined
+    return {
+      changed: ops.length,
+      savedBytes: Math.max(0, before - after),
+      slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
+      ...(touched.size ? { reparsed: true } : {}),
+      ...(master ? { master } : {}),
+    }
+  })
+  ipcMain.handle('slides:get-alt-text', (e, op: { slideIndex: number; sourceId: string }) => {
+    const el = sessions
+      .get(e.sender.id)
+      ?.opened.deck.slides[op.slideIndex]?.elements.find((x) => x.id === op.sourceId)
+    return el ? elementAltText(el) : ''
+  })
+
+  ipcMain.handle('slides:set-alt-text', (e, op: SetAltTextOp) =>
+    reparsedEdit(e, op.slideIndex, {
+      op: 'setElementAltText',
+      target: { slide: op.slideIndex, el: op.sourceId },
+      text: op.text,
+    }),
+  )
   ipcMain.handle('slides:group-elements', (e, op: GroupElementsOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
@@ -4140,23 +4366,22 @@ export function registerSlidesIpc(): void {
     },
   )
 
-  ipcMain.handle(
-    'slides:set-effects',
-    (e, op: { slideIndex: number; sourceId: string; effects: SetEffectsPatch }) => {
-      const session = sessions.get(e.sender.id)
-      if (!session) return null
-      const r = sessionTxn(session, {
-        ops: [
-          {
-            op: 'setEffects',
-            target: { slide: op.slideIndex, el: op.sourceId },
-            effects: op.effects,
-          },
-        ],
-      })
-      return r ? rebuildSlide(session, op.slideIndex) : null
-    },
-  )
+  ipcMain.handle('slides:set-effects', (e, op: SetEffectsOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const targets = op.targets ?? [{ sourceId: op.sourceId }]
+    const r = sessionTxn(session, {
+      // one member that takes no effects does not hold back the rest of the selection
+      ...(targets.length > 1 ? { isolation: 'per_op' as const } : {}),
+      ops: targets.map((t) => ({
+        op: 'setEffects',
+        target: { slide: op.slideIndex, el: t.sourceId },
+        effects: op.effects,
+        ...(t.groupId ? { group: t.groupId } : {}),
+      })),
+    })
+    return r ? rebuildSlide(session, op.slideIndex) : null
+  })
 
   // Our marker still present = the last copy came from this app -> use internal element paste
   // (on macOS custom formats don't appear in availableFormats, so check via readBuffer)

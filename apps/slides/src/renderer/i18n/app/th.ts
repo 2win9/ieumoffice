@@ -307,4 +307,11 @@ export const th = {
   appStatusTableInsertFailed: 'ไม่สามารถแทรกแถวหรือคอลัมน์ในตารางนี้ได้',
   appStatusTableSplitFailed: 'แยกเซลล์แบบนี้ไม่ได้',
   appStatusTableFailed: 'เปลี่ยนแปลงตารางไม่ได้',
+  appStatusAutoCropNothing: 'ไม่มีส่วนให้ครอบตัด: รูปภาพไม่มีขอบสีพื้น',
+  appStatusClipboardNoPicture: 'ไม่มีรูปภาพบนคลิปบอร์ด',
+  appStatusPictureEffectUnsupported: 'รูปภาพชนิดนี้ไม่สามารถใช้เอฟเฟ็กต์นั้นได้',
+  appStatusPicturesCompressNone: 'ไม่มีรูปภาพที่ต้องบีบอัด',
+  appStatusPicturesCompressed: 'บีบอัดรูปภาพแล้ว {n} รูป (เล็กลง {size})',
+  appStatusTransparentNone: 'จุดนั้นไม่มีสีที่จะทำให้โปร่งใส',
+  appStatusTransparentPick: 'คลิกสีในรูปภาพที่ต้องการทำให้โปร่งใส',
 } satisfies Record<keyof typeof zh, string>

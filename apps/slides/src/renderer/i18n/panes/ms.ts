@@ -307,4 +307,5 @@ export const ms = {
   paneSelHide: 'Sembunyi',
   paneSelShow: 'Tunjukkan',
   paneSelRenameTip: 'Dwiklik untuk menamakan semula',
+  paneEffReflOffset: 'Ofset {n} poin',
 } satisfies Record<keyof typeof zh, string>

@@ -295,4 +295,11 @@ export const zh = {
   appStatusTableInsertFailed: '无法在此表格中插入行或列',
   appStatusTableSplitFailed: '无法这样拆分单元格',
   appStatusTableFailed: '无法更改此表格',
+  appStatusAutoCropNothing: '没有可裁剪的内容：图片没有纯色边缘',
+  appStatusClipboardNoPicture: '剪贴板上没有图片',
+  appStatusPictureEffectUnsupported: '这种图片不能应用该效果',
+  appStatusPicturesCompressNone: '没有需要压缩的图片',
+  appStatusPicturesCompressed: '已压缩 {n} 张图片（减小 {size}）',
+  appStatusTransparentNone: '该位置没有可设为透明的颜色',
+  appStatusTransparentPick: '在图片上单击要设为透明的颜色',
 }

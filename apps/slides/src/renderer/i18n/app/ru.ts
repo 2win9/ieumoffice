@@ -320,4 +320,11 @@ export const ru = {
   appStatusTableInsertFailed: 'В эту таблицу нельзя вставить строки или столбцы',
   appStatusTableSplitFailed: 'Эти ячейки нельзя так разделить',
   appStatusTableFailed: 'Не удалось изменить таблицу',
+  appStatusAutoCropNothing: 'Обрезать нечего: у рисунка нет однотонной рамки',
+  appStatusClipboardNoPicture: 'В буфере обмена нет рисунка',
+  appStatusPictureEffectUnsupported: 'К рисунку этого типа нельзя применить этот эффект',
+  appStatusPicturesCompressNone: 'Ни один рисунок не требовал сжатия',
+  appStatusPicturesCompressed: 'Сжато рисунков: {n} (меньше на {size})',
+  appStatusTransparentNone: 'В этой точке нет цвета, который можно сделать прозрачным',
+  appStatusTransparentPick: 'Щелкните на рисунке цвет, который нужно сделать прозрачным',
 } satisfies Record<keyof typeof zh, string>

@@ -310,4 +310,11 @@ export const ar = {
   appStatusTableInsertFailed: 'تعذر إدراج صفوف أو أعمدة في هذا الجدول',
   appStatusTableSplitFailed: 'لا يمكن تقسيم هذه الخلايا بهذه الطريقة',
   appStatusTableFailed: 'تعذر تغيير الجدول',
+  appStatusAutoCropNothing: 'لا يوجد ما يمكن اقتصاصه: ليس للصورة حد سادة',
+  appStatusClipboardNoPicture: 'لا توجد صورة في الحافظة',
+  appStatusPictureEffectUnsupported: 'لا يمكن تطبيق هذا التأثير على هذا النوع من الصور',
+  appStatusPicturesCompressNone: 'لم تكن أي صورة بحاجة إلى ضغط',
+  appStatusPicturesCompressed: 'تم ضغط {n} من الصور (أصغر بمقدار {size})',
+  appStatusTransparentNone: 'لا يوجد في هذا الموضع لون لجعله شفافًا',
+  appStatusTransparentPick: 'انقر فوق اللون المراد جعله شفافًا في الصورة',
 } satisfies Record<keyof typeof zh, string>

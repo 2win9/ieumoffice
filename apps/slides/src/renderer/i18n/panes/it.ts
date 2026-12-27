@@ -308,4 +308,5 @@ export const it = {
   paneSelHide: 'Nascondi',
   paneSelShow: 'Mostra',
   paneSelRenameTip: 'Fai doppio clic per rinominare',
+  paneEffReflOffset: 'Offset di {n} punti',
 } satisfies Record<keyof typeof zh, string>

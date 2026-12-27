@@ -328,4 +328,11 @@ export const it = {
   appStatusTableInsertFailed: 'Impossibile inserire righe o colonne in questa tabella',
   appStatusTableSplitFailed: 'Non è possibile dividere queste celle in questo modo',
   appStatusTableFailed: 'Impossibile modificare la tabella',
+  appStatusAutoCropNothing: 'Niente da ritagliare: l’immagine non ha un bordo uniforme',
+  appStatusClipboardNoPicture: 'Negli Appunti non è presente alcuna immagine',
+  appStatusPictureEffectUnsupported: 'Questo tipo di immagine non supporta l’effetto',
+  appStatusPicturesCompressNone: 'Nessuna immagine richiedeva la compressione',
+  appStatusPicturesCompressed: '{n} immagini compresse ({size} in meno)',
+  appStatusTransparentNone: 'In quel punto non c’è alcun colore da rendere trasparente',
+  appStatusTransparentPick: 'Fare clic sul colore dell’immagine da rendere trasparente',
 } satisfies Record<keyof typeof zh, string>

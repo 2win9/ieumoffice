@@ -9,6 +9,7 @@ import type {
   RenderStroke,
   ShapeRenderNode,
 } from '@genoffice/pptx-render'
+import { STRANDS } from '@genoffice/pptx-render'
 import { imageHasAlpha, normalizeColor, tracePictureClip, type cropToKonva } from './konva-adapter'
 import { projectedPicture } from './picture-projection'
 import {
@@ -72,6 +73,15 @@ export function coversFrame(pic: PictureRenderNode, img: Img, srcKey: string, cr
   return !pic.body && crop.x === undefined && (pic.opacity ?? 1) >= 1 && !imageHasAlpha(img, srcKey)
 }
 
+/** What is drawn of the line's width, from the picture outward; all of it when it is not compound */
+export const bandsOf = ({ compound }: RenderStroke): Array<[from: number, to: number]> =>
+  ((compound && STRANDS[compound]) || [[0, 1]])
+    // the first strand of a compound line is the outermost one
+    .map(([middle, part]): [number, number] => [
+      Math.max(0, 0.5 - middle - part / 2),
+      0.5 - middle + part / 2,
+    ])
+
 function drawLine(
   ctx: CanvasRenderingContext2D,
   pic: PictureRenderNode,
@@ -79,22 +89,41 @@ function drawLine(
   stroke: RenderStroke,
   hidden: boolean,
 ): void {
+  const bands = bandsOf(stroke)
   ctx.save()
   ctx.strokeStyle = normalizeColor(stroke.color)
-  ctx.lineWidth = line.widthPx
   // the edges of a solid body are sharp, whatever the line says
   ctx.lineJoin = pic.body ? 'miter' : (stroke.join ?? 'round')
   if (stroke.cap) ctx.lineCap = stroke.cap
   if (stroke.dash) ctx.setLineDash(stroke.dash)
   if (line.kind === 'path') {
     const { w, h } = pic.box
+    const path = new Path2D(line.d)
+    const band = (width: number, erase: boolean) => {
+      ctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over'
+      ctx.lineWidth = width
+      ctx.stroke(path)
+    }
     if (!hidden && !pic.body) ctx.clip(new Path2D(outsideOf(line.d, w, h, line.widthPx)), 'evenodd')
-    ctx.stroke(new Path2D(line.d))
+    // from the outside in: each band is filled down to the edge, and what is under it cut out
+    if (pic.body) band(line.widthPx, false)
+    else
+      for (const [from, to] of bands) {
+        band(line.widthPx * to, false)
+        if (from > 1e-6) band(line.widthPx * from, true)
+      }
   } else {
-    ctx.beginPath()
-    if (line.r) ctx.roundRect(line.x, line.y, line.w, line.h, line.r)
-    else ctx.rect(line.x, line.y, line.w, line.h)
-    ctx.stroke()
+    const w = line.widthPx
+    // the middle of the whole line is what `line` gives
+    for (const [from, to] of bands) {
+      const out = ((from + to) / 2 - 0.5) * w
+      ctx.lineWidth = (to - from) * w
+      ctx.beginPath()
+      const at = [line.x - out, line.y - out, line.w + 2 * out, line.h + 2 * out] as const
+      if (line.r) ctx.roundRect(...at, Math.max(0, line.r + out))
+      else ctx.rect(...at)
+      ctx.stroke()
+    }
   }
   ctx.restore()
 }
@@ -169,11 +198,14 @@ export function pictureLayers(
 ): PictureLayers {
   const { shadow, glow, projection, box } = pic
   const softEdgePx = pic.body ? 0 : (pic.softEdgePx ?? 0)
-  if (!(shadow || glow || softEdgePx || projection) || box.w < 1 || box.h < 1) return PLAIN
+  const banded = !!pic.stroke?.compound && pic.stroke.compound !== 'sng'
+  if (!(shadow || glow || softEdgePx || projection || banded)) return PLAIN
+  if (box.w < 1 || box.h < 1) return PLAIN
   const ratio = Math.min(globalThis.devicePixelRatio || 1, 2)
   // a picture that is drawn from the bitmap keeps the pixels its image has
   const own = crop.crop ? crop.crop.width / (crop.width ?? box.w) : img.width / box.w
-  const density = softEdgePx || projection ? Math.min(Math.max(own, ratio, 2), 3) : ratio
+  const whole = !!(softEdgePx || projection || banded)
+  const density = whole ? Math.min(Math.max(own, ratio, 2), 3) : ratio
   const look = JSON.stringify([
     srcKey,
     img.width,
@@ -191,8 +223,8 @@ export function pictureLayers(
     softEdgePx,
   ])
   const flat = () => {
-    const whole = composedPicture(pic, img, srcKey, crop, density, !!projection)
-    return whole && softEdgePx ? softenEdges(whole, softEdgePx) : whole
+    const put = composedPicture(pic, img, srcKey, crop, density, !!projection)
+    return put && softEdgePx ? softenEdges(put, softEdgePx) : put
   }
   const made = keepLaid(look, () => {
     if (!projection) return flat()
@@ -201,7 +233,7 @@ export function pictureLayers(
   })
   if (!made) return PLAIN
   const layers: PictureLayers = { under: [], over: [] }
-  if (projection || softEdgePx) layers.drawn = made
+  if (whole) layers.drawn = made
   if (projection && pic.opacity != null) layers.opacity = pic.opacity
   const glowKey = `${look}|glow:${JSON.stringify(glow)}`
   const lit = glow && keepLaid(glowKey, () => castGlow(made, glow))

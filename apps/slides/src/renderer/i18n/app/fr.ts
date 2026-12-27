@@ -329,4 +329,11 @@ export const fr = {
   appStatusTableInsertFailed: 'Impossible d’insérer des lignes ou des colonnes dans ce tableau',
   appStatusTableSplitFailed: 'Impossible de fractionner ces cellules ainsi',
   appStatusTableFailed: 'Impossible de modifier le tableau',
+  appStatusAutoCropNothing: 'Rien à rogner : l’image n’a pas de bordure unie',
+  appStatusClipboardNoPicture: 'Le Presse-papiers ne contient aucune image',
+  appStatusPictureEffectUnsupported: 'Ce type d’image ne prend pas en charge cet effet',
+  appStatusPicturesCompressNone: 'Aucune image n’avait besoin d’être compressée',
+  appStatusPicturesCompressed: '{n} images compressées ({size} de moins)',
+  appStatusTransparentNone: 'Cet endroit ne contient aucune couleur à rendre transparente',
+  appStatusTransparentPick: 'Cliquez dans l’image sur la couleur à rendre transparente',
 } satisfies Record<keyof typeof zh, string>

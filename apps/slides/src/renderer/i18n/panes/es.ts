@@ -306,4 +306,5 @@ export const es = {
   paneSelHide: 'Ocultar',
   paneSelShow: 'Mostrar',
   paneSelRenameTip: 'Haga doble clic para cambiar el nombre',
+  paneEffReflOffset: 'Desplazamiento de {n} puntos',
 } satisfies Record<keyof typeof zh, string>

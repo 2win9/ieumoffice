@@ -323,4 +323,11 @@ export const hi = {
   appStatusTableInsertFailed: 'इस तालिका में पंक्तियाँ या स्तंभ सम्मिलित नहीं किए जा सकते',
   appStatusTableSplitFailed: 'इन कक्षों को इस तरह विभाजित नहीं किया जा सकता',
   appStatusTableFailed: 'तालिका को बदला नहीं जा सका',
+  appStatusAutoCropNothing: 'क्रॉप करने के लिए कुछ नहीं: चित्र में कोई सादा बॉर्डर नहीं है',
+  appStatusClipboardNoPicture: 'क्लिपबोर्ड पर कोई चित्र नहीं है',
+  appStatusPictureEffectUnsupported: 'इस प्रकार के चित्र पर वह प्रभाव लागू नहीं हो सकता',
+  appStatusPicturesCompressNone: 'किसी चित्र को संपीड़ित करने की आवश्यकता नहीं थी',
+  appStatusPicturesCompressed: '{n} चित्र संपीड़ित किए गए ({size} कम)',
+  appStatusTransparentNone: 'उस स्थान पर पारदर्शी बनाने के लिए कोई रंग नहीं है',
+  appStatusTransparentPick: 'चित्र में उस रंग पर क्लिक करें जिसे पारदर्शी बनाना है',
 } satisfies Record<keyof typeof zh, string>

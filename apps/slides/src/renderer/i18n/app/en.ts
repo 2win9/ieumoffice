@@ -313,4 +313,11 @@ export const en = {
   appStatusTableInsertFailed: 'Cannot insert rows or columns in this table',
   appStatusTableSplitFailed: 'These cells cannot be split like that',
   appStatusTableFailed: 'The table could not be changed',
+  appStatusAutoCropNothing: 'Nothing to crop: the picture has no plain border',
+  appStatusClipboardNoPicture: 'There is no picture on the Clipboard',
+  appStatusPictureEffectUnsupported: 'This kind of picture cannot take that effect',
+  appStatusPicturesCompressNone: 'No picture needed compressing',
+  appStatusPicturesCompressed: 'Compressed {n} pictures ({size} smaller)',
+  appStatusTransparentNone: 'That spot has no color to make transparent',
+  appStatusTransparentPick: 'Click the color in the picture to make transparent',
 } satisfies Record<keyof typeof zh, string>

@@ -311,4 +311,11 @@ export const ko = {
   appStatusTableInsertFailed: '이 표에는 행이나 열을 삽입할 수 없습니다',
   appStatusTableSplitFailed: '이렇게는 셀을 나눌 수 없습니다',
   appStatusTableFailed: '표를 고치지 못했습니다',
+  appStatusAutoCropNothing: '자를 부분 없음: 그림에 단색 테두리가 없습니다',
+  appStatusClipboardNoPicture: '클립보드에 그림이 없습니다',
+  appStatusPictureEffectUnsupported: '이 종류의 그림에는 해당 효과를 적용할 수 없습니다',
+  appStatusPicturesCompressNone: '압축이 필요한 그림이 없습니다',
+  appStatusPicturesCompressed: '그림 {n}개 압축됨 ({size} 감소)',
+  appStatusTransparentNone: '해당 위치에는 투명하게 만들 색이 없습니다',
+  appStatusTransparentPick: '그림에서 투명하게 만들 색을 클릭하세요',
 } satisfies Record<keyof typeof zh, string>

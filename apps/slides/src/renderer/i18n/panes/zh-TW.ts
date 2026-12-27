@@ -302,4 +302,5 @@ export const zhTW = {
   paneSelHide: '隱藏',
   paneSelShow: '顯示',
   paneSelRenameTip: '按兩下可重新命名',
+  paneEffReflOffset: '位移 {n} 點',
 } satisfies Record<keyof typeof zh, string>

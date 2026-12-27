@@ -317,4 +317,11 @@ export const ja = {
   appStatusTableInsertFailed: 'この表には行や列を挿入できません',
   appStatusTableSplitFailed: 'このようにセルを分割することはできません',
   appStatusTableFailed: '表を変更できませんでした',
+  appStatusAutoCropNothing: 'トリミングする部分がありません: 図に単色の余白がありません',
+  appStatusClipboardNoPicture: 'クリップボードに図がありません',
+  appStatusPictureEffectUnsupported: 'この種類の図にはその効果を適用できません',
+  appStatusPicturesCompressNone: '圧縮が必要な図はありませんでした',
+  appStatusPicturesCompressed: '{n} 個の図を圧縮しました ({size} 削減)',
+  appStatusTransparentNone: 'その位置には透明にできる色がありません',
+  appStatusTransparentPick: '透明にする色を図の中でクリックしてください',
 } satisfies Record<keyof typeof zh, string>

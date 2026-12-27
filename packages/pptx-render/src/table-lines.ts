@@ -19,7 +19,7 @@ export interface TableLine {
 }
 
 /** A compound line's strands: where across the line the middle of each is and how wide it is, in parts of its width */
-const STRANDS: Record<string, ReadonlyArray<readonly [number, number]>> = {
+export const STRANDS: Record<string, ReadonlyArray<readonly [number, number]>> = {
   dbl: [
     [-1 / 3, 1 / 3],
     [1 / 3, 1 / 3],

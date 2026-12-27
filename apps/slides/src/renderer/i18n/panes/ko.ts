@@ -304,4 +304,5 @@ export const ko = {
   paneSelHide: '숨기기',
   paneSelShow: '표시',
   paneSelRenameTip: '두 번 클릭하면 이름을 바꿉니다',
+  paneEffReflOffset: '{n} pt 오프셋',
 } satisfies Record<keyof typeof zh, string>

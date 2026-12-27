@@ -332,4 +332,13 @@ export const de = {
   appStatusTableInsertFailed: 'In diese Tabelle können keine Zeilen oder Spalten eingefügt werden',
   appStatusTableSplitFailed: 'Diese Zellen lassen sich so nicht teilen',
   appStatusTableFailed: 'Die Tabelle konnte nicht geändert werden',
+  appStatusAutoCropNothing: 'Nichts zuzuschneiden: Das Bild hat keinen einfarbigen Rand',
+  appStatusClipboardNoPicture: 'Die Zwischenablage enthält kein Bild',
+  appStatusPictureEffectUnsupported:
+    'Dieser Effekt kann auf diese Art von Bild nicht angewendet werden',
+  appStatusPicturesCompressNone: 'Kein Bild musste komprimiert werden',
+  appStatusPicturesCompressed: '{n} Bilder komprimiert ({size} kleiner)',
+  appStatusTransparentNone:
+    'An dieser Stelle gibt es keine Farbe, die transparent gemacht werden kann',
+  appStatusTransparentPick: 'Klicken Sie im Bild auf die Farbe, die transparent werden soll',
 } satisfies Record<keyof typeof zh, string>

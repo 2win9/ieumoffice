@@ -302,4 +302,5 @@ export const he = {
   paneSelHide: 'הסתר',
   paneSelShow: 'הצג',
   paneSelRenameTip: 'לחץ פעמיים כדי לשנות שם',
+  paneEffReflOffset: 'היסט של {n} נק׳',
 } satisfies Record<keyof typeof zh, string>
