@@ -4538,7 +4538,7 @@ function screenMediaCall<T>(
   senderId: number,
   run: () => Promise<T>,
 ): Promise<T | { error: string }> {
-  return aiMediaCall(() => abortMediaCalls(senderId), run)
+  return aiMediaCall(senderId, () => abortMediaCalls(senderId), run)
 }
 
 export function registerAiIpc(): void {
@@ -4743,6 +4743,7 @@ export function registerAiIpc(): void {
       // one tab's turn is one job, its parallel calls and the pause between them included
       group: `tab:${event.sender.id}`,
       lingerMs: CHAT_TURN_LINGER_MS,
+      owner: event.sender.id,
     })
     // deltas go out in short batches, everything else in order behind them
     const out = createChunkCoalescer<AiStreamChunk>(send)

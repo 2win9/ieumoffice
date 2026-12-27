@@ -1669,7 +1669,11 @@ async function aiImageCall<T>(
   run: () => Promise<T>,
 ): Promise<T | { error: string }> {
   if (!aiFeaturesOn()) return { error: AI_OFF_ERROR }
-  const end = registerAiJob({ kind: 'chat', stop: () => abortMediaCalls(senderId) })
+  const end = registerAiJob({
+    kind: 'chat',
+    stop: () => abortMediaCalls(senderId),
+    owner: senderId,
+  })
   try {
     return await run()
   } finally {

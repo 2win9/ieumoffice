@@ -5884,6 +5884,7 @@ export function registerSheetsAiIpc(): void {
         controller.abort()
         abortMediaCalls(senderId)
       },
+      owner: senderId,
     })
     // wire-activity keepalive: lets the renderer's silence watchdog tell a slow turn from a dead one
     let lastPing = 0
