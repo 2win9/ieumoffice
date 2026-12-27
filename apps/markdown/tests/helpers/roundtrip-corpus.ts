@@ -25,18 +25,16 @@ export function describeCorpusShard(shard: number, shards: number): void {
       })
     }
     const slice = corpus.filter((_, index) => index % shards === shard - 1)
-    // Bytes are what is checked here, not time: the largest of them (docs/tracking/status.md, some
-    // 700 KB) takes 18 s on a CI runner and grows with every change
-    it.each(slice)(
-      'opens and preserves every byte of %s',
-      (path) => {
-        const raw = readFileSync(resolve(root, path))
-        const { editor, save, body } = open(raw.toString('utf8'))
-        expect(() => editor.state.doc.check()).not.toThrow()
-        expect(Buffer.from(save(), 'utf8')).toEqual(raw)
-        expect(body).not.toHaveBeenCalled()
-      },
-      90_000,
-    )
+    it.each(slice)('opens and preserves every byte of %s', (path) => {
+      const raw = readFileSync(resolve(root, path))
+      const { editor, save, body } = open(raw.toString('utf8'))
+      expect(() => editor.state.doc.check()).not.toThrow()
+      const saved = Buffer.from(save(), 'utf8')
+      // toEqual walks two buffers one byte at a time, seconds for the largest document. The text is
+      // compared only to show where they differ.
+      if (!saved.equals(raw)) expect(saved.toString('utf8')).toBe(raw.toString('utf8'))
+      expect(saved.equals(raw)).toBe(true)
+      expect(body).not.toHaveBeenCalled()
+    })
   })
 }
