@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./folder-api": "./src/folder-api.ts",
-    "./bundle-api": "./src/bundle-api.ts"
+    "./bundle-api": "./src/bundle-api.ts",
+    "./align-marks": "./src/align-marks.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
