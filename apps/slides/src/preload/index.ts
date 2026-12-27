@@ -118,6 +118,12 @@ import type {
   MasterEditFillOp,
   MasterEditStrokeOp,
   MasterDeleteElementOp,
+  MasterNudgeOp,
+  MasterSetPlaceholderOp,
+  MasterViewKind,
+  HandoutSetup,
+  PageHeaderFooter,
+  ViewGuide,
   MasterInsertObjectOp,
   ExportImagesOp,
   SavePictureOp,
@@ -348,7 +354,22 @@ const api: SlidesApi = {
   addSlideWithLayout: (op: AddSlideWithLayoutOp) =>
     ipcRenderer.invoke('slides:add-slide-with-layout', op),
   getLayouts: () => ipcRenderer.invoke('slides:get-layouts'),
-  masterEnter: (fitWidthPx: number) => ipcRenderer.invoke('slides:master-enter', fitWidthPx),
+  masterEnter: (fitWidthPx: number, view?: MasterViewKind) =>
+    ipcRenderer.invoke('slides:master-enter', fitWidthPx, view),
+  masterStep: (by: -1 | 1) => ipcRenderer.invoke('slides:master-step', by),
+  masterNudge: (op: MasterNudgeOp) => ipcRenderer.invoke('slides:master-nudge', op),
+  masterSetPlaceholder: (op: MasterSetPlaceholderOp) =>
+    ipcRenderer.invoke('slides:master-set-placeholder', op),
+  masterSetOrientation: (orientation: HandoutSetup['orientation']) =>
+    ipcRenderer.invoke('slides:master-set-orientation', orientation),
+  handoutSetup: () => ipcRenderer.invoke('slides:handout-setup'),
+  masterGuides: () => ipcRenderer.invoke('slides:master-guides'),
+  masterSetGuides: (guides: ViewGuide[]) => ipcRenderer.invoke('slides:master-set-guides', guides),
+  notesPages: (slideIndexes: number[]) => ipcRenderer.invoke('slides:notes-pages', slideIndexes),
+  handoutPages: (count: number) => ipcRenderer.invoke('slides:handout-pages', count),
+  getPageHeaderFooter: () => ipcRenderer.invoke('slides:get-page-header-footer'),
+  applyPageHeaderFooter: (settings: PageHeaderFooter) =>
+    ipcRenderer.invoke('slides:apply-page-header-footer', settings),
   masterOpen: (partPath: string) => ipcRenderer.invoke('slides:master-open', partPath),
   masterClose: () => ipcRenderer.invoke('slides:master-close'),
   masterEditText: (op: MasterEditTextOp) => ipcRenderer.invoke('slides:master-edit-text', op),

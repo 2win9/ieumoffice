@@ -738,6 +738,7 @@ export const ms = {
   ribbonCommentsPaneTip: 'Tunjukkan atau sembunyikan anak tetingkap Komen',
   ribbonCountSuffix: ' ({n})',
   ribbonGroupPresentationViews: 'Pandangan Persembahan',
+  ribbonGroupMasterViews: 'Paparan Induk',
   ribbonViewNormal: 'Normal',
   ribbonViewNormalTip: 'Pandangan normal: imej kecil + kanvas pengeditan',
   ribbonViewOutline: 'Pandangan Rangka',
@@ -751,6 +752,10 @@ export const ms = {
   ribbonViewMaster: 'Induk Slaid',
   ribbonViewMasterTip:
     'Edit induk slaid dan tataletak (perubahan mempengaruhi semua slaid yang menggunakannya)',
+  ribbonViewHandoutMaster: 'Induk Edaran',
+  ribbonViewNotesMaster: 'Induk Nota',
+  ribbonViewNotesPage: 'Halaman Nota',
+  ribbonViewNotesPageTip: 'Halaman nota: setiap slaid dengan notanya di bawah',
   ribbonGroupShow: 'Tunjukkan',
   ribbonRuler: 'Pembaris',
   ribbonRulerTip: 'Tunjukkan atau sembunyikan pembaris (inci)',
@@ -853,6 +858,8 @@ export const ms = {
   ribbonCancel: 'Batal',
   ribbonOk: 'OK',
   ribbonDlgHeaderFooter: 'Pengepala dan Pengaki',
+  ribbonDlgHfTabSlide: 'Slaid',
+  ribbonDlgHfTabNotes: 'Nota dan Edaran',
   ribbonDlgDateTime: 'Tarikh dan masa',
   ribbonDlgAutoUpdate:
     'Kemas kini secara automatik (dimuat semula apabila dibuka dalam PowerPoint)',

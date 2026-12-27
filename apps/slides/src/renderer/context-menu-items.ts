@@ -6,6 +6,7 @@
 import { canEditPoints } from './edit-points'
 import type { PictureRenderNode, RenderNode } from '@genoffice/pptx-render'
 import type { ActionCtx } from './action-context'
+import type { ViewRibbon } from './use-view-tools'
 import type { CtxItem } from './components/ContextMenu'
 import { isEditableText } from './konva-adapter'
 import { pathPointMenuItems } from './path-point-menu'
@@ -26,7 +27,7 @@ import { groupSections, setAllCollapsed } from './section-groups'
 import { GUIDE_SWATCHES } from './guide-colors'
 
 /** A guide's own menu, as in PowerPoint */
-function guideItems(view: ActionCtx['view'], guide: number): Array<CtxItem | null> {
+export function guideItems(view: ViewRibbon, guide: number): Array<CtxItem | null> {
   return [
     { label: t('appCtxAddVGuide'), onClick: () => view.addGuide('v') },
     { label: t('appCtxAddHGuide'), onClick: () => view.addGuide('h') },
@@ -41,7 +42,7 @@ function guideItems(view: ActionCtx['view'], guide: number): Array<CtxItem | nul
   ]
 }
 
-const gridAndGuides = (view: ActionCtx['view']): CtxItem => {
+export const gridAndGuides = (view: ViewRibbon): CtxItem => {
   const toggle = (
     label: StringKey,
     what: 'showGrid' | 'showGuides' | 'smartGuides' | 'snapToGrid',

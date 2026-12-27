@@ -12,11 +12,18 @@ import type { SlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
  * them to the model and rebuilds the RenderSlide.
  */
 import type { RenderSlide, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
+import type { PrintLayout } from './print-html'
 import type { SlideTemplatePreviewRole } from '@genoffice/pipelines/slides/templates'
 import type {
   PictureFormatPatch,
   ArrowEnd,
   CustGeomPathCmd,
+  HandoutSetup,
+  NotesPageFrames,
+  NotesPageText,
+  PageHeaderFooter,
+  PageMasterKind,
+  PageMasterPlaceholder,
   SlideComment,
   SectionInfo,
   TableBorderPreset,
@@ -54,7 +61,16 @@ export type {
   LinkTargetOp,
 }
 
-export type { SlideComment, SectionInfo } from '@genoffice/pptx-engine'
+export type {
+  HandoutSetup,
+  NotesPageFrames,
+  NotesPageText,
+  PageHeaderFooter,
+  PageMasterKind,
+  PageMasterPlaceholder,
+  SectionInfo,
+  SlideComment,
+} from '@genoffice/pptx-engine'
 
 // Canonical definitions of AI-related types live in @genoffice/ai-provider / @genoffice/agent-core (shared with docs)
 export type {
@@ -431,7 +447,13 @@ export interface MasterPartItem {
   slide: RenderSlide
 }
 
+/** Which master is open: that of the slides with its layouts, or of the pages of notes or handouts */
+export type MasterViewKind = 'slide' | PageMasterKind
+
 export interface MasterEnterResult {
+  view: MasterViewKind
+  /** the item being edited */
+  open: number
   /** master first, its layouts after; on entry the main process has already set items[0] as the edit target */
   items: MasterPartItem[]
 }
@@ -463,7 +485,33 @@ export interface MasterEditStrokeOp {
 }
 
 export interface MasterDeleteElementOp {
-  sourceId: string
+  sourceIds: string[]
+}
+
+/** The arrow keys on the part being edited; `nudge` names the key */
+export interface MasterNudgeOp {
+  items: MasterEditTransformOp[]
+  nudge: string
+}
+
+/** Show or hide a placeholder of the notes or handout master */
+export interface MasterSetPlaceholderOp {
+  placeholder: PageMasterPlaceholder
+  visible: boolean
+}
+
+/** Notes pages: where the notes master puts the slide and the notes, and the other texts of each */
+export interface NotesPages {
+  frames: NotesPageFrames
+  /** false when the deck has no notes master and the frames are PowerPoint's own */
+  fromMaster: boolean
+  texts: NotesPageText[][]
+}
+
+/** The header, date, footer and page number of each page of handouts */
+export interface HandoutPages {
+  page: { cx: number; cy: number }
+  texts: NotesPageText[][]
 }
 
 /** Find/replace: matches within runs across pages; firstOnly+elementId used by "Replace" for the current hit. */
@@ -1657,9 +1705,12 @@ export interface PrintSlidesOp {
   widthPx: number
   heightPx: number
   /** Layout: full slides / handouts (N per page) / notes pages (slide + notes text) */
-  layout?: 'full' | 'handout2' | 'handout3' | 'handout6' | 'notes'
+  layout?: PrintLayout
   /** Per-page notes text for the notes layout (same order as pngsBase64) */
   notes?: string[]
+  /** What the notes master puts on each page, and the handout master */
+  notesPages?: { frames: NotesPageFrames; texts: NotesPageText[][] }
+  handoutPages?: HandoutPages
   /** Paper orientation for handout/notes pages (full pages always follow the slide ratio) */
   orientation?: 'portrait' | 'landscape'
   /** Border around full-page slides */
@@ -2461,7 +2512,22 @@ export interface SlidesApi {
   getLayouts: () => Promise<GetLayoutsResult | null>
   // ── Master edit view ──────────────────────────────────────────────
   /** Enter master view: returns render trees of [master, ...layouts]; items[0] is the current edit target */
-  masterEnter: (fitWidthPx: number) => Promise<MasterEnterResult | null>
+  masterEnter: (fitWidthPx: number, view?: MasterViewKind) => Promise<MasterEnterResult | null>
+  /** Undo (-1) or redo (1) of what was done in the master views; null when there is nothing */
+  masterStep: (by: -1 | 1) => Promise<MasterEnterResult | null>
+  masterNudge: (op: MasterNudgeOp) => Promise<RenderSlide | null>
+  masterSetPlaceholder: (op: MasterSetPlaceholderOp) => Promise<RenderSlide | null>
+  /** Turns the page of notes and handouts, one setting for both */
+  masterSetOrientation: (orientation: HandoutSetup['orientation']) => Promise<RenderSlide | null>
+  handoutSetup: () => Promise<HandoutSetup | null>
+  /** Guides of the open master or layout, and under a layout those of its master */
+  masterGuides: () => Promise<{ own: ViewGuide[]; master: ViewGuide[] }>
+  masterSetGuides: (guides: ViewGuide[]) => Promise<boolean>
+  notesPages: (slideIndexes: number[]) => Promise<NotesPages | null>
+  handoutPages: (count: number) => Promise<HandoutPages | null>
+  getPageHeaderFooter: () => Promise<PageHeaderFooter | null>
+  /** Header & Footer > Notes and Handouts */
+  applyPageHeaderFooter: (settings: PageHeaderFooter) => Promise<boolean>
   /** Switch the edit target part (re-parses that part) */
   masterOpen: (partPath: string) => Promise<RenderSlide | null>
   /** Exit master view: returns the full RenderSlide set rebuilt along the new inheritance chain */

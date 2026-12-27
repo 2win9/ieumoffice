@@ -125,6 +125,7 @@
   --slides-badge-bg: rgb(0 0 0 / 45%);
   --slides-grid-line: rgb(60 60 60 / 55%);
   --slides-guide: rgb(196 62 28 / 75%);
+  --slides-page-mark: #8e8e93;
   --slides-theme-card-gloss: inset 0 0 0 1px rgb(255 255 255 / 8%);
   --slides-ph-border: rgb(0 0 0 / 30%);
   --slides-ph-bg: rgb(0 0 0 / 4%);
@@ -7000,6 +7001,61 @@ button.anim-row-twisty.open svg {
 }
 
 /* Reading view (full-area page-by-page browsing) */
+.notes-page-view {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.notes-page {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--slides-paper);
+  color: #000;
+  box-shadow: var(--slides-shadow-stage);
+  font-family: 'Segoe UI', var(--ui-cjk), sans-serif;
+}
+
+.notes-page-slide {
+  position: absolute;
+  line-height: 0;
+  outline: 1px solid var(--slides-page-mark);
+}
+
+.notes-page-text {
+  position: absolute;
+  padding: 0.3em 0.6em;
+  border: none;
+  outline: 1px dashed transparent;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  line-height: 1.2;
+  resize: none;
+}
+
+.notes-page-text:hover,
+.notes-page-text:focus {
+  outline-color: var(--slides-page-mark);
+}
+
+.notes-page-text::placeholder {
+  color: var(--slides-page-mark);
+}
+
+.notes-page-aside {
+  position: absolute;
+  display: flex;
+  overflow: hidden;
+  padding: 0.3em 0.6em;
+  line-height: 1.2;
+  white-space: pre-wrap;
+}
+
 .reading-view {
   flex: 1;
   display: flex;
@@ -9838,9 +9894,50 @@ body.show-curtain::after {
    * real click on this bar (notably the Close Master View button) */
   -webkit-app-region: no-drag;
 }
-.master-bar-title {
+.master-kinds {
+  display: flex;
+  gap: 2px;
+}
+.master-kinds button {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--slides-on-accent);
   font-size: 13px;
+  cursor: pointer;
+}
+.master-kinds button:hover {
+  background: var(--slides-on-accent-bg);
+}
+.master-kinds button.active {
+  background: var(--slides-on-accent-hover);
   font-weight: 600;
+}
+.master-placeholders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.master-placeholders label,
+.master-setting {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.master-placeholders input {
+  margin: 0;
+  accent-color: var(--slides-on-accent);
+}
+.master-setting select {
+  height: 24px;
+  border: 1px solid var(--slides-on-accent-border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
 }
 .master-close-btn {
   margin-left: auto;
@@ -9924,7 +10021,9 @@ body.show-curtain::after {
 }
 .master-stage {
   flex: 1;
-  overflow: auto;
+  min-width: 0;
+  /* the part is scaled to fit; only the bleed around its canvas reaches past */
+  overflow: hidden;
   padding: 28px;
   display: flex;
   justify-content: safe center;
@@ -9933,6 +10032,23 @@ body.show-curtain::after {
   flex-shrink: 0;
   background: var(--slides-paper);
   box-shadow: var(--slides-shadow-stage);
+}
+
+/* Where the placeholders of a page master and the slides of a handout are */
+.master-page-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.master-mark {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px dashed var(--slides-page-mark);
+  color: var(--slides-page-mark);
+  font-size: 11px;
 }
 
 /* Print dialog (PowerPoint-style: preview pane + options column) */

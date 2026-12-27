@@ -4,10 +4,10 @@
  */
 import React, { useMemo, useState } from 'react'
 import { latexToOmml, ommlToMathML } from '@genoffice/docx-engine/math'
-import { DialogCard } from './dialog-parts'
+import { Check, DialogCard, DialogTabs } from './dialog-parts'
 import { useModalDialog } from './modal-dialog'
 import { Dropdown } from '@genoffice/ui'
-import type { LinkTargetOp } from '../../shared/ipc'
+import type { LinkTargetOp, PageHeaderFooter } from '../../shared/ipc'
 import { EQUATION_GALLERY } from '../insert-presets'
 import { useI18n } from '../i18n/locale'
 
@@ -111,94 +111,175 @@ export function LinkDialog({
 // ── Header & footer ───────────────────────────────────────────────────────
 
 interface HeaderFooterDialogProps {
+  /** what the current slide shows, and the pages of notes and handouts */
+  initial: {
+    footer: string | null
+    slideNum: boolean
+    date: string | null
+    pages: PageHeaderFooter | null
+  }
   onApply: (opts: {
     footer: string | null
     slideNum: boolean
     date: string | null
     dateAuto: boolean
   }) => void
+  onApplyPages: (settings: PageHeaderFooter) => void
   onClose: () => void
-  /** Display: current page state */
-  initial: { footer: string | null; slideNum: boolean; date: string | null }
 }
 
-export function HeaderFooterDialog({ initial, onApply, onClose }: HeaderFooterDialogProps) {
-  const { titleId, dialogProps } = useModalDialog(onClose)
-  const { t } = useI18n()
-  const [dateOn, setDateOn] = useState(!!initial.date)
-  const [dateAuto, setDateAuto] = useState(true)
-  const [dateText, setDateText] = useState(initial.date ?? new Date().toLocaleDateString())
-  const [numOn, setNumOn] = useState(initial.slideNum)
-  const [footerOn, setFooterOn] = useState(!!initial.footer)
-  const [footerText, setFooterText] = useState(initial.footer ?? '')
+type HfTab = 'slide' | 'pages'
+/** One tab as it stands: the check of each part, and its text */
+interface HfForm {
+  date: boolean
+  dateAuto: boolean
+  dateText: string
+  number: boolean
+  header: boolean
+  headerText: string
+  footer: boolean
+  footerText: string
+}
 
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" {...dialogProps} onClick={(e) => e.stopPropagation()}>
-        <h2 id={titleId}>{t('ribbonDlgHeaderFooter')}</h2>
-        <label className="dlg-check">
-          <input type="checkbox" checked={dateOn} onChange={(e) => setDateOn(e.target.checked)} />
-          {t('ribbonDlgDateTime')}
-        </label>
-        {dateOn && (
-          <div className="dlg-indent">
-            <label className="dlg-check">
-              <input
-                type="checkbox"
-                checked={dateAuto}
-                onChange={(e) => setDateAuto(e.target.checked)}
-              />
-              {t('ribbonDlgAutoUpdate')}
-            </label>
-            <input
-              type="text"
-              value={dateText}
-              onChange={(e) => setDateText(e.target.value)}
-              placeholder={t('ribbonDlgDateExample')}
-            />
-          </div>
-        )}
-        <label className="dlg-check">
-          <input type="checkbox" checked={numOn} onChange={(e) => setNumOn(e.target.checked)} />
-          {t('ribbonDlgSlideNum')}
-        </label>
-        <label className="dlg-check">
-          <input
-            type="checkbox"
-            checked={footerOn}
-            onChange={(e) => setFooterOn(e.target.checked)}
+export function HeaderFooterDialog({
+  initial,
+  onApply,
+  onApplyPages,
+  onClose,
+}: HeaderFooterDialogProps) {
+  const { t } = useI18n()
+  const { pages } = initial
+  const [tab, setTab] = useState<HfTab>('slide')
+  const [forms, setForms] = useState<Record<HfTab, HfForm>>(() => {
+    const today = new Date().toLocaleDateString()
+    const form = { dateAuto: true, dateText: today, header: false, headerText: '' }
+    return {
+      slide: {
+        ...form,
+        date: !!initial.date,
+        dateText: initial.date ?? today,
+        number: initial.slideNum,
+        footer: !!initial.footer,
+        footerText: initial.footer ?? '',
+      },
+      pages: {
+        date: !!pages && pages.date !== null,
+        dateAuto: pages?.date == null || !!pages.dateAuto,
+        dateText: (!pages?.dateAuto && pages?.date) || today,
+        number: pages?.pageNumber ?? true,
+        header: !!pages && pages.header !== null,
+        headerText: pages?.header ?? '',
+        footer: !!pages && pages.footer !== null,
+        footerText: pages?.footer ?? '',
+      },
+    }
+  })
+  const form = forms[tab]
+  const set = (patch: Partial<HfForm>) =>
+    setForms((was) => ({ ...was, [tab]: { ...was[tab], ...patch } }))
+
+  const apply = () => {
+    const text = (on: boolean, value: string) => (on ? value.trim() : null)
+    if (tab === 'slide')
+      return onApply({
+        footer: text(form.footer, form.footerText) || null,
+        slideNum: form.number,
+        date: text(form.date, form.dateText) || null,
+        dateAuto: form.dateAuto,
+      })
+    const auto = form.date && form.dateAuto
+    onApplyPages({
+      header: text(form.header, form.headerText),
+      footer: text(form.footer, form.footerText),
+      date: auto ? '' : text(form.date, form.dateText),
+      ...(auto ? { dateAuto: true } : {}),
+      pageNumber: form.number,
+    })
+  }
+  const field = (value: string, onChange: (text: string) => void, label: string, hint?: string) => (
+    <input
+      type="text"
+      value={value}
+      aria-label={label}
+      placeholder={hint}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  )
+
+  const parts = (
+    <>
+      <Check
+        label={t('ribbonDlgDateTime')}
+        checked={form.date}
+        onChange={(date) => set({ date })}
+      />
+      {form.date && (
+        <div className="dlg-indent">
+          <Check
+            label={t('ribbonDlgAutoUpdate')}
+            checked={form.dateAuto}
+            onChange={(dateAuto) => set({ dateAuto })}
           />
-          {t('ribbonDlgFooter')}
-        </label>
-        {footerOn && (
-          <div className="dlg-indent">
-            <input
-              type="text"
-              value={footerText}
-              autoFocus
-              onChange={(e) => setFooterText(e.target.value)}
-              placeholder={t('ribbonDlgFooterPlaceholder')}
-            />
-          </div>
-        )}
-        <div className="modal-actions">
-          <button onClick={onClose}>{t('ribbonCancel')}</button>
-          <button
-            className="primary"
-            onClick={() =>
-              onApply({
-                footer: footerOn && footerText.trim() ? footerText.trim() : null,
-                slideNum: numOn,
-                date: dateOn && dateText.trim() ? dateText.trim() : null,
-                dateAuto,
-              })
-            }
-          >
-            {t('ribbonApplyToAllBtn')}
-          </button>
+          {field(
+            form.dateText,
+            (dateText) => set({ dateText }),
+            t('ribbonDlgDateTime'),
+            t('ribbonDlgDateExample'),
+          )}
         </div>
-      </div>
-    </div>
+      )}
+      {tab === 'pages' && (
+        <Check
+          label={t('appMasterPhHeader')}
+          checked={form.header}
+          onChange={(header) => set({ header })}
+        />
+      )}
+      {tab === 'pages' && form.header && (
+        <div className="dlg-indent">
+          {field(form.headerText, (headerText) => set({ headerText }), t('appMasterPhHeader'))}
+        </div>
+      )}
+      <Check
+        label={t(tab === 'slide' ? 'ribbonDlgSlideNum' : 'appMasterPhPageNumber')}
+        checked={form.number}
+        onChange={(number) => set({ number })}
+      />
+      <Check
+        label={t('ribbonDlgFooter')}
+        checked={form.footer}
+        onChange={(footer) => set({ footer })}
+      />
+      {form.footer && (
+        <div className="dlg-indent">
+          {field(
+            form.footerText,
+            (footerText) => set({ footerText }),
+            t('ribbonDlgFooter'),
+            t('ribbonDlgFooterPlaceholder'),
+          )}
+        </div>
+      )}
+    </>
+  )
+  return (
+    <DialogCard
+      title={t('ribbonDlgHeaderFooter')}
+      ok={t('ribbonApplyToAllBtn')}
+      onOk={apply}
+      onClose={onClose}
+    >
+      <DialogTabs
+        tabs={[
+          ['slide', t('ribbonDlgHfTabSlide')],
+          ['pages', t('ribbonDlgHfTabNotes')],
+        ]}
+        value={tab}
+        onPick={setTab}
+      >
+        {parts}
+      </DialogTabs>
+    </DialogCard>
   )
 }
 

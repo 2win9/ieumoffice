@@ -296,13 +296,7 @@ import type {
   FindReplaceOp,
   SetSlideLayoutOp,
   SetSlideSizeOp,
-  MasterEditTextOp,
-  MasterEditTransformOp,
-  MasterEditFillOp,
-  MasterEditStrokeOp,
-  MasterDeleteElementOp,
   MasterInsertObjectOp,
-  MasterEnterResult,
   PrintSlidesOp,
   EditPictureOpacityOp,
   ExportImagesOp,
@@ -376,6 +370,7 @@ import {
   registerAiSnapshot,
   restoreAiSnapshot,
   restoreSnapshot,
+  stepHistory,
   settleStaleHistoryBatch,
   runtime,
   scheduleDeckBroadcast,
@@ -399,6 +394,7 @@ import { initFontStore, installLocalFontFiles } from './font-store'
 import { initTemplateFonts, registerTemplateFontsIpc } from './template-fonts'
 import { registerTemplateCoverIpc } from './template-cover'
 import { registerTableIpc } from './table-ipc'
+import { registerMasterIpc } from './master-ipc'
 import { registerViewIpc } from './view-ipc'
 
 /** One slide, copied from any deck open in this process, waiting to be pasted into another. */
@@ -1962,8 +1958,40 @@ export function registerSlidesIpc(): void {
     }
     return r
   }
+  /** An arrow key's transaction: in the step of the press before it when that was the same, just now */
+  const nudgeTxn = (session: Session, what: string, req: TxnRequest): TxnResult | null => {
+    const last = session.nudge
+    const goesOn =
+      what === last?.what &&
+      Date.now() - last.at < NUDGE_RUN_MS &&
+      session.undoStack.at(-1) === last.step
+    const r = goesOn ? journaledTxn(session, 'edit', req) : sessionTxn(session, req)
+    if (!r?.applied) return null
+    const step = session.undoStack.at(-1)
+    session.nudge = step && { what, at: Date.now(), step }
+    return r
+  }
   registerTableIpc(sessionTxn)
   registerViewIpc()
+  registerMasterIpc({
+    txn: sessionTxn,
+    more: (session, req) => journaledTxn(session, 'edit', req),
+    nudge: nudgeTxn,
+    insert: (session, slide, op, part) => insertObjectOp(session, slide, op, { part }),
+    stroke: (stroke) => strokePatch(stroke),
+    fill: (fill) => {
+      if (typeof fill === 'string') return fill
+      const { gradient } = fill
+      const path = gradientPathKind(gradient)
+      const fillTo = path && gradientFillTo(gradient)
+      return {
+        stops: gradientStops(gradient),
+        ...(path
+          ? { path, ...(fillTo ? { fillTo } : {}) }
+          : { angle: Math.round((gradient.angleDeg ?? 0) * 60000) }),
+      }
+    },
+  })
 
   ipcMain.handle('slides:open', async (e, fitWidthPx: number) => {
     const parent = dialogParent()
@@ -2327,17 +2355,10 @@ export function registerSlidesIpc(): void {
     }
     if (!ops.length) return null
     const ids = op.items.map((item) => item.sourceId)
-    const what = op.nudge && [op.nudge, op.slideIndex, ...ids].join(' ')
-    const last = session.nudge
-    const goesOn =
-      !!what &&
-      what === last?.what &&
-      Date.now() - last.at < NUDGE_RUN_MS &&
-      session.undoStack.at(-1) === last.step
-    const r = goesOn ? journaledTxn(session, 'edit', { ops }) : sessionTxn(session, { ops })
-    if (!r?.applied) return null
-    const step = session.undoStack.at(-1)
-    session.nudge = what && step ? { what, at: Date.now(), step } : undefined
+    const r = op.nudge
+      ? nudgeTxn(session, [op.nudge, op.slideIndex, ...ids].join(' '), { ops })
+      : sessionTxn(session, { ops })
+    if (!r) return null
     const rendered = rebuildSlide(session, op.slideIndex)
     if (!op.resized) return rendered
     const { groupId } = op.items[0]!
@@ -3708,190 +3729,6 @@ export function registerSlidesIpc(): void {
       )
     }
     return { layouts, size: { ...session.opened.deck.size } }
-  })
-
-  // ── Master edit view ───────────────────────────────────────────────
-  // Exception to the fidelity rule: only parts the user actively changed in master view are
-  // written back, using the same byte surgery as slides. Every commit writes the entry + fully
-  // reparses all slides — inheritance takes effect immediately, and each undo snapshot's
-  // (slides model, entries) pair stays self-consistent (rendering and file don't diverge after
-  // undo).
-  const buildMasterRenderSlide = (session: Session): RenderSlide | null => {
-    const me = session.masterEdit
-    if (!me) return null
-    return buildRenderSlide(me.slide, session.opened.deck.size, {
-      fitWidthPx: session.fitWidthPx,
-      media: makeMediaResolver(session.opened),
-      metrics: getFontMetrics(session.opened),
-    })
-  }
-
-  // Master edits run as part-addressed op transactions seeded with the live
-  // master slide: ops mutate me.slide itself (parse-time ids stay stable for
-  // the renderer's selection/editing state — a fresh parse would re-mint them)
-  // and the executor's flush serializes that same object to the entry.
-  const masterTxn = (session: Session, me: { partPath: string; slide: Slide }, op: Op) =>
-    sessionTxn(session, { ops: [op], parts: new Map([[me.partPath, me.slide]]) })
-
-  const masterEditDone = (session: Session): RenderSlide | null => {
-    markMetaDirty(session)
-    return buildMasterRenderSlide(session)
-  }
-
-  ipcMain.handle('slides:master-enter', (e, fitWidthPx: number): MasterEnterResult | null => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    session.fitWidthPx = fitWidthPx
-    const items: MasterEnterResult['items'] = []
-    for (const p of listMasterParts(session.opened.archive)) {
-      const slide = parseMasterPart(session.opened.archive, p.partPath)
-      if (!slide) continue
-      const rendered = buildRenderSlide(slide, session.opened.deck.size, {
-        fitWidthPx,
-        media: makeMediaResolver(session.opened),
-        metrics: getFontMetrics(session.opened),
-      })
-      items.push({ partPath: p.partPath, kind: p.kind, name: p.name, slide: rendered })
-      if (!session.masterEdit) session.masterEdit = { partPath: p.partPath, slide }
-    }
-    return items.length ? { items } : null
-  })
-
-  ipcMain.handle('slides:master-open', (e, partPath: string) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const slide = parseMasterPart(session.opened.archive, partPath)
-    if (!slide) return null
-    session.masterEdit = { partPath, slide }
-    return buildMasterRenderSlide(session)
-  })
-
-  ipcMain.handle('slides:master-close', (e) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    session.masterEdit = null
-    // Edits were materialized one by one; here we only fetch the full render tree
-    return buildAllRenderSlides(session.opened, session.fitWidthPx)
-  })
-
-  ipcMain.handle('slides:master-edit-text', (e, op: MasterEditTextOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const r = masterTxn(session, me, {
-      op: 'setText',
-      target: { part: me.partPath, el: op.sourceId },
-      paragraphs: op.paragraphs,
-    })
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  ipcMain.handle('slides:master-edit-transform', (e, op: MasterEditTransformOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const el = me.slide.elements.find((x) => x.id === op.sourceId)
-    if (!el) return null
-    const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-    const scale = op.fitWidthPx / baseWidthPx
-    const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
-    if (op.preview) {
-      // Previews are not persisted: mutate the live master slide only (the final
-      // commit at drag end goes through the op executor against the entry bytes)
-      if (!session.transformPreview) {
-        pushHistory(session)
-        session.transformPreview = true
-      }
-      el.transform = {
-        ...el.transform,
-        offset: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
-        rot: Math.round(op.rotationDeg * 60000),
-      }
-      return buildMasterRenderSlide(session)
-    }
-    const payload = {
-      op: 'setTransform',
-      target: { part: me.partPath, el: op.sourceId },
-      box: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
-      rotDeg: op.rotationDeg,
-    }
-    const seed = new Map([[me.partPath, me.slide]])
-    let r: TxnResult | null
-    if (session.transformPreview) {
-      // The gesture's first preview frame already pushed the undo step
-      session.transformPreview = false
-      const applied = journaledTxn(session, 'edit', { ops: [payload], parts: seed })
-      r = applied.applied ? applied : null
-    } else {
-      r = sessionTxn(session, { ops: [payload], parts: seed })
-    }
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  ipcMain.handle('slides:master-edit-fill', (e, op: MasterEditFillOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const fill =
-      typeof op.fill === 'string'
-        ? op.fill
-        : {
-            stops: gradientStops(op.fill.gradient),
-            ...((pk) =>
-              pk
-                ? {
-                    path: pk,
-                    ...((ft) => (ft ? { fillTo: ft } : {}))(gradientFillTo(op.fill.gradient)),
-                  }
-                : { angle: Math.round((op.fill.gradient.angleDeg ?? 0) * 60000) })(
-              gradientPathKind(op.fill.gradient),
-            ),
-          }
-    const r = masterTxn(session, me, {
-      op: 'setFill',
-      target: { part: me.partPath, el: op.sourceId },
-      fill,
-    })
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  ipcMain.handle('slides:master-edit-stroke', (e, op: MasterEditStrokeOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const r = masterTxn(session, me, {
-      op: 'setStroke',
-      target: { part: me.partPath, el: op.sourceId },
-      stroke: strokePatch(op.stroke),
-    })
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  ipcMain.handle('slides:master-delete-element', (e, op: MasterDeleteElementOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const r = masterTxn(session, me, {
-      op: 'deleteElement',
-      target: { part: me.partPath, el: op.sourceId },
-    })
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  // The op the slide path runs, addressed to the part being edited
-  ipcMain.handle('slides:master-insert-object', (e, op: MasterInsertObjectOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const r = masterTxn(session, me, insertObjectOp(session, me.slide, op, { part: me.partPath }))
-    const sourceId = r?.records?.[0]?.created?.[0]
-    if (!r || !sourceId) return null
-    return { slide: masterEditDone(session), sourceId }
   })
 
   ipcMain.handle('slides:edit-picture-opacity', (e, op: EditPictureOpacityOp) => {
@@ -5552,34 +5389,16 @@ export function registerSlidesIpc(): void {
     )
   })
 
-  ipcMain.handle('slides:undo', (e) => {
-    const session = sessions.get(e.sender.id)
-    // Undo disabled in master view: the masterEdit.slide model cannot roll back with snapshots (v1 trade-off; undoable after exiting)
-    if (!session || session.masterEdit) return null
-    settleStaleHistoryBatch(session)
-    if (session.undoStack.length === 0) return null
-    const step = session.undoStack.pop()!
-    session.redoStack.push({ ...takeSnapshot(session), view: step.view })
-    restoreSnapshot(session, step)
-    session.view = step.view
-    scheduleHistoryNotify(session)
-    scheduleDeckBroadcast(session)
-    return buildAllRenderSlides(session.opened, session.fitWidthPx)
-  })
-
-  ipcMain.handle('slides:redo', (e) => {
-    const session = sessions.get(e.sender.id)
-    if (!session || session.masterEdit) return null
-    settleStaleHistoryBatch(session)
-    if (session.redoStack.length === 0) return null
-    const step = session.redoStack.pop()!
-    session.undoStack.push({ ...takeSnapshot(session), view: step.view })
-    restoreSnapshot(session, step)
-    session.view = step.view
-    scheduleHistoryNotify(session)
-    scheduleDeckBroadcast(session)
-    return buildAllRenderSlides(session.opened, session.fitWidthPx)
-  })
+  for (const [channel, by] of [
+    ['slides:undo', -1],
+    ['slides:redo', 1],
+  ] as const)
+    ipcMain.handle(channel, (e) => {
+      const session = sessions.get(e.sender.id)
+      // the master views have an undo of their own (slides:master-step)
+      if (!session || session.masterEdit || !stepHistory(session, by)) return null
+      return buildAllRenderSlides(session.opened, session.fitWidthPx)
+    })
 
   ipcMain.on('slides:note-view', (e, view: DeckView) => {
     const session = sessions.get(e.sender.id)

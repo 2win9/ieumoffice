@@ -7,6 +7,9 @@ import {
   IconArrangeAll,
   IconFitWindow,
   IconGridSettings,
+  IconHandoutMaster,
+  IconNotesMaster,
+  IconNotesPage,
   IconOutlineView,
   IconPrintLayout,
   IconReadMode,
@@ -31,7 +34,7 @@ export type ViewTab = { view: ViewRibbon } & Pick<
   RibbonProps,
   | 'viewMode'
   | 'onViewMode'
-  | 'onSlideMaster'
+  | 'onMaster'
   | 'onZoom'
   | 'onZoomFit'
   | 'showRuler'
@@ -48,6 +51,7 @@ const VIEWS: ReadonlyArray<
   ['normal', IconPrintLayout, 'ribbonViewNormal', 'ribbonViewNormalTip'],
   ['outline', IconOutlineView, 'ribbonViewOutline', 'ribbonViewOutlineTip'],
   ['sorter', IconArrangeAll, 'ribbonViewSorter', 'ribbonViewSorterTip'],
+  ['notes', IconNotesPage, 'ribbonViewNotesPage', 'ribbonViewNotesPageTip'],
   ['reading', IconReadMode, 'ribbonViewReading', 'ribbonViewReadingTip'],
 ]
 
@@ -87,11 +91,24 @@ export function RibbonViewTab({ rb, tab }: { rb: RibbonTabCtx; tab: ViewTab }) {
             tab.viewMode === mode,
           ),
         )}
+      </Group>
+      <div className="ribbon-sep" />
+      <Group
+        label={t('ribbonGroupMasterViews')}
+        groupId="viewMaster"
+        collapse={folding(rb, 'viewMaster', <IconSlideMaster size={BIG} />, true)}
+      >
         {big(
           t('ribbonViewMaster'),
           <IconSlideMaster size={BIG} />,
-          tab.onSlideMaster,
+          () => tab.onMaster('slide'),
           t('ribbonViewMasterTip'),
+        )}
+        {big(t('ribbonViewHandoutMaster'), <IconHandoutMaster size={BIG} />, () =>
+          tab.onMaster('handout'),
+        )}
+        {big(t('ribbonViewNotesMaster'), <IconNotesMaster size={BIG} />, () =>
+          tab.onMaster('notes'),
         )}
       </Group>
       <div className="ribbon-sep" />

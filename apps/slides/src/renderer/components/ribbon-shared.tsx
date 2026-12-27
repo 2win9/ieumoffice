@@ -11,6 +11,7 @@ import {
   type SetStateAction,
 } from 'react'
 import type {
+  MasterViewKind,
   EditChartOp,
   GetLayoutsResult,
   GradientFillSpec,
@@ -104,7 +105,7 @@ export function formatCmdLive(
 }
 
 /** View modes: normal editing / outline / slide sorter / reading view. */
-export type SlidesViewMode = 'normal' | 'outline' | 'sorter' | 'reading'
+export type SlidesViewMode = 'normal' | 'outline' | 'sorter' | 'notes' | 'reading'
 
 /** Font dropdown candidates: the suite-wide list shared with docs and sheets
  * (Windows + macOS + Noto names; the current font is inserted first when not in the list) */
@@ -691,11 +692,11 @@ export interface Props {
   inkCount: number
   /** Clear all ink on the current page */
   onInkClearAll: () => void
-  /** View mode (normal/outline/slide sorter/reading) */
+  /** View mode (normal/outline/slide sorter/notes page/reading) */
   viewMode: SlidesViewMode
   onViewMode: (mode: SlidesViewMode) => void
-  /** Enter the slide master editing view */
-  onSlideMaster: () => void
+  /** Open the slide, handout or notes master */
+  onMaster: (kind: MasterViewKind) => void
   /** Zoom to fit the window */
   onZoomFit: () => void
   showRuler: boolean

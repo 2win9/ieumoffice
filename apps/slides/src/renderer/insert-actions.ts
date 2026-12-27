@@ -289,7 +289,11 @@ export async function insertZoom(ctx: ActionCtx, target: number): Promise<void> 
 
 export async function openHeaderFooter(ctx: ActionCtx): Promise<void> {
   if (!ctx.slide) return
-  ctx.setHfDialog(await window.slidesApi.getHeaderFooter(ctx.current))
+  const [slide, pages] = await Promise.all([
+    window.slidesApi.getHeaderFooter(ctx.current),
+    window.slidesApi.getPageHeaderFooter(),
+  ])
+  ctx.setHfDialog({ ...slide, pages })
 }
 
 export async function applyHf(

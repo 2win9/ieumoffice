@@ -736,6 +736,7 @@ export const ko = {
   ribbonCountSuffix: '({n})',
   // View
   ribbonGroupPresentationViews: '프레젠테이션 보기',
+  ribbonGroupMasterViews: '마스터 보기',
   ribbonViewNormal: '기본',
   ribbonViewNormalTip: '기본 보기: 미리 보기 축소판 + 편집 캔버스',
   ribbonViewOutline: '개요 보기',
@@ -747,6 +748,10 @@ export const ko = {
   ribbonViewMaster: '슬라이드 마스터',
   ribbonViewMasterTip:
     '슬라이드 마스터와 레이아웃을 편집합니다(변경 내용은 이를 사용하는 모든 슬라이드에 적용됨)',
+  ribbonViewHandoutMaster: '유인물 마스터',
+  ribbonViewNotesMaster: '슬라이드 노트 마스터',
+  ribbonViewNotesPage: '슬라이드 노트',
+  ribbonViewNotesPageTip: '슬라이드 노트: 각 슬라이드와 그 아래의 발표자 노트',
   ribbonGroupShow: '표시',
   ribbonRuler: '눈금자',
   ribbonRulerTip: '눈금자 표시/숨기기(인치)',
@@ -850,6 +855,8 @@ export const ko = {
   ribbonCancel: '취소',
   ribbonOk: '확인',
   ribbonDlgHeaderFooter: '머리글 및 바닥글',
+  ribbonDlgHfTabSlide: '슬라이드',
+  ribbonDlgHfTabNotes: '슬라이드 노트 및 유인물',
   ribbonDlgDateTime: '날짜 및 시간',
   ribbonDlgAutoUpdate: '자동으로 업데이트(PowerPoint에서 열 때 새로 고침)',
   ribbonDlgDateExample: '2026년 7월 23일',

@@ -509,7 +509,7 @@ const COLLAPSE_ORDER: Record<string, string[]> = {
   animations: ['animation'],
   tableDesign: ['tblStyles', 'tblOptions'],
   tableLayout: ['tblSelect', 'tblSize', 'tblMerge', 'tblCellSize', 'tblAlign', 'tblRows'],
-  view: ['viewShow', 'viewZoom'],
+  view: ['viewMaster', 'viewZoom', 'viewShow'],
   pictureFormat: ['picArrange', 'picStyles', 'picAdjust'],
 }
 
@@ -943,7 +943,7 @@ export function Ribbon({
   onInkClearAll,
   viewMode,
   onViewMode,
-  onSlideMaster,
+  onMaster,
   onZoomFit,
   showRuler,
   onToggleRuler,
@@ -1150,13 +1150,17 @@ export function Ribbon({
   // Expanded/collapsed widths are cached per group so the required width is
   // computable in every state (before the first fold the collapsed width is
   // an estimate, corrected by measurement as soon as the group first folds).
-  const collapse = useRibbonCollapse('ai-slides-ribbon-collapsed', {
-    collapse: t('ribbonCollapse'),
-    expand: t('ribbonExpand'),
-    // ⌥⌘K / Ctrl+Alt+K: the icon-only middle density (docs parity, see #362)
-    compact: t('ribbonCompact'),
-    expandFull: t('ribbonExpand'),
-  })
+  const collapse = useRibbonCollapse(
+    'ai-slides-ribbon-collapsed',
+    {
+      collapse: t('ribbonCollapse'),
+      expand: t('ribbonExpand'),
+      // ⌥⌘K / Ctrl+Alt+K: the icon-only middle density (docs parity, see #362)
+      compact: t('ribbonCompact'),
+      expandFull: t('ribbonExpand'),
+    },
+    { byDoubleClickOnly: true },
+  )
   // what the tab's gallery has in use: the cards that fit are found anew when it changes
   const galleryPick =
     tab === 'transitions'
@@ -2204,7 +2208,7 @@ export function Ribbon({
               view,
               viewMode,
               onViewMode,
-              onSlideMaster,
+              onMaster,
               onZoom,
               onZoomFit,
               showRuler,
