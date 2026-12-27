@@ -7,7 +7,11 @@ import {
   type FormEvent,
 } from 'react'
 import type { ProjectId } from '@genoffice/project-store'
-import type { DocumentRow, PickableDocument } from '@genoffice/project-store/bundle-api'
+import type {
+  BundleSnapshot,
+  DocumentRow,
+  PickableDocument,
+} from '@genoffice/project-store/bundle-api'
 import { FileBadge } from '../Home'
 import { useProjectTabText } from '../i18n/project-tab'
 import { useI18n } from '../locale'
@@ -18,6 +22,8 @@ import { ViewHead } from './ViewHead'
 
 export interface FirstPickProps {
   projectId: ProjectId
+  /** the project as last read: files may have come to the folder since the list was made */
+  asOf: BundleSnapshot
   /** the documents picked already */
   made: readonly DocumentRow[]
   /** shown because nothing was picked yet, not because the person asked for it */
@@ -27,7 +33,7 @@ export interface FirstPickProps {
 }
 
 /** Picking the documents that are kept in line with each other */
-export function FirstPick({ projectId, made, first, onDone }: FirstPickProps): ReactElement {
+export function FirstPick({ projectId, asOf, made, first, onDone }: FirstPickProps): ReactElement {
   const tx = useProjectTabText('documents')
   const shell = useProjectTabText('shell')
   const { lang } = useI18n()
@@ -40,6 +46,8 @@ export function FirstPick({ projectId, made, first, onDone }: FirstPickProps): R
   const [problem, setProblem] = useState<string | null>(null)
   const list = useRef<HTMLUListElement>(null)
   const madePaths = useRef(new Set<string>())
+  /** the files listed so far: what the person ticked and unticked among them stays */
+  const listed = useRef(new Set<string>())
   madePaths.current = new Set(made.map((row) => row.path))
 
   useEffect(() => {
@@ -50,8 +58,18 @@ export function FirstPick({ projectId, made, first, onDone }: FirstPickProps): R
         const found = (await window.projectBundleApi?.pickable({ projectId })) ?? []
         if (gone) return
         setDocuments(found)
-        const before = found.filter((each) => each.picked || madePaths.current.has(each.path))
-        setTicked(new Set(before.map((each) => each.path)))
+        const known = listed.current
+        listed.current = new Set(found.map((each) => each.path))
+        const fresh = found.filter(
+          (each) => !known.has(each.path) && (each.picked || madePaths.current.has(each.path)),
+        )
+        setTicked(
+          (last) =>
+            new Set([
+              ...[...last].filter((path) => listed.current.has(path)),
+              ...fresh.map((each) => each.path),
+            ]),
+        )
       } catch {
         if (!gone) setFailed(true)
       }
@@ -59,7 +77,7 @@ export function FirstPick({ projectId, made, first, onDone }: FirstPickProps): R
     return () => {
       gone = true
     }
-  }, [projectId, asked])
+  }, [projectId, asOf, asked])
 
   const tick = (path: string): void =>
     setTicked((last) => {

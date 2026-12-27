@@ -429,6 +429,22 @@ describe('picking the documents', () => {
     expect(title()).toBe(documents('pickTitle'))
   })
 
+  it('lists files that came meanwhile, and keeps the ticks', async () => {
+    await show(first)
+    const paths = () => all('.project-pick').map((row) => row.title)
+    const ticks = () => all<HTMLInputElement>('input').map((box) => box.checked)
+    const before = await bundle.pickable({ projectId: PROJECT.id })
+    await click(all('input')[0]!)
+    const kept = ticks()
+    bundle.pickable.mockResolvedValue([...before, { ...before[0]!, path: 'new.md', picked: true }])
+    // the window came to the front again: main answers anew
+    bundle.snapshot = { ...bundle.snapshot }
+    act(() => bundle.changed())
+    await settle()
+    expect(paths()).toEqual([...before.map(({ path }) => path), 'new.md'])
+    expect(ticks()).toEqual([...kept, true])
+  })
+
   it('says when there is nothing to pick, or the list could not be read', async () => {
     bundle.pickable.mockRejectedValueOnce(new Error('no'))
     await show(first)

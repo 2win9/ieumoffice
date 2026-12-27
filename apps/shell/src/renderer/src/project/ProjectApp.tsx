@@ -197,6 +197,7 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
               {shown === 'pick' && (
                 <FirstPick
                   projectId={project.id}
+                  asOf={viewProps.snapshot}
                   made={viewProps.snapshot.made}
                   first={firstPick}
                   onDone={(changed) => {

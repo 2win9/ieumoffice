@@ -962,6 +962,8 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     addSuggestions,
     dismissSuggestion,
     async pickable(id) {
+      // the person may have put the files there a moment ago
+      deps.filesChanged()
       const folder = await roles.folder(id)
       return folder ? roles.pickable(folder) : []
     },
