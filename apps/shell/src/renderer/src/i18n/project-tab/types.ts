@@ -35,12 +35,11 @@ export interface ProjectTabKeys {
 
 export type ProjectTabGroup = keyof ProjectTabKeys
 
-/** What one language says: every group with every key */
-export type ProjectTabStrings = {
-  readonly [G in ProjectTabGroup]: Readonly<Record<ProjectTabKeys[G], string>>
-}
+/** What one part of the tab says: every language with every key of its English file */
+export type ProjectTabTable<Text> = Readonly<Record<Lang, Readonly<Record<keyof Text, string>>>>
 
-/** A language without its files yet reads English */
-export type ProjectTabLanguages = { readonly en: ProjectTabStrings } & {
-  readonly [L in Exclude<Lang, 'en'>]?: ProjectTabStrings
+export type ProjectTabStrings = {
+  readonly [G in ProjectTabGroup]: Readonly<
+    Record<Lang, Readonly<Record<ProjectTabKeys[G], string>>>
+  >
 }

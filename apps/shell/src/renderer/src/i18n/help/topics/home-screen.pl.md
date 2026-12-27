@@ -8,7 +8,7 @@ Strona główna to punkt wyjścia GenOffice: pasek nawigacyjny po lewej, po praw
 - **Ulubione**: pliki oznaczone gwiazdką. Najedź na wiersz pliku i kliknij gwiazdkę, aby dodać lub usunąć plik. **Przenieś do grupy** w menu ⋯ porządkuje pliki z gwiazdką w nazwane grupy; widok Oznaczone filtruje po nich.
 - **Podręcznik użytkownika**: otwiera ten podręcznik.
 - **Ask AI**: panel bazy wiedzy — zadawaj pytania i otrzymuj odpowiedzi z cytatami z plików oznaczonych gwiazdką (patrz niżej).
-- **Projekty**: foldery (projekty), z którymi może pracować AI. Utwórz projekt lub użyj istniejącego folderu i otwórz go, aby zarządzać jego instrukcjami, pamięcią, plikami i rozmowami. Zobacz [Projekty](help://projects).
+- **Projekty**: lista folderów (projektów), w których pracujesz. Utwórz projekt albo użyj istniejącego folderu. Kliknięcie otwiera go w karcie z dokumentami, wspólnymi treściami i rozmowami. Obok nazwy widać stare miejsca i dokumenty do sprawdzenia. Zobacz [Projekty](help://projects).
 - **Foldery**: katalogi dodane do paska bocznego przyciskiem **Dodaj folder…** albo przeciągnięte tam z menedżera plików. Każdy staje się katalogiem głównym, który można otworzyć, utworzyć w nim podfoldery, zmienić jego nazwę i usunąć; ten, który przestanie być dostępny, jest oznaczany jako niedostępny i można go zdjąć z listy. **Nowy folder** tworzy kolejny.
 - **Wiersz na dole**: pokazuje, czy AI jest połączone — **Połącz AI** albo nazwę połączonej subskrypcji — i otwiera Ustawienia.
 
@@ -64,6 +64,6 @@ Pod kafelkami przycisk **Otwórz plik** otwiera systemowy selektor plików dla p
 - Najpierw oznacz pliki gwiazdką (każdy typ, który aplikacja czyta); nagłówek panelu liczy korpus, a pusta baza podpowiada, by coś oznaczyć.
 - Odpowiedzi cytują pliki źródłowe; kliknięcie cytatu otwiera plik w jego edytorze.
 - Wymaga połączonego AI; zobacz [Połączenie z subskrypcją](help://subscription). Rozmowa żyje tylko w pamięci — zamknięcie aplikacji ją kończy.
-- Wybierz projekt pod polem wpisywania, a pliki z tego folderu też będą przeszukiwane i czytane, rozmowa zaś zostanie zapisana w folderze, więc możesz ją kontynuować w innym edytorze. Bez projektu rozmowa żyje tylko w pamięci, jak opisano wyżej.
+- Ask AI na stronie głównej nie ma projektu. Aby zapytać o folder projektu, otwórz go w sekcji **Projekty** i skorzystaj z czatu projektu w jego karcie. Ten czat jest zapisywany w folderze, więc możesz go kontynuować w innym edytorze.
 - Wyszukiwanie działa na lokalnym indeksie plików, jak na stronie głównej; zniknięte pliki po cichu wypadają z korpusu.
 - Grupy porządkują tylko listę Oznaczone — baza wiedzy zawsze obejmuje wszystkie pliki z gwiazdką.

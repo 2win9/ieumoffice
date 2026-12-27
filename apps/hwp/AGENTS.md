@@ -188,6 +188,7 @@
 - **기본 스킬이 이 편집기의 도구 이름을 적는다.** `apps/shell/resources/builtin-skills`의 `hwp-document`, `administration-report`, `administration-report-draft`다. AI 도구의 이름을 바꾸거나 없애면 그 본문도 고친다(`tests/hwp-skill.test.ts`가 지킨다, 결정 0132).
 - **AI 끄기(설정 › 편집기와 AI, 결정 0143).** preload는 선택의 읽기·구독(`get`, `onChange`)만 내보내고 바꾸기·모두 멈추기는 내보내지 않는다. 화면은 `aiVisible(useAppChoice(window.aiOfficeEditorChoice))`로 AI 창과 AI 입구를 그리지 않고, 편집 화면의 오른쪽 클릭 "쉬운 말로 풀기"는 플러그인의 `removeEasyWords()`로 뗀다(다시 켜면 `installEasyWords`). 대화는 공용 `ai:stream`이 거절·작업 등록을 맡고, AI 그림 넣기(`src/main/ai-image.ts`)는 AI가 꺼져 있으면 거절하고 도는 동안 `registerAiJob`으로 올린다.
 - `build_document`의 결과는 문서를 덮어쓰지 않는다. 비어 있고 한 번도 저장하지 않은 탭이 아니면 새 제목 없는 탭이다. 다시 만들기는 사람이 고치지도 저장하지도 않은 앞 결과만 바꾼다(`docs/business-rules.md`의 "스킬").
+- **문서 묶음(결정 0287)이 이 편집기에 기대는 것.** 저장에 성공할 때마다 `noteDocumentWritten`(`@genoffice/electron-utils/document-saved`)을 부른다(자동 저장은 `auto`). 저장은 `withDocumentWriteLock`을 잡되 안에서 파일을 다시 보는 것은 암호가 걸린 때뿐이라, 맞추기 쪽이 탭을 다시 연 뒤 해시를 한 번 더 견준다. AI 작업은 `owner`와 함께 등록한다. 가리는 것은 메모(`isHidingMemoText`)로 알고, 메모 목록을 줄 수 없는 엔진이면 있다고 답한다(`hidesSomething`). 쓰는 중인 메모가 있으면 맞추기가 탭을 닫지 않는다.
 
 ## 이 모듈의 방식
 

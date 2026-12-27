@@ -78,7 +78,7 @@ export const pl = {
   ignoredEmpty: 'Brak.',
   restoreAria: 'Cofnij: {name}',
   chatsDesc:
-    'Czaty w tym projekcie. Kliknij, aby kontynuować czat w panelu AI dokumentu, w którym był ostatnio używany.',
+    'Czaty w tym projekcie. Kliknij, aby kontynuować czat w panelu AI dokumentu, w którym był ostatnio używany. Czat bez dokumentu jest kontynuowany na karcie projektu.',
   actionFailed: 'Nie udało się. Spróbuj ponownie.',
   loadFailed: 'Nie udało się odczytać projektu.',
   addExistingFolder: 'Użyj istniejącego folderu',

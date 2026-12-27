@@ -13,11 +13,13 @@ Elke editor heeft een eigen toetsenindeling en slechts een paar werken overal. D
 | Lint compact — alleen Docs                               | ⌥⌘K   | Ctrl+Alt+K      |
 | Het blad Sneltoetsen openen — alleen Word                | ⌘/    | Ctrl+/          |
 | Instellingen openen — elk tabblad behalve Word           | ⌘,    | Ctrl+,          |
+| Naar de regel boven het document gaan — in een document  | ⌃F6   | Ctrl+F6         |
 
 - **F1 opent deze handleiding**, niet het sneltoetsenblad. De toets hoort bij het toepassingsmenu en werkt dus vanuit Word, Sheets, Slides, PDF of het tabblad Home.
 - **De linttoets is `Ctrl+F1`, of `⌥⌘R` op macOS.** Een kale `F1` doet niets — F1 is de handleiding, en de linttoets deelt die toets bewust niet. `Ctrl+F1` werkt ook op macOS, maar `⌥⌘R` is de toets die Office voor Mac gebruikt.
 - **Het blad Sneltoetsen bestaat alleen in Word** (`⌘/`). Het toont precies de Word-tabel hieronder. Geen enkele andere editor heeft er een.
 - **`⌘,` opent de instellingen** (`Ctrl+,` op Windows en Linux), zoals in de meeste Mac-apps. In een Word-tabblad blijft de toetscombinatie subscript; open de instellingen daar via het app-menu op een Mac, of via Menu (☰) ▸ Instellingen… op Windows en Linux.
+- **`Ctrl+F6` werkt zolang er een regel boven het document staat**, zoals de melding dat gemeenschappelijke inhoud is gewijzigd. U gaat dan naar die regel, en met Esc terug naar het document. Staat er geen regel, dan gaat de toets naar de editor. Zie [Projecten](help://projects).
 
 ![Het blad Sneltoetsen van Word zelf: de actie links, de sneltoets rechts, gegroepeerd per Bestand, Bewerken, Tekstopmaak, Alinea-opmaak, Invoegen, Controleren en hulpmiddelen, Weergave](img/word-shortcuts.png)
 

@@ -80,7 +80,7 @@ export const ms = {
   ignoredEmpty: 'Tiada.',
   restoreAria: 'Buat asal: {name}',
   chatsDesc:
-    'Sembang dalam projek ini. Klik satu untuk menyambungnya dalam panel AI dokumen yang terakhir menggunakannya.',
+    'Sembang dalam projek ini. Klik satu untuk menyambungnya dalam panel AI dokumen yang terakhir menggunakannya. Sembang tanpa dokumen disambung dalam tab projek.',
   actionFailed: 'Tidak berjaya. Sila cuba lagi.',
   loadFailed: 'Projek tidak dapat dibaca.',
   addExistingFolder: 'Guna folder sedia ada',
