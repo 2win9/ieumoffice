@@ -42,7 +42,7 @@ export const pl = {
   splitColsDec: 'Zmniejsz liczbę kolumn',
   splitColsInc: 'Zwiększ liczbę kolumn',
   splitEqualHeight: 'Równo podziel wysokości wierszy',
-  splitMergeFirst: 'Scal komórkę przed podziałem',
+  splitMergeFirst: 'Scal komórki przed podziałem',
   splitApply: 'Podziel',
   menuLabel: 'Akcje zaznaczonych komórek',
   menuMerge: 'Scal',

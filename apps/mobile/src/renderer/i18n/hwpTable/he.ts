@@ -42,7 +42,7 @@ export const he = {
   splitColsDec: 'הפחתת עמודות',
   splitColsInc: 'הגדלת עמודות',
   splitEqualHeight: 'חלוקת גובה השורות באופן שווה',
-  splitMergeFirst: 'מיזוג התא לפני פיצול',
+  splitMergeFirst: 'מיזוג התאים לפני פיצול',
   splitApply: 'פיצול',
   menuLabel: 'פעולות לתאים שנבחרו',
   menuMerge: 'מיזוג',
