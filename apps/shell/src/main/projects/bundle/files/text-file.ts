@@ -7,7 +7,7 @@ import { changedText, editsByUnit, type FileText } from './parts'
 import type { DocumentText, OpenRefusal, TextEdit } from './types'
 import { placeEdits, type Piece, type UnitSource } from './units'
 import type { CharChange } from './xml-text'
-import { FileRefusal } from './zip'
+import { FileRefusal, MAX_FILE_BYTES } from './zip'
 
 /** Reads a file; whatever is wrong with it comes back as a refusal */
 export function readWith(
@@ -70,14 +70,52 @@ export function changeUnits(
   return { changes, wanted }
 }
 
+export interface Splice {
+  start: number
+  end: number
+  text: string
+}
+
 /** Puts texts into a source at their places, which must not overlap */
-export function spliced(
-  source: string,
-  splices: readonly { start: number; end: number; text: string }[],
-): string {
+export function spliced(source: string, splices: readonly Splice[]): string {
   const inOrder = [...splices].sort((a, b) => a.start - b.start)
   if (inOrder.some(({ start }, n) => n > 0 && start < inOrder[n - 1]!.end)) {
     throw new Error('two changes of one place')
   }
   return editedText(source, inOrder)
+}
+
+/** A text file, and the way back to bytes; without `encode` it is only read */
+export interface DecodedText {
+  /** without the byte order mark */
+  text: string
+  encode?(text: string): Uint8Array
+}
+
+const UTF8_MARK = Buffer.from([0xef, 0xbb, 0xbf])
+
+/** Reads the bytes of a text file in the encoding they are in. Only UTF-8 is written again. */
+export function decodeText(bytes: Uint8Array): DecodedText {
+  if (bytes.length > MAX_FILE_BYTES) throw new FileRefusal('too-large', `${bytes.length} bytes`)
+  const [first, second] = bytes
+  if (first === 0xff && second === 0xfe) return { text: new TextDecoder('utf-16le').decode(bytes) }
+  if (first === 0xfe && second === 0xff) return { text: new TextDecoder('utf-16be').decode(bytes) }
+  const isMarked = UTF8_MARK.every((byte, at) => bytes[at] === byte)
+  try {
+    return {
+      text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+      encode: (text) => Buffer.concat([isMarked ? UTF8_MARK : Buffer.alloc(0), Buffer.from(text)]),
+    }
+  } catch {
+    // this decoder reads the larger set of Korean Windows, CP949
+    return { text: new TextDecoder('euc-kr').decode(bytes) }
+  }
+}
+
+/** The units of a file that is not UTF-8: a place in it is shown, never changed */
+export function notWritable(sources: readonly UnitSource[]): void {
+  for (const { unit } of sources) {
+    unit.editable = false
+    unit.manual ??= 'encoding'
+  }
 }

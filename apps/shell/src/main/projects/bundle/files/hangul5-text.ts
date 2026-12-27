@@ -176,7 +176,7 @@ function pairFields(data: Buffer, paragraphs: readonly RecordNode[]): Map<number
         begun.push({ at: mark.at, kind: kindOf(mark) })
       }
       if (mark.code !== FIELD_END) continue
-      const same = begun.findLastIndex(({ kind }) => kind === kindOf(mark))
+      const same = begun.map(({ kind }) => kind).lastIndexOf(kindOf(mark))
       const [field] = begun.splice(same < 0 ? begun.length - 1 : same, 1)
       if (field) pairs.set(field.at, mark.at)
     }
@@ -326,7 +326,7 @@ export class SectionText {
   }
 
   private endField(mark: Mark): void {
-    const at = this.fields.findLastIndex((field) => this.ends.get(field.at) === mark.at)
+    const at = this.fields.map((field) => this.ends.get(field.at)).lastIndexOf(mark.at)
     if (at < 0) return
     this.fields.splice(at, 1)
     this.settle(at)
