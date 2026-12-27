@@ -43,6 +43,7 @@ PowerPoint 프레젠테이션(.pptx) 에디터다. 파일을 바이트 그대로
 - 다른 이름으로 저장 창은 PowerPoint(.pptx), PDF, PNG 그림(슬라이드마다 한 장)을 이 순서로 보여 주고, 제안 이름에는 확장자를 붙이지 않는다(`save-as-formats.ts`). PDF·PNG를 고르면 덱은 쓰지 않고 `{ ok: false, exportAs, path }`를 돌려주며, 렌더러가 내보내기 명령의 `exportPdf`·`exportImages`로 사본만 쓴다(숨긴 슬라이드는 빼고, PDF는 다 쓴 뒤 연다). 덱의 경로, 저장 안 된 상태, 복구 사본은 그대로다. PNG는 입력한 이름 하나가 `numberedExportPaths`로 `deck.png`(한 장) 또는 `deck-01.png`…가 되고, 그 탭의 저장 창이 돌려준 이름만 한 번 받아 준다(`SaveAsImageTargets`, `ExportImagesOp.saveAsTarget`). 제목 없는 덱의 첫 저장(`slides:save`)은 `.pptx`만 보여 준다.
 - 견본 표지 그리기 채널 `slides:template-cover-render`(`src/main/template-cover.ts`)는 `registerSlidesIpc`에서 등록한다(shell 안에서도 불린다). 카탈로그 id와 `'ko'`·`'en'`만 받는다. 결과를 캐시하고, 열린 문서를 건드리지 않는다.
 - **AI 끄기(설정 › 편집기와 AI, 결정 0143).** preload는 선택의 읽기·구독(`get`, `onChange`)만 내보내고 바꾸기·모두 멈추기는 내보내지 않는다. 화면은 `aiVisible(useAppChoice(window.aiOfficeEditorChoice))`로 AI 창·리본(홈 탭 포함)의 AI 입구와 AI 생성을 그리지 않는다. 뒷단 `src/main/ai-ipc.ts`는 `aiRunRefusal`로 화면의 실행을 거절하고 도는 실행을 `registerAiJob`으로 올린다. 그림 생성·미디어 분석은 `src/main/screen-media-call.ts`가 같은 일을 한다.
+- **문서 묶음(결정 0287)이 이 편집기에 기대는 것.** 저장에 성공할 때마다 `noteDocumentWritten`(`@genoffice/electron-utils/document-saved`)을 부른다(자동 저장은 `auto`). 저장은 `withDocumentWriteLock`을 잡되 안에서 파일을 다시 보는 것은 암호가 걸린 때뿐이다. AI 작업은 `owner`와 함께 등록한다. AI 창은 가린 글이 있는 슬라이드가 하나라도 있는지(`withholdsSomething`)를 `hidesSomething`으로 답한다. 같은 덱을 쥔 창이 남아 있으면 새 창도 뒷단 메모리의 덱을 받으므로, 맞춘 뒤에는 그 덱의 창을 모두 닫은 다음에 연다.
 
 ## 이 모듈의 방식
 
