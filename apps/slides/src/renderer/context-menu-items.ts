@@ -342,7 +342,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       return n && (n.type === 'text' || n.type === 'shape' || n.type === 'picture')
     })
   // Ungroup: single selection and it's a group
-  const canUngroup = single && node?.type === 'group'
+  const canUngroup = single && node?.type === 'group' && !node.locked
   const canRegroup =
     !!slide && !!arrangeActions.regroupCandidates(ctx.ungroupedSets, slide, selectedIds)
   // a cell that was not among those picked has been picked by the right click
@@ -362,13 +362,23 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
         {
           label: t('appCtxCellShading'),
           swatches: [...TABLE_SHADING_COLORS, 'none'],
-          onSwatch: ctx.table.shadeCells,
+          onSwatch: (color) => ctx.table!.shadeCells(color),
         },
         null,
       ]
     : []
   const isLine = !!(node as { line?: unknown } | undefined)?.line
   const defaultLabel = single && defaultObjectLabel(node)
+  const lockable = arrangeActions.lockTargets(ctx)
+  const lockRow = (locked: boolean): CtxItem[] =>
+    lockable.some((n) => !!n.locked !== locked)
+      ? [
+          {
+            label: t(locked ? 'appCtxLock' : 'appCtxUnlock'),
+            onClick: () => void arrangeActions.toggleLock(ctx, locked),
+          },
+        ]
+      : []
   const zOrder = (dir: 'front' | 'back' | 'forward' | 'backward') => ({
     label: t(
       dir === 'front'
@@ -460,6 +470,9 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       disabled: !single,
       sub: [zOrder('back'), zOrder('backward')],
     },
+    // both for a selection of locked and free ones
+    ...lockRow(true),
+    ...lockRow(false),
     ...(node?.type !== 'table'
       ? [
           {

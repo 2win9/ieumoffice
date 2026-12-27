@@ -10,8 +10,9 @@ import React, {
   useRef,
   useState,
   type ReactNode,
+  useContext,
 } from 'react'
-import type { GradientFillSpec, StrokeEdit } from '../../shared/ipc'
+import type { FillSpec, StrokeEdit } from '../../shared/ipc'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
 import { FONT_SIZE_PT_MAX, FONT_SIZE_PT_MIN } from '@genoffice/pptx-ops/font-size'
 import {
@@ -24,10 +25,16 @@ import {
   canPickScreenColor,
   pickScreenColor,
   documentPasswordText,
+  ColorPicker,
+  ColorPickerThemeContext,
+  type ThemeColorPick,
+  type ThemePaletteCell,
 } from '@genoffice/ui'
 import { getRecentColors, pushRecentColor } from '../recent-colors'
 import { ICON_COLORS } from '../insert-presets'
 import { THEME_PRESETS, type SlideThemePreset } from '../themes'
+import { shapeStyles } from '../shape-styles'
+import { RibbonThemeColors } from './RibbonThemeColors'
 import { armColorInput, toPickerHex } from '../color-input'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useEscOverlay } from '../esc-overlay'
@@ -78,7 +85,6 @@ import {
   BIG,
   Group,
   RbCaret,
-  RIBBON_SHAPE_STYLES,
   closeSiblingPanels,
   type InsertDropKey,
   type Props,
@@ -584,7 +590,7 @@ function ShapeFillMenu({
 }: {
   /** Selected shape's solid fill #RRGGBB, 'none' when the shape has no fill (null = non-solid) */
   currentFill: string | null | undefined
-  onPickFill: (fill: string | GradientFillSpec) => void
+  onPickFill: (fill: FillSpec) => void
   onPickImage:
     ((mode: 'stretch' | 'tile', source?: { base64: string; ext: string }) => void) | undefined
   /** "More Gradients…": opens the format pane's gradient editor */
@@ -621,12 +627,17 @@ function ShapeFillMenu({
     })
   }
   useEffect(() => cancelFlyoutClose, [])
-  const pickHex = (hex: string) => {
+  const palette = useContext(ColorPickerThemeContext)
+  const pickHex = (hex: string, theme?: ThemeColorPick) => {
     onClose()
-    pushRecentColor(hex)
-    onPickFill(hex)
+    if (!theme) pushRecentColor(hex)
+    onPickFill(theme ? { ...theme, hex } : hex)
   }
-  const swatch = (bare: string, title: string, key?: string) => (
+  const themeSwatch = ({ hex, ...theme }: ThemePaletteCell, key: string) => {
+    const bare = hex.slice(1).toUpperCase()
+    return swatch(bare, hex.toUpperCase(), `${key}-${bare}`, theme)
+  }
+  const swatch = (bare: string, title: string, key?: string, theme?: ThemeColorPick) => (
     <button
       key={key ?? bare}
       type="button"
@@ -634,7 +645,7 @@ function ShapeFillMenu({
       title={title}
       style={{ background: `#${bare}` }}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => pickHex(`#${bare}`)}
+      onClick={() => pickHex(`#${bare}`, theme)}
     />
   )
   // Gradient variants: light/dark rows built from the shape's color (fallback: last used, then Office blue)
@@ -664,11 +675,19 @@ function ShapeFillMenu({
         {t('paneFormatNoFill')}
       </button>
       <div className="gcp-section-title">{t('ribbonThemeColorsSection')}</div>
-      <div className="gcp-theme-base">{THEME_COLORS.map((c) => swatch(c.hex, c.name))}</div>
+      <div className="gcp-theme-base">
+        {palette
+          ? palette[0]?.map((cell, c) => themeSwatch(cell, `0-${c}`))
+          : THEME_COLORS.map((c) => swatch(c.hex, c.name))}
+      </div>
       <div className="gcp-theme-shades">
-        {THEME_COLOR_SHADES.flatMap((row, r) =>
-          row.map((hex, c) => swatch(hex, `#${hex}`, `${r}-${c}-${hex}`)),
-        )}
+        {palette
+          ? palette
+              .slice(1)
+              .flatMap((row, r) => row.map((cell, c) => themeSwatch(cell, `${r + 1}-${c}`)))
+          : THEME_COLOR_SHADES.flatMap((row, r) =>
+              row.map((hex, c) => swatch(hex, `#${hex}`, `${r}-${c}-${hex}`)),
+            )}
       </div>
       <div className="gcp-section-title">{t('ribbonStandardColors')}</div>
       <div className="gcp-standard-row">{STANDARD_COLORS.map((c) => swatch(c.hex, c.name))}</div>
@@ -882,6 +901,7 @@ export function Ribbon({
   onInsertImage,
   onFormatBackground,
   onApplyTheme,
+  themeColors,
   onAddSlide,
   onAddSlideWithLayout,
   onAddSection,
@@ -1003,6 +1023,7 @@ export function Ribbon({
   onToggleSelectionPane,
 }: Props) {
   const { t, lang } = useI18n()
+  const themeGrid = useContext(ColorPickerThemeContext)
   const contextTabs = contextTabsFor(contextElementType)
 
   const [tab, setTab] = useState<MainTab | ContextTab>('home')
@@ -1026,6 +1047,7 @@ export function Ribbon({
     if (pictureBorderTimer.current) window.clearTimeout(pictureBorderTimer.current)
     // only what was picked: each of several shapes keeps the rest of its own line
     const draft = { ...pictureBorderDraft.current, ...patch }
+    if (patch.color) delete draft.colorScheme
     pictureBorderDraft.current = draft
     const fire = () => {
       pictureBorderTimer.current = null
@@ -1880,6 +1902,15 @@ export function Ribbon({
                   </button>
                 ))}
               </div>
+              <RibbonThemeColors
+                rb={tabCtx}
+                colors={themeColors}
+                nameOf={(name) => {
+                  const preset = THEME_PRESETS.find((tp) => tp.name === name)
+                  if (preset) return themeDisplayName(preset, t)
+                  return name === 'Grayscale' ? t('ribbonPicGrayscale') : name
+                }}
+              />
             </Group>
             <div className="ribbon-sep" />
             <Group label={t('ribbonGroupBackground')}>
@@ -2571,16 +2602,16 @@ export function Ribbon({
                     className="rb-drop rb-menu ctx-style-grid"
                     onMouseDown={(e) => e.stopPropagation()}
                   >
-                    {RIBBON_SHAPE_STYLES.map((s, si) => (
+                    {shapeStyles(themeGrid).map((s, si) => (
                       <button
                         key={si}
                         className="ctx-style-cell"
                         style={{
-                          background: s.fill,
-                          borderColor: s.stroke,
+                          background: s.fill.hex,
+                          borderColor: s.stroke.hex,
                           borderStyle: s.dash ? 'dashed' : 'solid',
                         }}
-                        aria-label={`${s.fill} / ${s.stroke}${s.dash ? ` (${s.dash})` : ''}`}
+                        aria-label={`${s.fill.hex} / ${s.stroke.hex}${s.dash ? ` (${s.dash})` : ''}`}
                         onClick={() => {
                           setShapeStyleOpen(false)
                           onShapeStyle?.(s)
@@ -2646,17 +2677,29 @@ export function Ribbon({
                   <span>{t('paneFormatOutline')}</span>
                 </button>
                 {pictureBorderOpen && (
-                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                    <label className="rb-menu-input">
-                      {t('paneFormatOutlineColor')}
-                      <input
-                        type="color"
-                        defaultValue={toPickerHex(contextPictureStroke?.color) ?? '#000000'}
-                        onPointerDown={(e) => armColorInput(e.currentTarget)}
-                        onChange={(e) => commitPictureBorder({ color: e.target.value })}
-                      />
-                    </label>
-                    <div className="rb-menu-sep" />
+                  <div
+                    className="rb-drop rb-menu rb-outline-menu"
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
+                    <ColorPicker
+                      value={toPickerHex(contextPictureStroke?.color)}
+                      strings={{
+                        themeColors: t('ribbonThemeColorsSection'),
+                        standardColors: t('ribbonStandardColors'),
+                        moreColors: t('ribbonMoreColors'),
+                        eyedropper: t('ribbonEyedropper'),
+                      }}
+                      moreInputProps={{
+                        onPointerDown: (e) => armColorInput(e.currentTarget),
+                        onChange: (e) => commitPictureBorder({ color: e.currentTarget.value }),
+                      }}
+                      onPick={(hex, theme) => {
+                        setPictureBorderOpen(false)
+                        dropPictureBorder()
+                        if (hex)
+                          commitPictureBorder(theme ? { colorScheme: theme } : { color: hex }, true)
+                      }}
+                    />
                     {[0.5, 1, 1.5, 2.25, 3, 4.5, 6].map((pt) => (
                       <button
                         key={pt}

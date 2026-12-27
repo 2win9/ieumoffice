@@ -25,6 +25,7 @@ import {
 import {
   GuidedError,
   register,
+  requireAlpha,
   requireFinite,
   requireGradientStops,
   requireHexColor,
@@ -99,13 +100,15 @@ register({
       if (op.fill !== 'none') requireHexColor(op.fill, 'setFill', 'fill')
     } else if (isSchemeFillPatch(op.fill)) {
       requireSchemeColor(op.fill, 'setFill', 'fill')
+    } else if (typeof op.fill === 'object' && op.fill !== null && 'alpha' in op.fill) {
+      requireAlpha(op.fill.alpha, 'setFill', 'fill.alpha')
     } else if (typeof op.fill === 'object' && op.fill !== null) {
       const grad = op.fill as { stops?: unknown; angle?: unknown }
       requireGradientStops(grad.stops, 'setFill')
       if (grad.angle !== undefined) requireFinite(grad.angle, 'setFill', 'angle')
     } else {
       throw new GuidedError(
-        'op "setFill" needs "fill": "none", a "#RRGGBB" color, a gradient patch object, or a theme color { scheme, lumMod?, lumOff? }.',
+        'op "setFill" needs "fill": "none", a "#RRGGBB" color, a gradient patch object, a theme color { scheme, lumMod?, lumOff? }, or { alpha } for another transparency of its solid color.',
       )
     }
     if (op.group) {
@@ -122,7 +125,7 @@ register({
     resolveElement(ctx, op, { types: ['text', 'shape'], allowPart: true })
   },
   apply(op, ctx): OpRecord {
-    const fill = op.fill as string | GradientFillPatch | SchemeFillPatch
+    const fill = op.fill as string | GradientFillPatch | SchemeFillPatch | { alpha: number }
     const diagram = resolveDiagram(ctx, op)
     if (diagram) {
       if (
@@ -161,6 +164,8 @@ register({
 // ── setStroke ───────────────────────────────────────────────────────────
 const STROKE_PARTS = [
   'color',
+  'colorScheme',
+  'alpha',
   'widthEmu',
   'dash',
   'cap',
@@ -202,6 +207,9 @@ register({
         )
       }
       if (patch.color !== undefined) requireHexColor(patch.color, 'setStroke', 'stroke.color')
+      if (patch.colorScheme !== undefined)
+        requireSchemeColor(patch.colorScheme, 'setStroke', 'stroke.colorScheme')
+      if (patch.alpha !== undefined) requireAlpha(patch.alpha, 'setStroke', 'stroke.alpha')
       if (patch.widthEmu !== undefined) {
         requireFinite(patch.widthEmu, 'setStroke', 'stroke.widthEmu')
         if (patch.widthEmu <= 0) {
@@ -229,7 +237,8 @@ register({
       const now = diagramLook(diagram.el).line
       const { widthEmu, dash } = stroke ?? {}
       const other =
-        !stroke?.color ||
+        !(stroke?.color || stroke?.colorScheme) ||
+        stroke.alpha !== undefined ||
         !!stroke.gradient ||
         (widthEmu !== undefined && Math.abs(widthEmu - (now?.widthEmu ?? widthEmu)) > 1) ||
         (dash !== undefined && dash !== (now?.dash ?? 'solid')) ||
@@ -245,7 +254,19 @@ register({
     resolveElement(ctx, op, { types: ['text', 'shape', 'picture'], allowPart: true })
   },
   apply(op, ctx): OpRecord {
-    const patch = op.stroke as StrokePatch | null
+    const given = op.stroke as StrokePatch | null
+    // the shade a theme colour shows here; a colour given with it says only how much is seen through
+    const patch: StrokePatch | null = given?.colorScheme
+      ? {
+          ...given,
+          color:
+            resolveSchemePick(
+              ctx.opened.archive,
+              resolveSlide(ctx, op, { allowPart: true }).slide,
+              given.colorScheme,
+            ) + (given.color?.replace(/^#/, '').slice(6, 8) ?? ''),
+        }
+      : given
     const diagram = resolveDiagram(ctx, op)
     if (diagram) {
       // the width and the dash of a step's outline are its quick style's, not a pick's

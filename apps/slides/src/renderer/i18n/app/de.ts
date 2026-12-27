@@ -247,6 +247,8 @@ export const de = {
   appStatusPictureSaveFailed: 'Als Grafik speichern fehlgeschlagen: {error}',
   appCtxUngroup: 'Gruppierung aufheben',
   appCtxRegroup: 'Gruppierung wiederherstellen',
+  appCtxLock: 'Sperren',
+  appCtxUnlock: 'Entsperren',
   appCtxAlignLeft: 'Linksbündig ausrichten',
   appCtxAlignCenterH: 'Horizontal zentrieren',
   appCtxAlignRight: 'Rechtsbündig ausrichten',

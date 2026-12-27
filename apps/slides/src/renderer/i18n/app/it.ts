@@ -245,6 +245,8 @@ export const it = {
   appStatusPictureSaveFailed: 'Salvataggio come immagine non riuscito: {error}',
   appCtxUngroup: 'Separa',
   appCtxRegroup: 'Raggruppa di nuovo',
+  appCtxLock: 'Blocca',
+  appCtxUnlock: 'Sblocca',
   appCtxAlignLeft: 'Allinea a sinistra',
   appCtxAlignCenterH: 'Allinea al centro',
   appCtxAlignRight: 'Allinea a destra',

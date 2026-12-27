@@ -310,6 +310,8 @@ const api: SlidesApi = {
   inheritedGuides: (slideIndex: number) =>
     ipcRenderer.invoke('slides:inherited-guides', slideIndex),
   getThemeColors: () => ipcRenderer.invoke('slides:get-theme-colors'),
+  getThemePalette: (slideIndex) => ipcRenderer.invoke('slides:get-theme-palette', slideIndex),
+  setThemeColors: (op) => ipcRenderer.invoke('slides:set-theme-colors', op),
   editPictureOpacity: (op: EditPictureOpacityOp) =>
     ipcRenderer.invoke('slides:edit-picture-opacity', op),
   editImageFill: (op: EditFillImageOp) => ipcRenderer.invoke('slides:edit-image-fill', op),
@@ -397,8 +399,11 @@ const api: SlidesApi = {
   deleteSlides: (op: DeleteSlidesOp) => ipcRenderer.invoke('slides:delete-slides', op),
   duplicateSlides: (op: DuplicateSlidesOp) => ipcRenderer.invoke('slides:duplicate-slides', op),
   reorderElement: (op: ReorderElementOp) => ipcRenderer.invoke('slides:reorder-element', op),
-  setElementHidden: (op: { slideIndex: number; sourceId: string; hidden: boolean }) =>
-    ipcRenderer.invoke('slides:set-element-hidden', op),
+  listObjects: (slideIndex) => ipcRenderer.invoke('slides:list-objects', slideIndex),
+  setObjectsHidden: (op) => ipcRenderer.invoke('slides:set-objects-hidden', op),
+  setObjectsLocked: (op) => ipcRenderer.invoke('slides:set-objects-locked', op),
+  moveObject: (op) => ipcRenderer.invoke('slides:move-object', op),
+  editGroupMember: (op) => ipcRenderer.invoke('slides:edit-group-member', op),
   setElementName: (op: { slideIndex: number; sourceId: string; name: string }) =>
     ipcRenderer.invoke('slides:set-element-name', op),
   editTableCell: (op: EditTableCellOp) => ipcRenderer.invoke('slides:edit-table-cell', op),

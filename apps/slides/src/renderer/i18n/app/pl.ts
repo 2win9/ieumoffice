@@ -242,6 +242,8 @@ export const pl = {
   appStatusPictureSaveFailed: 'Zapisywanie jako obraz nie powiodło się: {error}',
   appCtxUngroup: 'Rozgrupuj',
   appCtxRegroup: 'Grupuj ponownie',
+  appCtxLock: 'Zablokuj',
+  appCtxUnlock: 'Odblokuj',
   appCtxAlignLeft: 'Wyrównaj do lewej',
   appCtxAlignCenterH: 'Wyrównaj do środka w poziomie',
   appCtxAlignRight: 'Wyrównaj do prawej',

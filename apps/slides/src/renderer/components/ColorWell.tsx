@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useEscOverlay } from '../esc-overlay'
-import { ColorPicker } from '@genoffice/ui'
+import { ColorPicker, type ThemeColorPick } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { armColorInput } from '../color-input'
 
@@ -24,7 +24,8 @@ export function ColorWell({
   /** current color (#rrggbb), painted on the trigger */
   readonly value: string
   readonly label: string
-  readonly onPick: (hex: string) => void
+  /** `theme` is set when a cell of the document's theme grid was picked */
+  readonly onPick: (hex: string, theme?: ThemeColorPick) => void
   /** an entry over the colors that stands for no color of its own */
   readonly auto?: { readonly label: string; readonly onPick: () => void }
   readonly disabled?: boolean
@@ -84,8 +85,8 @@ export function ColorWell({
             moreColors: t('ribbonMoreColors'),
             eyedropper: t('ribbonEyedropper'),
           }}
-          onPick={(hex) => {
-            if (hex) onPick(hex)
+          onPick={(hex, theme) => {
+            if (hex) onPick(hex, theme)
             else auto?.onPick()
             setOpen(false)
           }}

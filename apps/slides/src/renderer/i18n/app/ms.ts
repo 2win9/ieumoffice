@@ -242,6 +242,8 @@ export const ms = {
   appStatusPictureSaveFailed: 'Gagal menyimpan sebagai gambar: {error}',
   appCtxUngroup: 'Leraikan Kumpulan',
   appCtxRegroup: 'Kumpulkan Semula',
+  appCtxLock: 'Kunci',
+  appCtxUnlock: 'Buka Kunci',
   appCtxAlignLeft: 'Jajarkan ke Kiri',
   appCtxAlignCenterH: 'Tengahkan Secara Mendatar',
   appCtxAlignRight: 'Jajarkan ke Kanan',

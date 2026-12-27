@@ -109,7 +109,7 @@ slide in the same transaction.
 
 | Kind         | Fields                               | Notes                                                                                 |
 | ------------ | ------------------------------------ | ------------------------------------------------------------------------------------- |
-| `"solid"`    | `color`                              | `"#RRGGBB"`                                                                           |
+| `"solid"`    | `color` or `scheme`                  | `"#RRGGBB"`, or `{scheme, lumMod?, lumOff?}` to follow the theme                      |
 | `"gradient"` | `from`, `to`, `angleDeg?`, `radial?` | Two-stop gradient; `angleDeg` in degrees (default 0); `radial:true` ignores the angle |
 | `"reset"`    | none                                 | Remove the page override and inherit the layout/master background                     |
 | `"graphics"` | `hidden`                             | `true` hides the master's background graphics on this page                            |

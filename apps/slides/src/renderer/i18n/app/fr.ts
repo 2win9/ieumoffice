@@ -244,6 +244,8 @@ export const fr = {
   appStatusPictureSaveFailed: 'Échec de l’enregistrement en tant qu’image : {error}',
   appCtxUngroup: 'Dissocier',
   appCtxRegroup: 'Regrouper',
+  appCtxLock: 'Verrouiller',
+  appCtxUnlock: 'Déverrouiller',
   appCtxAlignLeft: 'Aligner à gauche',
   appCtxAlignCenterH: 'Centrer horizontalement',
   appCtxAlignRight: 'Aligner à droite',

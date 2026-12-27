@@ -238,6 +238,8 @@ export const tr = {
   appStatusPictureSaveFailed: 'Resim olarak kaydetme başarısız: {error}',
   appCtxUngroup: 'Gruplandırmayı Kaldır',
   appCtxRegroup: 'Yeniden Grupla',
+  appCtxLock: 'Kilitle',
+  appCtxUnlock: 'Kilidi Aç',
   appCtxAlignLeft: 'Sola Hizala',
   appCtxAlignCenterH: 'Ortala',
   appCtxAlignRight: 'Sağa Hizala',

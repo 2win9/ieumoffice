@@ -20,7 +20,7 @@ import {
   sourcePieces,
 } from '@genoffice/pptx-render'
 import type { GlyphRun, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
-import { shortcutLetterOf } from '@genoffice/ui'
+import { shortcutLetterOf, type ThemeColorPick } from '@genoffice/ui'
 import type { EditParagraph, EditRun, LinkTargetOp } from '../shared/ipc'
 import { decodeLinkTarget, encodeLinkTarget } from '../shared/run-link'
 import { displayFontFamily, letterFit } from './konva-adapter'
@@ -1629,6 +1629,7 @@ function sameRunFormat(a: EditRun, b: EditRun): boolean {
     a.fontSize === b.fontSize &&
     a.fontFamily === b.fontFamily &&
     a.color === b.color &&
+    JSON.stringify(a.colorScheme) === JSON.stringify(b.colorScheme) &&
     (a.highlight ?? null) === (b.highlight ?? null) &&
     a.cap === b.cap &&
     (a.letterSpacing || 0) === (b.letterSpacing || 0) &&
@@ -1724,6 +1725,7 @@ export function extractParagraphs(root: HTMLElement, norm: number): EditParagrap
     ...(inherited.fontSize != null ? { fontSize: inherited.fontSize } : {}),
     ...(inherited.fontFamily ? { fontFamily: inherited.fontFamily } : {}),
     ...(inherited.color ? { color: inherited.color } : {}),
+    ...(inherited.colorScheme ? { colorScheme: inherited.colorScheme } : {}),
     ...(inherited.highlight !== undefined ? { highlight: inherited.highlight } : {}),
     ...(inherited.cap ? { cap: inherited.cap } : {}),
     ...(inherited.letterSpacing != null ? { letterSpacing: inherited.letterSpacing } : {}),
@@ -1890,6 +1892,14 @@ export function extractParagraphs(root: HTMLElement, norm: number): EditParagrap
       if (Number.isNaN(offset)) delete next.baselinePct
     }
     if (style.color) next.color = rgbToHex(style.color)
+    // the link to the theme holds as long as the text shows the shade it was picked as
+    const pick = el.dataset?.colorScheme
+    if (pick != null) {
+      const { hex, ...theme } = JSON.parse(pick) as ThemeColorPick & { hex: string }
+      if (next.color?.toUpperCase() === hex)
+        next.colorScheme = theme as NonNullable<EditRun['colorScheme']>
+      else delete next.colorScheme
+    } else if (style.color) delete next.colorScheme
     // Highlight (populate's run background or hiliteColor's product); transparent = removed
     if (style.backgroundColor) {
       next.highlight = /^(transparent|rgba\(\s*0,\s*0,\s*0,\s*0\s*\))$/i.test(style.backgroundColor)
@@ -2637,6 +2647,20 @@ export function applySelectionRunMarks(marks: RunMarks): boolean {
   }
   if (hit) saveEditSelection()
   return hit
+}
+
+/** Says of the selection, just given the color `hex`, which color of the theme it is. */
+export function markSelectionColorScheme(hex: string, theme: ThemeColorPick): void {
+  const sel = window.getSelection()
+  const range = sel?.rangeCount ? sel.getRangeAt(0) : null
+  if (!range || range.collapsed) return
+  const tag = JSON.stringify({ ...theme, hex: hex.toUpperCase() })
+  const spans = wrapRangeText(range, (span) => (span.dataset.colorScheme = tag))
+  if (!spans.length) return
+  spans.forEach((span) => releaseFragment(span.closest('[data-layout-fragment]')))
+  range.setStartBefore(spans[0]!)
+  range.setEndAfter(spans[spans.length - 1]!)
+  saveEditSelection()
 }
 
 /**

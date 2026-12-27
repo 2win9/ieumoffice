@@ -242,6 +242,8 @@ export const pt = {
   appStatusPictureSaveFailed: 'Falha ao salvar como imagem: {error}',
   appCtxUngroup: 'Desagrupar',
   appCtxRegroup: 'Reagrupar',
+  appCtxLock: 'Bloquear',
+  appCtxUnlock: 'Desbloquear',
   appCtxAlignLeft: 'Alinhar à Esquerda',
   appCtxAlignCenterH: 'Centralizar',
   appCtxAlignRight: 'Alinhar à Direita',

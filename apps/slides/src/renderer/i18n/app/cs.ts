@@ -235,6 +235,8 @@ export const cs = {
   appStatusPictureSaveFailed: 'Uložení jako obrázek se nezdařilo: {error}',
   appCtxUngroup: 'Oddělit',
   appCtxRegroup: 'Znovu seskupit',
+  appCtxLock: 'Zamknout',
+  appCtxUnlock: 'Odemknout',
   appCtxAlignLeft: 'Zarovnat vlevo',
   appCtxAlignCenterH: 'Zarovnat na střed',
   appCtxAlignRight: 'Zarovnat vpravo',

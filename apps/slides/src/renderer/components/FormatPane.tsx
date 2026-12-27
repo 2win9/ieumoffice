@@ -6,7 +6,8 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import type { PictureRenderNode, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
-import type { GradientFillSpec, SetEffectsPatch, StrokeEdit, TextVert } from '../../shared/ipc'
+import type { ThemeColorPick } from '@genoffice/ui'
+import type { FillSpec, SetEffectsPatch, StrokeEdit, TextVert } from '../../shared/ipc'
 import { Dropdown, useDismissablePopover } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { canTurn, pathGradientCanvas } from '../konva-adapter'
@@ -485,7 +486,7 @@ interface Props {
     sourceId: string,
     box: { x: number; y: number; w: number; h: number; rotationDeg: number },
   ) => void
-  onFill: (sourceId: string, fill: string | GradientFillSpec) => void
+  onFill: (sourceId: string, fill: FillSpec) => void
   /** Shape picture fill (main process opens the image picker dialog) */
   onImageFill?: (sourceId: string) => void
   /** Text box vertical alignment */
@@ -803,7 +804,7 @@ export function FormatPane({
   const { t } = useI18n()
   // The color picker fires change repeatedly while dragging; debounce before IPC
   const fillTimer = useRef<number | null>(null)
-  const debouncedFill = (sourceId: string, value: string) => {
+  const debouncedFill = (sourceId: string, value: FillSpec) => {
     if (fillTimer.current) window.clearTimeout(fillTimer.current)
     fillTimer.current = window.setTimeout(() => onFill(sourceId, value), 200)
   }
@@ -1117,6 +1118,8 @@ export function FormatPane({
   interface StrokeDraft extends LineEnds {
     id: string
     color: string
+    /** the color of the theme it was just picked as */
+    colorScheme?: ThemeColorPick | undefined
     transparencyPct: number
     widthPt: number
     dash: string
@@ -1161,14 +1164,18 @@ export function FormatPane({
     strokeDraft.current = draft
     const fire = () => {
       strokeTimer.current = null
-      const { color, transparencyPct, gradient, ...asIs } = strokeChanged.current
+      const { color, colorScheme, transparencyPct, gradient, ...asIs } = strokeChanged.current
       strokeChanged.current = {}
-      const recolored = [color, transparencyPct, gradient].some((v) => v !== undefined)
+      const recolored = color !== undefined || gradient !== undefined
+      const reseen = !recolored && transparencyPct !== undefined
       const alpha = Math.round(((100 - draft.transparencyPct) / 100) * 255)
       const hex = Math.max(0, alpha).toString(16).padStart(2, '0')
       onStroke(sourceId, {
         ...asIs,
         ...(recolored ? { color: alpha >= 255 ? draft.color : `${draft.color}${hex}` } : {}),
+        ...(colorScheme && !gradient ? { colorScheme } : {}),
+        // another transparency alone: the color stays the theme's when it is
+        ...(reseen ? { alpha: (100 - draft.transparencyPct) / 100 } : {}),
         ...(gradient ? { gradient } : {}),
       })
     }
@@ -1744,8 +1751,11 @@ export function FormatPane({
                         <ColorWell
                           value={fillColor ?? '#ffffff'}
                           label={t('paneFormatSolidFill')}
-                          onPick={(hex) =>
-                            debouncedFill(node.sourceId, fillValue(hex, fillTransparency))
+                          onPick={(hex, theme) =>
+                            debouncedFill(
+                              node.sourceId,
+                              theme ? { ...theme, hex } : fillValue(hex, fillTransparency),
+                            )
                           }
                         />
                       </div>
@@ -1753,9 +1763,7 @@ export function FormatPane({
                         <span>{t('ribbonTransparency')}</span>
                         <PctControl
                           value={fillTransparency}
-                          onChange={(pct) =>
-                            onFill(node.sourceId, fillValue(fillColor ?? '#ffffff', pct))
-                          }
+                          onChange={(pct) => onFill(node.sourceId, { alpha: (100 - pct) / 100 })}
                         />
                       </label>
                     </>
@@ -2034,7 +2042,9 @@ export function FormatPane({
                         <ColorWell
                           value={strokeColor}
                           label={t('paneFormatOutlineColor')}
-                          onPick={(hex) => commitStroke(node.sourceId, { color: hex })}
+                          onPick={(hex, theme) =>
+                            commitStroke(node.sourceId, { color: hex, colorScheme: theme })
+                          }
                         />
                       </div>
                       <label className="fp-prow">

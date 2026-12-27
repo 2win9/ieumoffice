@@ -238,6 +238,8 @@ export const ru = {
   appStatusPictureSaveFailed: 'Не удалось сохранить как рисунок: {error}',
   appCtxUngroup: 'Разгруппировать',
   appCtxRegroup: 'Перегруппировать',
+  appCtxLock: 'Заблокировать',
+  appCtxUnlock: 'Разблокировать',
   appCtxAlignLeft: 'Выровнять по левому краю',
   appCtxAlignCenterH: 'Выровнять по центру',
   appCtxAlignRight: 'Выровнять по правому краю',

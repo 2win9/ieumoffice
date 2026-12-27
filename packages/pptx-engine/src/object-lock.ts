@@ -143,3 +143,24 @@ function withAspect(tag: string): string {
   const at = before ? before.index + before[0].length : tag.search(/[\s/>]/)
   return `${tag.slice(0, at)} noChangeAspect="1"${tag.slice(at)}`
 }
+
+const OBJECT_OPEN = /<p:(?:sp|pic|cxnSp|graphicFrame|grpSp)(?:\s[^>]*)?>/g
+
+/**
+ * The object locked or unlocked with all that is in it: PowerPoint locks the members of a group with
+ * the group, and frees them with it. The picture an embedded object is shown by is none of its own.
+ */
+export function patchLockTreeXml(xml: string, locked: boolean): string {
+  const ole = [...xml.matchAll(/<p:oleObj\b[\s\S]*?<\/p:oleObj>/g)].map(
+    (m) => [m.index, m.index + m[0].length] as const,
+  )
+  const starts = [...xml.matchAll(OBJECT_OPEN)]
+    .map((m) => m.index)
+    .filter((at) => !ole.some(([from, to]) => at > from && at < to))
+  if (!starts.length) return patchLockXml(xml, locked)
+  // from the last one back, so that what was found stays where it is
+  return starts.reduceRight(
+    (out, at) => out.slice(0, at) + patchLockXml(out.slice(at), locked),
+    xml,
+  )
+}

@@ -225,6 +225,8 @@ export const zhTW = {
   appStatusPictureSaveFailed: '另存為圖片失敗：{error}',
   appCtxUngroup: '取消群組',
   appCtxRegroup: '重新群組',
+  appCtxLock: '鎖定',
+  appCtxUnlock: '解除鎖定',
   appCtxAlignLeft: '靠左對齊',
   appCtxAlignCenterH: '水平置中',
   appCtxAlignRight: '靠右對齊',

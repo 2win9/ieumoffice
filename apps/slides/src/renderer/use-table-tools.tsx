@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { TableBorderPreset } from '@genoffice/pptx-engine'
 import type { TableStylePatch } from '../shared/ipc'
+import type { ThemeColorPick } from '@genoffice/ui'
 import type { ActionCtx } from './action-context'
 import { CellMarginsDialog, SplitCellsDialog } from './components/TableDialogs'
 import {
@@ -30,6 +31,8 @@ import { cellsOf, tableTarget, type Axis, type TableTarget } from './table-targe
 /** What the border commands draw with. No color of its own: the text color of the theme. */
 export interface TablePen {
   color: string | null
+  /** the color of the theme it is, which the lines then follow */
+  theme?: ThemeColorPick | undefined
   widthPt: number
   /** a:prstDash val; 'none' = no line */
   dash: string
@@ -52,9 +55,10 @@ export interface TableRibbon {
   setPen: (patch: Partial<TablePen>) => void
   /** what the two split buttons do again: the last color, the last command */
   shade: string
+  shadeTheme: ThemeColorPick | undefined
   borders: TableBorderPreset
   setStyle: (patch: TableStylePatch) => void
-  shadeCells: (color: string) => void
+  shadeCells: (color: string, theme?: ThemeColorPick) => void
   drawBorders: (preset: TableBorderPreset) => void
   select: (what: Axis | 'table') => void
   insert: (side: 'above' | 'below' | 'left' | 'right') => void
@@ -85,7 +89,9 @@ export function useTableTools({
 }): { ribbon: TableRibbon; dialogs: ReactNode } {
   const { slide, current, selectedIds, tableSelection, editingCell } = view
   const [pen, setPen] = useState<TablePen>({ color: null, widthPt: 1, dash: 'solid' })
-  const [shade, setShade] = useState(FIRST_SHADE)
+  const [shade, setShade] = useState<{ color: string; theme?: ThemeColorPick | undefined }>({
+    color: FIRST_SHADE,
+  })
   const [borders, setBorders] = useState<TableBorderPreset>('all')
   const [lockRatio, setLockRatio] = useState(false)
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -128,12 +134,13 @@ export function useTableTools({
     setLockRatio,
     pen,
     setPen: (patch) => setPen((was) => ({ ...was, ...patch })),
-    shade,
+    shade: shade.color,
+    shadeTheme: shade.theme,
     borders,
     setStyle: (patch) => void setTableStyle(getCtx, patch),
-    shadeCells: (color) => {
-      if (color !== 'none') setShade(color)
-      void formatCells(getCtx, { shadingColor: color })
+    shadeCells: (color, theme) => {
+      if (color !== 'none') setShade({ color, theme })
+      void formatCells(getCtx, theme ? { shadingScheme: theme } : { shadingColor: color })
     },
     drawBorders: (preset) => {
       setBorders(preset)
@@ -141,7 +148,7 @@ export function useTableTools({
         borderPreset: preset,
         borderWidthPt: pen.widthPt,
         borderDash: pen.dash,
-        ...(pen.color ? { borderColor: pen.color } : {}),
+        ...(pen.theme ? { borderScheme: pen.theme } : pen.color ? { borderColor: pen.color } : {}),
         borderToggle: true,
       })
     },

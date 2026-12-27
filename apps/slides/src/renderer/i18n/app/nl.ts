@@ -247,6 +247,8 @@ export const nl = {
   appStatusPictureSaveFailed: 'Opslaan als afbeelding mislukt: {error}',
   appCtxUngroup: 'Groep opheffen',
   appCtxRegroup: 'Opnieuw groeperen',
+  appCtxLock: 'Vergrendelen',
+  appCtxUnlock: 'Ontgrendelen',
   appCtxAlignLeft: 'Links uitlijnen',
   appCtxAlignCenterH: 'Horizontaal centreren',
   appCtxAlignRight: 'Rechts uitlijnen',

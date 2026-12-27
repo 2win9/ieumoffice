@@ -6,7 +6,7 @@
  */
 import { dropSlideFromCustomShows, parseCustomShows } from './custom-shows'
 import { readShowSetup, setShowSetup } from './show-setup'
-import { isLockedXml, patchAspectLockXml, patchLockXml } from './object-lock'
+import { isLockedXml, patchAspectLockXml, patchLockTreeXml } from './object-lock'
 import { stripRedactExt, syncRedactExt } from './redaction-xml'
 import JSZip from 'jszip'
 import { partBytes, type Part } from './parts'
@@ -56,6 +56,7 @@ import {
   patchElementFill,
   patchElementPPr,
   patchParagraphs,
+  colorWithAlpha,
   patchElementStroke,
   patchElementXfrm,
   tryPatchElementXfrm,
@@ -703,7 +704,13 @@ export {
   type GuidePartKind,
   type ViewSettings,
 } from './view-settings'
-export { isAspectLockedXml, isLockedXml, patchAspectLockXml, patchLockXml } from './object-lock'
+export {
+  isAspectLockedXml,
+  isLockedXml,
+  patchAspectLockXml,
+  patchLockTreeXml,
+  patchLockXml,
+} from './object-lock'
 export {
   groupMemberRows,
   moveGroupMember,
@@ -1591,13 +1598,18 @@ export function patchedElementXml(el: SlideElement): string {
 export function setSlideBackground(
   opened: OpenedPptx,
   slide: Slide,
-  fill: string | GradientFillPatch,
+  fill: string | GradientFillPatch | SchemeFillPatch,
 ): void {
   const previousXml = patchSlideXml(slide)
-  slide.bodyPrefix = patchSlideBackgroundXml(slide.bodyPrefix, fill)
+  const scheme = isSchemeFillPatch(fill) ? fill : undefined
+  slide.bodyPrefix = patchSlideBackgroundXml(
+    slide.bodyPrefix,
+    isSchemeFillPatch(fill) ? { schemeClrXml: schemeClrNodeXml(fill) } : fill,
+  )
+  const color = scheme && resolveSchemePick(opened.archive, slide, scheme)
   slide.background =
-    typeof fill === 'string'
-      ? { type: 'solid', color: fill }
+    typeof fill === 'string' || isSchemeFillPatch(fill)
+      ? { type: 'solid', color: color ?? String(fill) }
       : {
           type: 'gradient',
           stops: fill.stops.map((s) => ({ pos: s.pos, color: s.color })),
@@ -2544,7 +2556,7 @@ export function setElementFill(
   opened: OpenedPptx,
   slide: Slide,
   elementId: string,
-  fill: string | GradientFillPatch | SchemeFillPatch,
+  fill: string | GradientFillPatch | SchemeFillPatch | { alpha: number },
   opts: { groupId?: string } = {},
 ): boolean {
   let grp: GroupElement | undefined
@@ -2566,27 +2578,40 @@ export function setElementFill(
 
   // A theme-linked pick writes a schemeClr (refused up front when the slot or a
   // modifier is out of range); every other pick writes what it always did.
-  const patch: FillPatch = isSchemeFillPatch(fill) ? { schemeClrXml: schemeClrNodeXml(fill) } : fill
   const prev = ((child ?? el) as TextElement | undefined)?.fill
+  // another transparency for the solid fill there is, which keeps its link to the theme
+  const alphaOnly = typeof fill === 'object' && 'alpha' in fill
+  if (alphaOnly && prev?.type !== 'solid') return false
+  const shown = prev?.type === 'solid' ? prev.color : '#000000'
+  const patch: FillPatch = alphaOnly
+    ? { alpha: fill.alpha, color: shown }
+    : isSchemeFillPatch(fill)
+      ? { schemeClrXml: schemeClrNodeXml(fill) }
+      : fill
   // the written node keeps the alpha of a solid fill it replaces, so the model does too
   const keptAlpha =
     prev?.type === 'solid' && /^#[0-9a-f]{8}$/i.test(prev.color) ? prev.color.slice(7) : ''
-  const model = isSchemeFillPatch(fill)
-    ? { type: 'solid' as const, color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha }
-    : typeof fill === 'string'
-      ? fill === 'none'
-        ? { type: 'none' as const }
-        : { type: 'solid' as const, color: fill }
-      : (() => {
-          const path = fill.path ?? (fill.radial ? ('circle' as const) : undefined)
-          return {
-            type: 'gradient' as const,
-            stops: fill.stops,
-            ...(fill.angle != null ? { angle: fill.angle } : {}),
-            ...(path ? { path } : {}),
-            ...(path && fill.fillTo ? { fillTo: fill.fillTo } : {}),
-          }
-        })()
+  const model = alphaOnly
+    ? { type: 'solid' as const, color: colorWithAlpha(shown, fill.alpha) }
+    : isSchemeFillPatch(fill)
+      ? {
+          type: 'solid' as const,
+          color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha,
+        }
+      : typeof fill === 'string'
+        ? fill === 'none'
+          ? { type: 'none' as const }
+          : { type: 'solid' as const, color: fill }
+        : (() => {
+            const path = fill.path ?? (fill.radial ? ('circle' as const) : undefined)
+            return {
+              type: 'gradient' as const,
+              stops: fill.stops,
+              ...(fill.angle != null ? { angle: fill.angle } : {}),
+              ...(path ? { path } : {}),
+              ...(path && fill.fillTo ? { fillTo: fill.fillTo } : {}),
+            }
+          })()
   const previousXml = patchSlideXml(slide)
   if (grp && child) {
     if (!patchGroupChildXml(grp, child, (xml) => patchElementFill(xml, patch))) return false
@@ -3834,7 +3859,7 @@ export function elementAltText(el: SlideElement): string {
 
 /** The object these bytes start with, renamed, hidden or locked as `patch` says. */
 export function patchNvPrTag(xml: string, patch: NvPropsPatch): string {
-  const lockedXml = patch.locked === undefined ? xml : patchLockXml(xml, patch.locked)
+  const lockedXml = patch.locked === undefined ? xml : patchLockTreeXml(xml, patch.locked)
   const base =
     patch.aspectLocked === undefined ? lockedXml : patchAspectLockXml(lockedXml, patch.aspectLocked)
   return base.replace(C_NV_PR_OPEN_RE, (tag) => {
@@ -6559,7 +6584,8 @@ export function pasteElements(
   const renumbered = new Map<string, number>()
   const ownIds: Array<Map<string, number>> = []
   const xmls = items.map((item) => {
-    let xml = item.xml
+    // a copy of a locked object is free, as in PowerPoint
+    let xml = isLockedXml(item.xml) ? patchLockTreeXml(item.xml, false) : item.xml
     const own = new Map<string, number>()
     // one item's diagram parts are its own: a second item copied from the same frame gets others
     diagramCopies.clear()
@@ -7844,7 +7870,12 @@ function modelStrokeToPatch(stroke: Stroke): StrokePatch | null {
  */
 export function strokePatchToModel(stroke: StrokePatch, was?: Stroke): Stroke {
   const capMap = { flat: 'flat', rnd: 'round', sq: 'square' } as const
-  const { gradient, color } = stroke
+  const { gradient, alpha } = stroke
+  const shown = stroke.color ?? (was?.fill.type === 'solid' ? was.fill.color : undefined)
+  const color =
+    alpha !== undefined && !stroke.colorScheme
+      ? colorWithAlpha(shown ?? '#000000', alpha)
+      : stroke.color
   const dash = stroke.dash ?? was?.dash
   const cap = stroke.cap ? capMap[stroke.cap] : was?.cap
   const join = stroke.join ?? was?.join
@@ -7885,12 +7916,22 @@ export function setElementStroke(
   // a line that was not there has a colour once anything is said of it
   const patch = el.stroke ? stroke : { color: '#000000', ...stroke }
   const before =
-    el.dirtyStroke === true ? el.stroke && modelStrokeToPatch(el.stroke) : el.dirtyStroke
+    (el.dirtyStroke === true ? el.stroke && modelStrokeToPatch(el.stroke) : el.dirtyStroke) ||
+    undefined
+  // another transparency is that of the colour picked before it, when the file has not got it yet
+  const recolored =
+    patch.alpha !== undefined && before?.color && before.alpha === undefined && !before.gradient
+      ? { color: colorWithAlpha(before.color, patch.alpha), alpha: undefined }
+      : {}
   el.dirtyStroke = {
     ...before,
-    // a plain colour takes the place of a gradient
-    ...(patch.color ? { gradient: undefined } : {}),
+    // a plain colour takes the place of a gradient, and of the theme's
+    ...(patch.color
+      ? { gradient: undefined, ...(patch.alpha === undefined ? { colorScheme: undefined } : {}) }
+      : {}),
+    ...(patch.color && patch.alpha === undefined ? { alpha: undefined } : {}),
     ...patch,
+    ...recolored,
   }
   const read = readElements(opened.archive, slide, [patchedElementXml(el)])?.[0]
   el.stroke = read && 'stroke' in read ? read.stroke : strokePatchToModel(patch, el.stroke)

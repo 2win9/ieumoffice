@@ -244,6 +244,7 @@ describe('shape context menu (PowerPoint order)', () => {
       t('appCtxGroup'),
       t('appCtxBringToFront'),
       t('appCtxSendToBack'),
+      t('appCtxLock'),
       t('appCtxSaveAsPicture'),
       t('appCtxHyperlink'),
       t('appCtxSetDefaultShape'),

@@ -14,12 +14,14 @@ import type {
   EditBackgroundOp,
   EditChartOp,
   EditStrokeOp,
-  GradientFillSpec,
+  FillSpec,
   SetElementFontOp,
   SetElementParagraphFormatOp,
 } from '../shared/ipc'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
+import type { ThemeColorPick } from '@genoffice/ui'
 import type { ActionCtx } from './action-context'
+import type { ThemeScheme } from './theme-schemes'
 import { FIT_WIDTH } from './app-constants'
 import {
   applySelectionAlign,
@@ -113,9 +115,9 @@ export function onScript(ctx: ActionCtx, kind: 'superscript' | 'subscript'): voi
 }
 
 // Change font color directly on selected table cells or elements (editing mode goes through execCommand on the selection)
-export function onElementTextColor(ctx: ActionCtx, hex: string): void {
-  rememberRepeat((c) => onElementTextColor(c, hex))
-  setFontOnSelection(ctx, { color: hex })
+export function onElementTextColor(ctx: ActionCtx, hex: string, theme?: ThemeColorPick): void {
+  rememberRepeat((c) => onElementTextColor(c, hex, theme))
+  setFontOnSelection(ctx, theme ? { colorScheme: theme } : { color: hex })
 }
 
 /** 'dist': Distributed, justified to the last line too */
@@ -316,11 +318,7 @@ export async function replaceFont(ctx: ActionCtx, from: string, to: string): Pro
   return true
 }
 
-export async function onFill(
-  ctx: ActionCtx,
-  sourceId: string,
-  fill: string | GradientFillSpec,
-): Promise<void> {
+export async function onFill(ctx: ActionCtx, sourceId: string, fill: FillSpec): Promise<void> {
   rememberRepeat((c) =>
     batched(async () => {
       for (const id of c.selectedIds) await onFill(c, id, fill)
@@ -373,6 +371,17 @@ export async function onBackground(
     ctx.setDirty(true)
     ctx.setStatus(op.slideIndex === -1 ? t('appStatusBgAppliedAll') : '')
   }
+}
+
+/** Design > Colors: the deck in other theme colors; what was given a color of its own keeps it */
+export async function applyThemeColors(ctx: ActionCtx, scheme: ThemeScheme): Promise<void> {
+  const r =
+    ctx.slide && (await window.slidesApi.setThemeColors({ ...scheme, fitWidthPx: FIT_WIDTH }))
+  if (!r) return
+  ctx.setSlides(r)
+  ctx.setSelectedIds([])
+  ctx.setEditing(null)
+  ctx.setDirty(true)
 }
 
 // Apply theme: main process rewrites theme*.xml + per-page backgrounds then reparses, sending back the whole RenderSlide set.

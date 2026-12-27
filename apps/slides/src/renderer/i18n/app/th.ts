@@ -231,6 +231,8 @@ export const th = {
   appStatusPictureSaveFailed: 'บันทึกเป็นรูปภาพไม่สำเร็จ: {error}',
   appCtxUngroup: 'ยกเลิกการจัดกลุ่ม',
   appCtxRegroup: 'จัดกลุ่มใหม่',
+  appCtxLock: 'ล็อก',
+  appCtxUnlock: 'ปลดล็อก',
   appCtxAlignLeft: 'จัดชิดซ้าย',
   appCtxAlignCenterH: 'จัดกึ่งกลางแนวนอน',
   appCtxAlignRight: 'จัดชิดขวา',
