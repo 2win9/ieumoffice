@@ -163,7 +163,7 @@ export function FirstPick({ projectId, made, first, onDone }: FirstPickProps): R
       <div className="project-view-foot">
         <p>{tx('pickLater')}</p>
         <button type="button" className="project-button is-large" onClick={() => onDone(false)}>
-          {tx('pickSkip')}
+          {tx(first ? 'pickSkip' : 'pickCancel')}
         </button>
         {!!documents?.length && (
           <button

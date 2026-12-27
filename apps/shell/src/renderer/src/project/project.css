@@ -571,6 +571,15 @@ fieldset.project-field > legend {
 
 /* ---- rows of documents ---- */
 
+/* as high as the line it stands in, so that both heads keep the same distance */
+.project-head-action {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 4px;
+  margin-block: -4px;
+}
+
 .project-row {
   display: flex;
   flex-wrap: wrap;
