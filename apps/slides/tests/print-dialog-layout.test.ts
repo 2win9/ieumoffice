@@ -33,6 +33,8 @@ function deck(hidden: number[] = []): RenderSlide[] {
 
 interface Api {
   getNotes: ReturnType<typeof vi.fn>
+  notesPages: ReturnType<typeof vi.fn>
+  handoutPages: ReturnType<typeof vi.fn>
   printSlides: ReturnType<typeof vi.fn>
   onLanguageChanged: ReturnType<typeof vi.fn>
   printLayout: {
@@ -53,6 +55,8 @@ const roots: Array<{ root: Root; container: HTMLElement }> = []
 beforeEach(() => {
   api = {
     getNotes: vi.fn(async (i: number) => `note ${i + 1}`),
+    notesPages: vi.fn(async () => null),
+    handoutPages: vi.fn(async () => null),
     printSlides: vi.fn(async () => ({ ok: true })),
     onLanguageChanged: vi.fn(() => () => {}),
     printLayout: {

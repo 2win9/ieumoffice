@@ -20,8 +20,10 @@ import {
   setViewSettings,
   type EmbeddedFontFace,
   type OpenedPptx,
+  type PageMasterKind,
   type Part,
   type Slide,
+  type SlideSize,
   type SlideElement,
   type TextElement,
   type ViewSettings,
@@ -128,7 +130,20 @@ export interface Session {
   /** Width of the object before the preview gesture (EMU) */
   previewFrom?: number
   /** The part currently edited in master view (exception to the fidelity rule: only that part is written back) */
-  masterEdit?: { partPath: string; slide: Slide } | null
+  masterEdit?: {
+    partPath: string
+    slide: Slide
+    /** the notes or handout master, on the page of those and not a slide */
+    page?: {
+      kind: PageMasterKind
+      size: SlideSize
+      fitWidthPx: number
+      /** PowerPoint's own is shown: the deck has none until the first edit writes it */
+      pending: boolean
+    }
+  } | null
+  /** Undo in the master views: the step they were entered on, and how many are taken back */
+  masterSteps?: { floor: HistorySnapshot | undefined; taken: number } | undefined
   /** A history-state notification is already queued for this session (coalesces per task) */
   historyNotifyScheduled?: boolean
   /** A deck-changed broadcast is already queued for this session (coalesces per task) */
@@ -309,6 +324,21 @@ export function pushHistory(session: Session): void {
   trimHistory(session.undoStack)
   session.redoStack = []
   scheduleHistoryNotify(session)
+}
+
+/** Undo (-1) or redo (1) one step; false when there is none */
+export function stepHistory(session: Session, by: -1 | 1): boolean {
+  settleStaleHistoryBatch(session)
+  const [from, to] =
+    by < 0 ? [session.undoStack, session.redoStack] : [session.redoStack, session.undoStack]
+  const step = from.pop()
+  if (!step) return false
+  to.push({ ...takeSnapshot(session), view: step.view })
+  restoreSnapshot(session, step)
+  session.view = step.view
+  scheduleHistoryNotify(session)
+  scheduleDeckBroadcast(session)
+  return true
 }
 
 /** Begin a nestable transaction. Individual edit handlers keep their normal rollback behavior. */

@@ -10,6 +10,7 @@ import type { PathCmd } from './edit-points'
 import type React from 'react'
 import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
 import type {
+  PageHeaderFooter,
   AnimationItem,
   GetLayoutsResult,
   LinkTargetOp,
@@ -157,6 +158,8 @@ export interface UngroupedSet {
 }
 
 export interface HfDialogState {
+  /** those of the pages of notes and handouts */
+  pages: PageHeaderFooter | null
   footer: string | null
   slideNum: boolean
   date: string | null

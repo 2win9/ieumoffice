@@ -568,6 +568,37 @@ export function IconSlideMaster(props: IconProps) {
   )
 }
 
+/** an upright page with the slide on top and its notes under it */
+export function IconNotesPage(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="5.8" y="4" width="12.4" height="16" rx="1.2" />
+      <rect x="8.2" y="6.6" width="7.6" height="4.6" rx="0.6" />
+      <path d="M8.2 14h7.6M8.2 16.8h5" />
+    </Svg>
+  )
+}
+
+export function IconNotesMaster(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="3.8" width="11" height="14.4" rx="1.2" />
+      <path d="M6.6 6.8h5.8v3.6H6.6zM6.6 13.2h5.8" />
+      <rect x="10.8" y="15" width="9.4" height="5.2" rx="1" />
+    </Svg>
+  )
+}
+
+export function IconHandoutMaster(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="3.8" width="11" height="14.4" rx="1.2" />
+      <path d="M6.4 6.6h2.4v2H6.4zM10.4 6.6h2.4v2h-2.4zM6.4 11h2.4v2H6.4z" />
+      <rect x="10.8" y="15" width="9.4" height="5.2" rx="1" />
+    </Svg>
+  )
+}
+
 export function IconTheme(props: IconProps) {
   return (
     <Svg {...props}>

@@ -744,6 +744,7 @@ export const ja = {
   ribbonCountSuffix: '（{n}）',
   // View
   ribbonGroupPresentationViews: 'プレゼンテーションの表示',
+  ribbonGroupMasterViews: 'マスター表示',
   ribbonViewNormal: '標準',
   ribbonViewNormalTip: '標準表示：サムネイル + 編集キャンバス',
   ribbonViewOutline: 'アウトライン表示',
@@ -755,6 +756,10 @@ export const ja = {
   ribbonViewMaster: 'スライド マスター',
   ribbonViewMasterTip:
     'スライド マスターとレイアウトを編集します（変更は使用するすべてのスライドに反映されます）',
+  ribbonViewHandoutMaster: '配布資料マスター',
+  ribbonViewNotesMaster: 'ノート マスター',
+  ribbonViewNotesPage: 'ノート',
+  ribbonViewNotesPageTip: 'ノート: 各スライドとその下の発表者用ノート',
   ribbonGroupShow: '表示',
   ribbonRuler: 'ルーラー',
   ribbonRulerTip: 'ルーラーの表示/非表示（インチ）',
@@ -858,6 +863,8 @@ export const ja = {
   ribbonCancel: 'キャンセル',
   ribbonOk: 'OK',
   ribbonDlgHeaderFooter: 'ヘッダーとフッター',
+  ribbonDlgHfTabSlide: 'スライド',
+  ribbonDlgHfTabNotes: 'ノートと配布資料',
   ribbonDlgDateTime: '日付と時刻',
   ribbonDlgAutoUpdate: '自動的に更新（PowerPoint で開くと更新）',
   ribbonDlgDateExample: '2026年7月23日',

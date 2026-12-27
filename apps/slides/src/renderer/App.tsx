@@ -20,7 +20,8 @@ import type {
   GradientFillSpec,
   InsertKind,
   LinkTargetOp,
-  MasterPartItem,
+  MasterEnterResult,
+  MasterViewKind,
   OpenFailure,
   OpenResult,
   PasteSlideMode,
@@ -53,6 +54,8 @@ import { paragraphsBlank } from './textbox-insert'
 import { SlideThumb } from './SlideThumb'
 import { useVisibleThumbs } from './use-visible-thumbs'
 import { MasterView } from './MasterView'
+import type { HandoutPick } from '../shared/handout-page'
+import { NotesPageView } from './components/NotesPageView'
 import {
   TextEditOverlay,
   formatAtCaret,
@@ -589,7 +592,10 @@ export function App() {
   useEffect(() => {
     thumbsListRef.current?.querySelector('.thumb.active')?.scrollIntoView({ block: 'nearest' })
   }, [current, showThumbs, viewMode])
-  const [masterItems, setMasterItems] = useState<MasterPartItem[] | null>(null)
+  const [master, setMaster] = useState<MasterEnterResult | null>(null)
+  const masterItems = master?.items ?? null
+  /** Slides Per Page of the handout master, for as long as the deck is open */
+  const [handoutPick, setHandoutPick] = useState<HandoutPick>(6)
   // ── Slide show: when non-null, covers the whole window (startAt is the start page index;
   //    customOrder = custom show playback sequence; rehearse = rehearsal timing mode) ────────
   const [slideShow, setSlideShow] = useState<SlideShowState | null>(null)
@@ -2248,19 +2254,21 @@ export function App() {
   }, [])
 
   // ── Master editing view (full-screen overlay; edits go through slides:master-* IPC) ────────────
-  const enterMasterView = useCallback(async () => {
-    if (!hasDoc) return
-    setEditing(null)
-    setEditingCell(null)
-    setSelectedIds([])
-    setCtxMenu(null)
-    const r = await window.slidesApi.masterEnter(FIT_WIDTH)
-    if (r?.items.length) setMasterItems(r.items)
-  }, [hasDoc])
+  const enterMasterView = useCallback(
+    async (kind: MasterViewKind) => {
+      if (!hasDoc) return
+      setEditing(null)
+      setEditingCell(null)
+      setSelectedIds([])
+      setCtxMenu(null)
+      setMaster(await window.slidesApi.masterEnter(FIT_WIDTH, kind))
+    },
+    [hasDoc],
+  )
 
   const closeMasterView = useCallback(async () => {
     const all = await window.slidesApi.masterClose()
-    setMasterItems(null)
+    setMaster(null)
     if (all) {
       // The inheritance chain changed: replace the whole render tree (all-new element ids)
       setSlides(all)
@@ -3682,7 +3690,7 @@ export function App() {
         onInkClearAll={() => void clearInk()}
         viewMode={viewMode}
         onViewMode={onViewMode}
-        onSlideMaster={() => void enterMasterView()}
+        onMaster={(kind) => void enterMasterView(kind)}
         onZoomFit={zoomToFit}
         showRuler={showRuler}
         onToggleRuler={() => setShowRuler((v) => !v)}
@@ -3985,6 +3993,21 @@ export function App() {
                   </div>
                 )
               })()
+            ) : viewMode === 'notes' ? (
+              <NotesPageView
+                slide={slide}
+                current={current}
+                version={annotationsNonce}
+                images={images}
+                notes={notesText}
+                onNotesChange={onNotesChange}
+                onNotesBlur={() => void flushNotes()}
+                onStep={(by) => {
+                  const next = Math.min(slides.length - 1, Math.max(0, current + by))
+                  setCurrent(next)
+                  setSelectedSlides([next])
+                }}
+              />
             ) : viewMode === 'sorter' ? (
               <div
                 className="sorter-view"
@@ -4819,10 +4842,16 @@ export function App() {
         </div>
       </div>
 
-      {masterItems && (
+      {master && slide && (
         <MasterView
-          key={masterItems[0]?.partPath}
-          initialItems={masterItems}
+          key={master.view}
+          opened={master}
+          slideRatio={slide.widthPx / slide.heightPx}
+          slidesPerPage={handoutPick}
+          onSlidesPerPage={setHandoutPick}
+          view={viewTools.ribbon}
+          snap={viewTools.snap}
+          onSwitch={(kind) => void enterMasterView(kind)}
           onClose={() => void closeMasterView()}
         />
       )}
@@ -4882,6 +4911,14 @@ export function App() {
         <HeaderFooterDialog
           initial={hfDialog}
           onApply={(opts) => void applyHf(opts)}
+          onApplyPages={(settings) => {
+            setHfDialog(null)
+            void window.slidesApi.applyPageHeaderFooter(settings).then((did) => {
+              if (!did) return
+              setDirty(true)
+              setAnnotationsNonce((n) => n + 1)
+            })
+          }}
           onClose={() => setHfDialog(null)}
         />
       )}
