@@ -452,10 +452,8 @@ describe('the result', () => {
     expect(page.all('.is-primary')).toHaveLength(0)
     await page.click(page.button(shell('back')))
     expect(page.title()).toBeUndefined()
-    for (const strings of Object.values(projectTabStrings)) {
-      expect(Object.values(strings.align).join('\n')).not.toMatch(
-        /모두 맞췄|everything is aligned/i,
-      )
+    for (const strings of Object.values(projectTabStrings.align)) {
+      expect(Object.values(strings).join('\n')).not.toMatch(/모두 맞췄|everything is aligned/i)
     }
   })
 

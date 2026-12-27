@@ -75,7 +75,7 @@ export const cs = {
   ignoredEmpty: 'Žádné.',
   restoreAria: 'Vrátit: {name}',
   chatsDesc:
-    'Konverzace v tomto projektu. Kliknutím ji otevřete v panelu AI dokumentu, kde byla naposledy použita.',
+    'Konverzace v tomto projektu. Kliknutím ji otevřete v panelu AI dokumentu, kde byla naposledy použita. Konverzace bez dokumentu pokračuje na kartě projektu.',
   actionFailed: 'Nepodařilo se. Zkuste to prosím znovu.',
   loadFailed: 'Projekt se nepodařilo přečíst.',
   addExistingFolder: 'Použít existující složku',

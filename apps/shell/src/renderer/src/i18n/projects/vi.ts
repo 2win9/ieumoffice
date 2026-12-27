@@ -74,7 +74,7 @@ export const vi = {
   ignoredEmpty: 'Không có.',
   restoreAria: 'Hoàn tác: {name}',
   chatsDesc:
-    'Các cuộc trò chuyện trong dự án này. Nhấp để tiếp tục trong bảng AI của tài liệu dùng nó gần nhất.',
+    'Các cuộc trò chuyện trong dự án này. Nhấp để tiếp tục trong bảng AI của tài liệu dùng nó gần nhất. Cuộc trò chuyện không có tài liệu sẽ tiếp tục trong thẻ của dự án.',
   actionFailed: 'Không thực hiện được. Vui lòng thử lại.',
   loadFailed: 'Không đọc được dự án.',
   addExistingFolder: 'Dùng thư mục có sẵn',

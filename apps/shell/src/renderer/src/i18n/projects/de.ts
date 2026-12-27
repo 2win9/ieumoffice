@@ -81,7 +81,7 @@ export const de = {
   ignoredEmpty: 'Keine.',
   restoreAria: 'Rückgängig: {name}',
   chatsDesc:
-    'Chats in diesem Projekt. Klicken Sie, um einen im KI-Bereich des zuletzt genutzten Dokuments fortzusetzen.',
+    'Chats in diesem Projekt. Klicken Sie, um einen im KI-Bereich des zuletzt genutzten Dokuments fortzusetzen. Ein Chat ohne Dokument geht im Tab des Projekts weiter.',
   actionFailed: 'Das hat nicht geklappt. Bitte versuchen Sie es erneut.',
   loadFailed: 'Das Projekt konnte nicht gelesen werden.',
   addExistingFolder: 'Vorhandenen Ordner verwenden',

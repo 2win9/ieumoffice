@@ -78,7 +78,7 @@ export const pt = {
   ignoredEmpty: 'Nenhum.',
   restoreAria: 'Desfazer: {name}',
   chatsDesc:
-    'Conversas deste projeto. Clique em uma para continuá-la no painel de IA do último documento que a usou.',
+    'Conversas deste projeto. Clique em uma para continuá-la no painel de IA do último documento que a usou. Uma conversa sem documento continua na guia do projeto.',
   actionFailed: 'Não deu certo. Tente de novo.',
   loadFailed: 'Não foi possível ler o projeto.',
   addExistingFolder: 'Usar uma pasta existente',

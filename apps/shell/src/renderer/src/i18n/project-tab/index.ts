@@ -8,53 +8,29 @@ import {
   type Params,
 } from '@genoffice/i18n'
 import { useI18n } from '../../locale'
-import { en as enAi } from './ai/en'
-import { en as enAlign } from './align/en'
-import { en as enChanges } from './changes/en'
-import { en as enDocuments } from './documents/en'
-import { en as enNotice } from './notice/en'
-import { en as enProposal } from './proposal/en'
-import { en as enSettings } from './settings/en'
-import { en as enShared } from './shared/en'
-import { en as enShell } from './shell/en'
-import { en as enSuggest } from './suggest/en'
-import { ko as koAi } from './ai/ko'
-import { ko as koAlign } from './align/ko'
-import { ko as koChanges } from './changes/ko'
-import { ko as koDocuments } from './documents/ko'
-import { ko as koNotice } from './notice/ko'
-import { ko as koProposal } from './proposal/ko'
-import { ko as koSettings } from './settings/ko'
-import { ko as koShared } from './shared/ko'
-import { ko as koShell } from './shell/ko'
-import { ko as koSuggest } from './suggest/ko'
-import type { ProjectTabGroup, ProjectTabKeys, ProjectTabLanguages } from './types'
+import { ai } from './ai'
+import { align } from './align'
+import { changes } from './changes'
+import { documents } from './documents'
+import { notice } from './notice'
+import { proposal } from './proposal'
+import { settings } from './settings'
+import { shared } from './shared'
+import { shell } from './shell'
+import { suggest } from './suggest'
+import type { ProjectTabGroup, ProjectTabKeys, ProjectTabStrings } from './types'
 
-export const projectTabStrings: ProjectTabLanguages = {
-  en: {
-    ai: enAi,
-    align: enAlign,
-    changes: enChanges,
-    documents: enDocuments,
-    notice: enNotice,
-    proposal: enProposal,
-    settings: enSettings,
-    shared: enShared,
-    shell: enShell,
-    suggest: enSuggest,
-  },
-  ko: {
-    ai: koAi,
-    align: koAlign,
-    changes: koChanges,
-    documents: koDocuments,
-    notice: koNotice,
-    proposal: koProposal,
-    settings: koSettings,
-    shared: koShared,
-    shell: koShell,
-    suggest: koSuggest,
-  },
+export const projectTabStrings: ProjectTabStrings = {
+  ai,
+  align,
+  changes,
+  documents,
+  notice,
+  proposal,
+  settings,
+  shared,
+  shell,
+  suggest,
 }
 
 const pluralRules = new Map<Lang, Intl.PluralRules>()
@@ -86,10 +62,7 @@ export function projectTabText<G extends ProjectTabGroup>(
   key: ProjectTabKeys[G],
   params: Params = {},
 ): string {
-  const own = projectTabStrings[lang]
-  // the plural forms of a text are those of the language it is written in
-  const text = (own ?? projectTabStrings.en)[group][key]
-  const written = withPlurals(text, own ? lang : 'en', params)
+  const written = withPlurals(projectTabStrings[group][lang][key], lang, params)
   return format(brandText(platformShortcuts(written), lang), params)
 }
 
