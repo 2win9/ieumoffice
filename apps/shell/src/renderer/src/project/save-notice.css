@@ -8,7 +8,7 @@
   zoom: calc(1 / var(--ui-scale, 1));
   overflow-y: auto;
   scrollbar-width: thin;
-  background: var(--accent-soft);
+  background: var(--surface-subtle);
 }
 
 .save-notice-line {
