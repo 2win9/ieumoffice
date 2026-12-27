@@ -317,8 +317,8 @@ const closeTab = (page: Page, id: string) =>
     id,
   )
 
-// a sheet and a page are two copies side by side, a Word document two views of one editor
-for (const name of [BUDGET, DECK, PAGE, MAP, NOTICE] as const) {
+// these are two copies side by side, but Word, Hangul and Markdown have two views in one editor
+for (const name of [BUDGET, DECK, PAGE, MAP, NOTICE, PLAN, POST] as const) {
   test(`${name}: both panes follow, and a save of one of them keeps it`, async () => {
     test.setTimeout(180_000)
     const world = await linkedProject(`panes-${MADE.indexOf(name)}`)
@@ -333,7 +333,7 @@ for (const name of [BUDGET, DECK, PAGE, MAP, NOTICE] as const) {
       await openDocument(app, page, dir, name)
       const [own] = (await tabsOf(page)).filter((each) => isFile(each, name))
       await splitWith(app, page, own!.id)
-      const count = name === NOTICE ? 1 : 2
+      const count = name === NOTICE || name === PLAN || name === POST ? 1 : 2
       await expect.poll(async () => (await pagesOf(app, name)).length).toBe(count)
       const before = new Set(await pagesOf(app, name))
 
