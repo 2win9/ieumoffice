@@ -16,8 +16,9 @@ import {
   cellGridFromText,
   hancomCellBlockKey,
   hancomPasteCells,
-  pasteCellsAt,
+  tableCommands,
 } from '../studio-plugin/hancom-keys.mjs'
+import { bridgeOf } from './table-editor'
 
 const require = createRequire(import.meta.url)
 
@@ -42,38 +43,6 @@ function table(html?: string): HwpDocument {
         '</table>',
   )
   return doc
-}
-
-/** The studio's WasmBridge parses these engine answers; the rest pass through. */
-function bridgeOf(doc: HwpDocument) {
-  return {
-    getTableDimensions: (s: number, p: number, c: number) =>
-      JSON.parse(doc.getTableDimensions(s, p, c)),
-    getCellInfo: (s: number, p: number, c: number, i: number) =>
-      JSON.parse(doc.getCellInfo(s, p, c, i)),
-    getCellParagraphCount: (...a: [number, number, number, number]) =>
-      doc.getCellParagraphCount(...a),
-    getCellParagraphLength: (...a: [number, number, number, number, number]) =>
-      doc.getCellParagraphLength(...a),
-    deleteRangeInCell: (...a: [number, number, number, number, number, number, number, number]) =>
-      JSON.parse(doc.deleteRangeInCell(...a)),
-    splitParagraphInCell: (s: number, p: number, c: number, i: number, cp: number, o: number) =>
-      doc.splitParagraphInCell(s, p, c, i, cp, o),
-    insertTextInCell: (...a: [number, number, number, number, number, number, string]) =>
-      doc.insertTextInCell(...a),
-    getTextInCell: (...a: [number, number, number, number, number, number, number]) =>
-      doc.getTextInCell(...a),
-    getCellProperties: (s: number, p: number, c: number, i: number) =>
-      JSON.parse(doc.getCellProperties(s, p, c, i)),
-    exportControlHtml: (s: number, p: number, c: number, path = '') =>
-      doc.exportControlHtml(s, p, path, c),
-    insertTableRow: (s: number, p: number, c: number, row: number, below: boolean) =>
-      JSON.parse(doc.insertTableRow(s, p, c, row, below)),
-    insertTableColumn: (s: number, p: number, c: number, col: number, right: boolean) =>
-      JSON.parse(doc.insertTableColumn(s, p, c, col, right)),
-    mergeTableCells: (...a: [number, number, number, number, number, number, number]) =>
-      JSON.parse(doc.mergeTableCells(...a)),
-  }
 }
 
 function cellText(doc: HwpDocument, cellIdx: number): string {
@@ -305,7 +274,16 @@ function caretIn(doc: HwpDocument, cellIndex: number, extra: Record<string, unkn
     wasm: bridge,
     executeOperation,
     updateCaret: vi.fn(),
+    getCursorPosition: () => caret,
   }
+}
+
+/** 셀 붙이기 with the caret in a cell, of cells copied from a spreadsheet: their texts are taken. */
+function pasteTexts(doc: HwpDocument, cellIndex: number, html: string, as: string) {
+  const ih = caretIn(doc, cellIndex)
+  const services = { wasm: ih.wasm, getInputHandler: () => ih }
+  const values = cellGridFromHtml(html)
+  return tableCommands.pasteCells(services, { copied: null, values, foreign: true }, as)
 }
 
 describe('copying a cell block', () => {
@@ -469,16 +447,7 @@ describe('pasting copied cells at a caret in a cell (셀 붙이기)', () => {
     ],
   ] as const)('%s puts the cells where Hangul does', (mode, expected) => {
     const doc = table(EMPTY_3X3)
-    expect(
-      pasteCellsAt(
-        caretIn(doc, 4),
-        { sec: 0, ppi: 1, ci: 0 },
-        cellOf(doc, 4),
-        gridOf(COPIED_2X2),
-        mode,
-        caretAt(4),
-      ),
-    ).toBe(true)
+    expect(pasteTexts(doc, 4, COPIED_2X2, mode)).toBe(true)
     expect(layout(doc)).toEqual(expected)
   })
 
@@ -488,14 +457,7 @@ describe('pasting copied cells at a caret in a cell (셀 붙이기)', () => {
       '<table><tr><td>a00</td><td>a01</td><td>a02</td></tr>' +
       '<tr><td>a10</td><td>a11</td><td>a12</td></tr>' +
       '<tr><td>a20</td><td>a21</td><td>a22</td></tr></table>'
-    pasteCellsAt(
-      caretIn(doc, 4),
-      { sec: 0, ppi: 1, ci: 0 },
-      cellOf(doc, 4),
-      gridOf(copied),
-      'up',
-      caretAt(4),
-    )
+    pasteTexts(doc, 4, copied, 'up')
     expect(layout(doc)).toEqual([
       ['', '', ''],
       ['a00', 'a01', 'a02'],
@@ -508,14 +470,7 @@ describe('pasting copied cells at a caret in a cell (셀 붙이기)', () => {
 
   it('inserts columns to the right of the caret column', () => {
     const doc = table(EMPTY_3X3)
-    pasteCellsAt(
-      caretIn(doc, 4),
-      { sec: 0, ppi: 1, ci: 0 },
-      cellOf(doc, 4),
-      gridOf(COPIED_2X2),
-      'right',
-      caretAt(4),
-    )
+    pasteTexts(doc, 4, COPIED_2X2, 'right')
     expect(layout(doc)).toEqual([
       ['', '', 'a00', 'a01', ''],
       ['', '', 'a10|2,1', 'a11|2,1', ''],
@@ -556,16 +511,6 @@ describe('pasting copied cells at a caret in a cell (셀 붙이기)', () => {
     expect(hancomPasteCells(spanning, paste({ 'text/html': COPIED_2X2 }))).toBe(false)
   })
 })
-
-function cellOf(doc: HwpDocument, cellIndex: number) {
-  return JSON.parse(doc.getCellInfo(0, 1, 0, cellIndex))
-}
-
-function gridOf(html: string) {
-  const grid = cellGridFromHtml(html)
-  if (!grid) throw new Error('not a table')
-  return grid
-}
 
 function caretAt(cellIndex: number) {
   return {
