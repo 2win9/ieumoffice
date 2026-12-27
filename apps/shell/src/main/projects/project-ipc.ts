@@ -49,7 +49,7 @@ import { canonicalPath, relativeInside, samePath } from './paths'
  * reaches the other windows with the same chat open (spec 5.3.3), tells every
  * listening window when a request wrote a project's memory, instructions,
  * switches or chats (`onProjectChanged`), and holds an
- * "open this chat" or "show the project screen" request for a window that is
+ * "open this chat" or "show the project" request for a window that is
  * not listening yet (a tab still loading) until it listens.
  *
  * Electron stays outside: dialogs, window lookup, sending and opening files
@@ -145,13 +145,13 @@ export interface ProjectIpcDeps {
    * webContents id, or null. May wait for the person (an editor turned off).
    */
   openDocument: (path: string) => number | null | Promise<number | null>
-  /** switches to the home tab; the home renderer's webContents id, or null */
-  showHome: () => number | null
+  /** opens or focuses the project's tab; its page's webContents id, or null (not in the list) */
+  openProjectTab: (projectId: ProjectId) => number | null
   /** the list, a folder or a project's place changed (the search index follows) */
   projectsChanged: () => void
   /** part of a project changed through a request (a new name, its folder's place, ...) */
   projectChanged?: (projectId: ProjectId, part: ProjectChangedPart) => void
-  /** "not on this PC" for the project screen's ignored-files list (a cached detector) */
+  /** "not on this PC" for the ignored files in a project's settings (a cached detector) */
   resolveCloudOnly?: CloudOnlyResolver
   /**
    * The project a create flow opened this untitled window in (spec 5.2, 6), or
@@ -392,6 +392,10 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     return win
   }
 
+  /** the page of a project's own tab: the asking window itself when it is that tab */
+  const projectTabOf = (sender: number, projectId: ProjectId): number | null =>
+    deps.windowOf(sender)?.kind === 'project' ? sender : deps.openProjectTab(projectId)
+
   const docPathOf = (win: ProjectWindow): string | null =>
     win.kind === 'editor' ? win.docPath : null
 
@@ -407,7 +411,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
 
   const targetOf = async (sender: number, win: ProjectWindow): Promise<SelectionTarget> => {
     if (win.kind === 'home') return { kind: 'home' }
-    // a given project that is kept nowhere: home's last choice stays home's
+    // a given project that is kept nowhere
     if (win.kind === 'project') return { kind: 'untitled', projectId: win.projectId }
     if (win.docPath) return { kind: 'document', path: win.docPath }
     if (untitled.has(sender)) return { kind: 'untitled', projectId: untitled.get(sender) ?? null }
@@ -722,7 +726,6 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
 
     openDocumentChat: async (sender, raw) => {
       const ref = chatRefOf(raw)
-      const inProjectTab = deps.windowOf(sender)?.kind === 'project'
       const info = await svc().chats.chatInfo(ref)
       if (!info) return
       const event: OpenProjectChatEvent = ref
@@ -733,8 +736,8 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
         const path = documentPathIn(root, latest, platform)
         if (path) target = await deps.openDocument(path)
       }
-      // no document (or one that cannot be opened), or a chat last used at home
-      if (target === null) target = inProjectTab ? sender : deps.showHome()
+      // no document (or one that cannot be opened), or a chat last used at home or in the tab
+      if (target === null) target = projectTabOf(sender, ref.projectId)
       if (target !== null) deliver(target, 'onOpenChat', event)
     },
 
@@ -744,7 +747,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       return docPath && deps.alignMarks ? deps.alignMarks(docPath) : []
     },
 
-    // ---- project screen ----
+    // ---- a project's settings ----
     getProjectDetail: (_sender, raw) => svc().guide.getProjectDetail(projectIdOf(raw)),
     getSettings: (_sender, raw) => svc().guide.getSettings(projectIdOf(raw)),
     setSettings: (_sender, raw) => {
@@ -809,9 +812,8 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       const projectId = projectIdOf(raw)
       const section = sectionOf(record(raw).section)
       const event: OpenProjectScreenEvent = { projectId, ...(section ? { section } : {}) }
-      // the project's own tab shows its settings itself
-      const home = deps.windowOf(sender)?.kind === 'project' ? sender : deps.showHome()
-      if (home !== null) deliver(home, 'onOpenProjectScreen', event)
+      const tab = projectTabOf(sender, projectId)
+      if (tab !== null) deliver(tab, 'onOpenProjectScreen', event)
     },
   }
 

@@ -53,7 +53,7 @@ export function ProjectNoticeLine({
   readonly lang: Lang
   readonly notice: ProjectNotice
   /**
-   * "[View]": open the project screen at that section; the project itself without one.
+   * "[View]": open the project's settings at that section; its documents without one.
    * Written as a method so that a panel's handler may still name its section as given.
    */
   onView?(section?: ProjectScreenSection): void
@@ -90,7 +90,7 @@ export function ProjectNoticeLine({
  * A warning line for something the person asked for that did not happen
  * (spec 5.1): a folder refused and why, a new project not made, a failed
  * action, a send that went without the project's context. Shared by the
- * editors' AI panels, the home ask and the home project screen.
+ * editors' AI panels, home's list of projects and a project's settings.
  */
 export function ProjectProblemLine({
   lang,

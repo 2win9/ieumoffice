@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AgentLoop,
   CREATE_DOCUMENT_TOOL,
@@ -8,7 +8,6 @@ import {
   createDocumentSkill,
   createIpcTransport,
   createKnowledgeBaseSkill,
-  type AgentMessage,
   type AgentToolCall,
   type AgentTransport,
   type CreateDocumentFormat,
@@ -22,7 +21,9 @@ import {
   AiBlockedNotice,
   AiComposer,
   AiConnectPrompt,
+  AiFirstConnectionNotice,
   AiNextSteps,
+  AiPanelHeader,
   AiQuestionCard,
   AiQuestionReceipt,
   isQuestionToolActivity,
@@ -42,7 +43,6 @@ import {
   useMcpWindow,
   NO_SKILL_USE,
   ProjectChatMenu,
-  ProjectFolderHintLine,
   ProjectMemoryConsolidatedLine,
   ProjectMemoryEventLine,
   memoryLineGone,
@@ -50,13 +50,8 @@ import {
   type ProjectMemoryRemoveOutcome,
   ProjectNoticeLine,
   ProjectNoticeList,
-  ProjectPicker,
   ProjectToolSummaryLine,
-  ProjectProblemLine,
   placeRemoteEntries,
-  projectAddProblem,
-  projectPanelText,
-  type ProjectProblem,
   SentSkillChips,
   panelProjectSkill,
   panelUserSkills,
@@ -71,15 +66,13 @@ import {
   type ProjectMemoryLine,
   type SkillChipRef,
   type SkillUse,
-  type TextQuestionCardState,
 } from '@genoffice/ui'
 import type {
-  AddFolderResult,
-  CreateProjectResult,
   ProjectEditor,
   ProjectId,
   ProjectListItem,
   ProjectNotice,
+  ProjectScreenSection,
   ToolActivity,
 } from '@genoffice/project-store'
 import type { AiSettings } from '@genoffice/ai-provider'
@@ -111,8 +104,9 @@ import {
   type ToolNote,
 } from './kb-ask-project'
 import { kbAskProjectText } from './kb-ask-project-strings'
+import { projectTabText } from './i18n/project-tab'
 import { useI18n } from './locale'
-import { changeAiSettings } from './settings-ai'
+import { CODEX_MAY_KEEP_HISTORY, changeAiSettings } from './settings-ai'
 import type { SubscriptionConnection } from './subscription-client'
 import { aiConnectHint } from './subscription-status'
 import sendEnterOn from './assets/send-enter-on.png'
@@ -120,25 +114,26 @@ import sendEnterOff from './assets/send-enter-off.png'
 import sendStop from './assets/send-stop.png'
 
 /**
- * The home screen's knowledge-base ask panel: chat with the reader's starred
- * corpus without opening a document. First app-side consumer of the shell's
- * kb:* gateway — the loop, streaming and rendering reuse what every editor's
- * AI panel uses (AgentLoop + createIpcTransport + Markdown with a filenav
- * nav), so answers cite the folder and file they came from and clicking a
- * citation opens that file in the app that owns it.
+ * The question panel of the shell, in two places.
  *
- * Without a project the conversation lives in memory only; it does not
- * survive a restart. With a project chosen under the composer (spec 5.2,
- * 5.3.8) the chat is kept in that folder through the shared project chat
- * hook, the [chat ▾] menu appears in the head bar, and a run reads the
- * project folder plus the starred scope chosen above (spec 5.5). Going back
- * to "No project" brings back the in-memory chat that was there before.
- * An empty corpus gets an onboarding hero instead of a bare hint: the only
- * useful move there is going to Recents and starring files, so the panel
+ * On home it asks the reader's starred files, all or one group, without opening
+ * a document. The conversation lives in memory only; it does not survive a
+ * restart. An empty corpus gets an onboarding hero instead of a bare hint: the
+ * only useful move there is going to Recents and starring files, so the panel
  * says so and offers the jump as a button.
+ *
+ * In a project's own tab (`project`) it belongs to that project: the chats are
+ * kept in its folder through the shared project chat hook, the head has the
+ * [chat ▾] menu, and a run reads the project folder plus the starred scope
+ * chosen under the head (spec 5.5).
+ *
+ * The loop, streaming and rendering reuse what every editor's AI panel uses
+ * (AgentLoop + createIpcTransport + Markdown with a filenav nav), so answers
+ * cite the folder and file they came from and clicking a citation opens that
+ * file in the app that owns it.
  */
 
-/** the editor id the home ask records its project chats under */
+/** the editor id a project's tab records its chats under: older versions of the app know it */
 const HOME_EDITOR: ProjectEditor = 'home'
 
 interface AskMessage {
@@ -151,7 +146,7 @@ interface AskMessage {
   usage?: AiTokenUsageView
   /** the "save as" buttons' outcome for this answer */
   saved?: { path: string; name: string } | { error: string } | 'saving'
-  /** the answer's document was saved into the chosen project's folder: no "save as" buttons */
+  /** the answer's document was saved into the project's folder: no "save as" buttons */
   createdInProject?: boolean
   /** the run stopped because its connection cannot go on: shown as the blocked notice */
   blocked?: AskBlockedRun
@@ -203,20 +198,23 @@ function askToolRecordOf(call: AgentToolCall, execution: ToolExecution): ToolAct
   }
 }
 
-/** the in-memory chat set aside while a project chat is shown */
-interface MemoryChat {
-  messages: AskMessage[]
-  model: AgentMessage[]
-  /** its answered text-block cards, so they stay answered when it shows again */
-  textCards: Record<string, TextQuestionCardState>
-}
-
 /** a person-triggered memory consolidation that went through ("N → M [undo]") */
 interface ConsolidatedMemory {
   projectId: ProjectId
   before: number
   after: number
   backupName: string
+}
+
+/** The project a panel in a project's own tab belongs to */
+export interface AskedProject {
+  item: ProjectListItem
+  /** "[View]" on a notice: a section of the settings, or the documents without one */
+  onView: (section?: ProjectScreenSection) => void
+  /** the first-connection notice was read; here it stands in the panel, as in the editors */
+  onNoticeAcknowledge: () => void
+  /** the buttons at the end of the head */
+  headActions: ReactNode
 }
 
 export function KbAskPanel({
@@ -226,7 +224,7 @@ export function KbAskPanel({
   aiSettings,
   noticeDue,
   onOpenAiSettings,
-  openChatRequest,
+  project = null,
 }: {
   onOpenPath: (path: string) => void
   onGoToRecents?: () => void
@@ -238,18 +236,13 @@ export function KbAskPanel({
   noticeDue: boolean
   /** open Settings on its AI section, where a connection is made */
   onOpenAiSettings: () => void
-  /**
-   * A project chat the home project screen asked to open here (main handed
-   * it to the home window, see ProjectsPanel); `seq` bumps on every request.
-   */
-  openChatRequest?: { projectId: ProjectId; chatId: ProjectId; seq: number } | null
+  /** in a project's own tab: its project; home has none */
+  project?: AskedProject | null
 }): React.JSX.Element {
   const { t, lang } = useI18n()
   const [messages, setMessages] = useState<AskMessage[]>([])
   const [draft, setDraft] = useState('')
   const inlineQuestions = useAiInlineQuestions()
-  const textCardStatesRef = useRef(inlineQuestions.textCardStates)
-  textCardStatesRef.current = inlineQuestions.textCardStates
   const [busy, setBusy] = useState(false)
   const [corpusCount, setCorpusCount] = useState<number | null>(null)
   const corpusRef = useRef<KbFileInfo[]>([])
@@ -310,8 +303,6 @@ export function KbAskPanel({
   const runScopeRef = useRef<string | undefined>(undefined)
   /** that scope while main still holds it open */
   const openScopeRef = useRef<string | undefined>(undefined)
-  const messagesRef = useRef(messages)
-  messagesRef.current = messages
   const aiSettingsRef = useRef(aiSettings)
   aiSettingsRef.current = aiSettings
   /** the chat transport, for the person-triggered memory consolidation */
@@ -321,25 +312,16 @@ export function KbAskPanel({
   /** the answer text and tool records of the run in flight, for the project chat */
   const runTextRef = useRef('')
   const runToolsRef = useRef<ToolActivity[]>([])
-  /** a project (or earlier) chat is shown, not the in-memory one */
-  const showingProjectRef = useRef(false)
-  /** the in-memory chat set aside while a project chat is shown */
-  const memoryChatRef = useRef<MemoryChat | null>(null)
-  /** the project list for the picker, refreshed when it opens */
-  const [projects, setProjects] = useState<ProjectListItem[]>([])
-  const projectsRef = useRef(projects)
-  projectsRef.current = projects
-  const [defaultParentFolder, setDefaultParentFolder] = useState<string | undefined>(undefined)
-  /** what the last send of the chosen project brought up (changed, long, cut, sync folder) */
+  const projectRef = useRef(project)
+  projectRef.current = project
+  const projectId: ProjectId | null = project?.item.id ?? null
+  /** what the last send of the project brought up (changed, long, cut, sync folder) */
   const [projectNotices, setProjectNotices] = useState<ProjectNotice[]>([])
   /** a write into the project failed outside the chat records (consolidation, a send's context) */
   const [unwritableNotice, setUnwritableNotice] = useState(false)
   const [consolidated, setConsolidated] = useState<ConsolidatedMemory | null>(null)
   const [consolidating, setConsolidating] = useState(false)
   const [consolidateFailed, setConsolidateFailed] = useState(false)
-  /** what the person asked for in the picker that did not happen (a refused folder, …) */
-  const [projectProblem, setProjectProblem] = useState<ProjectProblem | null>(null)
-
   const toolLabels = (): AskToolLabels => ({
     search: t('askToolSearch'),
     read: t('askToolRead'),
@@ -376,44 +358,17 @@ export function KbAskPanel({
     setBusy(false)
   }
 
-  /** the project chat hook opened a chat, or went back to "no project" */
+  /** the project chat hook opened a chat of the project (home never has one) */
   const showOpenedChat = (opened: ProjectChatOpened): void => {
+    if (opened.kind === 'document') return
     const loop = loopRef.current
     setProjectNotices([])
     setUnwritableNotice(false)
     setConsolidated(null)
     setConsolidateFailed(false)
-    setProjectProblem(null)
-    if (opened.kind === 'document') {
-      // back to the in-memory chat as it was before a project was chosen
-      if (!showingProjectRef.current) return
-      abandonRun()
-      showingProjectRef.current = false
-      const kept = memoryChatRef.current
-      memoryChatRef.current = null
-      // question cards belong to their chat: an open one answers skip, the shown chat's go
-      inlineQuestions.resetConversation()
-      for (const [key, card] of Object.entries(kept?.textCards ?? {})) {
-        inlineQuestions.markTextCard(key, card.status, card.answer)
-      }
-      setMessages(kept?.messages ?? [])
-      loop?.reset()
-      // another chat shows: no MCP choices of the one before (user MCP spec 7.6)
-      windowMcpState()?.newConversation()
-      if (kept) loop?.restore(kept.model)
-      return
-    }
     abandonRun()
-    if (!showingProjectRef.current) {
-      memoryChatRef.current = {
-        messages: messagesRef.current,
-        model: [...(loop?.messages ?? [])],
-        textCards: textCardStatesRef.current,
-      }
-    }
     // question cards belong to their chat: an open one answers skip, the shown chat's go
     inlineQuestions.resetConversation()
-    showingProjectRef.current = true
     setMessages(opened.entries.map(askMessageOf))
     loop?.reset()
     // another chat shows: no MCP choices of the one before (user MCP spec 7.6)
@@ -435,8 +390,8 @@ export function KbAskPanel({
   })
   const projectChatRef = useRef(projectChat)
   projectChatRef.current = projectChat
-  /** the chosen project (null: no project) */
-  const projectId = projectChat.projectId
+  /** until the project's chat is open a question would go out without it: it waits */
+  const chatReady = project === null || projectChat.ready
   /** the provider a question would run on right now (null until the settings are read) */
   const providerChoice = aiSettings ? selectAiProvider(aiSettings, connection.statuses) : null
   const aiConnected = providerChoice?.connected === true
@@ -575,10 +530,9 @@ export function KbAskPanel({
         onToolExecuted: ({ call, execution }) => {
           if (runActiveRef.current) runToolsRef.current.push(askToolRecordOf(call, execution))
           if (call.name === CREATE_DOCUMENT_TOOL) {
-            // saved into the chosen project's folder: the step is done and says where
+            // saved into the project's folder: the step is done and says where
             const path = execution.isError ? undefined : docSkill.createdPaths().at(-1)
-            const chosen = projectChatRef.current.projectId
-            const folder = projectsRef.current.find((item) => item.id === chosen)?.path
+            const folder = projectRef.current?.item.path
             patchLast((last) => {
               const notes = notesAfterCreate(last.toolNotes, path, folder, (name) =>
                 kbAskProjectText(langRef.current, 'askSavedToProject', { name }),
@@ -659,7 +613,7 @@ export function KbAskPanel({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-  }, [messages, connectPromptOpen])
+  }, [messages, connectPromptOpen, noticeDue])
 
   const patchLast = (
     patch: Partial<AskMessage> | ((last: AskMessage) => Partial<AskMessage>),
@@ -690,7 +644,9 @@ export function KbAskPanel({
   ): Promise<void> => {
     const instruction = (again ?? draft).trim()
     if (!instruction || busy) return
-    const gate = askSendGate(known ?? aiSettings, connection.statuses, noticeDue)
+    const gate = chatReady
+      ? askSendGate(known ?? aiSettings, connection.statuses, noticeDue)
+      : 'checking'
     heldRef.current = gate === 'checking' ? instruction : null
     heldSkillUseRef.current = gate === 'checking' ? skillUse : NO_SKILL_USE
     if (gate !== 'run') {
@@ -731,11 +687,11 @@ export function KbAskPanel({
     }
     // a narrowed ask: main mints this run's scope for the chosen group and keeps
     // every call of the run inside it. A group that has no files any more runs
-    // nothing; it never widens to every starred file. With a project chosen the
-    // scope also covers that folder (spec 5.5): the group choice still applies
+    // nothing; it never widens to every starred file. In a project's tab the
+    // scope also covers its folder (spec 5.5): the group choice still applies
     // to the starred part.
     const group = scopeGroup
-    const runProject = projectChatRef.current.projectId
+    const runProject = projectId
     refreshGroups()
     let scope: string | undefined
     try {
@@ -745,7 +701,7 @@ export function KbAskPanel({
       stopWith(
         askScopeFailure(error, runProject) === 'group-gone'
           ? t('askScopeGone')
-          : kbAskProjectText(langRef.current, 'askProjectMissing'),
+          : projectTabText(langRef.current, 'ai', 'folderGone'),
       )
       return
     }
@@ -784,13 +740,14 @@ export function KbAskPanel({
     const prepared = await projectChatRef.current.prepareSend()
     // whoever stopped it ended the run and its scope; doing it here could end the next one's
     if (askSeqRef.current !== seq) return
-    if (prepared.status !== 'ok' && prepared.status !== 'none') {
+    // in a project's tab "none" means that the project is not there any more
+    if (prepared.status !== 'ok' && (prepared.status !== 'none' || runProject !== null)) {
       endRunScope()
       void projectChatRef.current.finishSend()
       stopWith(
         prepared.status === 'failed'
           ? t('askUnknownError')
-          : kbAskProjectText(langRef.current, 'askProjectMissing'),
+          : projectTabText(langRef.current, 'ai', 'folderGone'),
       )
       return
     }
@@ -823,7 +780,7 @@ export function KbAskPanel({
   }
 
   // The gate moved: start the question that waited in front of the status check, or drop it.
-  const gateNow = askSendGate(aiSettings, connection.statuses, noticeDue)
+  const gateNow = chatReady ? askSendGate(aiSettings, connection.statuses, noticeDue) : 'checking'
   useEffect(() => {
     const held = heldRef.current
     if (held === null) return
@@ -869,61 +826,7 @@ export function KbAskPanel({
     }
   }
 
-  // ---- project folder (spec 5.1, 5.6, 5.10, 5.12) ----
-
-  const refreshProjects = (): void => {
-    const bridge = window.projectFolderApi
-    if (!bridge) return
-    void bridge
-      .listProjects()
-      .then(setProjects)
-      .catch(() => undefined)
-  }
-
-  // the picker's list and where "new project" goes; again whenever the choice moves
-  useEffect(() => {
-    if (!projectChat.available) return
-    refreshProjects()
-    void window.projectFolderApi
-      ?.getDefaultParentFolder()
-      .then(setDefaultParentFolder)
-      .catch(() => undefined)
-  }, [projectChat.available, projectId])
-
-  /** a folder became a project (added, created, relocated, adopted): choose it */
-  const chooseAddedProject = (result: AddFolderResult | CreateProjectResult): void => {
-    refreshProjects()
-    // refused or not made: say why (spec 5.1); a closed dialog says nothing
-    setProjectProblem(projectAddProblem(result))
-    if (result.status !== 'added' && result.status !== 'created') return
-    const once = result.status === 'added' ? result.notices : []
-    void projectChat.selectProject(result.project.id).then(() => {
-      // one-time notices of the addition (a sync folder) show once the chat is open
-      if (once.length > 0) setProjectNotices(once)
-    })
-  }
-
-  /** a bridge call the person made failed: say so instead of doing nothing */
-  const showActionFailed = (): void => setProjectProblem({ kind: 'action-failed' })
-
-  // the home project screen asked for a chat of a project: open it here
-  const openChatSeq = openChatRequest?.seq
-  useEffect(() => {
-    if (openChatRequest) projectChat.openChatRef(openChatRequest)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request matters
-  }, [openChatSeq])
-
-  const removeProjectFromList = (id: ProjectId): void => {
-    const bridge = window.projectFolderApi
-    if (!bridge) return
-    void bridge
-      .removeFromList({ projectId: id })
-      .then(() => {
-        refreshProjects()
-        if (projectChatRef.current.projectId === id) void projectChat.selectProject(null)
-      })
-      .catch(showActionFailed)
-  }
+  // ---- the project's memory (spec 5.6) ----
 
   /** "[remove]" on a memory line: the entry leaves memory.md and the line says so */
   const forgetMemory = (
@@ -960,9 +863,9 @@ export function KbAskPanel({
 
   /** "[Tidy up]": one request on the chat's connection, only when the person presses it */
   const consolidate = (): void => {
-    const id = projectChatRef.current.projectId
+    const id = projectId
     const transport = transportRef.current
-    // the home screen's first-connection notice comes before any request
+    // the first-connection notice comes before any request
     if (!id || !transport || consolidating || busy || noticeDue) return
     setConsolidating(true)
     setConsolidateFailed(false)
@@ -1005,12 +908,9 @@ export function KbAskPanel({
 
   const chat = projectChat.chat
   const showUnwritable = projectId !== null && (projectChat.unwritable || unwritableNotice)
-  /** the chosen project's name for the head and the input hint */
-  const projectName =
-    projects.find((item) => item.id === projectId)?.name ??
-    projectPanelText(lang, 'projectFallback')
+  const projectName = project?.item.name ?? ''
   const askPlaceholder =
-    projectId === null
+    project === null
       ? t('askPlaceholder')
       : kbAskProjectText(
           lang,
@@ -1022,41 +922,39 @@ export function KbAskPanel({
 
   return (
     <div className="kb-ask">
-      {corpusCount !== null && (corpusCount > 0 || projectId !== null) && (
+      {project && (
+        <AiPanelHeader
+          lang={lang}
+          chatMenu={
+            chat && (
+              <ProjectChatMenu
+                lang={lang}
+                chats={projectChat.chats}
+                currentChatId={chat.kind === 'project' && !chat.isNew ? chat.chatId : null}
+                currentTitle={chat.kind === 'project' && chat.title ? chat.title : undefined}
+                disabled={busy}
+                onOpen={() => void projectChat.refreshChats()}
+                onSelect={(id) => void projectChat.openChat(id)}
+                onNewChat={() => void projectChat.newChat()}
+                onRename={(id, title) => void projectChat.renameChat(id, title)}
+                onDelete={(id) => void projectChat.deleteChat(id)}
+              />
+            )
+          }
+          actions={project.headActions}
+        />
+      )}
+      {/* beside a project the starred files are an extra: with none there is nothing to choose */}
+      {((corpusCount ?? 0) > 0 || (project && scopeGroup !== null)) && (
         <div className="kb-ask-headbar">
-          <b>
-            {projectId !== null
-              ? kbAskProjectText(lang, 'askProjectTitle', { name: projectName })
-              : t('askTitle')}
-          </b>
-          {/* the chosen project's chats (spec 5.3): only with a project */}
-          {projectId !== null && chat !== null && (
-            <ProjectChatMenu
-              lang={lang}
-              chats={projectChat.chats}
-              currentChatId={chat.kind === 'project' && !chat.isNew ? chat.chatId : null}
-              currentTitle={chat.kind === 'project' && chat.title ? chat.title : undefined}
-              legacy={projectChat.legacy}
-              legacyActive={chat.kind === 'legacy'}
-              disabled={busy}
-              onOpen={() => void projectChat.refreshChats()}
-              onSelect={(id) => void projectChat.openChat(id)}
-              onNewChat={() => void projectChat.newChat()}
-              onRename={(id, title) => void projectChat.renameChat(id, title)}
-              onDelete={(id) => void projectChat.deleteChat(id)}
-              onSelectLegacy={() => void projectChat.openLegacy()}
-            />
-          )}
-          {/* with a project and nothing starred, the star count says nothing */}
-          {(projectId === null || (corpusCount ?? 0) > 0 || scopeGroup !== null) && (
-            <span>
-              {scopeGroup === null
-                ? t('askCorpusCount', { n: String(corpusCount) })
-                : scopeCount === null
-                  ? scopeGroup
-                  : t('askCorpusCountGroup', { group: scopeGroup, n: String(scopeCount) })}
-            </span>
-          )}
+          {!project && <b>{t('askTitle')}</b>}
+          <span>
+            {scopeGroup === null
+              ? t('askCorpusCount', { n: String(corpusCount) })
+              : scopeCount === null
+                ? scopeGroup
+                : t('askCorpusCountGroup', { group: scopeGroup, n: String(scopeCount) })}
+          </span>
           {(groups.length > 0 || scopeGroup !== null) && (
             <KbAskScopeChoice
               groups={
@@ -1109,9 +1007,6 @@ export function KbAskPanel({
                 <IconStar />
                 {t('askCtaRecents')}
               </button>
-            )}
-            {projectChat.available && (
-              <p className="kb-ask-hero-project">{kbAskProjectText(lang, 'askHeroProjectHint')}</p>
             )}
           </div>
         )}
@@ -1340,6 +1235,13 @@ export function KbAskPanel({
             )}
           </>
         )}
+        {project && noticeDue && (
+          <AiFirstConnectionNotice
+            lang={lang}
+            codexKeepsHistory={CODEX_MAY_KEEP_HISTORY}
+            onAcknowledge={project.onNoticeAcknowledge}
+          />
+        )}
       </div>
       {/* with a project the chat is kept in its folder; the unwritable line says when it is not */}
       {messages.length > 0 && projectId === null && (
@@ -1348,34 +1250,11 @@ export function KbAskPanel({
           {t('askNoSave')}
         </p>
       )}
-      {projectChat.hint && (
-        <ProjectFolderHintLine
-          lang={lang}
-          hint={projectChat.hint}
-          onUse={() =>
-            void window.projectFolderApi
-              ?.adoptFolderHint()
-              .then(chooseAddedProject)
-              .catch(showActionFailed)
-          }
-        />
-      )}
-      {projectProblem && (
-        <ProjectProblemLine
-          lang={lang}
-          problem={projectProblem}
-          onDismiss={() => setProjectProblem(null)}
-        />
-      )}
       {projectId !== null && (
         <ProjectNoticeList
           lang={lang}
           notices={projectNotices}
-          onView={(section) =>
-            void window.projectFolderApi
-              ?.openProjectScreen({ projectId, section })
-              .catch(() => undefined)
-          }
+          onView={(section) => project?.onView(section)}
           onConsolidate={consolidating || busy ? undefined : consolidate}
           onDismiss={(index) => setProjectNotices((prev) => prev.filter((_, k) => k !== index))}
         />
@@ -1425,49 +1304,6 @@ export function KbAskPanel({
             {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
             <McpServerButton lang={lang} showDrive={false} />
           </>
-        }
-        footerBelow={
-          projectChat.available ? (
-            <ProjectPicker
-              lang={lang}
-              projects={projects}
-              selectedId={projectId}
-              disabled={busy}
-              defaultParentFolder={defaultParentFolder}
-              onOpen={refreshProjects}
-              onSelect={(id) => void projectChat.selectProject(id)}
-              onCreate={(name, { otherPlace }) =>
-                void window.projectFolderApi
-                  ?.createProject({ name, otherPlace })
-                  .then(chooseAddedProject)
-                  .catch(showActionFailed)
-              }
-              onAddFolder={() =>
-                void window.projectFolderApi
-                  ?.addFolder()
-                  .then(chooseAddedProject)
-                  .catch(showActionFailed)
-              }
-              onRelocate={(id) =>
-                void window.projectFolderApi
-                  ?.relocateProject({ projectId: id })
-                  .then(chooseAddedProject)
-                  .catch(showActionFailed)
-              }
-              onSetPinned={(id, pinned) =>
-                void window.projectFolderApi
-                  ?.setPinned({ projectId: id, pinned })
-                  .then(refreshProjects)
-                  .catch(() => undefined)
-              }
-              onOpenInFileManager={(id) =>
-                void window.projectFolderApi
-                  ?.openInFileManager({ projectId: id })
-                  .catch(() => undefined)
-              }
-              onRemoveFromList={removeProjectFromList}
-            />
-          ) : undefined
         }
         onChange={setDraft}
         onSend={() => {

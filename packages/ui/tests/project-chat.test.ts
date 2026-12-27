@@ -150,6 +150,22 @@ describe('telling main that an AI runs in this window', () => {
     controller.dispose()
     expect(fake.bridge.noteRun).toHaveBeenLastCalledWith({ active: false })
   })
+
+  it('says nothing any more once its panel is gone: another panel’s run may have begun', async () => {
+    const { controller, fake } = setup({ selection: P1 })
+    await controller.start()
+    await controller.prepareSend()
+    controller.dispose()
+    fake.bridge.noteRun.mockClear()
+    // the cancelled loop still reports that it is done
+    await controller.finishSend()
+    await controller.prepareSend()
+    expect(fake.bridge.noteRun).not.toHaveBeenCalled()
+    // a panel mounted twice (React's strict mode) starts the same controller again
+    await controller.start()
+    await controller.prepareSend()
+    expect(fake.bridge.noteRun.mock.calls).toEqual([[{ active: true }]])
+  })
 })
 
 describe('whether the document hides something', () => {
@@ -442,7 +458,7 @@ describe('the same chat in two windows (spec 5.3.3)', () => {
   })
 })
 
-describe('opening a chat on request (project screen, spec 5.12)', () => {
+describe('opening a chat on request (spec 5.12)', () => {
   it('opens chat X when main says so', async () => {
     const { controller, fake, opened } = setup({
       selection: P1,
@@ -473,8 +489,6 @@ describe('opening a chat on request (project screen, spec 5.12)', () => {
       chats: { c9: [chatMessage({ seq: 1 }), chatMessage({ seq: 2, role: 'assistant' })] },
     })
     const started = controller.start()
-    // the home project screen handed it over before the window's selection came back
-    controller.openChatRef({ projectId: 'p1', chatId: 'c9' })
     fake.emitOpenChat({ projectId: 'p1', chatId: 'c9' })
     await started
     expect(controller.getState().ready).toBe(true)

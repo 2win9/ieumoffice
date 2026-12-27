@@ -5,6 +5,7 @@ export const zhTW = {
   noProject: '不使用專案',
   projectFallback: '專案',
   pickerLabel: '選擇專案',
+  openProject: '開啟專案',
   searchPlaceholder: '尋找或建立專案',
   groupPinned: '已釘選',
   groupRecent: '最近',

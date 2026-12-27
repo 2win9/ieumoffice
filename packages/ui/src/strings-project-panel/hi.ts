@@ -5,6 +5,7 @@ export const hi = {
   noProject: 'बिना प्रोजेक्ट',
   projectFallback: 'प्रोजेक्ट',
   pickerLabel: 'प्रोजेक्ट चुनें',
+  openProject: 'प्रोजेक्ट खोलें',
   searchPlaceholder: 'प्रोजेक्ट खोजें या बनाएँ',
   groupPinned: 'पिन किए गए',
   groupRecent: 'हाल के',

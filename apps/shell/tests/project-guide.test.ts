@@ -21,7 +21,12 @@ import type {
   ProjectTrustPrompt,
 } from '@genoffice/project-store'
 import type { StoredBundle } from '@genoffice/project-store/bundle-api'
-import { readAppSettings, readProjectsSettings, writeAppSetting } from '../src/main/app-settings'
+import {
+  readAppSettings,
+  readProjectsSettings,
+  updateProjectsSettings,
+  writeAppSetting,
+} from '../src/main/app-settings'
 import {
   INSTRUCTIONS_LIMIT_CHARS,
   MEMORY_SOFT_LIMIT_CHARS,
@@ -1073,12 +1078,19 @@ describe('selection (spec 5.2)', () => {
     )
   })
 
-  it('keeps the home choice', async () => {
+  it('gives home no project, and leaves the choice an older app kept as it is', async () => {
     const guide = makeGuide()
     const added = await addOk(guide, folder('p'), never)
-    expect((await guide.getSelection({ kind: 'home' })).projectId).toBeNull()
-    await guide.setSelection({ kind: 'home' }, added.project.id)
-    expect((await makeGuide().getSelection({ kind: 'home' })).projectId).toBe(added.project.id)
+    const other = await addOk(guide, folder('q'), never)
+    const kept = () => readProjectsSettings(settingsPath).homeProjectId
+    updateProjectsSettings(settingsPath, (settings) => {
+      settings.homeProjectId = added.project.id
+    })
+    const none = { projectId: null, initialChatId: null }
+    expect(await makeGuide().getSelection({ kind: 'home' })).toEqual(none)
+    expect(await guide.setSelection({ kind: 'home' }, other.project.id)).toEqual(none)
+    expect(await guide.setSelection({ kind: 'home' }, null)).toEqual(none)
+    expect(kept()).toBe(added.project.id)
   })
 
   it('hints at an unregistered project folder above the document and adopts it on request', async () => {

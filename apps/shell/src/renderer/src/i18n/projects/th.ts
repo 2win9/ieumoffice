@@ -8,7 +8,6 @@ export const th = {
   newNameLabel: 'ชื่อโปรเจกต์ใหม่',
   create: 'สร้าง',
   cancel: 'ยกเลิก',
-  backToList: 'โปรเจกต์ทั้งหมด',
   projectNameLabel: 'ชื่อโปรเจกต์',
   saveName: 'บันทึกชื่อ',
   renameHint: 'ชื่อโฟลเดอร์ยังคงเดิม',

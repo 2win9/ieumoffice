@@ -8,7 +8,6 @@ export const nl = {
   newNameLabel: 'Naam van het nieuwe project',
   create: 'Maken',
   cancel: 'Annuleren',
-  backToList: 'Alle projecten',
   projectNameLabel: 'Projectnaam',
   saveName: 'Naam opslaan',
   renameHint: 'De map houdt zijn naam.',

@@ -9,7 +9,6 @@ export const hi = {
   newNameLabel: 'नए प्रोजेक्ट का नाम',
   create: 'बनाएँ',
   cancel: 'रद्द करें',
-  backToList: 'सभी प्रोजेक्ट',
   projectNameLabel: 'प्रोजेक्ट का नाम',
   saveName: 'नाम सहेजें',
   renameHint: 'फ़ोल्डर का नाम वही रहता है।',

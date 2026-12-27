@@ -5,6 +5,7 @@ export const cs = {
   noProject: 'Bez projektu',
   projectFallback: 'Projekt',
   pickerLabel: 'Vybrat projekt',
+  openProject: 'Otevřít projekt',
   searchPlaceholder: 'Najít nebo vytvořit projekt',
   groupPinned: 'Připnuté',
   groupRecent: 'Nedávné',

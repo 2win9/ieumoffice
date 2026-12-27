@@ -5,6 +5,7 @@ export const ru = {
   noProject: 'Без проекта',
   projectFallback: 'Проект',
   pickerLabel: 'Выбор проекта',
+  openProject: 'Открыть проект',
   searchPlaceholder: 'Найти или создать проект',
   groupPinned: 'Закреплённые',
   groupRecent: 'Недавние',

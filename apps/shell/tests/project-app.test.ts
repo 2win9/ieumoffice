@@ -12,6 +12,9 @@ import type {
 } from '@genoffice/project-store'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { projectsText } from '../src/renderer/src/i18n/strings-projects'
+import { projectTabText } from '../src/renderer/src/i18n/project-tab'
+import type { HomeApi } from '../src/shared/home-api'
+import { fakeAiOffice } from './helpers/fake-project-ai'
 import { ProjectApp } from '../src/renderer/src/project/ProjectApp'
 
 /** What a project's own tab knows of its project, against a fake project folder bridge */
@@ -49,6 +52,8 @@ beforeEach(() => {
       }
     },
   } as unknown as ProjectFolderApi
+  window.aiOffice = fakeAiOffice() as unknown as HomeApi
+  Element.prototype.scrollTo = () => undefined
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -93,7 +98,7 @@ describe('a project’s tab', () => {
     listed = []
     await act(async () => changed?.({ projectId: 'p1', part: 'settings' }))
     expect(host.querySelector('h1')).toBeNull()
-    expect(note()).toBe(projectsText('en', 'loadFailed'))
+    expect(note()).toBe(projectTabText('en', 'settings', 'gone'))
   })
 
   it('does not let a late answer take the place of a newer one', async () => {

@@ -5,6 +5,7 @@ export const vi = {
   noProject: 'Không dùng dự án',
   projectFallback: 'Dự án',
   pickerLabel: 'Chọn dự án',
+  openProject: 'Mở dự án',
   searchPlaceholder: 'Tìm hoặc tạo dự án',
   groupPinned: 'Đã ghim',
   groupRecent: 'Gần đây',

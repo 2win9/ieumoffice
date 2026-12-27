@@ -8,7 +8,6 @@ export const ru = {
   newNameLabel: 'Название нового проекта',
   create: 'Создать',
   cancel: 'Отмена',
-  backToList: 'Все проекты',
   projectNameLabel: 'Название проекта',
   saveName: 'Сохранить название',
   renameHint: 'Название папки не меняется.',

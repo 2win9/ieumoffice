@@ -25,6 +25,7 @@ import {
   snapshotOf,
   type FakeBundleBridge,
 } from './helpers/fake-project-bundle'
+import { fakeAiOffice } from './helpers/fake-project-ai'
 
 /** The first screen of a project's tab against fake bridges: every state, and all of it by keyboard */
 
@@ -58,9 +59,11 @@ beforeEach(() => {
   const page = window as unknown as Record<string, unknown>
   window.projectBundleApi = bundle as unknown as ProjectBundleApi
   window.projectFolderApi = folder as unknown as ProjectFolderApi
-  page.aiOffice = { revealPath }
+  page.aiOffice = { ...fakeAiOffice(), revealPath }
   page.aiOfficeQuickLookHome = { preview }
   page.aiOfficeGenerate = { openWithPaths }
+  // jsdom has no element scrolling; the AI panel keeps its thread at the end
+  Element.prototype.scrollTo = () => undefined
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)

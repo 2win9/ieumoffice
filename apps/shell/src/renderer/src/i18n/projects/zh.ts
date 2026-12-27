@@ -6,7 +6,6 @@ export const zh = {
   newNameLabel: '新项目名称',
   create: '创建',
   cancel: '取消',
-  backToList: '所有项目',
   projectNameLabel: '项目名称',
   saveName: '保存名称',
   renameHint: '文件夹名称保持不变。',

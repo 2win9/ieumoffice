@@ -1,5 +1,5 @@
 /**
- * The home ask panel with a project folder chosen (spec 5.2, 5.3.8, 5.5),
+ * The question panel in a project's own tab (spec 5.3.8, 5.5),
  * kept free of React so the decisions can be tested on their own: how a run
  * opens its knowledge scope, how a failed open is worded, and what a stored
  * chat message shows and what a run records.

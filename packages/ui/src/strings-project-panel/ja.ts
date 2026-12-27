@@ -5,6 +5,7 @@ export const ja = {
   noProject: 'プロジェクトなし',
   projectFallback: 'プロジェクト',
   pickerLabel: 'プロジェクトを選ぶ',
+  openProject: 'プロジェクトを開く',
   searchPlaceholder: 'プロジェクトを検索または作成',
   groupPinned: 'ピン留め',
   groupRecent: '最近',

@@ -9,7 +9,6 @@ export const de = {
   newNameLabel: 'Name des neuen Projekts',
   create: 'Erstellen',
   cancel: 'Abbrechen',
-  backToList: 'Alle Projekte',
   projectNameLabel: 'Projektname',
   saveName: 'Namen speichern',
   renameHint: 'Der Ordner behält seinen Namen.',

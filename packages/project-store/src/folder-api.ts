@@ -1,7 +1,7 @@
 /**
  * Project folders: the shared contract between the shell main process and every
- * renderer that talks to it (the nine editor AI panels, the home ask panel and
- * the home project screen).
+ * renderer that talks to it (the nine editor AI panels, home's list of
+ * projects and a project's own tab).
  *
  * A project is one local folder. Its instructions, memory and chats live inside
  * the folder under `.ieumoffice/`, so moving or copying the folder carries the
@@ -86,7 +86,7 @@ export const PROJECT_FORMAT_VERSION = 1
 // Editors
 // ────────────────────────────────────────────────────────────
 
-/** Where a chat message was written: one of the nine editors or the home ask panel */
+/** Where a chat message was written: one of the nine editors, or `home` for a project's own tab */
 export const PROJECT_EDITORS = [
   'docs',
   'sheets',
@@ -222,7 +222,7 @@ export interface ProjectsAppSettings {
   optedOutDocuments: Record<string, DocumentOptOut>
   /** Project id → switches */
   settings: Record<ProjectId, ProjectSettings>
-  /** The home ask panel's last choice (null: "no project"); absent before the first choice */
+  /** What home's question had chosen in an older version; kept for it, not used any more */
   homeProjectId?: ProjectId | null
 }
 
@@ -574,10 +574,10 @@ export type DecideTrustResult =
 // Project screen
 // ────────────────────────────────────────────────────────────
 
-/** Section of the home project screen */
+/** Section of a project's settings a notice leads to */
 export type ProjectScreenSection = 'instructions' | 'memory'
 
-/** Everything the home project screen shows for one project, read as-is (trust does not hide it) */
+/** Everything a project's settings show, read as-is (trust does not hide it) */
 export interface ProjectDetail {
   project: ProjectListItem
   trust: ProjectTrustState
@@ -603,7 +603,7 @@ export type ProjectWriteResult = { status: 'ok' } | { status: 'unwritable' }
 // Chats
 // ────────────────────────────────────────────────────────────
 
-/** One row of the [chat ▾] list and the project screen's chat list */
+/** One row of the [chat ▾] list and of the chats in a project's settings */
 export interface ProjectChatListItem {
   id: ProjectId
   title: string
@@ -681,10 +681,10 @@ export interface ProjectChatAppendedEvent extends ProjectChatRef {
   message: ProjectChatMessage
 }
 
-/** Tells an AI panel to open a chat (from the project screen or another window) */
+/** Tells an AI panel to open a chat (from the project's settings or another window) */
 export type OpenProjectChatEvent = ProjectChatRef
 
-/** Tells the home renderer to show the project screen at a section */
+/** Tells a project's tab to show a section of its settings, or its documents without one */
 export interface OpenProjectScreenEvent {
   projectId: ProjectId
   section?: ProjectScreenSection
@@ -696,7 +696,7 @@ export type ProjectChangedPart = 'memory' | 'instructions' | 'settings' | 'chats
 /**
  * The app wrote something of a project (memory, instructions, its switches,
  * trust or name, or its chats), from any window. Sent to every window that
- * listens, the writing one included, so the project screen and the panels'
+ * listens, the writing one included, so a project's settings and the panels'
  * memory lines can read again. Changes made outside the app are not announced;
  * the screen reads again whenever it is shown.
  */
@@ -849,7 +849,7 @@ export interface ProjectFolderApi {
    * 5.3.6). Main takes the path from the calling window, never from the request.
    */
   attachDocument(args: ProjectChatRef): Promise<ProjectWriteResult>
-  /** Opens the chat's latest document (or the home ask panel) and tells that AI panel to open the chat */
+  /** Opens the chat's latest document (or the project's own tab) and tells that AI panel to open the chat */
   openDocumentChat(args: ProjectChatRef): Promise<void>
   onChatMessageAppended(listener: (event: ProjectChatAppendedEvent) => void): () => void
   onOpenChat(listener: (event: OpenProjectChatEvent) => void): () => void
@@ -860,7 +860,7 @@ export interface ProjectFolderApi {
   /** They changed (confirmed, taken back): ask for them again */
   onAlignMarksChanged(listener: () => void): () => void
 
-  // ---- project screen ----
+  // ---- a project's settings ----
   getProjectDetail(args: ProjectIdArgs): Promise<ProjectDetail>
   getSettings(args: ProjectIdArgs): Promise<ProjectSettings>
   setSettings(args: SetProjectSettingsArgs): Promise<ProjectSettings>
@@ -871,7 +871,7 @@ export interface ProjectFolderApi {
   removeIgnore(args: IgnorePathArgs): Promise<ProjectWriteResult>
   /** Files left out by `ignore` (screen only; never offered to AI tools) */
   listIgnoredFiles(args: ProjectIdArgs): Promise<ProjectFileEntry[]>
-  /** Switches to the home tab and shows the project screen at a section */
+  /** Opens the project's own tab at a section of its settings, or at its documents without one */
   openProjectScreen(args: OpenProjectScreenArgs): Promise<void>
   onOpenProjectScreen(listener: (event: OpenProjectScreenEvent) => void): () => void
   /** The app wrote memory, instructions, settings or chats of a project (any window) */

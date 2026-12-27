@@ -5,6 +5,7 @@ export const he = {
   noProject: 'בלי פרויקט',
   projectFallback: 'פרויקט',
   pickerLabel: 'בחירת פרויקט',
+  openProject: 'פתיחת הפרויקט',
   searchPlaceholder: 'חיפוש או יצירה של פרויקט',
   groupPinned: 'מוצמדים',
   groupRecent: 'אחרונים',

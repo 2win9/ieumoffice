@@ -33,11 +33,17 @@ describe('main', () => {
     )
   })
 
-  it('shows it the preview of its own files only', () => {
-    const at = main.indexOf('mayPreview:')
-    const body = main.slice(at, main.indexOf('\n    },', at))
+  it('shows it the preview, and starts the create window, for its own files only', () => {
+    const at = main.indexOf('function isFileOfProjectTab(')
+    const body = main.slice(at, main.indexOf('\n}', at))
     expect(body).toContain("win?.kind === 'project'")
     expect(body).toContain('isInProjectFolder(')
+    expect(main).toContain('mayPreview: isFileOfProjectTab,')
+    expect(main).toContain('mayOpenFrom: isFileOfProjectTab,')
+  })
+
+  it('opens it for whatever used to open the project screen at home', () => {
+    expect(main).toContain('openProjectTab: (projectId) => projectWorkspace.openPage(projectId),')
   })
 
   it('serves its page from the shell’s own renderer', () => {
@@ -82,6 +88,19 @@ describe('the bundle bridge', () => {
         /project-bundle|projectBundle/,
       )
     }
+  })
+})
+
+describe('the shell’s preload', () => {
+  it('tells an open tab of a switched language, of AI panel settings and of its pane’s role', () => {
+    const preload = read('src', 'preload', 'index.ts')
+    for (const channel of ['app:language-changed', 'app:ai-panel-prefs-changed']) {
+      expect(main).toContain(`wc.send('${channel}'`)
+      expect(preload).toContain(`ipcRenderer.on('${channel}'`)
+    }
+    expect(preload).toContain(
+      'exposeInMainWorld(SPLIT_PANE_BRIDGE_KEY, splitPaneBridge(ipcRenderer))',
+    )
   })
 })
 

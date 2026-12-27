@@ -5,6 +5,7 @@ export const id = {
   noProject: 'Tanpa proyek',
   projectFallback: 'Proyek',
   pickerLabel: 'Pilih proyek',
+  openProject: 'Buka proyek',
   searchPlaceholder: 'Cari atau buat proyek',
   groupPinned: 'Disematkan',
   groupRecent: 'Terbaru',

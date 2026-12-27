@@ -39,6 +39,8 @@ export interface ProjectWorkspace {
    * says so itself.
    */
   open(projectId: ProjectId, view?: WorkspaceView): BundleDone
+  /** Opens or focuses the project's tab; its page's webContents id, or null as `open` */
+  openPage(projectId: ProjectId): number | null
   /** the tab's page asked for its project: from now on it hears `onShowView` */
   listens(sender: number): void
   /** the page loads again: what waits for it stays */
@@ -82,13 +84,19 @@ export function createProjectWorkspace(deps: ProjectWorkspaceDeps): ProjectWorks
     }
   }
 
+  const openPage = (projectId: ProjectId): number | null => {
+    const root = isValidProjectId(projectId) ? deps.guide.projectRoot(projectId) : null
+    if (!root) return null
+    // the name is in the folder, which may answer slowly: the tab does not wait for it
+    const target = deps.openTab(projectId, basename(root))
+    void refreshTitles(projectId)
+    return target
+  }
+
   return {
+    openPage,
     open(projectId, view) {
-      const root = isValidProjectId(projectId) ? deps.guide.projectRoot(projectId) : null
-      if (!root) return { status: 'missing' }
-      // the name is in the folder, which may answer slowly: the tab does not wait for it
-      const target = deps.openTab(projectId, basename(root))
-      void refreshTitles(projectId)
+      const target = openPage(projectId)
       if (target === null) return { status: 'missing' }
       if (view) show(target, { projectId, view })
       return { status: 'ok' }

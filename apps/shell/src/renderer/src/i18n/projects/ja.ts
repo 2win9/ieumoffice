@@ -9,7 +9,6 @@ export const ja = {
   newNameLabel: '新しいプロジェクトの名前',
   create: '作成',
   cancel: 'キャンセル',
-  backToList: 'すべてのプロジェクト',
   projectNameLabel: 'プロジェクト名',
   saveName: '名前を保存',
   renameHint: 'フォルダー名は変わりません。',

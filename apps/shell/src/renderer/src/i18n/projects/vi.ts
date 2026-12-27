@@ -8,7 +8,6 @@ export const vi = {
   newNameLabel: 'Tên dự án mới',
   create: 'Tạo',
   cancel: 'Hủy',
-  backToList: 'Tất cả dự án',
   projectNameLabel: 'Tên dự án',
   saveName: 'Lưu tên',
   renameHint: 'Tên thư mục giữ nguyên.',

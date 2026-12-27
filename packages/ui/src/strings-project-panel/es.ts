@@ -5,6 +5,7 @@ export const es = {
   noProject: 'Sin proyecto',
   projectFallback: 'Proyecto',
   pickerLabel: 'Elegir un proyecto',
+  openProject: 'Abrir el proyecto',
   searchPlaceholder: 'Buscar o crear un proyecto',
   groupPinned: 'Fijados',
   groupRecent: 'Recientes',

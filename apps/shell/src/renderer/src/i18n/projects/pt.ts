@@ -8,7 +8,6 @@ export const pt = {
   newNameLabel: 'Nome do novo projeto',
   create: 'Criar',
   cancel: 'Cancelar',
-  backToList: 'Todos os projetos',
   projectNameLabel: 'Nome do projeto',
   saveName: 'Salvar nome',
   renameHint: 'A pasta mantém o nome.',

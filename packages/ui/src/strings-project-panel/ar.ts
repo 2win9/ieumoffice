@@ -5,6 +5,7 @@ export const ar = {
   noProject: 'بدون مشروع',
   projectFallback: 'مشروع',
   pickerLabel: 'اختيار مشروع',
+  openProject: 'فتح المشروع',
   searchPlaceholder: 'ابحث عن مشروع أو أنشئ مشروعًا',
   groupPinned: 'المثبّتة',
   groupRecent: 'الأخيرة',

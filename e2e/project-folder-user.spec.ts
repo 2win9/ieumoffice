@@ -3,18 +3,21 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
 import {
+  openSection,
+  projectTab,
   queueTurns,
   recorded,
   removeRun,
   scratch,
   shot,
+  showProjectTab,
   stubEverything,
 } from './project-folder-user-lib'
 
 /**
  * A first-time, non-technical user walks through the project folder feature
  * (decision 0088) on the built app, in Korean: make a project on the home
- * screen, write its instructions, drop documents into the folder, use it from
+ * screen, write its instructions in the project's own tab, drop documents into the folder, use it from
  * two editors, let the (fake) AI remember something, hide a file, continue a
  * chat in another editor, drop the project mid-chat, and delete a chat.
  *
@@ -61,19 +64,22 @@ test.describe('project folder, as a first-time user', () => {
       await stubEverything(app)
       await page.reload()
 
+      let tab!: Page
       await test.step('1-3. 홈 > 프로젝트 > 새 프로젝트, 지침 저장', async () => {
         await page.locator('.nav-item', { hasText: '프로젝트' }).first().click()
         await page.getByRole('button', { name: '새 프로젝트' }).click()
         await page.locator('.projects-create input').fill('2학기 운영 보고서')
         await expect(page.locator('.projects-location')).toContainText(proj)
         await page.getByRole('button', { name: '만들기', exact: true }).click()
-        await page.locator('.projects-textarea').fill(INSTRUCTIONS)
-        await page.getByRole('button', { name: '저장', exact: true }).click()
-        await expect(page.getByText('저장했습니다.')).toBeVisible()
+        tab = await projectTab(app, '2학기 운영 보고서')
+        await openSection(tab, '지침')
+        await tab.locator('.settings-text').fill(INSTRUCTIONS)
+        await tab.getByRole('button', { name: '저장', exact: true }).click()
+        await expect(tab.getByText('저장했습니다.')).toBeVisible()
         expect(await readFile(join(proj, '.ieumoffice', 'instructions.md'), 'utf8')).toContain(
           '개조식',
         )
-        await shot(page, 'u01-instructions-saved')
+        await shot(tab, 'u01-instructions-saved')
       })
 
       await writeFile(
@@ -120,27 +126,24 @@ test.describe('project folder, as a first-time user', () => {
         await shot(md, 'u02-md-first-reply-memory')
       })
 
-      await test.step('5. 기억함 줄의 [지우기]와 홈 프로젝트 화면의 기억', async () => {
+      await test.step('5. 기억함 줄의 [지우기]와 프로젝트 설정의 기억', async () => {
         const lineB = md.locator('.ai-project-event', { hasText: MEMORY_B })
         await lineB.getByRole('button', { name: '지우기' }).click()
         await expect
           .poll(async () => readFile(join(proj, '.ieumoffice', 'memory.md'), 'utf8'))
           .not.toContain('맑은 고딕')
         await shot(md, 'u03-md-memory-removed')
-        // the home tab
+        // from home the project opens in the tab it already has
         await page.locator('.tab-bar .tab-home').click()
         await page
-          .locator('.projects-tabs button, .projects-tabs [role=tab]', { hasText: '기억' })
+          .locator('.projects-row', { hasText: '2학기 운영 보고서' })
+          .first()
+          .locator('.projects-row-main')
           .click()
-        await page.waitForTimeout(2000)
-        await shot(page, 'u04a-home-memory-before-reopen')
-        // leave the project and come back: the screen reads the folder again
-        await page.getByRole('button', { name: '모든 프로젝트' }).click()
-        await page.locator('.projects-row', { hasText: '2학기 운영 보고서' }).first().click()
-        await page.locator('.projects-tabs [role=tab]', { hasText: '기억' }).click()
-        await expect(page.locator('.projects-memory-list')).toContainText('교장 결재')
-        await expect(page.locator('.projects-memory-list')).not.toContainText('맑은 고딕')
-        await shot(page, 'u04-home-memory')
+        await openSection(tab, '기억')
+        await expect(tab.locator('.settings-memory-list')).toContainText('교장 결재')
+        await expect(tab.locator('.settings-memory-list')).not.toContainText('맑은 고딕')
+        await shot(tab, 'u04-settings-memory')
       })
 
       let html!: Page
@@ -181,13 +184,11 @@ test.describe('project folder, as a first-time user', () => {
       })
 
       await test.step('7. 파일 하나를 AI가 보지 않게', async () => {
-        await page.locator('.tab-bar .tab-home').click()
-        await page
-          .locator('.projects-tabs button, .projects-tabs [role=tab]', { hasText: '파일' })
-          .click()
-        await page.getByRole('button', { name: 'AI가 보지 않게: 예산 메모.txt' }).click()
-        await expect(page.locator('.projects-ignored-list')).toContainText('예산 메모.txt')
-        await shot(page, 'u09-home-file-hidden')
+        await showProjectTab(page, '2학기 운영 보고서')
+        await openSection(tab, '파일')
+        await tab.getByRole('button', { name: 'AI가 보지 않게: 예산 메모.txt' }).click()
+        await expect(tab.locator('.settings-ignored-list')).toContainText('예산 메모.txt')
+        await shot(tab, 'u09-file-hidden')
         await page
           .locator('.tab-bar .tab-item:not(.tab-home)', { hasText: '학부모 안내문' })
           .click()
@@ -202,6 +203,15 @@ test.describe('project folder, as a first-time user', () => {
         expect(projectPart(streams[before]!)).not.toContain('예산 메모.txt')
         expect(streams[before + 1]).not.toContain('3,200,000')
         await shot(html, 'u10-html-hidden-file-refused')
+      })
+
+      await test.step('7b. 편집기의 프로젝트 이름 옆 단추로 프로젝트 탭 열기', async () => {
+        await html.locator('.ai-project-open').click()
+        // without a section it leaves the settings for the documents
+        await expect(tab.locator('.settings-tabs')).toHaveCount(0)
+        await page
+          .locator('.tab-bar .tab-item:not(.tab-home)', { hasText: '학부모 안내문' })
+          .click()
       })
 
       await test.step('10a. 대화 도중 프로젝트 없이', async () => {

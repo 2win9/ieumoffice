@@ -8,7 +8,6 @@ export const ar = {
   newNameLabel: 'اسم المشروع الجديد',
   create: 'إنشاء',
   cancel: 'إلغاء',
-  backToList: 'كل المشاريع',
   projectNameLabel: 'اسم المشروع',
   saveName: 'حفظ الاسم',
   renameHint: 'يبقى اسم المجلد كما هو.',

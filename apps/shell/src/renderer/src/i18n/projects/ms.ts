@@ -8,7 +8,6 @@ export const ms = {
   newNameLabel: 'Nama projek baharu',
   create: 'Cipta',
   cancel: 'Batal',
-  backToList: 'Semua projek',
   projectNameLabel: 'Nama projek',
   saveName: 'Simpan nama',
   renameHint: 'Nama folder kekal sama.',

@@ -43,6 +43,7 @@ const STRANGER = 99
 const NEW_TAB = 50
 /** the tab of project p1 */
 const PROJECT = 5
+const OTHER_PROJECT = 6
 
 type Handler = (sender: number, args?: unknown) => unknown
 
@@ -69,6 +70,7 @@ function setup(extra: Partial<ProjectIpcDeps> = {}) {
     [SHEETS, { kind: 'editor', editor: 'sheets', docPath: OUTSIDE_DOC }],
     [UNTITLED, { kind: 'editor', editor: 'markdown', docPath: null }],
     [PROJECT, { kind: 'project', projectId: 'p1' }],
+    [OTHER_PROJECT, { kind: 'project', projectId: 'p2' }],
   ])
   const sent: Array<{ target: number; channel: string; payload: unknown }> = []
   const gone = new Set<number>()
@@ -193,7 +195,9 @@ function setup(extra: Partial<ProjectIpcDeps> = {}) {
   const openFolder = vi.fn(async (_path: string) => undefined)
   const projectsChanged = vi.fn()
   const openDocument = vi.fn((_path: string) => NEW_TAB as number | null)
-  const showHome = vi.fn(() => HOME as number | null)
+  const openProjectTab = vi.fn((projectId: string) =>
+    projectId === 'p1' ? PROJECT : projectId === 'p2' ? OTHER_PROJECT : null,
+  )
   const legacyChatFor = vi.fn((_path: string) => ({
     projectId: 'default',
     chatId: 'old',
@@ -214,7 +218,7 @@ function setup(extra: Partial<ProjectIpcDeps> = {}) {
     legacyChatFor,
     openFolder,
     openDocument,
-    showHome,
+    openProjectTab,
     projectsChanged,
     ...extra,
   })
@@ -242,7 +246,7 @@ function setup(extra: Partial<ProjectIpcDeps> = {}) {
     projectsChanged,
     openDocument,
     openFolder,
-    showHome,
+    openProjectTab,
     legacyChatFor,
     controller,
     call,
@@ -952,40 +956,46 @@ describe('"open this chat" in another window', () => {
     expect(openChatTo(NEW_TAB)).toEqual([])
   })
 
-  it('opens a chat with no document in the home ask panel', async () => {
+  it('opens a chat with no document in the project’s tab', async () => {
     t.chats.chatInfo.mockResolvedValueOnce(chatInfo({ documents: [] }))
-    t.controller.listen(HOME, 'onOpenChat', true)
+    t.controller.listen(PROJECT, 'onOpenChat', true)
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
     expect(t.openDocument).not.toHaveBeenCalled()
-    expect(t.showHome).toHaveBeenCalled()
-    expect(openChatTo(HOME)).toHaveLength(1)
+    expect(t.openProjectTab).toHaveBeenCalledWith('p1')
+    expect(openChatTo(PROJECT)).toHaveLength(1)
+    expect(openChatTo(HOME)).toEqual([])
   })
 
-  it('opens a chat last used at home in the home ask panel', async () => {
+  it('opens an old chat asked at home in the project’s tab, once that tab listens', async () => {
     t.chats.chatInfo.mockResolvedValueOnce(chatInfo({ lastEditor: 'home' }))
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
     expect(t.openDocument).not.toHaveBeenCalled()
-    expect(t.showHome).toHaveBeenCalled()
+    expect(t.openProjectTab).toHaveBeenCalledWith('p1')
+    // the tab was just made: its page loads first
+    expect(openChatTo(PROJECT)).toEqual([])
+    t.controller.reset(PROJECT)
+    t.controller.listen(PROJECT, 'onOpenChat', true)
+    expect(openChatTo(PROJECT).map((s) => s.payload)).toEqual([{ projectId: 'p1', chatId: 'c1' }])
   })
 
   it('never opens a document path that leaves the project folder', async () => {
     t.chats.chatInfo.mockResolvedValueOnce(chatInfo({ documents: ['../../secret.docx'] }))
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
     expect(t.openDocument).not.toHaveBeenCalled()
-    expect(t.showHome).toHaveBeenCalled()
+    expect(t.openProjectTab).toHaveBeenCalled()
   })
 
-  it('falls back to home when the document cannot be opened', async () => {
+  it('falls back to the project’s tab when the document cannot be opened', async () => {
     t.openDocument.mockReturnValueOnce(null)
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
-    expect(t.showHome).toHaveBeenCalled()
+    expect(t.openProjectTab).toHaveBeenCalled()
   })
 
   it('does nothing for a chat the list does not show', async () => {
     t.chats.chatInfo.mockResolvedValueOnce(null)
     await t.call('openDocumentChat', DOCS, { projectId: 'p1', chatId: 'c1' })
     expect(t.openDocument).not.toHaveBeenCalled()
-    expect(t.showHome).not.toHaveBeenCalled()
+    expect(t.openProjectTab).not.toHaveBeenCalled()
   })
 })
 
@@ -995,26 +1005,34 @@ describe('"open the project screen"', () => {
       (s) => s.target === target && s.channel === PROJECT_FOLDER_EVENTS.onOpenProjectScreen,
     )
 
-  it('switches to home and shows the section once the screen listens', async () => {
+  it('opens the project’s tab and shows the section once its page listens', async () => {
     await t.call('openProjectScreen', DOCS, { projectId: 'p1', section: 'memory' })
-    expect(t.showHome).toHaveBeenCalled()
-    expect(screenTo(HOME)).toEqual([])
-    t.controller.listen(HOME, 'onOpenProjectScreen', true)
-    expect(screenTo(HOME).map((s) => s.payload)).toEqual([{ projectId: 'p1', section: 'memory' }])
+    expect(t.openProjectTab).toHaveBeenCalled()
+    expect(screenTo(PROJECT)).toEqual([])
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', true)
+    expect(screenTo(PROJECT).map((s) => s.payload)).toEqual([
+      { projectId: 'p1', section: 'memory' },
+    ])
   })
 
   it('drops an unknown section and ignores unknown listen messages', async () => {
-    t.controller.listen(HOME, 'onSomethingElse', true)
-    t.controller.listen(HOME, 'onOpenProjectScreen', true)
+    t.controller.listen(PROJECT, 'onSomethingElse', true)
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', true)
     await t.call('openProjectScreen', DOCS, { projectId: 'p1', section: 'everything' })
-    expect(screenTo(HOME).map((s) => s.payload)).toEqual([{ projectId: 'p1' }])
+    expect(screenTo(PROJECT).map((s) => s.payload)).toEqual([{ projectId: 'p1' }])
   })
 
   it('holds the request again after the screen stopped listening', async () => {
-    t.controller.listen(HOME, 'onOpenProjectScreen', true)
-    t.controller.listen(HOME, 'onOpenProjectScreen', false)
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', true)
+    t.controller.listen(PROJECT, 'onOpenProjectScreen', false)
     await t.call('openProjectScreen', DOCS, { projectId: 'p1' })
-    expect(screenTo(HOME)).toEqual([])
+    expect(screenTo(PROJECT)).toEqual([])
+  })
+
+  it('opens nothing for a project that is not in the list', async () => {
+    await t.call('openProjectScreen', DOCS, { projectId: 'p9', section: 'memory' })
+    expect(t.openProjectTab).toHaveBeenCalledWith('p9')
+    expect(t.sent).toEqual([])
   })
 })
 
@@ -1094,7 +1112,7 @@ describe('a project’s own tab', () => {
       )
       expect(called()).toBe(0)
       expect(t.dialogs.pickFolder).not.toHaveBeenCalled()
-      expect(t.showHome).not.toHaveBeenCalled()
+      expect(t.openProjectTab).not.toHaveBeenCalled()
       await t.call(method, PROJECT, { ...args, projectId: 'p1' })
       // home may name any project, as before
       await t.call(method, HOME, { ...args, projectId: 'p2' })
@@ -1119,6 +1137,42 @@ describe('a project’s own tab', () => {
     expect(await t.call('listProjects', PROJECT)).toEqual([projectItem])
     expect(await t.call('listProjects', HOME)).toHaveLength(2)
     expect(await t.call('listProjects', DOCS)).toHaveLength(2)
+  })
+
+  it('two tabs at once: chats, changes and runs stay with their own project', async () => {
+    const told: Array<[number, boolean]> = []
+    t = setup({ noteRun: (sender, active) => told.push([sender, active]) })
+    t.guide.getSelection.mockImplementation(async (target) => ({
+      projectId: target.projectId ?? null,
+      initialChatId: null,
+    }))
+    for (const tab of [PROJECT, OTHER_PROJECT]) {
+      t.controller.listen(tab, 'onChatMessageAppended', true)
+      t.controller.listen(tab, 'onProjectChanged', true)
+      t.controller.listen(tab, 'onOpenChat', true)
+    }
+    await t.call('openChat', PROJECT, { projectId: 'p1', chatId: 'c1' })
+    // a copied folder may hold a chat of the same id
+    await t.call('openChat', OTHER_PROJECT, { projectId: 'p2', chatId: 'c1' })
+    t.emitAppended(
+      { projectId: 'p1', chatId: 'c1', message: { seq: 1 } } as unknown as ProjectChatAppendedEvent,
+      DOCS,
+    )
+    await t.call('renameChat', DOCS, { projectId: 'p1', chatId: 'c1', title: 'New' })
+    expect(t.sent.map((s) => s.target)).toEqual([PROJECT, PROJECT])
+    await t.call('noteRun', PROJECT, { active: true })
+    await t.call('noteRun', OTHER_PROJECT, { active: true })
+    await t.call('noteRun', PROJECT, { active: false })
+    // closing the other tab in the middle of its answer ends that run
+    t.controller.forget(OTHER_PROJECT)
+    expect(told).toEqual([
+      [PROJECT, true],
+      [OTHER_PROJECT, true],
+      [PROJECT, false],
+      [OTHER_PROJECT, false],
+    ])
+    expect(await t.controller.windowProject(PROJECT)).toBe('p1')
+    expect(await t.controller.windowProject(OTHER_PROJECT)).toBe('p2')
   })
 
   it('always has its project chosen, and cannot choose none', async () => {
@@ -1154,7 +1208,7 @@ describe('a project’s own tab', () => {
     t.controller.listen(PROJECT, 'onOpenProjectScreen', true)
     await t.call('openDocumentChat', PROJECT, { projectId: 'p1', chatId: 'c1' })
     await t.call('openProjectScreen', PROJECT, { projectId: 'p1', section: 'memory' })
-    expect(t.showHome).not.toHaveBeenCalled()
+    expect(t.openProjectTab).not.toHaveBeenCalled()
     expect(t.sent).toEqual([
       {
         target: PROJECT,

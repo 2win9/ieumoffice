@@ -67,6 +67,12 @@ describe('opening a project from elsewhere', () => {
     expect(t.deps.openTab).not.toHaveBeenCalled()
   })
 
+  it('answers with the tab’s page for whoever has something else to tell it', () => {
+    expect(t.workspace.openPage('p1')).toBe(10)
+    expect(t.workspace.openPage('p9')).toBeNull()
+    expect(t.sent).toEqual([])
+  })
+
   it('holds the view until the page has asked for its project, and only the latest', () => {
     t.workspace.open('p1', 'documents')
     t.workspace.open('p1', 'align')
