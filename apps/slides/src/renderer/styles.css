@@ -116,6 +116,8 @@
    * placeholders are paper; grid/guide/crop/laser overlays draw on the slide
    * itself — none of these follow the theme */
   --slides-paper: #fff;
+  /* text on it, black as printed */
+  --slides-paper-ink: #000;
   --slides-on-accent: var(--brand-on-accent);
   --slides-on-accent-border: rgb(255 255 255 / 60%);
   --slides-on-accent-bg: rgb(255 255 255 / 12%);
@@ -7015,7 +7017,7 @@ button.anim-row-twisty.open svg {
   position: relative;
   flex-shrink: 0;
   background: var(--slides-paper);
-  color: #000;
+  color: var(--slides-paper-ink);
   box-shadow: var(--slides-shadow-stage);
   font-family: 'Segoe UI', var(--ui-cjk), sans-serif;
 }
