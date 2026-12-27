@@ -105,6 +105,16 @@ export interface AgentPlace {
   length: number
 }
 
+/** A paragraph with text: of the body, or of a table cell or text box where it has a path */
+export interface AgentParagraphText extends Pick<AgentPlace, 'sec' | 'para' | 'path'> {
+  text: string
+}
+
+/** A run to mark in a paragraph, and how that paragraph reads */
+export interface AgentMarkedText extends AgentPlace {
+  paragraph: string
+}
+
 export type AgentReplaceResult =
   | { ok: true; count: number; inTable: boolean; place: AgentPlace }
   | {
@@ -2488,6 +2498,13 @@ export interface AgentPluginSurface {
     spec: AgentHeaderFooterChange,
     options?: AgentChangeOptions,
   ): AgentHeaderFooterResult
+  /** the paragraphs with text in reading order, for the app to find texts in (markTexts) */
+  paragraphTexts(): AgentParagraphText[]
+  /**
+   * mark these texts on the pages like the changes, instead of the ones marked so before; how
+   * many there are. clearMarks leaves them
+   */
+  markTexts(places: AgentMarkedText[]): { ok: true; count: number }
   /** take the marks of the changes made so far off the pages */
   clearMarks(): { ok: true }
   undo(steps: number, expectedForeign: number): AgentUndoResult

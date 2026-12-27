@@ -16,6 +16,8 @@ import type { HwpApi } from '../src/shared/ipc'
 
 /** every call the screen made into the app's plugin inside the editor, by method name */
 const pluginCalls: string[] = []
+/** what the screen had marked as changed by an alignment, call by call */
+const markedTexts: { paragraph: string }[][] = []
 const loadFile = vi.fn(async (): Promise<void> => undefined)
 const context = vi.fn(async () => ({
   isDirty: false,
@@ -34,8 +36,10 @@ vi.mock('@rhwp/editor', () => ({
       commands: { context },
       plugins: {
         load: async () => undefined,
-        invoke: async (_plugin: string, method: string) => {
+        invoke: async (_plugin: string, method: string, args: unknown[]) => {
           pluginCalls.push(method)
+          if (method === 'paragraphTexts') return [{ sec: 0, para: 0, text: '행사일은 3월 21일' }]
+          if (method === 'markTexts') markedTexts.push(args[0] as { paragraph: string }[])
           return { ok: true, memos: [], tabs: [], count: 0, segments: [], fonts: [] }
         },
       },
@@ -241,5 +245,30 @@ describe('AI turned off in Settings', () => {
     expect(dock()).toBeNull()
     expect(called('removeEasyWords')).toBeGreaterThan(0)
     expect(called('clearMarks')).toBeGreaterThan(cleared)
+  })
+
+  it('shows the places an alignment changed without AI, until they are confirmed', async () => {
+    let told = [{ now: '3월 21일', before: '행사일은', after: '' }]
+    let changed = () => {}
+    vi.stubGlobal('projectFolderApi', {
+      alignMarks: async () => told,
+      onAlignMarksChanged: (listener: () => void) => {
+        changed = listener
+        return () => {}
+      },
+    })
+    const choice = fakeChoice(false)
+    await mountApp(fakeApi(), choice)
+    const place = { sec: 0, para: 0, offset: 5, length: 6, paragraph: '행사일은 3월 21일' }
+    expect(markedTexts).toEqual([[place]])
+    choice.setAi(true)
+    await settle()
+    choice.setAi(false)
+    await settle()
+    expect(markedTexts).toEqual([[place]])
+    told = []
+    changed()
+    await settle()
+    expect(markedTexts).toEqual([[place], []])
   })
 })
