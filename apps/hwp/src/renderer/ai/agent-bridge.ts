@@ -75,6 +75,8 @@ const METHODS = [
   'formatLook',
   'measureTabs',
   'savePreview',
+  'paragraphTexts',
+  'markTexts',
   'clearMarks',
   'listStyles',
   'readStyle',

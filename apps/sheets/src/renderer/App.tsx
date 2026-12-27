@@ -77,6 +77,8 @@ import {
 import { isNumericIdentifierText } from './cell-warning'
 import { consumePendingUndoCarry, undoStackDepth, undoStackItems } from './undo-carry'
 import {
+  alignMarkRanges,
+  currentMarkRanges,
   installAiChangeMarks,
   mergeMarkRanges,
   planMarkRanges,
@@ -113,6 +115,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import {
   aiVisible,
   useAppChoice,
+  useAlignMarks,
   useAutoSavePref,
   addTokenUsage,
   useAiSendGate,
@@ -870,6 +873,10 @@ export function App({
   const crossHighlightRef = useRef<CrossHighlightHandle | null>(null)
   /** marks over the cells the last AI run changed (screen only) */
   const aiMarksRef = useRef<AiChangeMarksHandle | null>(null)
+  /** the session a workbook was opened with; reopening it after a save does not change it */
+  const [openedSession, setOpenedSession] = useState<string | null>(null)
+  /** the opened workbook whose aligned cells were marked */
+  const alignedSessionRef = useRef<string | null>(null)
   const outlineGutterRef = useRef<OutlineGutterHandle | null>(null)
   const visualInstallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sparklineDisposablesRef = useRef<{ dispose(): void }[]>([])
@@ -5214,6 +5221,18 @@ export function App({
     }
   }
 
+  useAlignMarks(openedSession, (marks) => {
+    const ranges = alignMarkRanges(lazyWorkbookRef.current?.file.sheets ?? [], marks)
+    if (ranges.size === 0) {
+      aiMarksRef.current?.clear()
+      return
+    }
+    const isFirst = alignedSessionRef.current !== openedSession
+    alignedSessionRef.current = openedSession
+    // rows or columns moved and took the marks off: the addresses name other cells now
+    if (isFirst || currentMarkRanges().size > 0) aiMarksRef.current?.show(ranges)
+  })
+
   /** the in-flight run's marks so far, with these places added */
   function showRunMarks(marks: ReadonlyMap<string, readonly IRange[]>): void {
     runMarksRef.current = mergeMarkRanges(runMarksRef.current, marks)
@@ -5973,6 +5992,7 @@ export function App({
     setTimelinePicker(null)
     disposeVisuals(visualDisposablesRef.current)
     loadWorkbookSkeleton(univerRef.current, selected)
+    if (!opts?.continueChat) setOpenedSession(selected.sessionId)
     if (carried > 0 && univerRef.current) {
       showJournalBeyondData(univerRef.current, state)
       // the charts that read the carried cells follow them again

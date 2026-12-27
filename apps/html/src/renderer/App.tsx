@@ -25,6 +25,7 @@ import {
   skillTemplateText,
   templateDocumentOf,
   useAiSidebarEnabled,
+  useAlignMarks,
   useSplitPaneFocusPing,
   useSplitPaneRole,
   createZoomWheelClassifier,
@@ -98,6 +99,7 @@ import {
 } from './ai/edit-queue'
 import { buildProjection } from './ai/redact'
 import { changedElements } from './ai/change-marks'
+import { alignedSourceRanges } from './document/align-marks'
 import { ALT_KEY, Breadcrumb, type NodeState } from './components/Breadcrumb'
 import {
   Ribbon,
@@ -565,7 +567,8 @@ export default function App() {
    * frame's own overlay nodes: never part of the source, a save, an export or a print.
    */
   const postAiMarks = useCallback(() => {
-    const ranges = editorRef.current?.aiRanges() ?? []
+    const source = editorRef.current
+    const ranges = [...(source?.aiRanges() ?? []), ...(source?.alignedRanges() ?? [])]
     if (ranges.length === 0 || canvasModeRef.current === 'present') {
       previewRef.current?.post({ type: 'gx:clearHighlight' })
       return
@@ -590,6 +593,10 @@ export default function App() {
     editorRef.current?.clearHighlights()
     syncAiMarks()
   }, [syncAiMarks])
+  useAlignMarks(status === 'ready' ? status : null, (marks) => {
+    editorRef.current?.markAligned(alignedSourceRanges(getMap(), textRef.current, marks))
+    postAiMarks()
+  })
 
   useEffect(() => {
     let cancelled = false

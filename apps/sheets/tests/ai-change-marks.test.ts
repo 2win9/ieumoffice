@@ -3,11 +3,14 @@
  * marks, how they become canvas rectangles, when they go, and that they stay
  * a screen-only paint (no model write, no printing pass).
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import {
   AiChangeMarksExtension,
+  alignMarkRanges,
   currentMarkRanges,
   installAiChangeMarks,
   joinCells,
@@ -202,6 +205,47 @@ function drawOn(mode: string) {
 }
 
 const B2 = new Map([['sheet-1', [{ startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }]]])
+
+describe('the places an alignment changed', () => {
+  const mark = (sheet?: string, cell?: string) => ({
+    now: 'March 21, 2027',
+    before: '',
+    after: '',
+    ...(sheet !== undefined && { sheet }),
+    ...(cell !== undefined && { cell }),
+  })
+  const sheets = [
+    { id: 'sheet-1', name: 'Plan' },
+    { id: 'sheet-2', name: 'Costs' },
+  ]
+
+  it('are the cells they name, joined; other places and unknown sheets have none', () => {
+    const ranges = alignMarkRanges(sheets, [
+      mark('Plan', 'B2'),
+      mark('Costs', 'A1'),
+      mark('Plan', 'B3'),
+      mark('Gone', 'A1'),
+      mark('Plan', 'no cell'),
+      mark(),
+    ])
+    expect(ranges).toEqual(
+      new Map([
+        ['sheet-1', [{ startRow: 1, endRow: 2, startColumn: 1, endColumn: 1 }]],
+        ['sheet-2', [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]],
+      ]),
+    )
+    expect(alignMarkRanges(sheets, []).size).toBe(0)
+  })
+
+  it('are asked for when a workbook is opened, and not by the reopening of a save', () => {
+    const app = readFileSync(resolve(process.cwd(), 'src/renderer/App.tsx'), 'utf8').replace(
+      /\s+/g,
+      ' ',
+    )
+    expect(app).toContain('useAlignMarks(openedSession, (marks) => {')
+    expect(app).toContain('if (!opts?.continueChat) setOpenedSession(selected.sessionId)')
+  })
+})
 
 describe('installAiChangeMarks', () => {
   afterEach(() => {
