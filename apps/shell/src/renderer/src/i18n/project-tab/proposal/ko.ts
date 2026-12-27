@@ -3,7 +3,7 @@ import type { en } from './en'
 export const ko = {
   title: '공통 내용 바꾸기',
   lead: '고른 것만 바뀝니다. 문서는 맞출 곳에서 맞추기를 눌러야 바뀝니다.',
-  isNew: '새로 더함',
+  isNew: '새로 더함:',
   becomes: '다음으로 바꿈:',
   from: 'AI가 본 곳: {file}',
   changedSince: '제안이 나온 뒤에 지금 값이 바뀌었습니다.',

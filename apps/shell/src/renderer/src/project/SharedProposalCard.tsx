@@ -279,9 +279,9 @@ function ProposedLine({
           onChange={onFlip}
         />
         <span className="proposal-item-text">
-          <bdi id={`${id}-name`} className="proposal-name">
-            {name}
-          </bdi>
+          <span id={`${id}-name`} className="proposal-name">
+            <bdi>{name}</bdi>
+          </span>
           <span id={`${id}-change`} className="proposal-change">
             {now === undefined ? (
               <span className="proposal-now">{tx('isNew')}</span>
