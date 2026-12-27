@@ -85,6 +85,7 @@ PowerPoint 프레젠테이션(.pptx) 에디터다. 파일을 바이트 그대로
 - **한 가지 색으로 채운 칸은 색마다 하나의 path로 그린다(`table-fills.ts`의 `solidCells`).** 칸마다 네모를 따로 그리면 화소에 걸친 두 칸 사이로 바탕이 비친다. 캔버스(`NodeBody.tsx`)와 그림 내보내기(`export-svg.ts`)가 함께 쓴다.
 - **그라데이션은 Windows용 PowerPoint에서 잰 규칙으로 그린다(`tests/gradient-ramp.test.ts`).** 색이 둘이면(끝까지 가거나 갔다가 돌아오거나) 빛으로 섞으며 종 모양 곡선을 따르고, 나머지는 sRGB에서 곧게 간다. 뒤의 것은 캔버스가 원래 하는 일이라 정지점만 넘긴다(`linearRampStops`). 원형은 초점에서 네 모서리를 지나는 원까지 간다(`radialCircleGeometry`). `path="shape"`는 도형의 윤곽을 따르고, 화살표·리본·말풍선에서는 원형이 된다(`gradient-outline.ts`).
 - **글자의 그라데이션은 토막이 아니라 줄 전체를 지난다.** 그 상자는 배치 엔진이 토막의 시작점에서 잰 자리로 적어 준다(`GlyphRun.gradient.box`). 줄을 옮기는 것은 상관없지만, 토막을 쪼개거나 키우는 코드는 `shared/text-pieces.ts`의 `runPart`와 `grownGradient`를 쓴다. 쓰지 않으면 낱말마다 색이 처음부터 다시 시작한다.
+- **삽입 탭에서 그리는 것은 `insertObject`로 넣는다(결정 0289).** 모양은 엔진이 덱의 테마에서 정한다. 화면에서 채우기나 선을 정해 넘기지 않는다. `addElement`는 모양을 스스로 정하는 것(도형 병합, WordArt, 붙인 글, AI)만 쓴다. 한 번 눌러 넣는 크기는 `draw-shape.ts`의 `CLICK_SIZES`에 있고, 그리는 동안의 미리보기는 `newObjectLook`이 준 모양으로 그린다. 새 글상자는 넣기 전에 글 한 줄에 맞춘다(`fitNewBox`).
 - **슬라이드를 고친 답은 `applySlide`로 넣는다.** 목록 수준처럼 슬라이드를 다시 읽는 연산은 요소의 번호를 모두 새로 매긴다. `applySlide`가 고른 것을 새 번호로 옮긴다(`idAfter`). `setSlides`에 바로 넣으면 고른 것이 풀린다.
 - **되돌리기 한 칸마다 무엇을 골랐는지가 함께 남는다(`DeckView`, `history-view.ts`, 결정 0285).** 화면이 고른 것이 바뀔 때마다 `noteView`로 뒷단에 알리고, 뒷단은 기록을 쌓을 때 그것을 붙인다. 고른 것을 나타내는 상태를 새로 만들면 `viewOf`와 `viewAfter`에도 넣는다.
 - **글을 치는 중에도 열리는 목록은 Esc를 먼저 받아야 한다.** `useEscOverlay(열림, 닫기, true)`로 등록한다. 셋째 값이 없으면 글 편집창이 Esc를 가져가 편집이 끝난다.

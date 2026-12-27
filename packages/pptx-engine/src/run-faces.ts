@@ -7,9 +7,9 @@
  * the placeholder or the theme names for that script. Only reading the element as it will be
  * saved tells, so that is what this does: the text shows and measures as it will on reopening.
  */
-import { parseMasterPart, isMasterPartPath } from './master-edit'
-import { patchedElementXml, parseSlideFromArchive, type OpenedPptx } from './index'
+import { patchedElementXml, type OpenedPptx } from './index'
 import { CJK_RE, CS_RE, EA_SYMBOLS_RE } from './parse'
+import { readElements } from './read-elements'
 import { textScript } from './text-lang'
 import { csScriptOfText } from './theme'
 import type { Paragraph, Slide, SlideElement, TextBody, TextRun } from './types'
@@ -131,20 +131,6 @@ function settleElement(el: SlideElement, read: SlideElement | undefined): void {
 /** Picks the faces of the text in `elements` again, from what the slide says of them as edited. */
 export function settleRunFaces(opened: OpenedPptx, slide: Slide, elements: SlideElement[]): void {
   if (!elements.length) return
-  const { archive } = opened
-  const { path } = slide
-  const stored = archive.entries.get(path)
-  if (!stored) return
-  const xml = slide.bodyPrefix + elements.map(patchedElementXml).join('') + slide.bodySuffix
-  let read: Slide | null
-  archive.entries.set(path, Buffer.from(xml, 'utf8'))
-  try {
-    read = isMasterPartPath(path)
-      ? parseMasterPart(archive, path)
-      : parseSlideFromArchive(archive, path)
-  } finally {
-    archive.entries.set(path, stored)
-  }
-  if (read?.elements.length !== elements.length) return
-  elements.forEach((el, i) => settleElement(el, read.elements[i]))
+  const read = readElements(opened.archive, slide, elements.map(patchedElementXml))
+  if (read) elements.forEach((el, i) => settleElement(el, read[i]))
 }

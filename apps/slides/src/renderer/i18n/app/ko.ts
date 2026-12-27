@@ -194,6 +194,8 @@ export const ko = {
   appCtxResetSlide: '슬라이드 다시 설정',
   appCtxSizePosition: '크기 및 위치…',
   appCtxSetDefaultShape: '기본 도형으로 설정',
+  appCtxSetDefaultLine: '기본 선으로 설정',
+  appCtxSetDefaultTextBox: '기본 텍스트 상자로 설정',
   appCtxChangeShape: '도형 모양 변경…',
   appCtxEditPoints: '점 편집',
   appCtxPathAddPoint: '점 추가',

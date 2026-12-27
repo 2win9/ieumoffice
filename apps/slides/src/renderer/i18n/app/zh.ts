@@ -185,6 +185,8 @@ export const zh = {
   appCtxResetSlide: '重置幻灯片',
   appCtxSizePosition: '大小和位置…',
   appCtxSetDefaultShape: '设置为默认形状',
+  appCtxSetDefaultLine: '设置为默认线条',
+  appCtxSetDefaultTextBox: '设置为默认文本框',
   appCtxChangeShape: '更改形状…',
   appCtxEditPoints: '编辑顶点',
   appCtxPathAddPoint: '添加顶点',

@@ -204,6 +204,8 @@ export const pt = {
   appCtxResetSlide: 'Redefinir slide',
   appCtxSizePosition: 'Tamanho e posição…',
   appCtxSetDefaultShape: 'Definir como forma padrão',
+  appCtxSetDefaultLine: 'Definir como linha padrão',
+  appCtxSetDefaultTextBox: 'Definir como caixa de texto padrão',
   appCtxChangeShape: 'Alterar Forma…',
   appCtxEditPoints: 'Editar Pontos',
   appCtxPathAddPoint: 'Adicionar Ponto',

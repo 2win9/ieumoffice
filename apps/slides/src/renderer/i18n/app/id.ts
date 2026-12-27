@@ -200,6 +200,8 @@ export const id = {
   appCtxResetSlide: 'Atur Ulang Slide',
   appCtxSizePosition: 'Ukuran dan Posisi…',
   appCtxSetDefaultShape: 'Jadikan Bentuk Default',
+  appCtxSetDefaultLine: 'Jadikan Garis Default',
+  appCtxSetDefaultTextBox: 'Jadikan Kotak Teks Default',
   appCtxChangeShape: 'Ubah Bentuk…',
   appCtxEditPoints: 'Edit Titik',
   appCtxPathAddPoint: 'Tambah Titik',

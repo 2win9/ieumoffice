@@ -4,7 +4,7 @@
  * item callbacks dispatch into the extracted action modules.
  */
 import { canEditPoints } from './edit-points'
-import type { PictureRenderNode } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderNode } from '@genoffice/pptx-render'
 import type { ActionCtx } from './action-context'
 import type { CtxItem } from './components/ContextMenu'
 import { isEditableText } from './konva-adapter'
@@ -20,7 +20,6 @@ import * as redactActions from './redact-actions'
 import * as styleActions from './style-actions'
 import * as tableActions from './table-actions'
 import { TABLE_SHADING_COLORS } from './components/table-shading-colors'
-import { saveDefaultShapeStyle, shapeStyleOf } from './default-shape'
 import { layoutLabel } from './layout-names'
 import { t, type StringKey } from './i18n/locale'
 import { groupSections, setAllCollapsed } from './section-groups'
@@ -325,7 +324,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       ]
     : []
   const isLine = !!(node as { line?: unknown } | undefined)?.line
-  const defaultStyle = single ? shapeStyleOf(node) : undefined
+  const defaultLabel = single && defaultObjectLabel(node)
   const zOrder = (dir: 'front' | 'back' | 'forward' | 'backward') => ({
     label: t(
       dir === 'front'
@@ -463,11 +462,11 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
           } as CtxItem,
         ]
       : []),
-    ...(defaultStyle
+    ...(defaultLabel
       ? [
           {
-            label: t('appCtxSetDefaultShape'),
-            onClick: () => saveDefaultShapeStyle(defaultStyle),
+            label: t(defaultLabel),
+            onClick: () => void insertActions.setAsDefault(ctx, ctxMenu.targetId),
           } as CtxItem,
         ]
       : []),
@@ -613,6 +612,13 @@ function nodeTypeName(node: { type: string } | undefined): string {
     default:
       return t('paneFormatShape')
   }
+}
+
+/** "Set as Default …", by what new objects can take after the object; not after a placeholder */
+function defaultObjectLabel(node: RenderNode | undefined): StringKey | undefined {
+  if ((node?.type !== 'shape' && node?.type !== 'text') || node.placeholder) return undefined
+  if (node.line) return 'appCtxSetDefaultLine'
+  return node.txBox ? 'appCtxSetDefaultTextBox' : 'appCtxSetDefaultShape'
 }
 
 /** Rows, columns and merging, for the cells picked or the one typed in */

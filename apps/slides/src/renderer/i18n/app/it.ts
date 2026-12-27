@@ -207,6 +207,8 @@ export const it = {
   appCtxResetSlide: 'Reimposta diapositiva',
   appCtxSizePosition: 'Dimensioni e posizione…',
   appCtxSetDefaultShape: 'Imposta come forma predefinita',
+  appCtxSetDefaultLine: 'Imposta come linea predefinita',
+  appCtxSetDefaultTextBox: 'Imposta come casella di testo predefinita',
   appCtxChangeShape: 'Cambia forma…',
   appCtxEditPoints: 'Modifica punti',
   appCtxPathAddPoint: 'Aggiungi punto',

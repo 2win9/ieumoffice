@@ -203,6 +203,8 @@ export const es = {
   appCtxResetSlide: 'Restablecer diapositiva',
   appCtxSizePosition: 'Tamaño y posición…',
   appCtxSetDefaultShape: 'Establecer como forma predeterminada',
+  appCtxSetDefaultLine: 'Establecer como línea predeterminada',
+  appCtxSetDefaultTextBox: 'Establecer como cuadro de texto predeterminado',
   appCtxChangeShape: 'Cambiar forma…',
   appCtxEditPoints: 'Modificar puntos',
   appCtxPathAddPoint: 'Agregar punto',

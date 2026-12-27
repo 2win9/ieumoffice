@@ -25,11 +25,13 @@ import {
   convertTextToDiagram,
   convertTextToSmartArt,
   deckTextLang,
+  insertObject,
   MAX_INSERT_TABLE_DIM,
   pasteElements,
   pasteGroupMembers,
   canPasteGroupMembers,
   findGroupMember,
+  objectDefaultKind,
   type ElementClipboardItem,
   DIAGRAM_ONLY_LAYOUTS,
   isDiagramOnlyLayout,
@@ -41,6 +43,7 @@ import {
   replacePictureBytes,
   setModel3dView,
   setDiagramItems,
+  setObjectDefault,
   setShowNarration,
   smartArtItemsFromParagraphs,
   type NewChartKind,
@@ -221,6 +224,58 @@ register({
     })
     if (el.text) retypedText(ctx, slide, el)
     return { op, created: [el.id] }
+  },
+})
+
+// ── insertObject (what the Insert tab draws) ────────────────────────────
+register({
+  name: 'insertObject',
+  validate(op, ctx) {
+    resolveSlide(ctx, op, { allowPart: true })
+    reqRect(op)
+    if (typeof op.kind !== 'string' || !op.kind) {
+      throw new GuidedError(
+        'op "insertObject" needs "kind": "textbox", a line kind or a preset geometry name.',
+      )
+    }
+    if (op.name !== undefined && typeof op.name !== 'string') {
+      throw new GuidedError('op "insertObject": "name" must be a string.')
+    }
+    if (op.wrap !== undefined && op.wrap !== 'square' && op.wrap !== 'none') {
+      throw new GuidedError('op "insertObject": "wrap" must be "square" or "none".')
+    }
+  },
+  apply(op, ctx): OpRecord {
+    const { slide } = resolveSlide(ctx, op, { allowPart: true })
+    const el = insertObject(ctx.opened, slide, {
+      kind: String(op.kind),
+      offset: reqRect(op),
+      ...(op.name ? { name: String(op.name) } : {}),
+      ...(op.flipH === true ? { flipH: true } : {}),
+      ...(op.flipV === true ? { flipV: true } : {}),
+      ...(op.wrap ? { wrap: op.wrap as 'square' | 'none' } : {}),
+    })
+    if (!el) throw new GuidedError(`op "insertObject": this slide cannot take a "${op.kind}".`)
+    return { op, created: [el.id] }
+  },
+})
+
+// ── setObjectDefault ("Set as Default Shape / Line / Text Box") ─────────
+register({
+  name: 'setObjectDefault',
+  validate(op, ctx) {
+    const { el } = resolveElement(ctx, op, { types: ['text', 'shape'] })
+    if (!objectDefaultKind(el)) {
+      throw new GuidedError('op "setObjectDefault" needs a shape, a line or a text box.')
+    }
+  },
+  apply(op, ctx): OpRecord {
+    const { slide, el } = resolveElement(ctx, op, { types: ['text', 'shape'] })
+    const kind = objectDefaultKind(el)
+    if (!setObjectDefault(ctx.opened, slide, el.id)) {
+      throw new GuidedError('op "setObjectDefault": the slide has no theme to keep a default in.')
+    }
+    return { op, after: { default: kind } }
   },
 })
 

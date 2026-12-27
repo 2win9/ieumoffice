@@ -196,6 +196,8 @@ export const vi = {
   appCtxResetSlide: 'Đặt lại trang chiếu',
   appCtxSizePosition: 'Kích cỡ và vị trí…',
   appCtxSetDefaultShape: 'Đặt làm hình mặc định',
+  appCtxSetDefaultLine: 'Đặt làm đường kẻ mặc định',
+  appCtxSetDefaultTextBox: 'Đặt làm hộp văn bản mặc định',
   appCtxChangeShape: 'Đổi hình dạng…',
   appCtxEditPoints: 'Chỉnh sửa điểm',
   appCtxPathAddPoint: 'Thêm điểm',

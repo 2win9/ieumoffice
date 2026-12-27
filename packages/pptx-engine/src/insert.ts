@@ -125,7 +125,7 @@ let insertCounter = 1
 // ── Line / connector insertion ─────────────────────────────
 
 /** Insertable line/connector kinds: p:cxnSp fragments with optional arrow ends */
-const LINE_KINDS: Record<string, { prst: string; head?: boolean; tail?: boolean }> = {
+export const LINE_KINDS: Record<string, { prst: string; head?: boolean; tail?: boolean }> = {
   line: { prst: 'line' },
   lineArrow: { prst: 'straightConnector1', tail: true },
   lineArrowDouble: { prst: 'straightConnector1', head: true, tail: true },

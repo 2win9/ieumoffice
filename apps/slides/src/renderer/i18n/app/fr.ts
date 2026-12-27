@@ -206,6 +206,8 @@ export const fr = {
   appCtxResetSlide: 'Rétablir la diapositive',
   appCtxSizePosition: 'Taille et position…',
   appCtxSetDefaultShape: 'Définir comme forme par défaut',
+  appCtxSetDefaultLine: 'Définir comme trait par défaut',
+  appCtxSetDefaultTextBox: 'Définir comme zone de texte par défaut',
   appCtxChangeShape: 'Modifier la forme…',
   appCtxEditPoints: 'Modifier les points',
   appCtxPathAddPoint: 'Ajouter un point',

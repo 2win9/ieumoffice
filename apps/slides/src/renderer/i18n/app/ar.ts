@@ -194,6 +194,8 @@ export const ar = {
   appCtxResetSlide: 'إعادة تعيين الشريحة',
   appCtxSizePosition: 'الحجم والموضع…',
   appCtxSetDefaultShape: 'تعيين كشكل افتراضي',
+  appCtxSetDefaultLine: 'تعيين كخط افتراضي',
+  appCtxSetDefaultTextBox: 'تعيين كمربع نص افتراضي',
   appCtxChangeShape: 'تغيير الشكل…',
   appCtxEditPoints: 'تحرير النقاط',
   appCtxPathAddPoint: 'إضافة نقطة',

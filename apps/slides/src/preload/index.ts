@@ -32,6 +32,7 @@ import type {
   AddElementOp,
   EquationRef,
   InsertEquationOp,
+  InsertObjectOp,
   AiRunFailure,
   ApplyEditScriptOp,
   ApplyTxnOp,
@@ -113,7 +114,7 @@ import type {
   MasterEditFillOp,
   MasterEditStrokeOp,
   MasterDeleteElementOp,
-  MasterAddElementOp,
+  MasterInsertObjectOp,
   ExportImagesOp,
   SavePictureOp,
   ExportPdfOp,
@@ -314,6 +315,11 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:batch-edit-transform', op),
   getRenderSlides: () => ipcRenderer.invoke('slides:get-render-slides'),
   addElement: (op: AddElementOp) => ipcRenderer.invoke('slides:add-element', op),
+  insertObject: (op: InsertObjectOp) => ipcRenderer.invoke('slides:insert-object', op),
+  newObjectLook: (slideIndex: number | null, kind: string) =>
+    ipcRenderer.invoke('slides:new-object-look', slideIndex, kind),
+  setObjectDefault: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:set-object-default', slideIndex, sourceId),
   insertEquation: (op: InsertEquationOp) => ipcRenderer.invoke('slides:insert-equation', op),
   equationLatex: (at: EquationRef) => ipcRenderer.invoke('slides:equation-latex', at),
   deleteElement: (op: DeleteElementOp) => ipcRenderer.invoke('slides:delete-element', op),
@@ -333,7 +339,8 @@ const api: SlidesApi = {
   masterEditStroke: (op: MasterEditStrokeOp) => ipcRenderer.invoke('slides:master-edit-stroke', op),
   masterDeleteElement: (op: MasterDeleteElementOp) =>
     ipcRenderer.invoke('slides:master-delete-element', op),
-  masterAddElement: (op: MasterAddElementOp) => ipcRenderer.invoke('slides:master-add-element', op),
+  masterInsertObject: (op: MasterInsertObjectOp) =>
+    ipcRenderer.invoke('slides:master-insert-object', op),
   editFill: (op: EditFillOp) => ipcRenderer.invoke('slides:edit-fill', op),
   editStroke: (op: EditStrokeOp) => ipcRenderer.invoke('slides:edit-stroke', op),
   flipElements: (op: FlipElementOp) => ipcRenderer.invoke('slides:flip-elements', op),

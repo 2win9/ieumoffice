@@ -19,89 +19,37 @@ import {
   type SmartArtDef,
 } from './insert-presets'
 import { t } from './i18n/locale'
-import { isLineDrawKind, type DrawRect } from './draw-shape'
+import { drawnObject, type DrawRect } from './draw-shape'
 import { graphicFrameInsertFrame } from './insert-defaults'
-import { defaultShapeStyle } from './default-shape'
 import { tableInsertSpec } from './table-insert'
-import { textBoxInsertSpec } from './textbox-insert'
 import { WORDART_FONT_PT, wordArtInsertSpec } from './wordart-insert'
 import { insertSlideZooms } from './zoom-actions'
-
-/**
- * Run fn as one history batch: every edit inside collapses into a single undo
- * step. Mirrors zoom-actions' batched(), for the same reason — a gesture that
- * spans several IPC calls must not cost several ⌘Z presses.
- */
-async function batched<T>(fn: () => Promise<T>): Promise<T> {
-  const opened = await window.slidesApi.beginHistoryBatch()
-  try {
-    return await fn()
-  } finally {
-    if (opened) await window.slidesApi.endHistoryBatch()
-  }
-}
 
 /** Draw-mode commit: insert a gallery shape at the drawn box (PowerPoint click-or-drag sizing). */
 export async function insertShapeAt(
   ctx: ActionCtx,
   kind: InsertKind,
   rect: DrawRect,
-): Promise<void> {
+): Promise<string | null> {
   const { slide, current } = ctx
-  if (!slide) return
-  const isLine = isLineDrawKind(kind)
-  // The batch opens before addElement, not just around the flips: endHistoryBatch
-  // drops every snapshot past its start, so a batch opened after the insert would
-  // collapse only the flips and leave "remove the line" as a second ⌘Z.
-  await batched(async () => {
-    const r = await window.slidesApi.addElement({
-      slideIndex: current,
-      kind,
-      xPx: Math.round(rect.x),
-      yPx: Math.round(rect.y),
-      wPx: Math.round(rect.w),
-      hPx: Math.round(rect.h),
-      fitWidthPx: FIT_WIDTH,
-      ...(isLine ? { stroke: { color: '#000000', widthPt: 1 } } : defaultShapeStyle()),
-    })
-    if (!r) return
-    let updated = r.slide
-    // Connectors render top-left → bottom-right inside their box; leftward/upward drags are restored by mirroring
-    for (const axis of [
-      ...(rect.flipH ? (['h'] as const) : []),
-      ...(rect.flipV ? (['v'] as const) : []),
-    ]) {
-      const f = await window.slidesApi.flipElements({
-        slideIndex: current,
-        sourceIds: [r.sourceId],
-        axis,
-      })
-      if (f) updated = f
-    }
-    ctx.applySlide(current, updated)
-    ctx.setSelectedIds([r.sourceId])
-  })
+  if (!slide) return null
+  const op = { slideIndex: current, ...drawnObject(kind, rect) }
+  const r = await window.slidesApi.insertObject(op)
+  if (!r) return null
+  ctx.applySlide(current, r.slide)
+  ctx.setSelectedIds([r.sourceId])
+  return r.sourceId
 }
 
 /** Draw-mode commit for Insert > Text Box: empty one-line box at the gesture, straight into typing. */
 export async function insertTextBoxAt(ctx: ActionCtx, rect: DrawRect): Promise<void> {
-  const { slide, current } = ctx
-  if (!slide) return
-  const spec = textBoxInsertSpec(rect)
-  const r = await window.slidesApi.addElement({
-    slideIndex: current,
-    kind: 'textbox',
-    xPx: spec.x,
-    yPx: spec.y,
-    wPx: spec.w,
-    hPx: spec.h,
-    fitWidthPx: FIT_WIDTH,
-    bodyPr: spec.bodyPr,
-  })
-  if (!r) return
-  ctx.applySlide(current, r.slide)
-  ctx.setSelectedIds([r.sourceId])
-  ctx.setEditing({ sourceId: r.sourceId, discardIfEmpty: true })
+  const sourceId = await insertShapeAt(ctx, 'textbox', rect)
+  if (sourceId) ctx.setEditing({ sourceId, discardIfEmpty: true })
+}
+
+/** "Set as Default Shape", "Line" or "Text Box": new ones on the slides of its master look like it. */
+export async function setAsDefault(ctx: ActionCtx, sourceId: string): Promise<void> {
+  if (await window.slidesApi.setObjectDefault(ctx.current, sourceId)) ctx.setDirty(true)
 }
 
 export async function insertImage(ctx: ActionCtx): Promise<void> {

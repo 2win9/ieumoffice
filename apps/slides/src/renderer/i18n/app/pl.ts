@@ -204,6 +204,8 @@ export const pl = {
   appCtxResetSlide: 'Resetuj slajd',
   appCtxSizePosition: 'Rozmiar i położenie…',
   appCtxSetDefaultShape: 'Ustaw jako kształt domyślny',
+  appCtxSetDefaultLine: 'Ustaw jako linię domyślną',
+  appCtxSetDefaultTextBox: 'Ustaw jako domyślne pole tekstowe',
   appCtxChangeShape: 'Zmień kształt…',
   appCtxEditPoints: 'Edytuj punkty',
   appCtxPathAddPoint: 'Dodaj punkt',

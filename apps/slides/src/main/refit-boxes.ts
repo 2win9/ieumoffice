@@ -5,6 +5,7 @@ import {
   setElementTextBodyProps,
   setGroupChildTextBodyProps,
   updateConnectorsForMoved,
+  type EmuRect,
   type GroupElement,
   type Slide,
   type SlideElement,
@@ -17,6 +18,7 @@ import {
 } from '@genoffice/pptx-engine/identity'
 import { resolveGroupChildId } from '@genoffice/pptx-ops'
 import {
+  emuToPx,
   makeViewport,
   refitText,
   type GroupRenderNode,
@@ -59,6 +61,18 @@ function nodeOf(nodes: readonly RenderNode[], sourceId: string): RenderNode | un
     if (inner) return inner
   }
   return undefined
+}
+
+/**
+ * Where a new, empty text box ends up: it closes on its one line, as high as the text the deck
+ * starts one with, unless the deck has text boxes that keep the size they are drawn to.
+ */
+export function fitNewBox(session: Session, el: SlideElement): EmuRect {
+  const { offset } = el.transform
+  const vp = makeViewport(session.opened.deck.size, session.fitWidthPx)
+  const box = { w: emuToPx(offset.cx, vp.scale), h: emuToPx(offset.cy, vp.scale) }
+  const refit = refitText(el as TextElement, { box, metrics: getFontMetrics(), vp })
+  return refit?.offset ?? offset
 }
 
 /**

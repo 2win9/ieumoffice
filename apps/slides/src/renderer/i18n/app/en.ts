@@ -195,6 +195,8 @@ export const en = {
   appCtxResetSlide: 'Reset Slide',
   appCtxSizePosition: 'Size and Position…',
   appCtxSetDefaultShape: 'Set as Default Shape',
+  appCtxSetDefaultLine: 'Set as Default Line',
+  appCtxSetDefaultTextBox: 'Set as Default Text Box',
   appCtxChangeShape: 'Change Shape…',
   appCtxEditPoints: 'Edit Points',
   appCtxPathAddPoint: 'Add Point',

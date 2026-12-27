@@ -100,6 +100,23 @@ Common mistakes
 - Drawing a free line with `addElement` and hoping it follows the shapes: only `addConnector` (or `setConnectorEndpoints` with `start`/`end`) attaches.
 - Using it between a group child and a shape: connect to the group (top-level ids only).
 
+### insertObject (not-ai-callable)
+
+`{kind:"textbox"|<line kind>|<preset geometry>,offset:{x,y,cx,cy},name?,flipH?,flipV?,wrap?:"square"|"none"}`
+
+Adds an empty text box, shape or line in the look the deck gives a new one: the
+default its theme keeps (`a:objectDefaults`), else the one PowerPoint starts
+with. The Insert tab draws with it. To add something with a text and a style of
+its own, use `addElement`.
+
+### setObjectDefault (not-ai-callable)
+
+`{} — "Set as Default Shape", "Line" or "Text Box", by what the element is`
+
+Keeps the look of the element (fill, outline, effects, text body and the format
+of its first letter) in the theme behind the slide. `insertObject` starts from it
+on every slide of that master. `after.default` says which of the three it became.
+
 ### addPicture (not-ai-callable)
 
 `{bytes:base64|dataURL,ext?,offset} — use insert_web_image instead`

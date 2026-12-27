@@ -204,6 +204,8 @@ export const ms = {
   appCtxResetSlide: 'Tetapkan Semula Slaid',
   appCtxSizePosition: 'Saiz dan Kedudukan…',
   appCtxSetDefaultShape: 'Tetapkan sebagai Bentuk Lalai',
+  appCtxSetDefaultLine: 'Tetapkan sebagai Garisan Lalai',
+  appCtxSetDefaultTextBox: 'Tetapkan sebagai Kotak Teks Lalai',
   appCtxChangeShape: 'Tukar Bentuk…',
   appCtxEditPoints: 'Edit Titik',
   appCtxPathAddPoint: 'Tambah Titik',

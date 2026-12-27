@@ -198,6 +198,8 @@ export const ja = {
   appCtxResetSlide: 'スライドのリセット',
   appCtxSizePosition: 'サイズと位置…',
   appCtxSetDefaultShape: '既定の図形に設定',
+  appCtxSetDefaultLine: '既定の線に設定',
+  appCtxSetDefaultTextBox: '既定のテキスト ボックスに設定',
   appCtxChangeShape: '図形の変更…',
   appCtxEditPoints: '頂点の編集',
   appCtxPathAddPoint: '頂点の追加',

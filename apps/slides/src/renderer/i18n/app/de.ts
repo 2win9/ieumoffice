@@ -209,6 +209,8 @@ export const de = {
   appCtxResetSlide: 'Folie zurücksetzen',
   appCtxSizePosition: 'Größe und Position…',
   appCtxSetDefaultShape: 'Als Standardform festlegen',
+  appCtxSetDefaultLine: 'Als Standardlinie festlegen',
+  appCtxSetDefaultTextBox: 'Als Standardtextfeld festlegen',
   appCtxChangeShape: 'Form ändern…',
   appCtxEditPoints: 'Punkte bearbeiten',
   appCtxPathAddPoint: 'Punkt hinzufügen',

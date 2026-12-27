@@ -41,7 +41,7 @@ export interface Theme {
 }
 
 /** Scan the top-level children (depth 1) of an xml fragment and return each child's full fragment (order preserved). */
-function topLevelFragments(xml: string): string[] {
+export function topLevelFragments(xml: string): string[] {
   const out: string[] = []
   const re = /<(\/?)([a-zA-Z][\w:]*)((?:"[^"]*"|'[^']*'|[^"'>])*?)(\/?)>/g
   let depth = 0

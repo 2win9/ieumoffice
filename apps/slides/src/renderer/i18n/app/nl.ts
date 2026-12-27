@@ -209,6 +209,8 @@ export const nl = {
   appCtxResetSlide: 'Dia opnieuw instellen',
   appCtxSizePosition: 'Grootte en positie…',
   appCtxSetDefaultShape: 'Instellen als standaardvorm',
+  appCtxSetDefaultLine: 'Instellen als standaardlijn',
+  appCtxSetDefaultTextBox: 'Instellen als standaardtekstvak',
   appCtxChangeShape: 'Vorm wijzigen…',
   appCtxEditPoints: 'Punten bewerken',
   appCtxPathAddPoint: 'Punt toevoegen',

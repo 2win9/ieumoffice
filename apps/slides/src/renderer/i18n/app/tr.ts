@@ -200,6 +200,8 @@ export const tr = {
   appCtxResetSlide: 'Slaytı Sıfırla',
   appCtxSizePosition: 'Boyut ve Konum…',
   appCtxSetDefaultShape: 'Varsayılan Şekil Olarak Ayarla',
+  appCtxSetDefaultLine: 'Varsayılan Çizgi Olarak Ayarla',
+  appCtxSetDefaultTextBox: 'Varsayılan Metin Kutusu Olarak Ayarla',
   appCtxChangeShape: 'Şekli Değiştir…',
   appCtxEditPoints: 'Noktaları Düzenle',
   appCtxPathAddPoint: 'Nokta Ekle',

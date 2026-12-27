@@ -200,6 +200,8 @@ export const ru = {
   appCtxResetSlide: 'Сбросить слайд',
   appCtxSizePosition: 'Размер и положение…',
   appCtxSetDefaultShape: 'Сделать фигурой по умолчанию',
+  appCtxSetDefaultLine: 'Сделать линией по умолчанию',
+  appCtxSetDefaultTextBox: 'Сделать надписью по умолчанию',
   appCtxChangeShape: 'Изменить фигуру…',
   appCtxEditPoints: 'Начать изменение узлов',
   appCtxPathAddPoint: 'Добавить узел',

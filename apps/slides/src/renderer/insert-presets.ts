@@ -37,6 +37,10 @@ export const SHAPE_GALLERY: Array<{ group: string; shapes: ShapeDef[] }> = SHAPE
     ),
 )
 
+/** What the gallery calls a shape. */
+export const shapeLabel = (prst: string): string | undefined =>
+  SHAPE_GALLERY.flatMap((g) => g.shapes).find((s) => s.prst === prst)?.label
+
 // ── Icon gallery (24px stroke style, rasterized then inserted as PNG images) ──────────────
 
 export interface IconDef {

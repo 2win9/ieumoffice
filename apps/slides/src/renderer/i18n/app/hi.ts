@@ -203,6 +203,8 @@ export const hi = {
   appCtxResetSlide: 'स्लाइड रीसेट करें',
   appCtxSizePosition: 'आकार और स्थिति…',
   appCtxSetDefaultShape: 'डिफ़ॉल्ट आकृति के रूप में सेट करें',
+  appCtxSetDefaultLine: 'डिफ़ॉल्ट रेखा के रूप में सेट करें',
+  appCtxSetDefaultTextBox: 'डिफ़ॉल्ट टेक्स्ट बॉक्स के रूप में सेट करें',
   appCtxChangeShape: 'आकृति बदलें…',
   appCtxEditPoints: 'बिंदु संपादित करें',
   appCtxPathAddPoint: 'बिंदु जोड़ें',

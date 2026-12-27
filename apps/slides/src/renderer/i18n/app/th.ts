@@ -193,6 +193,8 @@ export const th = {
   appCtxResetSlide: 'รีเซ็ตสไลด์',
   appCtxSizePosition: 'ขนาดและตำแหน่ง…',
   appCtxSetDefaultShape: 'ตั้งเป็นรูปร่างเริ่มต้น',
+  appCtxSetDefaultLine: 'ตั้งเป็นเส้นเริ่มต้น',
+  appCtxSetDefaultTextBox: 'ตั้งเป็นกล่องข้อความเริ่มต้น',
   appCtxChangeShape: 'เปลี่ยนรูปร่าง…',
   appCtxEditPoints: 'แก้ไขจุด',
   appCtxPathAddPoint: 'เพิ่มจุด',

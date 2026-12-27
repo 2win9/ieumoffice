@@ -20,9 +20,11 @@ import {
   addDiagram,
   addTable,
   createBlankPptx,
+  insertObject,
   setElementFont,
   setElementFill,
   setElementParagraphFormat,
+  setObjectDefault,
   type TextElement,
 } from '../src/index'
 
@@ -98,6 +100,25 @@ describe.skipIf(!available && !process.env.CI)('OOXML schema gate', () => {
     expect(await damaged('ppt/diagrams/colors1.xml', 'meth="repeat"', 'meth="never"')).toContain(
       'ppt/diagrams/colors1.xml',
     )
+  })
+
+  it('objects in the look of the deck validate, and so does the look the deck keeps', async () => {
+    const opened = await openPptx(await createBlankPptx())
+    const slide = opened.deck.slides[0]!
+    const offset = { x: 100, y: 100, cx: 2000000, cy: 1000000 }
+    const kinds = ['rect', 'donut', 'leftBrace', 'line', 'lineArrowDouble', 'textbox']
+    const put = () => kinds.map((kind) => insertObject(opened, slide, { kind, offset })!)
+    for (const el of put()) {
+      if (el.type === 'text' || el.type === 'shape') {
+        el.dirtyStroke = true
+        el.stroke = { fill: { type: 'solid', color: '#112233' }, width: 25400, dash: 'dash' }
+      }
+      setElementFont(slide, el.id, { color: '#00FF00', fontSizePt: 14, bold: true })
+      expect(setObjectDefault(opened, slide, el.id)).toBe(true)
+    }
+    // and once more, from those defaults
+    put()
+    expect(await validatePptx(await savePptx(opened))).toEqual([])
   })
 
   it('a deck built from scratch validates clean', async () => {

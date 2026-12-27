@@ -230,6 +230,7 @@ import { useEscOverlay, useEscOverlayOpen } from './esc-overlay'
 import { useMeasurementUnit } from './measurement-unit'
 import { fontStatusOf, pickedText, textOf, type FontStatus } from './picked-text'
 import { useMotion } from './use-motion'
+import { useNewObjectLook } from './use-new-object-look'
 import { useTableTools } from './use-table-tools'
 import { useTextTools } from './use-text-tools'
 import type { ParaAlign } from './style-actions'
@@ -428,6 +429,7 @@ export function App() {
   const [aiMarks, setAiMarks] = useState<DeckMarks | null>(null)
   // Armed shape draw mode (ribbon gallery pick); null = normal selection behavior
   const [drawKind, setDrawKind] = useState<InsertKind | null>(null)
+  const drawLook = useNewObjectLook(drawKind, current)
   /** Latest-state bundle for the extracted action modules; refreshed every render (see action-context.ts). */
   const ctxRef = useRef<ActionCtx>(null as unknown as ActionCtx)
   const [zoom, setZoom] = useState(1)
@@ -4370,7 +4372,7 @@ export function App() {
                               onEnterGroup={handleEnterGroup}
                               onEditConnectorEndpoints={onEditConnectorEndpoints}
                               {...motion.canvas}
-                              drawMode={drawKind ? { kind: drawKind } : null}
+                              drawMode={drawKind ? { kind: drawKind, look: drawLook } : null}
                               onDrawCommit={commitDraw}
                               onDrawCancel={() => {
                                 drawKindRef.current = null

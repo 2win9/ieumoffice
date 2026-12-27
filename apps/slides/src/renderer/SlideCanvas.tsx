@@ -498,7 +498,7 @@ interface Props {
     },
   ) => void
   /** Shape draw mode (ribbon gallery pick): crosshair cursor, mousedown draws over anything; click = default size */
-  drawMode?: { kind: string } | null
+  drawMode?: { kind: string; look: ShapeRenderNode | null } | null
   /** Draw gesture committed: box to insert (slide px; flipH/flipV restore a line's drag direction) */
   onDrawCommit?: (rect: DrawRect) => void
   /** Draw mode cancelled from inside the canvas (Escape) */
@@ -1516,7 +1516,7 @@ export function SlideCanvas({
           // Click (no real drag) = insert at the predefined default size, PowerPoint-style
           const rect =
             Math.hypot(d.x2 - d.x1, d.y2 - d.y1) * zoom <= 3
-              ? { x: d.x1, y: d.y1, ...defaultDrawSize(drawMode.kind), click: true }
+              ? { x: d.x1, y: d.y1, ...defaultDrawSize(drawMode.kind, slide.scale), click: true }
               : resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift)
           onDrawCommit(rect)
           return
@@ -1695,50 +1695,39 @@ export function SlideCanvas({
             const sy = p.flipV ? p.y + p.h : p.y
             const ex = p.flipH ? p.x : p.x + p.w
             const ey = p.flipV ? p.y : p.y + p.h
-            const lineW = 1.33 // 1pt, same as the inserted stroke
-            if (isStraightLineKind(drawMode.kind)) {
-              return drawMode.kind === 'line' ? (
-                <Line
-                  points={[sx, sy, ex, ey]}
-                  stroke="#000000"
-                  strokeWidth={lineW}
-                  listening={false}
-                />
+            const { kind, look } = drawMode
+            // a plain outline until it is known how a new one looks
+            const stroke = look ? look.stroke?.color : '#000000'
+            const strokeWidth = look?.stroke?.widthPx ?? 1.33
+            const outline = { stroke, strokeWidth, dash: look?.stroke?.dash, listening: false }
+            if (isStraightLineKind(kind)) {
+              return kind === 'line' && !look?.line?.headEnd && !look?.line?.tailEnd ? (
+                <Line points={[sx, sy, ex, ey]} {...outline} />
               ) : (
                 <Arrow
                   points={[sx, sy, ex, ey]}
-                  stroke="#000000"
-                  fill="#000000"
-                  strokeWidth={lineW}
-                  pointerAtEnding
-                  pointerAtBeginning={drawMode.kind === 'lineArrowDouble'}
+                  {...outline}
+                  fill={stroke}
+                  pointerAtEnding={kind !== 'line' || !!look?.line?.tailEnd}
+                  pointerAtBeginning={kind === 'lineArrowDouble' || !!look?.line?.headEnd}
                   pointerLength={8}
                   pointerWidth={6}
-                  listening={false}
                 />
               )
             }
-            if (isLineDrawKind(drawMode.kind)) {
+            if (isLineDrawKind(kind)) {
               const mx = (sx + ex) / 2
               const d =
-                drawMode.kind === 'lineBent'
+                kind === 'lineBent'
                   ? `M ${sx} ${sy} L ${mx} ${sy} L ${mx} ${ey} L ${ex} ${ey}`
                   : `M ${sx} ${sy} C ${sx + (ex - sx) * 0.6} ${sy} ${sx + (ex - sx) * 0.4} ${ey} ${ex} ${ey}`
-              return <Path data={d} stroke="#000000" strokeWidth={lineW} listening={false} />
+              return <Path data={d} {...outline} />
             }
-            const d = shapePreviewPath(drawMode.kind, Math.max(p.w, 1), Math.max(p.h, 1))
-            if (d)
-              return (
-                <Path
-                  x={p.x}
-                  y={p.y}
-                  data={d}
-                  fill="rgba(196,62,28,0.45)"
-                  stroke="#C43E1C"
-                  strokeWidth={1 / Math.max(zoom, 0.1)}
-                  listening={false}
-                />
-              )
+            const w = Math.max(p.w, 1)
+            const h = Math.max(p.h, 1)
+            const d = shapePreviewPath(kind, w, h)
+            const fill = look && fillToKonva(look.fill, w, h, images)
+            if (d) return <Path x={p.x} y={p.y} data={d} opacity={0.6} {...fill} {...outline} />
             // Preset not covered by the preview geometry: dashed box fallback
             return (
               <Rect

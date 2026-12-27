@@ -190,6 +190,8 @@ export const he = {
   appCtxResetSlide: 'איפוס שקופית',
   appCtxSizePosition: 'גודל ומיקום…',
   appCtxSetDefaultShape: 'הגדר כצורת ברירת מחדל',
+  appCtxSetDefaultLine: 'הגדר כקו ברירת מחדל',
+  appCtxSetDefaultTextBox: 'הגדר כתיבת טקסט ברירת מחדל',
   appCtxChangeShape: 'שנה צורה…',
   appCtxEditPoints: 'ערוך נקודות',
   appCtxPathAddPoint: 'הוסף נקודה',

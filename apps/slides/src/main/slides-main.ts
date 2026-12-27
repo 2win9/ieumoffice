@@ -93,6 +93,7 @@ import {
   runTxn,
   type Op,
   type OpRecord,
+  type OpTarget,
   type TxnRequest,
   type TxnResult,
   mapScriptOps,
@@ -137,6 +138,7 @@ import {
   materializeSlide,
   patchSlideXml,
   listMasterParts,
+  newObject,
   parseMasterPart,
   EMU_PER_PT,
   slideDurableId,
@@ -198,7 +200,7 @@ import {
   type RenderSlide,
 } from '@genoffice/pptx-render'
 import { DEFAULT_PICTURE_DPI, pictureFrame } from './picture-frame'
-import { lastingRefs, refitBoxes } from './refit-boxes'
+import { fitNewBox, lastingRefs, refitBoxes } from './refit-boxes'
 import { refineComplexWidths, shapedMetricsReady } from './shaped-metrics'
 import { cfbKind, isCfbHeader } from './cfb-sniff'
 import {
@@ -227,6 +229,7 @@ import type {
   AddElementOp,
   EquationRef,
   InsertEquationOp,
+  InsertObjectOp,
   AddImageBytesOp,
   AddInkOp,
   ReplacePictureBytesOp,
@@ -284,7 +287,7 @@ import type {
   MasterEditFillOp,
   MasterEditStrokeOp,
   MasterDeleteElementOp,
-  MasterAddElementOp,
+  MasterInsertObjectOp,
   MasterEnterResult,
   PrintSlidesOp,
   EditPictureOpacityOp,
@@ -2740,6 +2743,72 @@ export function registerSlidesIpc(): void {
     return rebuilt ? { slide: rebuilt, sourceId: r.records![0]!.created![0]! } : null
   })
 
+  /** The op for an object drawn in the pixels of the canvas. */
+  const insertObjectOp = (
+    session: Session,
+    slide: Slide,
+    drawn: MasterInsertObjectOp,
+    target: OpTarget,
+  ): Op => {
+    const scale = drawn.fitWidthPx / (session.opened.deck.size.cx / EMU_PER_PX_96)
+    const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
+    const { kind, name, flipH, flipV, wrap } = drawn
+    const offset = {
+      x: toEmu(drawn.xPx),
+      y: toEmu(drawn.yPx),
+      cx: toEmu(drawn.wPx),
+      cy: toEmu(drawn.hPx),
+    }
+    const box = kind === 'textbox' ? newObject(session.opened, slide, { kind, offset, wrap }) : null
+    return {
+      op: 'insertObject',
+      target,
+      kind,
+      offset: box ? fitNewBox(session, box) : offset,
+      ...(name ? { name } : {}),
+      ...(flipH ? { flipH } : {}),
+      ...(flipV ? { flipV } : {}),
+      ...(wrap ? { wrap } : {}),
+    }
+  }
+
+  ipcMain.handle('slides:insert-object', (e, op: InsertObjectOp) => {
+    const session = sessions.get(e.sender.id)
+    const at = session?.opened.deck.slides[op.slideIndex]
+    if (!session || !at) return null
+    const r = sessionTxn(session, {
+      ops: [insertObjectOp(session, at, op, { slide: op.slideIndex })],
+    })
+    const slide = r && rebuildSlide(session, op.slideIndex)
+    return slide ? { slide, sourceId: r.records![0]!.created![0]! } : null
+  })
+
+  ipcMain.handle('slides:new-object-look', (e, slideIndex: number | null, kind: string) => {
+    const session = sessions.get(e.sender.id)
+    const slide =
+      slideIndex == null ? session?.masterEdit?.slide : session?.opened.deck.slides[slideIndex]
+    if (!session || !slide) return null
+    const offset = { x: 0, y: 0, cx: 914400, cy: 914400 }
+    const el = newObject(session.opened, slide, { kind, offset })
+    if (!el) return null
+    const alone = { ...slide, elements: [el], decorations: [] }
+    const { nodes } = buildRenderSlide(alone, session.opened.deck.size, {
+      fitWidthPx: session.fitWidthPx,
+      media: makeMediaResolver(session.opened, slide.path),
+      metrics: getFontMetrics(session.opened),
+    })
+    return nodes[0]?.type === 'shape' ? nodes[0] : null
+  })
+
+  ipcMain.handle('slides:set-object-default', (e, slideIndex: number, sourceId: string) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return false
+    const target = { slide: slideIndex, el: sourceId }
+    if (!sessionTxn(session, { ops: [{ op: 'setObjectDefault', target }] })) return false
+    markMetaDirty(session)
+    return true
+  })
+
   ipcMain.handle('slides:insert-equation', (e, op: InsertEquationOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
@@ -3570,34 +3639,12 @@ export function registerSlidesIpc(): void {
     return masterEditDone(session)
   })
 
-  // Insert a text box / preset shape / line onto the current master or layout
-  // part. Pixel geometry converts like slides:add-element; the op is the same
-  // part-addressed addElement the slide path runs, so undo/journal/save all
-  // behave like the other master edits.
-  ipcMain.handle('slides:master-add-element', (e, op: MasterAddElementOp) => {
+  // The op the slide path runs, addressed to the part being edited
+  ipcMain.handle('slides:master-insert-object', (e, op: MasterInsertObjectOp) => {
     const session = sessions.get(e.sender.id)
     const me = session?.masterEdit
     if (!session || !me) return null
-    const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-    const scale = op.fitWidthPx / baseWidthPx
-    const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
-    const r = masterTxn(session, me, {
-      op: 'addElement',
-      target: { part: me.partPath },
-      kind: op.kind,
-      offset: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
-      ...(op.paragraphs?.length ? { paragraphs: op.paragraphs as Paragraph[] } : {}),
-      ...(op.fillColor ? { fill: op.fillColor } : {}),
-      ...(op.stroke
-        ? {
-            stroke: {
-              color: op.stroke.color,
-              widthEmu: Math.round(op.stroke.widthPt * EMU_PER_PT),
-            },
-          }
-        : {}),
-      ...(op.bodyPr ? { bodyPr: op.bodyPr } : {}),
-    })
+    const r = masterTxn(session, me, insertObjectOp(session, me.slide, op, { part: me.partPath }))
     const sourceId = r?.records?.[0]?.created?.[0]
     if (!r || !sourceId) return null
     return { slide: masterEditDone(session), sourceId }

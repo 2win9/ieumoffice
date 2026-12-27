@@ -197,6 +197,8 @@ export const cs = {
   appCtxResetSlide: 'Obnovit snímek',
   appCtxSizePosition: 'Velikost a umístění…',
   appCtxSetDefaultShape: 'Nastavit jako výchozí obrazec',
+  appCtxSetDefaultLine: 'Nastavit jako výchozí čáru',
+  appCtxSetDefaultTextBox: 'Nastavit jako výchozí textové pole',
   appCtxChangeShape: 'Změnit obrazec…',
   appCtxEditPoints: 'Upravit body',
   appCtxPathAddPoint: 'Přidat bod',

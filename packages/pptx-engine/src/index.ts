@@ -471,6 +471,14 @@ export {
 } from './text-lang'
 export { FONT_SLOTS, type FontSlot } from './font-slots'
 export { runFacesMoved, settleRunFaces, textFacesChanged } from './run-faces'
+export {
+  insertObject,
+  newObject,
+  objectDefaultKind,
+  setObjectDefault,
+  type NewObject,
+  type ObjectDefaultKind,
+} from './object-defaults'
 export { escapeXmlText, escapeXmlAttr } from './xml-utils'
 export {
   custGeomXml,

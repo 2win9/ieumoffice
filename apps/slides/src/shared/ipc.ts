@@ -11,7 +11,7 @@ import type { SlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
  * renderer sends edit intents (text/geometry changes) back to the main process, which applies
  * them to the model and rebuilds the RenderSlide.
  */
-import type { RenderSlide, TextLine } from '@genoffice/pptx-render'
+import type { RenderSlide, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
 import type { SlideTemplatePreviewRole } from '@genoffice/pipelines/slides/templates'
 import type {
   CustGeomPathCmd,
@@ -408,24 +408,6 @@ export interface MasterDeleteElementOp {
   sourceId: string
 }
 
-/** Insert onto the current master/layout part; pixel coordinates like AddElementOp, the part is the session's edit target */
-export interface MasterAddElementOp {
-  kind: InsertKind
-  xPx: number
-  yPx: number
-  wPx: number
-  hPx: number
-  fitWidthPx: number
-  /** Rich-text paragraphs (a text box starts empty; shape defaults apply otherwise) */
-  paragraphs?: EditParagraph[]
-  /** Shape solid fill #RRGGBB */
-  fillColor?: string
-  /** Shape stroke (solid color + point width) */
-  stroke?: { color: string; widthPt: number }
-  /** Text body wrap / autofit (click-to-type text boxes); absent = wrap="square", no autofit */
-  bodyPr?: { wrap?: 'square' | 'none'; autoFit?: 'shrink' | 'resize' }
-}
-
 /** Find/replace: matches within runs across pages; firstOnly+elementId used by "Replace" for the current hit. */
 export interface FindReplaceOp {
   find: string
@@ -460,6 +442,26 @@ export interface EquationRef extends ElementTarget {
   para: number
   run: number
 }
+
+/** What the Insert tab draws: an empty shape, line or text box, in the look the deck gives a new one */
+export interface InsertObjectOp {
+  slideIndex: number
+  kind: InsertKind
+  xPx: number
+  yPx: number
+  wPx: number
+  hPx: number
+  fitWidthPx: number
+  /** What the gallery calls the shape; its name on the slide is this and a number */
+  name?: string
+  flipH?: boolean
+  flipV?: boolean
+  /** A text box: lines break at the width it was drawn to, or it widens with what is typed */
+  wrap?: 'square' | 'none'
+}
+
+/** The same, onto the master or layout being edited */
+export type MasterInsertObjectOp = Omit<InsertObjectOp, 'slideIndex'>
 
 export interface AddElementOp {
   slideIndex: number
@@ -1812,6 +1814,11 @@ export interface SlidesApi {
   /** Ungroup; children promoted to top level (coordinates converted), returns the updated page */
   ungroupElement: (op: UngroupElementOp) => Promise<RenderSlide | null>
   addElement: (op: AddElementOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  insertObject: (op: InsertObjectOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  /** How a new object of the kind will look on that slide (null: on the master or layout being edited) */
+  newObjectLook: (slideIndex: number | null, kind: InsertKind) => Promise<ShapeRenderNode | null>
+  /** "Set as Default Shape", "Line" or "Text Box": new ones on the slides of its master look like it */
+  setObjectDefault: (slideIndex: number, sourceId: string) => Promise<boolean>
   /** A new equation, typed as LaTeX, in a text box of its own */
   insertEquation: (op: InsertEquationOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
   /** The LaTeX of an equation; null for one this app can show and not write back */
@@ -2289,9 +2296,8 @@ export interface SlidesApi {
   masterEditFill: (op: MasterEditFillOp) => Promise<RenderSlide | null>
   masterEditStroke: (op: MasterEditStrokeOp) => Promise<RenderSlide | null>
   masterDeleteElement: (op: MasterDeleteElementOp) => Promise<RenderSlide | null>
-  /** Insert a text box / preset shape / line onto the current master/layout part */
-  masterAddElement: (
-    op: MasterAddElementOp,
+  masterInsertObject: (
+    op: MasterInsertObjectOp,
   ) => Promise<{ slide: RenderSlide; sourceId: string } | null>
   // ── Presenter-view multi-screen show ────────────────────────────────
   /** Enter presenter view: detects multiple displays and opens a fullscreen audience show window on the external screen (sharing this session's document) */

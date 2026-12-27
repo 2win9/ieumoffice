@@ -187,6 +187,8 @@ export const zhTW = {
   appCtxResetSlide: '重設投影片',
   appCtxSizePosition: '大小和位置…',
   appCtxSetDefaultShape: '設為預設圖案',
+  appCtxSetDefaultLine: '設為預設線條',
+  appCtxSetDefaultTextBox: '設為預設文字方塊',
   appCtxChangeShape: '變更圖形…',
   appCtxEditPoints: '編輯端點',
   appCtxPathAddPoint: '新增端點',
