@@ -3,7 +3,8 @@ import type { RenderNode } from '@genoffice/pptx-render'
 /** 'mixed' = multi-select spanning pictures/groups: only selection-wide commands (outline) apply */
 export type ContextElementType =
   'table' | 'chart' | 'picture' | 'shape' | 'textShape' | 'mixed' | null
-export type ContextTab = 'tableDesign' | 'chartDesign' | 'pictureFormat' | 'shapeFormat'
+export type ContextTab =
+  'tableDesign' | 'tableLayout' | 'chartDesign' | 'pictureFormat' | 'shapeFormat'
 /** Canvas request to activate a contextual tab (seq distinguishes repeated requests for the same tab) */
 export interface ContextTabRequest {
   tab: ContextTab
@@ -26,27 +27,26 @@ export function contextElementTypeForNode(node: RenderNode): ContextElementType 
   return null
 }
 
-export function contextTabForElement(type: ContextElementType): ContextTab | null {
-  if (type === 'table') return 'tableDesign'
-  if (type === 'chart') return 'chartDesign'
+const NO_TABS: ContextTab[] = []
+const TABS: Record<NonNullable<ContextElementType>, ContextTab[]> = {
+  table: ['tableDesign', 'tableLayout'],
+  chart: ['chartDesign'],
+  picture: ['pictureFormat'],
   // Mixed selections use picture-format: its outline command spans the whole
   // selection while picture-only tools (crop/transparency) stay disabled
-  if (type === 'picture' || type === 'mixed') return 'pictureFormat'
-  if (type === 'shape' || type === 'textShape') return 'shapeFormat'
-  return null
+  mixed: ['pictureFormat'],
+  shape: ['shapeFormat'],
+  textShape: ['shapeFormat'],
 }
 
 /**
- * Tab the ribbon jumps to on selection. PowerPoint only reveals Shape Format for
- * shapes and text boxes (Home stays active so text formatting is one click
- * away); pictures/tables/charts still switch to their dedicated tools.
+ * The tabs that come beside the others for what is selected. They are only shown: the tab that is up
+ * stays, as in PowerPoint, until one of them is asked for.
  */
-export function autoContextTabForElement(type: ContextElementType): ContextTab | null {
-  const tab = contextTabForElement(type)
-  return tab === 'shapeFormat' ? null : tab
-}
+export const contextTabsFor = (type: ContextElementType | undefined): ContextTab[] =>
+  type ? TABS[type] : NO_TABS
 
 /** Tab a double-click on a non-text object jumps to (PowerPoint opens the object's tools) */
 export function contextualTabFor(node: RenderNode): ContextTab | null {
-  return contextTabForElement(contextElementTypeForNode(node))
+  return contextTabsFor(contextElementTypeForNode(node))[0] ?? null
 }

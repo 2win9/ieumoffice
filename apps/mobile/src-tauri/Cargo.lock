@@ -1780,6 +1780,7 @@ dependencies = [
  "base64 0.22.1",
  "cbc",
  "cfb 0.15.0",
+ "crc32fast",
  "des",
  "encoding_rs",
  "flate2",

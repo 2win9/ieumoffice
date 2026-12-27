@@ -1,14 +1,9 @@
-// The PC recovery-copy rules (apps/pdf/src/renderer/recovery/copy-scheduler.ts)
-// applied to the app's own recovery calls: App already calls `writeRecovery` about
-// 2 s after each change and every 30 s while unsaved, so instead of a second timer
-// this gate decides per call whether a copy is due.
-//
-// PC rules kept: a copy only when the edits changed since the last copy; it waits
-// until input paused about 2 s and no save is writing; about every 30 s at most, and
-// more rarely when a copy takes long (`REST_PER_WRITE`, not a PC rule); a failed write
-// skips the next rounds (back-off) and then tries again — copies are never turned off.
-// When the app goes to the background (PC `flushNow`, the OS ending the session) a due
-// copy is written without waiting for the pause.
+// When a recovery copy is written. App calls `writeRecovery` about 2 s after each change, every
+// 30 s while unsaved and when the app goes behind others; this gate decides per call whether a copy
+// is due. One is only what was done since the last (`recovery/`), so it may come often: when the
+// person pauses, and without a pause ten seconds after the first change it is behind with. A failed
+// write is left alone for a while and then tried again; copies are never turned off. When the app
+// goes to the background a due copy is written without waiting for anything.
 import {
   RECOVERY_COPY_BACKOFF_TICKS,
   RECOVERY_COPY_IDLE_MS,
@@ -16,19 +11,13 @@ import {
   type RecoveryCopyWrite,
 } from '../../../../../../pdf/src/renderer/recovery/copy-scheduler'
 
-/**
- * How long to leave between copies for the time one takes. The whole file is made anew for each, so
- * at 30 s apart the largest would keep the device at it for much of the time somebody writes. What
- * is written meanwhile is lost with an app that ends at once: a copy of nine seconds comes every
- * three quarters of a minute.
- */
-export const REST_PER_WRITE = 4
+/** The most that is written without a pause before it is in a copy. */
+export const RECOVERY_BEHIND_MS = 10_000
 
 export interface RecoveryGateOptions {
   readonly now?: () => number
-  readonly intervalMs?: number
-  readonly idleMs?: number
-  readonly backoffTicks?: number
+  /** What is pending at the start is in a copy already (a document restored from one). */
+  readonly copied?: boolean
 }
 
 export interface RecoveryGate {
@@ -36,58 +25,67 @@ export interface RecoveryGate {
   bump(): void
   /** The copy was deleted or made pointless (a save): the next due call writes again if still edited. */
   invalidate(): void
-  /** Whether a copy should be written now. `flush`: the app is going away, skip the pause and spacing. */
+  /** A copy cannot wait for a pause any more. */
+  overdue(): boolean
+  /** Whether a copy should be written now. `flush`: the app is going away, skip the pause. */
   due(input: { readonly busy: boolean; readonly flush?: boolean }): boolean
-  /** Runs one copy write and records its outcome. */
-  run(write: () => Promise<RecoveryCopyWrite>): Promise<RecoveryCopyWrite>
+  /** Runs one copy write and records its outcome. `reading` is called as it reads the edits. */
+  run(write: (reading: () => void) => Promise<RecoveryCopyWrite>): Promise<RecoveryCopyWrite>
 }
 
 export function createRecoveryGate(options: RecoveryGateOptions = {}): RecoveryGate {
   const now = options.now ?? (() => Date.now())
-  const intervalMs = options.intervalMs ?? RECOVERY_COPY_INTERVAL_MS
-  const idleMs = options.idleMs ?? RECOVERY_COPY_IDLE_MS
-  const backoffMs = (options.backoffTicks ?? RECOVERY_COPY_BACKOFF_TICKS) * intervalMs
+  const backoffMs = RECOVERY_COPY_BACKOFF_TICKS * RECOVERY_COPY_INTERVAL_MS
 
   let revision = 0
-  let copied: number | null = null
+  let copied: number | null = options.copied ? 0 : null
   let lastInputAt = Number.NEGATIVE_INFINITY
-  let lastWriteAt = Number.NEGATIVE_INFINITY
-  let restMs = intervalMs
+  /** When the first change was made that no copy has. */
+  let behindSince: number | null = null
   let blockedUntil = Number.NEGATIVE_INFINITY
   let writing = false
+
+  const overdue = () =>
+    !writing &&
+    behindSince !== null &&
+    now() >= blockedUntil &&
+    now() - behindSince >= RECOVERY_BEHIND_MS
 
   return {
     bump() {
       revision += 1
       lastInputAt = now()
+      behindSince ??= lastInputAt
     },
     invalidate() {
       copied = null
     },
+    overdue,
     due({ busy, flush = false }) {
       if (writing || busy || revision === copied) return false
       if (flush) return true
-      const at = now()
-      if (at < blockedUntil) return false
-      if (at - lastInputAt < idleMs) return false
-      return at - lastWriteAt >= restMs
+      if (now() < blockedUntil) return false
+      return now() - lastInputAt >= RECOVERY_COPY_IDLE_MS || overdue()
     },
     async run(write) {
-      const at = revision
-      const began = now()
+      let read = revision
+      let readAt = now()
       writing = true
       let result: RecoveryCopyWrite
       try {
-        result = await write()
+        result = await write(() => {
+          read = revision
+          readAt = now()
+        })
       } catch {
         result = 'failed'
       } finally {
         writing = false
       }
-      lastWriteAt = now()
-      restMs = Math.max(intervalMs, (lastWriteAt - began) * REST_PER_WRITE)
-      if (result === 'written') copied = at
-      else if (result === 'failed') blockedUntil = lastWriteAt + backoffMs
+      if (result === 'written') {
+        copied = read
+        behindSince = revision === read ? null : readAt
+      } else if (result === 'failed') blockedUntil = now() + backoffMs
       return result
     },
   }

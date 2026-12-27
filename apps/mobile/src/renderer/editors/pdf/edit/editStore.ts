@@ -100,6 +100,8 @@ export interface PdfEditStoreOptions {
   /** The op context of the next plan (read-only flag, page count, claimed images…). */
   readonly context: (snapshot: EditSnapshot) => OpContext
   readonly newId?: () => string
+  /** What is pending from the start (a restored recovery copy); there is nothing to undo then. */
+  readonly initial?: EditSnapshot
 }
 
 function refused(ops: Op[], error: string): PlanResult {
@@ -113,7 +115,7 @@ function refused(ops: Op[], error: string): PlanResult {
 
 export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
   const newId = options.newId ?? newEditId
-  let state = emptyEditSnapshot()
+  let state = options.initial ?? emptyEditSnapshot()
   let undoStack: EditSnapshot[] = []
   let redoStack: EditSnapshot[] = []
   let coalesceKey: string | null = null

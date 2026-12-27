@@ -3,7 +3,7 @@ import { buildCtxItems } from '../src/renderer/context-menu-items'
 import * as slideActions from '../src/renderer/slide-actions'
 import * as arrangeActions from '../src/renderer/arrange-actions'
 import * as pictureEditActions from '../src/renderer/picture-edit-actions'
-import { defaultShapeStyle } from '../src/renderer/default-shape'
+import * as insertActions from '../src/renderer/insert-actions'
 import { t } from '../src/renderer/i18n/locale'
 import type { ActionCtx } from '../src/renderer/action-context'
 import type { CtxItem } from '../src/renderer/components/ContextMenu'
@@ -25,7 +25,7 @@ vi.mock('../src/renderer/arrange-actions', async (importOriginal) => ({
   ungroupSelected: vi.fn(),
   regroupSelected: vi.fn(),
 }))
-vi.mock('../src/renderer/insert-actions', () => ({}))
+vi.mock('../src/renderer/insert-actions', () => ({ setAsDefault: vi.fn() }))
 vi.mock('../src/renderer/picture-edit-actions', () => ({
   replacePicture: vi.fn(),
   canSaveAsPicture: vi.fn(
@@ -380,6 +380,7 @@ describe('shape context menu (PowerPoint order)', () => {
       ctxMenu: { kind: 'element', x: 0, y: 0, targetId: 't1', cell: { row: 0, col: 0 } },
       selectedIds: ['t1'],
       slide: { nodes: [{ type: 'table', sourceId: 't1', cells: [], rows: [], cols: [] }] },
+      table: { canMerge: false },
     })
     expect(find(buildCtxItems(table), t('appCtxSaveAsPicture'))).toBeUndefined()
   })
@@ -393,21 +394,34 @@ describe('shape context menu (PowerPoint order)', () => {
     expect(ctx.openFormat).toHaveBeenLastCalledWith()
   })
 
-  it('Set as Default Shape persists the fill and line new shapes start with', () => {
-    expect(defaultShapeStyle()).toEqual({ fillColor: '#C43E1C' })
-    find(buildCtxItems(shapeCtx()), t('appCtxSetDefaultShape'))?.onClick?.()
-    expect(defaultShapeStyle()).toEqual({
-      fillColor: '#112233',
-      stroke: { color: '#445566', widthPt: 2 },
-    })
+  it('can become the default for its kind, but a placeholder or one of several cannot', () => {
+    const labels = (['Shape', 'Line', 'TextBox'] as const).map((k) => t(`appCtxSetDefault${k}`))
+    const offered = (node: object, selectedIds = ['n']) => {
+      const ctx = makeCtx({
+        ctxMenu: { kind: 'element', x: 0, y: 0, targetId: 'n' },
+        selectedIds,
+        slide: { nodes: [{ ...node, sourceId: 'n' }, shape] },
+      })
+      const items = buildCtxItems(ctx)
+      const found = labels.filter((label) => find(items, label))
+      if (found[0]) find(items, found[0])?.onClick?.()
+      return found
+    }
+    expect(offered(shape)).toEqual([labels[0]])
+    expect(offered(connector)).toEqual([labels[1]])
+    expect(offered({ type: 'text', txBox: true, fill: { kind: 'none' } })).toEqual([labels[2]])
+    expect(insertActions.setAsDefault).toHaveBeenCalledTimes(3)
+    expect(insertActions.setAsDefault).toHaveBeenLastCalledWith(expect.anything(), 'n')
+    expect(offered({ ...shape, placeholder: 'body' })).toEqual([])
+    expect(offered(picture)).toEqual([])
+    expect(offered(shape, ['n', 's1'])).toEqual([])
   })
 
-  it('connectors offer neither Change Shape, Set as Default Shape nor rotate/flip', () => {
+  it('connectors offer neither Change Shape nor rotate/flip', () => {
     const items = buildCtxItems(
       makeCtx({ ctxMenu: { kind: 'element', x: 0, y: 0, targetId: 'c1' }, selectedIds: ['c1'] }),
     )
     expect(find(items, t('appCtxChangeShape'))).toBeUndefined()
-    expect(find(items, t('appCtxSetDefaultShape'))).toBeUndefined()
     expect(find(items, t('appCtxRotate'))).toBeUndefined()
   })
 })

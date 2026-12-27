@@ -1,7 +1,7 @@
 // A large PDF on its way to the native side: a save, a save under another name, a shared copy, a
 // redacted copy and a recovery copy go in pieces and never as one text, a file that is refused is
 // not sent twice, and a recovery copy gives way to a save. The native side is one in memory.
-import { PDFDocument, PDFName } from 'pdf-lib'
+import { PDFDocument } from 'pdf-lib'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FILE_WHOLE_BYTES } from '@genoffice/mobile-bridge/file-content'
@@ -11,28 +11,13 @@ import {
   type MobileDocSession,
   type MobileTransport,
 } from '@genoffice/mobile-bridge/transport'
-import { createRecoveryGate, REST_PER_WRITE } from '../src/renderer/editors/pdf/edit/recoveryGate'
 import { createPdfEditorKind } from '../src/renderer/editors/pdf/kind'
 import { orderRecovery } from '../src/renderer/recoveryOrder'
-import { docState, openStudy, setUpStudy, tearDownStudy, textPdf } from './helpers/pdfStudy'
+import { bigPdf, docState, openStudy, setUpStudy, tearDownStudy, textPdf } from './helpers/pdfStudy'
 
 vi.setConfig({ testTimeout: 60_000 })
 beforeEach(setUpStudy)
 afterEach(tearDownStudy)
-
-/** A PDF that is too large to go with its command: a stream that nothing makes smaller. */
-async function bigPdf(): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(await textPdf(['One', 'Two']))
-  const noise = new Uint8Array(FILE_WHOLE_BYTES * 2.5)
-  let x = 1
-  for (let i = 0; i < noise.length; i++) {
-    x = (Math.imul(x, 1_103_515_245) + 12_345) >>> 0
-    noise[i] = x >>> 24
-  }
-  const ref = doc.context.register(doc.context.stream(noise))
-  doc.catalog.set(PDFName.of('IeumTestNoise'), ref)
-  return doc.save({ useObjectStreams: false })
-}
 
 interface Asked {
   readonly command: string
@@ -75,6 +60,7 @@ function nativeSide() {
         staged.delete(id)
         return {} as T
       }
+      if (name === 'parts_copy_document') throw new Error('not from its file')
       const answer = answers.get(name)
       if (answer) {
         const said = answer()
@@ -85,6 +71,7 @@ function nativeSide() {
         expect(staged.get(parts.id)!.length).toBe(parts.bytes)
         written.push({ command: name, bytes: staged.get(parts.id)! })
       }
+      if (name === 'recovery_begin') return { copyId: 'c' } as T
       return (name === 'save_as_file_bytes' ? session : { ok: true }) as T
     },
     listen: async () => () => {},
@@ -196,13 +183,18 @@ describe('a large PDF', () => {
 })
 
 describe('the recovery copy of a large PDF', () => {
-  it('goes in pieces', async () => {
+  it('goes in pieces, and once', async () => {
     const native = nativeSide()
-    const { doc } = await openBig(native)
+    const { doc, edit } = await openBig(native)
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     await act(async () => doc.writeRecovery!(docState()))
-    expect(native.written.map((w) => w.command)).toEqual(['recovery_write'])
-    expect(await pageOf(native.written[0]!.bytes)).toBe(1)
+    // the native side has no file to copy from here: it is sent the document, once
+    expect(native.written.map((w) => w.command)).toEqual(['recovery_begin'])
+    expect(native.written[0]!.bytes).toEqual(edit.getModel().originalBytes)
+    edit.services.dispatch([stroke(300)])
+    await act(async () => doc.writeRecovery!(docState()))
+    expect(native.count('recovery_begin')).toBe(1)
+    expect(native.count('recovery_append')).toBe(2)
     expect(native.staged.size).toBe(0)
     native.noTextOfAFile()
   })
@@ -222,37 +214,10 @@ describe('the recovery copy of a large PDF', () => {
       expect(await saved).toBe(true)
     })
     // only the save wrote; the copy was dropped after its first piece, and none comes after the save
-    expect(native.count('recovery_write')).toBe(0)
+    expect(native.count('recovery_begin')).toBe(0)
+    expect(native.count('recovery_append')).toBe(0)
     expect(native.written.map((w) => w.command)).toEqual(['save_file_bytes'])
     expect(native.staged.size).toBe(0)
-  })
-
-  it('rests four times as long as it took, and half a minute at least', async () => {
-    let now = 0
-    const gate = createRecoveryGate({ now: () => now })
-    const copyFor = async (ms: number) => {
-      gate.bump()
-      now += 2_000
-      await gate.run(async () => {
-        now += ms
-        return 'written'
-      })
-      const ended = now
-      gate.bump()
-      return async (after: number) => {
-        now = ended + after
-        return gate.due({ busy: false })
-      }
-    }
-    const quick = await copyFor(500)
-    expect(await quick(29_999)).toBe(false)
-    expect(await quick(30_000)).toBe(true)
-    const slow = await copyFor(9_000)
-    expect(REST_PER_WRITE * 9_000).toBe(36_000)
-    expect(await slow(35_999)).toBe(false)
-    // the app goes to the background: it is written at once
-    expect(gate.due({ busy: false, flush: true })).toBe(true)
-    expect(await slow(36_000)).toBe(true)
   })
 })
 
