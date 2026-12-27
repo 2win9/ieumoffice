@@ -314,7 +314,7 @@ function open(bytes: Uint8Array): Parts {
 const rootOf = (xml: string) => /<(?:[^\s<>/:!?]+:)?([^\s<>/:!?]+)/.exec(xml)?.[1]
 
 /** the flag of a document that records what is changed in it */
-const RECORDS_CHANGES = 4
+const RECORDS_CHANGES = 1
 
 /** Whether the header of a document says that changes are recorded, or keeps a record of one */
 function tracksChanges(xml: string): boolean {

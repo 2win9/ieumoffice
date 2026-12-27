@@ -375,7 +375,8 @@ describe('change tracking in a binary Hangul file', () => {
     const flags = (value: number) =>
       hangul5([para('글')], { info: [rec(32, Buffer.concat([u32(value), Buffer.alloc(1028)]))] })
     expect(read(flags(56)).tracked).toBe(false)
-    expect(read(flags(60)).tracked).toBe(true)
+    expect(read(flags(60)).tracked).toBe(false)
+    expect(read(flags(57)).tracked).toBe(true)
     expect(read(hangul5([para('글')], { info: [rec(96, Buffer.alloc(8))] })).tracked).toBe(true)
     expect(read(marked(hangul5([para('글')]), 0x4000)).tracked).toBe(true)
   })

@@ -30,7 +30,7 @@ import type { Piece } from './units'
 const PREVIEW = '/PrvText'
 
 /** the flag of a document that records what is changed in it */
-const RECORDS_CHANGES = 4
+const RECORDS_CHANGES = 1
 
 interface BinaryText extends FileText, HangulPieces {
   file: BinaryFile

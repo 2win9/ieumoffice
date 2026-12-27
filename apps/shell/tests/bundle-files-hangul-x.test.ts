@@ -364,7 +364,9 @@ describe('text Hangul treats in a way of its own', () => {
       return read(packZip(records)).tracked
     }
     expect(tracked('<hh:trackchageConfig flags="56"/>')).toBe(false)
-    expect(tracked('<hh:trackchageConfig flags="60"/>')).toBe(true)
+    // Hangul writes 57 while it records; 60 is in files that do not record, and hold no change
+    expect(tracked('<hh:trackchageConfig flags="60"/>')).toBe(false)
+    expect(tracked('<hh:trackchageConfig flags="57"/>')).toBe(true)
     expect(
       tracked(
         '<hh:trackChanges itemCnt="1"><hh:trackChange type="Insert" id="1"/></hh:trackChanges>',
