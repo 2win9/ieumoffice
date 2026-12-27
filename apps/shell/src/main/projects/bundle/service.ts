@@ -1013,7 +1013,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     cleanUp: () => aligner.cleanUp(),
     close() {
       for (const id of [...projects.keys()]) this.left(id)
-      state.flush()
+      state.close()
       reader.close()
     },
 

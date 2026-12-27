@@ -62,6 +62,15 @@ describe('what is remembered', () => {
     own.flush()
     expect(write).toHaveBeenCalledTimes(1)
     expect(state().of('p').cells).toEqual({ sum: 5 })
+    own.change('p', ({ cells }) => void (cells.sum = 6))
+    own.close()
+    expect(state().of('p').cells).toEqual({ sum: 6 })
+    // a reading that ends after the app does
+    vi.useFakeTimers()
+    own.change('p', ({ cells }) => void (cells.sum = 7))
+    vi.advanceTimersByTime(1_000)
+    own.close()
+    expect(write).toHaveBeenCalledTimes(2)
   })
 
   it('stays in memory when it cannot be written', () => {

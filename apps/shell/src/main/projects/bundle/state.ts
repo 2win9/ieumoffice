@@ -142,6 +142,7 @@ function projectOf(value: unknown): ProjectState {
 export class BundleState {
   private loaded: Map<ProjectId, ProjectState> | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
+  private isClosed = false
 
   constructor(private readonly deps: StateDeps) {}
 
@@ -157,7 +158,7 @@ export class BundleState {
     projects.set(projectId, state)
     change(state)
     state.proposals.splice(0, state.proposals.length - PROPOSALS_KEPT)
-    if (this.timer) return
+    if (this.timer || this.isClosed) return
     this.timer = setTimeout(() => this.flush(), WRITE_AFTER_MS)
     // waiting to write keeps no app open: it is written when that ends
     this.timer.unref?.()
@@ -184,6 +185,12 @@ export class BundleState {
     } catch (error) {
       this.deps.log('[bundle] what is remembered of the projects could not be written', error)
     }
+  }
+
+  /** The app ends: a reading that is still going on writes nothing any more */
+  close(): void {
+    this.flush()
+    this.isClosed = true
   }
 
   private projects(): Map<ProjectId, ProjectState> {
