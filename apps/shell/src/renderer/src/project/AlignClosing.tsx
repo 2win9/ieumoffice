@@ -62,6 +62,7 @@ export function AlignClosing(props: AlignClosingProps): ReactElement {
           .join(' ')}
       </p>
       {remaining.length > 0 && <p>{tx('remaining', { list: remaining.join(', ') })}</p>}
+      {preview.references > 0 && <p>{tx('references', { count: preview.references })}</p>}
     </div>
   )
 }

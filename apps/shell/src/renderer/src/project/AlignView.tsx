@@ -266,7 +266,7 @@ export function AlignView(props: AlignViewProps): ReactElement {
           title={showsPlaces && count > 0 ? tx('titleCount', { count }) : tx('title')}
           onBack={onBack}
         />
-        {showsPlaces && count > 0 && <p className="project-lead">{tx('lead')}</p>}
+        {showsPlaces && count > 0 && !result && <p className="project-lead">{tx('lead')}</p>}
       </div>
       <MessageLine message={said.message} />
       {result && (
@@ -285,7 +285,7 @@ export function AlignView(props: AlignViewProps): ReactElement {
         ))}
       {showsPlaces && (
         <>
-          {(result || count === 0) && (
+          {result || count === 0 ? (
             <AlignClosing
               aligned={result?.documents}
               preview={preview}
@@ -293,9 +293,10 @@ export function AlignView(props: AlignViewProps): ReactElement {
               path={path}
               names={names}
             />
-          )}
-          {preview.references > 0 && (
-            <p className="project-lead">{tx('references', { count: preview.references })}</p>
+          ) : (
+            preview.references > 0 && (
+              <p className="align-references">{tx('references', { count: preview.references })}</p>
+            )
           )}
           {!readOnly &&
             preview.askShort.map(({ sharedId, short }) => (

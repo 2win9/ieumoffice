@@ -225,15 +225,17 @@ function Suggestion(props: SuggestionProps): ReactElement {
           onChange={(event) => onDraft({ name: event.target.value })}
         />
         <strong>{value}</strong>
-        <span className="align-count">{tx('used', { documents, places })}</span>
-        <button
-          type="button"
-          className="project-link"
-          aria-label={`${tx('dismiss')}: ${name}`}
-          onClick={props.onDismiss}
-        >
-          {tx('dismiss')}
-        </button>
+        <span className="align-suggestion-end">
+          {tx('used', { documents, places })}
+          <button
+            type="button"
+            className="project-link"
+            aria-label={`${tx('dismiss')}: ${name}`}
+            onClick={props.onDismiss}
+          >
+            {tx('dismiss')}
+          </button>
+        </span>
       </div>
       <ul className="align-examples">
         {examples.map((each) => (

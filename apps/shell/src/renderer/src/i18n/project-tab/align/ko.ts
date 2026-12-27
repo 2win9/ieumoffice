@@ -31,7 +31,7 @@ export const ko = {
 
   local: '이 PC 안에서 찾고 바꿉니다. AI 사용량을 쓰지 않습니다.',
   localNoAi: '이 PC 안에서 찾고 바꿉니다.',
-  willKeep: '고르지 않은 {count}곳은 그대로 두고, 다음부터 옛 내용으로 세지 않습니다.',
+  willKeep: '확실한 곳에서 뺀 {count}곳은 그대로 두고, 다음부터 옛 내용으로 세지 않습니다.',
   later: '나중에',
   align: '{count}곳 맞추기',
   aligning: '맞추는 중…',

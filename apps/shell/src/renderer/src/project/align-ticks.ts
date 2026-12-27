@@ -88,19 +88,23 @@ export function ticksOf(
   return ticks
 }
 
-/** What the tick of a whole document stands for: its sure places, or all when none is sure */
-export function wholeOf({ places }: ShownDocument): readonly ShownPlace[] {
+/** What the tick of a whole document puts in: its sure places, or all when none is sure */
+function wholeOf({ places }: ShownDocument): readonly ShownPlace[] {
   const sure = places.filter(({ place }) => place.tier === 'sure')
   return sure.length > 0 ? sure : places
 }
 
-export type WholeState = 'all' | 'some' | 'none'
+/** Nothing more of these can be ticked */
+const isFull = (places: readonly ShownPlace[], ticks: ReadonlySet<string>): boolean =>
+  places.every(({ key, rivals }) => ticks.has(key) || rivals.some((rival) => ticks.has(rival)))
 
-export function wholeState(document: ShownDocument, ticks: ReadonlySet<string>): WholeState {
-  if (!document.places.some(({ key }) => ticks.has(key))) return 'none'
-  const isDone = ({ key, rivals }: ShownPlace): boolean =>
-    ticks.has(key) || rivals.some((rival) => ticks.has(rival))
-  return wholeOf(document).every(isDone) ? 'all' : 'some'
+/** How the tick of a document looks: every place in it is ticked, some are, or none is */
+export function wholeState(
+  { places }: ShownDocument,
+  ticks: ReadonlySet<string>,
+): 'all' | 'some' | 'none' {
+  if (!places.some(({ key }) => ticks.has(key))) return 'none'
+  return isFull(places, ticks) ? 'all' : 'some'
 }
 
 /** Ticks or unticks places of one document; a tick takes the ticks of its rivals away */
@@ -134,10 +138,10 @@ export function flipPlace(document: ShownDocument, last: Ticking, key: string): 
   return decide(document, last, [shown], !ticksOf([document], last).has(key))
 }
 
-/** Everything the tick of the document stands for; taking it away takes every tick in it */
+/** Ticks what is missing of what the document's tick puts in; when nothing is, takes all of it out */
 export function flipDocument(document: ShownDocument, last: Ticking): Ticking {
   const ticks = ticksOf([document], last)
-  if (wholeState(document, ticks) === 'all') {
+  if (isFull(wholeOf(document), ticks)) {
     return decide(document, last, document.places, false)
   }
   const taken = new Set(ticks)

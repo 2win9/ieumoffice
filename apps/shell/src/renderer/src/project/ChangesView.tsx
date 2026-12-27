@@ -174,7 +174,7 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
           title={count > 0 ? tx('titleCount', { name, count }) : tx('title', { name })}
           onBack={onBack}
         />
-        {count > 0 && <p className="project-lead">{tx('lead')}</p>}
+        {count > 0 && exists && <p className="project-lead">{tx('lead')}</p>}
       </div>
       <MessageLine message={said.message} />
       {answer === undefined &&

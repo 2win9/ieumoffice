@@ -7,7 +7,7 @@ export const en = {
   short: 'What should “{short}” be shortened to now?',
   shortSave: 'Use it',
 
-  tickDocument: 'Everything sure in {name}',
+  tickDocument: 'All sure places in {name}',
   places: '{count, plural, one {# place} other {# places}}',
   picked: '{picked} of {count, plural, one {# place} other {# places}}',
   openNote:
@@ -33,7 +33,7 @@ export const en = {
   local: 'Found and changed on this PC. No AI usage is spent.',
   localNoAi: 'Found and changed on this PC.',
   willKeep:
-    'The {count, plural, one {# place} other {# places}} you took out will be left as they are, and not counted as old any more.',
+    'The {count, plural, one {# sure place} other {# sure places}} you took out will be left as they are, and not counted as old any more.',
   later: 'Later',
   align: 'Align {count, plural, one {# place} other {# places}}',
   aligning: 'Aligning…',
