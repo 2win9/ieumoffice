@@ -79,7 +79,7 @@ export const nl = {
   ignoredEmpty: 'Geen.',
   restoreAria: 'Ongedaan maken: {name}',
   chatsDesc:
-    'Chats in dit project. Klik op een chat om verder te gaan in het AI-paneel van het document waarin hij het laatst werd gebruikt.',
+    'Chats in dit project. Klik op een chat om verder te gaan in het AI-paneel van het document waarin hij het laatst werd gebruikt. Een chat zonder document gaat verder op het tabblad van het project.',
   actionFailed: 'Dat lukte niet. Probeer het opnieuw.',
   loadFailed: 'Het project kon niet worden gelezen.',
   addExistingFolder: 'Bestaande map gebruiken',

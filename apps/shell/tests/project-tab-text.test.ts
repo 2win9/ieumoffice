@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LANGS } from '@genoffice/i18n'
+import { htmlLang, LANGS } from '@genoffice/i18n'
 import type { SharedKind } from '@genoffice/project-store/bundle-api'
 import { COMMON_CODES } from '../src/main/projects/bundle/values/currencies'
 import { parseShared, sayValue } from '../src/main/projects/bundle/values'
@@ -65,20 +65,43 @@ describe('paths of documents', () => {
 })
 
 describe('the strings of the project tab', () => {
-  const groups = Object.keys(projectTabStrings.en) as ProjectTabGroup[]
+  const groups = Object.keys(projectTabStrings) as ProjectTabGroup[]
   const params = (text: string) =>
     [...new Set([...text.matchAll(/\{(\w+)[},]/g)].map((match) => match[1]))].sort()
 
+  /** every string with its language and where it is */
+  const all = groups.flatMap((group) =>
+    LANGS.flatMap((lang) =>
+      Object.entries<string>(projectTabStrings[group][lang]).map(([key, text]) => ({
+        lang,
+        text,
+        at: `${lang} ${group}.${key}`,
+        english: (projectTabStrings[group].en as Record<string, string>)[key],
+      })),
+    ),
+  )
+
   it('has the same keys and the same parts to fill in every language', () => {
-    for (const [lang, strings] of Object.entries(projectTabStrings)) {
-      for (const group of groups) {
-        const english: Record<string, string> = projectTabStrings.en[group]
-        const own: Record<string, string> = strings[group]
-        expect(Object.keys(own).sort(), `${lang} ${group}`).toEqual(Object.keys(english).sort())
-        for (const [key, text] of Object.entries(own)) {
-          expect(text.trim(), `${lang} ${group}.${key}`).not.toBe('')
-          expect(params(text), `${lang} ${group}.${key}`).toEqual(params(english[key]!))
-        }
+    for (const group of groups) {
+      const keys = Object.keys(projectTabStrings[group].en).sort()
+      for (const lang of LANGS) {
+        expect(Object.keys(projectTabStrings[group][lang]).sort(), `${lang} ${group}`).toEqual(keys)
+      }
+    }
+    for (const { text, at, english } of all) {
+      expect(text, at).toBe(text.trim())
+      expect(text, at).not.toBe('')
+      expect(params(text), at).toEqual(params(english!))
+    }
+  })
+
+  it('has a form for every count of the language', () => {
+    for (const { lang, text, at } of all) {
+      const rules = new Intl.PluralRules(htmlLang(lang))
+      const needed = new Set(Array.from({ length: 201 }, (_, count) => rules.select(count)))
+      for (const [, , forms] of text.matchAll(/\{(\w+), plural,((?:\s*\w+\s*\{[^{}]*\})+)\s*\}/g)) {
+        const said = [...forms!.matchAll(/(\w+)\s*\{/g)].map((match) => match[1])
+        expect(said.sort(), at).toEqual([...needed].sort())
       }
     }
   })
@@ -91,14 +114,21 @@ describe('the strings of the project tab', () => {
     expect(projectTabText('ko', 'shared', 'written', { documents: 1, places: 2 })).toBe(
       '문서 1개, 2곳',
     )
-  })
-
-  it('reads English, with English plurals, where a language has no file yet', () => {
-    const missing = LANGS.filter((lang) => !projectTabStrings[lang])
-    for (const lang of missing) {
-      expect(projectTabText(lang, 'shell', 'settings')).toBe('Settings')
-      expect(projectTabText(lang, 'documents', 'old', { count: 1 })).toBe('1 old place')
-    }
+    const places = (lang: 'ru' | 'ar', count: number) =>
+      projectTabText(lang, 'align', 'places', { count })
+    expect([1, 3, 5, 21].map((count) => places('ru', count))).toEqual([
+      '1 место',
+      '3 места',
+      '5 мест',
+      '21 место',
+    ])
+    expect([1, 2, 3, 11, 100].map((count) => places('ar', count))).toEqual([
+      'موضع واحد',
+      'موضعان',
+      '3 مواضع',
+      '11 موضعًا',
+      '100 موضع',
+    ])
   })
 
   it('does not fill in what a name or a file brings along', () => {

@@ -79,7 +79,7 @@ export const es = {
   ignoredEmpty: 'Ninguno.',
   restoreAria: 'Deshacer: {name}',
   chatsDesc:
-    'Chats de este proyecto. Haz clic en uno para seguirlo en el panel de IA del último documento que lo usó.',
+    'Chats de este proyecto. Haz clic en uno para seguirlo en el panel de IA del último documento que lo usó. Un chat sin documento sigue en la pestaña del proyecto.',
   actionFailed: 'No funcionó. Inténtalo de nuevo.',
   loadFailed: 'No se pudo leer el proyecto.',
   addExistingFolder: 'Usar una carpeta existente',

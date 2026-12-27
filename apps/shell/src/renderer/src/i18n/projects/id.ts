@@ -77,7 +77,7 @@ export const id = {
   ignoredEmpty: 'Tidak ada.',
   restoreAria: 'Batalkan: {name}',
   chatsDesc:
-    'Obrolan di proyek ini. Klik salah satu untuk melanjutkannya di panel AI dokumen tempat obrolan itu terakhir dipakai.',
+    'Obrolan di proyek ini. Klik salah satu untuk melanjutkannya di panel AI dokumen tempat obrolan itu terakhir dipakai. Obrolan tanpa dokumen dilanjutkan di tab proyek.',
   actionFailed: 'Tidak berhasil. Silakan coba lagi.',
   loadFailed: 'Proyek tidak dapat dibaca.',
   addExistingFolder: 'Gunakan folder yang ada',
