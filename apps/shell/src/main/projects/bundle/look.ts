@@ -8,7 +8,7 @@ import type { TextUnit } from './files/types'
 import { around, inOneLine, paragraphHash } from './paragraph'
 import { TypedCells } from './typed-cells'
 import type { BundleDocument, DocumentLook, LookFor, LookPlace } from './types'
-import { findNear, findPlaces } from './values'
+import { findNear, findPlaces, prepareShared } from './values'
 import type { FoundPlace, NearMiss } from './values/types'
 
 export type Look = Pick<DocumentLook, 'places' | 'near'>
@@ -60,7 +60,8 @@ interface Found {
 }
 
 /** Finds in a text; the cells of a workbook say the same short thing again and again */
-function finder(shared: LookFor['shared']): (text: string) => Found {
+function finder(items: LookFor['shared']): (text: string) => Found {
+  const shared = prepareShared(items)
   const known = new Map<string, Found>()
   return (text) => {
     const same = known.get(text)

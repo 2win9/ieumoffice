@@ -17,7 +17,7 @@ import type {
   RewriteResult,
   ValuesResult,
 } from './types'
-import { findPlaces } from './values'
+import { findPlaces, prepareShared } from './values'
 import type { SharedValue } from './values/types'
 import { valuesIn } from './values-in'
 import { WeightedCache } from './weighted-cache'
@@ -89,12 +89,17 @@ export class DocumentWork {
       case 'readCells':
         return this.workbook(work.document, (bytes) => readLinkedCells(bytes, work.cells))
       case 'holdOld':
-        return work.texts.map((text) => holdsOld(text, work.shared))
+        return this.holdOld(work)
       case 'rewrite':
         return this.rewrite(work)
       case 'hashOf':
         return hashFile(work.path)
     }
+  }
+
+  private holdOld({ texts, shared }: WorkRequests['holdOld']): boolean[] {
+    const items = prepareShared(shared)
+    return texts.map((text) => holdsOld(text, items))
   }
 
   private async textOf({ document, indexed }: OfDocument): Promise<ReadText | Refused> {

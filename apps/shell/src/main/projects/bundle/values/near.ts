@@ -6,7 +6,7 @@
 import { readMoney, type CountFind } from './amount'
 import { civilDate, LASTING, type CivilDate } from './calendar'
 import { readDates, type DateFind } from './date'
-import { amountOf, minutesOf } from './held'
+import { amountOf, minutesOf, perShared } from './held'
 import { monthNames, once } from './names'
 import { AND, TO } from './periods'
 import {
@@ -280,24 +280,26 @@ function oldValues<T>(
   )
 }
 
+const oldOnes = perShared((shared) => ({
+  dates: oldValues(shared, 'date', ({ value }) => civilDate(value)).filter(({ item, value }) => {
+    // the day of the current value too, in another year: nothing here is old
+    const now = civilDate(item.value)
+    return now?.month !== value.month || now.day !== value.day
+  }),
+  times: oldValues(shared, 'time', ({ value }) => minutesOf(value)),
+  // a sum of one or two figures is like any other small number
+  amounts: oldValues(shared, 'amount', amountOf).filter(
+    ({ value }) => value >= 10 ** (FEWEST_FIGURES - 1),
+  ),
+}))
+
 /** Loose finds of old dates, times and amounts, outside `places` and every known notation */
 export function findNear(
   text: string,
   shared: readonly SharedValue[],
   places: readonly FoundPlace[],
 ): NearMiss[] {
-  const dates = oldValues(shared, 'date', ({ value }) => civilDate(value)).filter(
-    ({ item, value }) => {
-      // the day of the current value too, in another year: nothing here is old
-      const now = civilDate(item.value)
-      return now?.month !== value.month || now.day !== value.day
-    },
-  )
-  const times = oldValues(shared, 'time', ({ value }) => minutesOf(value))
-  // a sum of one or two figures is like any other small number
-  const amounts = oldValues(shared, 'amount', amountOf).filter(
-    ({ value }) => value >= 10 ** (FEWEST_FIGURES - 1),
-  )
+  const { dates, times, amounts } = oldOnes(shared)
   const twin = plainTwin(text)
   if (!(dates.length || times.length || amounts.length) || !/\d|시/.test(twin)) return []
 

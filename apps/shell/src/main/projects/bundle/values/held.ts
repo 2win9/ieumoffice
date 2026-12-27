@@ -13,6 +13,36 @@ export const amountOf = ({ value }: HeldValue): number | null =>
 /** An amount that does not name its currency is in won */
 export const currencyOf = (held: HeldValue): string => held.currency ?? 'KRW'
 
+/** The lists `prepareShared` made: they stay as they are */
+const prepared = new WeakSet<readonly SharedValue[]>()
+
+/**
+ * A copy of the shared items for looking through many paragraphs with `findPlaces` and
+ * `findNear`: what those make of the items is made once and not for each paragraph.
+ */
+export function prepareShared(shared: readonly SharedValue[]): readonly SharedValue[] {
+  const copy = structuredClone(shared) as SharedValue[]
+  for (const item of copy) {
+    for (const old of item.was) Object.freeze(old)
+    Object.freeze(item.was)
+    Object.freeze(item)
+  }
+  prepared.add(Object.freeze(copy))
+  return copy
+}
+
+/** What `make` makes of a list of items, remembered for a prepared one */
+export function perShared<T>(
+  make: (shared: readonly SharedValue[]) => T,
+): (shared: readonly SharedValue[]) => T {
+  const made = new WeakMap<readonly SharedValue[], T>()
+  return (shared) => {
+    if (!prepared.has(shared)) return make(shared)
+    if (!made.has(shared)) made.set(shared, make(shared))
+    return made.get(shared)!
+  }
+}
+
 /** One value of one shared item, the current one or an old one */
 export interface Held<T> {
   item: SharedValue
