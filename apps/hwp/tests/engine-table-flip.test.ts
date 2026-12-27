@@ -5,8 +5,9 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import init, { HwpDocument } from '@rhwp/core'
+import JSZip from 'jszip'
 import { beforeAll, describe, expect, it } from 'vitest'
-import init from '@rhwp/core'
 import { tableCommands } from '../studio-plugin/hancom-keys.mjs'
 import { turnedLook, turnedSides, FLIPS } from '../studio-plugin/table-flip.mjs'
 import HANGUL from './fixtures/hangul-table-structure.json'
@@ -160,5 +161,47 @@ describe('what turns with a cell', () => {
     expect(turnedLook(look, FLIPS.cols)).toMatchObject({ diagonalSlash: 0, diagonalBackSlash: 2 })
     expect(turnedLook(look, FLIPS.half)).toBeNull()
     expect(turnedLook(look, FLIPS.both)).toEqual({ centerLine: 'HORIZONTAL' })
+  })
+})
+
+describe('the centre lines of a cell', () => {
+  const LINES = ['NONE', 'VERTICAL', 'HORIZONTAL', 'CROSS']
+
+  /** A table of four cells, each with a centre line of its own. */
+  function crossed() {
+    const { doc, at } = documentWithTable(2, 2)
+    const editor = tableEditor(doc, at)
+    LINES.forEach((centerLine, i) =>
+      editor.wasm.setCellProperties(0, at.ppi, at.ci, i, { centerLine }),
+    )
+    const linesOf = (opened: HwpDocument) =>
+      LINES.map((_, i) => {
+        const cell = tableEditor(opened, at).wasm.getCellProperties(0, at.ppi, at.ci, i)
+        return cell.centerLine ?? 'NONE'
+      })
+    return { doc, linesOf }
+  }
+
+  // Every one of them came back as VERTICAL from a .hwpx
+  it('are the same in the file opened again, of either kind', () => {
+    const { doc, linesOf } = crossed()
+    expect(linesOf(doc)).toEqual(LINES)
+    expect(linesOf(new HwpDocument(doc.exportHwp()))).toEqual(LINES)
+    expect(linesOf(new HwpDocument(doc.exportHwpx()))).toEqual(LINES)
+  })
+
+  // Hangul 2024 writes VERTICAL for each, and tells them apart by the two attributes beside it. It
+  // read a file with HORIZONTAL or CROSS in it as one without the line
+  it('are written to a .hwpx the way Hangul writes them', async () => {
+    const zip = await JSZip.loadAsync(crossed().doc.exportHwpx())
+    const header = await zip.file('Contents/header.xml')!.async('string')
+    const lines = [
+      ...header.matchAll(
+        /centerLine="([^"]*)" breakCellSeparateLine="(\d)"[^>]*>\s*<hh:slash[^>]*Crooked="(\d)"/g,
+      ),
+    ]
+      .map(([, center, across, down]) => `${center} ${down} ${across}`)
+      .filter((line) => !line.startsWith('NONE'))
+    expect(lines.sort()).toEqual(['VERTICAL 0 1', 'VERTICAL 3 0', 'VERTICAL 3 1'])
   })
 })

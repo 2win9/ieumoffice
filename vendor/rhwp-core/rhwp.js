@@ -3245,6 +3245,21 @@ export class HwpDocument {
         }
     }
     /**
+     * [ieum] A small HWP document holding what the engine's clipboard does, and nothing else of this
+     * one: another window opens it and takes it in with `importParagraphBlock`. Throws when the
+     * clipboard is empty or holds something that cannot be carried over.
+     * @returns {Uint8Array}
+     */
+    exportClipboardDocument() {
+        const ret = wasm.hwpdocument_exportClipboardDocument(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
      * 컨트롤 객체를 HTML 문자열로 변환한다.
      * @param {number} section_idx
      * @param {number} para_idx

@@ -83,14 +83,29 @@ export function cellTextWidth(wasm, sec, ppi, path) {
   return cell.width - margins.paddingLeft - margins.paddingRight
 }
 
+/** The width the text of the text box at the end of `path` has. Null for one of grouped objects. */
+function boxTextWidth(wasm, sec, ppi, path) {
+  const { controlIndex, cellIndex } = path[path.length - 1]
+  const outer = path.slice(0, -1)
+  const box =
+    outer.length > 0
+      ? wasm.getCellShapePropertiesByPath(sec, ppi, JSON.stringify(outer), controlIndex)
+      : wasm.getShapeProperties(sec, ppi, controlIndex)
+  const width = box.width - box.tbMarginLeft - box.tbMarginRight
+  return cellIndex === 0 && width > 0 ? width : null
+}
+
 /**
- * The widths a table can fit where the caret is (HWPUNIT): the column's or the cell's, and the
- * paragraph's within that. `rect` is where the caret is drawn.
+ * The widths a table can fit where the caret is (HWPUNIT): the column's, the cell's or the text
+ * box's, and the paragraph's within that. `rect` is where the caret is drawn. Null where the width
+ * cannot be told.
  */
 export function fittingWidths(wasm, pos, rect) {
   const { sectionIndex: sec, parentParaIndex: ppi } = pos
   const path = cellPathOf(pos)
-  const all = path ? cellTextWidth(wasm, sec, ppi, path) : columnWidth(wasm, sec, rect)
+  const holderWidth = pos.isTextBox ? boxTextWidth : cellTextWidth
+  const all = path ? holderWidth(wasm, sec, ppi, path) : columnWidth(wasm, sec, rect)
+  if (all === null) return null
   const shape = path
     ? wasm.getCellParaPropertiesAtByPath(sec, ppi, JSON.stringify(path))
     : wasm.getParaPropertiesAt(sec, pos.paragraphIndex)
@@ -176,21 +191,17 @@ function createInBody(wasm, pos, options, edit) {
 
 /**
  * Takes out the empty paragraph the engine leaves after a table in a cell, also where another
- * follows; true when it did. There is no call for that: the two are joined, and the text gets back
- * its own shape. Its style could not be given back, so with another style the empty one stays.
+ * follows; true when it did. There is no call for that: the two are joined, and the text keeps its
+ * own style and shape.
  */
 function dropSpareInCell(wasm, sec, ppi, at, spare) {
   const next = spare + 1
   if (next >= wasm.getCellParagraphCountByPath(sec, ppi, at(0))) return false
-  const styleOf = (para) => wasm.getCellStyleAtByPath(sec, ppi, at(para))?.id
-  if (styleOf(spare) !== styleOf(next)) return false
-  const { paraShapeId } = wasm.getCellParaPropertiesAtByPath(sec, ppi, at(next))
   wasm.mergeParagraphInCellByPath(sec, ppi, at(next))
-  wasm.setCellParaShapeIdByPath(sec, ppi, at(spare), paraShapeId)
   return true
 }
 
-/** The same in a paragraph of a cell, at whatever depth. */
+/** The same in a paragraph of a cell or a text box, at whatever depth. */
 function createInCell(wasm, pos, path, options, edit) {
   const { sectionIndex: sec, parentParaIndex: ppi, charOffset } = pos
   const at = (para) => JSON.stringify(toParagraph(path, para))
