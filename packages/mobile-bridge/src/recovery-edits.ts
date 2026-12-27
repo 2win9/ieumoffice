@@ -19,8 +19,9 @@ import { invokeMobileCommand, parseMobileCommandError, type MobileClient } from 
 export type RecoveryEditsClient = Pick<MobileClient, 'transport'>
 
 /**
- * How long the native side may take to copy a document from its own file. One in the cloud may have
- * to be downloaded again for it, and the page has the bytes at hand.
+ * How long the native side is waited for alone, while it copies a document from its own file. After
+ * that the page sends the bytes it has as well, and the first to be whole is taken: a file in the
+ * cloud may have to be downloaded again, and an app behind others copies several times slower.
  */
 export const DOCUMENT_COPY_WAIT_MS = 5000
 
@@ -47,7 +48,7 @@ export interface AppendRecoveryEditsInput {
 
 /**
  * Begins a new copy: the native side copies the document from its file, and is sent it where it
- * cannot. The copy before it stays until the first state of this one is written.
+ * cannot or takes long. The copy before it stays until the first state of this one is written.
  */
 export async function beginRecoveryEdits(
   client: RecoveryEditsClient,
@@ -59,43 +60,69 @@ export async function beginRecoveryEdits(
       ...content,
     })
   if (!wanted()) throw new FileContentDropped()
-  const parts =
-    document.byteLength > FILE_WHOLE_BYTES
-      ? await copyOnNative(client, sessionId, document.byteLength)
-      : null
-  if (!parts) return withFileContent(client, document, begin, { wanted })
+  if (document.byteLength <= FILE_WHOLE_BYTES) {
+    return withFileContent(client, document, begin, { wanted })
+  }
+  const copy = copyOnNative(client, sessionId, document.byteLength)
   try {
-    if (!wanted()) throw new FileContentDropped()
+    await copy.wait(DOCUMENT_COPY_WAIT_MS)
+    if (!copy.staged()) {
+      let givenUp = false
+      let asked = false
+      const beginOnce = (content: FileContentArgs) => {
+        asked = true
+        return begin(content)
+      }
+      const goOn = () => {
+        givenUp = !wanted()
+        return !givenUp && !copy.staged()
+      }
+      try {
+        return await withFileContent(client, document, beginOnce, { wanted: goOn })
+      } catch (err) {
+        // The copy is as good when a piece could not be written, for want of room perhaps. Once the
+        // native side was asked to begin, its answer stands.
+        if (givenUp || asked || !copy.staged()) throw err
+      }
+    }
+    const parts = copy.staged()
+    if (!parts || !wanted()) throw new FileContentDropped()
     return await begin({ parts })
   } finally {
-    discardStaged(client, parts)
+    copy.end()
   }
 }
 
-/** The document copied on the native side, or null when that failed or took too long. */
-async function copyOnNative(
-  client: RecoveryEditsClient,
-  sessionId: string,
-  bytes: number,
-): Promise<StagedFile | null> {
-  const copying = invokeMobileCommand<StagedFile>(client.transport, 'mobile_parts_copy_document', {
+/** The document on its way from its file on the native side. `end` deletes it, now or when it comes. */
+function copyOnNative(client: RecoveryEditsClient, sessionId: string, bytes: number) {
+  let staged: StagedFile | null = null
+  let ended = false
+  const settled = invokeMobileCommand<StagedFile>(client.transport, 'mobile_parts_copy_document', {
     sessionId,
-  }).catch(() => null)
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<'late'>((resolve) => {
-    timer = setTimeout(() => resolve('late'), DOCUMENT_COPY_WAIT_MS)
-  })
-  const copied = await Promise.race([copying, late])
-  clearTimeout(timer)
-  if (copied === 'late') {
-    void copying.then((staged) => staged && discardStaged(client, staged))
-    return null
+  }).then(
+    (copied) => {
+      if (ended || copied.bytes !== bytes) discardStaged(client, copied)
+      else staged = copied
+    },
+    () => {},
+  )
+  return {
+    /** The copy once it is whole and of the right length, else null. */
+    staged: (): StagedFile | null => staged,
+    /** Until it is there or has failed, but no longer than this. */
+    wait: async (ms: number): Promise<void> => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms)
+      })
+      await Promise.race([settled, late])
+      clearTimeout(timer)
+    },
+    end: (): void => {
+      ended = true
+      if (staged) discardStaged(client, staged)
+    },
   }
-  if (copied && copied.bytes !== bytes) {
-    discardStaged(client, copied)
-    return null
-  }
-  return copied
 }
 
 function discardStaged(client: RecoveryEditsClient, { id }: StagedFile): void {

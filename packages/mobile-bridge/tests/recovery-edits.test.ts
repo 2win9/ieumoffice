@@ -204,6 +204,129 @@ describe('a new recovery copy', () => {
   })
 })
 
+describe('a document that takes the native side long to copy', () => {
+  const PIECE_MS = 100
+  const PIECES = Math.ceil(LARGE.length / FILE_PIECE_BYTES)
+  /** While the third piece is on its way. */
+  const AMID = DOCUMENT_COPY_WAIT_MS + PIECE_MS * 2.5
+  const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+  /** The copy comes `copyMs` after it was asked for; each piece takes `PIECE_MS`. */
+  const slowSide = (copyMs: number, on?: Parameters<typeof nativeSide>[1], file = LARGE) =>
+    nativeSide(file, async (call, nth) => {
+      if (call.command === 'mobile_parts_copy_document') await after(copyMs)
+      if (call.command === 'mobile_parts_append') await after(PIECE_MS)
+      await on?.(call, nth)
+    })
+  /** Until all is quiet: how it ended. */
+  const outcome = async (side: ReturnType<typeof nativeSide>, wanted?: () => boolean) => {
+    const begun = beginRecoveryEdits(side.client, { ...KEYS, document: LARGE, wanted }).then(
+      ({ copyId }) => copyId,
+      (err: unknown) => err,
+    )
+    await vi.advanceTimersByTimeAsync(DOCUMENT_COPY_WAIT_MS * 3)
+    expect(side.staged.size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+    return begun
+  }
+  const begunWithPieces = (side: ReturnType<typeof nativeSide>) => {
+    const [{ args }] = side.of('recovery_begin')
+    return (args.parts as { id: string }).id === side.of('parts_append')[0].args.id
+  }
+
+  it('is taken from the copy that comes while the pieces go, and no more of them are sent', async () => {
+    const side = slowSide(AMID)
+    expect(await outcome(side)).toBe(side.copy().id)
+    expect(side.of('parts_append')).toHaveLength(3)
+    expect(side.of('recovery_begin')).toHaveLength(1)
+    expect(begunWithPieces(side)).toBe(false)
+    expect(equal(side.copy().document, LARGE)).toBe(true)
+  })
+
+  it('goes in pieces to the end when the copy fails late or is of another length', async () => {
+    const failing = slowSide(AMID, ({ command }) => {
+      if (command === 'mobile_parts_copy_document') throw refused('mobile.parts.documentChanged')
+    })
+    for (const side of [failing, slowSide(AMID, undefined, LARGE.subarray(1))]) {
+      expect(await outcome(side)).toBe(side.copy().id)
+      expect(side.of('parts_append')).toHaveLength(PIECES)
+      expect(side.of('recovery_begin')).toHaveLength(1)
+      expect(equal(side.copy().document, LARGE)).toBe(true)
+    }
+  })
+
+  it('is begun once when the copy comes after the pieces, or while they are taken', async () => {
+    const sent = DOCUMENT_COPY_WAIT_MS + PIECE_MS * PIECES
+    for (const copyMs of [sent + 50, sent + 5000]) {
+      const side = slowSide(copyMs, ({ command }) =>
+        command === 'mobile_recovery_begin' ? after(100) : undefined,
+      )
+      expect(await outcome(side)).toBe(side.copy().id)
+      expect(side.of('recovery_begin')).toHaveLength(1)
+      expect(begunWithPieces(side)).toBe(true)
+      expect(equal(side.copy().document, LARGE)).toBe(true)
+    }
+  })
+
+  it('is given up between two pieces, whether the copy is there or comes later', async () => {
+    for (const copyMs of [AMID, AMID + 5000]) {
+      const side = slowSide(copyMs)
+      // no is said once: what is wanted after that is another copy
+      let said = 0
+      const wanted = () => side.of('parts_append').length < 3 || said++ > 0
+      expect(await outcome(side, wanted)).toBeInstanceOf(FileContentDropped)
+      expect(side.of('parts_append')).toHaveLength(3)
+      expect(side.of('recovery_begin')).toEqual([])
+    }
+  })
+
+  it('leaves nothing staged when it cannot be begun with the late copy, and is not tried twice', async () => {
+    const side = slowSide(AMID, ({ command }) => {
+      if (command === 'mobile_recovery_begin') throw refused('mobile.recovery.writeFailed')
+    })
+    expect(await outcome(side)).toMatchObject({ messageKey: 'mobile.recovery.writeFailed' })
+    expect(side.of('recovery_begin')).toHaveLength(1)
+    expect(begunWithPieces(side)).toBe(false)
+  })
+
+  const thirdPieceFails: Parameters<typeof nativeSide>[1] = ({ command }, nth) => {
+    if (command === 'mobile_parts_append' && nth === 3) throw refused('mobile.fs.ioError')
+  }
+
+  it('goes on with the copy that is there when a piece cannot be written', async () => {
+    const side = slowSide(AMID, thirdPieceFails)
+    expect(await outcome(side)).toBe(side.copy().id)
+    expect(side.of('parts_append')).toHaveLength(3)
+    expect(side.of('recovery_begin')).toHaveLength(1)
+    expect(begunWithPieces(side)).toBe(false)
+    expect(equal(side.copy().document, LARGE)).toBe(true)
+  })
+
+  it('does not go on after such a piece when it is not wanted any more', async () => {
+    const side = slowSide(AMID, thirdPieceFails)
+    const wanted = () => side.of('parts_append').length < 3
+    expect(await outcome(side, wanted)).toBeInstanceOf(FileContentDropped)
+    expect(side.of('recovery_begin')).toEqual([])
+  })
+
+  it('tells of such a piece when there is no copy yet', async () => {
+    const side = slowSide(AMID + 5000, thirdPieceFails)
+    expect(await outcome(side)).toMatchObject({ messageKey: 'mobile.fs.ioError' })
+    expect(side.of('recovery_begin')).toEqual([])
+  })
+
+  it('is not begun again with the copy when it could not be begun with the pieces', async () => {
+    const side = slowSide(DOCUMENT_COPY_WAIT_MS + PIECE_MS * PIECES + 50, async ({ command }) => {
+      if (command !== 'mobile_recovery_begin') return
+      await after(100)
+      throw refused('mobile.recovery.writeFailed')
+    })
+    expect(await outcome(side)).toMatchObject({ messageKey: 'mobile.recovery.writeFailed' })
+    expect(side.of('recovery_begin')).toHaveLength(1)
+    expect(begunWithPieces(side)).toBe(true)
+  })
+})
+
 describe('the log of a recovery copy', () => {
   const begun = async (on?: Parameters<typeof nativeSide>[1]) => {
     const side = nativeSide(new Uint8Array(4), on)
