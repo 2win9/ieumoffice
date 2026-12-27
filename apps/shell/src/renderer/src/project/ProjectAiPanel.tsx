@@ -151,6 +151,9 @@ export function ProjectAiPanel({ project, onShow }: ProjectAiPanelProps): ReactE
             onView: (section) =>
               onShow(section ? { kind: 'settings', section } : { kind: 'documents' }),
             onNoticeAcknowledge: ai.acknowledgeNotice,
+            // a new item is written nowhere yet: its row says what to do next
+            onTaken: (shared) =>
+              onShow(shared.length > 0 ? { kind: 'align', shared } : { kind: 'documents' }),
             headActions: (
               <>
                 <AiPanelSideButton

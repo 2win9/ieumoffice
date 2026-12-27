@@ -98,6 +98,7 @@ import {
   openAskScope,
   projectToolNote,
   startedToolNote,
+  storedProposals,
   storedToolNotes,
   toolRecordOf,
   type AskToolLabels,
@@ -105,6 +106,7 @@ import {
 } from './kb-ask-project'
 import { kbAskProjectText } from './kb-ask-project-strings'
 import { projectTabText } from './i18n/project-tab'
+import { SharedProposalCard } from './project/SharedProposalCard'
 import { useI18n } from './locale'
 import { CODEX_MAY_KEEP_HISTORY, changeAiSettings } from './settings-ai'
 import type { SubscriptionConnection } from './subscription-client'
@@ -158,6 +160,8 @@ interface AskMessage {
   skillProposals?: string[]
   /** "remembered / changed / removed" lines of a project chat (spec 5.6) */
   memory?: ProjectMemoryLine[]
+  /** the numbers of the shared content changes the model proposed: a card each */
+  proposals?: string[]
   /** tools another editor ran for this message: one summary line, never expanded (spec 5.3.2) */
   otherTools?: { editor: ProjectEditor; fileRef?: string; count: number }
   /** read back from a saved chat: its question cards are read-only */
@@ -213,6 +217,8 @@ export interface AskedProject {
   onView: (section?: ProjectScreenSection) => void
   /** the first-connection notice was read; here it stands in the panel, as in the editors */
   onNoticeAcknowledge: () => void
+  /** proposed values were taken over: these shared items had another one before */
+  onTaken: (shared: string[]) => void
   /** the buttons at the end of the head */
   headActions: ReactNode
 }
@@ -344,6 +350,7 @@ export function KbAskPanel({
       : {}),
     ...(entry.skills && entry.skills.length > 0 ? { skills: entry.skills } : {}),
     ...(entry.memory.length > 0 ? { memory: entry.memory } : {}),
+    proposals: storedProposals(entry.tools),
     ...(entry.otherEditorTools ? { otherTools: entry.otherEditorTools } : {}),
   })
 
@@ -511,6 +518,16 @@ export function KbAskPanel({
           run: projectChatRef.current.run,
           lang: () => langRef.current,
           onMemoryEdit: (line) => patchLast((last) => ({ memory: [...(last.memory ?? []), line] })),
+          // the cards belong to a project's own tab
+          ...(projectRef.current && window.projectBundleApi
+            ? {
+                proposals: {
+                  propose: (args) => window.projectBundleApi!.propose(args),
+                  onProposed: (id) =>
+                    patchLast((last) => ({ proposals: [...(last.proposals ?? []), id] })),
+                },
+              }
+            : {}),
         }),
         docSkill,
         inlineQuestions.askQuestionsSkill,
@@ -1075,6 +1092,15 @@ export function KbAskPanel({
               />
             ))}
             {m.skillProposals?.map((key) => skillCards.render(key))}
+            {project &&
+              m.proposals?.map((id) => (
+                <SharedProposalCard
+                  key={id}
+                  projectId={project.item.id}
+                  id={id}
+                  onTaken={project.onTaken}
+                />
+              ))}
             {m.text &&
               (m.role === 'assistant' ? (
                 <AiAssistantBody

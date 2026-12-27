@@ -31,6 +31,7 @@ import {
   pathInsideFolder,
   askScopeFailure,
   openAskScope,
+  storedProposals,
   storedToolNotes,
   toolRecordOf,
 } from '../src/renderer/src/kb-ask-project'
@@ -337,7 +338,15 @@ async function renderPanel({
           onOpenAiSettings: vi.fn(),
           onOpenPath,
           ...(project
-            ? { project: { item: project, onView, onNoticeAcknowledge, headActions: null } }
+            ? {
+                project: {
+                  item: project,
+                  onView,
+                  onNoticeAcknowledge,
+                  onTaken: vi.fn(),
+                  headActions: null,
+                },
+              }
             : { onGoToRecents: vi.fn() }),
         }),
       ),
@@ -404,7 +413,7 @@ describe('on home', () => {
     expect(kbOpenScope).not.toHaveBeenCalled()
     expect(bridge.readContext).not.toHaveBeenCalled()
     expect(bridge.openScope).not.toHaveBeenCalled()
-    expect(toolNames()).not.toContain('project_list_files')
+    expect(toolNames().filter((name) => name.startsWith('project_'))).toEqual([])
     await answer([{ type: 'delta', text: 'Allowed.' }, { type: 'done' }])
     expect(bridge.appendChat).not.toHaveBeenCalled()
     expect(host.querySelector('.kb-ask-nosave')!.textContent).toBe(strings.en.askNoSave)
@@ -774,6 +783,31 @@ describe('kb-ask-project helpers', () => {
     expect(askScopeFailure(ipc(KB_GROUP_EMPTY), null)).toBe('group-gone')
     expect(askScopeFailure(ipc(KB_GROUP_EMPTY), 'p1')).toBe('group-gone')
     expect(askScopeFailure(ipc(PROJECT_UNAVAILABLE), 'p1')).toBe('project-missing')
+  })
+
+  it('keeps the number of a proposal and nothing else of it', () => {
+    const call = {
+      id: '1',
+      name: 'project_propose_shared',
+      input: { changes: [{ name: 'Date', kind: 'date', value: '2027-03-21' }] },
+    }
+    const record = toolRecordOf(call, {
+      output: 'Proposal card-1\nProposed values:\n- Date (date): 2027-03-21',
+      summary: 'Proposed',
+    })
+    expect(record).toEqual({ name: call.name, summary: 'Proposed', output: 'Proposal card-1' })
+    const refused = toolRecordOf(call, {
+      output: 'Nothing was proposed. The value of "Date" cannot be read.',
+      summary: 'Could not propose',
+      isError: true,
+    })
+    expect(refused).toEqual({ name: call.name, summary: 'Could not propose', isError: true })
+    expect(storedProposals([record, refused, record])).toEqual(['card-1', 'card-1'])
+    expect(storedProposals(undefined)).toEqual([])
+    // the card stands for the one that went through
+    expect(
+      storedToolNotes([record, refused], { search: '', read: '', create: '' }).map((n) => n.label),
+    ).toEqual(['Could not propose'])
   })
 
   it('keeps a tool’s output only for the remember tool', () => {
