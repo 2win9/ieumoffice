@@ -958,6 +958,15 @@ export function IconLock(props: IconProps) {
   )
 }
 
+export function IconLockOpen(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M 8 11 V 7.5 a 4 4 0 0 1 7.6 -1.7" />
+    </Svg>
+  )
+}
+
 /* ---------- View ---------- */
 
 function Magnifier({ children }: { children?: ReactNode }) {

@@ -3,7 +3,7 @@
  * borders. Table Layout: what is picked, rows and columns, merged cells, sizes and alignment.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ColorPicker, Dropdown } from '@genoffice/ui'
+import { ColorPicker, Dropdown, type ThemeColorPick } from '@genoffice/ui'
 import type { TableBorderPreset } from '@genoffice/pptx-engine'
 import type { TableStyleFlags, TableStyleSample } from '../../shared/ipc'
 import { armColorInput } from '../color-input'
@@ -219,7 +219,11 @@ export function RibbonTableDesignTab({ rb }: { rb: RibbonTabCtx }) {
     setInsertDrop(null)
     setCollapseOpen(null)
   }
-  const palette = (value: string, auto: string | null, onPick: (hex: string | null) => void) => (
+  const palette = (
+    value: string,
+    auto: string | null,
+    onPick: (hex: string | null, theme?: ThemeColorPick) => void,
+  ) => (
     <div className="rb-color-pop">
       <ColorPicker
         value={value}
@@ -230,9 +234,9 @@ export function RibbonTableDesignTab({ rb }: { rb: RibbonTabCtx }) {
           moreColors: t('ribbonMoreColors'),
           eyedropper: t('ribbonEyedropper'),
         }}
-        onPick={(hex) => {
+        onPick={(hex, theme) => {
           setInsertDrop(null)
-          onPick(hex)
+          onPick(hex, theme)
         }}
         moreInputProps={{
           onPointerDown: (e) => armColorInput(e.currentTarget),
@@ -343,9 +347,11 @@ export function RibbonTableDesignTab({ rb }: { rb: RibbonTabCtx }) {
           }
           disabled={disabled}
           dropKey="tableShading"
-          onMain={() => tools.shadeCells(tools.shade)}
+          onMain={() => tools.shadeCells(tools.shade, tools.shadeTheme)}
         >
-          {palette(tools.shade, t('ribbonNoShading'), (hex) => tools.shadeCells(hex ?? 'none'))}
+          {palette(tools.shade, t('ribbonNoShading'), (hex, theme) =>
+            tools.shadeCells(hex ?? 'none', theme),
+          )}
         </Big>
       </Group>
       <div className="ribbon-sep" />
@@ -422,8 +428,8 @@ export function RibbonTableDesignTab({ rb }: { rb: RibbonTabCtx }) {
               </Tool>
               {rb.insertDrop === 'tablePen' && (
                 <div onMouseDown={(e) => e.stopPropagation()}>
-                  {palette(pen.color ?? BLACK, t('ribbonTdAutomatic'), (color) =>
-                    tools.setPen({ color }),
+                  {palette(pen.color ?? BLACK, t('ribbonTdAutomatic'), (color, theme) =>
+                    tools.setPen({ color, theme }),
                   )}
                 </div>
               )}

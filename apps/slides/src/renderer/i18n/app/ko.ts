@@ -232,6 +232,8 @@ export const ko = {
   appStatusPictureSaveFailed: '그림으로 저장 실패: {error}',
   appCtxUngroup: '그룹 해제',
   appCtxRegroup: '다시 그룹화',
+  appCtxLock: '잠금',
+  appCtxUnlock: '잠금 해제',
   appCtxAlignLeft: '왼쪽 맞춤',
   appCtxAlignCenterH: '가운데 맞춤',
   appCtxAlignRight: '오른쪽 맞춤',

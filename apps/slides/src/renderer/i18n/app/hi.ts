@@ -241,6 +241,8 @@ export const hi = {
   appStatusPictureSaveFailed: 'चित्र के रूप में सहेजना विफल: {error}',
   appCtxUngroup: 'समूह हटाएँ',
   appCtxRegroup: 'पुनः समूहित करें',
+  appCtxLock: 'लॉक करें',
+  appCtxUnlock: 'अनलॉक करें',
   appCtxAlignLeft: 'बाएँ संरेखित करें',
   appCtxAlignCenterH: 'क्षैतिज रूप से केंद्रित करें',
   appCtxAlignRight: 'दाएँ संरेखित करें',

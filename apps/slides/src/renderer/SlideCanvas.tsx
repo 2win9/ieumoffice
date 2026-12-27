@@ -66,6 +66,7 @@ import {
 import { EDGE_GRIP_PX, isPromptPlaceholder, textHitAtPoint } from './text-hit-area'
 import type { EditCaret, EditPointsState } from './action-context'
 import { findOnSlide, memberOnSlide } from './group-members'
+import { LockedFrame, ObjectFrames } from './ObjectFrames'
 import { MotionPathDraw } from './MotionPathDraw'
 import { MotionPathHandles } from './MotionPathHandles'
 import { motionPathFromPx, type PathDrawKind, type PathPointMenuRow } from './motion-path-edit'
@@ -321,6 +322,9 @@ export function selectionChromeColor(
  * Rendered once to an offscreen canvas (4× for retina) and applied to the
  * Transformer's `rotater` anchor as a fill pattern (Konva anchors are Rects). */
 const ROTATER_SIZE = 19
+/** How far over the frame the rotate handle is, and how large the round handles are (screen px) */
+const ROTATER_GAP = 28
+const ANCHOR_SIZE = 9
 let rotaterIcon: HTMLCanvasElement | null = null
 function getRotaterIcon(): HTMLCanvasElement {
   if (rotaterIcon) return rotaterIcon
@@ -391,10 +395,13 @@ function makeRotateCursor(sizePx: number): string {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hot} ${hot}, crosshair`
 }
 
-/** Restyle the Transformer's rotate anchor from the default square into the rotate icon.
+/** Restyle the Transformer's anchors: round ones, and the rotate icon instead of its default square.
  * `size` is in canvas px (the caller applies zoom compensation and low-zoom shrinking). */
 function styleRotaterAnchor(anchor: Konva.Rect, size: number): void {
-  if (!anchor.hasName('rotater')) return
+  if (!anchor.hasName('rotater')) {
+    anchor.cornerRadius(anchor.width() / 2)
+    return
+  }
   anchor.setAttrs({
     width: size,
     height: size,
@@ -406,6 +413,30 @@ function styleRotaterAnchor(anchor: Konva.Rect, size: number): void {
     fillPatternImage: getRotaterIcon(),
     fillPatternRepeat: 'no-repeat',
     fillPatternScale: { x: size / (ROTATER_SIZE * 4), y: size / (ROTATER_SIZE * 4) },
+  })
+}
+
+const dressed = new WeakSet<Konva.Transformer>()
+
+/**
+ * Gives a white selection frame a near-black edge around it. It vanishes on dark, and shows where the
+ * frame runs over something light, as that of a dark shape on a white slide does.
+ */
+function dressFrame(tr: Konva.Transformer | null): void {
+  const frame = tr?.findOne<Konva.Shape>('.back')
+  const draw = frame?.sceneFunc()
+  if (!tr || !frame || !draw || dressed.has(tr)) return
+  dressed.add(tr)
+  frame.sceneFunc((ctx, shape) => {
+    if (shape.stroke() === '#ffffff') {
+      const [w, h, line] = [shape.width(), shape.height(), shape.strokeWidth()]
+      ctx.setAttr('strokeStyle', CANVAS_COLORS.selectionEdge)
+      ctx.setAttr('lineWidth', line)
+      ctx.beginPath()
+      ctx.rect(-line, -line, w + 2 * line, h + 2 * line)
+      ctx.stroke()
+    }
+    draw(ctx, shape)
   })
 }
 
@@ -621,6 +652,8 @@ export function canvasPixelRatio(devicePixelRatio: number, zoom: number, nodeCou
   return Math.min((devicePixelRatio || 1) * Math.max(zoom, 1), cap)
 }
 
+type FrameBox = { x: number; y: number; width: number; height: number; rotation: number }
+
 /** Selection-chrome stroke width (canvas px): as thin as possible while staying SOLID.
  * Chrome geometry sits at arbitrary fractional coordinates, so a stroke near 1 raster px
  * anti-aliases into two ~50%-alpha pixels — faint gray, not a line. ~1.7 raster px keeps a
@@ -643,8 +676,8 @@ function applyChromeZoom(tr: Konva.Transformer, zoom: number, nodeCount: number)
   tr.setAttrs({
     borderStrokeWidth: hl,
     anchorStrokeWidth: hl,
-    anchorSize: (8 * cs) / z,
-    rotateAnchorOffset: (50 * cs) / z,
+    anchorSize: (ANCHOR_SIZE * cs) / z,
+    rotateAnchorOffset: (ROTATER_GAP * cs) / z,
     anchorStyleFunc: (a: Konva.Rect) => styleRotaterAnchor(a, (ROTATER_SIZE * cs) / z),
   })
   tr.forceUpdate()
@@ -937,6 +970,9 @@ export function SlideCanvas({
   ref,
 }: Props) {
   const trRef = useRef<Konva.Transformer>(null)
+  /** the frames of the objects when several are selected */
+  const framesRef = useRef(new Set<Konva.Transformer>())
+  const transformers = () => [...(trRef.current ? [trRef.current] : []), ...framesRef.current]
   const layerRef = useRef<Konva.Layer>(null)
   const stageRef = useRef<Konva.Stage>(null)
 
@@ -1180,8 +1216,8 @@ export function SlideCanvas({
   useEffect(() => {
     const onPreview = (e: Event) => {
       const z = (e as CustomEvent<number>).detail
-      if (typeof z !== 'number' || !trRef.current) return
-      applyChromeZoom(trRef.current, z, nodeCount)
+      if (typeof z !== 'number') return
+      for (const tr of transformers()) applyChromeZoom(tr, z, nodeCount)
     }
     window.addEventListener(ZOOM_PREVIEW_EVENT, onPreview)
     return () => window.removeEventListener(ZOOM_PREVIEW_EVENT, onPreview)
@@ -1229,10 +1265,10 @@ export function SlideCanvas({
   const snapsOffRef = useRef(false)
   useEffect(() => {
     const setSnaps = (fine: boolean) => {
-      const tr = trRef.current
-      if (!tr) return
-      tr.rotationSnaps(fine ? Array.from({ length: 24 }, (_, i) => i * 15) : ROTATION_SNAPS)
-      tr.rotationSnapTolerance(fine ? 7.5 : ROTATION_SNAP_TOLERANCE)
+      for (const tr of transformers()) {
+        tr.rotationSnaps(fine ? Array.from({ length: 24 }, (_, i) => i * 15) : ROTATION_SNAPS)
+        tr.rotationSnapTolerance(fine ? 7.5 : ROTATION_SNAP_TOLERANCE)
+      }
     }
     const onKey = (e: KeyboardEvent) => {
       setSnaps(e.shiftKey)
@@ -1264,7 +1300,7 @@ export function SlideCanvas({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       const stage = stageRef.current
-      const tr = trRef.current
+      const tr = transformers().find((each) => each.isTransforming())
       if (!stage) return
       if (marqueeRef.current) {
         e.preventDefault()
@@ -1275,12 +1311,11 @@ export function SlideCanvas({
         return
       }
       const dragging = stage.find((n: Konva.Node) => n.isDragging())
-      const transforming = !!tr && (tr as unknown as { _transforming?: boolean })._transforming
-      if (!dragging.length && !transforming) return
+      if (!dragging.length && !tr) return
       e.preventDefault()
       e.stopPropagation()
       gestureCancelRef.current = true
-      if (transforming) tr!.stopTransform()
+      tr?.stopTransform()
       dragging[0]?.stopDrag()
       queueMicrotask(() => {
         gestureCancelRef.current = false
@@ -1337,8 +1372,13 @@ export function SlideCanvas({
       .filter((id) => {
         const n = findNodeDeep(slide.nodes, id)
         // A lone connector keeps its endpoint handles instead of a frame; in a multi-selection
-        // it must be attached, or the Transformer's proxy drag leaves it behind
-        return n && (selectedIds.length > 1 || !isConnectorNode(n)) && id !== editPoints?.sourceId
+        // it must be attached, or the Transformer's proxy drag leaves it behind. What is locked stays.
+        return (
+          n &&
+          !n.locked &&
+          (selectedIds.length > 1 || !isConnectorNode(n)) &&
+          id !== editPoints?.sourceId
+        )
       })
       .map((id) => layer.findOne(`#node_${id}`))
       .filter((n): n is Konva.Node => !!n)
@@ -1384,11 +1424,10 @@ export function SlideCanvas({
   // Bounding box of a multi-select drag (snapped as a whole; if it contains group children the coordinate systems differ, so degrade to no snapping)
   const selBBox = useMemo(() => {
     if (selectedIds.length < 2) return null
-    const boxes = selectedIds
-      .map((id) => slide.nodes.find((n) => n.sourceId === id))
-      .filter((n): n is RenderNode => !!n)
-      .map((n) => n.box)
-    if (boxes.length !== selectedIds.length) return null
+    const moving = selectedIds.map((id) => slide.nodes.find((n) => n.sourceId === id))
+    if (moving.includes(undefined)) return null
+    const boxes = moving.filter((n): n is RenderNode => !!n && !n.locked).map((n) => n.box)
+    if (!boxes.length) return null
     const x = Math.min(...boxes.map((b) => b.x))
     const y = Math.min(...boxes.map((b) => b.y))
     return {
@@ -1402,24 +1441,33 @@ export function SlideCanvas({
   // the one table selected, as it lies on the slide: turned ones have no grips
   const lone = selectedIds.length === 1 && slide.nodes.find((n) => n.sourceId === selectedIds[0])
   const selTable =
-    lone && lone.type === 'table' && !lone.decoration && !lone.box.rotationDeg ? lone : null
+    lone && lone.type === 'table' && !lone.decoration && !lone.locked && !lone.box.rotationDeg
+      ? lone
+      : null
 
-  const canTurnAll = selectedIds.every((id) => {
-    const n = findNodeDeep(slide.nodes, id)
-    return !n || canTurn(n)
-  })
-  const ratioLocked =
-    shiftHeld ||
-    (selectedIds.length > 0 &&
-      selectedIds.every((id) => findNodeDeep(slide.nodes, id)?.type === 'picture'))
+  // each of several objects has a frame of its own (ObjectFrames)
+  const several = selectedIds.length > 1
+  const picked = useMemo(
+    () =>
+      selectedIds.flatMap((id) => {
+        const at = findOnSlide(slide.nodes, id)
+        return at && !at.node.decoration ? [at] : []
+      }),
+    [selectedIds, slide],
+  )
+  const framed = useMemo(
+    () => (several ? picked.filter((m) => !m.node.locked).map((m) => m.node) : []),
+    [several, picked],
+  )
+  const keepsRatio = (n: RenderNode | undefined) => shiftHeld || !!n?.aspectLocked
 
   // Resizing snaps the moving edges of the frame to neighbour edges/centers and page lines
   // (PowerPoint smart guides work while sizing too, not just while moving). Unrotated frames
   // only; an edge that same-size snapping already fixed is left alone.
   const resizeGuideKeyRef = useRef('')
   const snapResizeEdges = (
-    old: { x: number; y: number; width: number; height: number; rotation: number },
-    next: { x: number; y: number; width: number; height: number; rotation: number },
+    old: FrameBox,
+    next: FrameBox,
     sized: { w: boolean; h: boolean } | null,
   ) => {
     const out = { ...next }
@@ -1479,6 +1527,94 @@ export function SlideCanvas({
       setGuides(guides)
     }
     return out
+  }
+
+  // Same for the frame of the one object selected and those of several
+  const frameProps = (node: RenderNode | undefined) => {
+    const line = !!node && isConnectorNode(node)
+    return {
+      rotateEnabled: !line && (!node || canTurn(node)),
+      resizeEnabled: !line,
+      borderEnabled: !line,
+      // Rotating locks onto the 45° multiples when within a few degrees (PowerPoint-style snap)
+      rotationSnaps: ROTATION_SNAPS,
+      rotationSnapTolerance: ROTATION_SNAP_TOLERANCE,
+      // By a corner, what keeps its proportions (Size > Lock aspect ratio) keeps them
+      keepRatio: keepsRatio(node),
+      centeredScaling: ctrlHeld && !isMac,
+      borderStroke: selStroke,
+      anchorStroke: CANVAS_COLORS.selectionEdge,
+      anchorFill: '#ffffff',
+      // The canvas is CSS-scaled: divide every chrome size by zoom so the frame keeps a constant on-screen weight
+      borderStrokeWidth: hairline,
+      anchorStrokeWidth: hairline,
+      anchorSize: (ANCHOR_SIZE * chromeScale) / Math.max(zoom, 0.1),
+      rotateAnchorOffset: (ROTATER_GAP * chromeScale) / Math.max(zoom, 0.1),
+      // as in PowerPoint, nothing leads from the frame to its rotate handle
+      rotateLineVisible: false,
+      anchorStyleFunc: (a: Konva.Rect) =>
+        styleRotaterAnchor(a, (ROTATER_SIZE * chromeScale) / Math.max(zoom, 0.1)),
+      rotateAnchorCursor: rotateCursor,
+      boundBoxFunc: (old: FrameBox, next: FrameBox) => {
+        // A locked ratio (Shift, pictures) wins over every snap: a snapped edge would break it
+        if (
+          keepsRatio(node) ||
+          snapsOffRef.current ||
+          next.rotation !== old.rotation ||
+          Math.abs(next.width - old.width) + Math.abs(next.height - old.height) < 1e-6
+        )
+          return next
+        if (selectedIds.length !== 1) return snapResizeEdges(old, next, null)
+        // Same-size snapping: when resizing a single, unrotated, non-picture element (keepRatio conflicts),
+        // snap when width/height is close to another element's and highlight the matched element
+        const sel = slide.nodes.find((n) => n.sourceId === selectedIds[0])
+        if (!sel || sel.box.rotationDeg || sel.type === 'picture' || isConnectorNode(sel))
+          return snapResizeEdges(old, next, null)
+        const thr = 6 / Math.max(zoom, 0.1)
+        const cands = slide.nodes.filter(
+          (n) => smartGuides && !n.decoration && n.sourceId !== sel.sourceId,
+        )
+        const nearest = (val: number, dim: 'w' | 'h') => {
+          let best: number | null = null
+          for (const c of cands) {
+            const v = c.box[dim]
+            if (
+              Math.abs(v - val) <= thr &&
+              (best == null || Math.abs(v - val) < Math.abs(best - val))
+            )
+              best = v
+          }
+          return best
+        }
+        const out = { ...next }
+        const match = { w: [] as string[], h: [] as string[] }
+        const w = nearest(next.width, 'w')
+        if (w != null) {
+          // When dragging a left-side anchor keep the right edge fixed (x compensates with width)
+          if (Math.abs(next.x - old.x) > 1e-6) out.x = next.x + next.width - w
+          out.width = w
+          match.w = cands.filter((c) => Math.abs(c.box.w - w) < 0.5).map((c) => c.sourceId)
+        }
+        const h = nearest(next.height, 'h')
+        if (h != null) {
+          if (Math.abs(next.y - old.y) > 1e-6) out.y = next.y + next.height - h
+          out.height = h
+          match.h = cands.filter((c) => Math.abs(c.box.h - h) < 0.5).map((c) => c.sourceId)
+        }
+        const key = `${match.w.join(',')}|${match.h.join(',')}`
+        if (key !== sizeMatchKeyRef.current) {
+          sizeMatchKeyRef.current = key
+          setSizeMatch(w != null || h != null ? match : null)
+        }
+        return snapResizeEdges(old, out, { w: w != null, h: h != null })
+      },
+      onTransformEnd: () => {
+        sizeMatchKeyRef.current = ''
+        setSizeMatch(null)
+        resizeGuideKeyRef.current = ''
+        setGuides([])
+      },
+    }
   }
 
   return (
@@ -1567,7 +1703,7 @@ export function SlideCanvas({
           const raw = e.target.getStage()?.getPointerPosition()
           // Stage coordinates -> slide coordinates (remove the bleed offset)
           const pos = raw ? { x: raw.x - CANVAS_BLEED, y: raw.y - CANVAS_BLEED } : null
-          if (n && n.type === 'table' && pos) {
+          if (n && n.type === 'table' && !n.locked && pos) {
             const local = tableLocalPointFromStage(pos, n.box)
             const hit = tableCellAtPoint(n, local)
             if (hit) cell = { row: hit.row, col: hit.col }
@@ -1643,17 +1779,21 @@ export function SlideCanvas({
               selStroke={selStroke}
               selHairline={hairline}
             />
-            {n.type === 'table' && !n.decoration && !n.box.rotationDeg && onSelectTableCells && (
-              <TableStrips
-                table={n}
-                zoom={zoom}
-                bleed={CANVAS_BLEED}
-                onPick={(axis, span) => {
-                  onSelect(n.sourceId, false)
-                  onSelectTableCells(blockSelection(n, { [axis]: span }))
-                }}
-              />
-            )}
+            {n.type === 'table' &&
+              !n.decoration &&
+              !n.locked &&
+              !n.box.rotationDeg &&
+              onSelectTableCells && (
+                <TableStrips
+                  table={n}
+                  zoom={zoom}
+                  bleed={CANVAS_BLEED}
+                  onPick={(axis, span) => {
+                    onSelect(n.sourceId, false)
+                    onSelectTableCells(blockSelection(n, { [axis]: span }))
+                  }}
+                />
+              )}
           </Fragment>
         ))}
         {guides.map((g, i) =>
@@ -1793,14 +1933,15 @@ export function SlideCanvas({
         })}
         {/* Connector endpoint handles: drag an end to reposition it; near a shape's side midpoint it snaps and attaches (stCxn/endCxn) */}
         {onEditConnectorEndpoints &&
-          selectedIds.length === 1 &&
-          (() => {
-            const n = slide.nodes.find((x) => x.sourceId === selectedIds[0])
-            if (!n || !isConnectorNode(n) || n.decoration || n.box.rotationDeg) return null
+          selectedIds.map((id) => {
+            const n = slide.nodes.find((x) => x.sourceId === id)
+            if (!n || !isConnectorNode(n) || n.decoration || n.locked || n.box.rotationDeg)
+              return null
             const line = (n as ShapeRenderNode).line
             if (!line || line.points.length < 4) return null
             return (
               <ConnectorEndpointHandles
+                key={id}
                 node={n as ShapeRenderNode}
                 slide={slide}
                 zoom={zoom}
@@ -1809,7 +1950,7 @@ export function SlideCanvas({
                 onCommit={onEditConnectorEndpoints}
               />
             )
-          })()}
+          })}
       </Layer>
       {/* What the AI changed: a tint over each element, on its own layer that takes no
           pointer events. Only this edit canvas draws it; thumbnails, exports, prints and
@@ -1825,87 +1966,35 @@ export function SlideCanvas({
           Mirrors the content layer's draw-mode listening switch so the crosshair
           gesture isn't swallowed by the transformer handles. */}
       <Layer x={CANVAS_BLEED} y={CANVAS_BLEED} listening={!drawMode}>
+        {/* Several: this one only carries them along when one is dragged; each has a frame of its own */}
         <Transformer
-          ref={trRef}
-          rotateEnabled={canTurnAll}
-          // Rotating locks onto the 45° multiples when within a few degrees (PowerPoint-style snap)
-          rotationSnaps={ROTATION_SNAPS}
-          rotationSnapTolerance={ROTATION_SNAP_TOLERANCE}
-          // Pictures default to proportional scaling (corner handles); shapes/text boxes scale freely
-          keepRatio={ratioLocked}
-          centeredScaling={ctrlHeld && !isMac}
-          borderStroke={selStroke}
-          anchorStroke={selStroke}
-          anchorFill="#ffffff"
-          // The canvas is CSS-scaled: divide every chrome size by zoom so the frame keeps a constant on-screen weight
-          borderStrokeWidth={hairline}
-          anchorStrokeWidth={hairline}
-          anchorSize={(8 * chromeScale) / Math.max(zoom, 0.1)}
-          rotateAnchorOffset={(50 * chromeScale) / Math.max(zoom, 0.1)}
-          anchorStyleFunc={(a) =>
-            styleRotaterAnchor(a, (ROTATER_SIZE * chromeScale) / Math.max(zoom, 0.1))
-          }
-          rotateAnchorCursor={rotateCursor}
-          boundBoxFunc={(old, next) => {
-            // A locked ratio (Shift, pictures) wins over every snap: a snapped edge would break it
-            if (
-              ratioLocked ||
-              snapsOffRef.current ||
-              next.rotation !== old.rotation ||
-              Math.abs(next.width - old.width) + Math.abs(next.height - old.height) < 1e-6
-            )
-              return next
-            if (selectedIds.length !== 1) return snapResizeEdges(old, next, null)
-            // Same-size snapping: when resizing a single, unrotated, non-picture element (keepRatio conflicts),
-            // snap when width/height is close to another element's and highlight the matched element
-            const sel = slide.nodes.find((n) => n.sourceId === selectedIds[0])
-            if (!sel || sel.box.rotationDeg || sel.type === 'picture' || isConnectorNode(sel))
-              return snapResizeEdges(old, next, null)
-            const thr = 6 / Math.max(zoom, 0.1)
-            const cands = slide.nodes.filter(
-              (n) => smartGuides && !n.decoration && n.sourceId !== sel.sourceId,
-            )
-            const nearest = (val: number, dim: 'w' | 'h') => {
-              let best: number | null = null
-              for (const c of cands) {
-                const v = c.box[dim]
-                if (
-                  Math.abs(v - val) <= thr &&
-                  (best == null || Math.abs(v - val) < Math.abs(best - val))
-                )
-                  best = v
-              }
-              return best
-            }
-            const out = { ...next }
-            const match = { w: [] as string[], h: [] as string[] }
-            const w = nearest(next.width, 'w')
-            if (w != null) {
-              // When dragging a left-side anchor keep the right edge fixed (x compensates with width)
-              if (Math.abs(next.x - old.x) > 1e-6) out.x = next.x + next.width - w
-              out.width = w
-              match.w = cands.filter((c) => Math.abs(c.box.w - w) < 0.5).map((c) => c.sourceId)
-            }
-            const h = nearest(next.height, 'h')
-            if (h != null) {
-              if (Math.abs(next.y - old.y) > 1e-6) out.y = next.y + next.height - h
-              out.height = h
-              match.h = cands.filter((c) => Math.abs(c.box.h - h) < 0.5).map((c) => c.sourceId)
-            }
-            const key = `${match.w.join(',')}|${match.h.join(',')}`
-            if (key !== sizeMatchKeyRef.current) {
-              sizeMatchKeyRef.current = key
-              setSizeMatch(w != null || h != null ? match : null)
-            }
-            return snapResizeEdges(old, out, { w: w != null, h: h != null })
+          ref={(tr) => {
+            trRef.current = tr
+            dressFrame(tr)
           }}
-          onTransformEnd={() => {
-            sizeMatchKeyRef.current = ''
-            setSizeMatch(null)
-            resizeGuideKeyRef.current = ''
-            setGuides([])
-          }}
+          {...frameProps(several ? undefined : picked[0]?.node)}
+          {...(several ? { rotateEnabled: false, resizeEnabled: false, borderEnabled: false } : {})}
         />
+        <ObjectFrames
+          nodes={framed}
+          layerRef={layerRef}
+          frames={framesRef}
+          slide={slide}
+          chrome={frameProps}
+          onFrame={dressFrame}
+        />
+        {picked.map(
+          ({ node, groups }) =>
+            node.locked && (
+              <LockedFrame
+                key={node.sourceId}
+                node={memberOnSlide(node, groups)}
+                stroke={selStroke}
+                hairline={hairline}
+                zoom={zoom}
+              />
+            ),
+        )}
         {editPoints &&
           onEditPoints &&
           !editingText &&
@@ -1956,7 +2045,8 @@ export function SlideCanvas({
             // Top-level shapes only: entered-group children live in group-local
             // coordinates, which the handle math doesn't map yet
             const n = slide.nodes.find((x) => x.sourceId === selectedIds[0])
-            if (!n || (n.type !== 'shape' && n.type !== 'text') || isConnectorNode(n)) return null
+            if (!n || n.locked || (n.type !== 'shape' && n.type !== 'text') || isConnectorNode(n))
+              return null
             const id = n.sourceId
             return (
               <AdjustHandles
@@ -2382,7 +2472,8 @@ function NodeView({
   // An unselected full-page background rubber-bands on drag (Stage-level marquee); selecting it first
   // makes it movable, so a full-bleed picture can still be repositioned like in PowerPoint.
   const selected = !!selectedIds?.includes(node.sourceId)
-  const draggable = node.type !== 'placeholder-chip' && (!node.background || selected)
+  const draggable =
+    node.type !== 'placeholder-chip' && (!node.background || selected) && !node.locked
   // Rotation/flip pivot on the box center (boxPivotProps): the Konva position IS the box
   // center, so model x/y = position − half size — including mid-gesture, since the offset
   // point stays the drawn box's center under any scale.
@@ -2415,7 +2506,7 @@ function NodeView({
     },
     onMouseLeave: (e: Konva.KonvaEventObject<MouseEvent>) => setStageCursor(e, ''),
     onMouseDown: (e: Konva.KonvaEventObject<MouseEvent>) => {
-      if (node.type !== 'table' || insideGroupId) return
+      if (node.type !== 'table' || insideGroupId || node.locked) return
       if (e.evt.button !== 0 || isToggleModifier(e.evt)) return
       const pos = e.target.getStage()?.getPointerPosition()
       if (!pos) return
@@ -2810,7 +2901,7 @@ function NodeView({
       insideGroup: !!insideGroupId,
       canEnterGroup: !!onEnterGroup,
       canPlayMedia: !!onPlayMedia,
-      hitCell: !!cell,
+      hitCell: !!cell && !node.locked,
     })
     if (!action) return
     if (action.kind === 'editText') onEditText(node.sourceId, caret)
@@ -2923,18 +3014,6 @@ function NodeView({
               </>
             )
           })()}
-        {/* Multi-select: PowerPoint-style per-element border so every selected element is visibly selected
-          (the shared Transformer only draws one combined box). Lives inside the node group so it follows drags/transforms. */}
-        {multiDrag && !isConnectorNode(node) && (
-          <Rect
-            width={box.w}
-            height={box.h}
-            stroke={selStroke}
-            strokeWidth={selHairline ?? chromeHairline(zoom)}
-            strokeScaleEnabled={false}
-            listening={false}
-          />
-        )}
         {/* Duplicate-drag ghost: dashed frame marks the travelling copy */}
         {dupDragging && (
           <Rect

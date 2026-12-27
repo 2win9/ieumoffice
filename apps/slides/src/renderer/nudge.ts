@@ -39,7 +39,7 @@ function resized({ node }: Member, n: Nudge, times: number): Omit<Item, 'sourceI
   // up makes taller, though it is where y falls
   const grow = n.axis === 'x' ? n.dir > 0 : n.dir < 0
   const k = (n.fine ? 1.01 : 1.1) ** (grow ? times : -times)
-  const both = node.type === 'picture' && !!node.aspectLocked
+  const both = !!node.aspectLocked
   const w = n.axis === 'x' || both ? box.w * k : box.w
   const h = n.axis === 'y' || both ? box.h * k : box.h
   return {
@@ -58,7 +58,10 @@ export function nudgedItems(
   n: Nudge,
   { gridStep, pixel, times = 1 }: { gridStep: number | null; pixel: number; times?: number },
 ): Item[] {
-  const picked = ids.map((id) => findOnSlide(slide.nodes, id)).filter((m): m is Member => !!m)
+  // what is locked stays, and does not hold the others
+  const picked = ids
+    .map((id) => findOnSlide(slide.nodes, id))
+    .filter((m): m is Member => !!m && !m.node.locked)
   if (!picked.length) return []
   const item = (m: Member, box: Omit<Item, 'sourceId' | 'groupId'>): Item => ({
     sourceId: m.node.sourceId,

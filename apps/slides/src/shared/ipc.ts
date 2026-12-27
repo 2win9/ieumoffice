@@ -1,4 +1,4 @@
-import type { AiPanelPrefs, FontFamilyInfo } from '@genoffice/ui'
+import type { AiPanelPrefs, FontFamilyInfo, ThemeColorPick, ThemePaletteCell } from '@genoffice/ui'
 import type { DocumentPasswordStatus } from '@genoffice/electron-utils/document-password'
 import type { PrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import type { SlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
@@ -321,6 +321,8 @@ export interface SetElementFontOp {
   strike?: boolean
   /** Font color #RRGGBB */
   color?: string
+  /** A color of the theme, which the text follows; sent without `color` */
+  colorScheme?: ThemeColorPick
   /** Text highlight #RRGGBB; null removes it */
   highlight?: string | null
   /** Character casing; 'none' overrides an inherited one */
@@ -476,7 +478,7 @@ export interface MasterEditTransformOp {
 
 export interface MasterEditFillOp {
   sourceId: string
-  fill: string | GradientFillSpec
+  fill: FillSpec
 }
 
 export interface MasterEditStrokeOp {
@@ -627,11 +629,19 @@ export interface GradientFillSpec {
   }
 }
 
+/** A color of the theme, which the fill follows; `hex` is the shade it shows */
+export type SchemeFillSpec = ThemeColorPick & { hex: string }
+
+/**
+ * 'none' | #RRGGBB(AA, optional alpha) | gradient | color of the theme | another transparency
+ * (alpha 0 to 1) for the solid fill there is, which stays the theme's when it was
+ */
+export type FillSpec = string | GradientFillSpec | SchemeFillSpec | { alpha: number }
+
 export interface EditFillOp {
   slideIndex: number
   sourceId: string
-  /** 'none' | #RRGGBB(AA, optional alpha) | gradient */
-  fill: string | GradientFillSpec
+  fill: FillSpec
   /** In-group editing: sourceId is a direct child of that group */
   groupId?: string
 }
@@ -653,6 +663,10 @@ export interface EditFillImageOp {
 export interface StrokeEdit {
   /** #RRGGBB, or #RRGGBBAA for a line one can see through */
   color?: string
+  /** A color of the theme, which the line follows; `color` with it says only the transparency */
+  colorScheme?: ThemeColorPick
+  /** Another transparency (alpha 0 to 1) for the color there is, which stays the theme's when it was */
+  alpha?: number
   widthPt?: number
   /** OOXML prstDash preset; 'solid' clears it */
   dash?: string
@@ -687,7 +701,7 @@ export type EditBackgroundOp = {
   slideIndex: number
   fitWidthPx: number
 } & (
-  | { kind: 'solid'; color: string }
+  | { kind: 'solid'; color: string; scheme?: ThemeColorPick }
   | { kind: 'gradient'; from: string; to: string; angleDeg?: number; radial?: boolean }
   | { kind: 'image'; mode: 'stretch' | 'tile'; pick?: boolean; sourceSlideIndex?: number }
   | { kind: 'reset' }
@@ -762,6 +776,14 @@ export interface ApplyThemeOp {
   colors: Record<string, string>
   majorFont?: string
   minorFont?: string
+  fitWidthPx: number
+}
+
+/** Design > Colors: the colors of the theme alone, fonts and layouts as they are */
+export interface SetThemeColorsOp {
+  name: string
+  /** dk1/lt1/dk2/lt2/accent1..6/hlink/folHlink -> RRGGBB */
+  colors: Record<string, string>
   fitWidthPx: number
 }
 
@@ -1193,6 +1215,9 @@ export interface TableStylePatch extends TableStyleFlags {
   rtl?: boolean
   /** #RRGGBB or 'none' */
   shadingColor?: string
+  /** colors of the theme, which the cells and lines follow (instead of the plain ones) */
+  shadingScheme?: ThemeColorPick
+  borderScheme?: ThemeColorPick
   /** #RRGGBB; without it the text color of the theme */
   borderColor?: string
   borderWidthPt?: number
@@ -1350,6 +1375,61 @@ export interface EditTransformMultiOp {
   nudge?: string
   /** the boxes changed size, so text that fits its box is fitted again */
   resized?: boolean
+}
+
+/** One row of the Selection Pane: a top-level object of a slide, frontmost first. */
+export interface SlideObjectRow {
+  /** the render node's sourceId; a hidden object has no node */
+  sourceId: string
+  name: string
+  hidden: boolean
+  kind: string
+  locked: boolean
+  /** what the object keeps when an edit re-reads the slide and renews `sourceId` */
+  key?: string
+  /** a group's members, frontmost first */
+  children?: SlideObjectChildRow[]
+}
+/** A member of a group in the Selection Pane, frontmost first among the members of its group */
+export interface SlideObjectChildRow {
+  /** the render node's sourceId; a hidden member has no node and takes `nv:<nvId>` */
+  sourceId: string
+  /** the `id` of the member's `<p:cNvPr>`: what names it to `editGroupMember` */
+  nvId: string
+  name: string
+  kind: string
+  hidden: boolean
+  locked: boolean
+  children?: SlideObjectChildRow[]
+}
+/**
+ * Members of a top-level group renamed, hidden, locked or moved among the members of
+ * their own group (`to`: the place there, 0 = back), as one undo step. Each of `members`
+ * is a sourceId or an nvId.
+ */
+export interface EditGroupMemberOp {
+  slideIndex: number
+  groupId: string
+  members: string[]
+  edit: { name: string } | { hidden: boolean } | { locked: boolean } | { to: number }
+}
+export interface SetObjectsLockedOp {
+  slideIndex: number
+  sourceIds: string[]
+  locked: boolean
+  /** Size > Lock aspect ratio rather than Lock */
+  aspect?: boolean
+}
+/** Moves one top-level object to a place in the stacking order (0 = back) */
+export interface MoveObjectOp {
+  slideIndex: number
+  sourceId: string
+  toIndex: number
+}
+export interface SetObjectsHiddenOp {
+  slideIndex: number
+  sourceIds: string[]
+  hidden: boolean
 }
 
 /** A drawing guide: `v` runs top to bottom; `pos` is the fraction of the slide's width or height */
@@ -1968,6 +2048,10 @@ export interface SlidesApi {
   setViewSettings: (op: SetViewSettingsOp) => Promise<boolean>
   inheritedGuides: (slideIndex: number) => Promise<InheritedGuides>
   getThemeColors: () => Promise<{ name: string; colors: Record<string, string> } | null>
+  /** The theme color grid of a slide (null: of what is open in the master views): ten colors, then five rows of shades */
+  getThemePalette: (slideIndex: number | null) => Promise<ThemePaletteCell[][] | null>
+  /** The deck in other theme colors; null = it has them already */
+  setThemeColors: (op: SetThemeColorsOp) => Promise<RenderSlide[] | null>
   /** Whole-picture opacity */
   editPictureOpacity: (op: EditPictureOpacityOp) => Promise<RenderSlide | null>
   /** Shape picture fill (the main process shows the image picker dialog; cancel returns null) */
@@ -2074,11 +2158,15 @@ export interface SlidesApi {
   /** Bring element to front/back or move one layer forward/backward */
   reorderElement: (op: ReorderElementOp) => Promise<RenderSlide | null>
   /** Selection Pane eye: hide/show a top-level element (the slide is reparsed: all element ids change) */
-  setElementHidden: (op: {
-    slideIndex: number
-    sourceId: string
-    hidden: boolean
-  }) => Promise<RenderSlide | null>
+  /** The objects of a slide for the Selection Pane, frontmost first */
+  listObjects: (slideIndex: number) => Promise<SlideObjectRow[]>
+  /** The edits of the Selection Pane and Lock; each is one undo step, and renews every id of the slide */
+  setObjectsHidden: (op: SetObjectsHiddenOp) => Promise<RenderSlide | null>
+  setObjectsLocked: (op: SetObjectsLockedOp) => Promise<RenderSlide | null>
+  moveObject: (op: MoveObjectOp) => Promise<RenderSlide | null>
+  editGroupMember: (
+    op: EditGroupMemberOp,
+  ) => Promise<{ slide: RenderSlide; groupId: string } | null>
   /** Selection Pane rename (<p:cNvPr name>) */
   setElementName: (op: {
     slideIndex: number

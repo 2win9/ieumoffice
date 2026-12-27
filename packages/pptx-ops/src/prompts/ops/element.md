@@ -47,6 +47,7 @@ charts and connectors have no fill. Picture fills are `setImageFill` (UI only).
 | fill.radial              | boolean                                                                                                 | Radial gradient instead of linear                                                                         |
 | fill.scheme              | `bg1`, `tx1`, `bg2`, `tx2`, `accent1` .. `accent6`                                                      | Links the fill to that theme color, so it follows a theme change; a diagram keeps the color, not the link |
 | fill.lumMod, fill.lumOff | whole number 0..100000                                                                                  | Optional shade modifiers of the theme color                                                               |
+| fill.alpha               | 0 .. 1                                                                                                  | On its own (`{alpha}`): another transparency; the solid color and its theme link stay                     |
 | group                    | string                                                                                                  | Only for a direct child of a group                                                                        |
 
 ```json
@@ -91,19 +92,21 @@ Related: `setStroke`, `setBackground` (page background, a slide op).
 Outline of a text box, shape, line or picture (picture border). What the stroke object
 does not name stays as it is; an element without an outline gets a black one.
 
-| Field           | Type                                                        | Notes                                                          |
-| --------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
-| stroke          | object or `null`                                            | `null` removes the outline                                     |
-| stroke.color    | `"#RRGGBB"`                                                 |                                                                |
-| stroke.widthEmu | number > 0                                                  | 12700 EMU = 1 pt                                               |
-| stroke.dash     | string                                                      | Preset dash name (`"dash"`, `"sysDot"`, ...); `"solid"` clears |
-| stroke.cap      | `"flat"` / `"rnd"` / `"sq"`                                 | Optional                                                       |
-| stroke.compound | `"sng"` / `"dbl"` / `"thickThin"` / `"thinThick"` / `"tri"` | Optional                                                       |
-| stroke.join     | `"round"` / `"bevel"` / `"miter"`                           | Optional                                                       |
-| stroke.gradient | `{stops:[{pos,color}], angle}`                              | Gradient line; angle in 1/60000 degree                         |
-| stroke.headEnd  | `{type, w?, len?}`                                          | Arrowhead where the line starts; see below                     |
-| stroke.tailEnd  | `{type, w?, len?}`                                          | Arrowhead where the line ends                                  |
-| group           | string                                                      | Only for a direct child of a group                             |
+| Field              | Type                                                        | Notes                                                          |
+| ------------------ | ----------------------------------------------------------- | -------------------------------------------------------------- |
+| stroke             | object or `null`                                            | `null` removes the outline                                     |
+| stroke.color       | `"#RRGGBB"`                                                 |                                                                |
+| stroke.colorScheme | `{scheme, lumMod?, lumOff?}`                                | A theme slot instead of `color`; follows a change of theme     |
+| stroke.alpha       | 0 .. 1                                                      | Another transparency; the color and its theme link stay        |
+| stroke.widthEmu    | number > 0                                                  | 12700 EMU = 1 pt                                               |
+| stroke.dash        | string                                                      | Preset dash name (`"dash"`, `"sysDot"`, ...); `"solid"` clears |
+| stroke.cap         | `"flat"` / `"rnd"` / `"sq"`                                 | Optional                                                       |
+| stroke.compound    | `"sng"` / `"dbl"` / `"thickThin"` / `"thinThick"` / `"tri"` | Optional                                                       |
+| stroke.join        | `"round"` / `"bevel"` / `"miter"`                           | Optional                                                       |
+| stroke.gradient    | `{stops:[{pos,color}], angle}`                              | Gradient line; angle in 1/60000 degree                         |
+| stroke.headEnd     | `{type, w?, len?}`                                          | Arrowhead where the line starts; see below                     |
+| stroke.tailEnd     | `{type, w?, len?}`                                          | Arrowhead where the line ends                                  |
+| group              | string                                                      | Only for a direct child of a group                             |
 
 ```json
 {

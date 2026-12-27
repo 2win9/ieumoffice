@@ -241,6 +241,8 @@ export const es = {
   appStatusPictureSaveFailed: 'Error al guardar como imagen: {error}',
   appCtxUngroup: 'Desagrupar',
   appCtxRegroup: 'Reagrupar',
+  appCtxLock: 'Bloquear',
+  appCtxUnlock: 'Desbloquear',
   appCtxAlignLeft: 'Alinear a la izquierda',
   appCtxAlignCenterH: 'Alinear al centro',
   appCtxAlignRight: 'Alinear a la derecha',

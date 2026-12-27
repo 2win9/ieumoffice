@@ -270,6 +270,7 @@ import type {
   DeleteElementsOp,
   EditBackgroundOp,
   EditFillOp,
+  FillSpec,
   GradientFillSpec,
   EditFillImageOp,
   EditStrokeOp,
@@ -395,6 +396,8 @@ import { initTemplateFonts, registerTemplateFontsIpc } from './template-fonts'
 import { registerTemplateCoverIpc } from './template-cover'
 import { registerTableIpc } from './table-ipc'
 import { registerMasterIpc } from './master-ipc'
+import { registerObjectsIpc } from './objects-ipc'
+import { registerThemeColorsIpc } from './theme-colors-ipc'
 import { registerViewIpc } from './view-ipc'
 
 /** One slide, copied from any deck open in this process, waiting to be pasted into another. */
@@ -442,6 +445,25 @@ const gradientFillTo = (
   g: GradientFillSpec['gradient'],
 ): { l: number; t: number; r: number; b: number } | undefined =>
   g.center ? { l: g.center.x, t: g.center.y, r: 1 - g.center.x, b: 1 - g.center.y } : undefined
+
+/** IPC fill → the `fill` of a setFill op */
+function fillPatch(fill: FillSpec): unknown {
+  if (typeof fill === 'string' || 'alpha' in fill) return fill
+  if ('scheme' in fill) {
+    const { hex: _shown, ...scheme } = fill
+    return scheme
+  }
+  const { gradient } = fill
+  const path = gradientPathKind(gradient)
+  const fillTo = path && gradientFillTo(gradient)
+  return {
+    stops: gradientStops(gradient),
+    ...(path
+      ? { path, ...(fillTo ? { fillTo } : {}) }
+      : { angle: Math.round((gradient.angleDeg ?? 0) * 60000) }),
+  }
+}
+
 export { registerAiIpc } from './ai-ipc'
 
 /** standalone: path queued before window creation (argv/open-file) */
@@ -1979,17 +2001,17 @@ export function registerSlidesIpc(): void {
     nudge: nudgeTxn,
     insert: (session, slide, op, part) => insertObjectOp(session, slide, op, { part }),
     stroke: (stroke) => strokePatch(stroke),
-    fill: (fill) => {
-      if (typeof fill === 'string') return fill
-      const { gradient } = fill
-      const path = gradientPathKind(gradient)
-      const fillTo = path && gradientFillTo(gradient)
-      return {
-        stops: gradientStops(gradient),
-        ...(path
-          ? { path, ...(fillTo ? { fillTo } : {}) }
-          : { angle: Math.round((gradient.angleDeg ?? 0) * 60000) }),
-      }
+    fill: fillPatch,
+  })
+  registerObjectsIpc(sessionTxn)
+  registerThemeColorsIpc({
+    txn: sessionTxn,
+    redraw: (session, fitWidthPx) => {
+      // Resolved colors are kept with the elements: the deck is read again, in memory
+      session.opened = reparseDeck(session.opened)
+      markMetaDirty(session)
+      session.fitWidthPx = fitWidthPx
+      return buildAllRenderSlides(session.opened, fitWidthPx)
     },
   })
 
@@ -2125,6 +2147,7 @@ export function registerSlidesIpc(): void {
       italic: op.italic,
       underline: op.underline,
       color: op.color,
+      colorScheme: op.colorScheme,
       highlight: op.highlight,
       cap: op.cap,
       letterSpacingPt: op.letterSpacingPt,
@@ -3044,11 +3067,6 @@ export function registerSlidesIpc(): void {
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
-  ipcMain.handle('slides:get-theme-colors', (e) => {
-    const session = sessions.get(e.sender.id)
-    return session ? readThemeScheme(session.opened) : null
-  })
-
   ipcMain.handle('slides:edit-picture-src-rects', (e, op: EditPictureSrcRectsOp) => {
     const session = sessions.get(e.sender.id)
     if (!session || !Array.isArray(op.items) || op.items.length === 0) return null
@@ -3327,7 +3345,7 @@ export function registerSlidesIpc(): void {
     } else {
       const common: Record<string, unknown> =
         op.kind === 'solid'
-          ? { kind: 'solid', color: op.color }
+          ? { kind: 'solid', ...(op.scheme ? { scheme: op.scheme } : { color: op.color }) }
           : op.kind === 'gradient'
             ? {
                 kind: 'gradient',
@@ -3494,21 +3512,7 @@ export function registerSlidesIpc(): void {
   ipcMain.handle('slides:edit-fill', (e, op: EditFillOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
-    const fill =
-      typeof op.fill === 'string'
-        ? op.fill
-        : {
-            stops: gradientStops(op.fill.gradient),
-            ...((pk) =>
-              pk
-                ? {
-                    path: pk,
-                    ...((ft) => (ft ? { fillTo: ft } : {}))(gradientFillTo(op.fill.gradient)),
-                  }
-                : { angle: Math.round((op.fill.gradient.angleDeg ?? 0) * 60000) })(
-              gradientPathKind(op.fill.gradient),
-            ),
-          }
+    const fill = fillPatch(op.fill)
     pushHistory(session)
     const r = journaledTxn(session, 'edit', {
       ops: [
@@ -4037,25 +4041,7 @@ export function registerSlidesIpc(): void {
     return getChartElementData(slide, sourceId)
   })
 
-  // Selection Pane: show/hide (reparses the slide, so every element id changes) and rename
-  ipcMain.handle(
-    'slides:set-element-hidden',
-    (e, op: { slideIndex: number; sourceId: string; hidden: boolean }) => {
-      const session = sessions.get(e.sender.id)
-      if (!session) return null
-      const r = sessionTxn(session, {
-        ops: [
-          {
-            op: 'setElementHidden',
-            target: { slide: op.slideIndex, el: op.sourceId },
-            hidden: op.hidden,
-          },
-        ],
-      })
-      return r ? rebuildSlide(session, op.slideIndex) : null
-    },
-  )
-
+  // Selection Pane: rename (its other edits are in objects-ipc.ts)
   ipcMain.handle(
     'slides:set-element-name',
     (e, op: { slideIndex: number; sourceId: string; name: string }) => {

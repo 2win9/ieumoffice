@@ -17,7 +17,7 @@ import type {
   EditParagraph,
   EditStrokeOp,
   GetLayoutsResult,
-  GradientFillSpec,
+  FillSpec,
   InsertKind,
   LinkTargetOp,
   MasterEnterResult,
@@ -59,6 +59,7 @@ import { NotesPageView } from './components/NotesPageView'
 import {
   TextEditOverlay,
   formatAtCaret,
+  markSelectionColorScheme,
   selectionFont,
   stepEditHistory,
   liveAlign,
@@ -90,7 +91,12 @@ import { DEFAULT_SHOW_SETUP, isSetUp, showSetupOf, type ShowSetup } from './show
 import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import { renderSlidesToPngBase64 } from './export-render'
 import { PrintDialog } from './components/PrintDialog'
-import { DocumentPasswordDialog, documentPasswordText } from '@genoffice/ui'
+import {
+  DocumentPasswordDialog,
+  documentPasswordText,
+  ColorPickerThemeContext,
+  type ThemeColorPick,
+} from '@genoffice/ui'
 import type { DocumentPasswordStatus } from '@genoffice/electron-utils/document-password'
 import '@genoffice/ui/image-dialogs.css'
 import '@genoffice/ui/document-password.css'
@@ -240,6 +246,7 @@ import { useNewObjectLook } from './use-new-object-look'
 import { usePictureTools } from './use-picture-tools'
 import { defaultNewGrid } from './use-grid-guides'
 import { useViewTools } from './use-view-tools'
+import { useThemeColors } from './use-theme-colors'
 import { useTableTools } from './use-table-tools'
 import { useTextTools } from './use-text-tools'
 import type { ParaAlign } from './style-actions'
@@ -1996,6 +2003,13 @@ export function App() {
     }
   }, [hasDoc, path])
 
+  /** An edit after which the slide was read anew: what plays on it is named by other ids */
+  const objectsEdit = useCallback(async (edit: (ctx: ActionCtx) => Promise<void>) => {
+    await flushActiveEdit(ctxRef.current)
+    const page = ctxRef.current.current
+    await edit(ctxRef.current)
+    setAnimations(await window.slidesApi.getAnimations(page))
+  }, [])
   const toggleSelectionPane = useCallback(() => {
     setShowSelPane((v) => {
       if (!v) {
@@ -2805,6 +2819,7 @@ export function App() {
 
   const onTransform = useCallback(
     async (sourceId: string, box: GestureBox, preview?: boolean, groupId?: string) => {
+      if (ctxRef.current.findNodeCtx(sourceId)?.node.locked) return
       const updated = await window.slidesApi.editTransform({
         slideIndex: current,
         sourceId,
@@ -3012,10 +3027,11 @@ export function App() {
   }, [inTextEdit])
 
   const onTextColor = useCallback(
-    (hex: string) =>
+    (hex: string, theme?: ThemeColorPick) =>
       formatAtCaret(() => {
         document.execCommand('styleWithCSS', false, 'true')
         document.execCommand('foreColor', false, hex)
+        if (theme) markSelectionColorScheme(hex, theme)
       }),
     [],
   )
@@ -3032,7 +3048,8 @@ export function App() {
     [],
   )
   const onElementTextColor = useCallback(
-    (hex: string) => styleActions.onElementTextColor(ctxRef.current, hex),
+    (hex: string, theme?: ThemeColorPick) =>
+      styleActions.onElementTextColor(ctxRef.current, hex, theme),
     [],
   )
   // In-edit paragraph formats mutate the overlay DOM without a state change; the tick
@@ -3051,8 +3068,7 @@ export function App() {
     if (ctxRef.current.editing || ctxRef.current.editingCell) setSelRtl(liveRtl() ?? null)
   }, [])
   const onFill = useCallback(
-    (sourceId: string, fill: string | GradientFillSpec) =>
-      styleActions.onFill(ctxRef.current, sourceId, fill),
+    (sourceId: string, fill: FillSpec) => styleActions.onFill(ctxRef.current, sourceId, fill),
     [],
   )
 
@@ -3319,6 +3335,7 @@ export function App() {
     onTransform,
   })
 
+  const themeColors = useThemeColors({ ctxRef, slides, current })
   const viewTools = useViewTools({
     slide,
     current,
@@ -3541,7 +3558,7 @@ export function App() {
       }
     })
 
-  return (
+  const ui = (
     <div className="app">
       <ToastHost />
       <Ribbon
@@ -3610,6 +3627,7 @@ export function App() {
         onInsertImage={() => void insertImage()}
         onFormatBackground={openBgFormat}
         onApplyTheme={(preset) => void applyThemePreset(preset)}
+        themeColors={themeColors.ribbon}
         onAddSlide={() => void addSlide()}
         onAddSection={() => void addSectionAt(current)}
         onAddSlideWithLayout={(lp) => void addSlideWithLayout(lp)}
@@ -3769,7 +3787,8 @@ export function App() {
           // pierces one level down to its shape members (PowerPoint semantics)
           void (async () => {
             const applyTo = async (shape: ShapeRenderNode, groupId?: string) => {
-              const stroke = { color: s.stroke, dash: s.dash ?? 'solid' }
+              const { hex: _shown, ...colorScheme } = s.stroke
+              const stroke = { colorScheme, dash: s.dash ?? 'solid' }
               if (groupId) {
                 const r1 = await window.slidesApi.editFill({
                   slideIndex: current,
@@ -4699,22 +4718,15 @@ export function App() {
                     slide={slide}
                     selectedIds={selectedIds}
                     enteredGroupId={enteredGroupId}
-                    onSelect={(id, groupId, additive) => {
-                      if (groupId) {
-                        setEnteredGroupId(groupId)
-                        setSelectedIds((prev) =>
-                          additive && enteredGroupId === groupId
-                            ? nextSelection(prev, id, true)
-                            : [id],
-                        )
-                      } else {
-                        if (enteredGroupId) setEnteredGroupId(null)
-                        setSelectedIds((prev) =>
-                          nextSelection(enteredGroupId ? [] : prev, id, additive),
-                        )
-                      }
+                    onSelect={(ids) => {
+                      setEnteredGroupId(null)
+                      setSelectedIds(ids)
                     }}
-                    onMove={(dir) =>
+                    onSelectMember={(groupId, memberId) => {
+                      setEnteredGroupId(groupId)
+                      setSelectedIds([memberId])
+                    }}
+                    onReorder={(dir) =>
                       void batched(async () => {
                         // Forward moves the front-most first so neighbours never leapfrog
                         const order = slide?.nodes.map((n) => n.sourceId) ?? []
@@ -4727,20 +4739,20 @@ export function App() {
                         }
                       })
                     }
-                    onSetHidden={(id, hidden) => {
-                      const slideIndex = current
-                      void window.slidesApi
-                        .setElementHidden({ slideIndex, sourceId: id, hidden })
-                        .then(async (r) => {
-                          if (!r) return
-                          // the slide was reparsed: every element id changed
-                          setEnteredGroupId(null)
-                          setSelectedIds([])
-                          applySlide(slideIndex, r)
-                          setDirty(true)
-                          setAnimations(await window.slidesApi.getAnimations(slideIndex))
-                        })
-                    }}
+                    onSetHidden={(ids, hidden) =>
+                      void objectsEdit((ctx) => arrangeActions.setObjectsHidden(ctx, ids, hidden))
+                    }
+                    onSetLocked={(ids, locked) =>
+                      void objectsEdit((ctx) => arrangeActions.setObjectsLocked(ctx, ids, locked))
+                    }
+                    onMove={(id, to) =>
+                      void objectsEdit((ctx) => arrangeActions.moveObject(ctx, id, to))
+                    }
+                    onEditMember={(groupId, nvId, edit) =>
+                      void objectsEdit((ctx) =>
+                        arrangeActions.editGroupMembers(ctx, groupId, [nvId], edit),
+                      )
+                    }
                     onRename={(id, name) => {
                       const slideIndex = current
                       void window.slidesApi
@@ -4924,6 +4936,7 @@ export function App() {
       )}
       {textTools.dialogs}
       {viewTools.dialogs}
+      {themeColors.dialogs}
       {tableTools.dialogs}
       {pictureTools.dialogs}
       {zoomDialog && (
@@ -5131,6 +5144,11 @@ export function App() {
         />
       )}
     </div>
+  )
+  return (
+    <ColorPickerThemeContext.Provider value={themeColors.palette}>
+      {ui}
+    </ColorPickerThemeContext.Provider>
   )
 }
 

@@ -6,13 +6,13 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RenderFill, RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
-import { shortcutLetterOf } from '@genoffice/ui'
+import { shortcutLetterOf, type ThemeColorPick, type ThemePaletteCell } from '@genoffice/ui'
 import { SlideCanvas } from './SlideCanvas'
 import { SlideThumb } from './SlideThumb'
 import { TextEditOverlay } from './TextEditOverlay'
-import { armColorInput } from './color-input'
 import { ContextMenu, type CtxItem } from './components/ContextMenu'
 import { GuideLines } from './components/GuideLines'
+import { MasterColorPop } from './components/MasterColorPop'
 import { ShapeGalleryContent } from './components/ShapeGalleryPopover'
 import { IconRedo, IconShapes, IconTextBox, IconUndo } from './components/icons'
 import { gridAndGuides, guideItems } from './context-menu-items'
@@ -114,12 +114,25 @@ export function MasterView({
   const [drawKind, setDrawKind] = useState<string | null>(null)
   const drawLook = useNewObjectLook(drawKind, null)
   const [shapesOpen, setShapesOpen] = useState(false)
-  const colorInputRef = useRef<HTMLInputElement>(null)
-  const colorTargetRef = useRef<{ kind: 'fill' | 'stroke'; sourceId: string } | null>(null)
+  const [colorPick, setColorPick] = useState<{
+    kind: 'fill' | 'stroke'
+    sourceId: string
+    x: number
+    y: number
+  } | null>(null)
+  const [palette, setPalette] = useState<ThemePaletteCell[][] | null>(null)
   const drawKindRef = useRef<string | null>(null)
   const toolsRef = useRef<HTMLDivElement>(null)
 
   const slide = items[sel]?.slide
+  const openPart = items[sel]?.partPath
+  useEffect(() => {
+    let live = true
+    void window.slidesApi.getThemePalette(null).then((grid) => live && setPalette(grid))
+    return () => {
+      live = false
+    }
+  }, [openPart, colorPick])
   /** the part is drawn at this width, and scaled to the window */
   const fitWidthPx = slide?.widthPx ?? FIT_WIDTH
   const stageRef = useRef<HTMLDivElement>(null)
@@ -277,29 +290,23 @@ export function MasterView({
     setSelectedIds([])
   }, [selectedIds, applyCurrent])
 
-  const pickColor = useCallback((kind: 'fill' | 'stroke', sourceId: string) => {
-    colorTargetRef.current = { kind, sourceId }
-    if (colorInputRef.current) {
-      armColorInput(colorInputRef.current)
-      colorInputRef.current.click()
-    }
-  }, [])
-
   const onColorPicked = useCallback(
-    async (hex: string) => {
-      const target = colorTargetRef.current
-      if (!target) return
-      colorTargetRef.current = null
+    async (hex: string, theme?: ThemeColorPick) => {
+      if (!colorPick) return
+      const { kind, sourceId } = colorPick
       applyCurrent(
-        target.kind === 'fill'
-          ? await window.slidesApi.masterEditFill({ sourceId: target.sourceId, fill: hex })
+        kind === 'fill'
+          ? await window.slidesApi.masterEditFill({
+              sourceId,
+              fill: theme ? { ...theme, hex } : hex,
+            })
           : await window.slidesApi.masterEditStroke({
-              sourceId: target.sourceId,
-              stroke: { color: hex },
+              sourceId,
+              stroke: theme ? { colorScheme: theme } : { color: hex },
             }),
       )
     },
-    [applyCurrent],
+    [colorPick, applyCurrent],
   )
 
   const setDraw = useCallback((kind: string | null) => {
@@ -383,6 +390,7 @@ export function MasterView({
     if (ctxMenu?.guide !== undefined) return guideItems(guideView, ctxMenu.guide)
     if (!ctxMenu?.targetId) return ctxMenu && onSlides ? [gridAndGuides(guideView)] : []
     const id = ctxMenu.targetId
+    const menuAt = { x: ctxMenu.x, y: ctxMenu.y }
     const node = slide?.nodes.find((n) => n.sourceId === id)
     const textual = node && (node.type === 'text' || node.type === 'shape')
     return [
@@ -391,7 +399,10 @@ export function MasterView({
         : []),
       ...(textual
         ? [
-            { label: t('appMasterFill'), onClick: () => pickColor('fill', id) },
+            {
+              label: t('appMasterFill'),
+              onClick: () => setColorPick({ kind: 'fill', sourceId: id, ...menuAt }),
+            },
             {
               label: t('appMasterFillNone'),
               onClick: () =>
@@ -399,7 +410,10 @@ export function MasterView({
                   .masterEditFill({ sourceId: id, fill: 'none' })
                   .then(applyCurrent),
             },
-            { label: t('appMasterStroke'), onClick: () => pickColor('stroke', id) },
+            {
+              label: t('appMasterStroke'),
+              onClick: () => setColorPick({ kind: 'stroke', sourceId: id, ...menuAt }),
+            },
             {
               label: t('appMasterStrokeNone'),
               onClick: () =>
@@ -412,7 +426,7 @@ export function MasterView({
       null,
       { label: t('appCtxDelete'), hint: '⌫', danger: true, onClick: () => void deleteSelected() },
     ]
-  }, [ctxMenu, slide, pickColor, applyCurrent, deleteSelected, guideView, onSlides])
+  }, [ctxMenu, slide, applyCurrent, deleteSelected, guideView, onSlides])
 
   if (!slide) return null
 
@@ -687,12 +701,14 @@ export function MasterView({
           </div>
         </div>
       </div>
-      <input
-        ref={colorInputRef}
-        type="color"
-        style={{ position: 'fixed', left: -9999, top: -9999 }}
-        onChange={(e) => void onColorPicked(e.target.value.toUpperCase())}
-      />
+      {colorPick && (
+        <MasterColorPop
+          at={colorPick}
+          palette={palette}
+          onPick={(hex, theme) => void onColorPicked(hex, theme)}
+          onClose={() => setColorPick(null)}
+        />
+      )}
       {ctxMenu && (
         <ContextMenu
           x={ctxMenu.x}

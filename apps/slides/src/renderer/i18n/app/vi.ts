@@ -234,6 +234,8 @@ export const vi = {
   appStatusPictureSaveFailed: 'Lưu dưới dạng hình ảnh thất bại: {error}',
   appCtxUngroup: 'Hủy nhóm',
   appCtxRegroup: 'Nhóm lại',
+  appCtxLock: 'Khóa',
+  appCtxUnlock: 'Mở khóa',
   appCtxAlignLeft: 'Căn trái',
   appCtxAlignCenterH: 'Căn giữa theo chiều ngang',
   appCtxAlignRight: 'Căn phải',

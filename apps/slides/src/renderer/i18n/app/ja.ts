@@ -236,6 +236,8 @@ export const ja = {
   appStatusPictureSaveFailed: '図として保存できませんでした: {error}',
   appCtxUngroup: 'グループ解除',
   appCtxRegroup: '再グループ化',
+  appCtxLock: 'ロック',
+  appCtxUnlock: 'ロック解除',
   appCtxAlignLeft: '左揃え',
   appCtxAlignCenterH: '左右中央揃え',
   appCtxAlignRight: '右揃え',

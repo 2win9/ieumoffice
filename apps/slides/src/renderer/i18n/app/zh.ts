@@ -223,6 +223,8 @@ export const zh = {
   appStatusPictureSaveFailed: '另存为图片失败：{error}',
   appCtxUngroup: '取消组合',
   appCtxRegroup: '重新组合',
+  appCtxLock: '锁定',
+  appCtxUnlock: '解锁',
   appCtxAlignLeft: '左对齐',
   appCtxAlignCenterH: '水平居中',
   appCtxAlignRight: '右对齐',

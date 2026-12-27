@@ -73,6 +73,7 @@ function tools(over: Partial<TableRibbon> = {}): TableRibbon {
     lockRatio: false,
     pen: { color: null, widthPt: 1, dash: 'solid' },
     shade: '#D6E4F0',
+    shadeTheme: undefined,
     borders: 'all',
     toggleGridlines: command(),
     setLockRatio: command(),
@@ -171,7 +172,7 @@ describe('Table Design', () => {
   it('shades and draws borders by the last choice, or by one of the list', async () => {
     const { ctx, container } = await show({ insertDrop: 'tableBorders' })
     click(button(container, t('ribbonGroupShading')))
-    expect(ctx.table.shadeCells).toHaveBeenCalledWith('#D6E4F0')
+    expect(ctx.table.shadeCells).toHaveBeenCalledWith('#D6E4F0', undefined)
     click(button(container, t('ribbonBorderAll')))
     expect(ctx.table.drawBorders).toHaveBeenLastCalledWith('all')
     const list = [...container.querySelectorAll('.rb-drop.rb-menu button')]

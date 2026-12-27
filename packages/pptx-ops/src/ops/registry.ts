@@ -51,6 +51,13 @@ export function requireHexColor(value: unknown, opName: string, field: string): 
   }
 }
 
+/** How much of a color is seen: 0 (nothing) to 1. */
+export function requireAlpha(value: unknown, opName: string, field: string): void {
+  if (typeof value !== 'number' || !(value >= 0 && value <= 1)) {
+    throw new GuidedError(`op "${opName}": "${field}" must be a number from 0 to 1.`)
+  }
+}
+
 /** A theme-linked color pick: a slot from the engine's allow-list plus optional
     whole-number shade modifiers 0..100000. The engine's writer owns the allow-list
     and the range rules; this surfaces its refusal as a guided plan-time error. */

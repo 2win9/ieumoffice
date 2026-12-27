@@ -228,6 +228,8 @@ export const he = {
   appStatusPictureSaveFailed: 'השמירה כתמונה נכשלה: {error}',
   appCtxUngroup: 'פרק קבוצה',
   appCtxRegroup: 'קבץ מחדש',
+  appCtxLock: 'נעל',
+  appCtxUnlock: 'בטל נעילה',
   appCtxAlignLeft: 'ישר לשמאל',
   appCtxAlignCenterH: 'מרכז אופקית',
   appCtxAlignRight: 'ישר לימין',

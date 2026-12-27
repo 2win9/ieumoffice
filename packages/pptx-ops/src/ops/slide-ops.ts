@@ -85,6 +85,8 @@ import {
   type SlideAnimation,
   type SlideTransitionVariant,
   type TextElement,
+  resolveSchemePick,
+  type SchemeFillPatch,
 } from '@genoffice/pptx-engine'
 import {
   coerceBytes,
@@ -93,6 +95,7 @@ import {
   register,
   requireFinite,
   requireHexColor,
+  requireSchemeColor,
   resolveAnimTarget,
   resolveSlide,
   retypedText,
@@ -418,7 +421,8 @@ register({
     resolveSlide(ctx, op)
     const kind = op.kind
     if (kind === 'solid') {
-      requireHexColor(op.color, 'setBackground', 'color')
+      if (op.scheme !== undefined) requireSchemeColor(op.scheme, 'setBackground', 'scheme')
+      else requireHexColor(op.color, 'setBackground', 'color')
     } else if (kind === 'gradient') {
       requireHexColor(op.from, 'setBackground', 'from')
       requireHexColor(op.to, 'setBackground', 'to')
@@ -448,8 +452,10 @@ register({
   apply(op, ctx): OpRecord {
     const { slide } = resolveSlide(ctx, op)
     if (op.kind === 'solid') {
-      setSlideBackground(ctx.opened, slide, String(op.color))
-      repaintFullBleedBackdrops(ctx, slide, { type: 'solid', color: String(op.color) })
+      const scheme = op.scheme as SchemeFillPatch | undefined
+      const color = scheme ? resolveSchemePick(ctx.opened.archive, slide, scheme) : String(op.color)
+      setSlideBackground(ctx.opened, slide, scheme ?? color)
+      repaintFullBleedBackdrops(ctx, slide, { type: 'solid', color })
       return { op, after: { kind: 'solid' } }
     }
     if (op.kind === 'gradient') {

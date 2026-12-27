@@ -60,6 +60,7 @@ export function DropButton({
   rb,
   dropKey,
   label,
+  tip = label,
   icon,
   disabled = false,
   small = false,
@@ -69,6 +70,8 @@ export function DropButton({
   rb: RibbonTabCtx
   dropKey: InsertDropKey
   label: string
+  /** says more than the label */
+  tip?: string
   icon: ReactNode
   disabled?: boolean
   small?: boolean
@@ -82,7 +85,7 @@ export function DropButton({
       <button
         className={`${small ? 'rb-small' : 'rb-big'}${open ? ' active' : ''}`}
         disabled={disabled}
-        data-tip={label}
+        data-tip={tip}
         aria-haspopup="menu"
         aria-expanded={open}
         onMouseDown={(e) => {
@@ -277,7 +280,7 @@ export function RibbonPictureTab({ rb, tab }: { rb: RibbonTabCtx; tab: PictureTa
             label={t('ribbonPicBorder')}
             icon={small('border')}
             disabled={none || !tab.onStroke}
-            panelClass="rb-drop rb-menu rb-pic-border"
+            panelClass="rb-drop rb-menu rb-pic-border rb-outline-menu"
           >
             <BorderMenu rb={rb} tab={tab} stroke={stroke} />
           </DropButton>
@@ -403,10 +406,10 @@ function BorderMenu({
           onPointerDown: (e) => armColorInput(e.currentTarget),
           onChange: (e) => tab.commitBorder({ color: e.currentTarget.value }),
         }}
-        onPick={(hex) => {
+        onPick={(hex, theme) => {
           done()
           tab.dropBorder()
-          if (hex) tab.commitBorder({ color: hex }, true)
+          if (hex) tab.commitBorder(theme ? { colorScheme: theme } : { color: hex }, true)
           else tab.onStroke?.(null)
         }}
       />

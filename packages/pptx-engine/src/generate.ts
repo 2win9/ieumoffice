@@ -32,7 +32,7 @@ import type {
 } from './types'
 import { FONT_SLOTS, FONT_SLOT_TAGS } from './font-slots'
 import { escapeXmlText, escapeXmlAttr, unescapeXml } from './xml-utils'
-import { schemeClrWithAlpha } from './scheme-color'
+import { schemeClrNodeXml, schemeClrWithAlpha, type SchemeColorSpec } from './scheme-color'
 import { ommlToText } from './omml-text'
 import { hasRedactExtIn, redactExtXml, syncRedactExt } from './redaction-xml'
 import { patchEffectLstInner, type EffectLstPatch } from './effects-xml'
@@ -1474,7 +1474,59 @@ export interface GradientFillPatch {
 }
 
 export type FillPatch =
-  'none' | string | GradientFillPatch | { rawFillXml: string } | { schemeClrXml: string }
+  | 'none'
+  | string
+  | GradientFillPatch
+  | { rawFillXml: string }
+  | { schemeClrXml: string }
+  | FillAlphaPatch
+
+/** Another transparency for a solid fill, whose color stays the theme's when it was */
+export interface FillAlphaPatch {
+  /** 0 (cannot be seen) to 1 */
+  alpha: number
+  /** #RRGGBB the fill shows, for a fill that says no color of its own */
+  color: string
+}
+
+const isAlphaPatch = (fill: unknown): fill is FillAlphaPatch =>
+  typeof fill === 'object' && fill !== null && 'alpha' in fill
+
+/**
+ * The solid fill with another transparency. `solidXml` is the fill there is; without one, the
+ * color of the shape's style (`refXml`, an a:fillRef or a:lnRef) is what it shows.
+ */
+function solidWithAlpha(
+  { alpha, color }: FillAlphaPatch,
+  solidXml: string | undefined,
+  refXml: string | undefined,
+): string {
+  const own =
+    /<a:(schemeClr|srgbClr|sysClr|prstClr|scrgbClr|hslClr)\b[^>]*?(?:\/>|>[\s\S]*?<\/a:\1>)/
+  const node = (own.exec(solidXml ?? '') ?? own.exec(refXml ?? ''))?.[0]
+  const bare = (node ?? `<a:srgbClr val="${hex6(color)}"/>`).replace(
+    /<a:(alpha|alphaMod|alphaOff)\b[^>]*?(?:\/>|>[\s\S]*?<\/a:\1>)/g,
+    '',
+  )
+  const val = Math.round(Math.max(0, Math.min(1, alpha)) * 100000)
+  if (val >= 100000) return `<a:solidFill>${bare}</a:solidFill>`
+  const alphaNode = `<a:alpha val="${val}"/>`
+  return `<a:solidFill>${
+    bare.endsWith('/>')
+      ? `${bare.slice(0, -2)}>${alphaNode}</${/^<(a:\w+)/.exec(bare)![1]}>`
+      : bare.replace(/<\/a:\w+>$/, (close) => alphaNode + close)
+  }</a:solidFill>`
+}
+
+/** #RRGGBB(AA) of a color with another transparency */
+export function colorWithAlpha(color: string, alpha: number): string {
+  const byte = Math.round(Math.max(0, Math.min(1, alpha)) * 255)
+  return `#${hex6(color)}${byte >= 255 ? '' : byte.toString(16).toUpperCase().padStart(2, '0')}`
+}
+
+/** The style reference of an element that a missing fill or line is drawn from */
+const styleRefXml = (xml: string, name: 'fillRef' | 'lnRef'): string | undefined =>
+  new RegExp(`<a:${name}\\b[^>]*>[\\s\\S]*?</a:${name}>`).exec(xml)?.[0]
 
 function gsLstXml(stops: GradientFillPatch['stops']): string {
   // srgbClrXml keeps an #RRGGBBAA stop's alpha as <a:alpha>
@@ -1503,6 +1555,7 @@ function gradPathKind(patch: GradientFillPatch): 'circle' | 'rect' | 'shape' | u
 
 function buildFillXml(fill: FillPatch): string {
   if (typeof fill === 'object' && 'rawFillXml' in fill) return fill.rawFillXml
+  if (isAlphaPatch(fill)) return solidWithAlpha(fill, undefined, undefined)
   if (typeof fill === 'object' && 'schemeClrXml' in fill) {
     return `<a:solidFill>${fill.schemeClrXml}</a:solidFill>`
   }
@@ -1526,6 +1579,8 @@ function buildFillXml(fill: FillPatch): string {
  * the whole block is swapped.
  */
 function patchFillNodeXml(existingXml: string, existingName: string, fill: FillPatch): string {
+  if (isAlphaPatch(fill))
+    return solidWithAlpha(fill, existingName === 'a:solidFill' ? existingXml : undefined, undefined)
   if (typeof fill === 'string' && fill !== 'none' && existingName === 'a:solidFill') {
     // An 8-digit color carries an explicit alpha (FF = explicitly opaque); a 6-digit
     // color is a plain color change and keeps the original alpha.
@@ -1618,7 +1673,9 @@ export function patchElementFill(originalXml: string, fill: FillPatch): string {
     )
     return originalXml.slice(0, existing.start) + fillXml + originalXml.slice(existing.end)
   }
-  const fillXml = buildFillXml(fill)
+  const fillXml = isAlphaPatch(fill)
+    ? solidWithAlpha(fill, undefined, styleRefXml(originalXml, 'fillRef'))
+    : buildFillXml(fill)
   // Insert after the geometry (OOXML order: xfrm → geom → fill → ln)
   const anchor =
     children.find((c) => c.name === 'a:prstGeom' || c.name === 'a:custGeom') ??
@@ -1632,6 +1689,10 @@ export function patchElementFill(originalXml: string, fill: FillPatch): string {
 /** What to change of a line; every part that is left out keeps its original bytes. */
 export interface StrokePatch {
   color?: string
+  /** The color is this one of the theme and follows it; `color` is what it shows, with its alpha */
+  colorScheme?: SchemeColorSpec
+  /** Another transparency (0 to 1) for the color there is, which stays the theme's when it was */
+  alpha?: number
   widthEmu?: number
   /** prstDash preset name; 'solid' removes the prstDash node */
   dash?: string
@@ -1656,10 +1717,21 @@ const JOIN_XML: Record<NonNullable<StrokePatch['join']>, string> = {
 }
 
 /** The <a:ln> fill child for a stroke patch: gradient line, solid color (alpha kept), or noFill. */
-function strokeFillXml(stroke: StrokePatch | null): string | undefined {
+function strokeFillXml(
+  stroke: StrokePatch | null,
+  was?: string,
+  refXml?: string,
+): string | undefined {
   if (!stroke) return '<a:noFill/>'
   if (stroke.gradient)
     return buildFillXml({ stops: stroke.gradient.stops, angle: stroke.gradient.angle })
+  if (stroke.colorScheme) {
+    const alpha = stroke.color ? alphaXml(stroke.color) : ''
+    const node = schemeClrWithAlpha(schemeClrNodeXml(stroke.colorScheme), alpha || undefined)
+    return `<a:solidFill>${node}</a:solidFill>`
+  }
+  if (stroke.alpha !== undefined)
+    return solidWithAlpha({ alpha: stroke.alpha, color: stroke.color ?? '#000000' }, was, refXml)
   return stroke.color && `<a:solidFill>${srgbClrXml(stroke.color)}</a:solidFill>`
 }
 
@@ -1676,10 +1748,11 @@ const LN_ORDER: ReadonlyArray<ReadonlySet<string>> = [
 ]
 
 /** The children of an <a:ln> with what the patch names put in the place of what they were. */
-function patchLnChildren(inner: string, stroke: StrokePatch | null): string {
+function patchLnChildren(inner: string, stroke: StrokePatch | null, refXml?: string): string {
   const dash = stroke?.dash
+  const solid = topLevelChildren(inner, 0, inner.length).find((k) => k.name === 'a:solidFill')
   const parts = [
-    strokeFillXml(stroke),
+    strokeFillXml(stroke, solid && inner.slice(solid.start, solid.end), refXml),
     dash && (dash === 'solid' ? '' : `<a:prstDash val="${escapeXmlAttr(dash)}"/>`),
     stroke?.join && JOIN_XML[stroke.join],
     lineEndXml('headEnd', stroke?.headEnd),
@@ -1707,7 +1780,7 @@ function setLnAttr(attrs: string, name: string, value: string | null): string {
 }
 
 /** In-place patch of <a:ln>: its attributes and children, as far as the patch names them. */
-function patchLnXml(lnXml: string, stroke: StrokePatch | null): string {
+function patchLnXml(lnXml: string, stroke: StrokePatch | null, refXml?: string): string {
   const open = /^<a:ln((?:"[^"]*"|'[^']*'|[^"'>])*?)(\/?)>/.exec(lnXml)
   if (!open) return lnXml
   let attrs = open[1] ?? ''
@@ -1719,7 +1792,7 @@ function patchLnXml(lnXml: string, stroke: StrokePatch | null): string {
   const innerEnd = open[2] === '/' ? 0 : lnXml.lastIndexOf('</a:ln>')
   if (innerEnd < 0) return lnXml
   const inner = open[2] === '/' ? '' : lnXml.slice(open[0].length, innerEnd)
-  return `<a:ln${attrs}>${patchLnChildren(inner, stroke)}</a:ln>`
+  return `<a:ln${attrs}>${patchLnChildren(inner, stroke, refXml)}</a:ln>`
 }
 
 /**
@@ -1738,13 +1811,14 @@ export function patchElementStroke(originalXml: string, stroke: StrokePatch | nu
   if (spPrClose < 0) return originalXml
 
   const children = topLevelChildren(originalXml, innerStart, spPrClose)
+  const refXml = styleRefXml(originalXml, 'lnRef')
   const existing = children.find((c) => c.name === 'a:ln')
   if (existing) {
-    const patched = patchLnXml(originalXml.slice(existing.start, existing.end), stroke)
+    const patched = patchLnXml(originalXml.slice(existing.start, existing.end), stroke, refXml)
     return originalXml.slice(0, existing.start) + patched + originalXml.slice(existing.end)
   }
 
-  const lnXml = patchLnXml('<a:ln/>', stroke)
+  const lnXml = patchLnXml('<a:ln/>', stroke, refXml)
   // Insert after fill / geometry / xfrm (OOXML order: xfrm → geom → fill → ln)
   const anchor =
     children.find((c) => FILL_TAGS.has(c.name)) ??
@@ -1827,7 +1901,8 @@ export interface BackgroundImagePatch {
   tile?: boolean
 }
 
-export type BackgroundFillPatch = string | GradientFillPatch | BackgroundImagePatch
+export type BackgroundFillPatch =
+  string | GradientFillPatch | BackgroundImagePatch | { schemeClrXml: string }
 
 /**
  * In-place patch of a slide's bodyPrefix: replace/inject the <p:bg> under <p:cSld>

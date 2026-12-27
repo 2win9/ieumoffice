@@ -233,6 +233,8 @@ export const en = {
   appStatusPictureSaveFailed: 'Save as Picture failed: {error}',
   appCtxUngroup: 'Ungroup',
   appCtxRegroup: 'Regroup',
+  appCtxLock: 'Lock',
+  appCtxUnlock: 'Unlock',
   appCtxAlignLeft: 'Align Left',
   appCtxAlignCenterH: 'Align Center',
   appCtxAlignRight: 'Align Right',

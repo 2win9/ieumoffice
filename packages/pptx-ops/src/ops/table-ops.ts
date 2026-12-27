@@ -36,6 +36,7 @@ import {
   type TableStructureOp,
   type TableStyleEdit,
   type TextVert,
+  type SchemeColorSpec,
 } from '@genoffice/pptx-engine'
 import {
   BUILTIN_TABLE_STYLES,
@@ -48,6 +49,7 @@ import {
   GuidedError,
   register,
   requireRunColorSchemes,
+  requireSchemeColor,
   resolveElement,
   resolveGroup,
   resolveGroupChildId,
@@ -369,7 +371,9 @@ const STYLE_FIELDS = [
   'bandCol',
   'rtl',
   'shadingColor',
+  'shadingScheme',
   'borderColor',
+  'borderScheme',
   'borderWidthPt',
   'borderDash',
   'borderPreset',
@@ -424,7 +428,7 @@ function resolveTableStyle(op: Op): ResolvedTableStyle {
   }
   if (!STYLE_FIELDS.some((f) => op[f] != null)) {
     throw new GuidedError(
-      'op "setTableStyle" needs "styleName", "styleId" (a built-in style name or GUID) or at least one of firstRow, lastRow, firstCol, lastCol, bandRow, bandCol, shadingColor, borderColor, borderWidthPt, borderDash, borderPreset.',
+      'op "setTableStyle" needs "styleName", "styleId" (a built-in style name or GUID) or at least one of firstRow, lastRow, firstCol, lastCol, bandRow, bandCol, shadingColor, shadingScheme, borderColor, borderScheme, borderWidthPt, borderDash, borderPreset.',
     )
   }
   let styleId: string | undefined
@@ -446,6 +450,9 @@ function resolveTableStyle(op: Op): ResolvedTableStyle {
   ) {
     throw new GuidedError('op "setTableStyle": shadingColor must be #RRGGBB or "none".')
   }
+  if (op.shadingScheme != null)
+    requireSchemeColor(op.shadingScheme, 'setTableStyle', 'shadingScheme')
+  if (op.borderScheme != null) requireSchemeColor(op.borderScheme, 'setTableStyle', 'borderScheme')
   if (op.borderColor != null && !HEX_RE.test(String(op.borderColor).trim())) {
     throw new GuidedError('op "setTableStyle": borderColor must be #RRGGBB.')
   }
@@ -480,6 +487,8 @@ function resolveTableStyle(op: Op): ResolvedTableStyle {
       ...(op.bandRow != null ? { bandRow: Boolean(op.bandRow) } : {}),
       ...(op.rtl != null ? { rtl: Boolean(op.rtl) } : {}),
       ...(op.shadingColor != null ? { shadingColor: String(op.shadingColor).trim() } : {}),
+      ...(op.shadingScheme != null ? { shadingScheme: op.shadingScheme as SchemeColorSpec } : {}),
+      ...(op.borderScheme != null ? { borderScheme: op.borderScheme as SchemeColorSpec } : {}),
       ...(op.borderColor != null ? { borderColor: String(op.borderColor).trim() } : {}),
       ...(op.borderWidthPt != null
         ? { borderWidthEmu: Math.round(Number(op.borderWidthPt) * EMU_PER_PT) }

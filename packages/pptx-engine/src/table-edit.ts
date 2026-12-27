@@ -8,6 +8,7 @@
  */
 import type { Slide } from './types'
 import { escapeXmlAttr } from './xml-utils'
+import { schemeFillXml, type SchemeColorSpec } from './scheme-color'
 import { tableBordersXml, type TableBorderPreset } from './table-borders'
 
 /** Table style edit parameters (engine side of the IPC EditTableStyleOp) */
@@ -28,10 +29,14 @@ export interface TableStyleEdit {
   rtl?: boolean
   /** Shading color #RRGGBB or 'none' (<a:solidFill> / <a:noFill> per tc) */
   shadingColor?: string | null
+  /** The shading is this color of the theme and follows it (instead of shadingColor) */
+  shadingScheme?: SchemeColorSpec
   /** One of PowerPoint's border commands; 'all' when only the color, width or dash is given */
   borderPreset?: TableBorderPreset | null
   /** #RRGGBB; without it the theme's text color */
   borderColor?: string | null
+  /** The lines take this color of the theme and follow it (instead of borderColor) */
+  borderScheme?: SchemeColorSpec
   /** 1 pt when left out */
   borderWidthEmu?: number | null
   /** a:prstDash val; 'none' = no line */
@@ -243,11 +248,11 @@ export function patchTableStyleXml(originalXml: string, edit: TableStyleEdit): s
   }
 
   // ── 2. Shading / borders: patch the targeted <a:tcPr> nodes ────────
-  if (edit.shadingColor !== undefined || edit.clearDirectFormatting) {
+  if (edit.shadingColor !== undefined || edit.shadingScheme || edit.clearDirectFormatting) {
     xml = edit.cells ? patchCellsTcPr(xml, edit) : patchAllTcPr(xml, edit)
   }
-  const { borderPreset, borderColor, borderWidthEmu, borderDash } = edit
-  if (borderPreset || borderColor || borderWidthEmu || borderDash) {
+  const { borderPreset, borderColor, borderScheme, borderWidthEmu, borderDash } = edit
+  if (borderPreset || borderColor || borderScheme || borderWidthEmu || borderDash) {
     // A table that names no style and has no line of its own is drawn with a grid (see parse.ts),
     // which the first line of its own would take away
     if (!/<a:(?:tableStyleId|tableStyle|lnL|lnR|lnT|lnB)[\s>/]/.test(xml))
@@ -257,6 +262,7 @@ export function patchTableStyleXml(originalXml: string, edit: TableStyleEdit): s
       borderPreset ?? 'all',
       {
         ...(borderColor ? { color: borderColor } : {}),
+        ...(borderScheme ? { scheme: borderScheme } : {}),
         ...(borderWidthEmu ? { widthEmu: borderWidthEmu } : {}),
         ...(borderDash ? { dash: borderDash } : {}),
       },
@@ -342,14 +348,16 @@ function applyTcPrEdit(inner: string, edit: TableStyleEdit): string {
     return at >= 0 ? inner.slice(0, at) + fill + inner.slice(at) : inner + fill
   }
   // Replace existing cell-level fill nodes (border fills stay untouched)
-  if (edit.shadingColor !== undefined) {
+  if (edit.shadingColor !== undefined || edit.shadingScheme) {
     inner = outsideLns(inner, (seg) =>
       seg
         .replace(/<a:(solidFill|gradFill|pattFill|blipFill)(?:\s[^>]*)?>.*?<\/a:\1>/gs, '')
         .replace(/<a:(noFill|grpFill)\/>/g, '')
         .replace(/<a:(noFill|grpFill)><\/a:\1>/g, ''),
     )
-    if (edit.shadingColor === 'none') {
+    if (edit.shadingScheme) {
+      inner = insertFill(schemeFillXml(edit.shadingScheme))
+    } else if (edit.shadingColor === 'none') {
       inner = insertFill('<a:noFill/>')
     } else if (edit.shadingColor) {
       const c = edit.shadingColor.replace('#', '').toUpperCase()
@@ -362,7 +370,7 @@ function applyTcPrEdit(inner: string, edit: TableStyleEdit): string {
 /** Patch the fill/borders of every <a:tcPr> in the XML. */
 function patchAllTcPr(xml: string, edit: TableStyleEdit): string {
   // a cell that has none yet gets one to hold the fill
-  if (edit.shadingColor)
+  if (edit.shadingColor || edit.shadingScheme)
     xml = xml.replace(/<a:tc(?:\s[^>]*)?>[\s\S]*?<\/a:tc>/g, (tc) =>
       /<a:tcPr[\s>/]/.test(tc) ? tc : tc.replace(/<\/a:tc>$/, '<a:tcPr/></a:tc>'),
     )

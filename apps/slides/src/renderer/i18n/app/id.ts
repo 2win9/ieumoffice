@@ -238,6 +238,8 @@ export const id = {
   appStatusPictureSaveFailed: 'Gagal menyimpan sebagai gambar: {error}',
   appCtxUngroup: 'Batalkan Pengelompokan',
   appCtxRegroup: 'Kelompokkan Ulang',
+  appCtxLock: 'Kunci',
+  appCtxUnlock: 'Buka Kunci',
   appCtxAlignLeft: 'Rata Kiri',
   appCtxAlignCenterH: 'Rata Tengah',
   appCtxAlignRight: 'Rata Kanan',

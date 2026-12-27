@@ -232,6 +232,8 @@ export const ar = {
   appStatusPictureSaveFailed: 'فشل الحفظ كصورة: {error}',
   appCtxUngroup: 'فك التجميع',
   appCtxRegroup: 'إعادة التجميع',
+  appCtxLock: 'تأمين',
+  appCtxUnlock: 'إلغاء التأمين',
   appCtxAlignLeft: 'محاذاة إلى اليسار',
   appCtxAlignCenterH: 'توسيط أفقي',
   appCtxAlignRight: 'محاذاة إلى اليمين',

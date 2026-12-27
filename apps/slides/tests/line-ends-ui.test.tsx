@@ -127,4 +127,15 @@ describe('the format pane', () => {
     click(container.querySelector(`input[aria-label="${t('paneLineSolid')}"]`))
     expect(onStroke).toHaveBeenLastCalledWith('1', { color: '#4472c4' })
   })
+
+  it('sends another transparency without a color, which would cut the link to the theme', () => {
+    const onStroke = show(line)
+    const sliders = [...container.querySelectorAll<HTMLInputElement>('input[type="range"]')]
+    const slider = sliders.at(-1)!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider, '40')
+      slider.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(onStroke).toHaveBeenLastCalledWith('1', { alpha: 0.6 })
+  })
 })

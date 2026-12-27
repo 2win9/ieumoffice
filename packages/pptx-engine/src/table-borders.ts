@@ -4,6 +4,7 @@
  * face it: whichever of the two has the word (see table-lines.ts), it is drawn. A cell keeps the
  * width of a line that is taken away.
  */
+import { schemeClrNodeXml, type SchemeColorSpec } from './scheme-color'
 import { tableRowGridCols } from './table-grid'
 
 const PRESETS = [
@@ -28,6 +29,8 @@ export const isTableBorderPreset = (v: unknown): v is TableBorderPreset =>
 export interface TableBorderPen {
   /** #RRGGBB */
   color?: string
+  /** A color of the theme, which the lines follow (instead of color) */
+  scheme?: SchemeColorSpec
   widthEmu?: number
   /** a:prstDash val; 'none' takes lines away */
   dash?: string
@@ -93,11 +96,14 @@ function cellsOf(xml: string): Cell[] {
   return out
 }
 
-const drawn = (tag: string, { color, widthEmu = 12700, dash = 'solid' }: TableBorderPen): string =>
+const drawn = (
+  tag: string,
+  { color, scheme, widthEmu = 12700, dash = 'solid' }: TableBorderPen,
+): string =>
   `<a:${tag} w="${Math.round(widthEmu)}" cap="flat" cmpd="sng" algn="ctr"><a:solidFill>` +
   (color
     ? `<a:srgbClr val="${color.replace('#', '').toUpperCase()}"/>`
-    : '<a:schemeClr val="tx1"/>') +
+    : schemeClrNodeXml(scheme ?? { scheme: 'tx1' })) +
   `</a:solidFill><a:prstDash val="${dash}"/><a:round/>` +
   `<a:headEnd type="none" w="med" len="med"/><a:tailEnd type="none" w="med" len="med"/></a:${tag}>`
 
