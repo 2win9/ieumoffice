@@ -10,6 +10,7 @@ import type {
 } from '@genoffice/pptx-render'
 
 import {
+  runPart,
   textPieces,
   type MeasureRun,
   type MorphTextUnit,
@@ -156,7 +157,7 @@ const cutRun = (run: GlyphRun, at: number, end: number, measure: MeasureRun): Gl
   const whole = measure(run, run.text) || 1
   const x = run.x + (measure(run, run.text.slice(0, at)) / whole) * run.widthPx
   const widthPx = (measure(run, run.text.slice(at, end)) / whole) * run.widthPx
-  return { ...run, text: run.text.slice(at, end), x, widthPx }
+  return runPart(run, run.text.slice(at, end), x, widthPx)
 }
 
 /**

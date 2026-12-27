@@ -24,6 +24,20 @@ export type MeasureRun = (run: GlyphRun, text: string) => number
 
 const byLength: MeasureRun = (_run, text) => text.length
 
+/** A stretch of a run as a run of its own. Its gradient still runs over the whole line. */
+export function runPart(run: GlyphRun, text: string, x: number, widthPx: number): GlyphRun {
+  const { gradient } = run
+  const box = gradient?.box && { ...gradient.box, x: gradient.box.x + run.x - x }
+  return { ...run, text, x, widthPx, ...(box ? { gradient: { ...gradient, box } } : {}) }
+}
+
+/** The gradient of a run that is drawn `k` times as large. */
+export function grownGradient({ gradient }: GlyphRun, k: number): Pick<GlyphRun, 'gradient'> {
+  if (!gradient?.box) return {}
+  const { x, y, w, h } = gradient.box
+  return { gradient: { ...gradient, box: { x: x * k, y: y * k, w: w * k, h: h * k } } }
+}
+
 /**
  * The words, or the characters, of a laid-out text. A piece's place inside its run is the
  * run's own width shared out by the measured widths, so pieces sit where the run drew them.
@@ -49,7 +63,7 @@ export function textPieces(
         const before = run.text.slice(0, m.index)
         const x = run.x + (measure(run, before) / whole) * run.widthPx
         const widthPx = (measure(run, m[0]) / whole) * run.widthPx
-        out.push({ key: m[0], line: li, run: { ...run, text: m[0], x, widthPx } })
+        out.push({ key: m[0], line: li, run: runPart(run, m[0], x, widthPx) })
       }
     }
   })

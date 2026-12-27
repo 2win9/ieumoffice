@@ -1003,16 +1003,16 @@ export function FormatPane({
   const gradPrevFrom = toHex6(gradStops[0]!.color)
   const gradPrevTo = toHex6(gradStops[gradStops.length - 1]!.color)
   // Gradient-style tiles (PPT Mac-style): linear/radial previewed via CSS gradients; rect/shape via
-  // the canvas renderer's own output so the tiles show the real metric (X seams / 45° inset)
+  // the canvas renderer's own output so the tiles show the real metric (X seams / a diamond's outline)
   const styleTiles: Array<{ kind: 'linear' | 'circle' | 'rect' | 'shape'; css: string }> = (() => {
     const two = [
       { pos: 0, color: gradPrevFrom },
       { pos: 1, color: gradPrevTo },
     ]
-    const mini = (kind: 'rect' | 'shape', mw: number, mh: number) =>
-      pathGradientCanvas(kind, two, mw, mh, 0.5, 0.5)?.toDataURL()
-    const rectUrl = mini('rect', 24, 24)
-    const shapeUrl = mini('shape', 34, 22)
+    const mini = (mw: number, mh: number, outline?: string) =>
+      pathGradientCanvas(two, mw, mh, 0.5, 0.5, outline)?.toDataURL()
+    const rectUrl = mini(24, 24)
+    const shapeUrl = mini(34, 22, 'M17 0L34 11L17 22L0 11Z')
     return [
       { kind: 'linear', css: `linear-gradient(135deg, ${gradPrevFrom}, ${gradPrevTo})` },
       { kind: 'circle', css: `radial-gradient(circle, ${gradPrevFrom}, ${gradPrevTo})` },

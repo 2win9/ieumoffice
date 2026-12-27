@@ -258,8 +258,14 @@ export interface GlyphRun {
     skewYDeg?: number
     algn?: string
   }
-  /** WordArt gradient text fill (resolved stops; angleDeg 0 = left→right, 90 = top→bottom) */
-  gradient?: { stops: Array<{ pos: number; color: string }>; angleDeg: number; scaled?: boolean }
+  /** WordArt gradient text fill (resolved stops; angleDeg 0 = left→right, 90 = top→bottom). `box`: what
+   *  it runs over, seen from the start of the run on its baseline (px); the run itself when left out */
+  gradient?: {
+    stops: Array<{ pos: number; color: string }>
+    angleDeg: number
+    scaled?: boolean
+    box?: { x: number; y: number; w: number; h: number }
+  }
   /** Run glow (zero-offset canvas shadow) */
   glow?: { color: string; blurPx: number }
   /** Run reflection: the renderer draws a faded mirrored copy below the baseline */

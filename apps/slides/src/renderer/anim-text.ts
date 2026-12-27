@@ -15,6 +15,7 @@ import {
   MAX_ANIM_PIECES,
   buildSlots,
   canCutLayout,
+  grownGradient,
   lineParagraphs,
   textPieces,
   type MeasureRun,
@@ -195,6 +196,7 @@ export function reflowText(
           baselineY: top + (g.baselineY - from) * r,
           fontSizePx: g.fontSizePx * r,
           widthPx: g.widthPx * r,
+          ...grownGradient(g, r),
         })),
       })
     }
@@ -242,6 +244,7 @@ export function restylePieces(
             ...withStyle(run, style),
             fontSizePx: run.fontSizePx * k,
             widthPx: run.widthPx * f,
+            ...grownGradient(run, k),
             ...(style.bold != null ? { bold: style.bold } : {}),
             ...(style.italic != null ? { italic: style.italic } : {}),
             ...(style.font ? { fontFamily: style.font } : {}),

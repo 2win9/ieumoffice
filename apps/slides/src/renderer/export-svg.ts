@@ -57,6 +57,7 @@ import {
   type ShadowGeom,
   displayFontFamily,
 } from './konva-adapter'
+import { gradientOutline } from './gradient-outline'
 import { cellFace, solidCells } from './table-fills'
 
 /** Raster of one top-level node in slide px (data URL), for effects SVG cannot express. */
@@ -417,6 +418,7 @@ class PageBuilder {
     w: number,
     h: number,
     o: Origin = { x: 0, y: 0 },
+    outline?: string | null,
   ): Paint | null {
     if (!fill || fill.kind === 'none') return null
     switch (fill.kind) {
@@ -429,26 +431,27 @@ class PageBuilder {
       }
       case 'gradient': {
         if (fill.radial) {
-          if (fill.path === 'rect' || fill.path === 'shape') {
+          if (fill.path === 'rect' || (fill.path === 'shape' && outline !== null)) {
             const cv = pathGradientCanvas(
-              fill.path,
               fill.stops,
               w,
               h,
               fill.center?.x ?? 0.5,
               fill.center?.y ?? 0.5,
+              (fill.path === 'shape' && outline) || undefined,
             )
             if (cv) {
               const p = this.imagePattern(cv, w, h, o)
               if (p) return { paint: p }
             }
           }
-          const { cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
+          const { fx, fy, cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
           const id = this.id('rg')
+          const at = { cx: o.x + cx, cy: o.y + cy, r, fx: o.x + fx, fy: o.y + fy }
           this.def(
             el(
               'radialGradient',
-              { id, gradientUnits: 'userSpaceOnUse', cx: o.x + cx, cy: o.y + cy, r },
+              { id, gradientUnits: 'userSpaceOnUse', ...at },
               this.gradientStops(fill.stops),
             ),
           )
@@ -1384,7 +1387,7 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
     throw new Error('WordArt warp needs the raster fallback')
 
   const region = { x: 0, y: 0, w: box.w, h: box.h }
-  const fill = b.fillPaint(shape.fill, box.w, box.h)
+  const fill = b.fillPaint(shape.fill, box.w, box.h, undefined, gradientOutline(shape))
   const fillA = b.fillAttrs(fill)
   const strokeA = b.strokeAttrs(shape.stroke, { w: box.w, h: box.h })
   const filter = b.shadowFilter(shape.shadow, shape.glow, region)

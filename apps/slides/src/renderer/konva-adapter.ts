@@ -103,14 +103,21 @@ export function fillImageUrl(fill: RenderFill): string | undefined {
   return fill.kind === 'image' ? fill.dataUrl : undefined
 }
 
-// ── Gradient ramp interpolation ──────────────────────────────────────────────
-// PowerPoint blends gradient ramps in linear sRGB (measured on tdf105739's
-// FF0000→00B050 background: the midpoint renders (188,129,55), matching the
-// linear-light mix; canvas gradients blend raw sRGB, which gives a muddy
-// (128,88,40)). Subdivide each stop pair with linear-mixed intermediate stops
-// so the canvas ramp tracks PowerPoint's.
-const srgbToLin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-const linToSrgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
+// ── Gradient ramps ───────────────────────────────────────────────────────────
+// How PowerPoint for Windows mixes the colors between two stops (measured in its slide show and on
+// exported pictures). A ramp of two colors, from one end to the other or there and back, mixes them as
+// light, gamma 2.2, along a bell curve. Any other goes straight in sRGB, and the alpha always does:
+// that is what a canvas gradient does between two stops by itself.
+const RAMP_STEPS = 16
+const GAMMA = 2.2
+/** How much of the second color there is at each step: the normal distribution from -2 to 2 sigma. */
+const BELL = (() => {
+  const density = (step: number) => Math.exp(-(((4 * step) / RAMP_STEPS - 2) ** 2) / 2)
+  const sums = [0]
+  for (let i = 1; i <= RAMP_STEPS; i++)
+    sums.push(sums[i - 1]! + density(i - 1) + 4 * density(i - 0.5) + density(i))
+  return sums.map((sum) => sum / sums[RAMP_STEPS]!)
+})()
 
 function parseStopColor(c: string): [number, number, number, number] | null {
   const n = normalizeColor(c)
@@ -129,83 +136,41 @@ function parseStopColor(c: string): [number, number, number, number] | null {
   return null
 }
 
-const SUBDIVISIONS = 8
-
-/**
- * PowerPoint's color ramp ignores the color of fully-transparent stops: their RGB is
- * replaced by the visible-stop ramp sampled at their position (clamped at the ends), so
- * white@0% → navy → navy fades stay navy. Only when fewer than two visible stops remain
- * does the declared color survive and the fade washes toward it (navy → white@0% probes
- * measured both behaviors over black and white backdrops).
- */
-function maskTransparentStopColors(
-  sorted: Array<{ pos: number; color: string }>,
-): Array<{ pos: number; color: string }> {
-  const parsed = sorted.map((s) => parseStopColor(s.color))
-  const visible: Array<{ pos: number; rgb: [number, number, number] }> = []
-  for (let i = 0; i < sorted.length; i++) {
-    const p = parsed[i]
-    if (p && p[3] > 0) visible.push({ pos: sorted[i]!.pos, rgb: [p[0], p[1], p[2]] })
-  }
-  if (visible.length < 2 || visible.length === sorted.length) return sorted
-  const sample = (pos: number): [number, number, number] => {
-    if (pos <= visible[0]!.pos) return visible[0]!.rgb
-    const last = visible[visible.length - 1]!
-    if (pos >= last.pos) return last.rgb
-    let j = 1
-    while (visible[j]!.pos < pos) j++
-    const lo = visible[j - 1]!
-    const hi = visible[j]!
-    const t = hi.pos === lo.pos ? 0 : (pos - lo.pos) / (hi.pos - lo.pos)
-    const ch = (i: number) =>
-      Math.round(
-        linToSrgb(
-          srgbToLin(lo.rgb[i]! / 255) +
-            (srgbToLin(hi.rgb[i]! / 255) - srgbToLin(lo.rgb[i]! / 255)) * t,
-        ) * 255,
-      )
-    return [ch(0), ch(1), ch(2)]
-  }
-  return sorted.map((s, i) => {
-    const p = parsed[i]
-    if (!p || p[3] > 0) return s
-    const [r, g, b] = sample(s.pos)
-    return { pos: s.pos, color: `rgba(${r},${g},${b},0)` }
-  })
+/** Whether the ramp has two colors and uses all of its length for them. */
+function hasTwoColors(stops: Array<{ pos: number; color: string }>): boolean {
+  const [first, last] = [stops[0], stops[stops.length - 1]]
+  if (!first || !last || first.pos > 1e-4 || last.pos < 1 - 1e-4) return false
+  if (stops.length !== 3) return stops.length === 2
+  const [a, b] = [parseStopColor(first.color), parseStopColor(last.color)]
+  return !!a && !!b && [0, 1, 2].every((k) => a[k] === b[k])
 }
 
-/** Konva colorStops array with linear-sRGB interpolated midpoints between each stop pair. */
+/** Konva colorStops of a ramp: its stops, and steps between them where the colors do not go straight. */
 export function linearRampStops(
   stops: Array<{ pos: number; color: string }>,
 ): Array<number | string> {
-  const sorted = maskTransparentStopColors([...stops].sort((a, b) => a.pos - b.pos))
-  const out: Array<number | string> = []
-  for (let i = 0; i < sorted.length; i++) {
-    const cur = sorted[i]!
-    out.push(cur.pos, normalizeColor(cur.color))
+  const sorted = [...stops].sort((a, b) => a.pos - b.pos)
+  const bell = hasTwoColors(sorted)
+  return sorted.flatMap((stop, i) => {
+    const out: Array<number | string> = [stop.pos, normalizeColor(stop.color)]
     const next = sorted[i + 1]
-    if (!next || next.color === cur.color || next.pos - cur.pos < 0.02) continue
-    const a = parseStopColor(cur.color)
-    const b = parseStopColor(next.color)
-    if (!a || !b) continue
-    const [lr, lg, lb] = [srgbToLin(a[0] / 255), srgbToLin(a[1] / 255), srgbToLin(a[2] / 255)]
-    const [mr, mg, mb] = [srgbToLin(b[0] / 255), srgbToLin(b[1] / 255), srgbToLin(b[2] / 255)]
-    // Alpha-varying pairs interpolate straight (non-premultiplied): PowerPoint ramps the
-    // color channels toward the transparent stop's hue and the alpha linearly — measured
-    // on a controlled probe (navy→white@0 both stop orders, over black and white backdrops).
-    for (let k = 1; k < SUBDIVISIONS; k++) {
-      const t = k / SUBDIVISIONS
-      const al = a[3] + (b[3] - a[3]) * t
-      const r = Math.round(linToSrgb(lr + (mr - lr) * t) * 255)
-      const g = Math.round(linToSrgb(lg + (mg - lg) * t) * 255)
-      const bl = Math.round(linToSrgb(lb + (mb - lb) * t) * 255)
+    const from = parseStopColor(stop.color)
+    const to = next && parseStopColor(next.color)
+    if (!bell || !next || !from || !to || next.color === stop.color) return out
+    for (let step = 1; step < RAMP_STEPS; step++) {
+      const [t, share] = [step / RAMP_STEPS, BELL[step]!]
+      const mixed = [0, 1, 2].map((k) => {
+        const light = (1 - share) * from[k]! ** GAMMA + share * to[k]! ** GAMMA
+        return Math.round(light ** (1 / GAMMA))
+      })
+      const alpha = from[3] + (to[3] - from[3]) * t
       out.push(
-        cur.pos + (next.pos - cur.pos) * t,
-        al >= 1 ? `rgb(${r},${g},${bl})` : `rgba(${r},${g},${bl},${al.toFixed(3)})`,
+        stop.pos + (next.pos - stop.pos) * t,
+        alpha >= 1 ? `rgb(${mixed.join()})` : `rgba(${mixed.join()},${alpha.toFixed(3)})`,
       )
     }
-  }
-  return out
+    return out
+  })
 }
 
 /**
@@ -235,29 +200,27 @@ const pathGradCache = new Map<string, HTMLCanvasElement>()
 
 /**
  * rect/shape path gradient, rendered per pixel through a 256-entry ramp LUT (band/ring
- * painting shows AA seams; the metrics below are C1-discontinuous on the diagonals,
+ * painting shows AA seams; the metric below is C1-discontinuous on the diagonals,
  * which per-pixel sampling reproduces exactly like PowerPoint).
- * - rect: t = max(|dx|/ex, |dy|/ey) with per-side extents to the fillToRect focus
- *   (seams run through the focus diagonals; iso-lines converge on the focus point).
- * - shape: t = 1 − inset/maxInset, uniform distance to the bounds (45° corner
- *   seams, medial plateau on non-square bounds; the focus is ignored, matching PPT's
- *   path type having no direction option).
+ * t = max(|dx|/ex, |dy|/ey) with per-side extents to the fillToRect focus (seams run through the
+ * focus diagonals; iso-lines converge on the focus point). With an `outline` (SVG path data, px) it is
+ * how far that has to shrink about the focus to reach the point.
  */
 export function pathGradientCanvas(
-  kind: 'rect' | 'shape',
   stops: Array<{ pos: number; color: string }>,
   w: number,
   h: number,
   cx01: number,
   cy01: number,
+  outline?: string,
 ): HTMLCanvasElement | null {
   const cw = Math.max(1, Math.ceil(w))
   const ch = Math.max(1, Math.ceil(h))
-  const key = `${kind}:${cw}x${ch}:${cx01}:${cy01}:${stops.map((s) => `${s.pos},${s.color}`).join(';')}`
+  const key = `${outline ?? 'rect'}:${cw}x${ch}:${cx01}:${cy01}:${stops.map((s) => `${s.pos},${s.color}`).join(';')}`
   const hit = pathGradCache.get(key)
   if (hit) return hit
 
-  // 1x256 ramp strip: reuse linearRampStops' linear-sRGB interpolation via a canvas gradient
+  // 1x256 strip of the ramp, painted by a canvas gradient
   const strip = document.createElement('canvas')
   strip.width = 256
   strip.height = 1
@@ -277,24 +240,32 @@ export function pathGradientCanvas(
 
   const cx = cx01 * cw
   const cy = cy01 * ch
-  const maxInset = Math.min(cw, ch) / 2
-  const img = ctx.createImageData(cw, ch)
+  if (outline) {
+    // the outline over itself, ever smaller, in the gray that says how small
+    const path = new Path2D(outline)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, cw, ch)
+    for (let gray = 255; gray >= 0; gray--) {
+      const k = (gray + 1) / 256
+      ctx.setTransform(k, 0, 0, k, cx * (1 - k), cy * (1 - k))
+      ctx.fillStyle = `rgb(${gray},${gray},${gray})`
+      ctx.fill(path)
+    }
+    ctx.resetTransform()
+  }
+  const img = outline ? ctx.getImageData(0, 0, cw, ch) : ctx.createImageData(cw, ch)
   const d = img.data
+  const at = (x: number, y: number): number => {
+    const ex = x + 0.5 < cx ? cx : cw - cx
+    const ey = y + 0.5 < cy ? cy : ch - cy
+    const tx = ex > 0 ? Math.abs(x + 0.5 - cx) / ex : 1
+    const ty = ey > 0 ? Math.abs(y + 0.5 - cy) / ey : 1
+    return Math.min(255, Math.round(Math.max(tx, ty) * 255))
+  }
   for (let y = 0; y < ch; y++) {
     for (let x = 0; x < cw; x++) {
-      let t: number
-      if (kind === 'shape') {
-        const inset = Math.min(x + 0.5, y + 0.5, cw - x - 0.5, ch - y - 0.5)
-        t = 1 - Math.min(1, inset / maxInset)
-      } else {
-        const ex = x + 0.5 < cx ? cx : cw - cx
-        const ey = y + 0.5 < cy ? cy : ch - cy
-        const tx = ex > 0 ? Math.abs(x + 0.5 - cx) / ex : 1
-        const ty = ey > 0 ? Math.abs(y + 0.5 - cy) / ey : 1
-        t = Math.min(1, Math.max(tx, ty))
-      }
-      const j = Math.min(255, Math.round(t * 255)) * 4
       const o = (y * cw + x) * 4
+      const j = (outline ? d[o]! : at(x, y)) * 4
       d[o] = px[j]!
       d[o + 1] = px[j + 1]!
       d[o + 2] = px[j + 2]!
@@ -308,30 +279,30 @@ export function pathGradientCanvas(
 }
 
 /**
- * circle path gradient: the center is the fillToRect focus in shape fractions; the 100% ring
- * sits on the farthest corner of the tile rect (shape bounds grown by negative tileRect
- * insets), where PowerPoint lands the pos-1 color. Google Slides' corner radials
- * (fillToRect r=b=100% + tileRect l=t=-100%) thus run focus corner -> opposite corner.
+ * circle path gradient: the 100% ring goes through the corners of the tile rect (shape bounds grown by
+ * negative tileRect insets), and the ramp runs to it from the fillToRect focus (shape fractions) in
+ * whatever direction, so every corner has the pos-1 color wherever the focus is (measured on PowerPoint
+ * for Windows). Google Slides' corner radials (fillToRect r=b=100% + tileRect l=t=-100%) have the
+ * focus in the middle of the tile.
  */
 export function radialCircleGeometry(
   w: number,
   h: number,
   center?: { x: number; y: number },
   tileRect?: { l: number; t: number; r: number; b: number },
-): { cx: number; cy: number; r: number } {
-  const cx = (center?.x ?? 0.5) * w
-  const cy = (center?.y ?? 0.5) * h
+): { fx: number; fy: number; cx: number; cy: number; r: number } {
   const x0 = Math.min(0, (tileRect?.l ?? 0) * w)
   const y0 = Math.min(0, (tileRect?.t ?? 0) * h)
   const x1 = Math.max(w, w - (tileRect?.r ?? 0) * w)
   const y1 = Math.max(h, h - (tileRect?.b ?? 0) * h)
-  const r = Math.max(
-    Math.hypot(cx - x0, cy - y0),
-    Math.hypot(x1 - cx, cy - y0),
-    Math.hypot(cx - x0, y1 - cy),
-    Math.hypot(x1 - cx, y1 - cy),
-  )
-  return { cx, cy, r }
+  const cx = (x0 + x1) / 2
+  const cy = (y0 + y1) / 2
+  const r = Math.hypot(x1 - x0, y1 - y0) / 2
+  const dx = (center?.x ?? 0.5) * w - cx
+  const dy = (center?.y ?? 0.5) * h - cy
+  // a corner is on the ring itself, where a canvas and an SVG gradient go different ways
+  const inside = Math.min(1, (0.999 * r) / (Math.hypot(dx, dy) || 1))
+  return { fx: cx + dx * inside, fy: cy + dy * inside, cx, cy, r }
 }
 
 export function fillToKonva(
@@ -342,6 +313,8 @@ export function fillToKonva(
   // Pattern phase: the shape's page position (GDI/PDF hatches anchor at the page
   // origin, so the cell grid must not restart at every shape's own origin)
   phase?: { x: number; y: number },
+  // What a path="shape" gradient follows (gradient-outline.ts): the box when left out
+  outline?: string | null,
 ): KonvaFillProps {
   switch (fill.kind) {
     case 'solid':
@@ -353,15 +326,15 @@ export function fillToKonva(
       }
     case 'gradient': {
       if (fill.radial) {
-        // rect / shape: concentric-rectangle band pattern toward the focus point
-        if (fill.path === 'rect' || fill.path === 'shape') {
+        // rect / shape: concentric bands toward the focus point
+        if (fill.path === 'rect' || (fill.path === 'shape' && outline !== null)) {
           const cv = pathGradientCanvas(
-            fill.path,
             fill.stops,
             w,
             h,
             fill.center?.x ?? 0.5,
             fill.center?.y ?? 0.5,
+            (fill.path === 'shape' && outline) || undefined,
           )
           if (cv)
             return {
@@ -369,9 +342,9 @@ export function fillToKonva(
               fillPatternRepeat: 'no-repeat',
             }
         }
-        const { cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
+        const { fx, fy, cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
         return {
-          fillRadialGradientStartPoint: { x: cx, y: cy },
+          fillRadialGradientStartPoint: { x: fx, y: fy },
           fillRadialGradientEndPoint: { x: cx, y: cy },
           fillRadialGradientStartRadius: 0,
           fillRadialGradientEndRadius: r,
@@ -1484,7 +1457,7 @@ export interface GlyphDraw {
   shadowOffsetX?: number
   shadowOffsetY?: number
   shadowEnabled?: boolean
-  /** WordArt gradient text fill (mapped to Konva's linear-gradient fill over the run box) */
+  /** WordArt gradient text fill (mapped to Konva's linear-gradient fill) */
   fillPriority?: 'linear-gradient'
   fillLinearGradientStartPoint?: { x: number; y: number }
   fillLinearGradientEndPoint?: { x: number; y: number }
@@ -1805,18 +1778,16 @@ export function glyphToDraw(run: GlyphRun): GlyphDraw {
         : {}),
     ...(run.gradient
       ? (() => {
-          // Gradient in Text-node-local coords (origin = glyph top-left); 90° = top→bottom
-          // across the em box, 0° = left→right across the run width
-          const [gx, gy] = linearGradientDirection(
-            run.gradient.angleDeg,
-            run.gradient.scaled,
-            run.widthPx,
-            run.fontSizePx,
-          )
-          const cx = run.widthPx / 2
-          const cy = run.fontSizePx * 0.5
+          // Gradient in Text-node-local coords (origin = glyph top-left): over the line the run is
+          // on, or over its own width and em box where the layout gives none
+          const up = turned ? hang : ascent
+          const { angleDeg, scaled, box } = run.gradient
+          const { x, y, w, h } = box ?? { x: 0, y: -up, w: run.widthPx, h: run.fontSizePx }
+          const [gx, gy] = linearGradientDirection(angleDeg, scaled, w, h)
+          const cx = x + w / 2
+          const cy = y + up + h / 2
           // Same projection as shape fills: ramp length = the box's projection onto the direction
-          const len = Math.abs(gx) * run.widthPx + Math.abs(gy) * run.fontSizePx
+          const len = Math.abs(gx) * w + Math.abs(gy) * h
           return {
             fillPriority: 'linear-gradient' as const,
             fillLinearGradientStartPoint: { x: cx - (gx * len) / 2, y: cy - (gy * len) / 2 },

@@ -104,7 +104,7 @@ interface Token {
   /** Run outer shadow (px, offset resolved from dist/dir) */
   shadow?: NonNullable<GlyphRun['shadow']>
   /** WordArt gradient text fill (resolved stops + screen angle) */
-  gradient?: { stops: Array<{ pos: number; color: string }>; angleDeg: number; scaled?: boolean }
+  gradient?: NonNullable<GlyphRun['gradient']>
   /** Run glow (px radius) */
   glow?: { color: string; blurPx: number }
   /** The run's East Asian language: selects the kinsoku/hanging rules (none when absent) */
@@ -656,16 +656,7 @@ function tokenizeParagraph(
             },
           }
         : {}),
-      ...(run.gradient
-        ? {
-            gradient: {
-              stops: run.gradient.stops.map((s) => ({ pos: s.pos, color: s.color })),
-              // OOXML gradient angle is 1/60000° clockwise from the +x axis
-              angleDeg: (run.gradient.angle ?? 5400000) / 60000,
-              ...(run.gradient.scaled ? { scaled: true } : {}),
-            },
-          }
-        : {}),
+      ...gradientOf(run),
       ...(run.glow
         ? {
             glow: {
@@ -1608,6 +1599,34 @@ class LineExtent {
   }
 }
 
+/** A run's gradient fill as it is drawn. */
+function gradientOf(run: TextRun | undefined): Pick<GlyphRun, 'gradient'> {
+  if (!run?.gradient) return {}
+  const { stops, angle = 5400000, scaled } = run.gradient
+  return {
+    gradient: {
+      stops: stops.map(({ pos, color }) => ({ pos, color })),
+      // OOXML gradient angle is 1/60000° clockwise from the +x axis
+      angleDeg: angle / 60000,
+      ...(scaled ? { scaled: true } : {}),
+    },
+  }
+}
+
+/**
+ * The gradients of a line run over all of it, from its first mark to its last whatever those are
+ * filled with, and as high as the line is at single spacing (PowerPoint for Windows, measured with
+ * 9 fonts and 4 spacings). A line that is broken off starts them again.
+ */
+function spanLine(runs: GlyphRun[], top: number, h: number): void {
+  if (!runs.some((r) => r.gradient)) return
+  const left = Math.min(...runs.map((r) => r.x))
+  const w = Math.max(...runs.map((r) => r.x + r.widthPx)) - left
+  for (const run of runs)
+    if (run.gradient)
+      run.gradient = { ...run.gradient, box: { x: left - run.x, y: top - run.baselineY, w, h } }
+}
+
 function lineH(p: Paragraph, sizePx: number, scale: number, lnSpcRed = 0): number {
   if (p.lineExact != null) return ptToPx(p.lineExact, scale) // exact line spacing is unaffected by autofit spacing reduction
   // the reduction is taken off the percentage itself: 150% less 20% is 130%, not 120%
@@ -2450,9 +2469,11 @@ function layoutAll(
             ? { startAt: p.bullet.startAt }
             : {}),
           ...(bulletImage ? { image: bulletImage } : {}),
+          ...(p.bullet?.color ? {} : gradientOf(p.runs[0])),
           ascentPx: bulletImage ? bulletImgH : metrics.metrics(st).ascent,
         })
       }
+      spanLine(runs, baseline + ln.descent - ln.singleH, ln.singleH)
       outLines.push({
         runs,
         top: y,

@@ -111,8 +111,15 @@ export function columnRuns(run: GlyphRun, place: ColumnPlace): GlyphRun[] {
   const { ascent, descent } = m.win ?? m
   const foot = middle - (ascent - descent) / 2 + lift
   const pieces = run.equation ? [] : columnPieces(run.text, eaLang)
-  if (!pieces.some((p) => standsUpright(p, eaLang)))
-    return [{ ...run, x: foot, baselineY: run.x + lift, rotate90: true }]
+  const { gradient } = run
+  const span = gradient?.box
+  /** Text turned, starting at `top` with the head of its letters at `head`: its gradient turns along */
+  const turned = (head: number, top: number): GlyphRun => {
+    const box = span && { ...span, x: run.x + span.x - top, y: span.y + head - middle - lift }
+    const fill = box ? { gradient: { ...gradient, box } } : {}
+    return { ...run, x: head, baselineY: top + lift, rotate90: true, ...fill }
+  }
+  if (!pieces.some((p) => standsUpright(p, eaLang))) return [turned(foot, run.x)]
 
   const column = columnMetrics(own)
   const spacing = (run.letterSpacingPx ?? 0) + (run.justifyExtraPx ?? 0)
@@ -126,19 +133,21 @@ export function columnRuns(run: GlyphRun, place: ColumnPlace): GlyphRun[] {
     at += step
     if (!standsUpright(text, eaLang))
       return {
-        ...run,
+        ...turned(foot, top),
         text,
-        x: foot,
-        baselineY: top + lift,
         widthPx: step,
         ...(run.setWidthPx === undefined ? {} : { setWidthPx: typesetWidth(text, style, own) }),
-        rotate90: true,
       }
     const letter = uprightLetter(own, text, style)
     const widthPx = own.measure(text, style)
     const x = middle + letter.across
-    return letter.turned
-      ? { ...run, text, x: x + lift, baselineY: top + letter.down + lift, widthPx, rotate90: true }
-      : { ...run, text, x, baselineY: top + letter.down, widthPx, ascentPx: letter.down }
+    const baselineY = top + letter.down
+    if (letter.turned) return { ...turned(x + lift, baselineY), text, widthPx }
+    const upright = { ...run, text, x, baselineY, widthPx, ascentPx: letter.down }
+    if (!span) return upright
+    // the gradient of the column is turned even where the letter is not
+    const across = middle - span.y - span.h - x
+    const box = { x: across, y: run.x + span.x - baselineY, w: span.h, h: span.w }
+    return { ...upright, gradient: { ...gradient, angleDeg: gradient.angleDeg + 90, box } }
   })
 }

@@ -57,6 +57,7 @@ import { ChartBody } from './ChartBody'
 import { needsTextFrameHitArea } from './text-hit-area'
 import { warpGlyphs, measureGlyph } from './text-warp'
 import { CANVAS_COLORS } from './canvas-colors'
+import { gradientOutline } from './gradient-outline'
 import { cellFace, solidCells } from './table-fills'
 
 export interface NodeBodyProps {
@@ -424,7 +425,8 @@ export const NodeBody = React.memo(function NodeBody({
 
   // shape / text
   const shape = node as ShapeRenderNode
-  const fillProps = fillToKonva(shape.fill, box.w, box.h, images, { x: box.x, y: box.y })
+  const at = { x: box.x, y: box.y }
+  const fillProps = fillToKonva(shape.fill, box.w, box.h, images, at, gradientOutline(shape))
   const strokeProps = strokeToKonva(shape.stroke, { w: box.w, h: box.h })
   const shadowProps = shadowToKonva(shape.shadow, shape.glow)
   let glyphs = hideText ? [] : shapeGlyphs(shape)

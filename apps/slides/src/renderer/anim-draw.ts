@@ -3,6 +3,7 @@
  * <p:animEffect> as clip paths, and the colour effects as a recoloured copy of the node.
  */
 import type { RenderFill, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
+import { grownGradient } from '../shared/text-pieces'
 import type { AnimTint, NodeAnimState } from './animation-play'
 
 interface Rect {
@@ -412,6 +413,7 @@ export function restyleText(
       baselineY: cy + (run.baselineY - cy) * k,
       fontSizePx: run.fontSizePx * k,
       widthPx: run.widthPx * k,
+      ...grownGradient(run, k),
       ...(style.bold != null ? { bold: style.bold } : {}),
       ...(style.italic != null ? { italic: style.italic } : {}),
       ...(style.underline != null ? { underline: style.underline } : {}),
