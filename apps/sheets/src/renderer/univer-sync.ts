@@ -27,6 +27,7 @@ import {
   WrapStrategy,
   type CustomData,
 } from '@univerjs/core'
+import { deserializeRangeWithSheet } from '@univerjs/engine-formula'
 import { IFindReplaceService } from '@univerjs/preset-sheets-find-replace'
 import type { IFilterColumn } from '@univerjs/preset-sheets-filter'
 import { CustomFilterOperator, SheetsFilterService } from '@univerjs/sheets-filter'
@@ -130,6 +131,7 @@ import {
 import { isPlainArithmeticFormula } from './formula-cached-fallback'
 import { degradeQuadraticFormulaCells } from './formula-cost'
 import { extractFunctionNames } from './formula-functions'
+import { parseSheetQualifiedRef } from './interactive-bindings'
 import { DEFAULT_SHORT_DATE, setSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import { getWorkbookMdw, REORDER_JOURNAL_MAX_CELLS, setWorkbookMdw } from './app-constants'
 import { excelRowPitchPx } from './autofit-line-pitch'
@@ -1264,26 +1266,59 @@ export function installFindRevealFix(runtime: UniverRuntime): () => void {
   }
 }
 
+/// The reference behind a defined name, when only the workbook defines it.
+/// Univer drops the second of two definitions that share a name, so a name the
+/// file also defines for a sheet is ambiguous here and resolves to nothing.
+function workbookNameRef(
+  runtime: UniverRuntime,
+  fileNames: WorkbookFile['definedNames'],
+  name: string,
+): string {
+  const same = (other: string) => other.toLowerCase() === name.toLowerCase()
+  const [defined, ...rest] = univerDefinedNames(runtime).filter((entry) => same(entry.getName()))
+  if (!defined || rest.length > 0) return ''
+  if ((defined.getLocalSheetId() ?? 'AllDefaultWorkbook') !== 'AllDefaultWorkbook') return ''
+  if (fileNames.some((entry) => entry.sheetIndex !== undefined && same(entry.name))) return ''
+  return defined.getFormulaOrRefString().replace(/^=/, '')
+}
+
 export function navigateToAnchor(
   runtime: UniverRuntime,
   location: string,
   setMessage: (message: string) => void,
+  fileNames: WorkbookFile['definedNames'],
 ): void {
   const match = /^'?([^'!]+)'?!(\$?[A-Z]+\$?[0-9]+)/.exec(location)
+  const parsed = parseSheetQualifiedRef(
+    location.includes('!') ? location : workbookNameRef(runtime, fileNames, location),
+  )
+  // The parser trims, but an unquoted sheet name may start with a space.
+  const name = /^\s/.test(location) ? match?.[1] : (parsed?.sheetName ?? match?.[1])
+  const cells = parsed?.range ?? match?.[2]
   const workbook = runtime.univerAPI.getActiveWorkbook()
-  if (!match?.[1] || !match[2] || !workbook) {
+  if (!name || !cells || !workbook) {
     setMessage(t('appLinkInternal', { location }))
     return
   }
-  const sheet = workbook.getSheets().find((candidate) => candidate.getSheetName() === match[1])
+  const sheet = workbook.getSheets().find((candidate) => candidate.getSheetName() === name)
   if (!sheet) {
-    setMessage(t('appLinkSheetNotFound', { name: match[1] }))
+    setMessage(t('appLinkSheetNotFound', { name }))
     return
   }
   try {
     workbook.setActiveSheet(sheet)
-    const coordinates = parseAddress(match[2].replace(/\$/g, ''))
-    void revealCellBelowFreeze(sheet, coordinates.row, coordinates.column)
+    // The grid can be smaller than the sheet Excel allows. Check before getRange:
+    // each range it rejects leaks a slot in Univer's injector.
+    const { startRow, startColumn, endRow, endColumn } = deserializeRangeWithSheet(cells).range
+    const inGrid = (row: number, column: number): boolean =>
+      !(row < 0 || row >= sheet.getMaxRows() || column >= sheet.getMaxColumns())
+    if (!inGrid(startRow, startColumn)) throw new Error('The target is outside the grid.')
+    const range = inGrid(endRow, endColumn)
+      ? sheet.getRange(cells)
+      : // A whole column or row has no start row or column of its own.
+        sheet.getRange(startRow || 0, startColumn || 0)
+    workbook.setActiveRange(range)
+    void revealCellBelowFreeze(sheet, range.getRow(), range.getColumn())
   } catch {
     setMessage(t('appLinkJumpFailed', { location }))
   }
