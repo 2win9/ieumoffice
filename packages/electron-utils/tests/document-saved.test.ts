@@ -82,6 +82,14 @@ describe('a document was written', () => {
     expect(stays).toHaveBeenCalledTimes(1)
   })
 
+  it('does not reach a listener that came after the save', async () => {
+    const late = vi.fn()
+    noteDocumentWritten(saved)
+    listen(late)
+    await settled()
+    expect(late).not.toHaveBeenCalled()
+  })
+
   it('crosses two copies of this module in one process', async () => {
     const listener = vi.fn()
     listen(listener)

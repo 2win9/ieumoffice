@@ -37,8 +37,10 @@ function listeners(): Set<DocumentWrittenListener> {
  * of their failures comes back here.
  */
 export function noteDocumentWritten({ path, webContentsId, auto }: DocumentWritten): void {
+  const hearing = [...listeners()]
   setImmediate(() => {
-    for (const listener of [...listeners()]) {
+    for (const listener of hearing) {
+      if (!listeners().has(listener)) continue
       // an async function, so a throw and a rejection end in the same place
       void (async () => listener({ path, webContentsId, auto }))().catch((err: unknown) => {
         console.warn('[document-saved] a listener failed:', err)
