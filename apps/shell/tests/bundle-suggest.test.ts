@@ -83,7 +83,7 @@ describe('four sets of documents', () => {
     expect(short(found)).toEqual([
       'date:2027-03-13 4/5 일시',
       'amount:KRW:1250000 3/4 예산',
-      'time:14:00 3/3 일시',
+      'time:14:00 3/3 ',
       'amount:KRW:250000 2/2 식비',
     ])
     expect(found[1]).toMatchObject({
@@ -251,5 +251,15 @@ describe('a suggestion', () => {
       named('모임: 2027-03-13', '행사: 2027-03-13', '행사일은 2027-03-13', '3. 행사: 2027-03-13'),
     ).toBe('행사')
     expect(named('금 3,000원', '3,000원')).toBe('')
+  })
+
+  it('has a name of its own: the later of two with the same one has none', () => {
+    const given = twice('일시: 2027-03-13 14:00')
+    expect(suggestions(given).map(({ kind, name }) => [kind, name])).toEqual([
+      ['date', '일시'],
+      ['time', ''],
+    ])
+    const [time] = suggestions(given, { shared: [{ ...DAY, name: '일시', value: '2027-03-13' }] })
+    expect(time).toMatchObject({ kind: 'time', name: '' })
   })
 })

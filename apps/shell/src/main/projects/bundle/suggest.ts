@@ -18,7 +18,7 @@ export interface SuggestFrom {
   /** What `BundleReader.amountCells` found for `amountsToConfirm` */
   cells?: readonly (SharedCellRef & { value: number })[]
   /** The shared content there is already: its current and old values are not offered */
-  shared: readonly SharedValue[]
+  shared: readonly (SharedValue & { name?: string })[]
   /** Keys of the suggestions the person does not want to see again */
   dismissed: readonly string[]
 }
@@ -176,6 +176,13 @@ export function suggest({ documents, cells = [], shared, dismissed }: SuggestFro
   }
 
   const hidden = new Set(dismissed)
+  // "Date and time: 13 March, 2 p.m." names both: two rows with one name cannot be told apart
+  const taken = new Set(shared.map(({ name }) => name))
+  const nameFor = (name: string) => {
+    if (name.length < 2 || taken.has(name)) return ''
+    taken.add(name)
+    return name
+  }
   return [...groups]
     .filter(
       ([key, group]) => group.documents.size > 1 && !hidden.has(key) && !isHeld(group, shared),
@@ -190,7 +197,7 @@ export function suggest({ documents, cells = [], shared, dismissed }: SuggestFro
       return {
         key,
         kind,
-        name: name.length > 1 ? name : '',
+        name: nameFor(name),
         value,
         ...(currency !== undefined && { currency }),
         documents: group.documents.size,
