@@ -113,6 +113,10 @@ let contextStatus: 'ok' | 'missing'
 let kbProjectGone: boolean
 let appendedListeners: Array<(event: ProjectChatAppendedEvent) => void>
 let openChatListeners: Array<(event: ProjectChatRef) => void>
+/** what main was told of runs: true when one starts, false when it ends */
+let told: boolean[]
+/** set: the next project contexts wait for it */
+let contextGate: Promise<void> | null
 let bridge: { [K in keyof ProjectFolderApi]: ReturnType<typeof vi.fn> }
 
 beforeEach(() => {
@@ -131,6 +135,8 @@ beforeEach(() => {
   kbProjectGone = false
   appendedListeners = []
   openChatListeners = []
+  told = []
+  contextGate = null
   aiStream = vi.fn(async () => {
     calls.push('aiStream')
   })
@@ -235,9 +241,13 @@ beforeEach(() => {
     deleteChat: async () => ({ status: 'ok' }),
     readContext: async () => {
       calls.push('readContext')
+      if (contextGate) await contextGate
       return contextStatus === 'ok'
         ? { status: 'ok', context: context(notices) }
         : { status: 'missing' }
+    },
+    noteRun: async ({ active }: { active: boolean }) => {
+      told.push(active)
     },
     openScope: async () => {
       calls.push('openScope')
@@ -906,5 +916,91 @@ describe('home AI question: question cards follow the conversation (a2ui spec 4)
     // the in-memory chat keeps its answered text-block cards for when it shows again
     expect(opened).toContain('textCards: textCardStatesRef.current')
     expect(opened).toContain('inlineQuestions.markTextCard(key, card.status, card.answer)')
+  })
+})
+
+describe('the home ask: a run that began ends', () => {
+  beforeEach(() => {
+    selection = { projectId: 'p1', initialChatId: null }
+  })
+
+  const stop = () => click(host.querySelector('.ai-stop-btn'))
+  const unmount = () =>
+    act(async () => {
+      root.unmount()
+      await settle()
+    })
+  const openAnother = () =>
+    act(async () => {
+      for (const listener of openChatListeners) listener({ projectId: 'p1', chatId: 'old-chat' })
+      await settle()
+    })
+  /** the next project context waits until the returned function is called */
+  const holdContext = () => {
+    let release!: () => void
+    contextGate = new Promise<void>((resolve) => (release = resolve))
+    return () =>
+      act(async () => {
+        contextGate = null
+        release()
+        await settle()
+      })
+  }
+
+  it.each([
+    ['stop', stop],
+    ['another chat', openAnother],
+    ['an error', () => answer([{ type: 'error', error: 'refused' }])],
+    ['the panel going away', unmount],
+  ])('with %s', async (_name, end) => {
+    await renderPanel()
+    await ask('What changed?')
+    expect(aiStream).toHaveBeenCalledTimes(1)
+    expect(told.at(-1)).toBe(true)
+    await end()
+    expect(told.at(-1)).toBe(false)
+  })
+
+  it.each([
+    ['stop', stop],
+    ['another chat', openAnother],
+    ['the panel going away', unmount],
+  ])('a question still being prepared never starts after %s', async (_name, end) => {
+    await renderPanel()
+    const release = holdContext()
+    await ask('What changed?')
+    expect(told.at(-1)).toBe(true)
+    await end()
+    expect(told.at(-1)).toBe(false)
+    await release()
+    expect(aiStream).not.toHaveBeenCalled()
+    expect(told.at(-1)).toBe(false)
+  })
+
+  it('a question whose panel went away before its context was asked for tells nothing', async () => {
+    let opened!: (scope: string) => void
+    kbOpenScope.mockImplementation(() => new Promise<string>((resolve) => (opened = resolve)))
+    await renderPanel()
+    await ask('What changed?')
+    await unmount()
+    await act(async () => {
+      opened('kb-scope-1')
+      await settle()
+    })
+    expect(told.filter(Boolean)).toHaveLength(0)
+    expect(kbCloseScope).toHaveBeenCalledWith('kb-scope-1')
+  })
+
+  it('a stopped question does not end the one asked after it, nor close its scope', async () => {
+    await renderPanel()
+    const release = holdContext()
+    await ask('What changed?')
+    await stop()
+    contextGate = null
+    await ask('What is new?')
+    expect(aiStream).toHaveBeenCalledTimes(1)
+    await release()
+    expect(told.at(-1)).toBe(true)
+    expect(kbCloseScope).toHaveBeenCalledTimes(1)
   })
 })

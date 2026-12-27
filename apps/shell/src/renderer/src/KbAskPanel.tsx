@@ -648,6 +648,8 @@ export function KbAskPanel({
       },
     })
     return () => {
+      // a question still being prepared must not start without its panel
+      askSeqRef.current++
       loopRef.current?.cancel()
       endRunScope()
     }
@@ -779,11 +781,8 @@ export function KbAskPanel({
     }
     // the project's context for this request, read now and fixed for the run
     const prepared = await projectChatRef.current.prepareSend()
-    if (askSeqRef.current !== seq) {
-      endRunScope()
-      void projectChatRef.current.finishSend()
-      return
-    }
+    // whoever stopped it ended the run and its scope; doing it here could end the next one's
+    if (askSeqRef.current !== seq) return
     if (prepared.status !== 'ok' && prepared.status !== 'none') {
       endRunScope()
       void projectChatRef.current.finishSend()
@@ -1480,6 +1479,7 @@ export function KbAskPanel({
           askSeqRef.current++
           loopRef.current?.cancel()
           endRunScope()
+          void projectChatRef.current.finishSend()
           finishLast()
         }}
       />
