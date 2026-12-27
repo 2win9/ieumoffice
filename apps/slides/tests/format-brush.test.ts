@@ -19,6 +19,32 @@ function textLine(runs: Array<Record<string, unknown>>, extra: Record<string, un
   return { runs, top: 0, height: 20, paraStart: true, ...extra }
 }
 
+describe('format painter: arrowheads', () => {
+  const stroke = { color: '#000000', widthPx: 1, widthPt: 0.75 }
+  const line = (more: object) =>
+    shape({ line: { points: [] }, looseEnds: true, stroke: { ...stroke, ...more } })
+  const none = { type: 'none' }
+  const paint = (from: RenderNode, to: RenderNode) =>
+    computeBrushApply(extractBrushFormat(from)!, to).stroke
+
+  it('go from line to line, and a line without any takes them away', () => {
+    const oval = { type: 'oval', w: 'lg' }
+    expect(paint(line({ tailEnd: oval }), line({}))).toMatchObject({ headEnd: none, tailEnd: oval })
+    expect(paint(line({}), line({ tailEnd: oval }))).toMatchObject({ headEnd: none, tailEnd: none })
+    // a shape has none to give either (PowerPoint for Windows)
+    expect(paint(shape({ stroke }), line({}))).toMatchObject({ headEnd: none, tailEnd: none })
+    expect(paint(line({ tailEnd: oval }), line({ line: undefined }))).toMatchObject({
+      tailEnd: oval,
+    })
+  })
+
+  it('stay off what is closed', () => {
+    const painted = paint(line({ tailEnd: { type: 'oval' } }), shape())
+    expect(painted).toEqual({ color: '#000000', widthPt: 0.75, dash: 'solid' })
+    expect(paint(shape(), line({}))).toBeNull()
+  })
+})
+
 describe('format painter: extract', () => {
   it('carries gradient fill, full line spec and every effect', () => {
     const fmt = extractBrushFormat(

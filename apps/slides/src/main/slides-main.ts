@@ -266,6 +266,7 @@ import type {
   GradientFillSpec,
   EditFillImageOp,
   EditStrokeOp,
+  StrokeEdit,
   FlipElementOp,
   EditPictureSrcRectOp,
   GroupElementsOp,
@@ -2888,36 +2889,31 @@ export function registerSlidesIpc(): void {
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
-  // Shim over the canonical setStroke op: pt→EMU/angle conversion is surface translation
-  // and stays here; validation/mutation/journal live in the op.
+  // pt→EMU/angle conversion is surface translation and stays here
+  const strokePatch = (stroke: StrokeEdit | null) => {
+    const { widthPt, gradient, ...asIs } = stroke ?? {}
+    return (
+      stroke && {
+        ...asIs,
+        ...(widthPt !== undefined ? { widthEmu: Math.round(widthPt * EMU_PER_PT) } : {}),
+        ...(gradient
+          ? { gradient: { stops: gradient.stops, angle: Math.round(gradient.angleDeg * 60000) } }
+          : {}),
+      }
+    )
+  }
+
+  // Shim over the canonical setStroke op; validation/mutation/journal live in the op.
   ipcMain.handle('slides:edit-stroke', (e, op: EditStrokeOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
-    const patch = op.stroke
-      ? {
-          color: op.stroke.color,
-          widthEmu: Math.round(op.stroke.widthPt * EMU_PER_PT),
-          ...(op.stroke.dash ? { dash: op.stroke.dash } : {}),
-          ...(op.stroke.cap ? { cap: op.stroke.cap } : {}),
-          ...(op.stroke.join ? { join: op.stroke.join } : {}),
-          ...(op.stroke.compound ? { compound: op.stroke.compound } : {}),
-          ...(op.stroke.gradient
-            ? {
-                gradient: {
-                  stops: op.stroke.gradient.stops,
-                  angle: Math.round(op.stroke.gradient.angleDeg * 60000),
-                },
-              }
-            : {}),
-        }
-      : null
     pushHistory(session)
     const r = journaledTxn(session, 'edit', {
       ops: [
         {
           op: 'setStroke',
           target: { slide: op.slideIndex, el: op.sourceId },
-          stroke: patch,
+          stroke: strokePatch(op.stroke),
           ...(op.groupId ? { group: op.groupId } : {}),
         },
       ],
@@ -3619,9 +3615,7 @@ export function registerSlidesIpc(): void {
     const r = masterTxn(session, me, {
       op: 'setStroke',
       target: { part: me.partPath, el: op.sourceId },
-      stroke: op.stroke
-        ? { color: op.stroke.color, widthEmu: Math.round(op.stroke.widthPt * EMU_PER_PT) }
-        : null,
+      stroke: strokePatch(op.stroke),
     })
     if (!r) return null
     return masterEditDone(session)

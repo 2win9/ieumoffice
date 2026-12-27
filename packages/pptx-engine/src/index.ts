@@ -27,8 +27,10 @@ import {
   CJK_RE,
   CS_RE,
   EA_SYMBOLS_RE,
+  LINE_WIDTH,
   type ParseContext,
 } from './parse'
+import { readElements } from './read-elements'
 import {
   parsePlaceholderMap,
   parseMasterTextStyles,
@@ -1564,9 +1566,9 @@ export function patchedElementXml(el: SlideElement): string {
     if (patch !== null) xml = patchAnchorXml(el, xml, (x) => patchElementFill(x, patch), true)
   }
   if (el.dirtyStroke && (el.type === 'text' || el.type === 'shape' || el.type === 'picture')) {
-    const stroke = (el as TextElement).stroke
-    const patch = stroke ? modelStrokeToPatch(stroke) : null
-    xml = patchAnchorXml(el, xml, (x) => patchElementStroke(x, patch), true)
+    const { stroke } = el as TextElement
+    const changed = el.dirtyStroke === true ? stroke && modelStrokeToPatch(stroke) : el.dirtyStroke
+    xml = patchAnchorXml(el, xml, (x) => patchElementStroke(x, changed ?? null), true)
   }
   if (el.dirtySrcRect && el.type === 'picture') {
     const pic = el as import('./types').PictureElement
@@ -7823,6 +7825,8 @@ function modelStrokeToPatch(stroke: Stroke): StrokePatch | null {
     ...(stroke.cap ? { cap: capMap[stroke.cap] } : {}),
     ...(stroke.join ? { join: stroke.join } : {}),
     ...(stroke.compound ? { compound: stroke.compound } : {}),
+    ...(stroke.headEnd ? { headEnd: stroke.headEnd } : {}),
+    ...(stroke.tailEnd ? { tailEnd: stroke.tailEnd } : {}),
   }
   if (stroke.fill.type === 'solid') return { color: stroke.fill.color, ...base }
   if (stroke.fill.type === 'gradient')
@@ -7834,23 +7838,62 @@ function modelStrokeToPatch(stroke: Stroke): StrokePatch | null {
   return null
 }
 
-/** StrokePatch → in-memory Stroke model (mirrors what patchLnXml writes into the XML). */
-export function strokePatchToModel(stroke: StrokePatch): Stroke {
+/**
+ * StrokePatch → in-memory Stroke model (mirrors what patchLnXml writes into the XML): what the
+ * patch leaves out is as it `was`, or that of a plain black line where there was none.
+ */
+export function strokePatchToModel(stroke: StrokePatch, was?: Stroke): Stroke {
   const capMap = { flat: 'flat', rnd: 'round', sq: 'square' } as const
+  const { gradient, color } = stroke
+  const dash = stroke.dash ?? was?.dash
+  const cap = stroke.cap ? capMap[stroke.cap] : was?.cap
+  const join = stroke.join ?? was?.join
+  const compound = stroke.compound ?? was?.compound
+  const headEnd = stroke.headEnd ?? was?.headEnd
+  const tailEnd = stroke.tailEnd ?? was?.tailEnd
   return {
-    fill: stroke.gradient
-      ? {
-          type: 'gradient',
-          stops: stroke.gradient.stops,
-          angle: Math.round(stroke.gradient.angle),
-        }
-      : { type: 'solid', color: stroke.color },
-    width: stroke.widthEmu,
-    ...(stroke.dash && stroke.dash !== 'solid' ? { dash: stroke.dash } : {}),
-    ...(stroke.cap ? { cap: capMap[stroke.cap] } : {}),
-    ...(stroke.join ? { join: stroke.join } : {}),
-    ...(stroke.compound && stroke.compound !== 'sng' ? { compound: stroke.compound } : {}),
+    fill: gradient
+      ? { type: 'gradient', stops: gradient.stops, angle: Math.round(gradient.angle) }
+      : color || !was
+        ? { type: 'solid', color: color ?? '#000000' }
+        : was.fill,
+    width: stroke.widthEmu ?? was?.width ?? LINE_WIDTH,
+    ...(dash && dash !== 'solid' ? { dash } : {}),
+    ...(cap ? { cap } : {}),
+    ...(join ? { join } : {}),
+    ...(compound && compound !== 'sng' ? { compound } : {}),
+    ...(headEnd ? { headEnd } : {}),
+    ...(tailEnd ? { tailEnd } : {}),
   }
+}
+
+/**
+ * Changes what the patch names of an element's line (null: it has none any more). The file keeps
+ * the rest as it was, a theme colour included, and the element looks as the file will.
+ */
+export function setElementStroke(
+  opened: OpenedPptx,
+  slide: Slide,
+  el: TextElement | PictureElement,
+  stroke: StrokePatch | null,
+): void {
+  if (!stroke) {
+    el.stroke = undefined
+    el.dirtyStroke = true
+    return
+  }
+  // a line that was not there has a colour once anything is said of it
+  const patch = el.stroke ? stroke : { color: '#000000', ...stroke }
+  const before =
+    el.dirtyStroke === true ? el.stroke && modelStrokeToPatch(el.stroke) : el.dirtyStroke
+  el.dirtyStroke = {
+    ...before,
+    // a plain colour takes the place of a gradient
+    ...(patch.color ? { gradient: undefined } : {}),
+    ...patch,
+  }
+  const read = readElements(opened.archive, slide, [patchedElementXml(el)])?.[0]
+  el.stroke = read && 'stroke' in read ? read.stroke : strokePatchToModel(patch, el.stroke)
 }
 
 export function editGroupChildStroke(
@@ -7864,8 +7907,10 @@ export function editGroupChildStroke(
   if (!child || (child.type !== 'text' && child.type !== 'shape' && child.type !== 'picture'))
     return false
   const t = child as TextElement
-  t.stroke = stroke ? strokePatchToModel(stroke) : undefined
-  if (!patchGroupChildXml(found!.grp, child, (xml) => patchElementStroke(xml, stroke))) return false
+  const patch =
+    stroke && (t.stroke ? stroke : { color: '#000000', widthEmu: LINE_WIDTH, ...stroke })
+  t.stroke = patch ? strokePatchToModel(patch, t.stroke) : undefined
+  if (!patchGroupChildXml(found!.grp, child, (xml) => patchElementStroke(xml, patch))) return false
   slide.structureDirty = true
   return true
 }

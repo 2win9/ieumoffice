@@ -10,7 +10,13 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react'
-import type { EditChartOp, GetLayoutsResult, GradientFillSpec, InsertKind } from '../../shared/ipc'
+import type {
+  EditChartOp,
+  GetLayoutsResult,
+  GradientFillSpec,
+  InsertKind,
+  StrokeEdit,
+} from '../../shared/ipc'
 import type { InkPenSettings, InkTool } from '../ink'
 import type { WordArtPreset } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
@@ -24,6 +30,7 @@ import type { TextRibbon } from '../use-text-tools'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
 import { BUILTIN_FONT_FAMILIES } from '@genoffice/ui'
 import type { ContextTabRequest } from './context-tabs'
+import type { LineEnds } from './LineEnds'
 import type { AnimationsRibbon } from './RibbonAnimationsTab'
 import type { TransitionsRibbon } from './RibbonTransitionsTab'
 import { useI18n } from '../i18n/locale'
@@ -755,8 +762,10 @@ export interface Props {
   onPictureRotate?: (deltaDeg: -90 | 90) => void
   /** Selected picture's current border (null = none) */
   contextPictureStroke?: { color: string; widthPt: number; dashPreset?: string } | null
-  /** Picture border (null clears it) */
-  onPictureStroke?: (stroke: { color: string; widthPt: number; dash?: string } | null) => void
+  /** Outline of what is selected: what is picked of it (null clears it) */
+  onPictureStroke?: (stroke: StrokeEdit | null) => void
+  /** Arrowheads of the selected lines; null when something without loose ends is selected */
+  contextLineEnds?: LineEnds | null
   /** Replace the selected shape's preset geometry while preserving its formatting and text */
   onChangeShape?: (prst: string) => void
   /** Shape style preset: fill + outline applied together (dash absent = solid) */

@@ -86,20 +86,23 @@ Related: `setStroke`, `setBackground` (page background, a slide op).
 
 ### setStroke
 
-`{stroke:{color:"#RRGGBB",widthEmu}|null} — null removes the outline`
+`{stroke:{color?:"#RRGGBB",widthEmu?,dash?,headEnd?,tailEnd?,…}|null} — null removes the outline`
 
-Outline of a text box, shape or picture (picture border).
+Outline of a text box, shape, line or picture (picture border). What the stroke object
+does not name stays as it is; an element without an outline gets a black one.
 
 | Field           | Type                                                        | Notes                                                          |
 | --------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
 | stroke          | object or `null`                                            | `null` removes the outline                                     |
-| stroke.color    | `"#RRGGBB"`                                                 | Required when stroke is an object                              |
+| stroke.color    | `"#RRGGBB"`                                                 |                                                                |
 | stroke.widthEmu | number > 0                                                  | 12700 EMU = 1 pt                                               |
 | stroke.dash     | string                                                      | Preset dash name (`"dash"`, `"sysDot"`, ...); `"solid"` clears |
 | stroke.cap      | `"flat"` / `"rnd"` / `"sq"`                                 | Optional                                                       |
 | stroke.compound | `"sng"` / `"dbl"` / `"thickThin"` / `"thinThick"` / `"tri"` | Optional                                                       |
 | stroke.join     | `"round"` / `"bevel"` / `"miter"`                           | Optional                                                       |
 | stroke.gradient | `{stops:[{pos,color}], angle}`                              | Gradient line; angle in 1/60000 degree                         |
+| stroke.headEnd  | `{type, w?, len?}`                                          | Arrowhead where the line starts; see below                     |
+| stroke.tailEnd  | `{type, w?, len?}`                                          | Arrowhead where the line ends                                  |
 | group           | string                                                      | Only for a direct child of a group                             |
 
 ```json
@@ -114,9 +117,22 @@ Outline of a text box, shape or picture (picture border).
 { "op": "setStroke", "target": { "slide": 0, "el": "e_PICTURE" }, "stroke": null }
 ```
 
+Arrowheads show on lines, connectors, arcs, brackets and open freeforms. `type` is
+`"triangle"`, `"stealth"`, `"diamond"`, `"oval"`, `"arrow"` (an open one) or `"none"`; `w`
+and `len` are `"sm"`, `"med"` (the default) or `"lg"`.
+
+```json
+{
+  "op": "setStroke",
+  "target": { "slide": 0, "el": "e_LINE" },
+  "stroke": { "tailEnd": { "type": "triangle" } }
+}
+```
+
 Common mistakes
 
-- Width in points: `widthEmu` is EMU; multiply points by 12700.
+- Width in points: `widthEmu` is EMU; multiply points by 12700. A stroke that names none of
+  the fields above is refused.
 - `remove:true` or `"none"`: the outline is removed by passing `stroke: null`.
 
 ### setTransform

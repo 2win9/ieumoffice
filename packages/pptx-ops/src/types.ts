@@ -139,7 +139,7 @@ export type ScriptEditOp = (
   | { kind: 'text'; paragraphs: EditParagraph[] }
   | { kind: 'style'; style: ScriptStylePatch }
   | { kind: 'fill'; fill: string }
-  | { kind: 'stroke'; stroke: { color: string; widthPt: number } | null }
+  | { kind: 'stroke'; stroke: { color?: string; widthPt?: number } | null }
 ) & { id: string; groupId?: string }
 
 export interface ApplyEditScriptOp {

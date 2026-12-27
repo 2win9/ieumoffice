@@ -5753,6 +5753,17 @@ body.vib .slide-list {
   color: var(--accent);
 }
 
+/* the arrowheads a line can have, in the outline menu */
+.rb-arrow-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 72px);
+  gap: 2px;
+}
+
+.rb-menu .rb-arrow-grid button {
+  padding: 6px 4px;
+}
+
 .rb-menu-long {
   max-height: min(480px, calc(100vh - 180px));
   overflow-y: auto;

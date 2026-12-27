@@ -20,6 +20,7 @@
  * reordered edits use the latter.
  */
 import type {
+  ArrowEnd,
   SlideElement,
   TextElement,
   TextBody,
@@ -1628,19 +1629,23 @@ export function patchElementFill(originalXml: string, fill: FillPatch): string {
 
 // ── Stroke patch (dirtyStroke) ──────────────────────────────────────────
 
+/** What to change of a line; every part that is left out keeps its original bytes. */
 export interface StrokePatch {
-  color: string
-  widthEmu: number
-  /** prstDash preset name; 'solid' removes the prstDash node; undefined keeps the original bytes */
+  color?: string
+  widthEmu?: number
+  /** prstDash preset name; 'solid' removes the prstDash node */
   dash?: string
-  /** Line cap attribute (undefined keeps the original bytes) */
+  /** Line cap attribute */
   cap?: 'flat' | 'rnd' | 'sq'
-  /** Compound type attribute ('sng' removes it; undefined keeps the original bytes) */
+  /** Compound type attribute ('sng' removes it) */
   compound?: 'sng' | 'dbl' | 'thickThin' | 'thinThick' | 'tri'
-  /** Join child element (undefined keeps the original bytes) */
+  /** Join child element */
   join?: 'round' | 'bevel' | 'miter'
   /** Gradient line: replaces the fill child (color then only feeds callers' fallbacks); angle in 1/60000° */
   gradient?: { stops: Array<{ pos: number; color: string }>; angle: number }
+  /** Arrowheads at the start and at the end of the line; type 'none' takes one off */
+  headEnd?: ArrowEnd
+  tailEnd?: ArrowEnd
 }
 
 const JOIN_XML: Record<NonNullable<StrokePatch['join']>, string> = {
@@ -1651,11 +1656,46 @@ const JOIN_XML: Record<NonNullable<StrokePatch['join']>, string> = {
 }
 
 /** The <a:ln> fill child for a stroke patch: gradient line, solid color (alpha kept), or noFill. */
-function strokeFillXml(stroke: StrokePatch | null): string {
+function strokeFillXml(stroke: StrokePatch | null): string | undefined {
   if (!stroke) return '<a:noFill/>'
   if (stroke.gradient)
     return buildFillXml({ stops: stroke.gradient.stops, angle: stroke.gradient.angle })
-  return `<a:solidFill>${srgbClrXml(stroke.color)}</a:solidFill>`
+  return stroke.color && `<a:solidFill>${srgbClrXml(stroke.color)}</a:solidFill>`
+}
+
+const lineEndXml = (tag: 'headEnd' | 'tailEnd', end: ArrowEnd | undefined): string | undefined =>
+  end && `<a:${tag} type="${end.type}" w="${end.w ?? 'med'}" len="${end.len ?? 'med'}"/>`
+
+/** CT_LineProperties keeps its children in this order: a fill, a dash, a join, the two ends. */
+const LN_ORDER: ReadonlyArray<ReadonlySet<string>> = [
+  FILL_TAGS,
+  new Set(['a:prstDash', 'a:custDash']),
+  new Set(['a:round', 'a:bevel', 'a:miter']),
+  new Set(['a:headEnd']),
+  new Set(['a:tailEnd']),
+]
+
+/** The children of an <a:ln> with what the patch names put in the place of what they were. */
+function patchLnChildren(inner: string, stroke: StrokePatch | null): string {
+  const dash = stroke?.dash
+  const parts = [
+    strokeFillXml(stroke),
+    dash && (dash === 'solid' ? '' : `<a:prstDash val="${escapeXmlAttr(dash)}"/>`),
+    stroke?.join && JOIN_XML[stroke.join],
+    lineEndXml('headEnd', stroke?.headEnd),
+    lineEndXml('tailEnd', stroke?.tailEnd),
+  ]
+  const rank = (name: string): number => {
+    const i = LN_ORDER.findIndex((names) => names.has(name))
+    return i < 0 ? LN_ORDER.length : i
+  }
+  return parts.reduce<string>((xml, part, i) => {
+    if (part === undefined) return xml
+    const kids = topLevelChildren(xml, 0, xml.length)
+    const old = kids.find((k) => rank(k.name) === i)
+    const at = old?.start ?? kids.filter((k) => rank(k.name) < i).at(-1)?.end ?? 0
+    return xml.slice(0, at) + part + xml.slice(old?.end ?? at)
+  }, inner)
 }
 
 /** Set/replace/remove one attribute inside an <a:ln> attribute string. */
@@ -1666,63 +1706,28 @@ function setLnAttr(attrs: string, name: string, value: string | null): string {
   return re.test(attrs) ? attrs.replace(re, ` ${decl}`) : ` ${decl}${attrs}`
 }
 
-/** In-place patch of <a:ln>: change the w/cap/cmpd attributes, replace the fill child and
- * (when requested) the prstDash / join children; all other bytes are kept. */
+/** In-place patch of <a:ln>: its attributes and children, as far as the patch names them. */
 function patchLnXml(lnXml: string, stroke: StrokePatch | null): string {
   const open = /^<a:ln((?:"[^"]*"|'[^']*'|[^"'>])*?)(\/?)>/.exec(lnXml)
   if (!open) return lnXml
   let attrs = open[1] ?? ''
-  if (stroke) {
+  if (stroke?.compound !== undefined)
+    attrs = setLnAttr(attrs, 'cmpd', stroke.compound === 'sng' ? null : stroke.compound)
+  if (stroke?.cap !== undefined) attrs = setLnAttr(attrs, 'cap', stroke.cap)
+  if (stroke?.widthEmu !== undefined)
     attrs = setLnAttr(attrs, 'w', String(clampInt(stroke.widthEmu, 0, 20116800)))
-    if (stroke.cap !== undefined) attrs = setLnAttr(attrs, 'cap', stroke.cap)
-    if (stroke.compound !== undefined)
-      attrs = setLnAttr(attrs, 'cmpd', stroke.compound === 'sng' ? null : stroke.compound)
-  }
-  const fillXml = strokeFillXml(stroke)
-  const dashXml =
-    stroke?.dash && stroke.dash !== 'solid'
-      ? `<a:prstDash val="${escapeXmlAttr(stroke.dash)}"/>`
-      : ''
-  const joinXml = stroke?.join ? JOIN_XML[stroke.join] : ''
-  if (open[2] === '/') return `<a:ln${attrs}>${fillXml}${dashXml}${joinXml}</a:ln>`
-  const innerStart = open[0].length
-  const innerEnd = lnXml.lastIndexOf('</a:ln>')
+  const innerEnd = open[2] === '/' ? 0 : lnXml.lastIndexOf('</a:ln>')
   if (innerEnd < 0) return lnXml
-  const children = topLevelChildren(lnXml, innerStart, innerEnd)
-  const fill = children.find((c) => FILL_TAGS.has(c.name))
-  // fill is the first child in the CT_LineProperties sequence; insert at the front when missing
-  let inner = fill
-    ? lnXml.slice(innerStart, fill.start) + fillXml + lnXml.slice(fill.end, innerEnd)
-    : fillXml + lnXml.slice(innerStart, innerEnd)
-  if (stroke && stroke.dash !== undefined) {
-    inner = inner.replace(/<a:prstDash\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/a:prstDash>)/, '')
-    if (dashXml) {
-      // CT_LineProperties order: fill → prstDash → join → headEnd → tailEnd
-      const fillEnd = inner.indexOf(fillXml) + fillXml.length
-      inner = inner.slice(0, fillEnd) + dashXml + inner.slice(fillEnd)
-    }
-  }
-  if (stroke && stroke.join !== undefined) {
-    inner = inner.replace(
-      /<a:(?:round|bevel|miter)\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/a:(?:round|bevel|miter)>)/,
-      '',
-    )
-    // join sits after prstDash (when present), otherwise right after the fill
-    const dashEl = /<a:prstDash\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/a:prstDash>)/.exec(inner)
-    const at = dashEl ? dashEl.index + dashEl[0].length : inner.indexOf(fillXml) + fillXml.length
-    inner = inner.slice(0, at) + joinXml + inner.slice(at)
-  }
-  return `<a:ln${attrs}>${inner}</a:ln>`
+  const inner = open[2] === '/' ? '' : lnXml.slice(open[0].length, innerEnd)
+  return `<a:ln${attrs}>${patchLnChildren(inner, stroke)}</a:ln>`
 }
 
 /**
  * In-place patch of an element's stroke (the <a:ln> direct child of spPr):
  * stroke=null -> replace the fill child with <a:noFill/> (explicit no stroke, overriding
- * theme inheritance); otherwise change the w attribute and replace the fill child with a
- * solid color. With an existing a:ln only these spots are touched; other attributes
- * (cap/cmpd/algn) and children (headEnd/tailEnd/join) keep their original bytes; the
- * prstDash child is only rewritten when stroke.dash is set; without an a:ln, insert
- * after the fill/geometry.
+ * theme inheritance); otherwise write what the patch names. With an existing a:ln only
+ * these spots are touched, every other attribute and child keeps its original bytes;
+ * without one, insert it after the fill/geometry.
  */
 export function patchElementStroke(originalXml: string, stroke: StrokePatch | null): string {
   originalXml = expandEmptySpPr(originalXml)
@@ -1739,15 +1744,7 @@ export function patchElementStroke(originalXml: string, stroke: StrokePatch | nu
     return originalXml.slice(0, existing.start) + patched + originalXml.slice(existing.end)
   }
 
-  const lnXml = stroke
-    ? `<a:ln w="${clampInt(stroke.widthEmu, 0, 20116800)}"${stroke.cap ? ` cap="${stroke.cap}"` : ''}${
-        stroke.compound && stroke.compound !== 'sng' ? ` cmpd="${stroke.compound}"` : ''
-      }>${strokeFillXml(stroke)}${
-        stroke.dash && stroke.dash !== 'solid'
-          ? `<a:prstDash val="${escapeXmlAttr(stroke.dash)}"/>`
-          : ''
-      }${stroke.join ? JOIN_XML[stroke.join] : ''}</a:ln>`
-    : '<a:ln><a:noFill/></a:ln>'
+  const lnXml = patchLnXml('<a:ln/>', stroke)
   // Insert after fill / geometry / xfrm (OOXML order: xfrm → geom → fill → ln)
   const anchor =
     children.find((c) => FILL_TAGS.has(c.name)) ??

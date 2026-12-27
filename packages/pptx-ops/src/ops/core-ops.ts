@@ -16,7 +16,7 @@ import {
   isSchemeFillPatch,
   resolveSchemePick,
   setElementFill,
-  strokePatchToModel,
+  setElementStroke,
   type GradientFillPatch,
   type SchemeFillPatch,
   type StrokePatch,
@@ -159,6 +159,32 @@ register({
 })
 
 // ── setStroke ───────────────────────────────────────────────────────────
+const STROKE_PARTS = [
+  'color',
+  'widthEmu',
+  'dash',
+  'cap',
+  'join',
+  'compound',
+  'gradient',
+  'headEnd',
+  'tailEnd',
+] as const satisfies ReadonlyArray<keyof StrokePatch>
+const LINE_ENDS = ['none', 'triangle', 'stealth', 'diamond', 'oval', 'arrow']
+const LINE_END_SIZES = [undefined, 'sm', 'med', 'lg']
+
+function requireLineEnd(end: unknown, field: string): void {
+  if (end === undefined) return
+  const { type, w, len } = (end ?? {}) as Record<string, unknown>
+  const known = (list: ReadonlyArray<string | undefined>, v: unknown) =>
+    list.includes(v as string | undefined)
+  if (!known(LINE_ENDS, type) || !known(LINE_END_SIZES, w) || !known(LINE_END_SIZES, len)) {
+    throw new GuidedError(
+      `op "setStroke": "${field}" is {type:${LINE_ENDS.map((t) => `"${t}"`).join('|')},w?:"sm"|"med"|"lg",len?:"sm"|"med"|"lg"}.`,
+    )
+  }
+}
+
 register({
   name: 'setStroke',
   validate(op, ctx) {
@@ -168,17 +194,27 @@ register({
       )
     }
     if (op.stroke !== null) {
-      const patch = op.stroke as { color?: unknown; widthEmu?: unknown; gradient?: unknown }
-      requireHexColor(patch.color, 'setStroke', 'stroke.color')
-      requireFinite(patch.widthEmu, 'setStroke', 'stroke.widthEmu')
-      if (patch.widthEmu <= 0) {
-        throw new GuidedError('op "setStroke": "stroke.widthEmu" must be > 0 (12700 EMU = 1pt).')
+      const patch = op.stroke as Record<keyof StrokePatch, unknown>
+      // what is left out stays as it is, so a misspelled name would change nothing and say nothing
+      if (STROKE_PARTS.every((part) => patch[part] === undefined)) {
+        throw new GuidedError(
+          `op "setStroke": "stroke" names nothing to change. Give one or more of ${STROKE_PARTS.join(', ')} ("color" is a hex color, "widthEmu" is 12700 per pt), or null to remove the outline.`,
+        )
+      }
+      if (patch.color !== undefined) requireHexColor(patch.color, 'setStroke', 'stroke.color')
+      if (patch.widthEmu !== undefined) {
+        requireFinite(patch.widthEmu, 'setStroke', 'stroke.widthEmu')
+        if (patch.widthEmu <= 0) {
+          throw new GuidedError('op "setStroke": "stroke.widthEmu" must be > 0 (12700 EMU = 1pt).')
+        }
       }
       const grad = patch.gradient as { stops?: unknown; angle?: unknown } | undefined
       if (grad !== undefined) {
         requireGradientStops(grad?.stops, 'setStroke')
         requireFinite(grad?.angle, 'setStroke', 'gradient.angle')
       }
+      requireLineEnd(patch.headEnd, 'stroke.headEnd')
+      requireLineEnd(patch.tailEnd, 'stroke.tailEnd')
     }
     if (op.group) {
       const { index, slide } = resolveSlide(ctx, op)
@@ -191,13 +227,16 @@ register({
       // whole outline, so what was picked is what differs from the outline they have.
       const stroke = op.stroke as (StrokePatch & { gradient?: unknown }) | null
       const now = diagramLook(diagram.el).line
+      const { widthEmu, dash } = stroke ?? {}
       const other =
-        !stroke ||
+        !stroke?.color ||
         !!stroke.gradient ||
-        Math.abs(stroke.widthEmu - (now?.widthEmu ?? stroke.widthEmu)) > 1 ||
-        (stroke.dash ?? 'solid') !== (now?.dash ?? 'solid') ||
+        (widthEmu !== undefined && Math.abs(widthEmu - (now?.widthEmu ?? widthEmu)) > 1) ||
+        (dash !== undefined && dash !== (now?.dash ?? 'solid')) ||
         !!stroke.cap ||
         !!stroke.join ||
+        !!stroke.headEnd ||
+        !!stroke.tailEnd ||
         (!!stroke.compound && stroke.compound !== 'sng')
       if (other) throw diagramOnly('setStroke', 'an outline colour')
       return
@@ -227,11 +266,13 @@ register({
       }
       return { op, after: patch }
     }
-    const { el } = resolveElement(ctx, op, { types: ['text', 'shape', 'picture'], allowPart: true })
+    const { slide, el } = resolveElement(ctx, op, {
+      types: ['text', 'shape', 'picture'],
+      allowPart: true,
+    })
     const te = el as TextElement
     const before = te.stroke
-    te.stroke = patch ? strokePatchToModel(patch) : undefined
-    te.dirtyStroke = true
+    setElementStroke(ctx.opened, slide, te, patch)
     return { op, before, after: patch }
   },
 })

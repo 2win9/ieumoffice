@@ -6,13 +6,14 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import type { PictureRenderNode, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
-import type { GradientFillSpec, SetEffectsPatch, TextVert } from '../../shared/ipc'
+import type { GradientFillSpec, SetEffectsPatch, StrokeEdit, TextVert } from '../../shared/ipc'
 import { Dropdown, useDismissablePopover } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { canTurn, pathGradientCanvas } from '../konva-adapter'
 import { listedVert, TEXT_DIRECTIONS, writtenVert } from '../text-direction'
 import { ColorWell } from './ColorWell'
 import { IconSidebarCollapse } from './icons'
+import { ArrowRows, type LineEnds } from './LineEnds'
 
 /** PPT "Offset: Bottom Right" style defaults for a freshly enabled shadow (60% transparency, 4pt blur, 3pt dist). */
 const DEFAULT_SHADOW = { color: '#00000066', blurRad: 50800, dist: 38100, dirDeg: 45 }
@@ -501,18 +502,7 @@ interface Props {
   ) => void
   /** Shape/picture effects (shadow / glow / soft edge); null clears an effect */
   onEffects?: (sourceId: string, effects: SetEffectsPatch) => void
-  onStroke: (
-    sourceId: string,
-    stroke: {
-      color: string
-      widthPt: number
-      dash?: string
-      cap?: 'flat' | 'rnd' | 'sq'
-      join?: 'round' | 'bevel' | 'miter'
-      compound?: 'sng' | 'dbl' | 'thickThin' | 'thinThick' | 'tri'
-      gradient?: { stops: Array<{ pos: number; color: string }>; angleDeg: number }
-    } | null,
-  ) => void
+  onStroke: (sourceId: string, stroke: StrokeEdit | null) => void
   onCollapse: () => void
   /** "Size and Position…" and the text options of the ribbon: show that part, then report back so the request is one-shot */
   request?: 'size' | 'textbox' | null
@@ -1123,9 +1113,8 @@ export function FormatPane({
       : `${color}${Math.max(0, alpha).toString(16).padStart(2, '0')}`
   }
 
-  // Latest intended stroke: each input contributes only its own dimension, so a debounced color
-  // commit can't overwrite a width committed meanwhile (and vice versa)
-  interface StrokeDraft {
+  // Latest intended stroke, for the inputs to step on from while it is on its way
+  interface StrokeDraft extends LineEnds {
     id: string
     color: string
     transparencyPct: number
@@ -1138,6 +1127,9 @@ export function FormatPane({
     gradient: { stops: Array<{ pos: number; color: string }>; angleDeg: number } | null
   }
   const strokeDraft = useRef<StrokeDraft | null>(null)
+  // What of it was changed and not sent yet. Only that is sent: the rest of the line, a theme
+  // colour say, stays as the file has it
+  const strokeChanged = useRef<Partial<Omit<StrokeDraft, 'id'>>>({})
   useEffect(() => {
     if (!strokeTimer.current) strokeDraft.current = null
   }, [stroke, node?.sourceId])
@@ -1147,8 +1139,10 @@ export function FormatPane({
     immediate = false,
   ) => {
     if (strokeTimer.current) window.clearTimeout(strokeTimer.current)
+    const same = strokeDraft.current?.id === sourceId
+    strokeChanged.current = { ...(same ? strokeChanged.current : {}), ...patch }
     const prev: StrokeDraft =
-      strokeDraft.current?.id === sourceId
+      same && strokeDraft.current
         ? strokeDraft.current
         : {
             id: sourceId,
@@ -1167,19 +1161,15 @@ export function FormatPane({
     strokeDraft.current = draft
     const fire = () => {
       strokeTimer.current = null
+      const { color, transparencyPct, gradient, ...asIs } = strokeChanged.current
+      strokeChanged.current = {}
+      const recolored = [color, transparencyPct, gradient].some((v) => v !== undefined)
       const alpha = Math.round(((100 - draft.transparencyPct) / 100) * 255)
-      const color =
-        alpha >= 255
-          ? draft.color
-          : `${draft.color}${Math.max(0, alpha).toString(16).padStart(2, '0')}`
+      const hex = Math.max(0, alpha).toString(16).padStart(2, '0')
       onStroke(sourceId, {
-        color,
-        widthPt: draft.widthPt,
-        dash: draft.dash,
-        cap: draft.cap,
-        join: draft.join,
-        compound: draft.compound,
-        ...(draft.gradient ? { gradient: draft.gradient } : {}),
+        ...asIs,
+        ...(recolored ? { color: alpha >= 255 ? draft.color : `${draft.color}${hex}` } : {}),
+        ...(gradient ? { gradient } : {}),
       })
     }
     if (immediate) fire()
@@ -1189,6 +1179,7 @@ export function FormatPane({
     if (strokeTimer.current) window.clearTimeout(strokeTimer.current)
     strokeTimer.current = null
     strokeDraft.current = null
+    strokeChanged.current = {}
     onStroke(sourceId, null)
   }
   /** Patch the gradient-line's first/last stop color, keeping any mid-stops. */
@@ -2275,6 +2266,12 @@ export function FormatPane({
                           onPick={(join) => commitStroke(node.sourceId, { join }, true)}
                         />
                       </div>
+                      {shape?.looseEnds && (
+                        <ArrowRows
+                          ends={stroke}
+                          onPick={(ends) => commitStroke(node.sourceId, ends, true)}
+                        />
+                      )}
                     </>
                   )}
                 </>

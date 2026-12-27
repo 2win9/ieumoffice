@@ -14,6 +14,7 @@ import type { SlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
 import type { RenderSlide, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
 import type { SlideTemplatePreviewRole } from '@genoffice/pipelines/slides/templates'
 import type {
+  ArrowEnd,
   CustGeomPathCmd,
   SlideComment,
   SectionInfo,
@@ -401,7 +402,7 @@ export interface MasterEditFillOp {
 
 export interface MasterEditStrokeOp {
   sourceId: string
-  stroke: { color: string; widthPt: number } | null
+  stroke: StrokeEdit | null
 }
 
 export interface MasterDeleteElementOp {
@@ -543,22 +544,28 @@ export interface EditFillImageOp {
   source?: { base64: string; ext: string }
 }
 
-/** Stroke edit: null = no stroke; widthPt is the line width (points); dash is an OOXML prstDash
- * preset ('solid' clears it, undefined keeps the file's value); cap/join/compound likewise keep
- * the file's bytes when undefined. color may carry alpha (#RRGGBBAA) for line transparency;
- * gradient turns the line into a gradient line (color then only feeds fallbacks). */
+/** What to change of a line. What is left out stays as the file has it, a theme colour too. */
+export interface StrokeEdit {
+  /** #RRGGBB, or #RRGGBBAA for a line one can see through */
+  color?: string
+  widthPt?: number
+  /** OOXML prstDash preset; 'solid' clears it */
+  dash?: string
+  cap?: 'flat' | 'rnd' | 'sq'
+  join?: 'round' | 'bevel' | 'miter'
+  compound?: 'sng' | 'dbl' | 'thickThin' | 'thinThick' | 'tri'
+  /** Turns the line into a gradient line (color then only feeds fallbacks) */
+  gradient?: { stops: Array<{ pos: number; color: string }>; angleDeg: number }
+  /** Arrowheads where the line starts and where it ends; type 'none' takes one off */
+  headEnd?: ArrowEnd
+  tailEnd?: ArrowEnd
+}
+
 export interface EditStrokeOp {
   slideIndex: number
   sourceId: string
-  stroke: {
-    color: string
-    widthPt: number
-    dash?: string
-    cap?: 'flat' | 'rnd' | 'sq'
-    join?: 'round' | 'bevel' | 'miter'
-    compound?: 'sng' | 'dbl' | 'thickThin' | 'thinThick' | 'tri'
-    gradient?: { stops: Array<{ pos: number; color: string }>; angleDeg: number }
-  } | null
+  /** null = no line */
+  stroke: StrokeEdit | null
   /** In-group editing: sourceId is a direct child of that group */
   groupId?: string
 }

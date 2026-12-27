@@ -66,6 +66,7 @@ pptx 한 파일의 모델과 저장을 맡는다. `openPptx`는 zip 전체를 �
 - **규격 도형의 글 영역(`preset-text-rects.ts`, `text-rect.ts`).** 둥근 사각형, 원, 말풍선 안에서 글이 놓이는 자리를 규격(ECMA-376)의 도형 정의에서 옮긴 표로 셈한다. 조절점을 옮기면 따라간다. 시험: `tests/text-rect.test.ts`.
 - **새 도형·선·글상자의 모양은 덱의 테마에서 온다(`object-defaults.ts`, 결정 0289).** `a:objectDefaults`의 `spDef`·`lnDef`·`txDef`를 쓰고, 없으면 PowerPoint의 값을 쓴다. 넣은 XML을 `readElements`로 다시 읽어 모델을 만들므로 테마의 색과 선이 저장하고 다시 연 것과 같다. 시험: `tests/object-defaults.test.ts`(기대값은 PowerPoint가 저장한 것이다).
 - **`a:ln`에 적히지 않은 것은 도형 스타일(`lnRef`)의 선에서 하나씩 가져온다(`parseStroke`, 결정 0289).** 굵기, 색, 점선, 겹선, 끝, 화살촉이 저마다 따로다. 스타일도 없으면 0.75pt다. 원본은 1pt로 읽고, 색이 없으면 적힌 굵기까지 버린다. 시험: `tests/line-style-parts.test.ts`.
+- **선을 고칠 때는 `setElementStroke`에 고른 것만 넘긴다(결정 0291).** 빠진 항목은 그대로 둔다는 뜻이고, `a:ln`의 다른 자식은 바이트까지 남는다. 지금 값을 읽어 한 벌로 넘기지 않는다. 그러면 테마 색이 고정되고 화살촉이 사라진다. 고친 뒤 모델은 저장될 XML을 다시 읽어 맞춘다. 연결선의 그림자와 네온도 도형처럼 읽는다. 시험: `packages/pptx-ops/tests/set-stroke.test.ts`, `tests/connector-effects.test.ts`.
 - **본문 자리표시자의 글자 줄이기·단·글 방향·줄바꿈 여부를 배치와 마스터에서 물려받는다.** 오른쪽 여백(`marR`)도 왼쪽처럼 물려받는다. 시험: `tests/placeholder-text-flow.test.ts`, `tests/default-text-style.test.ts`.
 - **돌리거나 뒤집은 그룹을 풀어도 구성원이 제자리에 있다(`ungroupElement`).** 90도 단위가 아닌 각도와 배율이 걸린 그룹까지 PowerPoint와 같다.
 - **글꼴 칸 나누기, 새 글의 물려받기, 줄바꿈의 서식(결정 0284).** 위 "이 모듈의 방식"에 적은 것이 우리 것이다. 원본은 글꼴 하나를 모든 칸에 쓰고 줄바꿈의 서식을 버린다. `createBlankPptx({ lang })`도 PowerPoint처럼 기본 글 모양을 적는다(변환이 쓰는 `lang` 없는 호출은 그대로다). 시험: `tests/run-format-fidelity.test.ts`, `packages/pptx-ops/tests/new-text-inherits.test.ts`·`soft-breaks.test.ts`.

@@ -156,7 +156,7 @@ export function MasterView({ initialItems, onClose }: Props) {
           ? await window.slidesApi.masterEditFill({ sourceId: target.sourceId, fill: hex })
           : await window.slidesApi.masterEditStroke({
               sourceId: target.sourceId,
-              stroke: { color: hex, widthPt: 1 },
+              stroke: { color: hex },
             }),
       )
     },

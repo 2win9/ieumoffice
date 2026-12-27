@@ -11,7 +11,7 @@ import React, {
   useState,
   type ReactNode,
 } from 'react'
-import type { GradientFillSpec } from '../../shared/ipc'
+import type { GradientFillSpec, StrokeEdit } from '../../shared/ipc'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
 import { FONT_SIZE_PT_MAX, FONT_SIZE_PT_MIN } from '@genoffice/pptx-ops/font-size'
 import {
@@ -91,6 +91,7 @@ import texCork from '../assets/textures/cork.png'
 import texParchment from '../assets/textures/parchment.png'
 import iconCrop from '../assets/icon-crop.png'
 import { ChartTypeDialog, chartDialogKind } from './ChartTypeDialog'
+import { ArrowStyles } from './LineEnds'
 import {
   BIG,
   Group,
@@ -991,6 +992,7 @@ export function Ribbon({
   chartColorSchemes,
   contextPictureCanCutout,
   contextPictureStroke,
+  contextLineEnds,
   onPictureStroke,
   onChangeShape,
   onShapeStyle,
@@ -1037,24 +1039,16 @@ export function Ribbon({
   // Debounced picture-border commit: color drags fire repeatedly, and a pending
   // color commit must not clobber a width click landing meanwhile
   const pictureBorderTimer = useRef<number | null>(null)
-  const pictureBorderDraft = useRef<{ color: string; widthPt: number } | null>(null)
-  const commitPictureBorder = (
-    patch: Partial<{ color: string; widthPt: number }>,
-    immediate = false,
-  ) => {
+  const pictureBorderDraft = useRef<StrokeEdit | null>(null)
+  const commitPictureBorder = (patch: StrokeEdit, immediate = false) => {
     if (pictureBorderTimer.current) window.clearTimeout(pictureBorderTimer.current)
-    const base = pictureBorderDraft.current ?? {
-      color: toPickerHex(contextPictureStroke?.color) ?? '#000000',
-      widthPt: contextPictureStroke?.widthPt ?? 1,
-    }
-    const draft = { ...base, ...patch }
+    // only what was picked: each of several shapes keeps the rest of its own line
+    const draft = { ...pictureBorderDraft.current, ...patch }
     pictureBorderDraft.current = draft
     const fire = () => {
       pictureBorderTimer.current = null
-      onPictureStroke?.({
-        ...draft,
-        ...(contextPictureStroke?.dashPreset ? { dash: contextPictureStroke.dashPreset } : {}),
-      })
+      pictureBorderDraft.current = null
+      onPictureStroke?.(draft)
     }
     if (immediate) fire()
     else pictureBorderTimer.current = window.setTimeout(fire, 200)
@@ -2983,16 +2977,24 @@ export function Ribbon({
                         }
                         onClick={() => {
                           setPictureBorderOpen(false)
-                          onPictureStroke?.({
-                            color: toPickerHex(contextPictureStroke?.color) ?? '#000000',
-                            widthPt: contextPictureStroke?.widthPt ?? 1,
-                            dash,
-                          })
+                          commitPictureBorder({ dash }, true)
                         }}
                       >
                         {label}
                       </button>
                     ))}
+                    {contextLineEnds && (
+                      <>
+                        <div className="rb-menu-group-label">{t('paneArrows')}</div>
+                        <ArrowStyles
+                          ends={contextLineEnds}
+                          onPick={(ends) => {
+                            setPictureBorderOpen(false)
+                            commitPictureBorder(ends, true)
+                          }}
+                        />
+                      </>
+                    )}
                     <div className="rb-menu-sep" />
                     <button
                       className={!contextPictureStroke ? 'active' : ''}

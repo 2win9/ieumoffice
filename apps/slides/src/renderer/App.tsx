@@ -3126,6 +3126,14 @@ export function App() {
     return s ? { color: s.color, widthPt: s.widthPt, dashPreset: s.dashPreset } : null
   }, [selectedIds, findNodeCtx])
 
+  const contextLineEnds = useMemo(() => {
+    const nodes = selectedIds.map((id) => findNodeCtx(id)?.node)
+    const lines = nodes.filter((n) => (n?.type === 'shape' || n?.type === 'text') && n.looseEnds)
+    if (!lines.length || lines.length < nodes.length) return null
+    const { headEnd, tailEnd } = (lines[0] as ShapeRenderNode).stroke ?? {}
+    return { headEnd, tailEnd }
+  }, [selectedIds, findNodeCtx])
+
   const contextChartStyle = useMemo(
     () =>
       selectedNode?.type === 'chart' ? ((selectedNode as ChartRenderNode).styleInfo ?? null) : null,
@@ -3700,28 +3708,30 @@ export function App() {
         chartColorSchemes={chartColorSchemes}
         contextPictureCanCutout={contextPictureCanCutout}
         contextPictureStroke={contextPictureStroke}
+        contextLineEnds={contextLineEnds}
         onPictureStroke={(stroke) => {
-          // applies to every selected shape/picture; a selected group pierces one level
-          // down so its shape/picture members get the outline (PowerPoint semantics)
-          for (const id of selectedIds) {
-            const n = findNodeCtx(id)?.node
-            if (!n) continue
-            if (n.type === 'picture' || n.type === 'shape') {
-              void onStroke(id, stroke)
-            } else if (n.type === 'group') {
-              for (const c of (n as GroupRenderNode).children) {
-                if (c.type === 'picture' || c.type === 'shape')
-                  void window.slidesApi
-                    .editStroke({
-                      slideIndex: current,
-                      sourceId: c.sourceId,
-                      stroke,
-                      groupId: n.sourceId,
-                    })
-                    .then((r) => r && applySlide(current, r))
+          // applies to every selected shape/picture, one undo step for all; a selected group
+          // pierces one level down so its shape/picture members get the outline (PowerPoint)
+          void batched(async () => {
+            for (const id of selectedIds) {
+              const n = findNodeCtx(id)?.node
+              if (!n) continue
+              if (n.type === 'picture' || n.type === 'shape') {
+                await onStroke(id, stroke)
+              } else if (n.type === 'group') {
+                for (const c of (n as GroupRenderNode).children) {
+                  if (c.type !== 'picture' && c.type !== 'shape') continue
+                  const r = await window.slidesApi.editStroke({
+                    slideIndex: current,
+                    sourceId: c.sourceId,
+                    stroke,
+                    groupId: n.sourceId,
+                  })
+                  if (r) applySlide(current, r)
+                }
               }
             }
-          }
+          })
         }}
         onChangeShape={
           selectedNode?.type === 'shape' && !selectedNode.line
@@ -3743,8 +3753,7 @@ export function App() {
           // pierces one level down to its shape members (PowerPoint semantics)
           void (async () => {
             const applyTo = async (shape: ShapeRenderNode, groupId?: string) => {
-              const st = shape.stroke
-              const stroke = { color: s.stroke, widthPt: st?.widthPt ?? 1, dash: s.dash ?? 'solid' }
+              const stroke = { color: s.stroke, dash: s.dash ?? 'solid' }
               if (groupId) {
                 const r1 = await window.slidesApi.editFill({
                   slideIndex: current,

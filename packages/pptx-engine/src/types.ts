@@ -18,6 +18,7 @@
  * Angle unit: 60000ths of a degree (OOXML native), with a convenience `deg` field.
  */
 import type { DgmLayoutKey } from './dgm-model'
+import type { StrokePatch } from './generate'
 
 // ── Geometry ───────────────────────────────────────────────────────────
 
@@ -581,8 +582,9 @@ interface ElementBase {
   dirtyTransform?: boolean
   /** Fill dirty flag: when true, save patches the spPr fill node in place */
   dirtyFill?: boolean
-  /** Stroke dirty flag: when true, save patches the spPr <a:ln> in place */
-  dirtyStroke?: boolean
+  /** Stroke dirty flag: save patches the spPr <a:ln> in place, with the whole model stroke when
+   *  true, else with just the parts that were changed */
+  dirtyStroke?: boolean | StrokePatch
   /** Picture-crop dirty flag: when true, save patches p:blipFill's <a:srcRect> in place */
   dirtySrcRect?: boolean
   /** Paragraph-property dirty flags: on save, surgically patch pPr per <a:p> (run bytes untouched) */
