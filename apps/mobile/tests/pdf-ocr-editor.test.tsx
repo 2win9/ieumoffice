@@ -38,6 +38,7 @@ import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
+import { RecoveryDevice } from './helpers/recoveryDevice'
 import { translateMobile } from '../src/renderer/i18n/strings'
 import { bundledFontFile } from './pdf-engine/bundled-fonts'
 
@@ -125,7 +126,7 @@ async function start(
     saved: [] as Uint8Array[],
     savedAs: [] as Uint8Array[],
     shared: [] as { mode: string; bytes: Uint8Array | null }[],
-    recovery: [] as Uint8Array[],
+    device: new RecoveryDevice(),
   }
   const client = {
     getAppPrefs: async () => ({ lang: 'ko', tipsSeen: [] }),
@@ -144,10 +145,7 @@ async function start(
       })
       return { ok: true }
     },
-    recoveryWrite: async (params: { bytesBase64: string }) => {
-      log.recovery.push(fromBase64(params.bytesBase64))
-      return { ok: true }
-    },
+    transport: log.device.transport,
     recoveryDiscard: async () => ({ ok: true }),
   } as unknown as MobileClient
   const host: EditorHost = {
@@ -323,7 +321,7 @@ describe('the file', () => {
     expect(await it.doc.save!(docState(false), false)).toBe(true)
     expect(it.log.saved).toEqual([])
     await it.doc.writeRecovery!(docState(false))
-    expect(it.log.recovery).toEqual([])
+    expect(it.log.device.asked).toEqual([])
     // sharing gives the file as it is on disk
     await it.doc.share(docState(false))
     expect(it.log.shared).toEqual([{ mode: 'original', bytes: null }])
@@ -377,8 +375,9 @@ describe('the file', () => {
     const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     await it.doc.writeRecovery!(docState(true))
     seen.mockRestore()
-    expect(it.log.recovery).toHaveLength(1)
-    expect(requests.at(-1)!.textInserts).toEqual([])
+    const { edits } = await it.log.device.pending(session.docKey)
+    expect(edits.markups).toHaveLength(1)
+    expect(edits.textInserts).toEqual([])
     await it.doc.share(docState(true))
     expect(await textOf(it.log.shared[0]!.bytes!, 1)).toBe('Meeting room booking')
   })

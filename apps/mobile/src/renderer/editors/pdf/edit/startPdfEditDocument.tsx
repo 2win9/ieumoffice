@@ -39,6 +39,7 @@ import { shownPageSlots } from './shownPages'
 import { useTextSize } from '../view/text/useTextSize'
 import { createPdfEditExtension } from './usePdfEditChrome'
 import { usePdfMarks } from './usePdfMarks'
+import type { PendingEdits } from './recovery/pendingEdits'
 import type { PdfEngine } from '../engine'
 
 export interface PdfEditDocumentOptions {
@@ -46,6 +47,8 @@ export interface PdfEditDocumentOptions {
   readonly unlockProbe: PdfUnlockProbe
   /** The document model was replaced (the kind frees the old one on the next open). */
   readonly onModelReplaced?: (next: PdfOpenedDocument, previous: PdfOpenedDocument) => void
+  /** What was pending when the app ended, for a document restored from its recovery copy. */
+  readonly pending?: PendingEdits
   /** Feature slots; default the registry (tests pass their own). */
   readonly features?: PdfFeatureSet
   /** Clock of the recovery-copy rules (tests). */
@@ -79,6 +82,7 @@ export function startPdfEditDocument(
     model,
     session: options.session,
     unlockProbe: options.unlockProbe,
+    pending: options.pending,
     now: options.now,
     engine: options.engine,
     onModelReplaced: options.onModelReplaced,
@@ -177,6 +181,7 @@ export function startPdfEditDocument(
       listening?.close()
       recorder?.dispose()
       ocr.dispose()
+      editSession.dispose()
     },
     keepsAiChat: model.lock === null,
     lost: () => editSession.isLost(),
