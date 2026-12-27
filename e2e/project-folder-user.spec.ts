@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
+import { ask } from './project-bundle-lib'
 import {
   openSection,
   projectTab,
@@ -91,6 +92,8 @@ test.describe('project folder, as a first-time user', () => {
         '<html><body><h1>학부모 안내문</h1><p>2학기 상담 주간은 10월 셋째 주입니다.</p></body></html>',
       )
       await writeFile(join(proj, '예산 메모.txt'), '예산 잔액 3,200,000원 (비공개)\n')
+      // a list of the folder made a moment ago serves for a few seconds
+      await expect.poll(async () => (await ask(tab, 'pickable', {})).length).toBe(3)
 
       let md!: Page
       await test.step('4. 문서를 열면 AI 창에 프로젝트가 골라져 있고, 요청에 지침과 파일 목록이 간다', async () => {
