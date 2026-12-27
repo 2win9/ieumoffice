@@ -38,6 +38,7 @@ import {
   PROJECT_BUNDLE_BRIDGE_KEY,
   projectBundleBridge,
 } from '@genoffice/electron-utils/project-bundle-bridge'
+import { SPLIT_PANE_BRIDGE_KEY, splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { USER_SKILLS_BRIDGE_KEY } from '@genoffice/electron-utils/user-skills-channels'
 import type { UpdateUiState } from '../shared/update-api'
 import { normalizeAiPanelPrefs } from '@genoffice/ui/ai-panel-prefs'
@@ -429,6 +430,13 @@ const homeApi: HomeApi = {
     if (!isUiLanguage(lang)) throw new Error('Invalid language.')
     await ipcRenderer.invoke(HOME_CHANNELS.setLanguage, lang)
   },
+  onLanguageChanged(handler) {
+    const listener = (_event: IpcRendererEvent, lang: unknown) => {
+      if (isUiLanguage(lang)) handler(lang)
+    }
+    ipcRenderer.on('app:language-changed', listener)
+    return () => ipcRenderer.removeListener('app:language-changed', listener)
+  },
   async getUpdateChannel() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getUpdateChannel)
     return result === 'beta' ? 'beta' : 'stable'
@@ -583,6 +591,12 @@ const homeApi: HomeApi = {
   },
   async setAiPanelPrefs(patch) {
     return normalizeAiPanelPrefs(await ipcRenderer.invoke(HOME_CHANNELS.setAiPanelPrefs, patch))
+  },
+  onAiPanelPrefsChanged(handler) {
+    const listener = (_event: IpcRendererEvent, prefs: unknown) =>
+      handler(normalizeAiPanelPrefs(prefs))
+    ipcRenderer.on('app:ai-panel-prefs-changed', listener)
+    return () => ipcRenderer.removeListener('app:ai-panel-prefs-changed', listener)
   },
   async getDocDefaultZoom() {
     return normalizeDocZoom(await ipcRenderer.invoke(HOME_CHANNELS.getDocDefaultZoom))
@@ -940,11 +954,13 @@ contextBridge.exposeInMainWorld(MCP_SERVERS_SETTINGS_KEY, mcpServersApi)
 // the person's skills: settings → skills, the home AI question's `/` list,
 // skill reads and cards (the main process checks every request again)
 contextBridge.exposeInMainWorld(USER_SKILLS_BRIDGE_KEY, userSkillsBridge())
-// project folders (decision 0088): the home ask and the home project screen
+// project folders (decision 0088): home's list of projects and a project's own tab
 contextBridge.exposeInMainWorld(PROJECT_FOLDER_BRIDGE_KEY, projectFolderBridge(ipcRenderer))
 // a project's linked documents (decision 0287): its own tab, and home's list of projects.
 // The editors do not get this bridge; main decides by the asking window what each may do
 contextBridge.exposeInMainWorld(PROJECT_BUNDLE_BRIDGE_KEY, projectBundleBridge(ipcRenderer))
+// a project's tab beside a document folds its AI panel while the other pane is in use
+contextBridge.exposeInMainWorld(SPLIT_PANE_BRIDGE_KEY, splitPaneBridge(ipcRenderer))
 // the home AI question's outbound guard: the internet-tools switch and the address
 // question (decision 0062); without it the guard in the renderer blocks nothing
 contextBridge.exposeInMainWorld('aiOfficeOutbound', outboundBridge())

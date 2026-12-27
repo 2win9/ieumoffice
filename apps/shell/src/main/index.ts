@@ -1077,7 +1077,7 @@ function bundledCliRunner(): ReturnType<typeof createCliRunner> {
 
 /**
  * Markdown made into .docx bytes by the bundled CLI in an app temp folder, for
- * a home create_document with a project (spec 6): the file reaches the
+ * a create_document asked in a project's tab (spec 6): the file reaches the
  * project folder only through its write guard, after the conversion succeeded.
  */
 async function markdownDocxBytes(markdown: string): Promise<Uint8Array> {
@@ -7851,11 +7851,6 @@ async function writeProjectNewDocument(
   return written
 }
 
-/** The home renderer's webContents id, when the shell window is up */
-function homeContentsId(): number | null {
-  return shellWindow && !shellWindow.isDestroyed() ? shellWindow.webContents.id : null
-}
-
 /**
  * A create flow opened `contents` for `opener` (spec 5.2, 6): the new tab's AI
  * panel starts in the opener's project and its new document goes into the
@@ -7871,7 +7866,7 @@ function followOpenerProject(
 ): void {
   if (!opener || contents.isDestroyed()) return
   const id = contents.id
-  newDocuments.preset(id, newDocuments.placementOfOpener(opener, homeContentsId()))
+  newDocuments.preset(id, newDocuments.placementOfOpener(opener))
   contents.once('destroyed', () => newDocuments.forget(id))
 }
 
@@ -7916,6 +7911,15 @@ function projectWindowOf(id: number): ProjectWindow | null {
     editor: doc.kind as Exclude<ProjectEditor, 'home'>,
     docPath: doc.filePath ?? null,
   }
+}
+
+/** `path` is a file of the project whose own tab `contentsId` shows */
+function isFileOfProjectTab(contentsId: number, path: string): boolean {
+  const win = projectWindowOf(contentsId)
+  return (
+    win?.kind === 'project' &&
+    isInProjectFolder(projectFolderServices().guide.projectRoot(win.projectId), path)
+  )
 }
 
 /** Follows a window's close (forget it) and page loads (its listeners are gone) */
@@ -8006,14 +8010,7 @@ function registerProjectFolderChannels(): void {
       trackProjectContents(found.webContents)
       return found.webContents.id
     },
-    showHome: () => {
-      revealShellWindow()
-      tabManager?.openHomeTab()
-      const contents = shellWindow?.webContents
-      if (!contents || contents.isDestroyed()) return null
-      trackProjectContents(contents)
-      return contents.id
-    },
+    openProjectTab: (projectId) => projectWorkspace.openPage(projectId),
     // the index walks the listed project folders: follow additions, removals and moves
     projectsChanged: () => {
       projectFileLister.invalidate()
@@ -8209,7 +8206,7 @@ function registerHomeIpc(): void {
 
   ipcMain.handle('kb:create-document', async (event, raw: unknown): Promise<unknown> => {
     const req = parseKbCreateRequest(raw)
-    // a project chosen at home: the new document goes to its folder's top (spec 6)
+    // asked in a project's tab: the new document goes to its folder's top (spec 6)
     const placement = await newDocuments.placementFor(event.sender.id)
     return createKnowledgeDocument(
       {
@@ -12692,13 +12689,7 @@ app.whenReady().then(async () => {
       revealShellWindow()
       openDocumentPath(filePath)
     },
-    mayPreview: (contentsId, filePath) => {
-      const win = projectWindowOf(contentsId)
-      return (
-        win?.kind === 'project' &&
-        isInProjectFolder(projectFolderServices().guide.projectRoot(win.projectId), filePath)
-      )
-    },
+    mayPreview: isFileOfProjectTab,
     showShellWindow: () => {
       revealShellWindow()
     },
@@ -12727,6 +12718,7 @@ app.whenReady().then(async () => {
     parentWindow: () => shellWindow,
     lang: () => currentLang(),
     theme: () => currentTheme(),
+    mayOpenFrom: isFileOfProjectTab,
     // the new tab follows the project of the window the create window was opened from (spec 6)
     openTargetTab: (handoff, opener) => {
       revealShellWindow()

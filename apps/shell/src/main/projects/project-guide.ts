@@ -1294,6 +1294,8 @@ export class ProjectGuide {
       throw new Error(`unknown project ${projectId}`)
     }
     const resolved = this.resolveTarget(target)
+    // home has no project to choose
+    if (resolved.kind === 'home') return this.getSelection(target)
     this.update((settings) => recordSelection(settings, resolved, projectId, this.platform))
     if (projectId !== null) this.touch(projectId)
     const selection = await this.getSelection(target)
