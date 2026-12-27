@@ -696,6 +696,7 @@ export type {
   ConsolidateProjectMemoryResult,
   ProjectMemoryBridge,
 } from './project-memory-consolidate'
+export { followAlignMarks, useAlignMarks, type AlignMarksBridge } from './align-marks'
 export { PROJECT_CHAT_STRINGS, projectChatText } from './strings-project-chat'
 export { useProjectPanel } from './use-project-panel'
 export type {

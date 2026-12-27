@@ -30,6 +30,7 @@ import {
   type ProjectRunPrepared,
   type ProjectSkillBridge,
 } from './project-skill'
+import { endAlignMarks } from './align-marks'
 
 /**
  * The chat side of project folders in one AI panel (spec 5.3): which chat
@@ -738,6 +739,7 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
     },
     settled: () => writes,
     async prepareSend() {
+      endAlignMarks()
       noteRun(true)
       flush()
       if (!run) return { status: 'none' }
