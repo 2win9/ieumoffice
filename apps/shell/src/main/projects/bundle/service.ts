@@ -176,6 +176,15 @@ export interface BundleService {
   aligner: Aligner
   roles: Roles
   state: BundleState
+  /**
+   * What the person decided about values only one document holds: they are the shared ones from
+   * now on (the documents stay as they are), or that document is left as it is
+   */
+  settleDiffers(
+    id: ProjectId,
+    entries: readonly DiffersState[],
+    answer: 'align' | 'keep',
+  ): Promise<BundleDone>
   /** The shared values the person's own change gives these items, all in one write */
   takeValues(id: ProjectId, items: readonly ProposedItem[]): Promise<BundleDone>
 }
@@ -823,7 +832,10 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
   const answerDiffers: BundleService['answerDiffers'] = async (id, path, answer) => {
     const isAsked = (entry: DiffersState) => keyOf(entry.path) === keyOf(path)
     const entries = state.of(id).differs.filter(isAsked)
-    if (entries.length === 0) return { status: 'invalid' }
+    return entries.length === 0 ? { status: 'invalid' } : settleDiffers(id, entries, answer)
+  }
+
+  const settleDiffers: BundleService['settleDiffers'] = async (id, entries, answer) => {
     const result =
       answer === 'align'
         ? await alignTo(id, entries)
@@ -1021,6 +1033,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     aligner,
     roles,
     state,
+    settleDiffers,
     takeValues,
   }
 }

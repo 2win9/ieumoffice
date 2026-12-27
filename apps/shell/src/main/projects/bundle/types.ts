@@ -13,6 +13,7 @@ import type {
   SharedKind,
   StoredKeptPlace,
 } from '@genoffice/project-store/bundle-api'
+import type { Compared, CompareWith } from './changed-values'
 import type { TextEdit, TypedEdit } from './files/types'
 import type { SharedValue } from './values/types'
 
@@ -126,6 +127,11 @@ export type ValuesResult =
   | { status: 'ok'; found: DocumentValues }
   | { status: 'refused'; why: DocumentRefusal; version: FileVersion | null }
 
+/** What a person changed in a document since it was last looked at this way */
+export type CompareResult =
+  | ({ status: 'ok' } & Compared)
+  | { status: 'refused'; why: DocumentRefusal; version: FileVersion | null }
+
 /** What a linked cell holds now. `cell` differs from the one asked for when rows moved */
 export type CellReading =
   | {
@@ -187,6 +193,8 @@ export interface BundleReader {
   look(document: BundleDocument, what: LookFor): Promise<LookResult>
   /** Every date, time and amount it holds */
   values(document: BundleDocument): Promise<ValuesResult>
+  /** What it holds of the shared content now, and which values were changed since `before` */
+  compare(document: BundleDocument, what: CompareWith): Promise<CompareResult>
   /** The cells of a workbook that hold one of these amounts */
   amountCells(
     document: BundleDocument,
