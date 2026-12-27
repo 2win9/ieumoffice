@@ -122,6 +122,7 @@ import {
   createWheelPager,
   createZoomWheelClassifier,
   printLayoutText,
+  useAlignMarks,
   useAutoSavePref,
   useSplitPaneFocusPing,
   type AiScopeQuoteData,
@@ -158,7 +159,13 @@ import { ToastHost } from './components/toast'
 import { showToast } from './components/toast-bus'
 import { t, useI18n } from './i18n/locale'
 import { AiPanel } from './ai/AiPanel'
-import { markedNodeIds, slideKey, type DeckMarks } from './ai/run-changes'
+import {
+  alignedDeckMarks,
+  joinDeckMarks,
+  markedNodeIds,
+  slideKey,
+  type DeckMarks,
+} from './ai/run-changes'
 import { useAiDock } from './ai/use-ai-dock'
 import { ChartDataDialog } from './components/ChartDataDialog'
 import type { BrushFormat } from './format-brush'
@@ -453,6 +460,9 @@ export function App() {
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   /** What the AI panel's last run changed: marked on the canvas and the thumbnails, screen only */
   const [aiMarks, setAiMarks] = useState<DeckMarks | null>(null)
+  /** What an alignment changed: drawn the same, kept apart from what the AI panel marks and clears */
+  const [alignedMarks, setAlignedMarks] = useState<DeckMarks | null>(null)
+  const shownMarks = joinDeckMarks(aiMarks, alignedMarks)
   // Armed shape draw mode (ribbon gallery pick); null = normal selection behavior
   const [drawKind, setDrawKind] = useState<InsertKind | null>(null)
   /** Latest-state bundle for the extracted action modules; refreshed every render (see action-context.ts). */
@@ -739,6 +749,10 @@ export function App() {
     if (!same) setSelectedSlides(selectedSlides)
   }, [selectedSlides, slideSelRaw])
   const hasDoc = !!slide
+  // aiPanelKey counts the decks this window opened
+  useAlignMarks(hasDoc ? aiPanelKey : null, (marks) =>
+    setAlignedMarks(alignedDeckMarks(slides, marks)),
+  )
 
   /// True when no slide carries real content (only master decorations and
   /// untouched empty placeholders) — the ribbon's one-click AI actions grey out.
@@ -4237,7 +4251,7 @@ export function App() {
                               data-index={i}
                               role="option"
                               aria-selected={selectedSlides.includes(i)}
-                              className={`thumb ${i === current ? 'active' : selectedSlides.includes(i) ? 'selected' : ''} ${s.hidden ? 'thumb-hidden' : ''}${aiMarks?.has(slideKey(s, i)) ? ' thumb-ai-changed' : ''}${thumbDragCls(i)}`}
+                              className={`thumb ${i === current ? 'active' : selectedSlides.includes(i) ? 'selected' : ''} ${s.hidden ? 'thumb-hidden' : ''}${shownMarks?.has(slideKey(s, i)) ? ' thumb-ai-changed' : ''}${thumbDragCls(i)}`}
                               data-tip={s.hidden ? t('appThumbHiddenTitle') : undefined}
                               {...thumbDragProps(i)}
                               onClick={(e) => selectThumb(i, e)}
@@ -4518,7 +4532,7 @@ export function App() {
                               ref={canvasRef}
                               slide={slide}
                               selectedIds={selectedIds}
-                              aiMarkedIds={markedNodeIds(slide, current, aiMarks)}
+                              aiMarkedIds={markedNodeIds(slide, current, shownMarks)}
                               onSelect={handleCanvasSelect}
                               onEditText={startEdit}
                               onTransform={onTransform}
