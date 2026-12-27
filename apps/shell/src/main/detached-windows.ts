@@ -42,7 +42,7 @@ import { releaseClosedRenderer } from './renderer-disposal'
 import { cancelUpdateRestart } from './update-restart'
 import type { DetachedTab } from './tab-manager'
 import type { SessionDetachedTab } from './session-record'
-import type { OpenDocumentTab, TabKind } from '../shared/tabs-api'
+import { isDocumentTabKind, type OpenDocumentTab, type TabKind } from '../shared/tabs-api'
 import {
   DOCK_BAND_SLACK,
   DOCK_DWELL_MS,
@@ -393,7 +393,7 @@ export function detachedSessionTabs(): SessionDetachedTab[] {
   const out: SessionDetachedTab[] = []
   for (const [wcId, rec] of detached) {
     if (rec.window.isDestroyed()) continue
-    if (rec.kind === 'home' || rec.kind === 'help' || rec.kind === 'video') continue
+    if (!isDocumentTabKind(rec.kind)) continue
     out.push({
       id: ID_PREFIX + wcId,
       kind: rec.kind,

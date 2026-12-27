@@ -50,16 +50,25 @@ void Promise.all([
   // is, and the screen plus its stylesheet are only ever wanted on the other
   // one. A static import meant Home's first paint paid for a manual nobody had
   // opened.
-  const isHelp = new URLSearchParams(location.search).get('mode') === 'help'
+  // A project's tab is this bundle again, at ?mode=project&project=<id>.
+  const query = new URLSearchParams(location.search)
+  const mode = query.get('mode')
   const HelpScreen = React.lazy(() =>
     import('./i18n/help/HelpScreen').then((m) => ({ default: m.HelpScreen })),
+  )
+  const ProjectApp = React.lazy(() =>
+    import('./project/ProjectApp').then((m) => ({ default: m.ProjectApp })),
   )
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <LocaleProvider initial={lang}>
-        {isHelp ? (
+        {mode === 'help' ? (
           <React.Suspense fallback={<div className="boot" />}>
             <HelpScreen />
+          </React.Suspense>
+        ) : mode === 'project' ? (
+          <React.Suspense fallback={<div className="boot" />}>
+            <ProjectApp projectId={query.get('project') ?? ''} />
           </React.Suspense>
         ) : (
           <AppFrame initialOnboardingSeen={onboardingSeen} />

@@ -34,6 +34,10 @@ import {
   PROJECT_FOLDER_BRIDGE_KEY,
   projectFolderBridge,
 } from '@genoffice/electron-utils/project-folder-bridge'
+import {
+  PROJECT_BUNDLE_BRIDGE_KEY,
+  projectBundleBridge,
+} from '@genoffice/electron-utils/project-bundle-bridge'
 import { USER_SKILLS_BRIDGE_KEY } from '@genoffice/electron-utils/user-skills-channels'
 import type { UpdateUiState } from '../shared/update-api'
 import { normalizeAiPanelPrefs } from '@genoffice/ui/ai-panel-prefs'
@@ -938,6 +942,9 @@ contextBridge.exposeInMainWorld(MCP_SERVERS_SETTINGS_KEY, mcpServersApi)
 contextBridge.exposeInMainWorld(USER_SKILLS_BRIDGE_KEY, userSkillsBridge())
 // project folders (decision 0088): the home ask and the home project screen
 contextBridge.exposeInMainWorld(PROJECT_FOLDER_BRIDGE_KEY, projectFolderBridge(ipcRenderer))
+// a project's linked documents (decision 0287): its own tab, and home's list of projects.
+// The editors do not get this bridge; main decides by the asking window what each may do
+contextBridge.exposeInMainWorld(PROJECT_BUNDLE_BRIDGE_KEY, projectBundleBridge(ipcRenderer))
 // the home AI question's outbound guard: the internet-tools switch and the address
 // question (decision 0062); without it the guard in the renderer blocks nothing
 contextBridge.exposeInMainWorld('aiOfficeOutbound', outboundBridge())

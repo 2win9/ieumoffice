@@ -572,8 +572,8 @@ import {
   DOC_ZOOM_SETTING_KEY,
   normalizeDocZoom,
 } from '@genoffice/ui/doc-zoom-pref'
-import type { DocumentTabKind, TabKind } from '../shared/tabs-api'
-import { TABS_CHANNELS } from '../shared/tabs-api'
+import type { TabKind } from '../shared/tabs-api'
+import { TABS_CHANNELS, isDocumentTabKind } from '../shared/tabs-api'
 import { SPLIT_TABS_CHANNELS, splitsInEditor } from '../shared/split-view-api'
 import type {
   SplitDropIntent,
@@ -697,11 +697,14 @@ import {
   projectFolderRoots,
 } from './projects/project-index'
 import {
+  PROJECT_IPC_OTHER_PROJECT,
+  namesOtherProject,
   registerProjectFolderIpc,
   waitForPageReturn,
   type ProjectIpcController,
   type ProjectWindow,
 } from './projects/project-ipc'
+import { createProjectWorkspace, isInProjectFolder } from './projects/project-workspace'
 import { PROJECT_UNAVAILABLE, ProjectFolderTools, type DownloadAsk } from './projects/project-tools'
 import {
   runExporterWithLegacyConversion,
@@ -1553,6 +1556,7 @@ const tMain = createI18n({
     untitledWhiteboard: '未命名白板',
     untitledImage: '无标题图片',
     untitledVoice: '未命名录音笔记',
+    tabProject: '项目',
     clipboardNoImage: '剪贴板中没有图片。请先截屏或复制图片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
@@ -1738,6 +1742,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Untitled Whiteboard',
     untitledImage: 'Untitled Image',
     untitledVoice: 'Untitled Voice Note',
+    tabProject: 'Project',
     clipboardNoImage:
       'There is no image on the clipboard. Take a screenshot or copy an image first.',
     untitledHwp: 'Untitled HWP',
@@ -1925,6 +1930,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Bảng trắng chưa đặt tên',
     untitledImage: 'Hình ảnh chưa đặt tên',
     untitledVoice: 'Ghi chú giọng nói chưa đặt tên',
+    tabProject: 'Dự án',
     clipboardNoImage:
       'Không có ảnh trong bộ nhớ tạm. Hãy chụp màn hình hoặc sao chép một ảnh trước.',
     untitledHwp: 'HWP chưa có tiêu đề',
@@ -2121,6 +2127,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Adsız Beyaz Tahta',
     untitledImage: 'Adsız Görüntü',
     untitledVoice: 'Adsız Sesli Not',
+    tabProject: 'Proje',
     clipboardNoImage: 'Panoda görüntü yok. Önce ekran görüntüsü alın veya bir görüntü kopyalayın.',
     untitledHwp: 'Başlıksız HWP',
     untitledPdf: 'Başlıksız PDF',
@@ -2307,6 +2314,7 @@ const tMain = createI18n({
     untitledWhiteboard: '無題のホワイトボード',
     untitledImage: '無題の画像',
     untitledVoice: '無題の録音ノート',
+    tabProject: 'プロジェクト',
     clipboardNoImage:
       'クリップボードに画像がありません。先に画面をキャプチャするか、画像をコピーしてください。',
     untitledHwp: '無題の HWP',
@@ -2501,6 +2509,7 @@ const tMain = createI18n({
     untitledWhiteboard: '제목 없는 화이트보드',
     untitledImage: '제목 없는 이미지',
     untitledVoice: '제목 없는 녹음 노트',
+    tabProject: '프로젝트',
     clipboardNoImage: '클립보드에 이미지가 없습니다. 먼저 화면을 캡처하거나 이미지를 복사하세요.',
     untitledHwp: '제목 없는 한글 문서',
     untitledPdf: '제목 없는 PDF',
@@ -2690,6 +2699,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Tableau blanc sans titre',
     untitledImage: 'Image sans titre',
     untitledVoice: 'Note vocale sans titre',
+    tabProject: 'Projet',
     clipboardNoImage:
       'Le presse-papiers ne contient pas d’image. Faites d’abord une capture d’écran ou copiez une image.',
     untitledHwp: 'HWP sans titre',
@@ -2885,6 +2895,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Unbenanntes Whiteboard',
     untitledImage: 'Unbenanntes Bild',
     untitledVoice: 'Unbenannte Sprachnotiz',
+    tabProject: 'Projekt',
     clipboardNoImage:
       'In der Zwischenablage ist kein Bild. Machen Sie zuerst einen Screenshot oder kopieren Sie ein Bild.',
     untitledHwp: 'Unbenanntes HWP',
@@ -3079,6 +3090,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Pizarra sin título',
     untitledImage: 'Imagen sin título',
     untitledVoice: 'Nota de voz sin título',
+    tabProject: 'Proyecto',
     clipboardNoImage:
       'No hay ninguna imagen en el portapapeles. Haga antes una captura de pantalla o copie una imagen.',
     untitledHwp: 'HWP sin título',
@@ -3272,6 +3284,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'ไวท์บอร์ดไม่มีชื่อ',
     untitledImage: 'รูปภาพไม่มีชื่อ',
     untitledVoice: 'บันทึกเสียงไม่มีชื่อ',
+    tabProject: 'โปรเจกต์',
     clipboardNoImage: 'ไม่มีรูปในคลิปบอร์ด โปรดจับภาพหน้าจอหรือคัดลอกรูปก่อน',
     untitledHwp: 'HWP ไม่มีชื่อ',
     untitledPdf: 'PDF ไม่มีชื่อ',
@@ -3460,6 +3473,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Papan Tulis Tanpa Judul',
     untitledImage: 'Gambar Tanpa Judul',
     untitledVoice: 'Catatan Suara Tanpa Judul',
+    tabProject: 'Proyek',
     clipboardNoImage:
       'Tidak ada gambar di papan klip. Ambil tangkapan layar atau salin gambar terlebih dahulu.',
     untitledHwp: 'HWP tanpa judul',
@@ -3654,6 +3668,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Доска без названия',
     untitledImage: 'Изображение без названия',
     untitledVoice: 'Голосовая заметка без названия',
+    tabProject: 'Проект',
     clipboardNoImage:
       'В буфере обмена нет изображения. Сначала сделайте снимок экрана или скопируйте изображение.',
     untitledHwp: 'HWP без названия',
@@ -3846,6 +3861,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'لوح أبيض بدون عنوان',
     untitledImage: 'صورة بلا عنوان',
     untitledVoice: 'ملاحظة صوتية بلا عنوان',
+    tabProject: 'مشروع',
     clipboardNoImage: 'لا توجد صورة في الحافظة. التقط لقطة شاشة أو انسخ صورة أولاً.',
     untitledHwp: 'HWP بدون عنوان',
     untitledPdf: 'PDF بدون عنوان',
@@ -4034,6 +4050,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Quadro branco sem título',
     untitledImage: 'Imagem sem título',
     untitledVoice: 'Nota de voz sem título',
+    tabProject: 'Projeto',
     clipboardNoImage:
       'Não há imagem na área de transferência. Primeiro faça uma captura de tela ou copie uma imagem.',
     untitledHwp: 'HWP sem título',
@@ -4227,6 +4244,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Lavagna senza titolo',
     untitledImage: 'Immagine senza titolo',
     untitledVoice: 'Nota vocale senza titolo',
+    tabProject: 'Progetto',
     clipboardNoImage:
       'Negli appunti non c’è un’immagine. Prima cattura una schermata o copia un’immagine.',
     untitledHwp: 'HWP senza titolo',
@@ -4420,6 +4438,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Tablica bez tytułu',
     untitledImage: 'Obraz bez tytułu',
     untitledVoice: 'Notatka głosowa bez tytułu',
+    tabProject: 'Projekt',
     clipboardNoImage: 'W schowku nie ma obrazu. Najpierw zrób zrzut ekranu lub skopiuj obraz.',
     untitledHwp: 'HWP bez tytułu',
     untitledPdf: 'PDF bez tytułu',
@@ -4611,6 +4630,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Tabule bez názvu',
     untitledImage: 'Obrázek bez názvu',
     untitledVoice: 'Hlasová poznámka bez názvu',
+    tabProject: 'Projekt',
     clipboardNoImage:
       'Ve schránce není obrázek. Nejprve pořiďte snímek obrazovky nebo zkopírujte obrázek.',
     untitledHwp: 'HWP bez názvu',
@@ -4802,6 +4822,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Naamloos whiteboard',
     untitledImage: 'Naamloze afbeelding',
     untitledVoice: 'Naamloze spraaknotitie',
+    tabProject: 'Project',
     clipboardNoImage:
       'Er staat geen afbeelding op het klembord. Maak eerst een schermafbeelding of kopieer een afbeelding.',
     untitledHwp: 'Naamloos HWP',
@@ -4996,6 +5017,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Papan Putih Tanpa Tajuk',
     untitledImage: 'Imej Tanpa Tajuk',
     untitledVoice: 'Nota Suara Tanpa Tajuk',
+    tabProject: 'Projek',
     clipboardNoImage: 'Tiada imej pada papan klip. Ambil tangkapan skrin atau salin imej dahulu.',
     untitledHwp: 'HWP tanpa tajuk',
     untitledPdf: 'PDF tanpa tajuk',
@@ -5187,6 +5209,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'לוח לבן ללא כותרת',
     untitledImage: 'תמונה ללא שם',
     untitledVoice: 'הערה קולית ללא שם',
+    tabProject: 'פרויקט',
     clipboardNoImage: 'אין תמונה בלוח. צלמו קודם את המסך או העתיקו תמונה.',
     untitledHwp: 'HWP ללא שם',
     untitledPdf: 'PDF ללא שם',
@@ -5376,6 +5399,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'शीर्षकहीन व्हाइटबोर्ड',
     untitledImage: 'शीर्षकहीन चित्र',
     untitledVoice: 'शीर्षकहीन वॉइस नोट',
+    tabProject: 'प्रोजेक्ट',
     clipboardNoImage: 'क्लिपबोर्ड पर कोई छवि नहीं है। पहले स्क्रीनशॉट लें या कोई छवि कॉपी करें।',
     untitledHwp: 'अनाम HWP',
     untitledPdf: 'अनाम PDF',
@@ -5568,6 +5592,7 @@ const tMain = createI18n({
     untitledWhiteboard: '未命名白板',
     untitledImage: '未命名圖片',
     untitledVoice: '未命名錄音筆記',
+    tabProject: '專案',
     clipboardNoImage: '剪貼簿中沒有圖片。請先擷取螢幕畫面或複製圖片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
@@ -6128,6 +6153,9 @@ function applyMenuFor(kind: TabKind): void {
     case 'video':
       buildVideoMenu()
       break
+    case 'project':
+      buildHomeMenu('tab')
+      break
     default:
       buildHomeMenu()
   }
@@ -6536,29 +6564,31 @@ function createShellWindow(): void {
     (kind) =>
       kind === 'help'
         ? tm('menuUserGuide')
-        : kind === 'video'
-          ? tv('untitled')
-          : kind === 'docs'
-            ? tm('untitledDoc')
-            : kind === 'slides'
-              ? tm('untitledDeck')
-              : kind === 'markdown'
-                ? tm('untitledMarkdown')
-                : kind === 'html'
-                  ? tm('untitledHtml')
-                  : kind === 'mindmap'
-                    ? tm('untitledMindmap')
-                    : kind === 'hwp'
-                      ? tm('untitledHwp')
-                      : kind === 'diagram'
-                        ? tm('untitledDiagram')
-                        : kind === 'whiteboard'
-                          ? tm('untitledWhiteboard')
-                          : kind === 'image'
-                            ? tm('untitledImage')
-                            : kind === 'voice'
-                              ? tm('untitledVoice')
-                              : tm('untitledSheet'),
+        : kind === 'project'
+          ? tm('tabProject')
+          : kind === 'video'
+            ? tv('untitled')
+            : kind === 'docs'
+              ? tm('untitledDoc')
+              : kind === 'slides'
+                ? tm('untitledDeck')
+                : kind === 'markdown'
+                  ? tm('untitledMarkdown')
+                  : kind === 'html'
+                    ? tm('untitledHtml')
+                    : kind === 'mindmap'
+                      ? tm('untitledMindmap')
+                      : kind === 'hwp'
+                        ? tm('untitledHwp')
+                        : kind === 'diagram'
+                          ? tm('untitledDiagram')
+                          : kind === 'whiteboard'
+                            ? tm('untitledWhiteboard')
+                            : kind === 'image'
+                              ? tm('untitledImage')
+                              : kind === 'voice'
+                                ? tm('untitledVoice')
+                                : tm('untitledSheet'),
     // the tab strip is interface chrome, so its height follows the scale
     () => currentUiScale,
     // every split change: remember it, re-role the pane views, tell the strip
@@ -7870,12 +7900,16 @@ async function askProjectDownload(ask: DownloadAsk): Promise<boolean> {
 
 const PROJECT_EDITOR_KINDS = new Set<string>(PROJECT_EDITORS.filter((kind) => kind !== 'home'))
 
-/** The AI window behind a webContents: the home renderer, an editor tab, or a detached editor */
+/** The AI window behind a webContents: the home renderer, a project's tab, an editor tab, or a detached editor */
 function projectWindowOf(id: number): ProjectWindow | null {
   if (shellWindow && !shellWindow.isDestroyed() && shellWindow.webContents.id === id) {
     return { kind: 'home' }
   }
-  const doc = tabManager?.describeWebContents(id) ?? detachedDocumentFor(id)
+  const tab = tabManager?.describeWebContents(id)
+  if (tab?.kind === 'project') {
+    return tab.projectId ? { kind: 'project', projectId: tab.projectId } : null
+  }
+  const doc = tab ?? detachedDocumentFor(id)
   if (!doc || !PROJECT_EDITOR_KINDS.has(doc.kind)) return null
   return {
     kind: 'editor',
@@ -7892,11 +7926,46 @@ function trackProjectContents(contents: WebContents): void {
   contents.once('destroyed', () => {
     projectTrackedContents.delete(id)
     projectFolderIpc?.forget(id)
+    projectWorkspace.forget(id)
   })
   contents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) projectFolderIpc?.reset(id)
+    if (!details.isMainFrame || details.isSameDocument) return
+    projectFolderIpc?.reset(id)
+    projectWorkspace.reset(id)
   })
 }
+
+/** one event to one page; false when it is gone */
+function sendToContents(target: number, channel: string, payload: unknown): boolean {
+  const contents = webContents.fromId(target)
+  if (!contents || contents.isDestroyed()) return false
+  contents.send(channel, payload)
+  return true
+}
+
+/**
+ * Projects' own tabs: `open` is the one way to one, from anywhere in the app.
+ * Whoever answers the bundle bridge's `open` tells it that the asking page
+ * listens (`listens`), which lets a waiting view through.
+ */
+const projectWorkspace = createProjectWorkspace({
+  guide: {
+    projectRoot: (id) => projectFolderServices().guide.projectRoot(id),
+    getProject: (id) => projectFolderServices().guide.getProject(id),
+  },
+  openTab: (projectId, title) => {
+    // the request may come from a detached window or while the shell is minimized
+    revealShellWindow()
+    const manager = ensureTabManager()
+    const contents = manager.webContentsForTab(manager.openProjectTab(projectId, title))
+    if (!contents) return null
+    trackProjectContents(contents)
+    return contents.id
+  },
+  tabs: () => (tabManager?.list() ?? []).flatMap((tab) => (tab.projectId ? [tab.projectId] : [])),
+  setTitle: (projectId, title) => tabManager?.setProjectTitle(projectId, title),
+  send: sendToContents,
+})
 
 function registerProjectFolderChannels(): void {
   projectFolderIpc = registerProjectFolderIpc({
@@ -7907,12 +7976,7 @@ function registerProjectFolderChannels(): void {
         return handler(event.sender.id, args)
       }),
     windowOf: projectWindowOf,
-    send: (target, channel, payload) => {
-      const contents = webContents.fromId(target)
-      if (!contents || contents.isDestroyed()) return false
-      contents.send(channel, payload)
-      return true
-    },
+    send: sendToContents,
     dialogs: {
       pickFolder: async (owner, purpose) => {
         const options = folderPickerOptions(currentLang(), purpose)
@@ -7954,6 +8018,9 @@ function registerProjectFolderChannels(): void {
     projectsChanged: () => {
       projectFileLister.invalidate()
       fileIndexer?.refresh()
+    },
+    projectChanged: (projectId, part) => {
+      if (part === 'settings') void projectWorkspace.refreshTitles(projectId)
     },
     resolveCloudOnly: projectListCloudOnly,
     presetProjectOf: (sender) => newDocuments.presetProjectOf(sender),
@@ -8052,6 +8119,10 @@ function registerHomeIpc(): void {
   const kbRunScopes = new KbRunScopes()
   ipcMain.handle('kb:open-scope', async (event, raw: unknown): Promise<string> => {
     const { group, projectId } = parseKbOpenScope(raw)
+    // a project's tab reads its own folder (with the starred part it names), no other project's
+    if (namesOtherProject(projectWindowOf(event.sender.id), projectId)) {
+      throw new Error(PROJECT_IPC_OTHER_PROJECT)
+    }
     if (projectId === null) return kbRunScopes.open(event.sender.id, group, readStarredGroupMap())
     if (!(await projectFolderServices().tools.isAvailable(projectId))) {
       throw new Error(PROJECT_UNAVAILABLE)
@@ -9066,6 +9137,7 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   image: 'image',
   voice: 'voice',
   video: 'home',
+  project: 'home',
   help: 'home',
 }
 
@@ -9423,6 +9495,8 @@ function persistSplitMemory(manager: TabManager, state: SplitViewState | null): 
       {
         aTabIdPath: tabs.get(state.aTabId)?.filePath,
         bTabIdPath: tabs.get(state.bTabId)?.filePath,
+        aProjectId: tabs.get(state.aTabId)?.projectId,
+        bProjectId: tabs.get(state.bTabId)?.projectId,
         orientation: state.orientation,
         ratio: state.ratio,
         focus: state.focus,
@@ -9472,8 +9546,8 @@ function restoreSplitMemoryOrHome(): void {
 }
 
 /**
- * Reopen the remembered arrangement when its documents are still on disk,
- * else the home screen as always. A remembered
+ * Reopen the remembered arrangement when its documents are still on disk (and
+ * the project beside one still in the list), else the home screen as always. A remembered
  * path that is gone is skipped — one remaining document opens alone, both gone
  * falls back to home. The memory is left untouched: the next split change
  * rewrites it.
@@ -9483,13 +9557,25 @@ function placeSplitMemoryOrHome(): void {
   const memory = readRememberedSplit()
   const aPath = fileOnDisk(memory?.a)
   const bPath = fileOnDisk(memory?.b)
+  const orientation = memory?.orientation ?? 'side'
+  const ratio = memory?.ratio ?? SPLIT_EVEN_RATIO
+  const focus = memory?.focus ?? 'b'
+  const project = memory?.project
+  if (project) {
+    const docTabId = openRememberedTab(aPath)
+    if (projectWorkspace.open(project.id).status === 'ok') {
+      const projectTabId = manager.list().find((tab) => tab.projectId === project.id)?.id
+      if (docTabId !== undefined && projectTabId !== undefined) {
+        const [a, b] = project.pane === 'a' ? [projectTabId, docTabId] : [docTabId, projectTabId]
+        manager.beginSplit(a, b, orientation, ratio, focus)
+      }
+    } else if (docTabId === undefined) manager.openHomeTab()
+    return
+  }
   if (aPath === undefined && bPath === undefined) {
     manager.openHomeTab()
     return
   }
-  const orientation = memory?.orientation ?? 'side'
-  const ratio = memory?.ratio ?? SPLIT_EVEN_RATIO
-  const focus = memory?.focus ?? 'b'
   // both panes held the same file: one tab, duplicated for the second pane
   if (aPath !== undefined && bPath !== undefined && canonicalPath(aPath) === canonicalPath(bPath)) {
     const aTabId = openRememberedTab(aPath)
@@ -9896,8 +9982,8 @@ function registerTabsIpc(): void {
       tm,
       actions: tabMenuActions(),
     })
-    // in-app split entries: document tabs only, right after the window actions
-    if (tabManager.canDetachTab(id) && tab.kind !== 'help') {
+    // in-app split entries: document and project tabs, right after the window actions
+    if (tabManager.canSplitTab(id)) {
       const applySplitMenu = (dropped: SplitOrientation): void => {
         if (!tabManager) return
         const intent = decideSplitDrop({
@@ -9962,7 +10048,8 @@ async function openFileViaDialog(): Promise<void> {
   if (!result.canceled) void requestOpenPaths(result.filePaths)
 }
 
-function buildHomeMenu(): void {
+/** Home's menu; a project's tab has the same one, with a Close that closes the tab */
+function buildHomeMenu(closes: 'window' | 'tab' = 'window'): void {
   const isMac = process.platform === 'darwin'
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [macAppMenuTemplate(appMenuLabels(currentLang()))] : []),
@@ -9977,7 +10064,13 @@ function buildHomeMenu(): void {
           click: () => void openFileViaDialog(),
         },
         { type: 'separator' },
-        { role: 'close', label: tm('menuClose') },
+        closes === 'tab'
+          ? {
+              label: tm('menuClose'),
+              accelerator: 'CmdOrCtrl+W',
+              click: () => closeFocusedEditor(),
+            }
+          : { role: 'close', label: tm('menuClose') },
       ],
     },
     viewMenuTemplate(),
@@ -12283,8 +12376,9 @@ app.whenReady().then(async () => {
     diagram: join(DIAGRAM_OUT, 'renderer'),
     whiteboard: join(WHITEBOARD_OUT, 'renderer'),
     image: join(IMAGE_OUT, 'renderer'),
-    // the manual shares the shell's own renderer bundle (help mode)
+    // the manual and a project's tab share the shell's own renderer bundle (help and project mode)
     help: join(__dirname, '../renderer'),
+    project: join(__dirname, '../renderer'),
   })
   // the open books' pictures, styles and fonts (only entries of a book a tab has open)
   registerEpubAssetProtocol()
@@ -12597,6 +12691,13 @@ app.whenReady().then(async () => {
     openInEditor: (filePath) => {
       revealShellWindow()
       openDocumentPath(filePath)
+    },
+    mayPreview: (contentsId, filePath) => {
+      const win = projectWindowOf(contentsId)
+      return (
+        win?.kind === 'project' &&
+        isInProjectFolder(projectFolderServices().guide.projectRoot(win.projectId), filePath)
+      )
     },
     showShellWindow: () => {
       revealShellWindow()
@@ -12968,7 +13069,9 @@ app.whenReady().then(async () => {
     },
     documentOf: (wc) => {
       const doc = tabManager?.describeWebContents(wc.id) ?? detachedDocumentFor(wc.id)
-      return doc && doc.kind !== 'home' && doc.kind !== 'help' ? doc : null
+      return doc && doc.kind !== 'home' && doc.kind !== 'help' && doc.kind !== 'project'
+        ? doc
+        : null
     },
     parentWindow: (wc) => detachedWindowForWebContents(wc.id) ?? shellWindow,
     closeDocument: (wc) => {
@@ -12988,11 +13091,12 @@ app.whenReady().then(async () => {
       return crashedUntitledCopy({ ...doc, ...(id ? { id } : {}) }, wc)
     },
     reopenUntitled: (doc, copy) => {
-      if (doc.kind === 'home' || doc.kind === 'help' || doc.kind === 'video') return
+      const { kind } = doc as { kind: TabKind }
+      if (!isDocumentTabKind(kind)) return
       revealShellWindow()
       reopenUntitledCopy(
         ensureTabManager(),
-        doc.kind as DocumentTabKind,
+        kind,
         doc.title,
         copy as RecoveryUntitledIdentity,
         restoredTabDeps,
@@ -13042,7 +13146,11 @@ app.whenReady().then(async () => {
     openLaunchPaths,
     restoreSplitMemoryOrHome,
     afterSheetsOpen: restoredTabDeps.afterSheetsOpen,
-    sessionChanged: noteLiveSession,
+    sessionChanged: () => {
+      noteLiveSession()
+      // the record names a restored project by its id only
+      void projectWorkspace.refreshTitles()
+    },
     reopenedByInstaller: reopenedByInstaller(),
     // restored tabs of turned-off editors ask before the strip is rebuilt (spec 7.5)
     askRestore: (tabs, { fromList }) =>
