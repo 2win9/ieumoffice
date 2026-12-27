@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -150,6 +150,33 @@ describe('a record left half done', () => {
   })
 })
 
+describe('a taking back that is undone', () => {
+  it('leaves the run or the way back, whoever looked at the document meanwhile', async () => {
+    const begun = await made()
+    const now = { bytes: Buffer.from('new'), hash: sha('new') }
+    const undo = (await copies.beginTakingBack(PROJECT, begun, now))!
+    await copies.finishTakingBack(PROJECT, undo)
+    expect(await copies.runsOf(PROJECT, 'a.txt')).toEqual([])
+
+    // written, but the hash somebody settles by was taken before
+    expect(await copies.beginUndo(PROJECT, undo)).toBe(true)
+    copies.leaveUndo(undo)
+    await copies.settle(PROJECT, 'a.txt', sha('old'))
+    await copies.finishUndo(PROJECT, undo)
+    expect(await copies.runsOf(PROJECT, 'a.txt')).toEqual([begun])
+
+    // written, settled, and then a save was faster
+    const again = (await copies.beginTakingBack(PROJECT, begun, now))!
+    await copies.finishTakingBack(PROJECT, again)
+    await copies.beginUndo(PROJECT, again)
+    copies.leaveUndo(again)
+    await copies.settle(PROJECT, 'a.txt', sha('new'))
+    await copies.abandonUndo(PROJECT, again)
+    expect(await copies.runsOf(PROJECT, 'a.txt')).toEqual([begun])
+    expect(world.copies()).toEqual([`${begun.id}.copy`, `${begun.id}.json`])
+  })
+})
+
 describe('old ones', () => {
   it('go after thirty days, also those of a project that left the list', async () => {
     await made()
@@ -198,7 +225,6 @@ describe('old ones', () => {
     const strange = join(world.dataDir, 'project-copies', 'not a project')
     writeFileSync(join(world.dataDir, 'keep.txt'), 'x')
     await made()
-    const { mkdirSync } = await import('node:fs')
     mkdirSync(strange)
     writeFileSync(join(strange, 'x.copy'), 'x')
     world.time += 90 * DAY

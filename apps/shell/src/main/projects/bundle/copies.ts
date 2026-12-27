@@ -99,7 +99,6 @@ function runOf(value: unknown, id?: string): AlignRun | null {
   const raw = objectOf(value)
   if (!raw || typeof raw.id !== 'string' || (id !== undefined && raw.id !== id)) return null
   const fits =
-    raw.version === RECORD_VERSION &&
     bundlePath(raw.path) === raw.path &&
     isTime(raw.at) &&
     isHash(raw.beforeHash) &&
@@ -115,17 +114,15 @@ function runOf(value: unknown, id?: string): AlignRun | null {
         areStrings(objectOf(place!.mark), ['now', 'before', 'after']),
     )
   if (!fits) return null
-  const { version: _version, ...run } = raw
-  return run as unknown as AlignRun
+  return raw as unknown as AlignRun
 }
 
 function takenBackOf(value: unknown, id: string): TakenBack | null {
   const raw = objectOf(value)
   const run = runOf(raw?.run)
-  if (!raw || !run || raw.id !== id || raw.version !== RECORD_VERSION) return null
+  if (!raw || !run || raw.id !== id) return null
   if (bundlePath(raw.path) !== raw.path || !isTime(raw.at) || !isHash(raw.hash)) return null
-  const { version: _version, ...rest } = raw
-  return { ...rest, run } as unknown as TakenBack
+  return raw as unknown as TakenBack
 }
 
 const newestFirst = (a: { at: string }, b: { at: string }): number =>
@@ -305,6 +302,8 @@ export class CopyStore {
   }
 
   async finishUndo(projectId: ProjectId, takenBack: TakenBack): Promise<void> {
+    // `settle` may have been given a hash from before the write
+    if (!(await this.bringBack(projectId, takenBack))) return
     await this.removeTakenBack(projectId, takenBack, [copyName(takenBack.id)])
   }
 
@@ -498,12 +497,7 @@ export class CopyStore {
     for (const name of names) {
       const [, id, ending] = FILE_NAME.exec(name) ?? []
       if (!id || ending === '.copy' || !present.has(copyName(id))) continue
-      let value: unknown
-      try {
-        value = JSON.parse(await readFile(join(dir, name), 'utf8'))
-      } catch {
-        continue
-      }
+      const value = await this.readRecord(join(dir, name))
       if (ending === '.json') {
         const run = runOf(value, id)
         if (run) records.runs.push(run)
@@ -513,6 +507,18 @@ export class CopyStore {
       }
     }
     return records
+  }
+
+  /** What a record file holds, without its version; null when this app cannot read it */
+  private async readRecord(path: string): Promise<Raw | null> {
+    try {
+      const raw = objectOf(JSON.parse(await readFile(path, 'utf8')))
+      if (raw?.version !== RECORD_VERSION) return null
+      const { version: _version, ...record } = raw
+      return record
+    } catch {
+      return null
+    }
   }
 
   private async writeCopy(
