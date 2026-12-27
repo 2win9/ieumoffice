@@ -10,7 +10,14 @@
  * All geometry units = px (absolute target-canvas coordinates), with viewport
  * scale and nested group offsets already applied.
  */
-import type { ArrowEnd, Fill, Stroke, TableElement, TextVert } from '@genoffice/pptx-engine'
+import type {
+  ArrowEnd,
+  Fill,
+  GeometryFill,
+  Stroke,
+  TableElement,
+  TextVert,
+} from '@genoffice/pptx-engine'
 import type { PlacedBox } from './coords'
 import type { PictureProjection } from './picture-3d'
 import type { ExtrusionRender, Scene3DProps } from './scene3d'
@@ -451,8 +458,8 @@ export interface ShapeRenderNode extends RenderNodeBase {
   fillPathData?: string
   /** Stroke-only subpath (OOXML path fill="none", e.g. arcs, brackets) */
   strokePathData?: string
-  /** Subpath filled a shade darker than the shape and outlined (an action button's glyph) */
-  shadePathData?: string
+  /** What is filled one by one, when the outline above is more than one path or has shaded parts */
+  fills?: GeometryFill[]
   /** Connector/straight line: polyline points (local px, flips baked in) + head/tail arrow descriptions */
   line?: {
     points: number[]

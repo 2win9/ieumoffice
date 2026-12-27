@@ -23,7 +23,8 @@
     "./anim-behaviors": "./src/anim-behaviors.ts",
     "./background-promote": "./src/background-promote.ts",
     "./chart-subkind": "./src/chart-subkind.ts",
-    "./text-rect": "./src/text-rect.ts"
+    "./preset-shape": "./src/preset-shape.ts",
+    "./preset-shapes": "./src/preset-shapes.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

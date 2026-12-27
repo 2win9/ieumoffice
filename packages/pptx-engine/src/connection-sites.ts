@@ -1,7 +1,7 @@
 /** Where connectors attach: the connection sites of a shape's geometry, in site-index order. */
 import { elementSpid } from './animation'
 import { evalGuides } from './custgeom'
-import { PRESET_CONNECTION_SITES } from './preset-connection-sites'
+import { presetSites } from './preset-shape'
 import type { GroupElement, Slide, SlideElement } from './types'
 
 export type ConnectionSide = 'top' | 'left' | 'bottom' | 'right'
@@ -25,41 +25,18 @@ interface SiteDef {
   sites: Array<[string, string]>
 }
 
-let presetDefs: Map<string, SiteDef> | undefined
+const unitPoint = (x: number, y: number, w: number, h: number): UnitPoint => ({
+  u: w > 0 ? x / w : 0.5,
+  v: h > 0 ? y / h : 0.5,
+})
 
-function presetDef(prst: string): SiteDef | undefined {
-  if (!presetDefs) {
-    presetDefs = new Map()
-    for (const [names, guides, sites] of PRESET_CONNECTION_SITES) {
-      const def: SiteDef = {
-        guides: guides
-          ? guides.split('|').map((g) => {
-              const at = g.indexOf('=')
-              return { name: g.slice(0, at), fmla: g.slice(at + 1) }
-            })
-          : [],
-        sites: sites.split('|').map((s) => s.split(' ') as [string, string]),
-      }
-      for (const name of names.split(' ')) presetDefs.set(name, def)
-    }
-  }
-  return presetDefs.get(prst)
-}
-
-function evalSites(def: SiteDef, w: number, h: number, adjust?: Record<string, number>) {
-  const guides = adjust
-    ? def.guides.map((g) =>
-        g.fmla.startsWith('val ') && Number.isFinite(adjust[g.name])
-          ? { name: g.name, fmla: `val ${adjust[g.name]}` }
-          : g,
-      )
-    : def.guides
-  const env = evalGuides(guides, w, h)
+function evalSites(def: SiteDef, w: number, h: number) {
+  const env = evalGuides(def.guides, w, h)
   const at = (tok: string): number => {
     const n = Number(tok)
     return Number.isFinite(n) ? n : (env[tok] ?? 0)
   }
-  return def.sites.map(([x, y]) => ({ u: w > 0 ? at(x) / w : 0.5, v: h > 0 ? at(y) / h : 0.5 }))
+  return def.sites.map(([x, y]) => unitPoint(at(x), at(y), w, h))
 }
 
 /** The sites a custom geometry declares itself; null when it declares none. */
@@ -97,8 +74,8 @@ export function connectionSites(el: SlideElement): UnitPoint[] {
       const def = customDef(el.anchor?.originalXml ?? '')
       return def ? evalSites(def, w, h) : EDGE_MIDPOINTS
     }
-    const def = presetDef(el.presetGeometry ?? 'rect')
-    if (def) return evalSites(def, w, h, el.adjust)
+    const sites = presetSites(el.presetGeometry ?? 'rect', w, h, el.adjust)
+    if (sites) return sites.map(([x, y]) => unitPoint(x, y, w, h))
   }
   return EDGE_MIDPOINTS
 }

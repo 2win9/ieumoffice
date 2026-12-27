@@ -14,11 +14,12 @@ import type {
   TableElement,
   ChartElement,
   PassthroughElement,
+  CustomGeometry,
 } from '@genoffice/pptx-engine'
 // Subpath import: the renderer bundles this package, so pulling the engine's index
 // (Node-only imports like node:crypto) would break the browser build
 import { tableRowGridCols } from '@genoffice/pptx-engine/table-grid'
-import { presetTextRect, type TextRect } from '@genoffice/pptx-engine/text-rect'
+import { presetGeometry, presetTextRect, type TextRect } from '@genoffice/pptx-engine/preset-shape'
 import {
   elementDurableId,
   elementAspectLocked,
@@ -69,16 +70,8 @@ import { formatDateField } from './date-field'
 import { HeuristicMetrics, type FontMetricsProvider } from './metrics'
 import { bevelFaceColor, buildCellBevel } from './cell-bevel'
 import { tableLinesPx } from './table-lines'
-import {
-  isConnectorPreset,
-  isPillPreset,
-  connectorPath,
-  connectorPoints,
-  presetPolygon,
-  actionButtonPath,
-  presetPath,
-} from './preset-geometry'
-import { drawLine, hasLooseEnds } from './line-ends'
+import { isConnectorPreset, connectorPath, connectorPoints, scaleUnitPath } from './preset-geometry'
+import { drawLine, drawLines, hasLooseEnds } from './line-ends'
 import {
   bevelMaterialFaceColor,
   isSheerColor,
@@ -456,20 +449,18 @@ function buildNodeInner(
   }
 }
 
-/**
- * Normalized path (0..1) → local px: numeric tokens alternate x/y, multiplied by w/h
- * (M/L/C/Q all have an even coordinate count, so the alternation always holds).
- */
-function scaleUnitPath(d: string, w: number, h: number): string {
-  let i = 0
-  return d
-    .split(' ')
-    .map((tok) => {
-      const n = Number(tok)
-      if (!Number.isFinite(n)) return tok
-      return String(Math.round(n * (i++ % 2 === 0 ? w : h) * 100) / 100)
-    })
-    .join(' ')
+/** Presets the render layer has a primitive for: they need no path */
+const PRIMITIVES: ReadonlySet<string | undefined> = new Set(['rect', 'flowChartProcess', 'ellipse'])
+
+/** Gives a node its paths, and returns those that are stroked, one by one. */
+function setGeometry(node: ShapeRenderNode, g: CustomGeometry): string[] {
+  const { w, h } = node.box
+  if (g.path) node.pathData = scaleUnitPath(g.path, w, h)
+  if (g.fillPath) node.fillPathData = scaleUnitPath(g.fillPath, w, h)
+  if (g.strokePath) node.strokePathData = scaleUnitPath(g.strokePath, w, h)
+  if (g.fills) node.fills = g.fills.map((f) => ({ ...f, path: scaleUnitPath(f.path, w, h) }))
+  const strokes = g.strokes?.map((d) => scaleUnitPath(d, w, h))
+  return strokes ?? [node.pathData ?? node.strokePathData ?? '']
 }
 
 function buildShape(
@@ -498,17 +489,13 @@ function buildShape(
   const stroke = el.noGeometry ? undefined : resolveStroke(el.stroke, vp)
   if (stroke) node.stroke = stroke
   // custGeom: the normalized path is scaled to local px by the element box (mutually exclusive with preset, takes priority)
+  let stroked: string[] = []
   if (el.customGeometry) {
-    const g = el.customGeometry
-    if (g.path) node.pathData = scaleUnitPath(g.path, box.w, box.h)
-    if (g.fillPath) node.fillPathData = scaleUnitPath(g.fillPath, box.w, box.h)
-    if (g.strokePath) node.strokePathData = scaleUnitPath(g.strokePath, box.w, box.h)
+    stroked = setGeometry(node, el.customGeometry)
   } else if (el.presetGeometry === 'roundRect') {
     // roundRect corner radius: avLst adj (1/1000 %, default 16667≈16.7%) × short side; 50000 = pill
     const adj = el.adjust?.adj ?? 16667
     node.cornerRadiusPx = (Math.min(box.w, box.h) * Math.min(Math.max(adj, 0), 50000)) / 100000
-  } else if (isPillPreset(el.presetGeometry)) {
-    node.cornerRadiusPx = Math.min(box.w, box.h) / 2
   } else if (isConnectorPreset(el.presetGeometry)) {
     // Connectors: after baking flips into the points, clear the box flip flags (the render container no longer mirrors)
     const pts = connectorPoints(el.presetGeometry!, box.w, box.h, box.flipH, box.flipV, el.adjust)
@@ -519,20 +506,9 @@ function buildShape(
     node.looseEnds = true
     if (stroke) node.drawnLine = drawLine(connectorPath(el.presetGeometry!, pts), stroke, vp.scale)
     node.box = { ...box, flipH: false, flipV: false }
-  } else if (el.presetGeometry && el.presetGeometry !== 'rect') {
-    const poly = presetPolygon(el.presetGeometry, box.w, box.h, el.adjust)
-    if (poly) node.polygonPoints = poly
-    else {
-      const p =
-        presetPath(el.presetGeometry, box.w, box.h, el.adjust) ??
-        actionButtonPath(el.presetGeometry, box.w, box.h)
-      if (p) {
-        if (p.path) node.pathData = p.path
-        if (p.fillPath) node.fillPathData = p.fillPath
-        if (p.strokePath) node.strokePathData = p.strokePath
-        if (p.shadePath) node.shadePathData = p.shadePath
-      }
-    }
+  } else if (!PRIMITIVES.has(el.presetGeometry)) {
+    const g = presetGeometry(el.presetGeometry, box.w, box.h, el.adjust)
+    if (g) stroked = setGeometry(node, g)
   }
   // Parsed spPr with neither <a:prstGeom> nor <a:custGeom> (and no placeholder geometry to
   // inherit): PowerPoint has nothing to fill or outline and draws the text alone (prod
@@ -540,10 +516,9 @@ function buildShape(
   // invisible). Editor-built elements without presetGeometry still render as rects.
   if (el.noGeometry) node.fill = { kind: 'none' }
   // An arc, a bracket or a freeform left open: its loose ends take the heads a line takes
-  if (!node.line) {
-    const path = [node.pathData, node.strokePathData].filter(Boolean).join(' ')
-    if (hasLooseEnds(path)) node.looseEnds = true
-    const drawn = stroke && drawLine(path, stroke, vp.scale)
+  if (hasLooseEnds(stroked)) {
+    node.looseEnds = true
+    const drawn = stroke && drawLines(stroked, stroke, vp.scale)
     if (drawn?.heads) node.drawnLine = drawn
   }
   const shadow = resolveShadow(el.shadow, vp)
@@ -611,8 +586,8 @@ function applyScene3D(el: TextElement, node: ShapeRenderNode, vp: Viewport): voi
   const depthPx = emuToPx(scene.extrusionEmu ?? 0, vp.scale)
   const box = node.box
   let rings: number[][] | undefined
-  if (node.pathData ?? node.fillPathData)
-    rings = flattenSvgPath((node.pathData ?? node.fillPathData)!)
+  if (node.fillPathData ?? node.pathData)
+    rings = flattenSvgPath((node.fillPathData ?? node.pathData)!)
   else if (node.polygonPoints) rings = [node.polygonPoints]
   else if (node.presetGeometry === 'ellipse' || node.presetGeometry === 'circle')
     rings = [ellipseRing(box.w, box.h)]
@@ -769,7 +744,6 @@ function pictureClip(
     const adj = adjust?.adj ?? 16667
     return { cornerRadiusPx: (Math.min(box.w, box.h) * Math.min(Math.max(adj, 0), 50000)) / 100000 }
   }
-  if (isPillPreset(preset)) return { cornerRadiusPx: Math.min(box.w, box.h) / 2 }
   if (preset === 'ellipse') {
     // ellipse goes through the Konva primitive channel in the render layer and produces no path; clip with an SVG two-arc path
     const rx = box.w / 2
@@ -778,11 +752,9 @@ function pictureClip(
       pathData: `M 0 ${ry} A ${rx} ${ry} 0 1 0 ${box.w} ${ry} A ${rx} ${ry} 0 1 0 0 ${ry} Z`,
     }
   }
-  const poly = presetPolygon(preset, box.w, box.h, adjust)
-  if (poly) return { polygonPoints: poly }
-  const p = presetPath(preset, box.w, box.h, adjust)
-  if (p?.path) return { pathData: p.path }
-  return undefined
+  const g = presetGeometry(preset, box.w, box.h, adjust)
+  const path = g?.path ?? g?.fillPath
+  return path ? { pathData: scaleUnitPath(path, box.w, box.h) } : undefined
 }
 
 /** The frame's outline as rings, for the 3-D pass. */

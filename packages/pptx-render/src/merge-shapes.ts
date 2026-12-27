@@ -7,13 +7,15 @@
 import polygonClipping from 'polygon-clipping'
 import type {
   CustGeomPath,
+  CustomGeometry,
   EmuRect,
   PictureElement,
   PictureSrcRect,
   SlideElement,
   TextElement,
 } from '@genoffice/pptx-engine'
-import { isConnectorPreset, isPillPreset, presetPath, presetPolygon } from './preset-geometry'
+import { presetGeometry } from '@genoffice/pptx-engine/preset-shape'
+import { isConnectorPreset } from './preset-geometry'
 import { ellipseRing, flattenSvgPath, roundRectRing } from './scene3d'
 
 export type MergeMode = 'union' | 'combine' | 'fragment' | 'intersect' | 'subtract'
@@ -47,14 +49,13 @@ const MIN_AREA = 1270 * 1270
 function localRingGroups(el: TextElement | PictureElement): number[][][] | null {
   const { cx: w, cy: h } = el.transform.offset
   if ((el.type !== 'picture' && el.noGeometry) || !(w > 0) || !(h > 0)) return null
-  if (el.customGeometry) {
-    const g = el.customGeometry
-    return [g.path, g.fillPath]
+  const ringsOf = (g: CustomGeometry): number[][][] =>
+    (g.fills?.map((f) => f.path) ?? [g.path ?? g.fillPath])
       .filter((d): d is string => !!d)
       .map((d) =>
         flattenSvgPath(d, BEZIER_SEGS).map((ring) => ring.map((v, i) => v * (i % 2 ? h : w))),
       )
-  }
+  if (el.customGeometry) return ringsOf(el.customGeometry)
   const prst = el.presetGeometry
   if (isConnectorPreset(prst)) return null
   if (prst === 'ellipse' || prst === 'circle') return [[ellipseRing(w, h, ELLIPSE_SEGS)]]
@@ -62,17 +63,11 @@ function localRingGroups(el: TextElement | PictureElement): number[][][] | null 
     const adj = Math.min(Math.max(el.adjust?.adj ?? 16667, 0), 50000)
     return [[roundRectRing(w, h, (Math.min(w, h) * adj) / 100000, CORNER_SEGS)]]
   }
-  if (isPillPreset(prst)) return [[roundRectRing(w, h, Math.min(w, h) / 2, CORNER_SEGS)]]
   const rect = [[[0, 0, w, 0, w, h, 0, h]]]
   if (!prst || prst === 'rect') return rect
-  const poly = presetPolygon(prst, w, h, el.adjust)
-  if (poly) return [[poly]]
-  const p = presetPath(prst, w, h, el.adjust)
+  const g = presetGeometry(prst, w, h, el.adjust)
   // The renderer draws presets it has no outline for as the plain box
-  if (!p) return rect
-  return [p.path, p.fillPath]
-    .filter((d): d is string => !!d)
-    .map((d) => flattenSvgPath(d, BEZIER_SEGS))
+  return g ? ringsOf(g) : rect
 }
 
 /**

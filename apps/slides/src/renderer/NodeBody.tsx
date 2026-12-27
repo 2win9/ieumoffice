@@ -21,7 +21,7 @@ import type {
   GroupRenderNode,
   RenderReflection,
 } from '@genoffice/pptx-render'
-import { extrusionFrontFace, isMirrored } from '@genoffice/pptx-render'
+import { extrusionFrontFace, fillLayers, isMirrored, outlineStroke } from '@genoffice/pptx-render'
 import {
   featheredImage,
   featheredShapeCanvas,
@@ -425,7 +425,7 @@ export const NodeBody = React.memo(function NodeBody({
   const shape = node as ShapeRenderNode
   const at = { x: box.x, y: box.y }
   const fillProps = fillToKonva(shape.fill, box.w, box.h, images, at, gradientOutline(shape))
-  const strokeProps = strokeToKonva(shape.stroke, { w: box.w, h: box.h })
+  const strokeProps = strokeToKonva(outlineStroke(shape), { w: box.w, h: box.h })
   const shadowProps = shadowToKonva(shape.shadow, shape.glow)
   let glyphs = hideText ? [] : shapeGlyphs(shape)
   // WordArt envelope warp: per-character transforms replace the straight runs
@@ -483,21 +483,33 @@ export const NodeBody = React.memo(function NodeBody({
       </>
     )
   } else if (shape.pathData || shape.fillPathData || shape.strokePathData) {
-    // custGeom / arc-type presets: SVG path (local px; flip/rot handled by the outer container)
+    // presets and freeforms: SVG paths (local px; flip/rot handled by the outer container)
+    const layers = fillLayers(shape)
+    // fill and outline of a single path go together: the shadow is that of both
+    const together = !line && !shape.strokePathData && !shape.fillPathData && layers.length === 1
+    const outline = together ? '' : [shape.pathData, shape.strokePathData].filter(Boolean).join(' ')
     geom = (
       <>
-        {shape.fillPathData && <Path data={shape.fillPathData} {...fillProps} {...shadowProps} />}
-        {shape.pathData && (
+        {layers.map((layer, i) => (
           <Path
-            data={shape.pathData}
-            {...fillProps}
-            {...(line ? {} : strokeProps)}
-            {...shadowProps}
+            key={i}
+            data={layer.path}
+            fillRule="evenodd"
+            {...(layer.fill === shape.fill
+              ? fillProps
+              : fillToKonva(layer.fill, box.w, box.h, images, at, gradientOutline(shape)))}
+            {...(together ? strokeProps : {})}
+            {...(layer.shadow ? shadowProps : {})}
           />
-        )}
+        ))}
         {line ??
-          (shape.strokePathData && (
-            <Path data={shape.strokePathData} {...strokeProps} fillEnabled={false} />
+          (outline && (
+            <Path
+              data={outline}
+              {...strokeProps}
+              fillEnabled={false}
+              {...(layers.length ? {} : shadowProps)}
+            />
           ))}
       </>
     )
@@ -573,7 +585,9 @@ export const NodeBody = React.memo(function NodeBody({
     const sameGeom = (props: Record<string, unknown>): React.ReactNode => {
       const common = { listening: false, ...props }
       if (shape.fillPathData || shape.pathData)
-        return <Path data={(shape.fillPathData ?? shape.pathData)!} {...common} />
+        return (
+          <Path data={(shape.fillPathData ?? shape.pathData)!} fillRule="evenodd" {...common} />
+        )
       if (shape.polygonPoints) return <Line points={shape.polygonPoints} closed {...common} />
       if (presetToShapeKind(shape.presetGeometry) === 'ellipse')
         return (

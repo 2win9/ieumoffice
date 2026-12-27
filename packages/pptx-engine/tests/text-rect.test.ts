@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { presetTextRect } from '../src/text-rect'
-import { PRESET_TEXT_RECTS } from '../src/preset-text-rects'
+import { presetTextRect } from '../src/preset-shape'
+import { PRESET_SHAPES } from '../src/preset-shapes'
 
 const near = (rect: object | undefined, want: Record<string, number>) => {
   expect(rect).toBeDefined()
@@ -28,7 +28,7 @@ describe('presetTextRect', () => {
   })
 
   it('leaves room for text in every preset it lists, at any size', () => {
-    for (const [names] of PRESET_TEXT_RECTS)
+    for (const [names] of PRESET_SHAPES)
       for (const name of names.split(' '))
         for (const [w, h] of [
           [200, 100],

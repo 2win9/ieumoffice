@@ -480,7 +480,6 @@ describe('the font style an effect gives a text', () => {
       fill: { kind: 'solid', color: '#4472C4' },
       stroke: { color: '#000000', widthPx: 1 },
       fillOverlay: { kind: 'solid', color: '#00000040' },
-      shadePathData: 'M0 0L10 0',
       extrusion: { faces: [] },
       shadow: { color: '#000000' },
       glow: { color: '#FFC000' },
@@ -500,7 +499,7 @@ describe('the font style an effect gives a text', () => {
     expect(letters.fill).toEqual({ kind: 'none' })
     expect(letters.stroke).toBeUndefined()
     // what the shape is shaded, deepened and shadowed with is drawn once, under the letters
-    for (const part of ['fillOverlay', 'shadePathData', 'extrusion', 'shadow', 'glow'])
+    for (const part of ['fillOverlay', 'extrusion', 'shadow', 'glow'])
       expect(letters).toMatchObject({ [part]: undefined })
     expect(letters.text.lines[0]!.runs).toHaveLength(1)
   })

@@ -61,10 +61,17 @@
 - 브라우저가 그리는 폭이 여기서 정한 폭과 다를 수 있는 런에는 `GlyphRun.setWidthPx`를 싣는다. 그리는 쪽이 글자 사이를 벌려 맞춘다(`apps/slides`의 `letterFit`).
 - **일부러 다르게 둔 것이 하나 있다.** PowerPoint는 세로쓰기에서 CFF 글꼴(`.otf`)의 한글을 라틴 글자처럼 눕힌다. 우리는 세워 보인다. 글자가 내려가는 걸음은 같아서 줄 나눔은 달라지지 않는다.
 
+## 기본 도형과 채우기
+
+- **무엇을 어떤 순서와 색으로 채우는지는 `fill.ts`의 `fillLayers`가 정한다(결정 0293).** 길마다 짝수-홀수 규칙으로 채우고 테두리는 마지막이다. 그리는 쪽은 받은 대로 칠한다. 음영의 비율은 PowerPoint의 화소에서 쟀다. 시험: `tests/fill-layers.test.ts`.
+- 테두리는 `outlineStroke`를 거친다. 별과 일부 화살표는 이음이 둥글게 적혀 있어도 뾰족하다. `node.stroke`에는 파일의 값을 그대로 둔다. 서식 창과 서식 복사가 그것을 읽는다.
+- 슬라이드 노드의 `polygonPoints`는 이제 채우지 않는다. 도형은 모두 길(`pathData`, `fillPathData`, `strokePathData`)로 온다. 그리는 쪽의 `polygonPoints` 갈래는 원본을 받아올 때 부딪치지 않게 남겨 두었다.
+- 도형의 모양을 바꾸면 `tests/preset-shapes.test.ts`가 PowerPoint의 넓이와 자리(`ppt-shapes.json`, 178종의 기본값과 조절값 둘)에 맞댄다.
+
 ## 선과 화살촉
 
 - **선이 끝나는 자리와 화살촉은 `line-ends.ts`의 `drawLine`이 정한다(결정 0291).** 도형 노드의 `drawnLine`에 그릴 길과 촉의 길이 함께 있다. 그리는 쪽(화면, SVG)은 받은 대로 그리고 크기를 다시 계산하지 않는다. 숫자는 PowerPoint가 저장한 PDF의 꼭짓점이다.
-- 화살촉은 열린 길에만 단다(`looseEnds`). 닫힌 도형은 파일에 적혀 있어도 그리지 않는다.
+- 화살촉은 열린 길(`a:path`)에만 단다. 닫힌 조각이 하나라도 든 길에는 달지 않는다. 열린 길이 여럿이면 시작 촉은 첫 길에, 끝 촉은 마지막 길에 단다(`drawLines`). 열린 길이 하나라도 있으면 고를 수 있다(`looseEnds`).
 - 점선 간격은 `fill.ts`의 `DASHES`에 있다. 선 끝이 둥글거나 네모면 그은 자리를 굵기만큼 줄이고 빈 자리를 늘린다.
 - 굽은 연결선은 규격의 도형 정의대로 그린다(`connectorPath`). 조절값을 제한하지 않는다.
 - 시험: `tests/line-ends.test.ts`(기대값은 PowerPoint의 꼭짓점이다), `tests/dash-presets.test.ts`, `tests/connector-geometry.test.ts`.

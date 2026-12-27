@@ -17,8 +17,11 @@
  * Coordinate unit: EMU (English Metric Unit, 1 inch = 914400 EMU, 1 px@96dpi = 9525 EMU).
  * Angle unit: 60000ths of a degree (OOXML native), with a convenience `deg` field.
  */
+import type { CustomGeometry } from './custgeom'
 import type { DgmLayoutKey } from './dgm-model'
 import type { StrokePatch } from './generate'
+
+export type { CustomGeometry, GeometryFill } from './custgeom'
 
 // ── Geometry ───────────────────────────────────────────────────────────
 
@@ -633,23 +636,6 @@ interface ElementBase {
     start?: { id: number; idx: number }
     end?: { id: number; idx: number }
   }
-}
-
-/**
- * <a:custGeom> custom geometry (read-only render; save passes originalXml through,
- * never written back). Each field is a normalized SVG path (M/L/C/Q/Z, coords 0..1
- * relative to the w/h declared by <a:path>; arcTo converted to cubic); the render
- * layer scales it to the element frame.
- */
-export interface CustomGeometry {
-  /** Main fill+stroke path */
-  path?: string
-  /** stroke="0" subpath: fill only (e.g. the pie sector of arc shapes) */
-  fillPath?: string
-  /** fill="none" subpath: stroke only (e.g. guide arcs) */
-  strokePath?: string
-  /** <a:rect>: how far the text keeps from each side of the box (0..1 of it); absent = the whole box */
-  textRect?: { l: number; t: number; r: number; b: number }
 }
 
 /**

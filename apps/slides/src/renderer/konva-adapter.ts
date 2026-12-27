@@ -629,7 +629,7 @@ export function shapeShadowOverlay(
       const ctx = canvas.getContext('2d')
       if (!ctx) return null
       ctx.scale(dpr, dpr)
-      ctx.clip(path)
+      ctx.clip(path, 'evenodd')
       // canvas shadow params live in device space (transforms don't apply to them)
       ctx.shadowColor = normalizeColor(shadow.color)
       ctx.shadowBlur = shadow.blurPx * dpr
@@ -665,7 +665,7 @@ export function shapeShadowOverlay(
     )
     ctx.translate(-ax, -ay)
     ctx.fillStyle = normalizeColor(shadow.color)
-    ctx.fill(path)
+    ctx.fill(path, 'evenodd')
     return { canvas, x: -pad, y: -pad, w: boxW + 2 * pad, h: boxH + 2 * pad, under: true }
   }
   const built = build()

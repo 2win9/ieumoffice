@@ -35,7 +35,14 @@ import type {
   PictureRenderNode,
   GroupRenderNode,
 } from '@genoffice/pptx-render'
-import { connectorPath, connectorPoints, drawLine, isMirrored } from '@genoffice/pptx-render'
+import {
+  connectorPath,
+  connectorPoints,
+  drawLine,
+  isMirrored,
+  presetPath,
+} from '@genoffice/pptx-render'
+import { adjustHandles } from '@genoffice/pptx-engine/preset-shape'
 import {
   boxPivotProps,
   canTurn,
@@ -74,8 +81,6 @@ import { CANVAS_COLORS, aiChangedMarkColors, tableCellSelectionColors } from './
 import { ZOOM_PREVIEW_EVENT } from './zoom-preview'
 import { useI18n } from './i18n/locale'
 import { defaultDrawSize, isLineDrawKind, resolveDrawRect, type DrawRect } from './draw-shape'
-import { shapePreviewPath } from './components/gallery-previews'
-import { adjustHandleSpecs } from './adjust-handles'
 import {
   insertVertex,
   moveControl,
@@ -839,30 +844,22 @@ function AdjustHandles({
   chromeScale: number
   onAdjust: (adjust: Record<string, number>, preview: boolean) => void
 }) {
-  const specs = adjustHandleSpecs(node)
-  if (!specs.length) return null
   const b = node.box
-  const val = (k: string, d: number) => node.adjust?.[k] ?? d
-  /** Committed values for every handle key (the engine rewrites the whole avLst) */
-  const fullAdjust = (): Record<string, number> => {
-    const out: Record<string, number> = { ...(node.adjust ?? {}) }
-    for (const sp of specs) for (const k of sp.keys) if (out[k.name] == null) out[k.name] = k.def
-    return out
-  }
+  const handles = node.line ? [] : adjustHandles(node.presetGeometry, b.w, b.h, node.adjust)
+  if (!handles.length) return null
   const { toStage, toLocal } = boxMappers(b)
   const z = Math.max(zoom, 0.1)
   return (
     <>
-      {specs.map((spec) => {
-        const p = spec.pos(b.w, b.h, val)
-        const s = toStage(p.x, p.y)
-        const valuesAt = (t: Konva.Node) => {
+      {handles.map((handle, i) => {
+        const s = toStage(handle.x, handle.y)
+        const adjustAt = (t: Konva.Node) => {
           const l = toLocal(t.x(), t.y())
-          return spec.values(b.w, b.h, l.x, l.y, val)
+          return handle.dragTo(l.x, l.y)
         }
         return (
           <Circle
-            key={spec.keys.map((k) => k.name).join('-')}
+            key={i}
             x={s.x}
             y={s.y}
             radius={(5 * chromeScale) / z}
@@ -871,15 +868,14 @@ function AdjustHandles({
             strokeWidth={1 / z}
             draggable
             onDragMove={(e) => {
-              const merged = { ...fullAdjust(), ...valuesAt(e.target) }
+              const adjust = adjustAt(e.target)
               // pin the handle onto its constraint path
-              const np = spec.pos(b.w, b.h, (k, d) => merged[k] ?? d)
-              const ns = toStage(np.x, np.y)
-              e.target.position(ns)
-              onAdjust(merged, true)
+              const pinned = adjustHandles(node.presetGeometry, b.w, b.h, adjust)[i]!
+              e.target.position(toStage(pinned.x, pinned.y))
+              onAdjust(adjust, true)
             }}
             onDragEnd={(e) => {
-              onAdjust({ ...fullAdjust(), ...valuesAt(e.target) }, false)
+              onAdjust(adjustAt(e.target), false)
             }}
           />
         )
@@ -1703,19 +1699,17 @@ export function SlideCanvas({
               const line = drawLine(connectorPath(preset, points), lineLook, slide.scale)
               return <Path x={p.x} y={p.y} {...headedLineProps(line, stroke)} listening={false} />
             }
-            const d = shapePreviewPath(kind, w, h)
+            const shape = presetPath(kind, w, h)
             const fill = look && fillToKonva(look.fill, w, h, images)
-            if (d)
+            if (shape)
               return (
-                <Path
-                  x={p.x}
-                  y={p.y}
-                  data={d}
-                  opacity={0.6}
-                  {...fill}
-                  {...stroke}
-                  listening={false}
-                />
+                <Group x={p.x} y={p.y} opacity={0.6} listening={false}>
+                  <Path data={shape.fillPath ?? shape.path ?? ''} fillRule="evenodd" {...fill} />
+                  <Path
+                    data={[shape.path, shape.strokePath].filter(Boolean).join(' ')}
+                    {...stroke}
+                  />
+                </Group>
               )
             // Preset not covered by the preview geometry: dashed box fallback
             return (
