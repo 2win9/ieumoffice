@@ -276,14 +276,14 @@ export function createTableCommands(host) {
       )
       return null
     }
-    if (pos.isTextBox) {
+    const widths = fittingWidths(services.wasm, pos, cursor?.getRect?.())
+    if (!widths) {
       say(
-        '글상자 안에는 아직 표를 만들 수 없습니다. 글상자 밖에 커서를 두세요.',
-        'A table cannot be made inside a text box yet. Put the caret outside it.',
+        '묶은 개체의 글상자에는 아직 표를 만들 수 없습니다. 글상자 밖에 커서를 두세요.',
+        'A table cannot be made in a text box of grouped objects yet. Put the caret outside it.',
       )
       return null
     }
-    const widths = fittingWidths(services.wasm, pos, cursor?.getRect?.())
     return { ...widths, inCell: pos.parentParaIndex !== undefined }
   }
 
@@ -291,7 +291,7 @@ export function createTableCommands(host) {
   function createTable(services, spec) {
     const ih = services?.getInputHandler?.()
     const pos = ih?.getCursorPosition?.()
-    if (!pos || pos.isTextBox) return false
+    if (!pos) return false
     if (ih.cursor?.isInCellSelectionMode?.()) ih.exitCellSelectionMode?.()
     const done = run({ ih }, 'createTable', (wasm) => createTableAt(wasm, pos, spec))
     if (!done) say('이 자리에는 표를 만들 수 없습니다.', 'A table cannot be made here.')
@@ -926,9 +926,7 @@ export function createTableCommands(host) {
    * 표 나누기: the caret's row becomes the first of a second table, with the caret in its first
    * cell. Not at the first row, nor where a merged cell lies across: Hangul refuses both.
    *
-   * The engine leaves a blank paragraph between the two, Hangul none, so it is taken out. It stays
-   * between two tables that are no characters and may not break over pages: the engine would draw
-   * the lower one over the upper.
+   * The engine leaves a blank paragraph between the two, Hangul none, so it is taken out.
    */
   function cutAtCaret(services) {
     const here = tableAt(services)
@@ -950,8 +948,6 @@ export function createTableCommands(host) {
     }
     const { pos, at, block } = here
     const table = host.innerTable(services)
-    const { treatAsChar, pageBreak } = tablePropsAt(services.wasm, at) ?? {}
-    const closesUp = treatAsChar === true || pageBreak > 0
     const done = run(here, 'splitTable', (wasm) => {
       const view = table ? table.bridge(wasm) : wasm
       const below = cutTable(view, at, caret.row, () => {
@@ -960,7 +956,6 @@ export function createTableCommands(host) {
         return {
           wasm,
           at: { ...at, ppi, ci: 0 },
-          caret: { parentParaIndex: ppi },
           closeUp() {
             wasm.mergeParagraph(at.sec, ppi - 1)
             return { parentParaIndex: ppi - 1 }
@@ -977,7 +972,7 @@ export function createTableCommands(host) {
         controlIndex: 0,
         cellPath: undefined,
         // only now: within one layout with the cut the engine would lose where the table starts
-        ...(closesUp ? below.closeUp() : below.caret),
+        ...below.closeUp(),
       }
     })
     if (done && block) setBlock(here, null)

@@ -13292,10 +13292,15 @@ export const agentPlugin = {
                 // every call would leave one more empty paragraph (a second call an empty
                 // page). Joined to the paragraph in front, it is gone, and the engine's
                 // answer says which break it carried: the only way to read a paragraph's.
+                // An empty paragraph takes the look and the number of what is joined to it, as
+                // Hangul has it. Not here: a letter keeps the one in front as it is.
+                const isEmpty = doc.getParagraphLength(hit.sec, para - 1) === 0
+                if (isEmpty) expectOk(doc.insertText(hit.sec, para - 1, 0, 'x'), 'hold the look')
                 const joined = parse(doc.mergeParagraph(hit.sec, para))
                 if (!joined || joined.ok !== true) {
                   throw fail('ENGINE', 'the break could not be made')
                 }
+                if (isEmpty) expectOk(doc.deleteText(hit.sec, para - 1, 0, 1), 'let go of it')
                 const outcome = breakOutcome(joined.removedParaMeta, kind)
                 // the first half also keeps what the engine ties to the place of a paragraph
                 // (a page number that starts anew, a hidden page number, a bookmark), and

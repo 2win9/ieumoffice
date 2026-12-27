@@ -1,7 +1,7 @@
 /**
  * How tall the rows of a table draw (studio-plugin/table-read.mjs, table-structure.mjs rowHeights)
- * when the engine, asked for the table by its paragraph and number, hands over another one: it takes
- * the first with these numbers on a page, and a table inside a cell counts the paragraphs of its cell.
+ * beside a table inside a cell that has the same numbers, since it counts the paragraphs of its
+ * cell. The engine took the first of the two on a page, before its patch 0120.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -57,8 +57,7 @@ describe('the rows of a table beside one with the same numbers', () => {
     putNest(doc, 0)
     const at = putTable(doc, 1)
     expect(at).toEqual({ ppi: 1, ci: 0 })
-    // what the engine finds for these numbers is the inner table
-    expect(bridgeOf(doc).getTableCellBboxes(0, 1, 0)).toHaveLength(4)
+    expect(bridgeOf(doc).getTableCellBboxes(0, 1, 0)).toHaveLength(6)
     expectRows(rowHeights(bridgeOf(doc), { sec: 0, ...at }))
     expect(drawnHeights(bridgeOf(doc), { sec: 0, ...at }).size).toBe(6)
 
@@ -95,7 +94,7 @@ describe('the rows of a table beside one with the same numbers', () => {
     const pages = wasm
       .getTableCellBboxes(0, at.ppi, at.ci)
       .map((box: { pageIndex: number }) => box.pageIndex)
-    expect(new Set(pages)).toEqual(new Set([0, 1]))
+    expect(new Set(pages)).toEqual(new Set([0]))
     expectRows(rowHeights(wasm, { sec: 0, ...at }))
     expectRows(rowHeights(wasm, { sec: 0, ...at, page: 0 }))
   })

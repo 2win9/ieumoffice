@@ -28,6 +28,7 @@ import {
   slotFromAltKey,
 } from './macro-recorder.mjs'
 import { currentOutlineStyleMaps, planHeadLevelChange, planMappedLevelChange } from './outline.mjs'
+import { cellsIn, layCells, layCellsAt, withCells } from './carried-cells.mjs'
 import { autoFillBlock } from './table-auto-fill.mjs'
 import { createTableCommands } from './table-commands.mjs'
 import { createTableDialogs } from './table-dialogs.mjs'
@@ -3048,7 +3049,7 @@ function exportedCellLooks(ih, context, cellCount) {
  * `html` is a table of the same cells with their spans, widths, lines and fills: pasted in
  * the body (here, in Hancom Hangul, in a word processor) it makes that table again, as
  * Hangul's own cell copy does. Null when the cells cannot be copied, and for a table inside a
- * cell or a text box, which the studio copies itself (`copyInnerCellBlock`).
+ * cell or a text box, which is read by path (`copyOfInnerBlock`).
  */
 export function cellBlockCopy(ih) {
   const cursor = ih?.cursor
@@ -3197,8 +3198,9 @@ export function useStudioClipboard(functions) {
 
 /**
  * The cell block as copied (cellBlockCopy), on the engine's clipboard too: a paste into this
- * document takes the cells from there, with all they hold, where HTML leaves out much. The engine
- * copies no block that cuts through a merged cell, and such a copy is its HTML alone.
+ * document takes the cells from there, with all they hold, where HTML leaves out much, and one
+ * into the document of another tab takes them from the HTML's comment (carried-cells.mjs). The
+ * engine copies no block that cuts through a merged cell, and such a copy is its HTML alone.
  */
 function copyOfBlock(ih) {
   const copied = cellBlockCopy(ih)
@@ -3211,20 +3213,49 @@ function copyOfBlock(ih) {
       ih.wasm.copyTableCellRangeByPath(sec, ppi, path, startRow, startCol, endRow, endCol),
     )
     if (kept?.ok !== true) return copied
-    return { ...copied, html: studioClipboard.mark(ih, copied.html, copied.text) }
+    const html = withCells(ih.wasm.doc, copied.html)
+    return { ...copied, html: studioClipboard.mark(ih, html, copied.text) }
   } catch {
     return copied
   }
 }
 
+/** Whether the cell block is in a table inside a cell or a text box, which the engine reads by path. */
+const isInnerBlock = (ih) => (ih.cursor.getCellTableContext?.()?.cellPath?.length ?? 0) > 1
+
+/**
+ * The cell block of such a table as copied: what the studio's own copy writes (onCopy in
+ * input-handler-keyboard.ts), and the cells themselves for the document of another tab. Null when
+ * the engine does not copy it, and with cells taken out of the block, which the studio does not
+ * copy either.
+ */
+function copyOfInnerBlock(ih) {
+  const { sec, ppi, cellPath } = ih.cursor.getCellTableContext() ?? {}
+  const range = ih.cursor.getSelectedCellRange?.()
+  if (!studioClipboard || !cellPath || !range) return null
+  if (ih.cursor.getExcludedCells?.().size > 0) return null
+  try {
+    const { startRow, startCol, endRow, endCol } = range
+    const path = JSON.stringify(cellPath)
+    const copied = answerOf(
+      ih.wasm.copyTableCellRangeByPath(sec, ppi, path, startRow, startCol, endRow, endCol),
+    )
+    if (copied?.ok !== true) return null
+    const text = ih.wasm.getClipboardText()
+    const html = withCells(ih.wasm.doc, ih.wasm.getClipboardHtml())
+    return { text, html: studioClipboard.mark(ih, html, text) }
+  } catch {
+    return null
+  }
+}
+
 /**
  * The studio's copy event in a cell block, which the menu's Copy reaches too: the same text and
- * table Ctrl+C writes. False leaves the block to the studio, whose own copy takes a table
- * inside a cell or a text box.
+ * table Ctrl+C writes.
  */
 export function hancomCopyCells(ih, e) {
   if (ih?.cursor?.isInCellSelectionMode?.() !== true || !e?.clipboardData) return false
-  const copied = copyOfBlock(ih)
+  const copied = isInnerBlock(ih) ? copyOfInnerBlock(ih) : copyOfBlock(ih)
   if (copied === null) return false
   e.preventDefault()
   e.clipboardData.setData('text/plain', copied.text)
@@ -3232,36 +3263,11 @@ export function hancomCopyCells(ih, e) {
   return true
 }
 
-/**
- * A cell block of a table inside a cell or a text box: the studio's own copy, by path. The
- * engine is asked first, since the copy event has no answer and a cut must not empty cells
- * that were not copied.
- */
-function copyInnerCellBlock(ih) {
-  const context = ih.cursor.getCellTableContext?.()
-  const range = ih.cursor.getSelectedCellRange?.()
-  if (!range || !ih.performCopy) return false
-  // the studio copies no block with cells taken out of it
-  if (ih.cursor.getExcludedCells?.().size > 0) return false
-  try {
-    const { startRow, startCol, endRow, endCol } = range
-    const path = JSON.stringify(context.cellPath)
-    const { sec, ppi } = context
-    const copied = answerOf(
-      ih.wasm.copyTableCellRangeByPath(sec, ppi, path, startRow, startCol, endRow, endCol),
-    )
-    if (copied?.ok !== true) return false
-    ih.performCopy()
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** Ctrl+C / Ctrl+X in a cell block: the cells as text and as a table; cut also empties them. */
 function copyCellBlock(ih, cut) {
-  if ((ih.cursor.getCellTableContext?.()?.cellPath?.length ?? 0) > 1) {
-    if (!copyInnerCellBlock(ih)) {
+  if (isInnerBlock(ih)) {
+    const copied = copyOfInnerBlock(ih)
+    if (copied === null) {
       const inTextBox = nestedTableAt(ih) === 'textBox'
       tellUser(
         koreanUi
@@ -3274,6 +3280,7 @@ function copyCellBlock(ih, cut) {
       )
       return false
     }
+    writeClipboard(copied)
     if (cut) clearCellBlock(ih)
     return true
   }
@@ -3624,13 +3631,17 @@ const isHangulCopy = (html) => isOwnCopy(html) || /hwpEditorBoardContent/.test(h
 
 /**
  * How a document takes copied cells of Hangul as a table, best first (table-paste.mjs layDown): off
- * the engine's clipboard while it holds this copy, out of the document Hancom's program leaves in
- * its HTML, or from the HTML, as cells copied in another window of this editor come.
+ * the engine's clipboard while it holds this copy, out of the small document a copy in another tab
+ * carries, out of the one Hancom's program leaves in its HTML, or from the HTML.
  */
 function waysToPaste(ih, html, table) {
   const ways = []
   if (studioClipboard?.isCurrent(ih, html)) {
     ways.push({ whole: true, paste: (wasm, sec, para) => wasm.pasteControl(sec, para, 0) })
+  }
+  const cells = cellsIn(html)
+  if (cells) {
+    ways.push({ whole: true, paste: (wasm, sec, para) => layCells(wasm.doc, sec, para, cells) })
   }
   const model = studioClipboard?.modelOf(html)
   if (model && studioClipboard.unknownIn(model)?.length === 0) {
@@ -3654,18 +3665,22 @@ export function copiedCells(ih, html) {
 }
 
 /**
- * Cells copied in this document and pasted into its body: a table of their own at the caret, which
- * stands as PASTED_TABLE tells.
+ * Cells copied here or in another tab and pasted into the body: a table of their own at the caret,
+ * which stands as PASTED_TABLE tells.
  */
 function pasteCellsInBody(ih, html) {
-  if (!isBlockCopy(html) || !studioClipboard?.isCurrent(ih, html)) return false
+  const here = isBlockCopy(html) && studioClipboard?.isCurrent(ih, html)
+  const carried = here ? null : cellsIn(html)
+  if (!here && !carried) return false
   ih.executeOperation({
     kind: 'snapshot',
     operationType: 'ieumPasteCellsInBody',
     operation: (wasm) => {
       if (selectsSomething(ih.cursor)) ih.deleteSelection?.({ deferRecord: true })
       const { sectionIndex: sec, paragraphIndex, charOffset } = ih.cursor.getPosition()
-      const made = answerOf(wasm.pasteControl(sec, paragraphIndex, charOffset))
+      const made = here
+        ? answerOf(wasm.pasteControl(sec, paragraphIndex, charOffset))
+        : layCellsAt(wasm.doc, sec, paragraphIndex, charOffset, carried)
       if (made?.ok !== true) throw new Error('the engine made no table')
       const { paraIdx, controlIdx } = made
       wasm.setTableProperties(sec, paraIdx, controlIdx, PASTED_TABLE)
@@ -3877,7 +3892,7 @@ export const tableCommands = createTableCommands({
       bridge: (view) => view,
       /**
        * Cuts the table through its path; the new one is two paragraphs on in the same cell.
-       * `closeUp` takes the blank one in between out. Both have the caret in its first cell.
+       * `closeUp` takes the blank one in between out and says where the new one's first cell is.
        */
       cut(view, row) {
         const { backCellParaIdx } = view.splitTableByPath(sec, ppi, path, row)
@@ -3892,11 +3907,9 @@ export const tableCommands = createTableCommands({
             cellPath,
           }
         }
-        const caret = firstCellAt(backCellParaIdx)
         return {
-          wasm: innerTableBridge(view, { ...target, path: caret.cellPath }),
+          wasm: innerTableBridge(view, { ...target, path: tableIn(backCellParaIdx) }),
           at: { sec, ppi, ci },
-          caret,
           closeUp() {
             view.mergeParagraphInCellByPath(sec, ppi, JSON.stringify(inCell(backCellParaIdx - 1)))
             return firstCellAt(backCellParaIdx - 1)

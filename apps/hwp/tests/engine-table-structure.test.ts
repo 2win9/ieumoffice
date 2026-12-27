@@ -181,16 +181,18 @@ describe('표 나누기', () => {
     upper.rows().forEach((height, row) => expect(Math.abs(height - rows[row])).toBeLessThan(60))
   })
 
-  it('leaves the blank line where the engine would draw the two over each other', () => {
+  it('puts a table that may not break over pages under the other, with no line between', () => {
     const editor = tableOf(4, 2, 2000, false)
     const { parentParaIndex: ppi, controlIndex: ci } = editor.pos as Record<string, number>
     editor.wasm.setTableProperties(0, ppi, ci, { pageBreak: 0 })
     const count = paragraphs(editor)
     editor.go(2, 0)
     editor.run('table:split')
-    expect(paragraphs(editor)).toBe(count + 2)
-    expect(editor.pos).toMatchObject({ parentParaIndex: ppi + 2 })
-    expect(drawn(editor, ppi + 2, 0)[0]).toBeGreaterThan(drawn(editor, ppi, ci)[1])
+    expect(paragraphs(editor)).toBe(count + 1)
+    expect(editor.pos).toMatchObject({ parentParaIndex: ppi + 1 })
+    const gap = drawn(editor, ppi + 1, 0)[0] - drawn(editor, ppi, ci)[1]
+    expect(gap).toBeGreaterThan(0)
+    expect(gap).toBeLessThan(20)
   })
 
   it('keeps the widths of an upper table that has fewer columns then', () => {

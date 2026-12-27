@@ -16,7 +16,7 @@ import {
 } from '../studio-plugin/hancom-keys.mjs'
 import { ModalDialog } from './dialog-shell'
 import HANGUL from './fixtures/hangul-table-paste.json'
-import { type TableEditor, bridgeOf, tableEditor } from './table-editor'
+import { type TableEditor, bridgeOf, documentWithTable, tableEditor } from './table-editor'
 import { address, linesOf, place, shown } from './table-fixture'
 
 const require = createRequire(import.meta.url)
@@ -83,11 +83,17 @@ function copy(editor: TableEditor, block: string): Clipboard {
   return { 'text/html': `${mark()}\n${editor.wasm.getClipboardHtml()}` }
 }
 
-/** The same cells as another window of the editor has them: the engine there does not hold them. */
+/** The same cells as another tab of the editor has them: the engine there does not hold them. */
 const fromElsewhere = (data: Clipboard): Clipboard => {
   copies += 1
   return data
 }
+
+/** Their HTML alone, as when the engine cannot carry the cells over. */
+const asHtmlAlone = (data: Clipboard): Clipboard => ({
+  ...data,
+  'text/html': data['text/html'].replace(/<!--ieum-cells:.*?-->/, ''),
+})
 
 const paste = (editor: TableEditor, data: Clipboard) =>
   hancomPasteCells(editor.ih, { clipboardData: { getData: (type: string) => data[type] ?? '' } })
@@ -255,9 +261,9 @@ describe('what the cells hold', () => {
     }
   })
 
-  it('comes from another window with its letters, blank paragraphs, pictures and tables', () => {
+  it('comes as HTML alone with its letters, blank paragraphs, pictures and tables', () => {
     const { from, to } = contents()
-    const data = fromElsewhere(copy(from, block))
+    const data = asHtmlAlone(fromElsewhere(copy(from, block)))
     to.go(0, 0)
     expect(pasteAs(to, data, 'overwrite')).toBe(true)
     const [bold, blank, picture] = [0, 1, 2].map((col) => held(to, 0, col))
@@ -292,6 +298,90 @@ describe('what the cells hold', () => {
       alignment: 'center',
     })
     expect(to.textIn(made[1].cellIdx)).toBe('첫 문단\n\n셋째 문단')
+  })
+})
+
+describe('cells copied in another tab', () => {
+  /** A shape without its number in the document, and without what is its section's. */
+  const unnumbered = (props: Record<string, unknown>) =>
+    Object.fromEntries(
+      Object.entries(props).filter(([key]) => !/Id$/.test(key) && key !== 'defaultTabSpacing'),
+    )
+
+  /** All a cell holds, by the shapes themselves. */
+  function told(editor: TableEditor, row: number, col: number) {
+    const { paragraphs, objects } = held(editor, row, col)
+    const { parentParaIndex: ppi, cellPath } = editor.pos as { [key: string]: any }
+    const at = (cellParaIndex: number) => [
+      ...cellPath.slice(0, -1),
+      { ...cellPath[cellPath.length - 1], cellParaIndex },
+    ]
+    const { wasm } = editor
+    return {
+      objects,
+      paragraphs: paragraphs.map(({ text, caretPlaces, runs }, n) => ({
+        text,
+        caretPlaces,
+        style: wasm.getCellStyleAtByPath(0, ppi, at(n)).name,
+        shape: unnumbered(wasm.getCellParaPropertiesAtByPath(0, ppi, at(n))),
+        letters: (runs as { start: number }[]).map(({ start }) =>
+          unnumbered(wasm.getCellCharPropertiesAtByPath(0, ppi, at(n), start)),
+        ),
+      })),
+    }
+  }
+
+  /** A document of its own with a plain table. */
+  const another = () => {
+    const { doc, at } = documentWithTable(3, 3)
+    return { doc, to: tableEditor(doc, at, { ModalDialog }) }
+  }
+
+  it('go along whole, down to the space around their paragraphs, notes and equations', () => {
+    const { from } = contents()
+    const cells = from.cells().filter((cell) => cell.row < 4)
+    const wanted = cells.map((cell) => told(from, cell.row, cell.col))
+    expect(wanted.some(({ objects }) => /<img/.test(objects))).toBe(true)
+    const data = fromElsewhere(copy(from, 'A1:C4'))
+    const { doc, to } = another()
+    to.go(0, 0)
+    expect(pasteAs(to, data, 'nested')).toBe(true)
+    const { parentParaIndex: ppi, cellPath } = to.pos as any
+    const inner = tableEditor(doc, { ppi, ci: 0, above: cellPath })
+    expect(inner.cells().map(address)).toEqual(cells.map(address))
+    expect(inner.cells().map(({ width }) => width)).toEqual(cells.map(({ width }) => width))
+    expect(inner.cells().map((cell) => told(inner, cell.row, cell.col))).toEqual(wanted)
+    // and stay so in the saved file
+    const again = inner.reopened()
+    expect(again.cells().map((cell) => told(again, cell.row, cell.col))).toEqual(wanted)
+  })
+
+  it('come in between the rows, and from a table inside a cell', () => {
+    const source = fixture('nested-form.hwp')
+    const above = [{ controlIndex: 0, cellIndex: 9, cellParaIndex: 11 }]
+    const from = tableEditor(source, { ppi: 2, ci: 0, above }, { ModalDialog })
+    const wanted = [told(from, 0, 0), told(from, 0, 1)]
+    const data = fromElsewhere(copy(from, 'A1:B1'))
+    expect(data['text/html']).toContain('<!--ieum-cells:')
+    const { to } = another()
+    const rows = to.rows().length
+    to.go(1, 0)
+    expect(pasteAs(to, data, 'down')).toBe(true)
+    expect(to.rows()).toHaveLength(rows + 1)
+    const made = to.cells().filter((cell) => cell.row === 2)
+    expect(made.map((cell) => told(to, 2, cell.col))).toEqual(wanted)
+  })
+
+  it('leave nothing else of their document in the copy', () => {
+    const { from } = contents()
+    const data = copy(from, 'B2')
+    const [, text] = /<!--ieum-cells:(.*?)-->/.exec(data['text/html'])!
+    const carried = new HwpDocument(Buffer.from(text, 'base64'))
+    const wasm = bridgeOf(carried)
+    expect(wasm.getParagraphCount(0)).toBe(2)
+    const alone = tableEditor(carried, { ppi: 1 })
+    expect(alone.cells()).toHaveLength(1)
+    expect(told(alone, 0, 0)).toEqual(told(from, 1, 1))
   })
 })
 
@@ -340,9 +430,34 @@ describe('where cells are pasted', () => {
     expect(wasm.getTextRange(0, 3, 0, 9)).toBe('사이 글')
   })
 
-  it('leaves the body to the studio when the engine does not hold the cells', () => {
+  it('makes the same table of cells copied in another tab', () => {
+    // before the text of a paragraph, within it, after it, and in an empty one
+    for (const offset of [0, 1, 4, null]) {
+      const [here, there] = [contents(), contents()]
+      const pasted = [here, there].map(({ doc, from, to }) => {
+        const { wasm } = to
+        if (offset === null) wasm.insertParagraph(0, 2)
+        const data = copy(from, 'B1:C2')
+        const ih = inBody(to, 2, offset ?? 0)
+        expect(into(ih, doc === there.doc ? fromElsewhere(data) : data)).toBe(true)
+        const count = wasm.getParagraphCount(0)
+        const texts = Array.from({ length: count }, (_, para) =>
+          wasm.getTextRange(0, para, 0, wasm.getParagraphLength(0, para)),
+        )
+        const { paragraphIndex } = to.pos as { paragraphIndex: number }
+        const table = tableEditor(doc, { ppi: paragraphIndex - 1 })
+        const looks = wasm.getTableProperties(0, paragraphIndex - 1, 0)
+        const cells = table.cells().map((cell) => held(table, cell.row, cell.col))
+        return { texts, paragraphIndex, looks: { ...looks, borderFillId: 0 }, cells }
+      })
+      expect(pasted[1], `${offset}`).toEqual(pasted[0])
+    }
+  })
+
+  it('leaves the body to the studio when neither the engine nor the copy holds the cells', () => {
     const { from, to } = contents()
-    expect(into(inBody(to, 2), fromElsewhere(copy(from, 'A1:B1')))).toBe(false)
+    const data = asHtmlAlone(fromElsewhere(copy(from, 'A1:B1')))
+    expect(into(inBody(to, 2), data)).toBe(false)
   })
 
   it('asks for a single cell and for a whole table copied as one too', () => {

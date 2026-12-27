@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import {
   cellBlockCopy,
@@ -17,6 +17,7 @@ import {
   hancomCellBlockKey,
   hancomPasteCells,
   tableCommands,
+  useStudioClipboard,
 } from '../studio-plugin/hancom-keys.mjs'
 import { bridgeOf } from './table-editor'
 
@@ -348,30 +349,50 @@ describe('copying a cell block', () => {
         getSelectedCellRange: () => ({ startRow: 0, startCol: 0, endRow: 1, endCol: 1 }),
         getExcludedCells: () => new Set(excluded),
       },
-      wasm: { copyTableCellRangeByPath: vi.fn(answer) },
-      performCopy: vi.fn(),
+      wasm: {
+        copyTableCellRangeByPath: vi.fn(answer),
+        getClipboardText: () => '가\t나',
+        getClipboardHtml: () => '<table><tr><td>가</td><td>나</td></tr></table>',
+      },
       clearSelectedCellBlock: vi.fn(() => true),
       updateCellSelection: vi.fn(),
     })
     const press = (key: 'c' | 'x', ih: unknown) =>
       hancomCellBlockKey(ih, new KeyboardEvent('keydown', { key, ctrlKey: true }))
+    /** What the menu's Copy puts on the clipboard, by the studio's copy event. */
+    const event = () => {
+      const put: Record<string, string> = {}
+      const setData = (type: string, value: string) => (put[type] = value)
+      return { put, preventDefault: vi.fn(), clipboardData: { setData } }
+    }
 
-    it('copies through the studio, which reads the cells by path', () => {
+    beforeAll(() =>
+      useStudioClipboard({
+        mark: (_ih: unknown, html: string) => `<!--marked-->${html}`,
+        isCurrent: () => false,
+        modelOf: () => null,
+        unknownIn: () => [],
+      }),
+    )
+    afterAll(() => useStudioClipboard(null))
+
+    it('reads the cells by path, for the keys and for the menu', () => {
       const ih = inner(() => '{"ok":true}')
       expect(press('c', ih)).toBe(true)
+      const range = [0, 0, 1, 1]
       expect(ih.wasm.copyTableCellRangeByPath).toHaveBeenCalledWith(
         0,
         1,
         JSON.stringify(cellPath),
-        0,
-        0,
-        1,
-        1,
+        ...range,
       )
-      expect(ih.performCopy).toHaveBeenCalledOnce()
       expect(ih.clearSelectedCellBlock).not.toHaveBeenCalled()
-      // and the copy event that follows is left to the studio
-      expect(hancomCopyCells(ih, { preventDefault: vi.fn(), clipboardData: {} })).toBe(false)
+      const copied = event()
+      expect(hancomCopyCells(ih, copied)).toBe(true)
+      expect(copied.put).toEqual({
+        'text/plain': '가\t나',
+        'text/html': '<!--marked--><table><tr><td>가</td><td>나</td></tr></table>',
+      })
     })
 
     it('empties the cells of a cut only once they are copied', () => {
@@ -385,7 +406,7 @@ describe('copying a cell block', () => {
         inner(() => '{"ok":true}', ['0,1']),
       ]) {
         press('x', ih)
-        expect(ih.performCopy).not.toHaveBeenCalled()
+        expect(hancomCopyCells(ih, event())).toBe(false)
         expect(ih.clearSelectedCellBlock).not.toHaveBeenCalled()
       }
     })

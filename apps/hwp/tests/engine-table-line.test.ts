@@ -266,13 +266,18 @@ describe('a table that gets wider or narrower', () => {
 })
 
 describe('the line of a table over a floating one of the same paragraph', () => {
-  it('moves what is below by what the table grew, and not into the room of the other', () => {
+  it('goes below the other once it has no more room above it, and up again', () => {
     const editor = open(OVER_A_FLOAT)
     growFirstRow(editor, 1)
-    const below = linesOf(editor.doc).slice(3)
-    below.forEach((line, i) => {
-      expect(parseInt(line, 10) - parseInt(AS_MADE[3 + i]!, 10)).toBeCloseTo(283, -1)
-    })
+    // 3131 do not go over a table that begins 3000 down: the line stands where that one ends
+    expectLines(editor.doc, [
+      ...AS_MADE.slice(0, 2),
+      '23842+3131',
+      '27573+1000',
+      '29173+7412',
+      '37185+1000',
+      '38785+1000',
+    ])
     growFirstRow(editor, 1, 'ctrl+up')
     expectLines(editor.doc, AS_MADE)
   })

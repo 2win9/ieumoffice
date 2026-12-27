@@ -26,83 +26,25 @@ export function readCells(wasm, { sec, ppi, ci }) {
 
 const pageOf = (box) => box.pageIndex ?? 0
 
-/** Two rectangles that are the same but for the tenths they are told in. */
-const isSameRect = (a, b) => a.every((edge, i) => Math.abs(edge - b[i]) < 1.5)
-const around = (boxes) => [
-  Math.min(...boxes.map(({ x }) => x)),
-  Math.min(...boxes.map(({ y }) => y)),
-  Math.max(...boxes.map(({ x, w }) => x + w)),
-  Math.max(...boxes.map(({ y, h }) => y + h)),
-]
-
-/** Whether the boxes of one page are the body's table `at` and not one of the same numbers in a cell. */
-function isTableThere(wasm, { sec, ppi, ci }, cells, boxes) {
-  const inPlace = ({ cellIdx, row, col }) =>
-    cells[cellIdx]?.row === row && cells[cellIdx].col === col
-  if (!boxes.every(inPlace)) return false
-  const parts = wasm
-    .getPageControlLayout?.(pageOf(boxes[0]))
-    ?.controls?.filter(
-      (one) =>
-        one.type === 'table' &&
-        one.secIdx === sec &&
-        one.paraIdx === ppi &&
-        one.controlIdx === ci &&
-        one.parentParaIdx === undefined,
-    )
-  return !parts || (parts.length > 0 && isSameRect(around(boxes), around(parts)))
-}
-
 /**
  * The drawn boxes of the table's cells. Asked without a page the engine lays out every page before
  * the table's to look for it, about a second in a long document; `at.page`, a page the table is on,
- * makes it look there and on the pages around it. On each page it takes the first table with these
- * numbers, and a table inside a cell has them by the paragraphs of that cell: where such a one hid
- * the table, it is asked for by its path.
+ * makes it look there and on the pages around it.
  */
-function tableBoxes(wasm, at, cells) {
-  const { sec, ppi, ci, page } = at
+function tableBoxes(wasm, { sec, ppi, ci, page }) {
   // the bridge of a table inside a cell goes by its path already
   if (wasm[INNER_TABLE]) return wasm.getTableCellBboxes(sec, ppi, ci)
-  let hidden = false
-  const boxesFrom = (from) => {
-    const pages = new Map()
-    for (const box of wasm.getTableCellBboxes(sec, ppi, ci, from > 0 ? from : undefined)) {
-      if (!pages.has(pageOf(box))) pages.set(pageOf(box), [])
-      pages.get(pageOf(box)).push(box)
-    }
-    const found = [...pages.values()]
-    const own = found.filter((boxes) => isTableThere(wasm, at, cells, boxes))
-    hidden ||= own.length < found.length
-    return { own: own.flat(), last: Math.max(-1, ...pages.keys()) }
-  }
-  let own = []
+  const boxesFrom = (from) => wasm.getTableCellBboxes(sec, ppi, ci, from > 0 ? from : undefined)
+  let boxes = []
   if (Number.isInteger(page) && page > 0) {
-    own = boxesFrom(page).own
+    boxes = boxesFrom(page)
     // back over the pages before, as long as the table is on the one asked from
-    for (let from = page; from > 0 && own.some((box) => pageOf(box) <= from);) {
+    for (let from = page; from > 0 && boxes.some((box) => pageOf(box) <= from);) {
       from -= 1
-      own = boxesFrom(from).own
+      boxes = boxesFrom(from)
     }
   }
-  for (let from = 0; own.length === 0;) {
-    const found = boxesFrom(from)
-    own = found.own
-    if (found.last < from) break
-    from = found.last + 1
-  }
-  const seen = new Set(own.map((box) => box.cellIdx))
-  return hidden && seen.size < cells.length ? boxesByPath(wasm, at, cells) : own
-}
-
-/** The same by the table's path, which finds it behind another one but lays out every page. */
-function boxesByPath(wasm, { sec, ppi, ci }, cells) {
-  const numbers = new Map(cells.map(({ cellIdx, row, col }) => [`${row},${col}`, cellIdx]))
-  const path = JSON.stringify([{ controlIndex: ci, cellIndex: 0, cellParaIndex: 0 }])
-  // it counts the cells of each page from 0
-  return wasm
-    .getTableCellBboxesByPath(sec, ppi, path)
-    .map((box) => ({ ...box, cellIdx: numbers.get(`${box.row},${box.col}`) }))
+  return boxes.length > 0 ? boxes : boxesFrom(0)
 }
 
 /**
@@ -113,7 +55,7 @@ function boxesByPath(wasm, { sec, ppi, ci }, cells) {
  */
 export function drawnHeights(wasm, at) {
   const pages = new Map()
-  for (const box of tableBoxes(wasm, at, readCells(wasm, at))) {
+  for (const box of tableBoxes(wasm, at)) {
     const page = pageOf(box)
     if (!pages.has(page)) pages.set(page, [])
     pages.get(page).push(box)

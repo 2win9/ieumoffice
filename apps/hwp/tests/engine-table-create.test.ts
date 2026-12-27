@@ -225,6 +225,74 @@ describe('a new table', () => {
     expect(cell.borderTop).toEqual({ type: 1, width: 1, color: '#000000' })
   })
 
+  // The engine refused a table there, and the menu said that it cannot be made
+  it('can stand in a text box, as wide as the text there', () => {
+    const doc = new HwpDocument(
+      readFileSync(join(import.meta.dirname, 'fixtures/textbox-table.hwp')),
+    )
+    const wasm = bridgeOf(doc)
+    const steps = (cellParaIndex: number): Step[] => [
+      { controlIndex: 2, cellIndex: 0, cellParaIndex },
+    ]
+    const last = wasm.getCellParagraphCountByPath(0, 0, steps(0)) - 1
+    const pos = {
+      sectionIndex: 0,
+      paragraphIndex: 0,
+      charOffset: 0,
+      parentParaIndex: 0,
+      controlIndex: 2,
+      cellIndex: 0,
+      cellParaIndex: last,
+      cellPath: steps(last),
+      isTextBox: true,
+    }
+    const box = wasm.getShapeProperties(0, 0, 2)
+    const { column } = fittingWidths(wasm, pos, null)
+    // less the margins of the box and those around the table
+    expect(column).toBe(box.width - box.tbMarginLeft - box.tbMarginRight - 2 * 283)
+    const { cellPath } = createTableAt(wasm, pos, { rows: 2, cols: 3, width: column }) as {
+      cellPath: Step[]
+    }
+    expect(cellPath).toHaveLength(2)
+    wasm.insertTextInCellByPath(0, 0, cellPath, 0, '글상자 안 표')
+    for (const shown of [wasm, bridgeOf(new HwpDocument(doc.exportHwp()))]) {
+      expect(shown.getTableDimensionsByPath(0, 0, cellPath)).toMatchObject({
+        rowCount: 2,
+        colCount: 3,
+      })
+      expect(shown.getTextInCellByPath(0, 0, cellPath, 0, 99)).toBe('글상자 안 표')
+      const boxes = shown.getTableCellBboxesByPath(0, 0, cellPath) as Record<string, number>[]
+      const right = Math.max(...boxes.map((cell) => cell.x + cell.w))
+      expect((right - boxes[0].x) * 75).toBeLessThanOrEqual(column + 75)
+    }
+  })
+
+  // fixtures/two-columns.hwp was made in Hangul. The table stood 8 px higher for each paragraph above
+  // it, over their text, also in the file opened again
+  it.each([false, true])('stands below the text of a column (treatAsChar: %s)', (treatAsChar) => {
+    const doc = new HwpDocument(readFileSync(join(import.meta.dirname, 'fixtures/two-columns.hwp')))
+    const wasm = bridgeOf(doc)
+    const first = wasm.getParagraphCount(0) - 1
+    for (let para = first; para < first + 6; para += 1) {
+      wasm.splitParagraph(0, para, 1)
+      wasm.insertText(0, para + 1, 0, `줄 ${para}`)
+    }
+    const caret = createTableAt(
+      wasm,
+      { sectionIndex: 0, paragraphIndex: first + 6, charOffset: 2 },
+      { rows: 2, cols: 2, width: 19558, treatAsChar },
+    )
+    const { parentParaIndex: ppi, controlIndex: ci } = caret as Record<string, number>
+    for (const shown of [wasm, bridgeOf(new HwpDocument(doc.exportHwp()))]) {
+      const above = shown.getCursorRect(0, ppi - 1, 0)
+      const below = shown.getCursorRect(0, ppi + 1, 0)
+      const boxes = shown.getTableCellBboxes(0, ppi, ci) as Record<string, number>[]
+      expect(boxes[0].y).toBeGreaterThan(above.y + above.height)
+      expect(boxes[0].y - above.y).toBeLessThan(30)
+      expect(below.y).toBeGreaterThan(boxes.at(-1)!.y + boxes.at(-1)!.h)
+    }
+  })
+
   it('is there in the saved file, laid out the same', () => {
     const text = bodyWith(['앞', '가나다라', '뒤'])
     const { caret } = make(text, 1, 2, { rows: 2, cols: 4 })
