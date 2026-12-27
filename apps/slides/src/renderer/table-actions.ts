@@ -9,14 +9,12 @@ import type { EditParagraph } from '../shared/ipc'
 import type { ActionCtx, EditingCellState } from './action-context'
 import { FIT_WIDTH } from './app-constants'
 import { batched } from './history-batch'
-import { t } from './i18n/locale'
 import {
   adjacentTableCell,
   buildPatchedCellParagraphs,
   cellsToTsv,
   makeTableCellSelection,
   selectAllTableCells,
-  tableMergeRangePlan,
   type CellCoord,
   type CellNavDir,
   type CellParagraphPatch,
@@ -36,115 +34,6 @@ function enqueueCellWrite<T>(fn: () => Promise<T>): Promise<T> {
     () => undefined,
   )
   return run
-}
-
-export async function tableStructureOp(
-  ctx: ActionCtx,
-  sourceId: string,
-  kind: 'insert-row' | 'delete-row' | 'insert-col' | 'delete-col',
-  index: number,
-  before?: boolean,
-): Promise<void> {
-  const r = await window.slidesApi.tableStructure({
-    slideIndex: ctx.current,
-    sourceId,
-    kind,
-    index,
-    ...(before ? { before: true } : {}),
-  })
-  if (r) {
-    ctx.applySlide(ctx.current, r.slide)
-    ctx.setSelectedIds([r.sourceId])
-    ctx.setEditingCell(null)
-    ctx.setTableSelection?.(null)
-  } else {
-    ctx.setStatus(
-      kind.startsWith('delete')
-        ? t('appStatusTableDeleteLimit')
-        : t('appStatusTableMergedUnsupported'),
-    )
-  }
-}
-
-export async function tableMergeOp(
-  ctx: ActionCtx,
-  sourceId: string,
-  kind: 'merge-right' | 'merge-down' | 'split',
-  row: number,
-  col: number,
-): Promise<void> {
-  const r = await window.slidesApi.tableMerge({
-    slideIndex: ctx.current,
-    sourceId,
-    kind,
-    row,
-    col,
-  })
-  if (r) {
-    ctx.applySlide(ctx.current, r.slide)
-    ctx.setSelectedIds([r.sourceId])
-    ctx.setEditingCell(null)
-    ctx.setTableSelection?.(null)
-  } else {
-    ctx.setStatus(t('appStatusMergeFailed'))
-  }
-}
-
-/** Merge a contiguous single-row or single-column multi-cell selection in one undo step. */
-export async function mergeSelectedCells(
-  ctx: ActionCtx,
-  sourceId: string,
-  cells: readonly CellCoord[],
-): Promise<void> {
-  const tbl = ctx.slide?.nodes.find((n) => n.sourceId === sourceId)
-  if (!tbl || tbl.type !== 'table') return
-  const plan = tableMergeRangePlan(tbl, cells)
-  if (!plan) {
-    ctx.setStatus(t('appStatusMergeFailed'))
-    return
-  }
-  const slideIndex = ctx.current
-  const res = await batched(async () => {
-    let curId = sourceId
-    let lastSlide: RenderSlide | null = null
-    for (let i = 0; i < plan.steps; i++) {
-      const r = await window.slidesApi.tableMerge({
-        slideIndex,
-        sourceId: curId,
-        kind: plan.kind,
-        row: plan.anchor.row,
-        col: plan.anchor.col,
-      })
-      if (!r) return null
-      curId = r.sourceId
-      lastSlide = r.slide
-    }
-    return lastSlide ? { slide: lastSlide, sourceId: curId } : null
-  })
-  if (res) {
-    ctx.applySlide(slideIndex, res.slide)
-    ctx.setSelectedIds([res.sourceId])
-    ctx.setEditingCell(null)
-    ctx.setTableSelection?.(null)
-  } else {
-    ctx.setStatus(t('appStatusMergeFailed'))
-  }
-}
-
-export async function onTableColResize(
-  ctx: ActionCtx,
-  sourceId: string,
-  col: number,
-  wPx: number,
-): Promise<void> {
-  const updated = await window.slidesApi.setTableColWidth({
-    slideIndex: ctx.current,
-    sourceId,
-    col,
-    wPx,
-    fitWidthPx: FIT_WIDTH,
-  })
-  if (updated) ctx.applySlide(ctx.current, updated)
 }
 
 export async function onTableRowResize(
@@ -360,6 +249,14 @@ export async function applyPatchToTableCells(
     }),
   )
   if (last) ctx.applySlide(slideIndex, last)
+}
+
+/** The cells a text pick is for: those picked in the selected table; null when it is the whole of it. */
+export function targetCellRefs(
+  ctx: Pick<ActionCtx, 'tableSelection'>,
+): Array<{ row: number; col: number }> | null {
+  const cells = ctx.tableSelection?.cells
+  return cells?.length ? cells.map(({ row, col }) => ({ row, col })) : null
 }
 
 /** Clear text of all currently selected table cells without deleting the table. */

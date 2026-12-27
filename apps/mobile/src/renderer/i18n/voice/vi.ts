@@ -71,6 +71,9 @@ export const vi = {
   voiceNoticeNotRecording: 'Cuộc gọi hoặc ứng dụng khác đang dùng micrô.',
   voiceNoticeOpenApp: 'Hãy để ứng dụng mở để tiếp tục ghi âm.',
   voiceNoticeNoSound: 'Không có âm thanh từ micrô. Ghi âm vẫn tiếp tục.',
+  voiceOtherMicrophones: 'Thử micrô khác',
+  voiceTryingMicrophone: 'Đang kiểm tra {name}. Hãy nói gì đó.',
+  voiceSilentToo: '{name} cũng không có âm thanh.',
   voiceNoticeNoSpeech: 'Đã 30 phút không có ai nói. Bạn vẫn đang ghi âm chứ?',
   voiceNoticePausedLong: 'Ghi âm đã tạm dừng 30 phút. Tiếp tục ghi âm hay kết thúc?',
   voiceNoticeDiskLow: 'Bộ nhớ sắp đầy. Khi hết chỗ, bản ghi sẽ được lưu và kết thúc.',
@@ -136,7 +139,8 @@ export const vi = {
   voiceStaysWhileFetchingAndroid: 'Việc tải vẫn tiếp tục khi bạn rời ứng dụng.',
   voiceStaysWhileFetchingIos:
     'Việc tải tạm nghỉ khi bạn rời ứng dụng và tiếp tục khi bạn quay lại.',
-  voiceStaysWhileHearingAndroid: 'Việc này vẫn tiếp tục khi bạn rời ứng dụng.',
+  voiceStaysWhileHearingAndroid:
+    'Việc này vẫn tiếp tục khi bạn rời ứng dụng. Nếu để ứng dụng mở, việc này sẽ xong nhanh hơn.',
   voiceStaysWhileHearingIos:
     'Màn hình được giữ sáng khi đang chép lời. Việc này tạm nghỉ khi bạn rời ứng dụng và tiếp tục khi bạn quay lại.',
   voiceSendToPc: 'Gửi đến máy tính',

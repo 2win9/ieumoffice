@@ -67,6 +67,9 @@ export const he = {
   voiceNoticeNotRecording: 'שיחה או אפליקציה אחרת משתמשת במיקרופון.',
   voiceNoticeOpenApp: 'השאירו את האפליקציה פתוחה כדי שההקלטה תימשך.',
   voiceNoticeNoSound: 'לא מגיע קול מהמיקרופון. ההקלטה נמשכת.',
+  voiceOtherMicrophones: 'לנסות מיקרופון אחר',
+  voiceTryingMicrophone: 'בודקים את {name}. אמרו משהו.',
+  voiceSilentToo: 'גם מ-{name} לא מגיע קול.',
   voiceNoticeNoSpeech: 'כבר 30 דקות אף אחד לא דיבר. אתם עדיין מקליטים?',
   voiceNoticePausedLong: 'ההקלטה מושהית כבר 30 דקות. להמשיך להקליט או לסיים?',
   voiceNoticeDiskLow: 'האחסון כמעט מלא. כשהמקום ייגמר, ההקלטה תישמר ותסתיים.',
@@ -129,7 +132,8 @@ export const he = {
   voiceNoSpeech: 'לא נמצא דיבור.',
   voiceStaysWhileFetchingAndroid: 'ההורדה נמשכת גם כשיוצאים מהאפליקציה.',
   voiceStaysWhileFetchingIos: 'ההורדה ממתינה כשיוצאים מהאפליקציה ונמשכת כשחוזרים.',
-  voiceStaysWhileHearingAndroid: 'התמלול נמשך גם כשיוצאים מהאפליקציה.',
+  voiceStaysWhileHearingAndroid:
+    'התמלול נמשך גם כשיוצאים מהאפליקציה. הוא מסתיים מהר יותר כשהאפליקציה נשארת פתוחה.',
   voiceStaysWhileHearingIos:
     'המסך נשאר דולק בזמן התמלול. הוא ממתין כשיוצאים מהאפליקציה ונמשך כשחוזרים.',
   voiceSendToPc: 'שליחה למחשב',

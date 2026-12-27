@@ -176,9 +176,9 @@ describe('runLayoutScript editing primitives', () => {
     expect(runLayoutScript(`setFill('a', 'red');`, els, canvas).error).toContain('#RRGGBB')
   })
 
-  it('setStroke collects stroke (null = remove; color/width have defaults)', () => {
+  it('setStroke collects what is said of the stroke (null = remove)', () => {
     const r = runLayoutScript(
-      `setStroke('a', { color: '#ff0000', widthPt: 2 }); setStroke('b', null); setStroke('b', {});`,
+      `setStroke('a', { color: '#ff0000', widthPt: 2 }); setStroke('b', null); setStroke('b', { widthPt: 3 });`,
       els,
       canvas,
     )
@@ -186,8 +186,9 @@ describe('runLayoutScript editing primitives', () => {
     expect(r.edits).toEqual([
       { kind: 'stroke', id: 'a', stroke: { color: '#ff0000', widthPt: 2 } },
       { kind: 'stroke', id: 'b', stroke: null },
-      { kind: 'stroke', id: 'b', stroke: { color: '#000000', widthPt: 1 } },
+      { kind: 'stroke', id: 'b', stroke: { widthPt: 3 } },
     ])
+    expect(runLayoutScript(`setStroke('a', { width: 3 })`, els, canvas).error).toMatch(/widthPt/)
   })
 
   it('one script mixing multiple operations keeps edits in call order', () => {

@@ -70,6 +70,9 @@ export const ja = {
   voiceNoticeNotRecording: '通話やほかのアプリがマイクを使っています。',
   voiceNoticeOpenApp: '録音を続けるには、アプリを開いたままにしてください。',
   voiceNoticeNoSound: 'マイクから音が入っていません。録音は続いています。',
+  voiceOtherMicrophones: '別のマイクを試す',
+  voiceTryingMicrophone: '{name} を確認しています。何か話してみてください。',
+  voiceSilentToo: '{name} からも音が入っていません。',
   voiceNoticeNoSpeech: '30分間、話し声がありませんでした。まだ録音していますか？',
   voiceNoticePausedLong: '録音を止めてから30分たちました。録音を続けますか、終了しますか？',
   voiceNoticeDiskLow:
@@ -137,7 +140,8 @@ export const ja = {
   voiceNoSpeech: '話し声が見つかりませんでした。',
   voiceStaysWhileFetchingAndroid: 'アプリを離れてもダウンロードは続きます。',
   voiceStaysWhileFetchingIos: 'アプリを離れると休み、戻ると続きをダウンロードします。',
-  voiceStaysWhileHearingAndroid: 'アプリを離れても続きます。',
+  voiceStaysWhileHearingAndroid:
+    'アプリを離れても続きます。アプリを開いたままにすると早く終わります。',
   voiceStaysWhileHearingIos:
     '文字にしている間は画面をつけたままにします。アプリを離れると休み、戻ると続けます。',
   voiceSendToPc: 'パソコンに送る',

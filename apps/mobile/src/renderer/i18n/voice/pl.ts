@@ -73,6 +73,9 @@ export const pl = {
   voiceNoticeNotRecording: 'Połączenie lub inna aplikacja używa mikrofonu.',
   voiceNoticeOpenApp: 'Aby nagrywać dalej, nie zamykaj aplikacji.',
   voiceNoticeNoSound: 'Z mikrofonu nie dochodzi dźwięk. Nagrywanie trwa.',
+  voiceOtherMicrophones: 'Wypróbuj inny mikrofon',
+  voiceTryingMicrophone: 'Sprawdzanie: {name}. Powiedz coś.',
+  voiceSilentToo: 'Z mikrofonu {name} też nie dochodzi dźwięk.',
   voiceNoticeNoSpeech: 'Od 30 minut nikt nic nie mówił. Czy nadal nagrywasz?',
   voiceNoticePausedLong: 'Nagrywanie jest wstrzymane od 30 minut. Nagrywać dalej czy zakończyć?',
   voiceNoticeDiskLow:
@@ -142,7 +145,8 @@ export const pl = {
   voiceNoSpeech: 'Nie znaleziono mowy.',
   voiceStaysWhileFetchingAndroid: 'Pobieranie trwa także po wyjściu z aplikacji.',
   voiceStaysWhileFetchingIos: 'Po wyjściu z aplikacji pobieranie czeka, a po powrocie rusza dalej.',
-  voiceStaysWhileHearingAndroid: 'Transkrypcja trwa także po wyjściu z aplikacji.',
+  voiceStaysWhileHearingAndroid:
+    'Transkrypcja trwa także po wyjściu z aplikacji. Przy otwartej aplikacji skończy się szybciej.',
   voiceStaysWhileHearingIos:
     'Podczas transkrypcji ekran pozostaje włączony. Po wyjściu z aplikacji czeka ona, a po powrocie rusza dalej.',
   voiceSendToPc: 'Wyślij na komputer',

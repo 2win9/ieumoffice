@@ -73,6 +73,9 @@ export const ms = {
   voiceNoticeNotRecording: 'Panggilan atau aplikasi lain sedang menggunakan mikrofon.',
   voiceNoticeOpenApp: 'Biarkan aplikasi terbuka untuk terus merakam.',
   voiceNoticeNoSound: 'Tiada bunyi daripada mikrofon. Rakaman diteruskan.',
+  voiceOtherMicrophones: 'Cuba mikrofon lain',
+  voiceTryingMicrophone: 'Memeriksa {name}. Sebut sesuatu.',
+  voiceSilentToo: 'Tiada bunyi daripada {name} juga.',
   voiceNoticeNoSpeech: 'Sudah 30 minit tiada sesiapa bercakap. Masih merakam?',
   voiceNoticePausedLong: 'Rakaman sudah dijeda selama 30 minit. Teruskan atau tamatkan?',
   voiceNoticeDiskLow: 'Storan hampir penuh. Apabila ruang habis, rakaman disimpan dan ditamatkan.',
@@ -142,7 +145,8 @@ export const ms = {
   voiceStaysWhileFetchingAndroid: 'Muat turun diteruskan apabila anda keluar daripada aplikasi.',
   voiceStaysWhileFetchingIos:
     'Muat turun menunggu apabila anda keluar daripada aplikasi dan diteruskan apabila anda kembali.',
-  voiceStaysWhileHearingAndroid: 'Ini diteruskan apabila anda keluar daripada aplikasi.',
+  voiceStaysWhileHearingAndroid:
+    'Ini diteruskan apabila anda keluar daripada aplikasi. Ia siap lebih cepat jika aplikasi dibiarkan terbuka.',
   voiceStaysWhileHearingIos:
     'Skrin kekal hidup semasa transkripsi. Ia menunggu apabila anda keluar daripada aplikasi dan diteruskan apabila anda kembali.',
   voiceSendToPc: 'Hantar ke komputer',

@@ -70,6 +70,9 @@ export const ar = {
   voiceNoticeNotRecording: 'تستخدم مكالمة أو تطبيق آخر الميكروفون.',
   voiceNoticeOpenApp: 'أبقِ التطبيق مفتوحًا ليستمر التسجيل.',
   voiceNoticeNoSound: 'لا يصل صوت من الميكروفون. التسجيل مستمر.',
+  voiceOtherMicrophones: 'جرّب ميكروفونًا آخر',
+  voiceTryingMicrophone: 'يجري فحص {name}. قل شيئًا.',
+  voiceSilentToo: 'لا يصل صوت من {name} أيضًا.',
   voiceNoticeNoSpeech: 'لم يتكلم أحد منذ 30 دقيقة. هل ما زلت تسجّل؟',
   voiceNoticePausedLong: 'التسجيل متوقف مؤقتًا منذ 30 دقيقة. هل تتابع التسجيل أم تنهيه؟',
   voiceNoticeDiskLow: 'مساحة التخزين ممتلئة تقريبًا. عند نفادها يُحفظ التسجيل وينتهي.',
@@ -135,7 +138,8 @@ export const ar = {
   voiceNoSpeech: 'لم يُعثر على كلام.',
   voiceStaysWhileFetchingAndroid: 'يستمر التنزيل عند مغادرة التطبيق.',
   voiceStaysWhileFetchingIos: 'ينتظر التنزيل عند مغادرة التطبيق ويتابع عند عودتك.',
-  voiceStaysWhileHearingAndroid: 'يستمر هذا عند مغادرة التطبيق.',
+  voiceStaysWhileHearingAndroid:
+    'يستمر هذا عند مغادرة التطبيق. ويكتمل أسرع إذا بقي التطبيق مفتوحًا.',
   voiceStaysWhileHearingIos:
     'تبقى الشاشة مضاءة أثناء التحويل إلى نص. ينتظر عند مغادرة التطبيق ويتابع عند عودتك.',
   voiceSendToPc: 'إرسال إلى الكمبيوتر',

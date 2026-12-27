@@ -74,6 +74,9 @@ export const ru = {
   voiceNoticeNotRecording: 'Микрофон занят звонком или другим приложением.',
   voiceNoticeOpenApp: 'Чтобы запись продолжалась, не закрывайте приложение.',
   voiceNoticeNoSound: 'Из микрофона не поступает звук. Запись продолжается.',
+  voiceOtherMicrophones: 'Попробовать другой микрофон',
+  voiceTryingMicrophone: 'Проверяется {name}. Скажите что-нибудь.',
+  voiceSilentToo: 'Из {name} звук тоже не поступает.',
   voiceNoticeNoSpeech: 'Никто не говорил уже 30 минут. Вы ещё записываете?',
   voiceNoticePausedLong: 'Запись приостановлена уже 30 минут. Продолжить или завершить?',
   voiceNoticeDiskLow:
@@ -145,7 +148,8 @@ export const ru = {
   voiceStaysWhileFetchingAndroid: 'Загрузка продолжается, когда вы выходите из приложения.',
   voiceStaysWhileFetchingIos:
     'Когда вы выходите из приложения, загрузка ждёт, а при возвращении продолжается.',
-  voiceStaysWhileHearingAndroid: 'Расшифровка продолжается, когда вы выходите из приложения.',
+  voiceStaysWhileHearingAndroid:
+    'Расшифровка продолжается, когда вы выходите из приложения. Если оставить приложение открытым, она закончится быстрее.',
   voiceStaysWhileHearingIos:
     'Во время расшифровки экран не гаснет. Когда вы выходите из приложения, она ждёт, а при возвращении продолжается.',
   voiceSendToPc: 'Отправить на компьютер',

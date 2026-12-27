@@ -2,6 +2,7 @@
  * 3.1/3.2 Konva canvas — renders one RenderSlide + selection/transform + text-edit triggering.
  */
 import React, {
+  Fragment,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -27,14 +28,27 @@ import type {
   RenderSlide,
   RenderNode,
   RenderFill,
+  RenderStroke,
   ShapeRenderNode,
   TableRenderNode,
   ChartRenderNode,
   PictureRenderNode,
   GroupRenderNode,
 } from '@genoffice/pptx-render'
-import { boxPivotProps, fillToKonva, isConnectorNode, isEditableText } from './konva-adapter'
+import { connectorPath, connectorPoints, drawLine, isMirrored } from '@genoffice/pptx-render'
+import {
+  boxPivotProps,
+  canTurn,
+  fillToKonva,
+  headedLineProps,
+  isConnectorNode,
+  isEditableText,
+  strokeToKonva,
+} from './konva-adapter'
+import { TableGrips, TableStrips } from './TableGrips'
+import { tableGridlineSegments } from './table-gridlines'
 import { tableCellAtPoint, tableCellOverlayBox, tableLocalPointFromStage } from './table-hit'
+import { blockSelection } from './table-target'
 import {
   isOnTableBorder,
   makeTableCellSelection,
@@ -44,6 +58,10 @@ import {
 } from './table-selection'
 import { EDGE_GRIP_PX, isPromptPlaceholder, textHitAtPoint } from './text-hit-area'
 import type { EditCaret, EditPointsState } from './action-context'
+import { findOnSlide, memberOnSlide } from './group-members'
+import { MotionPathDraw } from './MotionPathDraw'
+import { MotionPathHandles } from './MotionPathHandles'
+import { motionPathFromPx, type PathDrawKind, type PathPointMenuRow } from './motion-path-edit'
 import {
   computeSnap,
   computeSpacingSnap,
@@ -52,16 +70,10 @@ import {
   type SpacingIndicator,
 } from './snap'
 import { NodeBody, StaticNode } from './NodeBody'
-import { aiChangedMarkColors, tableCellSelectionColors } from './canvas-colors'
+import { CANVAS_COLORS, aiChangedMarkColors, tableCellSelectionColors } from './canvas-colors'
 import { ZOOM_PREVIEW_EVENT } from './zoom-preview'
 import { useI18n } from './i18n/locale'
-import {
-  defaultDrawSize,
-  isLineDrawKind,
-  isStraightLineKind,
-  resolveDrawRect,
-  type DrawRect,
-} from './draw-shape'
+import { defaultDrawSize, isLineDrawKind, resolveDrawRect, type DrawRect } from './draw-shape'
 import { shapePreviewPath } from './components/gallery-previews'
 import { adjustHandleSpecs } from './adjust-handles'
 import {
@@ -417,12 +429,7 @@ interface Props {
   onEditText: (sourceId: string, caret?: EditCaret) => void
   /** preview=true: live preview commit during drag (not added to undo history, see EditTransformOp.preview);
    * groupId: geometry commit for a child while editing inside a group (box is in group-local coordinates) */
-  onTransform: (
-    sourceId: string,
-    box: { x: number; y: number; w: number; h: number; rotationDeg: number },
-    preview?: boolean,
-    groupId?: string,
-  ) => void
+  onTransform: (sourceId: string, box: GestureBox, preview?: boolean, groupId?: string) => void
   /** Click/double-click/drag-select a table cell: row/col are model coordinates */
   onEditTableCell: (sourceId: string, row: number, col: number, caret?: EditCaret) => void
   /** Currently selected rectangular cell range on a table (null when none) */
@@ -443,6 +450,10 @@ interface Props {
   /** Drag to resize a column (col is the tc index, wPx is the column's new width in slide px) */
   onTableColResize: (sourceId: string, col: number, wPx: number) => void
   onTableRowResize?: (sourceId: string, row: number, hPx: number) => void
+  /** Double click on the edge of a column: as wide as its text */
+  onTableColFit?: (sourceId: string, col: number) => void
+  /** Table Layout ▸ View Gridlines: the sides of cells that have no line are hinted at */
+  tableGridlines?: boolean
   images: Map<string, HTMLImageElement>
   /** Element/cell currently edited in the DOM overlay: canvas skips drawing its text (avoids ghosting under the overlay) */
   editingText?: { sourceId: string; cell?: { row: number; col: number } } | null
@@ -484,7 +495,7 @@ interface Props {
     },
   ) => void
   /** Shape draw mode (ribbon gallery pick): crosshair cursor, mousedown draws over anything; click = default size */
-  drawMode?: { kind: string } | null
+  drawMode?: { kind: string; look: ShapeRenderNode | null } | null
   /** Draw gesture committed: box to insert (slide px; flipH/flipV restore a line's drag direction) */
   onDrawCommit?: (rect: DrawRect) => void
   /** Draw mode cancelled from inside the canvas (Escape) */
@@ -500,6 +511,15 @@ interface Props {
   ) => void
   onEditPointsVertex?: (vertex: number | null) => void
   onEditPointsDragging?: (dragging: boolean) => void
+  /** The motion path of the effect in hand, drawn from its object; `editing` shows its points */
+  motionPath?: { sourceId: string; path: string; editing: boolean } | null
+  onMotionPath?: (path: string) => void
+  /** Edit Points on a motion path: a right-click on one of its points or on its line */
+  onMotionPathMenu?: (rows: PathPointMenuRow[], x: number, y: number) => void
+  /** A motion path being drawn for these objects; null from onPathDraw gives it up */
+  pathDraw?: { sourceIds: string[]; rows: number[] | null; kind: PathDrawKind } | null
+  /** The drawn path for each of those objects: it stays where it was drawn */
+  onPathDraw?: (paths: Record<string, string> | null) => void
 }
 
 /**
@@ -509,6 +529,18 @@ interface Props {
  * system unchanged), and the Stage container is absolutely positioned at -BLEED to align.
  */
 export const CANVAS_BLEED = 160
+
+/** Where a gesture leaves an object; `scaleText`: the text of a table goes along with its size */
+export interface GestureBox {
+  x: number
+  y: number
+  w: number
+  h: number
+  rotationDeg: number
+  scaleText?: boolean
+}
+const shiftOf = (e: Konva.KonvaEventObject<Event>): boolean =>
+  (e.evt as MouseEvent | undefined)?.shiftKey === true
 
 /* Screenshot-automation hook (fidelity-compare): window.__genofficeHidePhPrompts = true +
  * dispatching 'genoffice:hide-ph-prompts' hides empty-placeholder hints on the edit canvas. */
@@ -610,6 +642,9 @@ function applyChromeZoom(tr: Konva.Transformer, zoom: number, nodeCount: number)
 const ADJUST_HANDLE_FILL = '#ffc94d'
 const ADJUST_HANDLE_STROKE = '#a97d00'
 /** PowerPoint's Edit Points chrome: black vertex squares, white control squares (both themes). */
+/** What is being drawn, until it is known how the deck starts a new one */
+const PLAIN_LINE: RenderStroke = { color: '#000000', widthPx: 1.33, widthPt: 1 }
+
 const EDIT_POINT_FILL = '#000000'
 const EDIT_POINT_CONTROL_FILL = '#ffffff'
 const EDIT_POINT_SIZE = 7
@@ -865,6 +900,8 @@ export function SlideCanvas({
   onSelectTableCells,
   onTableColResize,
   onTableRowResize,
+  onTableColFit,
+  tableGridlines,
   onPlayMedia,
   onOpenContextTab,
   onContextMenu,
@@ -886,6 +923,11 @@ export function SlideCanvas({
   onEditPoints,
   onEditPointsVertex,
   onEditPointsDragging,
+  motionPath,
+  onMotionPath,
+  onMotionPathMenu,
+  pathDraw,
+  onPathDraw,
   ref,
 }: Props) {
   const trRef = useRef<Konva.Transformer>(null)
@@ -1333,6 +1375,15 @@ export function SlideCanvas({
     }
   }, [selectedIds, slide])
 
+  // the one table selected, as it lies on the slide: turned ones have no grips
+  const lone = selectedIds.length === 1 && slide.nodes.find((n) => n.sourceId === selectedIds[0])
+  const selTable =
+    lone && lone.type === 'table' && !lone.decoration && !lone.box.rotationDeg ? lone : null
+
+  const canTurnAll = selectedIds.every((id) => {
+    const n = findNodeDeep(slide.nodes, id)
+    return !n || canTurn(n)
+  })
   const ratioLocked =
     shiftHeld ||
     (selectedIds.length > 0 &&
@@ -1465,7 +1516,7 @@ export function SlideCanvas({
           // Click (no real drag) = insert at the predefined default size, PowerPoint-style
           const rect =
             Math.hypot(d.x2 - d.x1, d.y2 - d.y1) * zoom <= 3
-              ? { x: d.x1, y: d.y1, ...defaultDrawSize(drawMode.kind), click: true }
+              ? { x: d.x1, y: d.y1, ...defaultDrawSize(drawMode.kind, slide.scale), click: true }
               : resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift)
           onDrawCommit(rect)
           return
@@ -1530,40 +1581,53 @@ export function SlideCanvas({
           {...bgFill(slide, images)}
         />
         {slide.nodes.map((n) => (
-          <NodeView
-            key={n.id}
-            node={n}
-            onSelect={onSelect}
-            onEditText={onEditText}
-            onTransform={commitGesture}
-            gestureCancelRef={gestureCancelRef}
-            onTransformCancel={onTransformCancel}
-            onEditTableCell={onEditTableCell}
-            tableSelection={tableSelection}
-            onSelectTableCells={onSelectTableCells}
-            clientToTableCell={clientToTableCell}
-            onPlayMedia={onPlayMedia}
-            onOpenContextTab={onOpenContextTab}
-            onDragGuides={(g, sp) => {
-              setGuides(g)
-              setSpacing(sp ?? [])
-            }}
-            snapTargets={snapTargets}
-            images={images}
-            editingText={editingText}
-            livePreview={selectedIds.length === 1}
-            zoom={zoom}
-            multiDrag={selectedIds.length > 1 && selectedIds.includes(n.sourceId)}
-            onDuplicateTo={onDuplicateTo ? requestDuplicate : undefined}
-            entered={n.sourceId === enteredGroupId}
-            onEnterGroup={onEnterGroup}
-            selectedIds={selectedIds}
-            selBBox={selBBox}
-            spacingBoxes={spacingBoxes}
-            suppressClickRef={suppressClickRef}
-            selStroke={selStroke}
-            selHairline={hairline}
-          />
+          <Fragment key={n.id}>
+            <NodeView
+              node={n}
+              onSelect={onSelect}
+              onEditText={onEditText}
+              onTransform={commitGesture}
+              gestureCancelRef={gestureCancelRef}
+              onTransformCancel={onTransformCancel}
+              onEditTableCell={onEditTableCell}
+              tableSelection={tableSelection}
+              onSelectTableCells={onSelectTableCells}
+              clientToTableCell={clientToTableCell}
+              tableGridlines={tableGridlines}
+              onPlayMedia={onPlayMedia}
+              onOpenContextTab={onOpenContextTab}
+              onDragGuides={(g, sp) => {
+                setGuides(g)
+                setSpacing(sp ?? [])
+              }}
+              snapTargets={snapTargets}
+              images={images}
+              editingText={editingText}
+              livePreview={selectedIds.length === 1}
+              zoom={zoom}
+              multiDrag={selectedIds.length > 1 && selectedIds.includes(n.sourceId)}
+              onDuplicateTo={onDuplicateTo ? requestDuplicate : undefined}
+              entered={n.sourceId === enteredGroupId}
+              onEnterGroup={onEnterGroup}
+              selectedIds={selectedIds}
+              selBBox={selBBox}
+              spacingBoxes={spacingBoxes}
+              suppressClickRef={suppressClickRef}
+              selStroke={selStroke}
+              selHairline={hairline}
+            />
+            {n.type === 'table' && !n.decoration && !n.box.rotationDeg && onSelectTableCells && (
+              <TableStrips
+                table={n}
+                zoom={zoom}
+                bleed={CANVAS_BLEED}
+                onPick={(axis, span) => {
+                  onSelect(n.sourceId, false)
+                  onSelectTableCells(blockSelection(n, { [axis]: span }))
+                }}
+              />
+            )}
+          </Fragment>
         ))}
         {guides.map((g, i) =>
           g.axis === 'v' ? (
@@ -1626,52 +1690,30 @@ export function SlideCanvas({
           drawPreview &&
           (() => {
             const p = drawPreview
-            // Line kinds preview with their real endpoints (flips encode leftward/upward drags)
-            const sx = p.flipH ? p.x + p.w : p.x
-            const sy = p.flipV ? p.y + p.h : p.y
-            const ex = p.flipH ? p.x : p.x + p.w
-            const ey = p.flipV ? p.y : p.y + p.h
-            const lineW = 1.33 // 1pt, same as the inserted stroke
-            if (isStraightLineKind(drawMode.kind)) {
-              return drawMode.kind === 'line' ? (
-                <Line
-                  points={[sx, sy, ex, ey]}
-                  stroke="#000000"
-                  strokeWidth={lineW}
-                  listening={false}
-                />
-              ) : (
-                <Arrow
-                  points={[sx, sy, ex, ey]}
-                  stroke="#000000"
-                  fill="#000000"
-                  strokeWidth={lineW}
-                  pointerAtEnding
-                  pointerAtBeginning={drawMode.kind === 'lineArrowDouble'}
-                  pointerLength={8}
-                  pointerWidth={6}
-                  listening={false}
-                />
-              )
+            const { kind, look } = drawMode
+            const w = Math.max(p.w, 1)
+            const h = Math.max(p.h, 1)
+            // a plain line until it is known how a new one looks
+            const lineLook = look ? look.stroke : PLAIN_LINE
+            const stroke = strokeToKonva(lineLook, { w, h })
+            if (isLineDrawKind(kind)) {
+              if (!lineLook) return null
+              const preset = look?.presetGeometry ?? 'line'
+              const points = connectorPoints(preset, p.w, p.h, !!p.flipH, !!p.flipV)
+              const line = drawLine(connectorPath(preset, points), lineLook, slide.scale)
+              return <Path x={p.x} y={p.y} {...headedLineProps(line, stroke)} listening={false} />
             }
-            if (isLineDrawKind(drawMode.kind)) {
-              const mx = (sx + ex) / 2
-              const d =
-                drawMode.kind === 'lineBent'
-                  ? `M ${sx} ${sy} L ${mx} ${sy} L ${mx} ${ey} L ${ex} ${ey}`
-                  : `M ${sx} ${sy} C ${sx + (ex - sx) * 0.6} ${sy} ${sx + (ex - sx) * 0.4} ${ey} ${ex} ${ey}`
-              return <Path data={d} stroke="#000000" strokeWidth={lineW} listening={false} />
-            }
-            const d = shapePreviewPath(drawMode.kind, Math.max(p.w, 1), Math.max(p.h, 1))
+            const d = shapePreviewPath(kind, w, h)
+            const fill = look && fillToKonva(look.fill, w, h, images)
             if (d)
               return (
                 <Path
                   x={p.x}
                   y={p.y}
                   data={d}
-                  fill="rgba(196,62,28,0.45)"
-                  stroke="#C43E1C"
-                  strokeWidth={1 / Math.max(zoom, 0.1)}
+                  opacity={0.6}
+                  {...fill}
+                  {...stroke}
                   listening={false}
                 />
               )
@@ -1689,92 +1731,18 @@ export function SlideCanvas({
               />
             )
           })()}
-        {(() => {
-          if (selectedIds.length !== 1) return null
-          const n = slide.nodes.find((x) => x.sourceId === selectedIds[0])
-          if (!n || n.type !== 'table' || n.decoration || n.box.rotationDeg) return null
-          const tbl = n as TableRenderNode
-          // One grip per grid boundary; only boundaries a merged cell spans across are skipped
-          const spansX = (b: number) => tbl.cells.some((c) => c.x < b - 0.5 && c.x + c.w > b + 0.5)
-          const spansY = (b: number) => tbl.cells.some((c) => c.y < b - 0.5 && c.y + c.h > b + 0.5)
-          // rtl tables render mirrored: gridX stays logical, so visual boundary = width − gridX
-          const tblGridW = tbl.gridX[tbl.gridX.length - 1] ?? n.box.w
-          const visX = (i: number) => (tbl.rtl ? tblGridW - tbl.gridX[i]! : tbl.gridX[i]!)
-          const gripHalf = Math.min(3, 2.5 / Math.max(zoom, 0.1))
-          const gripW = gripHalf * 2
-          const gripDragDist = 3 / Math.max(zoom, 0.1)
-          return [
-            ...tbl.gridX.slice(1).flatMap((_, col) =>
-              spansX(visX(col + 1))
-                ? []
-                : [
-                    <Rect
-                      key={`colgrip_${col}`}
-                      x={n.box.x + visX(col + 1) - gripHalf}
-                      y={n.box.y}
-                      width={gripW}
-                      height={n.box.h}
-                      fill="transparent"
-                      draggable
-                      dragDistance={gripDragDist}
-                      dragBoundFunc={(pos) => ({ x: pos.x, y: n.box.y + CANVAS_BLEED })}
-                      onMouseEnter={(e) => {
-                        const st = e.target.getStage()
-                        if (st) st.container().style.cursor = 'col-resize'
-                      }}
-                      onMouseLeave={(e) => {
-                        const st = e.target.getStage()
-                        if (st) st.container().style.cursor = 'default'
-                      }}
-                      onDragEnd={(e) => {
-                        // rtl: the grip is the column's visual-left edge; width grows leftward
-                        const newW = Math.max(
-                          12,
-                          tbl.rtl
-                            ? n.box.x + visX(col) - (e.target.x() + gripHalf)
-                            : e.target.x() + gripHalf - (n.box.x + tbl.gridX[col]!),
-                        )
-                        onTableColResize(n.sourceId, col, newW)
-                      }}
-                    />,
-                  ],
-            ),
-            ...(onTableRowResize
-              ? tbl.gridY.slice(1).flatMap((b, row) =>
-                  spansY(b)
-                    ? []
-                    : [
-                        <Rect
-                          key={`rowgrip_${row}`}
-                          x={n.box.x}
-                          y={n.box.y + b - gripHalf}
-                          width={n.box.w}
-                          height={gripW}
-                          fill="transparent"
-                          draggable
-                          dragDistance={gripDragDist}
-                          dragBoundFunc={(pos) => ({ x: n.box.x + CANVAS_BLEED, y: pos.y })}
-                          onMouseEnter={(e) => {
-                            const st = e.target.getStage()
-                            if (st) st.container().style.cursor = 'row-resize'
-                          }}
-                          onMouseLeave={(e) => {
-                            const st = e.target.getStage()
-                            if (st) st.container().style.cursor = 'default'
-                          }}
-                          onDragEnd={(e) => {
-                            const newH = Math.max(
-                              10,
-                              e.target.y() + gripHalf - (n.box.y + tbl.gridY[row]!),
-                            )
-                            onTableRowResize(n.sourceId, row, newH)
-                          }}
-                        />,
-                      ],
-                )
-              : []),
-          ]
-        })()}
+        {selTable && (
+          <TableGrips
+            table={selTable}
+            zoom={zoom}
+            stroke={selStroke}
+            bleed={CANVAS_BLEED}
+            onColumn={(col, wPx) => onTableColResize(selTable.sourceId, col, wPx)}
+            onRow={(row, hPx) => onTableRowResize?.(selTable.sourceId, row, hPx)}
+            onFit={(col) => onTableColFit?.(selTable.sourceId, col)}
+            givenUp={() => gestureCancelRef.current}
+          />
+        )}
         {/* Connector selection highlight: dashed bounding box (no transform handles) */}
         {selectedIds.flatMap((id) => {
           const n = slide.nodes.find((x) => x.sourceId === id)
@@ -1834,7 +1802,7 @@ export function SlideCanvas({
       <Layer x={CANVAS_BLEED} y={CANVAS_BLEED} listening={!drawMode}>
         <Transformer
           ref={trRef}
-          rotateEnabled
+          rotateEnabled={canTurnAll}
           // Rotating locks onto the 45° multiples when within a few degrees (PowerPoint-style snap)
           rotationSnaps={ROTATION_SNAPS}
           rotationSnapTolerance={ROTATION_SNAP_TOLERANCE}
@@ -1930,6 +1898,28 @@ export function SlideCanvas({
               />
             )
           })()}
+        {motionPath &&
+          onMotionPath &&
+          !editingText &&
+          (() => {
+            const at = findOnSlide(slide.nodes, motionPath.sourceId)
+            if (!at) return null
+            // a member's path starts from where it stands on the slide
+            const { box } = memberOnSlide(at.node, at.groups)
+            return (
+              <MotionPathHandles
+                path={motionPath.path}
+                origin={{ x: box.x + box.w / 2, y: box.y + box.h / 2 }}
+                slideW={slide.widthPx}
+                slideH={slide.heightPx}
+                zoom={zoom}
+                chromeScale={chromeScale}
+                editing={motionPath.editing}
+                onChange={onMotionPath}
+                onMenu={onMotionPathMenu}
+              />
+            )
+          })()}
         {onAdjust &&
           !editPoints &&
           selectedIds.length === 1 &&
@@ -1946,6 +1936,36 @@ export function SlideCanvas({
                 zoom={zoom}
                 chromeScale={chromeScale}
                 onAdjust={(adjust, preview) => onAdjust(id, adjust, preview)}
+              />
+            )
+          })()}
+        {pathDraw &&
+          onPathDraw &&
+          !editingText &&
+          (() => {
+            const frames = pathDraw.sourceIds.flatMap((id) => {
+              const at = findOnSlide(slide.nodes, id)
+              if (!at) return []
+              const { box } = memberOnSlide(at.node, at.groups)
+              const frame = { w: slide.widthPx, h: slide.heightPx }
+              return [{ id, x: box.x + box.w / 2, y: box.y + box.h / 2, ...frame }]
+            })
+            if (!frames.length) return null
+            return (
+              <MotionPathDraw
+                // another tool starts from nothing
+                key={pathDraw.kind}
+                kind={pathDraw.kind}
+                slideW={slide.widthPx}
+                slideH={slide.heightPx}
+                zoom={zoom}
+                chromeScale={chromeScale}
+                onDone={(cmds) =>
+                  onPathDraw(
+                    Object.fromEntries(frames.map((f) => [f.id, motionPathFromPx(cmds, f)])),
+                  )
+                }
+                onCancel={() => onPathDraw(null)}
               />
             )
           })()}
@@ -2164,6 +2184,7 @@ interface NodeProps {
   tableSelection?: TableCellSelection | null
   onSelectTableCells?: (sel: TableCellSelection | null) => void
   clientToTableCell?: (tbl: TableRenderNode, clientX: number, clientY: number) => CellCoord | null
+  tableGridlines?: boolean
   onPlayMedia?: Props['onPlayMedia']
   onOpenContextTab?: Props['onOpenContextTab']
   onDragGuides: (g: Guide[], spacing?: SpacingIndicator[]) => void
@@ -2213,6 +2234,7 @@ function NodeView({
   tableSelection,
   onSelectTableCells,
   clientToTableCell,
+  tableGridlines,
   onPlayMedia,
   onOpenContextTab,
   onDragGuides,
@@ -2634,9 +2656,15 @@ function NodeView({
       }
       const sx = Math.abs(t.scaleX())
       const sy = Math.abs(t.scaleY())
+      const from = startBoxRef.current
+      const grown = [(box.w * sx) / from.w, (box.h * sy) / from.h] as const
+      // Shift on a corner takes the text of a table along
+      const scaled =
+        node.type === 'table' && shiftOf(e) && Math.abs(grown[0] - grown[1]) < 0.01 * grown[0]
       onTransform(
         node.sourceId,
         {
+          ...(scaled ? { scaleText: true } : {}),
           // The offset point stays the drawn box's center at any scale, so the model's
           // unrotated top-left is always position − half of the NEW size
           x: t.x() - (box.w * sx) / 2,
@@ -2709,8 +2737,8 @@ function NodeView({
     const pos = g?.getStage()?.getPointerPosition()
     if (!g || !pos) return false
     const local = g.getAbsoluteTransform().copy().invert().point(pos)
-    // NodeBody counter-flips the text, so mirror the point back into text coordinates
-    const p = { x: box.flipH ? box.w - local.x : local.x, y: box.flipV ? box.h - local.y : local.y }
+    // NodeBody mirrors a flipped shape's text back, so the point goes the same way
+    const p = { x: isMirrored(box) ? box.w - local.x : local.x, y: local.y }
     const z = Math.max(zoom, 0.1)
     return textHitAtPoint(node as ShapeRenderNode, box, p, 4 / z, EDGE_GRIP_PX / z)
   }
@@ -2809,6 +2837,18 @@ function NodeView({
             editingText && editingText.sourceId === node.sourceId ? editingText.cell : undefined
           }
         />
+        {node.type === 'table' &&
+          tableGridlines &&
+          tableGridlineSegments(node.cells).map((points, i) => (
+            <Line
+              key={`grid${i}`}
+              points={points}
+              stroke={CANVAS_COLORS.tableGridline}
+              strokeWidth={1 / Math.max(zoom, 0.1)}
+              dash={[3 / Math.max(zoom, 0.1), 3 / Math.max(zoom, 0.1)]}
+              listening={false}
+            />
+          ))}
         {/* Multi-cell table selection tint and outline (screen-only, follows table rotation/flip) */}
         {node.type === 'table' &&
           tableSelection &&

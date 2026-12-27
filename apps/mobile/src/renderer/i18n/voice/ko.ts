@@ -68,6 +68,9 @@ export const ko = {
   voiceNoticeNotRecording: '전화나 다른 앱이 마이크를 쓰고 있습니다.',
   voiceNoticeOpenApp: '녹음을 이어 가려면 앱을 열어 두세요.',
   voiceNoticeNoSound: '마이크에서 소리가 들어오지 않습니다. 녹음은 계속합니다.',
+  voiceOtherMicrophones: '다른 마이크 써 보기',
+  voiceTryingMicrophone: '{name} 확인 중입니다. 말해 보세요.',
+  voiceSilentToo: '{name}에서도 소리가 들어오지 않습니다.',
   voiceNoticeNoSpeech: '30분 동안 말소리가 없었습니다. 아직 녹음하고 있나요?',
   voiceNoticePausedLong: '녹음을 멈춘 지 30분이 지났습니다. 이어서 녹음할까요, 마칠까요?',
   voiceNoticeDiskLow: '저장 공간이 거의 찼습니다. 다 되면 거기까지 저장하고 녹음을 마칩니다.',
@@ -131,7 +134,7 @@ export const ko = {
   voiceNoSpeech: '말소리를 찾지 못했습니다.',
   voiceStaysWhileFetchingAndroid: '앱을 나가도 계속 받습니다.',
   voiceStaysWhileFetchingIos: '앱을 나가면 쉬었다가 돌아오면 이어서 받습니다.',
-  voiceStaysWhileHearingAndroid: '앱을 나가도 계속 옮깁니다.',
+  voiceStaysWhileHearingAndroid: '앱을 나가도 계속 옮깁니다. 앱을 열어 두면 더 빨리 끝납니다.',
   voiceStaysWhileHearingIos:
     '옮기는 동안 화면을 켜 둡니다. 앱을 나가면 쉬었다가 돌아오면 이어집니다.',
   voiceSendToPc: 'PC로 보내기',

@@ -343,6 +343,10 @@ export class VoicePhone {
         else if (request.type === 'pause') this.record(this.status.durationMs, { state: 'paused' })
         else if (request.type === 'resume') {
           this.record(this.status.durationMs, { state: 'recording' })
+        } else if (request.type === 'pick') {
+          // The one in use goes on until this one is heard.
+          const device = this.status.others!.find(({ id }) => id === request.device)!
+          this.record(this.status.durationMs, { pick: { device, silent: false } })
         } else if (request.type === 'keep-recording') {
           this.record(this.status.durationMs, { confirmFromMs: null, notices: [] })
         } else if (request.type === 'discard-and-finish') {
@@ -559,6 +563,9 @@ export class VoicePhone {
         this.files.delete(build)
         return null
       }
+      case 'mobile_voice_build_drop':
+        this.files.delete(args.build as string)
+        return null
       case 'mobile_voice_note_pick': {
         if (this.place === null) return null
         const name = args.name as string
@@ -624,6 +631,8 @@ export class VoicePhone {
       case 'mobile_get_app_prefs':
       case 'mobile_set_app_prefs':
         return this.prefs
+      case 'mobile_home_storage_usage':
+        return { recoveryBytes: 0, tempBytes: 0, backupBytes: 0 }
       case 'mobile_get_ai_settings':
       case 'mobile_set_ai_settings':
         return {

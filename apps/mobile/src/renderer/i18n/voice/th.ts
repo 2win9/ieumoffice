@@ -68,6 +68,9 @@ export const th = {
   voiceNoticeNotRecording: 'สายโทรเข้าหรือแอปอื่นกำลังใช้ไมโครโฟน',
   voiceNoticeOpenApp: 'เปิดแอปไว้เพื่ออัดเสียงต่อ',
   voiceNoticeNoSound: 'ไม่มีเสียงเข้ามาจากไมโครโฟน การอัดเสียงยังดำเนินต่อไป',
+  voiceOtherMicrophones: 'ลองใช้ไมโครโฟนอื่น',
+  voiceTryingMicrophone: 'กำลังตรวจสอบ {name} ลองพูดอะไรสักอย่าง',
+  voiceSilentToo: 'ไม่มีเสียงเข้ามาจาก {name} เช่นกัน',
   voiceNoticeNoSpeech: 'ไม่มีใครพูดมา 30 นาทีแล้ว ยังอัดเสียงอยู่หรือไม่',
   voiceNoticePausedLong: 'หยุดอัดเสียงชั่วคราวมา 30 นาทีแล้ว จะอัดต่อหรือจบ',
   voiceNoticeDiskLow: 'ที่เก็บข้อมูลใกล้เต็ม เมื่อพื้นที่หมด เสียงจะถูกเก็บไว้และการอัดจะจบลง',
@@ -131,7 +134,7 @@ export const th = {
   voiceNoSpeech: 'ไม่พบเสียงพูด',
   voiceStaysWhileFetchingAndroid: 'ออกจากแอปแล้วก็ยังดาวน์โหลดต่อ',
   voiceStaysWhileFetchingIos: 'การดาวน์โหลดจะพักเมื่อคุณออกจากแอป และทำต่อเมื่อกลับมา',
-  voiceStaysWhileHearingAndroid: 'ออกจากแอปแล้วก็ยังถอดเสียงต่อ',
+  voiceStaysWhileHearingAndroid: 'ออกจากแอปแล้วก็ยังถอดเสียงต่อ ถ้าเปิดแอปค้างไว้จะเสร็จเร็วขึ้น',
   voiceStaysWhileHearingIos:
     'หน้าจอจะเปิดค้างไว้ระหว่างถอดเสียง จะพักเมื่อคุณออกจากแอป และทำต่อเมื่อกลับมา',
   voiceSendToPc: 'ส่งไปยังคอมพิวเตอร์',

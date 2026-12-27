@@ -72,6 +72,9 @@ export const nl = {
   voiceNoticeNotRecording: 'Een gesprek of een andere app gebruikt de microfoon.',
   voiceNoticeOpenApp: 'Houd de app open om te blijven opnemen.',
   voiceNoticeNoSound: 'Er komt geen geluid van de microfoon. De opname gaat door.',
+  voiceOtherMicrophones: 'Een andere microfoon proberen',
+  voiceTryingMicrophone: '{name} wordt gecontroleerd. Zeg iets.',
+  voiceSilentToo: 'Ook van {name} komt geen geluid.',
   voiceNoticeNoSpeech: 'Er is al 30 minuten niet gesproken. Ben je nog aan het opnemen?',
   voiceNoticePausedLong: 'De opname is al 30 minuten gepauzeerd. Doorgaan of beëindigen?',
   voiceNoticeDiskLow:
@@ -143,7 +146,8 @@ export const nl = {
   voiceStaysWhileFetchingAndroid: 'Het downloaden gaat door als je de app verlaat.',
   voiceStaysWhileFetchingIos:
     'Het downloaden wacht als je de app verlaat en gaat verder als je terugkomt.',
-  voiceStaysWhileHearingAndroid: 'Dit gaat door als je de app verlaat.',
+  voiceStaysWhileHearingAndroid:
+    'Dit gaat door als je de app verlaat. Met de app open is het sneller klaar.',
   voiceStaysWhileHearingIos:
     'Het scherm blijft aan tijdens het uitschrijven. Het wacht als je de app verlaat en gaat verder als je terugkomt.',
   voiceSendToPc: 'Naar computer sturen',

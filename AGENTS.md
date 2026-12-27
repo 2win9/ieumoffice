@@ -43,14 +43,17 @@ openoffice/
 │   │   ├── mobile.md              ← 모바일 앱(Android·iOS, Tauri 2) 계획(1차 구현됨, 실기기 확인 남음)
 │   │   ├── mobile-scope.md        ← 모바일 기능 범위: PC와 맞추기, 1판·2판, PDF 도구·스캔(확정)
 │   │   ├── mobile-design-system.md ← 모바일 디자인 시스템: 토큰·창 크기·부품·AI 보임 규칙(확정, 1·2단계 구현)
+│   │   ├── mobile-pdf-study.md   ← 모바일 PDF 읽기·공부 도구: 저장 형식·코드 자리·규칙(구현됨, 실기기 확인 남음)
 │   │   ├── mobile-v2/README.md    ← 모바일 2판: 갈래·순서·자리 표(바탕 구현됨, 2판 가지)
 │   │   ├── ods-open-export.md     ← ODS 불러오기·내보내기 계획(1·2단계 구현됨, 사람 확인 남음)
 │   │   ├── pdf-reading-assist.md  ← PDF 읽기 도우미 계획
 │   │   ├── pdf-tools.md           ← PDF 도구 모음 계획(초안)
 │   │   ├── print-upgrade.md       ← 인쇄 기능 고도화 계획(구현됨, 사람 확인 남음)
 │   │   ├── project-folder.md      ← 프로젝트 폴더(AI 맥락을 폴더 단위로) 계획(확정)
+│   │   ├── project-workspace.md   ← 프로젝트를 이어진 문서 묶음으로 다시 짓기(공통 내용 맞추기, 일 맡기기, 에이전트 합치기) 계획(확정, 구현 전)
 │   │   ├── scan-upgrade.md        ← 모바일 문서 스캔 고도화(묶음·보정·책 스캔·엔진) 계획(구현됨, 사람 확인 남음)
 │   │   ├── skills-v2.md           ← 스킬 고도화(만들기·고치기·나누기·스킬 모음) 계획(방향 확정)
+│   │   ├── slides-powerpoint-parity.md ← 슬라이드 편집기를 PowerPoint와 맞추기 계획(확정, 진행 중)
 │   │   ├── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
 │   │   ├── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
 │   │   └── voice-note.md          ← 녹음 노트(녹음, 화자 나눈 받아쓰기) 계획(PC와 모바일 배포, 실기기 확인 남음)
@@ -95,6 +98,7 @@ openoffice/
 │   ├── pptx-render/AGENTS.md      ← 슬라이드 그리기
 │   ├── xlsx-gateway/AGENTS.md     ← 엑셀 저장 경로
 │   ├── pdf2docx/AGENTS.md         ← PDF → 워드 변환
+│   ├── pdf-ops/AGENTS.md          ← PC와 모바일 공용 PDF 도구(쪽 편집·분할·압축·암호 설정)
 │   ├── pdf-structure/AGENTS.md    ← PDF 문서 나무, Markdown·EPUB 변환, AI 페이지 읽기·번역, 결과 보관소
 │   ├── html2docx/AGENTS.md        ← HTML → 워드 변환
 │   ├── xmind-engine/AGENTS.md     ← 마인드맵 파일 엔진(열기, 원본 보존, 맞추기, 개요 글, 테마 표)

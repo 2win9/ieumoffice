@@ -73,6 +73,9 @@ export const pt = {
   voiceNoticeNotRecording: 'Uma ligação ou outro app está usando o microfone.',
   voiceNoticeOpenApp: 'Deixe o app aberto para continuar gravando.',
   voiceNoticeNoSound: 'Nenhum som vem do microfone. A gravação continua.',
+  voiceOtherMicrophones: 'Testar outro microfone',
+  voiceTryingMicrophone: 'Verificando {name}. Diga algo.',
+  voiceSilentToo: 'Também não vem som de {name}.',
   voiceNoticeNoSpeech: 'Ninguém falou nos últimos 30 minutos. Você ainda está gravando?',
   voiceNoticePausedLong: 'A gravação está em pausa há 30 minutos. Continuar ou encerrar?',
   voiceNoticeDiskLow:
@@ -144,7 +147,8 @@ export const pt = {
   voiceStaysWhileFetchingAndroid: 'O download continua quando você sai do app.',
   voiceStaysWhileFetchingIos:
     'O download espera quando você sai do app e continua quando você volta.',
-  voiceStaysWhileHearingAndroid: 'A transcrição continua quando você sai do app.',
+  voiceStaysWhileHearingAndroid:
+    'A transcrição continua quando você sai do app. Com o app aberto, ela termina mais rápido.',
   voiceStaysWhileHearingIos:
     'A tela fica acesa durante a transcrição. Ela espera quando você sai do app e continua quando você volta.',
   voiceSendToPc: 'Enviar ao computador',

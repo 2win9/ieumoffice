@@ -7,7 +7,12 @@ let openCount = 0
 const listeners = new Set<() => void>()
 const notify = (): void => listeners.forEach((l) => l())
 
-export function useEscOverlay(open: boolean, onEscape?: () => void): void {
+/**
+ * `first`: the overlay takes the key before anything it opened over, which does not get it. A list of
+ * the ribbon is open while the caret stays in the text, and the text would end its editing. A field in
+ * the overlay itself still gets it.
+ */
+export function useEscOverlay(open: boolean, onEscape?: () => void, first = false): void {
   const cb = useRef(onEscape)
   useEffect(() => {
     cb.current = onEscape
@@ -17,15 +22,20 @@ export function useEscOverlay(open: boolean, onEscape?: () => void): void {
     openCount++
     notify()
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') cb.current?.()
+      if (e.key !== 'Escape') return
+      if (first && !(e.target instanceof HTMLInputElement)) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+      cb.current?.()
     }
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, first)
     return () => {
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, first)
       openCount--
       notify()
     }
-  }, [open])
+  }, [open, first])
 }
 
 export function useEscOverlayOpen(): boolean {

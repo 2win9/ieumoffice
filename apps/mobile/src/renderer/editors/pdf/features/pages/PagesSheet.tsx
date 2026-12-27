@@ -94,8 +94,13 @@ export function PagesSheet(props: PagesSheetProps) {
       const el = tiles.current.get(visible[pos]!)
       if (!el) continue
       const r = el.getBoundingClientRect()
-      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-        return x > r.left + r.width / 2 ? pos + 1 : pos
+      // The dragged page is drawn under the finger, over the page it goes to: what counts is its
+      // own place in the grid.
+      const [dx, dy] = visible[pos] === drag?.page ? [drag!.dx, drag!.dy] : [0, 0]
+      const left = r.left - dx
+      const top = r.top - dy
+      if (x >= left && x <= left + r.width && y >= top && y <= top + r.height) {
+        return x > left + r.width / 2 ? pos + 1 : pos
       }
     }
     return null
@@ -168,7 +173,8 @@ export function PagesSheet(props: PagesSheetProps) {
         </div>
 
         <ol className="m-pdf-pages-grid" data-testid="pdf-pages-grid">
-          {visible.map((page, pos) => {
+          {/* closed, the sheet shows none of this: a tile for each page would be made all the same */}
+          {(open ? visible : []).map((page, pos) => {
             const isBlank = page >= documentPages
             const size = pageDisplaySize(edits, documentPages, pageGeom, page)
             const wide = size.width / size.height >= 0.75

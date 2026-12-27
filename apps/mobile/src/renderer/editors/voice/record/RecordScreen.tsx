@@ -23,6 +23,7 @@ import type { Say } from '../format'
 import type { RecordingDesk } from '../host/recorder'
 import type { VoiceService } from '../host/service'
 import { VoiceFrame } from '../VoiceFrame'
+import { OtherMicrophones } from './OtherMicrophones'
 import { Questions } from './Questions'
 import { Wave } from './Wave'
 
@@ -178,6 +179,7 @@ export function RecordScreen({
               stands ? <IconVoiceMic size={iconPx('m')} /> : <IconVoicePause size={iconPx('m')} />
             }
             disabled={busy}
+            onMouseDown={leaveCaret}
             onClick={() => void order({ type: stands ? 'resume' : 'pause' })}
             data-testid="voice-pause"
           >
@@ -245,6 +247,12 @@ export function RecordScreen({
               <Button onClick={() => void bridge.openSettings().catch(() => {})}>
                 {t('voiceOpenSettings')}
               </Button>
+            )}
+            {notice.type === 'no-sound' && (
+              <OtherMicrophones
+                status={status}
+                onPick={(device) => void order({ type: 'pick', device })}
+              />
             )}
           </div>
         ),

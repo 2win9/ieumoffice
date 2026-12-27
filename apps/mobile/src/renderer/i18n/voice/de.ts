@@ -75,6 +75,9 @@ export const de = {
   voiceNoticeNotRecording: 'Ein Anruf oder eine andere App verwendet das Mikrofon.',
   voiceNoticeOpenApp: 'Lass die App offen, damit die Aufnahme weitergeht.',
   voiceNoticeNoSound: 'Vom Mikrofon kommt kein Ton. Die Aufnahme läuft weiter.',
+  voiceOtherMicrophones: 'Anderes Mikrofon ausprobieren',
+  voiceTryingMicrophone: '{name} wird geprüft. Sag etwas.',
+  voiceSilentToo: 'Auch von {name} kommt kein Ton.',
   voiceNoticeNoSpeech: 'Seit 30 Minuten hat niemand gesprochen. Nimmst du noch auf?',
   voiceNoticePausedLong: 'Die Aufnahme ist seit 30 Minuten pausiert. Fortsetzen oder beenden?',
   voiceNoticeDiskLow:
@@ -147,7 +150,8 @@ export const de = {
   voiceStaysWhileFetchingAndroid: 'Der Download geht weiter, wenn du die App verlässt.',
   voiceStaysWhileFetchingIos:
     'Der Download pausiert, wenn du die App verlässt, und geht weiter, wenn du zurückkommst.',
-  voiceStaysWhileHearingAndroid: 'Das geht weiter, wenn du die App verlässt.',
+  voiceStaysWhileHearingAndroid:
+    'Das geht weiter, wenn du die App verlässt. Mit geöffneter App ist es schneller fertig.',
   voiceStaysWhileHearingIos:
     'Der Bildschirm bleibt währenddessen an. Wenn du die App verlässt, pausiert es und geht weiter, wenn du zurückkommst.',
   voiceSendToPc: 'An Computer senden',

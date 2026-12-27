@@ -72,6 +72,9 @@ export const cs = {
   voiceNoticeNotRecording: 'Mikrofon používá hovor nebo jiná aplikace.',
   voiceNoticeOpenApp: 'Chcete-li nahrávat dál, nechte aplikaci otevřenou.',
   voiceNoticeNoSound: 'Z mikrofonu nepřichází zvuk. Nahrávání pokračuje.',
+  voiceOtherMicrophones: 'Zkusit jiný mikrofon',
+  voiceTryingMicrophone: 'Zkouší se {name}. Řekněte něco.',
+  voiceSilentToo: 'Ani z mikrofonu {name} nepřichází zvuk.',
   voiceNoticeNoSpeech: 'Už 30 minut nikdo nemluvil. Ještě nahráváte?',
   voiceNoticePausedLong: 'Nahrávání je pozastaveno 30 minut. Pokračovat, nebo ukončit?',
   voiceNoticeDiskLow: 'Úložiště je téměř plné. Až dojde místo, nahrávka se uloží a ukončí.',
@@ -138,7 +141,8 @@ export const cs = {
   voiceNoSpeech: 'Nebyla nalezena žádná řeč.',
   voiceStaysWhileFetchingAndroid: 'Stahování pokračuje, i když aplikaci opustíte.',
   voiceStaysWhileFetchingIos: 'Když aplikaci opustíte, stahování čeká a po návratu pokračuje.',
-  voiceStaysWhileHearingAndroid: 'Přepis pokračuje, i když aplikaci opustíte.',
+  voiceStaysWhileHearingAndroid:
+    'Přepis pokračuje, i když aplikaci opustíte. S otevřenou aplikací bude hotový dřív.',
   voiceStaysWhileHearingIos:
     'Během přepisu zůstává obrazovka zapnutá. Když aplikaci opustíte, přepis čeká a po návratu pokračuje.',
   voiceSendToPc: 'Poslat do počítače',
