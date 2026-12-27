@@ -44,6 +44,30 @@ export function refitLines(p: HTMLElement): void {
   }
 }
 
+/**
+ * A break within a paragraph is a newline in its text. The browser shows no line after one that ends
+ * the paragraph, and puts what is typed there before it, unless something holds that line open.
+ */
+export function holdLastLine(p: HTMLElement): void {
+  let last: ChildNode | null = p.lastChild
+  while (last?.lastChild) last = last.lastChild
+  if (last instanceof Text && last.data.endsWith('\n')) last.after(document.createElement('br'))
+}
+
+/** Breaks the line where `range` is, and leaves it after the break. */
+export function breakLine(root: HTMLElement, range: Range): void {
+  range.deleteContents()
+  const newline = document.createTextNode('\n')
+  range.insertNode(newline)
+  // what is left of the text node the caret was at the end of
+  const rest = newline.nextSibling
+  if (rest instanceof Text && !rest.length) rest.remove()
+  const p = [...root.children].find((el) => el.contains(newline))
+  if (p instanceof HTMLElement) holdLastLine(p)
+  range.setStartAfter(newline)
+  range.collapse(true)
+}
+
 /** Shows a space before or after a paragraph that was set to `pt`. */
 export function respace(p: HTMLElement, side: 'before' | 'after', pt: number): void {
   const root = p.parentElement

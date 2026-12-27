@@ -36,7 +36,8 @@ import {
 import { makeTable } from './helpers/table'
 
 const typed = vi.hoisted(() => ({ caret: undefined as number | undefined, log: [] as string[] }))
-vi.mock('../src/renderer/active-edit', () => ({
+vi.mock('../src/renderer/active-edit', async (original) => ({
+  ...(await original<object>()),
   caretOffset: () => typed.caret,
   flushActiveEdit: vi.fn(async () => void typed.log.push('saved')),
   editCommitted: vi.fn(async () => {}),

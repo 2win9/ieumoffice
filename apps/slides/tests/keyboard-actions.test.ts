@@ -1140,26 +1140,12 @@ describe('Enter / F2 on a selected text shape', () => {
     document.body.innerHTML = ''
   })
 
-  it('Enter enters editing with the caret after the text', () => {
-    const ctx = editCtx(['txt'])
-    const e = key('Enter')
-    handleGlobalKeydown(ctx, e)
-    expect(e.defaultPrevented).toBe(true)
-    expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'txt' })
-  })
-
-  it('F2 enters editing with the whole text selected', () => {
+  it.each(['Enter', 'F2'])('%s enters editing with the whole text selected', (k) => {
     const ctx = editCtx(['txt'], { groupId: 'g1' })
-    const e = key('F2')
+    const e = key(k)
     handleGlobalKeydown(ctx, e)
     expect(e.defaultPrevented).toBe(true)
     expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'txt', selectAll: true, groupId: 'g1' })
-  })
-
-  it('a printable key still replaces the whole text', () => {
-    const ctx = editCtx(['txt'])
-    handleGlobalKeydown(ctx, key('a'))
-    expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'txt', replaceWith: 'a' })
   })
 
   it('does nothing on a picture or a connector', () => {

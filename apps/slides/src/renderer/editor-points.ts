@@ -20,7 +20,7 @@ const lengthOf = (text: string | null): number => (text ?? '').replaceAll(MARK, 
 
 export function pointOf(root: HTMLElement, node: Node, offset: number): TextPoint | null {
   if (!root.contains(node)) return null
-  // in a box just opened the caret stands beside the paragraph rather than in it
+  // the caret can stand beside a paragraph rather than in it
   if (node === root && root.children.length) {
     const para = Math.min(Math.max(0, offset - 1), root.children.length - 1)
     return { para, at: offset ? lengthOf(paragraphAt(root, para).textContent) : 0 }
@@ -56,6 +56,22 @@ export function placeOf(
   // a blank line is held open by a break
   const br = block.querySelector('br')
   return br?.parentNode ? [br.parentNode, [...br.parentNode.childNodes].indexOf(br)] : [block, 0]
+}
+
+/**
+ * The end of the text, inside of its last paragraph. The browser takes a caret after that paragraph
+ * for one character further on, and lets go of the first letter an input method composes there.
+ */
+export function endOf(root: HTMLElement): [node: Node, offset: number] {
+  let at: Node = root
+  for (;;) {
+    const last: ChildNode | null = at.lastChild
+    if (!last) return [at, at instanceof Text ? at.length : 0]
+    // a break holds a blank line open; a field or an equation is one thing
+    if (last.nodeName === 'BR') return [at, at.childNodes.length - 1]
+    if ((last as HTMLElement).contentEditable === 'false') return [at, at.childNodes.length]
+    at = last
+  }
 }
 
 /** Selects from one place to another, or puts the caret where both are. */

@@ -1,13 +1,28 @@
 /** Commit the text edit in progress; kept apart from file-actions so menus can use it without the export code. */
 import type { ActionCtx } from './action-context'
 
+/** The editor that stands by for typing on what is selected (use-standby-editor.ts), if one does */
+export const standbyEditor = (): HTMLElement | null => document.querySelector('[data-standby]')
+
+/** The element with the focus; an editor that only stands by leaves the keys to the slide, as none does */
+export function focusedElement(): HTMLElement | null {
+  const el = document.activeElement as HTMLElement | null
+  return el && el === standbyEditor() ? document.body : el
+}
+
+/** Whether text is selected outside of the slide, as in the AI panel: it is what is copied then */
+export function pageTextSelected(): boolean {
+  const sel = window.getSelection()
+  return !!sel && !sel.isCollapsed && !standbyEditor()?.contains(sel.anchorNode)
+}
+
 /**
  * If a text box/table is still being edited on ⌘S/close-save, blur first so the
  * overlay commits (blur→commitEdit), and save only after the commit lands —
  * otherwise we save pre-edit content and get a dirty-close prompt again.
  */
 export async function flushActiveEdit(ctx: ActionCtx): Promise<void> {
-  const active = document.activeElement as HTMLElement | null
+  const active = focusedElement()
   if (!active?.isContentEditable) return
   active.blur()
   await editCommitted(ctx)

@@ -44,11 +44,12 @@ export interface EditingState {
   sourceId: string
   caret?: EditCaret
   groupId?: string
-  replaceWith?: string
-  /** Open with the whole text selected (F2, WordArt placeholder) */
+  /** Open with the whole text selected (Enter, F2, WordArt placeholder) */
   selectAll?: boolean
   /** Fresh click-to-type text box: leaving it without typing deletes it (PowerPoint) */
   discardIfEmpty?: boolean
+  /** The editor that stood by for this edit and goes on with it (use-standby-editor.ts) */
+  session?: number
 }
 
 export interface EditingCellState {
@@ -56,8 +57,9 @@ export interface EditingCellState {
   row: number
   col: number
   caret?: EditCaret
-  replaceWith?: string
   selectAll?: boolean
+  /** Open with the text gone */
+  clear?: boolean
   /** Monotonic edit-session token so async blur commits never close a newer cell edit */
   session?: number
 }

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HeuristicMetrics, layoutText, makeViewport } from '@genoffice/pptx-render'
 import type { Paragraph } from '@genoffice/pptx-engine'
-import { populateEditorDom } from '../src/renderer/TextEditOverlay'
-import { refitLines, respace } from '../src/renderer/edit-lines'
+import { extractParagraphs, populateEditorDom } from '../src/renderer/TextEditOverlay'
+import { breakLine, refitLines, respace } from '../src/renderer/edit-lines'
+import { endOf } from '../src/renderer/editor-points'
 
 const vp = makeViewport({ cx: 12192000, cy: 6858000 }, 1280)
 const layout = (paragraphs: Paragraph[]) =>
@@ -41,7 +42,7 @@ beforeEach(() => {
   vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
     let from: HTMLElement | null = el as HTMLElement
     while (from && !from.style.fontSize) from = from.parentElement
-    return { fontSize: from?.style.fontSize ?? '' } as CSSStyleDeclaration
+    return { fontSize: from?.style.fontSize ?? '', textDecorationLine: '' } as CSSStyleDeclaration
   })
 })
 afterEach(() => {
@@ -101,5 +102,53 @@ describe('the lines of text that is being edited', () => {
     expect(parseFloat(second!.style.marginTop)).toBeCloseTo(24, 1)
     respace(first!, 'before', 30)
     expect(first!.style.marginTop).toBe('')
+  })
+})
+
+describe('a line break within a paragraph', () => {
+  const runs = (...texts: string[]): Paragraph => ({
+    runs: texts.map((text) => ({ text, fontSize: 18 })),
+  })
+  const texts = () => extractParagraphs(div, 1).map((p) => p.runs.map((r) => r.text))
+  const breaks = () => div.querySelectorAll('br').length
+  /** where the caret is: what of the text comes before it, and what element after */
+  const at = (range: Range) => {
+    const before = document.createRange()
+    before.setStart(div, 0)
+    before.setEnd(range.startContainer, range.startOffset)
+    const next = range.startContainer.childNodes[range.startOffset]
+    return [before.toString(), next?.nodeName]
+  }
+  const caret = (node: Node, offset: number) => {
+    const range = document.createRange()
+    range.setStart(node, offset)
+    return range
+  }
+
+  it('that the text ends with has its line, with the caret of the end on it', () => {
+    open([runs('one', '\n')])
+    expect(texts()).toEqual([['one', '\n']])
+    expect(at(caret(...endOf(div)))).toEqual(['one\n', 'BR'])
+  })
+
+  it('typed at the end opens the line the caret goes to, once', () => {
+    open([runs('one'), runs('two')])
+    const range = caret(...endOf(div))
+    breakLine(div, range)
+    expect(at(range)).toEqual(['onetwo\n', 'BR'])
+    breakLine(div, range)
+    expect(at(range)).toEqual(['onetwo\n\n', 'BR'])
+    expect(breaks()).toBe(1)
+    expect(texts()).toEqual([['one'], ['two', '\n', '\n']])
+  })
+
+  it('needs nothing to hold the line where text follows', () => {
+    const [p] = open([runs('one')])
+    const text = document.createTreeWalker(p!, NodeFilter.SHOW_TEXT).nextNode()!
+    const range = caret(text, 1)
+    breakLine(div, range)
+    expect(at(range)[0]).toBe('o\n')
+    expect(breaks()).toBe(0)
+    expect(texts()).toEqual([['o', '\n', 'ne']])
   })
 })

@@ -7,7 +7,9 @@
 import { bulletHangPx, typedListMarker } from './auto-list'
 import { editorScale, listKind, shiftIndentLevel, tabTypesCharacter } from './indent-level'
 import React, { useEffect, useRef } from 'react'
+import { flushSync } from 'react-dom'
 import type { EditCaret } from './action-context'
+import { focusedElement } from './active-edit'
 import {
   formatAutoNum,
   DEFAULT_INSETS_EMU,
@@ -35,14 +37,18 @@ import { bulletRunText } from './bullet-presets'
 import { autocorrectEdit, autocorrectPrefs, replaceEntries } from './autocorrect'
 import { caretMoved, giveFormat, leaveMark, settleMark } from './caret-format'
 import { EditHistory } from './edit-history'
-import { keepLineLook, refitLines, respace } from './edit-lines'
-import { MARK, placeOf, selectPoints } from './editor-points'
+import { breakLine, holdLastLine, keepLineLook, refitLines, respace } from './edit-lines'
+import { endOf, MARK, placeOf, selectPoints } from './editor-points'
 import { isCaretAtEditorEdge, parseTsvGrid, type CellNavDir } from './table-selection'
 
 interface Props {
   node: ShapeRenderNode
   /** Viewport scale (RenderSlide.scale) — editing renders in viewport px; divided back out when committing to pt */
   scale: number
+  /** The shape is only selected: the editor is there, unseen, for typing to begin in (use-standby-editor.ts) */
+  standby?: boolean
+  /** It does: the host is to edit the text, in this same editor */
+  onStart?: () => void
   onCommit: (paragraphs: EditParagraph[]) => void
   onCancel: () => void
   /** Tab/Shift+Tab (for table cell editing): commit current content and jump to the next/previous cell.
@@ -53,10 +59,10 @@ interface Props {
   onNextPlaceholder?: (paragraphs: EditParagraph[] | null) => void
   /** Viewport coordinates of the double-click: select the word there when entering editing; defaults to caret at end */
   caretPoint?: EditCaret
-  /** Entered by typing directly on a selected shape: select all, then replace the whole content with that character */
-  replaceWith?: string
-  /** Open with the whole text selected (F2, WordArt placeholder) */
+  /** Open with the whole text selected (Enter, F2, WordArt placeholder) */
   selectAll?: boolean
+  /** Open with the text gone */
+  clear?: boolean
   /** ⌘/Ctrl+click on a linked run follows the link (slide jump / external url) */
   onFollowLink?: (target: LinkTargetOp) => void
   /** Edit-frame color (matches the canvas selection chrome: white on dark slide backgrounds) */
@@ -598,7 +604,7 @@ export function populateEditorDom(
       const mark = first.runs.find((r) => !r.isBullet)
       const holder = mark ? p.appendChild(runSpan(mark, mark.srcRunIdx, pi, stacked)) : p
       holder.appendChild(document.createElement('br'))
-    }
+    } else holdLastLine(p)
     div.appendChild(p)
   })
   return pieces
@@ -955,13 +961,15 @@ const turnedInsets = ({ l, t, r, b }: Insets, turn: number): Insets =>
 export function TextEditOverlay({
   node,
   scale,
+  standby = false,
+  onStart,
   onCommit,
   onCancel,
   onTabNav,
   onNextPlaceholder,
   caretPoint,
-  replaceWith,
   selectAll,
+  clear,
   onFollowLink,
   frameColor = '#232425',
   zoom = 1,
@@ -1049,11 +1057,9 @@ export function TextEditOverlay({
   // Initial content: see populateEditorDom; snapshot the initial extraction, unchanged commits go through onCancel
   // (no empty undo step / no dirty flag — opening to look and clicking away isn't an edit)
   const initialRef = useRef<string>('')
-  useEffect(() => {
+  const open = () => {
     const div = ref.current
     if (!div) return
-    // Background slide updates (e.g. previous cell's async commit landing) must not wipe live DOM edits
-    if (populatedIdRef.current === node.id) return
     populatedIdRef.current = node.id
     exitingRef.current = false
     div.dataset.scale = String(scale)
@@ -1071,13 +1077,12 @@ export function TextEditOverlay({
     openHistory = new EditHistory(div)
     div.focus()
     const sel = window.getSelection()
-    if (sel && (replaceWith || selectAll)) {
-      // Select all; type-to-replace then swaps the whole content for the first typed character
+    if (sel && (selectAll || clear)) {
       const range = document.createRange()
       range.selectNodeContents(div)
       sel.removeAllRanges()
       sel.addRange(range)
-      if (replaceWith) document.execCommand('insertText', false, replaceWith)
+      if (clear) document.execCommand('delete')
       return
     }
     if (sel) {
@@ -1096,14 +1101,8 @@ export function TextEditOverlay({
           return
         }
       }
-      if (caretPoint?.place === 'start' || caretPoint?.place === 'end') {
-        const range = document.createRange()
-        range.selectNodeContents(div)
-        range.collapse(caretPoint.place === 'start')
-        sel.removeAllRanges()
-        sel.addRange(range)
-        return
-      }
+      if (caretPoint?.place === 'start') return sel.collapse(div, 0)
+      if (caretPoint?.place === 'end') return sel.collapse(...endOf(div))
       // Caret at the click point (double-click selects the word there); no coordinates/no hit → caret to end
       const hit =
         caretPoint?.x != null && caretPoint?.y != null
@@ -1127,18 +1126,22 @@ export function TextEditOverlay({
           s.modify?.('move', 'backward', 'word')
           s.modify?.('extend', 'forward', 'word')
         }
-      } else {
-        const range = document.createRange()
-        range.selectNodeContents(div)
-        range.collapse(false)
-        sel.removeAllRanges()
-        sel.addRange(range)
-      }
+      } else sel.collapse(...endOf(div))
     }
-  }, [node, norm, caretPoint, replaceWith, selectAll])
+  }
+  useEffect(() => {
+    // Background slide updates (e.g. previous cell's async commit landing) must not wipe live DOM
+    // edits. There are none in an editor that stands by: it has the text for as long as the focus
+    if (standby ? document.activeElement === ref.current : populatedIdRef.current !== node.id)
+      open()
+  }, [node, norm, caretPoint, selectAll, clear, standby])
+
+  // The first letter is on its way to an editor that stands by; the text is edited from here on
+  const beginRef = useRef<(() => void) | null>(null)
+  beginRef.current = standby && onStart ? () => flushSync(onStart) : null
 
   const commit = () => {
-    if (exitingRef.current) return
+    if (standby || exitingRef.current) return
     exitingRef.current = true
     dragExitCleanupRef.current?.()
     savedSel = null
@@ -1169,6 +1172,9 @@ export function TextEditOverlay({
     const div = ref.current
     if (!div) return
     const onBeforeInput = (ev: InputEvent) => {
+      // before it only typing is for the text, all else is for the slide
+      if (beginRef.current && ev.inputType !== 'insertText') return ev.preventDefault()
+      beginRef.current?.()
       releaseFragmentsAtEdit(div, ev.getTargetRanges?.() ?? [])
       if (ev.isComposing || autocorrecting) return
       const { inputType } = ev
@@ -1205,7 +1211,10 @@ export function TextEditOverlay({
       openHistory?.take(inputType)
       openHistory?.expect(false)
     }
-    const onCompositionStart = () => openHistory?.compose(true)
+    const onCompositionStart = () => {
+      beginRef.current?.()
+      openHistory?.compose(true)
+    }
     const onCompositionEnd = () => {
       settleMark()
       adoptTextBesideFields(div)
@@ -1279,6 +1288,7 @@ export function TextEditOverlay({
         // 2 device px, zoom-compensated: the canvas is CSS-scaled, and 2 CSS px reads
         // twice as heavy on retina displays
         outline: `${2 / (globalThis.devicePixelRatio || 1) / Math.max(zoom, 0.1)}px solid ${frameColor}`,
+        ...(standby ? { opacity: 0, pointerEvents: 'none' } : {}),
       }}
       onMouseMove={(e) => {
         const frame = frameRef.current
@@ -1330,11 +1340,16 @@ export function TextEditOverlay({
     >
       <div
         ref={ref}
-        className="slide-text-editor"
+        className={standby ? undefined : 'slide-text-editor'}
+        data-standby={standby || undefined}
         contentEditable
         spellCheck
         suppressContentEditableWarning
+        onFocus={() => {
+          if (standby) open()
+        }}
         onBlur={(e) => {
+          if (standby) return e.currentTarget.replaceChildren()
           // Keep-edit controls (font size input, native color picker) take focus without committing;
           // they save/restore the selection and apply to it instead of element-level
           const to = e.relatedTarget instanceof Element ? e.relatedTarget : null
@@ -1376,6 +1391,7 @@ export function TextEditOverlay({
           if (!onContextMenu) return
           e.preventDefault()
           e.stopPropagation()
+          if (standby) return
           saveEditSelection()
           onContextMenu(e.clientX, e.clientY, window.getSelection()?.isCollapsed ?? true)
         }}
@@ -1390,6 +1406,11 @@ export function TextEditOverlay({
           }
         }}
         onKeyDown={(e) => {
+          if (standby) {
+            // these would move the caret, unseen
+            if (/^(?:Home|End|Page)/.test(e.key)) e.preventDefault()
+            return
+          }
           if (!e.nativeEvent.isComposing) {
             const chord =
               (e.metaKey || e.ctrlKey) && !e.altKey ? shortcutLetterOf(e.nativeEvent) : null
@@ -1499,14 +1520,12 @@ export function TextEditOverlay({
             // and execCommand('insertText','\n') splits the div in Chromium — both become paragraph splits,
             // so the only way is manually inserting a "\n" text node via Range (displayed in place as a line break under pre-wrap)
             e.preventDefault()
+            const div = ref.current
             const sel = window.getSelection()
-            if (sel && sel.rangeCount) {
+            if (div && sel?.rangeCount) {
+              releaseFragmentsAtEdit(div)
               const range = sel.getRangeAt(0)
-              range.deleteContents()
-              const tn = document.createTextNode('\n')
-              range.insertNode(tn)
-              range.setStartAfter(tn)
-              range.collapse(true)
+              breakLine(div, range)
               sel.removeAllRanges()
               sel.addRange(range)
               openHistory?.take('insertLineBreak')
@@ -1978,7 +1997,7 @@ let openHistory: EditHistory | null = null
  * as it was opened and has no more steps that way: those of the deck go on from there, as in PowerPoint.
  */
 export function stepEditHistory(by: -1 | 1): boolean | null {
-  if (!openHistory || document.activeElement !== openHistory.root) return null
+  if (!openHistory || focusedElement() !== openHistory.root) return null
   const stepped = openHistory.step(by)
   saveEditSelection()
   return stepped || !openHistory.untouched
@@ -1987,8 +2006,8 @@ export function stepEditHistory(by: -1 | 1): boolean | null {
 /** A field of the ribbon that has the focus gives it back to the text being edited, if one is. */
 export function returnToText(): HTMLElement | null {
   const editable = () => {
-    const el = document.activeElement
-    return el instanceof HTMLElement && el.isContentEditable ? el : null
+    const el = focusedElement()
+    return el?.isContentEditable ? el : null
   }
   return editable() ?? (restoreEditSelection() ? editable() : null)
 }
@@ -2022,9 +2041,9 @@ export function toggleFormat(command: string): void {
 }
 
 export function saveEditSelection(): void {
-  const root = document.activeElement
+  const root = focusedElement()
   const sel = window.getSelection()
-  if (!(root instanceof HTMLElement) || !root.isContentEditable || !sel?.rangeCount) return
+  if (!root?.isContentEditable || !sel?.rangeCount) return
   savedSel = { root, range: sel.getRangeAt(0).cloneRange() }
 }
 

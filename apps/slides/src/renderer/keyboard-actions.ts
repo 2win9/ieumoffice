@@ -7,7 +7,8 @@
 import { deleteSelectedVertex } from './edit-points-actions'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
 import { shortcutLetterOf } from '@genoffice/ui'
-import type { ActionCtx, EditingState } from './action-context'
+import type { ActionCtx, EditingCellState, EditingState } from './action-context'
+import { focusedElement, pageTextSelected, standbyEditor } from './active-edit'
 import type { EditTransformMultiOp } from '../shared/ipc'
 import { FIT_WIDTH, NUDGE_STEP_PX } from './app-constants'
 import { isConnectorNode, isEditableText } from './konva-adapter'
@@ -33,13 +34,59 @@ import { cellBeside, targetIn, wholeLines } from './table-target'
 
 /** Whether focus is in a text input (input/textarea/contentEditable) — these cases use native undo/delete */
 export function inTextField(): boolean {
-  const el = document.activeElement as HTMLElement | null
+  const el = focusedElement()
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
 }
 
 /** The text edit overlay (shape text or table cell) is the one contentEditable the format shortcuts act in */
 function inEditorOverlay(): boolean {
-  return !!document.activeElement?.closest('.slide-text-editor')
+  return !!focusedElement()?.closest('.slide-text-editor')
+}
+
+/** Whether the keys are for the slide: no field and no control has the focus */
+const onSlide = (): boolean => focusedElement() === document.body
+
+const inOrder = (a: CellCoord, b: CellCoord) => a.row - b.row || a.col - b.col
+
+export type TypeTarget = { shape: EditingState } | { cell: EditingCellState }
+
+/**
+ * Where what is typed goes, measured on PowerPoint for Windows: after the text of the one shape
+ * selected, or of the first cell of a table; with cells selected, in place of the text of the first
+ * of them, whichever way they were selected.
+ */
+export function typeTarget({
+  slide,
+  selectedIds,
+  tableSelection,
+  findNodeCtx,
+}: Pick<ActionCtx, 'slide' | 'selectedIds' | 'tableSelection' | 'findNodeCtx'>): TypeTarget | null {
+  const first = (cells: CellCoord[]) => {
+    const { row, col } = [...cells].sort(inOrder)[0]!
+    return { row, col }
+  }
+  const picked = tableSelection?.cells.length ? tableSelection : null
+  if (picked && slide?.nodes.some((n) => n.sourceId === picked.sourceId && n.type === 'table')) {
+    return { cell: { sourceId: picked.sourceId, ...first(picked.cells), selectAll: true } }
+  }
+  const at = selectedIds.length === 1 ? findNodeCtx(selectedIds[0]!) : null
+  if (!at) return null
+  const { node, groupId } = at
+  const { sourceId } = node
+  if (isEditableText(node)) return { shape: { sourceId, ...(groupId ? { groupId } : {}) } }
+  if (node.type !== 'table' || groupId || !node.cells.length) return null
+  return { cell: { sourceId, ...first(node.cells) } }
+}
+
+/** Opens the editor there. */
+export function startTyping(
+  ctx: Pick<ActionCtx, 'setEditing' | 'setEditingCell' | 'setTableSelection'>,
+  target: TypeTarget,
+  entry: { selectAll?: boolean; clear?: boolean } = {},
+): void {
+  if ('shape' in target) return ctx.setEditing({ ...target.shape, ...entry })
+  ctx.setTableSelection?.(null)
+  ctx.setEditingCell({ session: tableActions.nextCellSession(), ...target.cell, ...entry })
 }
 
 const ALIGN_KEYS: Record<string, 'left' | 'center' | 'right' | 'justify'> = {
@@ -72,17 +119,11 @@ export function slideRailHasFocus(): boolean {
   return !!document.activeElement?.closest('.slide-list, .outline-pane, .sorter-view')
 }
 
-/**
- * How a key pressed on a lone selected text shape opens the edit session (PowerPoint):
- * a printable character replaces the whole text, Enter leaves the caret after it, F2
- * selects all of it. IME start key is 'Process' with length>1 and naturally excluded.
- */
-function editEntry(e: KeyboardEvent, ctx: ActionCtx): Partial<EditingState> | null {
-  if (e.metaKey || e.ctrlKey || e.altKey) return null
-  if (e.key.length === 1) return { replaceWith: e.key }
-  if (e.key !== 'Enter' && e.key !== 'F2') return null
-  if (e.shiftKey || e.defaultPrevented || ctx.masterItems || ctx.viewMode === 'reading') return null
-  return e.key === 'F2' ? { selectAll: true } : {}
+/** Whether the key opens the text of what is selected, all of it selected (PowerPoint) */
+function opensText(e: KeyboardEvent, ctx: ActionCtx): boolean {
+  if (e.key !== 'Enter' && e.key !== 'F2') return false
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return false
+  return !ctx.masterItems && ctx.viewMode !== 'reading'
 }
 
 /** One Shift+arrow step on a side; shrinking never drops below one step (or the side's current size if already thinner) */
@@ -262,11 +303,11 @@ export function handleGlobalKeydown(
   // ⌘C/⌘X with text dragged in plain DOM (e.g. AI panel, focus on body): let the
   // native copy run instead of hijacking it for the slide/element clipboard
   if (mod && !e.altKey && !e.shiftKey && (letter === 'c' || letter === 'x')) {
-    const sel = window.getSelection()
-    if (sel && !sel.isCollapsed) return
+    if (pageTextSelected()) return
   }
-  // An open overlay (menu, dialog, popover, crop, media, draw mode) owns Escape outright
-  if (e.key === 'Escape' && ctx.overlayOpen) return
+  // An open overlay (menu, dialog, popover, crop, media, draw mode) owns Escape outright, and so does
+  // a field of the ribbon, which gives up the focus on it
+  if (e.key === 'Escape' && (ctx.overlayOpen || e.defaultPrevented)) return
   // Esc: drop the ink pen/highlighter/eraser back to the select tool (PowerPoint behavior)
   if (e.key === 'Escape' && ctx.inkTool !== 'select') {
     e.preventDefault()
@@ -377,7 +418,6 @@ export function handleGlobalKeydown(
       }
       if (e.key === 'Tab' && !mod && !e.altKey) {
         e.preventDefault()
-        const inOrder = (a: CellCoord, b: CellCoord) => a.row - b.row || a.col - b.col
         const sorted = [...tbl.cells].sort(inOrder)
         const idx = sorted.findIndex((c) => c.row === tsel.focus.row && c.col === tsel.focus.col)
         // out of several cells into the first of them, out of one into the next
@@ -397,53 +437,27 @@ export function handleGlobalKeydown(
         }
         return
       }
-      const entry = editEntry(e, ctx)
-      if (entry) {
-        e.preventDefault()
-        const start = tsel.anchor
-        ctx.setTableSelection?.(null)
-        ctx.setEditingCell({
-          sourceId: tbl.sourceId,
-          row: start.row,
-          col: start.col,
-          ...entry,
-          session: tableActions.nextCellSession(),
-        })
-        return
-      }
     }
   }
-  // Typing / Enter / F2 directly on a selected text shape or table enters editing
-  if (selectedIds.length === 1 && document.activeElement === document.body) {
-    const entry = editEntry(e, ctx)
-    const ctx0 = entry && ctx.findNodeCtx(selectedIds[0]!)
-    const n0 = ctx0?.node
-    if (entry && n0 && isEditableText(n0)) {
-      e.preventDefault()
-      ctx.setEditing({
-        sourceId: n0.sourceId,
-        ...entry,
-        ...(ctx0.groupId ? { groupId: ctx0.groupId } : {}),
-      })
+  // Typing / Enter / F2 directly on a selected text shape, a table or its cells
+  const cells = !!ctx.tableSelection?.cells.length
+  if (cells || (selectedIds.length === 1 && onSlide())) {
+    if (e.key.length === 1 && !mod && !e.altKey) {
+      // the letter goes in by itself, as the editor that stands by there has the focus or is given it
+      standbyEditor()?.focus({ preventScroll: true })
       return
     }
-    if (entry && n0 && n0.type === 'table' && !ctx0?.groupId && n0.cells.length > 0) {
+    const target = opensText(e, ctx) && typeTarget(ctx)
+    if (target) {
       e.preventDefault()
-      const first = [...n0.cells].sort((a, b) => a.row - b.row || a.col - b.col)[0]!
-      ctx.setTableSelection?.(null)
-      ctx.setEditingCell({
-        sourceId: n0.sourceId,
-        row: first.row,
-        col: first.col,
-        ...entry,
-        session: tableActions.nextCellSession(),
-      })
+      // Enter is typed over the text of a cell too
+      startTyping(ctx, target, cells ? { clear: true } : { selectAll: true })
       return
     }
   }
   // Tab / Shift+Tab: cycle shape selection in z-order. Only take over when
   // focus is on the canvas/body, not hijacking focus navigation in ribbon controls etc.
-  if (e.key === 'Tab' && !mod && !e.altKey && document.activeElement === document.body) {
+  if (e.key === 'Tab' && !mod && !e.altKey && onSlide()) {
     const ids = (slide?.nodes ?? [])
       .filter((n) => !n.decoration && n.type !== 'placeholder-chip')
       .map((n) => n.sourceId)
@@ -489,7 +503,7 @@ export function handleGlobalKeydown(
       !e.defaultPrevented &&
       !ctx.masterItems &&
       ctx.slides.length > 0 &&
-      (railFocus || document.activeElement === document.body) &&
+      (railFocus || onSlide()) &&
       (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'PageUp' || e.key === 'PageDown')
     ) {
       e.preventDefault()

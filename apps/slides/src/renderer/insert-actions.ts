@@ -6,6 +6,7 @@
  */
 import type { InsertKind, LinkTargetOp } from '../shared/ipc'
 import type { ActionCtx } from './action-context'
+import { focusedElement } from './active-edit'
 import { applySelectionLink, saveEditSelection, selectionLink } from './TextEditOverlay'
 import { FIT_WIDTH } from './app-constants'
 import { fileExt } from '../shared/media-kinds'
@@ -301,7 +302,7 @@ export async function openLinkDialog(ctx: ActionCtx): Promise<void> {
   if (!ctx.slide) return
   // Editing text: the link applies to the selection (run-level); the keep-edit ribbon
   // button / dialog keep the editor alive, saveEditSelection preserved the range
-  if (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) {
+  if (focusedElement()?.isContentEditable) {
     saveEditSelection()
     ctx.setLinkDialog({ sourceId: null, run: true, initial: selectionLink() })
     return

@@ -2,7 +2,7 @@
 // was made on, with what was picked there then.
 import { describe, expect, it } from 'vitest'
 import type { RenderSlide } from '@genoffice/pptx-render'
-import { viewAfter, viewOf } from '../src/renderer/history-view'
+import { idAfter, viewAfter, viewOf } from '../src/renderer/history-view'
 import { makeTable } from './helpers/table'
 
 const box = (id: string, over: object = {}) => ({
@@ -15,6 +15,27 @@ const box = (id: string, over: object = {}) => ({
 const slide = (partPath: string, ...nodes: object[]) =>
   ({ partPath, nodes }) as never as RenderSlide
 const none = { enteredGroupId: null, editing: null, editingCell: null, tableSelection: null }
+
+describe('an object of a slide that was read anew', () => {
+  const before = slide('s1', box('a'), box('b'), box('c', { durableId: undefined }))
+
+  it('is known by the id it keeps, wherever it is now', () => {
+    const after = slide('s1', box('b', { sourceId: 'new_b' }), box('a', { sourceId: 'new_a' }))
+    expect(idAfter(before, after, 'now_a')).toBe('new_a')
+  })
+
+  it('is known by its place when it has none', () => {
+    const named = (id: string, over = {}) => box(id, { sourceId: `new_${id}`, ...over })
+    const after = slide('s1', named('a'), named('b'), named('c', { durableId: undefined }))
+    expect(idAfter(before, after, 'now_c')).toBe('new_c')
+  })
+
+  it('has its id still after any other edit, and when it is gone', () => {
+    expect(idAfter(before, before, 'now_b')).toBe('now_b')
+    expect(idAfter(before, slide('s1', box('b')), 'now_a')).toBe('now_a')
+    expect(idAfter(before, slide('s1'), 'child')).toBe('child')
+  })
+})
 
 describe('what an edit is made on', () => {
   const s = slide('s1', box('a'), box('b'), box('g', { type: 'group' }))

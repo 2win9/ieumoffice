@@ -22,6 +22,19 @@ type Shown = Pick<
 
 const durable = (node: { durableId?: string; sourceId: string }) => node.durableId ?? node.sourceId
 
+/**
+ * The id an object of `before` has in `after`, the same slide after an edit. Most edits leave it; one
+ * that reads the slide anew (a level of a list, which other defaults come with) gives all new ones.
+ */
+export function idAfter(before: RenderSlide, after: RenderSlide, id: string): string {
+  if (after.nodes.some((n) => n.sourceId === id)) return id
+  const at = before.nodes.findIndex((n) => n.sourceId === id)
+  if (at < 0) return id
+  const same = after.nodes.find((n) => n.durableId && n.durableId === before.nodes[at]!.durableId)
+  const there = before.nodes.length === after.nodes.length ? after.nodes[at] : undefined
+  return (same ?? there)?.sourceId ?? id
+}
+
 /** What an edit made now is made on */
 export function viewOf(ctx: Omit<Shown, 'slides' | 'current'>): DeckView | null {
   const { slide, enteredGroupId, editing, editingCell, tableSelection } = ctx

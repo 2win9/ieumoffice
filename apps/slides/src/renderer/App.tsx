@@ -119,7 +119,7 @@ import { ZoomDialog } from './components/ZoomDialog'
 import { SlideSizeDialog } from './components/SlideSizeDialog'
 import { LanguageDialog } from './components/LanguageDialog'
 import { applyTextLanguage, readScopeLanguages, type ScopeLanguages } from './text-language'
-import { flushActiveEdit } from './active-edit'
+import { flushActiveEdit, focusedElement, pageTextSelected } from './active-edit'
 import { defaultNewSlideSize } from './slide-size'
 import { CutoutDialog } from './components/CutoutDialog'
 import {
@@ -209,9 +209,15 @@ import * as arrangeActions from './arrange-actions'
 import * as tableActions from './table-actions'
 import { fitColumn, moveColumnEdge } from './table-commands'
 import * as styleActions from './style-actions'
-import { handleGlobalKeydown, slideRailHasFocus } from './keyboard-actions'
+import {
+  handleGlobalKeydown,
+  inTextField,
+  slideRailHasFocus,
+  startTyping,
+} from './keyboard-actions'
+import { useStandbyEditor } from './use-standby-editor'
 import { clickSelection, normalizeSelection } from '../shared/slide-selection'
-import { viewAfter, viewOf } from './history-view'
+import { idAfter, viewAfter, viewOf } from './history-view'
 import {
   notesBaselineAfterFlush,
   notesDraftIndex,
@@ -1213,18 +1219,6 @@ export function App() {
   const [printDlgOpen, setPrintDlgOpen] = useState(false)
   const [printDlgInitialDest, setPrintDlgInitialDest] = useState<string | undefined>(undefined)
 
-  /** Whether focus is in a text input (input/textarea/contentEditable) — these cases use native undo/delete */
-  const inTextField = () => {
-    const el = document.activeElement as HTMLElement | null
-    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
-  }
-
-  // Text dragged in plain DOM (e.g. AI panel) focuses body; canvas shape selection stays collapsed
-  const hasDomTextSelection = () => {
-    const sel = window.getSelection()
-    return !!sel && !sel.isCollapsed
-  }
-
   useEffect(() => {
     const shown = { slide, selectedIds, enteredGroupId, editing, editingCell, tableSelection }
     const view = masterItems ? null : viewOf(shown)
@@ -1257,7 +1251,7 @@ export function App() {
       const inText = stepEditHistory(by)
       if (inText) return
       // Preserve native undo while typing. The cleared AI composer explicitly yields to deck undo.
-      const target = document.activeElement as HTMLElement | null
+      const target = focusedElement()
       const typing = editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))
       if (inText === null && typing) {
         document.execCommand(by < 0 ? 'undo' : 'redo')
@@ -1669,7 +1663,16 @@ export function App() {
   )
 
   const applySlide = useCallback((slideIndex: number, updated: RenderSlide) => {
+    const { slide: before, current: shown } = ctxRef.current
     setSlides((s) => s.map((sl, i) => (i === slideIndex ? updated : sl)))
+    if (before && slideIndex === shown) {
+      // what is selected stays selected
+      const now = (id: string) => idAfter(before, updated, id)
+      setSelectedIds((ids) => (ids.every((id) => now(id) === id) ? ids : ids.map(now)))
+      setTableSelection((sel) =>
+        sel && now(sel.sourceId) !== sel.sourceId ? { ...sel, sourceId: now(sel.sourceId) } : sel,
+      )
+    }
     setDirty(true)
   }, [])
 
@@ -2544,11 +2547,11 @@ export function App() {
       else if (cmd === 'undo') void undo()
       else if (cmd === 'redo') void redo()
       else if (cmd === 'cut') {
-        if (editing || editingCell || inTextField() || hasDomTextSelection())
+        if (editing || editingCell || inTextField() || pageTextSelected())
           void window.slidesApi.nativeClipboard('cut')
         else void cutSelected()
       } else if (cmd === 'copy') {
-        if (editing || editingCell || inTextField() || hasDomTextSelection())
+        if (editing || editingCell || inTextField() || pageTextSelected())
           void window.slidesApi.nativeClipboard('copy')
         else void copySelected()
       } else if (cmd === 'paste') {
@@ -2601,21 +2604,31 @@ export function App() {
   )
 
   const canvasRef = useRef<SlideCanvasHandle>(null)
+  // The text being edited or, with something selected that takes text, where an editor stands by
+  const standby = useStandbyEditor(
+    { slide, selectedIds, tableSelection, findNodeCtx },
+    !!(editing || editingCell || slideShow || presenter || masterItems),
+  )
+  const startStandby = () => {
+    if (standby) startTyping(ctxRef.current, standby)
+  }
+  const textAt = editing ?? (standby && 'shape' in standby ? standby.shape : null)
+  const cellAt = editingCell ?? (standby && 'cell' in standby ? standby.cell : null)
   const editNode = useMemo(() => {
-    if (!editing || !slide) return null
+    if (!textAt || !slide) return null
     // In-group-editing children: compose the group offset into an absolute box (the canvas only allows text editing when the group is unrotated/unflipped/unscaled)
-    if (editing.groupId) {
-      const g = slide.nodes.find((n) => n.sourceId === editing.groupId)
+    if (textAt.groupId) {
+      const g = slide.nodes.find((n) => n.sourceId === textAt.groupId)
       if (g?.type !== 'group') return null
-      const c = (g as GroupRenderNode).children.find((x) => x.sourceId === editing.sourceId)
+      const c = (g as GroupRenderNode).children.find((x) => x.sourceId === textAt.sourceId)
       if (!c) return null
       return {
         ...c,
         box: { ...c.box, x: g.box.x + c.box.x, y: g.box.y + c.box.y },
       } as ShapeRenderNode
     }
-    return slide.nodes.find((n) => n.sourceId === editing.sourceId) as ShapeRenderNode | undefined
-  }, [editing, slide])
+    return slide.nodes.find((n) => n.sourceId === textAt.sourceId) as ShapeRenderNode | undefined
+  }, [textAt, slide])
 
   const startEdit = useCallback(
     (sourceId: string, caret?: EditCaret) => {
@@ -2682,13 +2695,13 @@ export function App() {
 
   /** Pseudo-node for the cell edit overlay: table box + cell local box → absolute page box */
   const cellEditNode = useMemo(() => {
-    if (!editingCell || !slide) return null
-    const tbl = slide.nodes.find((n) => n.sourceId === editingCell.sourceId)
+    if (!cellAt || !slide) return null
+    const tbl = slide.nodes.find((n) => n.sourceId === cellAt.sourceId)
     if (!tbl || tbl.type !== 'table') return null
-    const cell = tbl.cells.find((c) => c.row === editingCell.row && c.col === editingCell.col)
+    const cell = tbl.cells.find((c) => c.row === cellAt.row && c.col === cellAt.col)
     if (!cell) return null
     return {
-      id: `cellEdit_${tbl.sourceId}_${cell.row}_${cell.col}_${editingCell.session ?? 0}`,
+      id: `cellEdit_${tbl.sourceId}_${cell.row}_${cell.col}_${cellAt.session ?? 0}`,
       type: 'text',
       sourceId: tbl.sourceId,
       box: {
@@ -2697,7 +2710,7 @@ export function App() {
       fill: { kind: 'none' },
       ...(cell.text ? { text: cell.text } : {}),
     } as unknown as ShapeRenderNode
-  }, [editingCell, slide])
+  }, [cellAt, slide])
 
   // Table editing (table-actions.ts)
   const onTableColResize = useCallback(
@@ -4205,9 +4218,13 @@ export function App() {
                     <div
                       className={`stage-wrap${stageFitsViewport ? ' stage-fits-viewport' : ''}${brushMode || animPainter ? ' format-brush-mode' : ''}`}
                       ref={stageWrapRef}
-                      onMouseDownCapture={() => {
+                      onMouseDownCapture={(e) => {
                         // Focus leaves the rail so slide-level Delete/cut/copy stop applying
                         if (slideRailHasFocus()) (document.activeElement as HTMLElement).blur()
+                        // and text selected in a panel is no longer what Ctrl+C copies
+                        const sel = window.getSelection()
+                        if (sel?.rangeCount && !e.currentTarget.contains(sel.anchorNode))
+                          sel.removeAllRanges()
                       }}
                     >
                       {/* transform: scale() doesn't grow layout, so the scroll range ignores the
@@ -4450,16 +4467,18 @@ export function App() {
                                 }
                               />
                             )}
-                            {editing && editNode && (
+                            {textAt && editNode && (
                               <TextEditOverlay
+                                key={textAt.session ?? 'edit'}
                                 node={editNode}
                                 scale={slide.scale}
-                                caretPoint={editing.caret}
-                                replaceWith={editing.replaceWith}
-                                selectAll={editing.selectAll}
+                                standby={!editing}
+                                onStart={startStandby}
+                                caretPoint={textAt.caret}
+                                selectAll={textAt.selectAll}
                                 onCommit={commitEdit}
                                 onCancel={() => {
-                                  if (editing.discardIfEmpty) void discardEmptyTextBox()
+                                  if (textAt.discardIfEmpty) void discardEmptyTextBox()
                                   else setEditing(null)
                                 }}
                                 onNextPlaceholder={
@@ -4475,25 +4494,25 @@ export function App() {
                                 onFrameDrag={(ev) => {
                                   // Drop the overlay now; the text commit above lands via setSlides on its own
                                   setEditing(null)
-                                  canvasRef.current?.startNodeDrag(editing.sourceId, ev)
+                                  canvasRef.current?.startNodeDrag(textAt.sourceId, ev)
                                 }}
                               />
                             )}
-                            {editingCell && cellEditNode && (
+                            {cellAt && cellEditNode && (
                               <TextEditOverlay
-                                key={`${editingCell.sourceId}_${editingCell.row}_${editingCell.col}_${editingCell.session ?? 0}`}
+                                key={`${cellAt.sourceId}_${cellAt.row}_${cellAt.col}_${cellAt.session ?? 0}`}
                                 node={cellEditNode}
                                 scale={slide.scale}
                                 isTableCell
-                                caretPoint={editingCell.caret}
-                                replaceWith={editingCell.replaceWith}
-                                selectAll={editingCell.selectAll}
-                                onCommit={(paragraphs) =>
-                                  void commitCellEdit(paragraphs, editingCell)
-                                }
+                                standby={!editingCell}
+                                onStart={startStandby}
+                                caretPoint={cellAt.caret}
+                                selectAll={cellAt.selectAll}
+                                clear={cellAt.clear}
+                                onCommit={(paragraphs) => void commitCellEdit(paragraphs, cellAt)}
                                 onCancel={() =>
                                   setEditingCell((cur) =>
-                                    cur?.session === editingCell.session ? null : cur,
+                                    cur?.session === cellAt.session ? null : cur,
                                   )
                                 }
                                 onTabNav={(paragraphs, dir) => void navigateCell(paragraphs, dir)}
@@ -4511,22 +4530,17 @@ export function App() {
                                   tableActions.selectAllCellsFromEdit(ctxRef.current, paragraphs)
                                 }
                                 onDragExitCell={(paragraphs, ev) => {
+                                  const { sourceId, row, col } = cellAt
                                   const hit = canvasRef.current?.tableCellAtClientPoint(
-                                    editingCell.sourceId,
+                                    sourceId,
                                     ev.clientX,
                                     ev.clientY,
                                   )
-                                  if (
-                                    !hit ||
-                                    (hit.row === editingCell.row && hit.col === editingCell.col)
-                                  ) {
-                                    return false
-                                  }
-                                  const anchor = { row: editingCell.row, col: editingCell.col }
-                                  const sourceId = editingCell.sourceId
+                                  if (!hit || (hit.row === row && hit.col === col)) return false
+                                  const anchor = { row, col }
                                   void tableActions.commitCellSilently(
                                     ctxRef.current,
-                                    editingCell,
+                                    cellAt,
                                     paragraphs,
                                   )
                                   setEditingCell(null)
@@ -4535,8 +4549,8 @@ export function App() {
                                   return true
                                 }}
                                 onPasteTableGrid={(_paragraphs, grid) => {
-                                  const start = { row: editingCell.row, col: editingCell.col }
-                                  const sourceId = editingCell.sourceId
+                                  const { sourceId, row, col } = cellAt
+                                  const start = { row, col }
                                   setEditingCell(null)
                                   void tableActions.pasteGridIntoTable(
                                     ctxRef.current,
