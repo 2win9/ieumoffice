@@ -53,6 +53,7 @@ export const th = {
   editorHome: 'หน้าแรก',
   instructionsChanged: 'คำแนะนำมีการเปลี่ยนแปลง',
   memoryChanged: 'ความจำมีการเปลี่ยนแปลง',
+  sharedChanged: 'เนื้อหาที่ใช้ร่วมกันถูกเปลี่ยนจากภายนอกแอปนี้',
   view: 'ดู',
   memoryLong: 'ความจำยาวขึ้นแล้ว',
   consolidate: 'จัดระเบียบ',

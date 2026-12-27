@@ -250,6 +250,7 @@ const PROJECT_HASHED_FILES: readonly ProjectHashedFile[] = [
   'memory',
   'agents',
   'claude',
+  'bundle',
 ]
 const SHA256_HEX = /^[0-9a-f]{64}$/
 

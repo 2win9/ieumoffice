@@ -97,6 +97,80 @@ describe('without a bridge or without a project (today’s behavior)', () => {
   })
 })
 
+describe('telling main that an AI runs in this window', () => {
+  it('says so before anything else, with no project chosen too', async () => {
+    const { controller, fake } = setup()
+    await controller.start()
+    const sending = controller.prepareSend()
+    // said at once, not after the reads of a send
+    expect(fake.bridge.noteRun.mock.calls).toEqual([[{ active: true }]])
+    expect(await sending).toEqual({ status: 'none' })
+    await controller.finishSend()
+    expect(fake.bridge.noteRun.mock.calls).toEqual([[{ active: true }], [{ active: false }]])
+  })
+
+  it('says it before the project is read, and that it ended although closing the run fails', async () => {
+    const { controller, fake } = setup({ selection: P1 })
+    await controller.start()
+    await controller.prepareSend()
+    expect(fake.bridge.noteRun.mock.invocationCallOrder[0]!).toBeLessThan(
+      fake.bridge.readContext.mock.invocationCallOrder[0]!,
+    )
+    fake.bridge.closeScope.mockRejectedValueOnce(new Error('gone'))
+    await controller.finishSend()
+    expect(fake.bridge.noteRun).toHaveBeenLastCalledWith({ active: false })
+  })
+
+  it('does not mind an older bridge, no bridge, or main refusing', async () => {
+    const { controller, fake } = setup({ selection: P1 })
+    await controller.start()
+    fake.bridge.noteRun.mockRejectedValue(new Error('not an AI window'))
+    expect((await controller.prepareSend()).status).toBe('ok')
+    await controller.finishSend()
+    Object.assign(fake.bridge, { noteRun: undefined })
+    expect((await controller.prepareSend()).status).toBe('ok')
+    await controller.finishSend()
+    const bare = createProjectChatController({
+      editor: 'docs',
+      bridge: null,
+      loop: () => null,
+      onOpen: () => undefined,
+    })
+    expect(await bare.prepareSend()).toEqual({ status: 'none' })
+    await bare.finishSend()
+  })
+
+  it('ends the run of a panel that goes away in the middle of it, and only then', async () => {
+    const { controller, fake } = setup({ selection: P1 })
+    await controller.start()
+    controller.dispose()
+    expect(fake.bridge.noteRun).not.toHaveBeenCalled()
+    await controller.start()
+    await controller.prepareSend()
+    controller.dispose()
+    expect(fake.bridge.noteRun).toHaveBeenLastCalledWith({ active: false })
+  })
+})
+
+describe('whether the document hides something', () => {
+  it('is asked of the panel as it is at the send', async () => {
+    const { controller, fake, loop } = setup({ selection: P1 })
+    await controller.start()
+    await controller.prepareSend()
+    controller.update({
+      editor: 'hwp',
+      loop: () => loop,
+      onOpen: () => undefined,
+      hidesSomething: () => true,
+    })
+    await controller.prepareSend()
+    expect(fake.bridge.readContext.mock.calls.map(([args]) => args)).toEqual([
+      { projectId: 'p1' },
+      { projectId: 'p1', hiding: true },
+    ])
+  })
+})
+
 describe('the chat a document opens with (spec 5.3.1)', () => {
   it('opens the chat main chose, with display entries and the model input', async () => {
     const { controller, fake, opened } = setup({

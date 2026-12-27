@@ -54,6 +54,7 @@ export const fr = {
   editorHome: 'Accueil',
   instructionsChanged: 'Les consignes ont changé',
   memoryChanged: 'La mémoire a changé',
+  sharedChanged: 'Le contenu commun a été modifié en dehors de cette application',
   view: 'Voir',
   memoryLong: 'La mémoire est devenue longue',
   consolidate: 'Mettre en ordre',

@@ -53,6 +53,7 @@ export const id = {
   editorHome: 'Beranda',
   instructionsChanged: 'Instruksi berubah',
   memoryChanged: 'Memori berubah',
+  sharedChanged: 'Konten bersama diubah di luar aplikasi ini',
   view: 'Lihat',
   memoryLong: 'Memori sudah panjang',
   consolidate: 'Rapikan',

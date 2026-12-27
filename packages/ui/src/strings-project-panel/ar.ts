@@ -53,6 +53,7 @@ export const ar = {
   editorHome: 'الرئيسية',
   instructionsChanged: 'تغيّرت التعليمات',
   memoryChanged: 'تغيّرت الذاكرة',
+  sharedChanged: 'تغيّر المحتوى المشترك خارج هذا التطبيق',
   view: 'عرض',
   memoryLong: 'أصبحت الذاكرة طويلة',
   consolidate: 'ترتيب',

@@ -53,6 +53,7 @@ export const he = {
   editorHome: 'בית',
   instructionsChanged: 'ההנחיות השתנו',
   memoryChanged: 'הזיכרון השתנה',
+  sharedChanged: 'התוכן המשותף שונה מחוץ לאפליקציה הזו',
   view: 'הצגה',
   memoryLong: 'הזיכרון התארך',
   consolidate: 'סידור',

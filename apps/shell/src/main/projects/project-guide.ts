@@ -14,6 +14,7 @@ import {
   type DecideTrustResult,
   type ProjectContextResult,
   type ProjectDetail,
+  type ProjectEditor,
   type ProjectFileEntry,
   type ProjectFolderFile,
   type ProjectHashedFile,
@@ -25,6 +26,7 @@ import {
   type ProjectNotice,
   type ProjectSelection,
   type ProjectSettings,
+  type ProjectSharedContext,
   type ProjectTrustAnswer,
   type ProjectTrustDecision,
   type ProjectTrustPrompt,
@@ -35,11 +37,17 @@ import {
   type UndoMemoryConsolidationResult,
 } from '@genoffice/project-store'
 import {
+  BUNDLE_FILE,
+  type BundleFailure,
+  type StoredBundle,
+} from '@genoffice/project-store/bundle-api'
+import {
   readProjectsSettings,
   updateProjectsSettings,
   type StoredProjectsSettings,
 } from '../app-settings'
 import { isValidRenameName } from '../rename-validation'
+import { changeBundleFile, readBundle, type BundleChange, type BundleFile } from './bundle/file'
 import { isUnderKnownSyncFolder } from './cloud-files'
 import {
   cleanProjectName,
@@ -86,7 +94,7 @@ import {
   type ResolvedSelectionTarget,
 } from './selection'
 import { isAiVisiblePath } from './visibility'
-import { ProjectWriteGuard, ProjectWriteRefused } from './write-guard'
+import { ProjectWriteGuard, ProjectWriteRefused, type HeldDataFile } from './write-guard'
 
 /**
  * The project guide (decision 0088): the one place in the shell main process
@@ -146,6 +154,15 @@ export interface ContextFiles {
   omitted: number
 }
 
+/** The AI window a request's context is read for, as main sees it */
+export interface ContextAsking {
+  kind: ProjectEditor
+  /** Its saved document; null at home and for a document never saved */
+  docPath: string | null
+  /** Its document hides something from AIs right now, saved or not; null: nobody could say */
+  hiding: boolean | null
+}
+
 export interface ProjectGuideDeps {
   /** `<userData>/app-settings.json` */
   settingsPath: string
@@ -164,6 +181,14 @@ export interface ProjectGuideDeps {
   language?: () => string
   /** The file names of a project for the context (spec 5.4 item 4); absent sends none */
   contextFiles?: (request: ContextFilesRequest) => Promise<ContextFiles>
+  /**
+   * What of the shared content one request may carry. Asked only for a project used with its
+   * instructions; without it, or when it fails, nothing of the shared content is sent.
+   */
+  sharedForAi?: (
+    project: { id: ProjectId; root: string },
+    asking: ContextAsking,
+  ) => Promise<ProjectSharedContext>
   /** At most one write of a project's use time per this long; default `PROJECT_TOUCH_WRITE_MS` */
   touchWriteMs?: number
 }
@@ -186,7 +211,10 @@ interface DataWriter {
     ) => string | null | undefined | Promise<string | null | undefined>,
   ): Promise<{ written: boolean; text: string | null }>
   remove(relPath: string): Promise<void>
+  hold<T>(relPath: string, task: (file: HeldDataFile) => Promise<T>): Promise<T>
 }
+
+export type BundleUpdateResult = { status: 'ok'; bundle: StoredBundle } | { status: BundleFailure }
 
 export type DataUpdateOutcome =
   { status: 'ok'; written: boolean; text: string | null } | { status: 'unwritable' }
@@ -744,6 +772,16 @@ export class ProjectGuide {
           return next
         }),
       remove: (relPath) => this.guard.removeData(root, relPath),
+      hold: (relPath, task) =>
+        this.guard.holdData(root, relPath, (file) =>
+          task({
+            ...file,
+            write: async (text) => {
+              await identify()
+              await file.write(text)
+            },
+          }),
+        ),
     }
     return this.tryWrite(id, () => write(data))
   }
@@ -824,6 +862,59 @@ export class ProjectGuide {
     })
   }
 
+  // ────────────────────────── linked documents ──────────────────────────
+
+  private async folderOf(id: ProjectId): Promise<string | null> {
+    const root = this.projectRoot(id)
+    return root !== null && (await isFolder(root)) ? root : null
+  }
+
+  /** The project's `bundle.json` as it is now; null when the project or its folder is missing */
+  async readBundle(id: ProjectId): Promise<BundleFile | null> {
+    const root = await this.folderOf(id)
+    return root === null ? null : readBundle(root)
+  }
+
+  /**
+   * Change `bundle.json`. `change` gets it as it is right before the write, so two windows
+   * changing it together lose nothing of each other's.
+   */
+  async updateBundle(id: ProjectId, change: BundleChange): Promise<BundleUpdateResult> {
+    if ((await this.folderOf(id)) === null) return { status: 'missing' }
+    let result: BundleUpdateResult = { status: 'unwritable' }
+    // a mistake in `change` is the caller's: it says nothing about the folder
+    const mistakes: unknown[] = []
+    const guarded: BundleChange = (bundle) => {
+      try {
+        return change(bundle)
+      } catch (error) {
+        mistakes.push(error)
+        return null
+      }
+    }
+    const written = await this.writeWithIdentity(id, (data) =>
+      data.hold(BUNDLE_FILE, async (file) => {
+        const done = await changeBundleFile(file, guarded)
+        if (done.status === 'ok' && done.wrote) this.recordOwnBundle(id, done.wrote)
+        result = done.status === 'ok' ? { status: 'ok', bundle: done.bundle } : done
+      }),
+    )
+    if (mistakes.length > 0) throw mistakes[0]
+    return written.status === 'ok' ? result : { status: 'unwritable' }
+  }
+
+  /**
+   * The app wrote `bundle.json`: no "changed" notice for that. A change made outside the app
+   * before it and not yet told keeps its old hash, so the next request still tells it.
+   */
+  private recordOwnBundle(
+    id: ProjectId,
+    { before, after }: { before: string | null; after: string },
+  ): void {
+    if (before !== null && this.read().trust[id]?.hashes.bundle !== hashText(before)) return
+    this.recordHashes(id, { bundle: hashText(after) })
+  }
+
   // ────────────────────────── context ──────────────────────────
 
   /** The visibility rule of one project (reads its `ignore` now); null when not listed */
@@ -845,9 +936,10 @@ export class ProjectGuide {
    * What the next request carries (spec 5.4): name, instructions (cut at the limit),
    * memory (whole), file names, notices. Under `without` the instructions, memory and
    * root agent files are left out. A file changed outside the app gives one
-   * "changed" notice, then its new hash is recorded.
+   * "changed" notice, then its new hash is recorded. Shared content comes only as
+   * `sharedForAi` allows it to the window that asks (`asking`; without it, none does).
    */
-  async readContext(id: ProjectId): Promise<ProjectContextResult> {
+  async readContext(id: ProjectId, asking?: ContextAsking): Promise<ProjectContextResult> {
     const settings = this.read()
     const entry = this.entry(id, settings)
     if (!entry) return { status: 'unknown' }
@@ -860,13 +952,20 @@ export class ProjectGuide {
     const notices: ProjectNotice[] = []
     let instructions: TrustedContext['instructions'] = null
     let memory: TrustedContext['memory'] = null
+    let shared: ProjectSharedContext | undefined
     if (trust === 'use' && record) {
-      const assembled = assembleTrustedContext(await readHashedTexts(root), record, switches)
+      // the app writes bundle.json and its hash while holding the file: seen in between, its
+      // own write would look like a change from outside
+      const assembled = await this.guard.holdData(root, BUNDLE_FILE, async () => {
+        const known = this.read().trust[id] ?? record
+        const found = assembleTrustedContext(await readHashedTexts(root), known, switches)
+        if (Object.keys(found.hashUpdates).length > 0) this.recordHashes(id, found.hashUpdates)
+        return found
+      })
       instructions = assembled.instructions
       memory = assembled.memory
       notices.push(...assembled.notices)
-      if (Object.keys(assembled.hashUpdates).length > 0)
-        this.recordHashes(id, assembled.hashUpdates)
+      shared = await this.sharedFor({ id, root }, asking, assembled.hasShared)
     }
 
     const unwritable = this.unwritable.has(id)
@@ -888,12 +987,34 @@ export class ProjectGuide {
         trust,
         instructions,
         memory,
+        ...(shared ? { shared } : {}),
         files: files.files,
         filesOmitted: files.omitted,
         canRemember: switches.memoryEnabled && trust === 'use' && !unwritable,
         notices,
       },
     }
+  }
+
+  /**
+   * The shared content of one request. When nobody can say what may be sent, nothing is, and
+   * the request only says that there is some.
+   */
+  private async sharedFor(
+    project: { id: ProjectId; root: string },
+    asking: ContextAsking | undefined,
+    hasShared: boolean,
+  ): Promise<ProjectSharedContext | undefined> {
+    let shared: ProjectSharedContext = { items: [], withheld: hasShared }
+    if (asking && this.deps.sharedForAi) {
+      try {
+        shared = await this.deps.sharedForAi(project, asking)
+      } catch (error) {
+        console.warn(`[projects] shared content of ${project.id} left out of a request:`, error)
+      }
+    }
+    if (shared.withheld) return { items: [], withheld: true }
+    return shared.items.length > 0 ? shared : undefined
   }
 
   // ────────────────────────── project screen ──────────────────────────

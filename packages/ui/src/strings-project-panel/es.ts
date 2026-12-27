@@ -53,6 +53,7 @@ export const es = {
   editorHome: 'Inicio',
   instructionsChanged: 'Las instrucciones han cambiado',
   memoryChanged: 'La memoria ha cambiado',
+  sharedChanged: 'El contenido común se ha modificado fuera de esta aplicación',
   view: 'Ver',
   memoryLong: 'La memoria se ha vuelto larga',
   consolidate: 'Ordenar',

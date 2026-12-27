@@ -16,6 +16,8 @@
  * path the renderer picked for a scope decision; the renderer names a project
  * id, and read tools carry an opaque run scope minted by main from that id.
  */
+import type { AlignMark } from './align-marks.js'
+import type { SharedKind } from './bundle-api.js'
 import type {
   ChatAttachment,
   ChatMessage,
@@ -52,6 +54,7 @@ export function isValidProjectId(value: unknown): value is ProjectId {
  *     ├── memory.md
  *     ├── memory.<YYYYMMDD-HHmmss>.bak.md   backup before a consolidation, newest 3 kept
  *     ├── ignore
+ *     ├── bundle.json               shared content and document roles (`BUNDLE_FILE`)
  *     └── chats/
  *         ├── <chatId>.json         chat info
  *         └── <chatId>.jsonl        chat messages, one per line
@@ -165,7 +168,7 @@ export type ProjectTrustDecision = 'use' | 'without'
 export type ProjectTrustState = ProjectTrustDecision | 'unconfirmed'
 
 /** The files whose content hash the app records when it last saw or wrote them */
-export type ProjectHashedFile = 'instructions' | 'memory' | 'agents' | 'claude'
+export type ProjectHashedFile = 'instructions' | 'memory' | 'agents' | 'claude' | 'bundle'
 
 /** One project in this PC's list */
 export interface ProjectListEntry {
@@ -339,6 +342,8 @@ export type ProjectNotice =
   | { kind: 'instructions-changed'; files: ProjectInstructionsSource[] }
   /** `memory.md` changed outside the app; "[view]" opens the screen */
   | { kind: 'memory-changed' }
+  /** `bundle.json` changed outside the app; "[view]" opens the project, not a section of it */
+  | { kind: 'shared-changed' }
   /** Memory is over the soft length; still sent in full; offers "[consolidate]" */
   | { kind: 'memory-long'; chars: number; limit: number }
   /** Instructions were over the limit; the tail was dropped */
@@ -347,6 +352,23 @@ export type ProjectNotice =
   | { kind: 'unwritable' }
   /** First use of a folder under a sync service; instructions, memory and chats upload with it */
   | { kind: 'sync-folder'; service?: 'onedrive' | 'google-drive' }
+
+/** One value of the project's shared content, in words */
+export interface ProjectSharedText {
+  name: string
+  kind: SharedKind
+  /** The value as a reader writes it */
+  text: string
+  /** Texts only: the short form the documents use for the same thing */
+  short?: string
+}
+
+/** The shared content one request carries */
+export interface ProjectSharedContext {
+  items: ProjectSharedText[]
+  /** The project has shared content and this request goes without it: `items` is empty */
+  withheld: boolean
+}
 
 /** What a send carries for the chosen project; read just before the send and fixed for that request */
 export interface ProjectContextBundle {
@@ -360,6 +382,8 @@ export interface ProjectContextBundle {
   instructions: { text: string; sources: ProjectInstructionsSource[] } | null
   /** Full `memory.md` (never cut), or null when empty or trust is `without` */
   memory: { text: string; chars: number } | null
+  /** Absent when the project has no shared content or trust is `without` */
+  shared?: ProjectSharedContext
   /** File names the AI sees, most recently modified first, up to the list limit */
   files: ProjectFileEntry[]
   /** Files left out of `files` past the limit ("N more, use the search tool") */
@@ -533,6 +557,8 @@ export interface ProjectTrustPrompt {
   memory: string | null
   agents: string | null
   claude: string | null
+  /** The current values of `bundle.json`; empty when it holds none */
+  shared: ProjectSharedText[]
   foreignChats: ProjectForeignChat[]
 }
 
@@ -712,6 +738,14 @@ export interface SetSelectionArgs {
   projectId: ProjectId | null
 }
 
+export interface ReadProjectContextArgs extends ProjectIdArgs {
+  /**
+   * Whether this window's document hides something from AIs right now, saved or not.
+   * Only the editor knows; without its word main sends no shared content.
+   */
+  hiding?: boolean
+}
+
 export interface SetProjectSettingsArgs extends ProjectIdArgs {
   settings: Partial<ProjectSettings>
 }
@@ -774,8 +808,10 @@ export interface ProjectFolderApi {
   adoptFolderHint(): Promise<AddFolderResult>
 
   // ---- one send ----
+  /** An AI run starts or ended in this window, with a project chosen or not */
+  noteRun(args: { active: boolean }): Promise<void>
   /** Name, instructions, memory and file names for the next request; records changed hashes */
-  readContext(args: ProjectIdArgs): Promise<ProjectContextResult>
+  readContext(args: ReadProjectContextArgs): Promise<ProjectContextResult>
   /** Mints the run scope the tools carry; rejects for an unknown or missing project */
   openScope(args: ProjectIdArgs): Promise<string>
   /** Ends a run; only the window that opened a scope can close it */
@@ -818,6 +854,12 @@ export interface ProjectFolderApi {
   onChatMessageAppended(listener: (event: ProjectChatAppendedEvent) => void): () => void
   onOpenChat(listener: (event: OpenProjectChatEvent) => void): () => void
 
+  // ---- places the app aligned ----
+  /** Changed places of this window's document the person has not confirmed yet */
+  alignMarks(): Promise<AlignMark[]>
+  /** They changed (confirmed, taken back): ask for them again */
+  onAlignMarksChanged(listener: () => void): () => void
+
   // ---- project screen ----
   getProjectDetail(args: ProjectIdArgs): Promise<ProjectDetail>
   getSettings(args: ProjectIdArgs): Promise<ProjectSettings>
@@ -842,7 +884,11 @@ export interface ProjectFolderApi {
 
 /** The bridge's subscribe methods; each has an event channel instead of a request channel */
 export type ProjectFolderEventMethod =
-  'onChatMessageAppended' | 'onOpenChat' | 'onOpenProjectScreen' | 'onProjectChanged'
+  | 'onChatMessageAppended'
+  | 'onOpenChat'
+  | 'onOpenProjectScreen'
+  | 'onProjectChanged'
+  | 'onAlignMarksChanged'
 
 /** Event channels (main → renderer `webContents.send`), keyed by the bridge's subscribe method */
 export const PROJECT_FOLDER_EVENTS = {
@@ -850,6 +896,7 @@ export const PROJECT_FOLDER_EVENTS = {
   onOpenChat: 'projectFolder:event:openChat',
   onOpenProjectScreen: 'projectFolder:event:openProjectScreen',
   onProjectChanged: 'projectFolder:event:projectChanged',
+  onAlignMarksChanged: 'projectFolder:event:alignMarksChanged',
 } as const satisfies Record<ProjectFolderEventMethod, `projectFolder:event:${string}`>
 
 /** Request channels (`ipcRenderer.invoke`), one per bridge method */
@@ -867,6 +914,7 @@ export const PROJECT_FOLDER_CHANNELS = {
   getSelection: 'projectFolder:getSelection',
   setSelection: 'projectFolder:setSelection',
   adoptFolderHint: 'projectFolder:adoptFolderHint',
+  noteRun: 'projectFolder:noteRun',
   readContext: 'projectFolder:readContext',
   openScope: 'projectFolder:openScope',
   closeScope: 'projectFolder:closeScope',
@@ -886,6 +934,7 @@ export const PROJECT_FOLDER_CHANNELS = {
   deleteChat: 'projectFolder:deleteChat',
   attachDocument: 'projectFolder:attachDocument',
   openDocumentChat: 'projectFolder:openDocumentChat',
+  alignMarks: 'projectFolder:alignMarks',
   getProjectDetail: 'projectFolder:getProjectDetail',
   getSettings: 'projectFolder:getSettings',
   setSettings: 'projectFolder:setSettings',

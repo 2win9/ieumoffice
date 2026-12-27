@@ -173,6 +173,46 @@ describe('data writes', () => {
     expect(existsSync(join(root, '.ieumoffice'))).toBe(false)
   })
 
+  it('holds a file: other writes to it wait, and holding alone creates nothing', async () => {
+    let waiting: Promise<void> | undefined
+    await guard.holdData(root, 'bundle.json', async (file) => {
+      waiting = guard.writeData(root, 'bundle.json', 'later')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(await file.stat()).toBeNull()
+      expect(existsSync(join(root, '.ieumoffice'))).toBe(false)
+      await file.write('now')
+      expect(await file.read()).toBe('now')
+      expect((await file.stat())?.size).toBe(3)
+    })
+    await waiting
+    expect(readFileSync(join(root, '.ieumoffice', 'bundle.json'), 'utf8')).toBe('later')
+  })
+
+  it('sets a held file aside under another name of its folder only', async () => {
+    const data = join(root, '.ieumoffice')
+    await guard.writeData(root, 'bundle.json', 'broken')
+    await guard.writeData(root, 'bundle.json.broken', 'an older one')
+    await guard.holdData(root, 'bundle.json', async (file) => {
+      await expect(file.setAside('../bundle.json')).rejects.toBeInstanceOf(ProjectWriteRefused)
+      await file.setAside('bundle.json.broken')
+      await file.write('new')
+    })
+    expect(readFileSync(join(data, 'bundle.json.broken'), 'utf8')).toBe('broken')
+    expect(readFileSync(join(data, 'bundle.json'), 'utf8')).toBe('new')
+    expect(readdirSync(data).sort()).toEqual(['bundle.json', 'bundle.json.broken'])
+  })
+
+  it('refuses every step on a held file that is a link', async () => {
+    mkdirSync(join(root, '.ieumoffice'))
+    writeFileSync(join(outside, 'target.json'), 'keep')
+    if (!linkFile(join(outside, 'target.json'), join(root, '.ieumoffice', 'bundle.json'))) return
+    await guard.holdData(root, 'bundle.json', async (file) => {
+      const steps = [file.stat(), file.read(), file.setAside('x.json'), file.write('x')]
+      for (const step of await Promise.allSettled(steps)) expect(step.status).toBe('rejected')
+    })
+    expect(readFileSync(join(outside, 'target.json'), 'utf8')).toBe('keep')
+  })
+
   it('removes a data file and refuses removal outside', async () => {
     await guard.writeData(root, 'memory.20261029-101010.bak.md', 'x')
     await guard.removeData(root, 'memory.20261029-101010.bak.md')

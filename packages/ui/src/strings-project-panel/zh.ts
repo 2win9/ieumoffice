@@ -51,6 +51,7 @@ export const zh = {
   editorHome: '主页',
   instructionsChanged: '指引已更改',
   memoryChanged: '记忆已更改',
+  sharedChanged: '共用内容在此应用之外被更改了',
   view: '查看',
   memoryLong: '记忆变长了',
   consolidate: '整理',
