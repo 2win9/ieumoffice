@@ -9,6 +9,7 @@ import {
   redactionCount,
   runTextForModel,
   textForModel,
+  withholdsSomething,
 } from '../src/renderer/ai/redact-view'
 import { describeNode, promptLabel } from '../src/renderer/ai/edit-queue'
 
@@ -194,6 +195,29 @@ describe('media withheld from the model', () => {
   it('a deck with nothing withheld reports zero — the guard has nothing to do', () => {
     const slide = render(SP(run(RPR, 'all public')) + PIC(SP_PR))
     expect(redactionCount(slide)).toBe(0)
+  })
+})
+
+describe('whether a slide withholds something', () => {
+  const TABLE = (rPr: string) =>
+    '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="t"/><p:cNvGraphicFramePr/><p:nvPr/>' +
+    '</p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="400000"/></p:xfrm>' +
+    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>' +
+    '<a:tblPr/><a:tblGrid><a:gridCol w="3000000"/></a:tblGrid><a:tr h="400000"><a:tc><a:txBody>' +
+    `<a:bodyPr/><a:lstStyle/><a:p>${run(rPr, SECRET)}</a:p></a:txBody><a:tcPr/></a:tc></a:tr>` +
+    '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>'
+  const GROUP = (inner: string) =>
+    '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="9" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
+    '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="1200000"/><a:chOff x="0" y="0"/>' +
+    `<a:chExt cx="3000000" cy="1200000"/></a:xfrm></p:grpSpPr>${inner}</p:grpSp>`
+
+  it.each([
+    ['a text run', (rPr: string) => SP(run(rPr, SECRET))],
+    ['a table cell', TABLE],
+    ['a shape in a group', (rPr: string) => GROUP(SP(run(rPr, SECRET)))],
+  ])('sees %s, and nothing once the mark is gone', (_name, body) => {
+    expect(withholdsSomething(render(body(MARKED)))).toBe(true)
+    expect(withholdsSomething(render(body(RPR)))).toBe(false)
   })
 })
 

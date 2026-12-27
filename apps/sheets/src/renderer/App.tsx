@@ -433,6 +433,7 @@ import {
   readCells as readCellsImpl,
   readFormats as readFormatsImpl,
   readSheetFeatures as readSheetFeaturesImpl,
+  workbookHidesSomething,
   type WorkbookReadContext,
 } from './ai/workbook-readers'
 import {
@@ -1915,6 +1916,8 @@ export function App({
   /** Synchronous re-entrancy guard between runAgent trigger and loop.run
    * (loop.busy is still false while attachment images load asynchronously) */
   const runStartingRef = useRef(false)
+  /** bumped when a conversation is left: a request still being prepared for it never starts */
+  const conversationRef = useRef(0)
   /** The shell can repeat its queued-open nudge while the renderer starts.
    * Only one picker/open request may own the workbook session at a time. */
   const workbookOpeningRef = useRef(false)
@@ -2242,6 +2245,7 @@ export function App({
         placeRemoteEntries(previous, entries.map(storedChatMessageOf), running),
       ),
     onNewChat: () => handleNewChat(),
+    hidesSomething: () => workbookHidesSomething(readContext()),
   })
   projectRef.current = project
   const sendGateRef = useRef(sendGate)
@@ -2513,6 +2517,7 @@ export function App({
     const loop = agentLoopRef.current
     if (!instruction.trim() || !loop || loop.busy || runStartingRef.current) return
     runStartingRef.current = true
+    const conversation = conversationRef.current
     // Freeze the selection scope for the whole run: users go on clicking around
     // while the AI works, so a live read would retarget "this column" mid-run.
     // Released in onDone/onError, which own the rest of the run teardown.
@@ -2536,8 +2541,11 @@ export function App({
       .then(async (images) => {
         // a request held for the connection check goes out the moment the check ends
         await refreshImageGen()
+        // another conversation took the panel while this one waited: resetConversation ended it
+        if (conversation !== conversationRef.current) return
         // the chosen project's context, read now and fixed for this request (spec 5.4)
         await projectRef.current?.prepareSend()
+        if (conversation !== conversationRef.current) return
         runStartingRef.current = false
         if (images) loop.run(instruction, images)
         else loop.run(instruction)
@@ -2618,7 +2626,11 @@ export function App({
   /** Today's "new chat": the screen, the loop and everything the conversation carried start over. */
   function resetConversation(): void {
     sendGate.reset()
+    conversationRef.current++
+    runStartingRef.current = false
     agentLoopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    projectRef.current?.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     setAiRunScope(undefined)

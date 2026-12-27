@@ -128,6 +128,7 @@ import { applyRevisionsBy } from '../editor/revisions'
 import { DOCS_CONTINUE_INSTRUCTION } from './continuation'
 import { waitForFullContent } from '../phased-content'
 import { currentDocGeneration } from '../file-actions'
+import { hasRedactionIn } from '../editor/redaction'
 import { createFilesSkill } from './files-skill'
 import { boundChatHistory } from './chat-retention'
 import {
@@ -855,6 +856,11 @@ function AiPanelInner({
       writerEpochRef.current++
       partialResolverRef.current?.(false)
       partialResolverRef.current = null
+      // the panel goes (another document, AI turned off): neither a send still being
+      // prepared nor the reply in flight goes on without it
+      if (pendingSendRef.current) pendingSendRef.current.aborted = true
+      pendingSendRef.current = null
+      loopRef.current?.reset()
     },
     [],
   )
@@ -1247,6 +1253,7 @@ function AiPanelInner({
       )
     },
     onNewChat: () => newChat(),
+    hidesSomething: () => hasRedactionIn(editor, 0, editor.state.doc.content.size),
   })
   projectRef.current = project
 
@@ -1888,6 +1895,8 @@ function AiPanelInner({
     }
     abandonWriter()
     loopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    projectRef.current?.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     sendGate.reset()
