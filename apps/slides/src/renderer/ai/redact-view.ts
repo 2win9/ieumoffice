@@ -131,6 +131,19 @@ export function redactLabelsOf(slide: { nodes: RenderNode[] }): string[] {
 }
 
 /**
+ * Whether the model's view of a slide differs from the reader's: something on it is
+ * withheld, in a table cell too. It compares the two readings `textForModel` gives, so it
+ * holds no rule of its own about what a mark is.
+ */
+export function withholdsSomething(slide: { nodes: RenderNode[] }): boolean {
+  return slide.nodes.some((node) =>
+    node.type === 'group'
+      ? withholdsSomething({ nodes: node.children })
+      : textForModel(node) !== textForModel(node, true),
+  )
+}
+
+/**
  * How many distinct labels this slide withholds. The guard's "is there anything
  * to check at all" — a deck with no withheld spans costs nothing to pass through.
  */
