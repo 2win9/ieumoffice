@@ -17,12 +17,14 @@ import {
   parseTheme,
   partHead,
   resolveSchemeColor,
+  setViewSettings,
   type EmbeddedFontFace,
   type OpenedPptx,
   type Part,
   type Slide,
   type SlideElement,
   type TextElement,
+  type ViewSettings,
 } from '@genoffice/pptx-engine'
 import {
   buildRenderSlide,
@@ -86,6 +88,8 @@ export interface Session {
   redoStack: HistorySnapshot[]
   /** What the renderer shows and has picked, as it last told */
   view?: DeckView | undefined
+  /** Grid and guides as set in this session: undo does not take them back */
+  deckView?: Partial<Omit<ViewSettings, 'showGuides'>>
   /** Split-view save guard (@genoffice/electron-utils/save-conflict): the disk
    *  snapshot of `path` this deck last read or wrote. Recorded at open and
    *  after every successful save. */
@@ -115,6 +119,8 @@ export interface Session {
   /** Monotonic count of metaDirty transitions, so a save can tell a notes/comments
       edit committed while its write was streaming from one the write carried. */
   metaRev?: number
+  /** The last arrow-key nudge: what it was, when, and the undo step it is in */
+  nudge?: { what: string; at: number; step: HistorySnapshot } | undefined
   /** Transform preview gesture in progress (the first preview already pushed an undo snapshot; later previews/final commit do not) */
   transformPreview?: boolean
   /** Redo stack as it was before the preview gesture's pushHistory cleared it; a cancel puts it back */
@@ -383,6 +389,8 @@ export function restoreSnapshot(session: Session, snap: HistorySnapshot): void {
   session.opened.deck.size = fresh.size
   session.metaDirty = fresh.metaDirty
   session.opened.archive.entries.restore(fresh.entries)
+  if (session.deckView && setViewSettings(session.opened, session.deckView))
+    session.metaDirty = true
   // The journal cannot express a snapshot jump as ops; mark the divergence so a
   // future consumer knows to full-resync rather than replay across it.
   if (session.opLog?.length) {

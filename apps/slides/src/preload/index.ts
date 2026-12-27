@@ -130,6 +130,7 @@ import type {
   UiTheme,
   SetAltTextOp,
   SetEffectsOp,
+  SetViewSettingsOp,
 } from '../shared/ipc'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
 import {
@@ -253,7 +254,8 @@ const api: SlidesApi = {
   consumeHeadlessExport: () => ipcRenderer.invoke('slides:consume-headless-export'),
   headlessExportDone: (result: { ok: boolean; error?: string }) =>
     ipcRenderer.send('slides:headless-export-done', result),
-  newBlank: (fitWidthPx, size) => ipcRenderer.invoke('slides:new-blank', fitWidthPx, size),
+  newBlank: (fitWidthPx, size, grid) =>
+    ipcRenderer.invoke('slides:new-blank', fitWidthPx, size, grid),
   landGeneratedPages: (
     pageMarkers: string[],
     fitWidthPx: number,
@@ -297,6 +299,10 @@ const api: SlidesApi = {
   compressPictures: (op: CompressPicturesOp) => ipcRenderer.invoke('slides:compress-pictures', op),
   getAltText: (op) => ipcRenderer.invoke('slides:get-alt-text', op),
   setAltText: (op: SetAltTextOp) => ipcRenderer.invoke('slides:set-alt-text', op),
+  getViewSettings: () => ipcRenderer.invoke('slides:get-view-settings'),
+  setViewSettings: (op: SetViewSettingsOp) => ipcRenderer.invoke('slides:set-view-settings', op),
+  inheritedGuides: (slideIndex: number) =>
+    ipcRenderer.invoke('slides:inherited-guides', slideIndex),
   getThemeColors: () => ipcRenderer.invoke('slides:get-theme-colors'),
   editPictureOpacity: (op: EditPictureOpacityOp) =>
     ipcRenderer.invoke('slides:edit-picture-opacity', op),

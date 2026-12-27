@@ -17,6 +17,7 @@ export function DialogCard({
   okDisabled = false,
   cancel,
   className = '',
+  aside,
   children,
 }: {
   title: string
@@ -27,6 +28,8 @@ export function DialogCard({
   okDisabled?: boolean
   cancel?: string
   className?: string
+  /** a button on the other side from OK and Cancel */
+  aside?: ReactNode
   children: ReactNode
 }) {
   const { titleId, dialogProps } = useModalDialog(onClose)
@@ -48,6 +51,7 @@ export function DialogCard({
         <h2 id={titleId}>{title}</h2>
         {children}
         <div className="modal-actions">
+          {aside}
           <button onClick={onClose}>{cancel ?? t('ribbonCancel')}</button>
           <button className="primary" disabled={okDisabled} onClick={onOk}>
             {ok ?? t('ribbonOk')}

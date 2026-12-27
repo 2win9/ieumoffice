@@ -949,6 +949,34 @@ export function IconZoomOut(props: IconProps) {
   )
 }
 
+export function IconZoom(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <Magnifier />
+    </Svg>
+  )
+}
+
+export function IconGridSettings(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4.5" y="4.5" width="15" height="15" rx="1.2" />
+      <path d="M9.5 4.5v15M14.5 4.5v15M4.5 9.5h15M4.5 14.5h15" />
+    </Svg>
+  )
+}
+
+/** the slide with a ruler and a guide, for the Show group on a narrow window */
+export function IconViewShow(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4.5 4.5h15M7.5 4.5v2M10.5 4.5v2.8M13.5 4.5v2M16.5 4.5v2.8" />
+      <rect x="4.5" y="10" width="15" height="9.5" rx="1.2" />
+      <path d="M12 10v9.5" strokeDasharray="1.6 1.6" />
+    </Svg>
+  )
+}
+
 export function IconZoomIn(props: IconProps) {
   return (
     <Svg {...props}>

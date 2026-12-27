@@ -195,7 +195,7 @@ import type { PathCmd } from './edit-points'
 import { createPreviewTracker, type EditPointsCommit } from './edit-points-actions'
 import { FIT_WIDTH } from './app-constants'
 import { StageRuler } from './components/StageRuler'
-import { formatRulerValue, type RulerUnit } from './ruler-ticks'
+import type { RulerUnit } from './ruler-ticks'
 import * as fileActions from './file-actions'
 import * as clipboardActions from './clipboard-actions'
 import * as insertActions from './insert-actions'
@@ -235,6 +235,8 @@ import { fontStatusOf, pickedText, textOf, type FontStatus } from './picked-text
 import { useMotion } from './use-motion'
 import { useNewObjectLook } from './use-new-object-look'
 import { usePictureTools } from './use-picture-tools'
+import { defaultNewGrid } from './use-grid-guides'
+import { useViewTools } from './use-view-tools'
 import { useTableTools } from './use-table-tools'
 import { useTextTools } from './use-text-tools'
 import type { ParaAlign } from './style-actions'
@@ -603,14 +605,7 @@ export function App() {
   /** Per-page dwell seconds awaiting confirmation after rehearsal (non-null shows the "save?" confirmation dialog) */
   const [pendingRehearse, setPendingRehearse] = useState<number[] | null>(null)
   const [showRuler, setShowRuler] = useState(false)
-  const [showGrid, setShowGrid] = useState(false)
-  const [showGuides, setShowGuides] = useState(false)
   const [formatRequest, setFormatRequest] = useState<'size' | 'textbox' | null>(null)
-  // Draggable guides (pos = 0..1 relative to page width/height); persisted to localStorage by document path
-  const [guides, setGuides] = useState<Array<{ axis: 'v' | 'h'; pos: number }>>([
-    { axis: 'v', pos: 0.5 },
-    { axis: 'h', pos: 0.5 },
-  ])
   // PowerPoint model: the notes pane is SHOWN by default (type in place); the
   // Notes buttons hide/show it entirely; drag its top edge to any height, all
   // the way down to hide.
@@ -876,18 +871,6 @@ export function App() {
     }
     // stageViewportSize covers window/pane resizes; scaleBox covers slide-size changes
   }, [showRuler, zoom, stageViewportSize, scaleBox, viewMode, hasDoc])
-  /** live guide being pulled off a ruler (slide fraction along its axis) */
-  const [guidePreview, setGuidePreview] = useState<{ axis: 'v' | 'h'; pos: number } | null>(null)
-  /** coordinate readout bubble during any guide drag (fixed viewport coords) */
-  const [guideBubble, setGuideBubble] = useState<{ x: number; y: number; text: string } | null>(
-    null,
-  )
-  /** pointer → slide fraction on the guide's cross axis ('h' guide ↔ y, 'v' guide ↔ x), unclamped */
-  const guideFracAt = useCallback((axis: 'v' | 'h', client: { x: number; y: number }) => {
-    const rect = stageRelRef.current?.getBoundingClientRect()
-    if (!rect) return 0
-    return axis === 'v' ? (client.x - rect.left) / rect.width : (client.y - rect.top) / rect.height
-  }, [])
 
   // On container size changes (window/sidebar/thumbnail toggles): follow with a
   // re-fit while in fit mode, and clamp any manual zoom back down to fit whenever
@@ -1407,7 +1390,11 @@ export function App() {
   }, [hasDoc, viewMode, previewZoom, slides.length])
 
   const newBlank = useCallback(async () => {
-    const r = await window.slidesApi.newBlank(FIT_WIDTH, defaultNewSlideSize() ?? undefined)
+    const r = await window.slidesApi.newBlank(
+      FIT_WIDTH,
+      defaultNewSlideSize() ?? undefined,
+      defaultNewGrid() ?? undefined,
+    )
     applyOpen(r)
     return r
   }, [applyOpen])
@@ -1959,35 +1946,6 @@ export function App() {
   )
   const insertModel3dFile = useCallback(() => insertActions.insertModel3dFile(ctxRef.current), [])
   const toggleScreenRecord = useCallback(() => insertActions.toggleScreenRecord(ctxRef.current), [])
-
-  // Guides persisted per document (loaded on document switch, saved on change)
-  useEffect(() => {
-    if (!path) return
-    try {
-      const raw = localStorage.getItem(`ai-slides-guides:${path}`)
-      setGuides(
-        raw
-          ? JSON.parse(raw)
-          : [
-              { axis: 'v', pos: 0.5 },
-              { axis: 'h', pos: 0.5 },
-            ],
-      )
-    } catch {
-      setGuides([
-        { axis: 'v', pos: 0.5 },
-        { axis: 'h', pos: 0.5 },
-      ])
-    }
-  }, [path])
-  useEffect(() => {
-    if (!path) return
-    try {
-      localStorage.setItem(`ai-slides-guides:${path}`, JSON.stringify(guides))
-    } catch {
-      /* Quota full: guides aren't critical data, ignore */
-    }
-  }, [path, guides])
 
   const toggleAnimPane = useCallback(() => {
     setShowAnimPane((v) => {
@@ -3353,6 +3311,21 @@ export function App() {
     onTransform,
   })
 
+  const viewTools = useViewTools({
+    slide,
+    current,
+    path,
+    deck: aiPanelKey,
+    masterOpen: !!masterItems,
+    zoom,
+    fitted: () => lastFitRef.current !== null && Math.abs(zoom - lastFitRef.current) <= 0.001,
+    unit: rulerUnit,
+    pageRef: stageRelRef,
+    onZoom: (choice) => (choice === 'fit' ? zoomToFit() : previewZoom(choice / 100)),
+    onGuideMenu: (guide, x, y) => setCtxMenu({ kind: 'canvas', x, y, guide }),
+    onChanged: () => setDirty(true),
+  })
+
   // Refresh the action-module context every render so extracted actions never see stale state
   ctxRef.current = {
     slides,
@@ -3436,11 +3409,8 @@ export function App() {
     masterItems,
     layouts: layoutsResult?.layouts ?? null,
     showRuler,
-    showGrid,
-    showGuides,
     toggleRuler: () => setShowRuler((v) => !v),
-    toggleGrid: () => setShowGrid((v) => !v),
-    toggleGuides: () => setShowGuides((v) => !v),
+    view: { ...viewTools.ribbon, gridStep: viewTools.snap.gridStep },
     recorderRef,
     setRecording,
     editingActiveRef,
@@ -3477,8 +3447,10 @@ export function App() {
       lang,
       layoutsResult,
       showRuler,
-      showGrid,
-      showGuides,
+      viewTools.ribbon.showGrid,
+      viewTools.ribbon.showGuides,
+      viewTools.ribbon.smartGuides,
+      viewTools.ribbon.snapToGrid,
     ],
   )
 
@@ -3714,10 +3686,7 @@ export function App() {
         onZoomFit={zoomToFit}
         showRuler={showRuler}
         onToggleRuler={() => setShowRuler((v) => !v)}
-        showGrid={showGrid}
-        onToggleGrid={() => setShowGrid((v) => !v)}
-        showGuides={showGuides}
-        onToggleGuides={() => setShowGuides((v) => !v)}
+        view={viewTools.ribbon}
         showNotes={showNotes}
         onToggleNotes={() => setShowNotes((v) => !v)}
         commentsOpen={showComments}
@@ -4204,27 +4173,8 @@ export function App() {
                         slideLen={slide.widthPx}
                         origin={rulerOrigin?.x ?? 0}
                         wrapRef={stageWrapRef}
-                        onGuidePreview={(client) => {
-                          const pos = Math.min(1, Math.max(0, guideFracAt('h', client)))
-                          setGuidePreview({ axis: 'h', pos })
-                          setGuideBubble({
-                            x: client.x,
-                            y: client.y,
-                            text: formatRulerValue(pos, slide.heightPx, rulerUnit),
-                          })
-                        }}
-                        onGuideCommit={(client) => {
-                          setGuidePreview(null)
-                          setGuideBubble(null)
-                          // released back over the chrome (outside the slide) = cancel
-                          const raw = guideFracAt('h', client)
-                          if (raw < -0.02 || raw > 1.02) return
-                          setGuides((g) => [
-                            ...g,
-                            { axis: 'h', pos: Math.min(1, Math.max(0, raw)) },
-                          ])
-                          setShowGuides(true)
-                        }}
+                        onGuidePreview={viewTools.pull.h.move}
+                        onGuideCommit={viewTools.pull.h.drop}
                       />
                     </div>
                   )}
@@ -4237,27 +4187,8 @@ export function App() {
                         slideLen={slide.heightPx}
                         origin={rulerOrigin?.y ?? 0}
                         wrapRef={stageWrapRef}
-                        onGuidePreview={(client) => {
-                          const pos = Math.min(1, Math.max(0, guideFracAt('v', client)))
-                          setGuidePreview({ axis: 'v', pos })
-                          setGuideBubble({
-                            x: client.x,
-                            y: client.y,
-                            text: formatRulerValue(pos, slide.widthPx, rulerUnit),
-                          })
-                        }}
-                        onGuideCommit={(client) => {
-                          setGuidePreview(null)
-                          setGuideBubble(null)
-                          // released back over the chrome (outside the slide) = cancel
-                          const raw = guideFracAt('v', client)
-                          if (raw < -0.02 || raw > 1.02) return
-                          setGuides((g) => [
-                            ...g,
-                            { axis: 'v', pos: Math.min(1, Math.max(0, raw)) },
-                          ])
-                          setShowGuides(true)
-                        }}
+                        onGuidePreview={viewTools.pull.v.move}
+                        onGuideCommit={viewTools.pull.v.drop}
                       />
                     )}
                     <div
@@ -4388,6 +4319,7 @@ export function App() {
                             <SlideCanvas
                               ref={canvasRef}
                               slide={slide}
+                              snap={viewTools.snap}
                               selectedIds={selectedIds}
                               aiMarkedIds={markedNodeIds(slide, current, aiMarks)}
                               onSelect={handleCanvasSelect}
@@ -4441,77 +4373,7 @@ export function App() {
                                     : null
                               }
                             />
-                            {showGrid && <div className="grid-overlay" />}
-                            {showGuides &&
-                              guides.map((g, gi) => (
-                                <div
-                                  key={`${g.axis}${gi}`}
-                                  className={`guide-line guide-${g.axis} guide-draggable`}
-                                  style={
-                                    g.axis === 'v'
-                                      ? { left: `${g.pos * 100}%` }
-                                      : { top: `${g.pos * 100}%` }
-                                  }
-                                  data-tip={t('appGuideDragTip')}
-                                  onPointerDown={(e) => {
-                                    e.preventDefault()
-                                    e.currentTarget.setPointerCapture(e.pointerId)
-                                    const host = e.currentTarget.parentElement!
-                                    const rect = host.getBoundingClientRect()
-                                    const move = (ev: PointerEvent) => {
-                                      const p = Math.min(
-                                        1,
-                                        Math.max(
-                                          0,
-                                          g.axis === 'v'
-                                            ? (ev.clientX - rect.left) / rect.width
-                                            : (ev.clientY - rect.top) / rect.height,
-                                        ),
-                                      )
-                                      setGuides((list) =>
-                                        list.map((x, i) => (i === gi ? { ...x, pos: p } : x)),
-                                      )
-                                      setGuideBubble({
-                                        x: ev.clientX,
-                                        y: ev.clientY,
-                                        text: formatRulerValue(
-                                          p,
-                                          g.axis === 'v' ? slide.widthPx : slide.heightPx,
-                                          rulerUnit,
-                                        ),
-                                      })
-                                    }
-                                    const up = (ev: PointerEvent) => {
-                                      window.removeEventListener('pointermove', move)
-                                      window.removeEventListener('pointerup', up)
-                                      setGuideBubble(null)
-                                      // Dragging off the canvas = delete the guide
-                                      const outside =
-                                        ev.clientX < rect.left - 24 ||
-                                        ev.clientX > rect.right + 24 ||
-                                        ev.clientY < rect.top - 24 ||
-                                        ev.clientY > rect.bottom + 24
-                                      if (outside)
-                                        setGuides((list) => list.filter((_, i) => i !== gi))
-                                    }
-                                    window.addEventListener('pointermove', move)
-                                    window.addEventListener('pointerup', up)
-                                  }}
-                                  onDoubleClick={() =>
-                                    setGuides((list) => list.filter((_, i) => i !== gi))
-                                  }
-                                />
-                              ))}
-                            {guidePreview && (
-                              <div
-                                className={`guide-line guide-${guidePreview.axis}`}
-                                style={
-                                  guidePreview.axis === 'v'
-                                    ? { left: `${guidePreview.pos * 100}%` }
-                                    : { top: `${guidePreview.pos * 100}%` }
-                                }
-                              />
-                            )}
+                            {viewTools.overlay}
                             {textAt && editNode && (
                               <TextEditOverlay
                                 key={textAt.session ?? 'edit'}
@@ -4698,14 +4560,7 @@ export function App() {
                       </div>
                     </div>
                   </div>
-                  {guideBubble && (
-                    <div
-                      className="ruler-bubble"
-                      style={{ left: guideBubble.x + 14, top: guideBubble.y + 16 }}
-                    >
-                      {guideBubble.text}
-                    </div>
-                  )}
+                  {viewTools.readout}
                   {/* Notes pane, PowerPoint-style: shown by default at a few
                       lines tall, typed into directly; drag the top edge to any
                       height (dragging to the very bottom hides it); the
@@ -5031,6 +4886,7 @@ export function App() {
         />
       )}
       {textTools.dialogs}
+      {viewTools.dialogs}
       {tableTools.dialogs}
       {pictureTools.dialogs}
       {zoomDialog && (

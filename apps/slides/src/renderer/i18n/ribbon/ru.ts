@@ -751,7 +751,7 @@ export const ru = {
   ribbonRuler: 'Линейка',
   ribbonRulerTip: 'Показать или скрыть линейку (дюймы)',
   ribbonGridlines: 'Линии сетки',
-  ribbonGridlinesTip: 'Показать или скрыть линии сетки (сетка 0,5 дюйма)',
+  ribbonGridlinesTip: 'Показать или скрыть линии сетки',
   ribbonGuides: 'Направляющие',
   ribbonGuidesTip:
     'Показать или скрыть направляющие (горизонтальная/вертикальная центральные линии)',
@@ -760,6 +760,7 @@ export const ru = {
   ribbonThumbnailPane: 'Область эскизов',
   ribbonThumbnailPaneTip: 'Показать или скрыть область эскизов',
   ribbonGroupZoom: 'Масштаб',
+  ribbonZoomFit: 'По размеру окна',
   ribbonZoomIn: 'Увеличить',
   ribbonZoomOut: 'Уменьшить',
   ribbonFitWindow: 'Вписать в окно',

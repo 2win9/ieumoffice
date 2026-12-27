@@ -91,7 +91,14 @@ import {
   vertices,
   type PathCmd,
 } from './edit-points'
-import { isDuplicateDragModifier, isMac, isToggleModifier } from './platform-modifiers'
+import {
+  isDuplicateDragModifier,
+  isMac,
+  isSnapOverrideModifier,
+  isToggleModifier,
+} from './platform-modifiers'
+import { gridLine } from './snap-grid'
+import type { SnapOptions } from './use-view-tools'
 import { constrainAxis } from './drag-axis-lock'
 import { dblClickActionFor } from './dblclick-action'
 import type { ContextTab } from './components/context-tabs'
@@ -464,6 +471,8 @@ interface Props {
   editingText?: { sourceId: string; cell?: { row: number; col: number } } | null
   /** Canvas CSS zoom (App's zoom): screen-distance semantics such as drag thresholds must be converted back to canvas coordinates */
   zoom?: number
+  /** Grid and guides of the View tab; without them a drag snaps to the other objects and the slide */
+  snap?: SnapOptions
   /** Rubber-band selection (drag a rectangle on blank area): set of elements fully inside the rectangle */
   onMarqueeSelect?: (sourceIds: string[]) => void
   /** Ctrl+drag (Option+drag on mac) duplicate: originals snap back, copies are created at the drop offset (dx/dy in slide px) */
@@ -904,6 +913,7 @@ export function SlideCanvas({
   images,
   editingText,
   zoom = 1,
+  snap,
   onMarqueeSelect,
   onDuplicateTo,
   onTransformMulti,
@@ -1216,6 +1226,7 @@ export function SlideCanvas({
   // Ctrl on Windows scales about the center (Konva itself honours Alt/Option for that).
   const [shiftHeld, setShiftHeld] = useState(false)
   const [ctrlHeld, setCtrlHeld] = useState(false)
+  const snapsOffRef = useRef(false)
   useEffect(() => {
     const setSnaps = (fine: boolean) => {
       const tr = trRef.current
@@ -1227,11 +1238,13 @@ export function SlideCanvas({
       setSnaps(e.shiftKey)
       setShiftHeld(e.shiftKey)
       setCtrlHeld(e.ctrlKey)
+      snapsOffRef.current = isSnapOverrideModifier(e)
     }
     const onBlur = () => {
       setSnaps(false)
       setShiftHeld(false)
       setCtrlHeld(false)
+      snapsOffRef.current = false
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onKey)
@@ -1333,12 +1346,16 @@ export function SlideCanvas({
     tr.getLayer()?.batchDraw()
   }, [selectedIds, slide, enteredGroupId, editPoints?.sourceId])
 
-  // Snap target edges of the other elements (excluding the dragged selection and decoration layer) + page center lines
+  // The guides on show and, with smart guides, the page's center and edges and the edges of the other
+  // elements (excluding the dragged selection and decoration layer)
+  const smartGuides = snap?.smart !== false
   const snapTargets = (excludeIds: string[]): SnapTarget[] => {
-    const list: SnapTarget[] = [
-      { v: [slide.widthPx / 2], h: [slide.heightPx / 2] }, // Page center
-      { v: [0, slide.widthPx], h: [0, slide.heightPx] }, // Page edges
-    ]
+    const list: SnapTarget[] = snap ? [snap.guides] : []
+    if (!smartGuides) return list
+    list.push(
+      { v: [slide.widthPx / 2], h: [slide.heightPx / 2] },
+      { v: [0, slide.widthPx], h: [0, slide.heightPx] },
+    )
     for (const n of slide.nodes) {
       if (excludeIds.includes(n.sourceId) || n.decoration || n.background) continue
       const b = n.box
@@ -1350,8 +1367,19 @@ export function SlideCanvas({
   // Neighbor boxes for equal-spacing snapping (same exclusion rules as snapTargets)
   const spacingBoxes = (excludeIds: string[]) =>
     slide.nodes
-      .filter((n) => !excludeIds.includes(n.sourceId) && !n.decoration && !n.background)
+      .filter(
+        (n) => smartGuides && !excludeIds.includes(n.sourceId) && !n.decoration && !n.background,
+      )
       .map((n) => ({ x: n.box.x, y: n.box.y, w: n.box.w, h: n.box.h }))
+
+  // Where a drag that no guide caught puts the left and top edge while objects snap to the grid
+  const gridStep = snap?.gridStep
+  const toGrid = gridStep
+    ? {
+        x: (x: number) => gridLine(x, gridStep, slide.widthPx),
+        y: (y: number) => gridLine(y, gridStep, slide.heightPx),
+      }
+    : undefined
 
   // Bounding box of a multi-select drag (snapped as a whole; if it contains group children the coordinate systems differ, so degrade to no snapping)
   const selBBox = useMemo(() => {
@@ -1422,24 +1450,26 @@ export function SlideCanvas({
       const bottomMoved = Math.abs(next.y + next.height - (old.y + old.height)) > eps
       if (!sized?.w && leftMoved !== rightMoved) {
         const edge = (leftMoved ? next.x : next.x + next.width) - off.x
-        const v = nearest(edge, 'v')
+        const guide = nearest(edge, 'v')
+        const v = guide ?? toGrid?.x(edge)
         if (v != null) {
           if (leftMoved) {
             out.width = next.x + next.width - (v + off.x)
             out.x = v + off.x
           } else out.width = v + off.x - next.x
-          guides.push({ axis: 'v', pos: v })
+          if (guide != null) guides.push({ axis: 'v', pos: guide })
         }
       }
       if (!sized?.h && topMoved !== bottomMoved) {
         const edge = (topMoved ? next.y : next.y + next.height) - off.y
-        const h = nearest(edge, 'h')
+        const guide = nearest(edge, 'h')
+        const h = guide ?? toGrid?.y(edge)
         if (h != null) {
           if (topMoved) {
             out.height = next.y + next.height - (h + off.y)
             out.y = h + off.y
           } else out.height = h + off.y - next.y
-          guides.push({ axis: 'h', pos: h })
+          if (guide != null) guides.push({ axis: 'h', pos: guide })
         }
       }
     }
@@ -1597,6 +1627,7 @@ export function SlideCanvas({
                 setSpacing(sp ?? [])
               }}
               snapTargets={snapTargets}
+              toGrid={toGrid}
               images={images}
               editingText={editingText}
               livePreview={selectedIds.length === 1}
@@ -1819,6 +1850,7 @@ export function SlideCanvas({
             // A locked ratio (Shift, pictures) wins over every snap: a snapped edge would break it
             if (
               ratioLocked ||
+              snapsOffRef.current ||
               next.rotation !== old.rotation ||
               Math.abs(next.width - old.width) + Math.abs(next.height - old.height) < 1e-6
             )
@@ -1830,7 +1862,9 @@ export function SlideCanvas({
             if (!sel || sel.box.rotationDeg || sel.type === 'picture' || isConnectorNode(sel))
               return snapResizeEdges(old, next, null)
             const thr = 6 / Math.max(zoom, 0.1)
-            const cands = slide.nodes.filter((n) => !n.decoration && n.sourceId !== sel.sourceId)
+            const cands = slide.nodes.filter(
+              (n) => smartGuides && !n.decoration && n.sourceId !== sel.sourceId,
+            )
             const nearest = (val: number, dim: 'w' | 'h') => {
               let best: number | null = null
               for (const c of cands) {
@@ -2186,6 +2220,8 @@ interface NodeProps {
   gestureCancelRef?: React.MutableRefObject<boolean>
   onTransformCancel?: Props['onTransformCancel']
   snapTargets: (excludeIds: string[]) => SnapTarget[]
+  /** the grid line an edge goes to; absent while objects do not snap to the grid */
+  toGrid?: { x: (x: number) => number; y: (y: number) => number } | undefined
   /** Neighbor boxes for equal-spacing snapping (excluding the dragged selection) */
   spacingBoxes?: (excludeIds: string[]) => Array<{ x: number; y: number; w: number; h: number }>
   /** Bounding box of a multi-select drag (snapped as a whole) */
@@ -2235,6 +2271,7 @@ function NodeView({
   gestureCancelRef,
   onTransformCancel,
   snapTargets,
+  toGrid,
   spacingBoxes,
   selBBox,
   images,
@@ -2507,7 +2544,7 @@ function NodeView({
       if (lock) t.position({ x: raw.x + box.w / 2, y: raw.y + box.h / 2 })
       dragPosRef.current = { x: t.x(), y: t.y() }
       // Children in in-group editing use a different coordinate system from page snap targets; don't snap
-      if (insideGroupId) {
+      if (insideGroupId || (e.evt && isSnapOverrideModifier(e.evt))) {
         onDragGuides([])
         return
       }
@@ -2530,12 +2567,12 @@ function NodeView({
         return
       }
       const exclude = multiDrag ? selectedIds! : [node.sourceId]
-      const snap = computeSnap(bb, snapTargets(exclude), thr)
+      const snapped = computeSnap(bb, snapTargets(exclude), thr)
       // The locked axis is pinned to the origin; snapping and guides only apply on the free axis
       const snapX = !lock || lock.dx !== 0
       const snapY = !lock || lock.dy !== 0
-      let fx = snapX ? snap.x : null
-      let fy = snapY ? snap.y : null
+      let fx = snapX ? snapped.x : null
+      let fy = snapY ? snapped.y : null
       // Axes not consumed by edge snapping then try equal-spacing (smart guides)
       const indicators: SpacingIndicator[] = []
       if (spacingBoxes && ((snapX && fx == null) || (snapY && fy == null))) {
@@ -2553,11 +2590,13 @@ function NodeView({
           indicators.push(...sp.indicators.filter((i) => i.axis === 'y'))
         }
       }
+      if (snapX) fx ??= toGrid?.x(bb.x) ?? null
+      if (snapY) fy ??= toGrid?.y(bb.y) ?? null
       if (fx != null) t.x(raw.x + (fx - bb.x) + box.w / 2)
       if (fy != null) t.y(raw.y + (fy - bb.y) + box.h / 2)
       dragPosRef.current = { x: t.x(), y: t.y() }
       onDragGuides(
-        snap.guides.filter((g) => (g.axis === 'v' ? snapX : snapY)),
+        snapped.guides.filter((g) => (g.axis === 'v' ? snapX : snapY)),
         indicators,
       )
     },
