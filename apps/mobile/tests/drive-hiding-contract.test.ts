@@ -10,7 +10,8 @@ const rust = readFileSync('src-tauri/src/drive/hiding.rs', 'utf8')
 
 describe('hiding marks in Rust', () => {
   it('knows the Office marks', () => {
-    for (const mark of [REDACT_NS, `<${REDACT_EL}`, PPTX_REDACT_EXT_URI]) {
+    const namespace = new URL(REDACT_NS).pathname
+    for (const mark of [namespace, `<${REDACT_EL}`, PPTX_REDACT_EXT_URI]) {
       expect(rust).toContain(`"${mark}"`)
     }
   })

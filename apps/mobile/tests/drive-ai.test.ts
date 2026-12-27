@@ -59,14 +59,19 @@ describe('which AI gets Drive files', () => {
   })
 
   it('looks where the document is from only for those, and refuses when it cannot tell', async () => {
-    const from = async (answer: unknown, provider: string) => {
-      const { client, invoke } = clientOf({ is_document: answer })
+    const from = async (answer: unknown, provider: string, state: unknown = STATE) => {
+      const { client, invoke } = clientOf({ state, is_document: answer })
       const refusal = await driveDocumentRefusal(client, 's1', at(provider), SETTINGS)
       return [refusal, invoke.mock.calls.length]
     }
-    expect(await from(true, 'gemini')).toEqual(['drive-free-ai', 1])
-    expect(await from(false, 'gemini')).toEqual([null, 1])
-    expect(await from(new Error('gone'), 'gemini')).toEqual(['drive-free-ai', 1])
+    expect(await from(true, 'gemini')).toEqual(['drive-free-ai', 2])
+    expect(await from(false, 'gemini')).toEqual([null, 2])
+    expect(await from(new Error('gone'), 'gemini')).toEqual(['drive-free-ai', 2])
+    expect(await from(true, 'gemini', new Error('gone'))).toEqual(['drive-free-ai', 1])
+    // disconnected, a copy from before may still be open
+    expect(await from(true, 'gemini', { ...STATE, connected: false })).toEqual(['drive-free-ai', 2])
+    // a build without Drive
+    expect(await from(true, 'gemini', null)).toEqual([null, 1])
     expect(await from(true, 'openai')).toEqual([null, 0])
   })
 })

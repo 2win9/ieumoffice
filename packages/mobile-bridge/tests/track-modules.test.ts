@@ -86,6 +86,7 @@ describe('track subpath modules', () => {
       import('@genoffice/mobile-bridge/home'),
       import('@genoffice/mobile-bridge/mindmap'),
       import('@genoffice/mobile-bridge/scan'),
+      import('@genoffice/mobile-bridge/drive'),
       import('@genoffice/mobile-bridge/input-access'),
     ])
     expect(loaded).toHaveLength(TRACK_SUBPATHS.length)

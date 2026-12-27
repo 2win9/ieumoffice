@@ -71,8 +71,9 @@ export function driveRefusal(
 }
 
 /**
- * Why the open document may not go to this AI, or null. When it cannot be told
- * where the document is from, an AI that trains does not get it.
+ * Why the open document may not go to this AI, or null. A build without Drive
+ * has no document from it. Otherwise, when it cannot be told where the document
+ * is from, an AI that trains does not get it.
  */
 export async function driveDocumentRefusal(
   client: MobileClient,
@@ -82,8 +83,9 @@ export async function driveDocumentRefusal(
 ): Promise<DriveRefusal | null> {
   const refusal = driveRefusal(current, settings)
   if (!refusal) return null
-  const fromDrive = await isDriveDocument(client, sessionId).catch(() => true)
-  return fromDrive === false ? null : refusal
+  const fromDrive = async () =>
+    (await readDriveState(client)) !== null && (await isDriveDocument(client, sessionId)) !== false
+  return (await fromDrive().catch(() => true)) ? refusal : null
 }
 
 const TYPES: Readonly<Record<string, string>> = {

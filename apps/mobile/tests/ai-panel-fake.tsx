@@ -197,6 +197,9 @@ export function makeFakeAiRust(init: {
           }
           return fake.snapshot as T
         }
+        // a build without Drive
+        case 'mobile_drive_state':
+          return null as T
         case 'mobile_chatgpt_status':
           return { state: 'hidden' } as T
         case 'mobile_ai_get_tool_settings':

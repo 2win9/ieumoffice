@@ -12,9 +12,9 @@ use std::io::{Read, Seek};
 use std::path::Path;
 use unicode_normalization::UnicodeNormalization;
 
-/// `REDACT_NS` and `PPTX_REDACT_EXT_URI`
+/// The end of `REDACT_NS`, `REDACT_EL` and `PPTX_REDACT_EXT_URI`
 const OOXML_MARKS: &[&str] = &[
-    "https://genspark.ai/genoffice/redaction/2026",
+    "/genoffice/redaction/2026",
     "<go:redact",
     "{9F1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D}",
 ];
@@ -207,7 +207,7 @@ mod tests {
         let doc = |body: &str| zipped(&[("[Content_Types].xml", "<Types/>"), ("word/document.xml", body)]);
         assert!(!may_hide(doc("<w:t>글</w:t>").path(), MobileDocFormat::Docx));
         assert!(may_hide(doc(r#"<go:redact w:label="이름"/>"#).path(), MobileDocFormat::Docx));
-        let renamed = r#"<x:redact xmlns:x="https://genspark.ai/genoffice/redaction/2026"/>"#;
+        let renamed = r#"<x:redact xmlns:x="https://a.b/genoffice/redaction/2026"/>"#;
         assert!(may_hide(doc(renamed).path(), MobileDocFormat::Docx));
         let book = |name: &str| zipped(&[("xl/workbook.xml", &format!(r#"<definedName name="{name}">"#))]);
         assert!(may_hide(book("IeumHide2_연락처").path(), MobileDocFormat::Xlsx));

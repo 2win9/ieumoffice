@@ -936,11 +936,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       // the address check reads the loop's whole history, tool results included
       const watched = watchBlocked(composed, markBlocked)
       const skill = drive.guard(
-        guardMobileOutbound(
-          run.layOut?.(watched) ?? watched,
-          outbound,
-          () => loop?.messages ?? [],
-        ),
+        guardMobileOutbound(run.layOut?.(watched) ?? watched, outbound, () => loop?.messages ?? []),
       )
 
       const transport = createMobileAgentTransport(client, {

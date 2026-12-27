@@ -121,6 +121,9 @@ function makeTransport(options: { aiEnabled: boolean; stream: StreamScript }) {
         case 'mobile_get_ai_settings':
         case 'mobile_set_ai_settings':
           return aiSettings as T
+        // a build without Drive
+        case 'mobile_drive_state':
+          return null as T
         case 'mobile_chatgpt_status':
           return { state: 'hidden' } as T
         case 'mobile_list_recent_docs':
