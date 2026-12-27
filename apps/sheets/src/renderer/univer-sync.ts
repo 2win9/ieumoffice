@@ -1327,11 +1327,15 @@ export function navigateToAnchor(
       row < sheet.getMaxRows() &&
       column >= 0 &&
       column < sheet.getMaxColumns()
-    if (!inGrid(startRow, startColumn)) throw new Error('The target is outside the grid.')
-    const range = inGrid(endRow, endColumn)
-      ? sheet.getRange(cells)
-      : // A whole column or row has no start row or column of its own.
-        sheet.getRange(startRow || 0, startColumn || 0)
+    // A whole column or row has no start row or column of its own: that axis
+    // deserializes to a non-integer and counts as the first row or column.
+    const firstRow = Number.isInteger(startRow) ? startRow : 0
+    const firstColumn = Number.isInteger(startColumn) ? startColumn : 0
+    if (!inGrid(firstRow, firstColumn)) throw new Error('The target is outside the grid.')
+    const endFits =
+      (!Number.isInteger(endRow) || inGrid(endRow, firstColumn)) &&
+      (!Number.isInteger(endColumn) || inGrid(firstRow, endColumn))
+    const range = endFits ? sheet.getRange(cells) : sheet.getRange(firstRow, firstColumn)
     workbook.setActiveRange(range)
     void revealCellBelowFreeze(sheet, range.getRow(), range.getColumn())
   } catch {
