@@ -62,7 +62,8 @@ export interface AlignerDeps {
   /** False for a hidden or ignored file */
   visibility(projectId: ProjectId, relPath: string): boolean | Promise<boolean>
   isCloudOnly(path: string): boolean | Promise<boolean>
-  openStateOf(path: string): OpenState
+  /** A promise only while a window has to be asked for its unsaved changes */
+  openStateOf(path: string): OpenState | Promise<OpenState>
   /** Whether a crash-recovery copy of the document waits for the person's answer */
   leftoverCopyOf(path: string): boolean
   /** The spellings under which windows hold the file: each is what an editor's save locks */

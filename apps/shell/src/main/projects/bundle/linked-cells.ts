@@ -49,7 +49,14 @@ function readingOf(stored: StoredCell | undefined, cell: string, label: string):
     const [first = '', time] = date.text.split(' ')
     return date.kind === 'time'
       ? { status: 'ok', cell, label, kind: 'time', value: (time ?? first).slice(0, 5) }
-      : { status: 'ok', cell, label, kind: 'date', value: first }
+      : {
+          status: 'ok',
+          cell,
+          label,
+          kind: 'date',
+          value: first,
+          ...(time !== undefined && { time: time.slice(0, 5) }),
+        }
   }
   const value = amountIn(stored)
   return value === null

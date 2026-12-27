@@ -123,7 +123,7 @@ export async function standing(
 
   if (deps.leftoverCopyOf(path)) return 'recovery'
   // last, and without waiting for anything after it
-  return OPEN_REFUSALS[deps.openStateOf(path)]
+  return OPEN_REFUSALS[await deps.openStateOf(path)]
 }
 
 /**

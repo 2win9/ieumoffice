@@ -134,6 +134,8 @@ export type CellReading =
       label: string
       kind: 'date' | 'time' | 'amount'
       value: string | number
+      /** `HH:MM` of a cell that holds a date and a time; `kind` is `date` then */
+      time?: string
     }
   | { status: 'lost' | 'empty' | 'not-a-number' }
 

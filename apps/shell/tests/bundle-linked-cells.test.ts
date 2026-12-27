@@ -52,7 +52,7 @@ describe('a linked cell', () => {
     expect(read(bytes, link('B4', '일시'), link('C4', '일시'), link('D4', '일시'))).toMatchObject([
       { kind: 'date', value: '2027-03-13' },
       { kind: 'time', value: '14:00' },
-      { kind: 'date', value: '2027-03-13' },
+      { kind: 'date', value: '2027-03-13', time: '14:00' },
     ])
   })
 

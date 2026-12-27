@@ -65,8 +65,13 @@ function shown(text: string | null): string | null {
   return text !== null && text.trim() !== '' ? text : null
 }
 
-/** A shared value in words any language reads: `2027-03-21`, `13:30`, `1,180,000 KRW` */
-function sharedInWords(item: StoredSharedItem): ProjectSharedText {
+/**
+ * A shared value in words any language reads: `2027-03-21`, `13:30`, `1,180,000 KRW`. What the
+ * trust prompt shows of a value is what an AI gets of it.
+ */
+export function sharedInWords(
+  item: Pick<StoredSharedItem, 'name' | 'kind' | 'value' | 'currency' | 'short'>,
+): ProjectSharedText {
   const { name, kind, value, currency, short } = item
   const text = kind === 'amount' ? `${value.toLocaleString('en-US')} ${currency}` : String(value)
   return { name, kind, text, ...(short ? { short } : {}) }
