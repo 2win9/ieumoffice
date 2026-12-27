@@ -1,9 +1,11 @@
 /* The line above a document in which a shared value was changed by hand. The outer box is
- * laid out in window px where main says; the inner one is zoomed by the interface scale. */
+ * laid out in window px where main says, so it takes back the zoom of the frame around it;
+ * the inner one is zoomed by the interface scale like the rest of the chrome. */
 
 .save-notice {
   position: fixed;
   z-index: 4;
+  zoom: calc(1 / var(--ui-scale, 1));
   overflow-y: auto;
   scrollbar-width: thin;
   background: var(--accent-soft);
