@@ -50,7 +50,7 @@ interface AiActivityState {
 
 // Symbol.for: one state for multiple bundled copies of this module (see
 // navigation-guard.ts), so the shell sees the work an editor's copy registered
-const STATE = Symbol.for('genoffice.ai-activity')
+const STATE = Symbol.for('genoffice.running-ai-work')
 
 function sharedState(): AiActivityState {
   const holder = globalThis as unknown as Record<symbol, AiActivityState | undefined>

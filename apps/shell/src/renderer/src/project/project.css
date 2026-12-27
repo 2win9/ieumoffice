@@ -585,8 +585,10 @@ fieldset.project-field > legend {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
+  position: relative;
   padding-block: 8px;
-  padding-inline: 16px 8px;
+  /* the menu button keeps its place at the end whatever wraps beside it */
+  padding-inline: 16px 48px;
   cursor: default;
   user-select: none;
 }
@@ -663,7 +665,11 @@ fieldset.project-field > legend {
 }
 
 .project-row-more {
-  flex: none;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 8px;
+  display: flex;
+  align-items: center;
 }
 
 .project-pick {

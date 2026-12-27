@@ -45,8 +45,9 @@ export function DocumentSection(props: DocumentSectionProps): ReactElement {
         <p>
           {drop.waiting ? tx('madeDrop') : toConfirm > 0 && tx('toConfirm', { count: toConfirm })}
         </p>
-        {/* absent like the other changes of a document's role while none can be kept */}
-        {actions.setRole && (
+        {/* with fewer than two the shared content above asks for documents itself; absent like
+            the other changes of a document's role while none can be kept */}
+        {actions.setRole && rows.length >= 2 && (
           <button
             type="button"
             className="project-link project-head-action"
