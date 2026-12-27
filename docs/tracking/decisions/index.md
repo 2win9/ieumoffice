@@ -275,4 +275,5 @@
 | [0282](0282-large-decks-stay-in-their-file.md)                | 큰 슬라이드 덱은 그림과 영상을 파일에 둔 채 연다                                                                  | 2026-12-26 |
 | [0284](0284-slide-text-tools-as-powerpoint.md)                | 슬라이드의 글 도구는 PowerPoint에서 잰 규칙대로 하고, 글을 고치는 동안의 되돌리기는 편집기가 맡는다               | 2026-12-26 |
 | [0285](0285-slide-tables-as-powerpoint.md)                    | 슬라이드의 표는 PowerPoint에서 잰 규칙대로 그리고 고치며, 되돌리기는 고친 자리로 돌아간다                         | 2026-12-27 |
+| [0286](0286-mobile-pdf-recovery-edits.md)                     | 모바일 PDF의 복구 사본은 연 문서 한 벌과 그 뒤에 바뀐 것의 기록이다                                               | 2026-12-27 |
 | [0287](0287-project-as-linked-documents.md)                   | 프로젝트의 가운데에 문서를 두고, 문서끼리 맞추는 일은 앱이 AI 없이 한다                                           | 2026-12-27 |

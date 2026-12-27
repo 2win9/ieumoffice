@@ -19,7 +19,8 @@ export const FILE_PIECE_BYTES = 255 * 1024
 /** One piece while the app is behind others: every call takes long there, and nobody waits to draw. */
 export const FILE_HIDDEN_PIECE_BYTES = FILE_WHOLE_BYTES
 
-const pieceBytes = () =>
+/** The size of the next piece. */
+export const filePieceBytes = (): number =>
   typeof document !== 'undefined' && document.visibilityState === 'hidden'
     ? FILE_HIDDEN_PIECE_BYTES
     : FILE_PIECE_BYTES
@@ -78,7 +79,7 @@ export async function withFileContent<T>(
   try {
     for (let offset = 0; offset < bytes.byteLength;) {
       if (!wanted()) throw new FileContentDropped()
-      const piece = bytes.subarray(offset, offset + pieceBytes())
+      const piece = bytes.subarray(offset, offset + filePieceBytes())
       await invokeMobileCommand(transport, 'mobile_parts_append', {
         id,
         offset,
