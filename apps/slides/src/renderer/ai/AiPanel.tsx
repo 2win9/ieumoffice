@@ -2421,7 +2421,6 @@ export function AiPanel({
       // opened nothing yet, and after a real unmount `conversationGuard` drops it
       if (loopRef.current?.busy || historyBatchActiveRef.current) leaveRun()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refs only
   }, [])
 
   /** One page of a queue submission — runWith's bookkeeping minus the composer and the user bubble */
