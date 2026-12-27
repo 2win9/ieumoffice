@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   drawnObject,
   isLineDrawKind,
-  isStraightLineKind,
   defaultDrawSize,
   resolveDrawRect,
 } from '../src/renderer/draw-shape'
@@ -15,12 +14,6 @@ describe('draw kind classification', () => {
     }
     expect(isLineDrawKind('rect')).toBe(false)
     expect(isLineDrawKind('ellipse')).toBe(false)
-  })
-
-  it('recognizes straight lines (zero-height default)', () => {
-    expect(isStraightLineKind('line')).toBe(true)
-    expect(isStraightLineKind('lineArrowDouble')).toBe(true)
-    expect(isStraightLineKind('lineBent')).toBe(false)
   })
 })
 

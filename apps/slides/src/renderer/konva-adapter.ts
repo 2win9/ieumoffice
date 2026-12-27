@@ -6,7 +6,9 @@
  * correctness is therefore guaranteed by pptx-render unit tests, and this layer is thin enough
  * to need almost no testing.
  */
+import type Konva from 'konva'
 import type {
+  DrawnLine,
   RenderGlow,
   RenderNode,
   RenderFill,
@@ -19,6 +21,7 @@ import type {
 } from '@genoffice/pptx-render'
 import { graphemes, patternGrid } from '@genoffice/pptx-render'
 import { classifyCjkScript } from '../shared/cjk-script'
+import { parseSvgPath } from './edit-points'
 
 /**
  * Konva container props for a placed box: rotation and flip pivot on the box CENTER
@@ -441,10 +444,13 @@ export function strokeToKonva(
   const grad = stroke.gradient
   let gradProps = {}
   if (grad && size) {
-    const [dx, dy] = linearGradientDirection(grad.angleDeg, grad.scaled, size.w, size.h)
+    // from edge to edge of the line, which stands out half its width on every side
+    const w = size.w + stroke.widthPx
+    const h = size.h + stroke.widthPx
+    const [dx, dy] = linearGradientDirection(grad.angleDeg, grad.scaled, w, h)
     const cx = size.w / 2
     const cy = size.h / 2
-    const len = Math.abs(dx) * size.w + Math.abs(dy) * size.h
+    const len = Math.abs(dx) * w + Math.abs(dy) * h
     gradProps = {
       strokeLinearGradientStartPoint: { x: cx - (dx * len) / 2, y: cy - (dy * len) / 2 },
       strokeLinearGradientEndPoint: { x: cx + (dx * len) / 2, y: cy + (dy * len) / 2 },
@@ -456,7 +462,7 @@ export function strokeToKonva(
     strokeWidth: stroke.widthPx,
     ...(stroke.dash ? { dash: stroke.dash } : {}),
     ...(stroke.cap ? { lineCap: stroke.cap } : {}),
-    ...(stroke.join ? { lineJoin: stroke.join } : {}),
+    lineJoin: stroke.join ?? 'round',
     ...gradProps,
   }
 }
@@ -464,50 +470,44 @@ export function strokeToKonva(
 type KonvaStrokeProps = ReturnType<typeof strokeToKonva>
 
 /**
- * Connector stroke: the line color plus the gradient ramp when the stroke has
- * one. A gradient line whose first stop is transparent (theme divider rules
- * fade in from the ends) is invisible when drawn in its fallback color alone.
+ * A line and its arrowheads as one shape. The heads lie over the end of the line: in a colour one
+ * can see through that must not show, so they are drawn solid and let through together.
  */
-export function connectorStrokeProps(
-  props: KonvaStrokeProps,
-): Pick<
-  KonvaStrokeProps,
-  | 'stroke'
-  | 'strokeWidth'
-  | 'strokeLinearGradientStartPoint'
-  | 'strokeLinearGradientEndPoint'
-  | 'strokeLinearGradientColorStops'
-> {
+export function headedLineProps(line: DrawnLine, stroke: KonvaStrokeProps) {
+  const { path, heads } = line
+  if (!heads) return { ...stroke, data: path, fillEnabled: false }
+  const stops = stroke.strokeLinearGradientColorStops
+  const { color, opacity } = splitAlpha(stroke.stroke ?? '#000000')
   return {
-    stroke: props.stroke ?? normalizeColor('#000000'),
-    strokeWidth: props.strokeWidth ?? 1,
-    ...(props.strokeLinearGradientColorStops
+    ...stroke,
+    data: `${path} ${heads}`,
+    sceneFunc: (ctx: Konva.Context, shape: Konva.Shape) => {
+      tracePath(ctx, path)
+      ctx.strokeShape(shape)
+      tracePath(ctx, heads)
+      ctx.fillShape(shape)
+    },
+    ...(stops
       ? {
-          strokeLinearGradientStartPoint: props.strokeLinearGradientStartPoint,
-          strokeLinearGradientEndPoint: props.strokeLinearGradientEndPoint,
-          strokeLinearGradientColorStops: props.strokeLinearGradientColorStops,
+          fillPriority: 'linear-gradient' as const,
+          fillLinearGradientStartPoint: stroke.strokeLinearGradientStartPoint,
+          fillLinearGradientEndPoint: stroke.strokeLinearGradientEndPoint,
+          fillLinearGradientColorStops: stops,
         }
-      : {}),
+      : { stroke: color, fill: color, ...(opacity != null ? { opacity } : {}) }),
   }
 }
 
-/** Arrowhead fill for a connector: the most opaque gradient stop, else the line color. */
-export function connectorHeadColor(props: KonvaStrokeProps): string {
-  const stops = props.strokeLinearGradientColorStops
-  const base = props.stroke ?? normalizeColor('#000000')
-  if (!stops) return base
-  let best = base
-  let bestAlpha = -1
-  for (let i = 1; i < stops.length; i += 2) {
-    const c = String(stops[i])
-    const m = /^rgba\((\d+),(\d+),(\d+),([0-9.]+)\)$/.exec(c)
-    const alpha = m ? Number(m[4]) : 1
-    if (alpha > bestAlpha) {
-      bestAlpha = alpha
-      best = c
-    }
+/** Follows an absolute M/L/C/Q/Z path on a canvas. */
+function tracePath(ctx: Konva.Context, path: string): void {
+  ctx.beginPath()
+  for (const { op, pts } of parseSvgPath(path) ?? []) {
+    if (op === 'M') ctx.moveTo(pts[0]!, pts[1]!)
+    else if (op === 'L') ctx.lineTo(pts[0]!, pts[1]!)
+    else if (op === 'Q') ctx.quadraticCurveTo(pts[0]!, pts[1]!, pts[2]!, pts[3]!)
+    else if (op === 'C') ctx.bezierCurveTo(pts[0]!, pts[1]!, pts[2]!, pts[3]!, pts[4]!, pts[5]!)
+    else ctx.closePath()
   }
-  return best
 }
 
 /** Inner/perspective shadows can't be expressed as canvas shadow props — they draw as an offscreen overlay instead. */
@@ -1836,6 +1836,15 @@ export function layoutGlyphs(text: RenderTextLayout | undefined): GlyphDraw[] {
 /** Collect all glyph draws in a shape node (including the offset relative to the text box). */
 export function shapeGlyphs(node: ShapeRenderNode): GlyphDraw[] {
   return layoutGlyphs(node.text)
+}
+
+/** A color and how much of it shows, apart (some PDF backends know no alpha in a stop color). */
+export function splitAlpha(color: string): { color: string; opacity?: number } {
+  const c = normalizeColor(color)
+  const m = /^rgba\((\d+),(\d+),(\d+),([0-9.]+)\)$/.exec(c)
+  if (c === 'transparent') return { color: '#000000', opacity: 0 }
+  if (!m) return { color: c }
+  return { color: `rgb(${m[1]},${m[2]},${m[3]})`, opacity: Number(m[4]) }
 }
 
 /** Normalize a color for CSS (#RRGGBB / #RRGGBBAA → rgba). */

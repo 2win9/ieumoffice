@@ -8,7 +8,7 @@
  */
 import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type Konva from 'konva'
-import { Group, Rect, Ellipse, Text, Line, Arrow, Image as KImage, Path } from 'react-konva'
+import { Group, Rect, Ellipse, Text, Line, Image as KImage, Path } from 'react-konva'
 import type {
   BevelEdge,
   CellBevelRender,
@@ -19,7 +19,6 @@ import type {
   TableRenderNode,
   ChartRenderNode,
   GroupRenderNode,
-  ArrowEndRender,
   RenderReflection,
 } from '@genoffice/pptx-render'
 import { extrusionFrontFace, isMirrored } from '@genoffice/pptx-render'
@@ -48,8 +47,7 @@ import {
   normalizeColor,
   boxPivotProps,
   centerFillProps,
-  connectorHeadColor,
-  connectorStrokeProps,
+  headedLineProps,
   subscribeFontsEpoch,
   getFontsEpoch,
 } from './konva-adapter'
@@ -444,99 +442,14 @@ export const NodeBody = React.memo(function NodeBody({
       : null
   if (warped) glyphs = warped
 
-  // Connector/straight line: polyline (flip already baked into points), with optional arrow endpoints
-  if (shape.line) {
-    const lineStroke = connectorStrokeProps(strokeProps)
-    const color = connectorHeadColor(strokeProps)
-    const sw = lineStroke.strokeWidth ?? 1
-    const { headEnd, tailEnd, bezier } = shape.line
-
-    // Curved connector: draw the bezier with an SVG Path
-    if (bezier && bezier.length) {
-      const pts = shape.line.points
-      const startX = pts[0] ?? 0
-      const startY = pts[1] ?? 0
-      let d = `M ${startX} ${startY}`
-      // Each segment: [cp1x,cp1y,cp2x,cp2y,ex,ey]
-      for (let i = 0; i < bezier.length; i += 6) {
-        d += ` C ${bezier[i]} ${bezier[i + 1]}, ${bezier[i + 2]} ${bezier[i + 3]}, ${bezier[i + 4]} ${bezier[i + 5]}`
-      }
-      const dashProps = strokeProps.dash ? { dash: strokeProps.dash } : {}
-      return (
-        <>
-          <Path
-            data={d}
-            {...lineStroke}
-            hitStrokeWidth={Math.max(sw, 12)}
-            fill="transparent"
-            lineCap="round"
-            lineJoin="round"
-            {...dashProps}
-            {...shadowProps}
-          />
-          {headEnd && <ArrowHead end={headEnd} pts={shape.line.points} atStart color={color} />}
-          {tailEnd && (
-            <ArrowHead end={tailEnd} pts={shape.line.points} atStart={false} color={color} />
-          )}
-        </>
-      )
-    }
-
-    // Straight/bent lines (line/straightConnector/bentConnector)
-    // Determine whether custom arrowheads are needed (non-triangle types; triangle uses Konva Arrow built-in)
-    const hasCustomHead = headEnd && headEnd.type !== 'arrow' && headEnd.type !== 'triangle'
-    const hasCustomTail = tailEnd && tailEnd.type !== 'arrow' && tailEnd.type !== 'triangle'
-    const useKonvaArrow = (headEnd || tailEnd) && !hasCustomHead && !hasCustomTail
-
-    return (
-      <>
-        {useKonvaArrow ? (
-          <Arrow
-            points={shape.line.points}
-            {...lineStroke}
-            hitStrokeWidth={Math.max(sw, 12)}
-            {...(strokeProps.dash ? { dash: strokeProps.dash } : {})}
-            fill={color}
-            pointerAtBeginning={!!headEnd}
-            pointerAtEnding={!!tailEnd}
-            pointerLength={
-              tailEnd
-                ? Math.max(tailEnd.lengthPx, 6)
-                : headEnd
-                  ? Math.max(headEnd.lengthPx, 6)
-                  : sw * 3.5
-            }
-            pointerWidth={
-              tailEnd
-                ? Math.max(tailEnd.widthPx, 5)
-                : headEnd
-                  ? Math.max(headEnd.widthPx, 5)
-                  : sw * 3
-            }
-            lineCap="round"
-            lineJoin="round"
-            {...shadowProps}
-          />
-        ) : (
-          <Line
-            points={shape.line.points}
-            {...lineStroke}
-            hitStrokeWidth={Math.max(sw, 12)}
-            {...(strokeProps.dash ? { dash: strokeProps.dash } : {})}
-            lineCap="round"
-            lineJoin="round"
-            {...shadowProps}
-          />
-        )}
-        {hasCustomHead && headEnd && (
-          <ArrowHead end={headEnd} pts={shape.line.points} atStart color={color} />
-        )}
-        {hasCustomTail && tailEnd && (
-          <ArrowHead end={tailEnd} pts={shape.line.points} atStart={false} color={color} />
-        )}
-      </>
-    )
-  }
+  const line = shape.drawnLine && (
+    <Path
+      {...headedLineProps(shape.drawnLine, strokeProps)}
+      hitStrokeWidth={Math.max(strokeProps.strokeWidth ?? 1, 12)}
+      {...(shape.fill.kind === 'none' ? shadowProps : {})}
+    />
+  )
+  if (shape.line) return line
 
   let geom: React.ReactNode
   if (shape.extrusion) {
@@ -578,26 +491,19 @@ export const NodeBody = React.memo(function NodeBody({
           <Path
             data={shape.pathData}
             {...fillProps}
-            {...strokeProps}
+            {...(line ? {} : strokeProps)}
             {...shadowProps}
-            lineJoin="round"
           />
         )}
-        {shape.strokePathData && (
-          <Path data={shape.strokePathData} {...strokeProps} fillEnabled={false} lineJoin="round" />
-        )}
+        {line ??
+          (shape.strokePathData && (
+            <Path data={shape.strokePathData} {...strokeProps} fillEnabled={false} />
+          ))}
       </>
     )
   } else if (shape.polygonPoints) {
     geom = (
-      <Line
-        points={shape.polygonPoints}
-        closed
-        {...fillProps}
-        {...strokeProps}
-        {...shadowProps}
-        lineJoin="round"
-      />
+      <Line points={shape.polygonPoints} closed {...fillProps} {...strokeProps} {...shadowProps} />
     )
   } else if (presetToShapeKind(shape.presetGeometry) === 'ellipse') {
     geom = (
@@ -875,11 +781,6 @@ export const NodeBody = React.memo(function NodeBody({
 })
 
 /**
- * ArrowHead — draws a custom arrowhead (stealth/diamond/oval/arrow) at a polyline's start or end.
- * The arrowhead always faces the segment direction (angle taken from the tangent at the end point).
- */
-/** Darken a #RRGGBB color by factor (extrusion side layers). */
-/**
  * Reflection copy: the node's content vertically flipped below it, fading out along
  * the fade extent. The group is cached onto its own bitmap so the destination-out
  * gradient (and the optional blur filter) composites against the copy only, never
@@ -985,6 +886,7 @@ function ReflectionCopy({
   )
 }
 
+/** Darken a #RRGGBB color by factor (extrusion side layers). */
 function shadeHex(color: string, f: number): string {
   const m = /^#([0-9a-f]{6})/i.exec(color)
   if (!m) return color
@@ -993,115 +895,6 @@ function shadeHex(color: string, f: number): string {
       .toString(16)
       .padStart(2, '0')
   return `#${ch(0)}${ch(2)}${ch(4)}`
-}
-
-function ArrowHead({
-  end,
-  pts,
-  atStart,
-  color,
-}: {
-  end: ArrowEndRender
-  pts: number[]
-  atStart: boolean
-  color: string
-}) {
-  const nPts = pts.length / 2
-  if (nPts < 2) return null
-
-  // Compute the arrowhead angle
-  let angle: number
-  let tipX: number
-  let tipY: number
-  if (atStart) {
-    // Looking from point 2 toward point 1 (arrow points at pts[0,1])
-    const dx = pts[0]! - pts[2]!
-    const dy = pts[1]! - pts[3]!
-    angle = Math.atan2(dy, dx) * (180 / Math.PI)
-    tipX = pts[0]!
-    tipY = pts[1]!
-  } else {
-    // Looking from the second-to-last point toward the last
-    const lx = pts[(nPts - 1) * 2]!
-    const ly = pts[(nPts - 1) * 2 + 1]!
-    const px = pts[(nPts - 2) * 2]!
-    const py = pts[(nPts - 2) * 2 + 1]!
-    const dx = lx - px
-    const dy = ly - py
-    angle = Math.atan2(dy, dx) * (180 / Math.PI)
-    tipX = lx
-    tipY = ly
-  }
-
-  const w = end.widthPx
-  const l = end.lengthPx
-  const halfW = w / 2
-
-  if (end.type === 'oval') {
-    return (
-      <Ellipse
-        x={tipX}
-        y={tipY}
-        radiusX={l / 2}
-        radiusY={halfW}
-        rotation={angle}
-        fill={color}
-        listening={false}
-      />
-    )
-  }
-
-  if (end.type === 'diamond') {
-    // Diamond: tip as the front vertex, extending backward by l
-    const pts2 = [0, 0, -l / 2, -halfW, -l, 0, -l / 2, halfW]
-    return (
-      <Line
-        points={pts2}
-        closed
-        fill={color}
-        stroke={color}
-        strokeWidth={0}
-        x={tipX}
-        y={tipY}
-        rotation={angle}
-        listening={false}
-      />
-    )
-  }
-
-  if (end.type === 'stealth') {
-    // Stealth arrowhead: concave spear shape
-    const pts2 = [0, 0, -l, -halfW, -l * 0.65, 0, -l, halfW]
-    return (
-      <Line
-        points={pts2}
-        closed
-        fill={color}
-        stroke={color}
-        strokeWidth={0}
-        x={tipX}
-        y={tipY}
-        rotation={angle}
-        listening={false}
-      />
-    )
-  }
-
-  // 'arrow': open V-shaped line arrowhead
-  const pts2 = [-l, -halfW, 0, 0, -l, halfW]
-  return (
-    <Line
-      points={pts2}
-      stroke={color}
-      strokeWidth={Math.max(1, w * 0.12)}
-      x={tipX}
-      y={tipY}
-      rotation={angle}
-      listening={false}
-      lineCap="round"
-      lineJoin="round"
-    />
-  )
 }
 
 /** Play/speaker badge on audio/video poster frames (centered translucent circle + white glyph). */

@@ -21,15 +21,10 @@ export interface DrawRect {
   click?: boolean
 }
 
-const STRAIGHT_LINE_KINDS = new Set(['line', 'lineArrow', 'lineArrowDouble'])
-const LINE_KINDS = new Set([...STRAIGHT_LINE_KINDS, 'lineBent', 'lineCurved'])
+const LINE_KINDS = new Set(['line', 'lineArrow', 'lineArrowDouble', 'lineBent', 'lineCurved'])
 
 export function isLineDrawKind(kind: string): boolean {
   return LINE_KINDS.has(kind)
-}
-
-export function isStraightLineKind(kind: string): boolean {
-  return STRAIGHT_LINE_KINDS.has(kind)
 }
 
 /**

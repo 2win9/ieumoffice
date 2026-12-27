@@ -677,12 +677,9 @@ function parseSpShape(
         fill = tplFill ?? (phClr ? { type: 'solid', color: phClr } : undefined)
       }
     }
-    const effectRef = style['a:effectRef']
-    const effectIdx = parseInt(String(effectRef?.['@_idx'] ?? '0'), 10) || 0
-    const es =
-      effectIdx > 0 ? ctx.theme?.effectStyles?.[effectIdx - 1]?.['a:effectStyle'] : undefined
-    if (es) {
-      const tplCtx = { ...ctx, phClr: resolveColorNode(effectRef, ctx) }
+    const effects = styleRefEffects(node, ctx)
+    if (effects) {
+      const { es, tplCtx } = effects
       // the shape's own effect list, even an empty one, replaces the style's
       if (!shadow && !glow && spPr?.['a:effectLst'] === undefined) {
         shadow = parseShadow(es, tplCtx)
@@ -765,8 +762,19 @@ function styleRefStroke(node: any, ctx: ParseContext): Stroke | undefined {
   )
 }
 
+/** The theme's effect style that <a:effectRef> names, and what its placeholder colour stands for. */
+function styleRefEffects(
+  node: any,
+  ctx: ParseContext,
+): { es: any; tplCtx: ParseContext } | undefined {
+  const ref = node['p:style']?.['a:effectRef']
+  const idx = parseInt(String(ref?.['@_idx'] ?? '0'), 10) || 0
+  const es = idx > 0 ? ctx.theme?.effectStyles?.[idx - 1]?.['a:effectStyle'] : undefined
+  return es ? { es, tplCtx: { ...ctx, phClr: resolveColorNode(ref, ctx) } } : undefined
+}
+
 /** The width of a line that states none, with no style to take one from (PowerPoint for Windows) */
-const LINE_WIDTH = 9525
+export const LINE_WIDTH = 9525
 
 /**
  * <a:ln> stroke: fill (solid/gradient…) + width + dash + cap + arrowheads. What it leaves out
@@ -808,11 +816,13 @@ function parseStroke(spPr: any, ctx: ParseContext, base?: Stroke): Stroke | null
   }
 }
 
+const ARROW_TYPES = ['triangle', 'stealth', 'diamond', 'oval', 'arrow'] as const
+
 /** Parse <a:headEnd>/<a:tailEnd> → ArrowEnd (omitted when type=none). */
 function parseArrowEnd(node: any): ArrowEnd | undefined {
   if (!node || typeof node !== 'object') return undefined
-  const type = String(node['@_type'] ?? 'none') as ArrowEnd['type']
-  if (type === 'none') return undefined
+  const type = ARROW_TYPES.find((t) => t === node['@_type'])
+  if (!type) return undefined
   const wRaw = node['@_w']
   const lenRaw = node['@_len']
   const sizeMap: Record<string, ArrowEndSize> = { sm: 'sm', med: 'med', lg: 'lg' }
@@ -846,6 +856,9 @@ function parseConnector(node: any, anchor: ByteAnchor, ctx: ParseContext): TextE
       width: LINE_WIDTH,
     },
   )
+  const effects = spPr['a:effectLst'] === undefined ? styleRefEffects(node, ctx) : undefined
+  const shadow = effects ? parseShadow(effects.es, effects.tplCtx) : parseShadow(spPr, ctx)
+  const glow = effects ? parseGlow(effects.es, effects.tplCtx) : parseGlow(spPr, ctx)
   // Attachment <a:stCxn>/<a:endCxn>: target shape cNvPr id + connection point index (for move-following)
   const cxnPr = nvCxn?.['p:cNvCxnSpPr']
   const st = cxnPr?.['a:stCxn']
@@ -870,6 +883,8 @@ function parseConnector(node: any, anchor: ByteAnchor, ctx: ParseContext): TextE
     ...(connection ? { connection } : {}),
     fill: { type: 'none' },
     ...(stroke ? { stroke } : {}),
+    ...(shadow ? { shadow } : {}),
+    ...(glow ? { glow } : {}),
   }
 }
 

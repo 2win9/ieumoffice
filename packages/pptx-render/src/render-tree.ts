@@ -10,7 +10,7 @@
  * All geometry units = px (absolute target-canvas coordinates), with viewport
  * scale and nested group offsets already applied.
  */
-import type { Fill, Stroke, TableElement, TextVert } from '@genoffice/pptx-engine'
+import type { ArrowEnd, Fill, Stroke, TableElement, TextVert } from '@genoffice/pptx-engine'
 import type { PlacedBox } from './coords'
 import type { PictureProjection } from './picture-3d'
 import type { ExtrusionRender, Scene3DProps } from './scene3d'
@@ -120,6 +120,9 @@ export interface RenderStroke {
   join?: 'round' | 'bevel' | 'miter'
   /** Compound line type (<a:ln cmpd>; drawn single on canvas, kept for editing round-trip) */
   compound?: 'sng' | 'dbl' | 'thickThin' | 'thinThick' | 'tri'
+  /** Arrowheads at the start and the end of the line, where it has loose ends */
+  headEnd?: ArrowEnd
+  tailEnd?: ArrowEnd
   /** Gradient line (<a:ln><a:gradFill>); color then holds the first stop as a fallback */
   gradient?: { stops: Array<{ pos: number; color: string }>; angleDeg: number; scaled?: boolean }
 }
@@ -421,14 +424,12 @@ export interface RenderTextLayout {
   scene3d?: Scene3DProps
 }
 
-/** Connector/line endpoint arrow description (for rendering, sizes converted to px). */
-export interface ArrowEndRender {
-  /** Arrow type: triangle/stealth/diamond/oval/arrow (line arrow) */
-  type: 'arrow' | 'triangle' | 'stealth' | 'diamond' | 'oval'
-  /** Arrow width (px), the lateral dimension */
-  widthPx: number
-  /** Arrow length/depth (px), the longitudinal dimension */
-  lengthPx: number
+/** The line of a connector, or of an open path that ends in arrowheads (local px, see line-ends.ts) */
+export interface DrawnLine {
+  /** SVG path data to stroke: it stops short under the heads */
+  path: string
+  /** SVG path data of the heads, filled with what the line is drawn in */
+  heads?: string
 }
 
 export interface ShapeRenderNode extends RenderNodeBase {
@@ -455,10 +456,6 @@ export interface ShapeRenderNode extends RenderNodeBase {
   /** Connector/straight line: polyline points (local px, flips baked in) + head/tail arrow descriptions */
   line?: {
     points: number[]
-    /** Curve control points (bezier, 4 points per segment [cx1,cy1,cx2,cy2,x,y], relative to the polyline start) */
-    bezier?: number[]
-    headEnd?: ArrowEndRender
-    tailEnd?: ArrowEndRender
     /** An end is joined to a shape (<a:stCxn>/<a:endCxn>) */
     connected?: true
   }
@@ -468,6 +465,10 @@ export interface ShapeRenderNode extends RenderNodeBase {
   /** Soft-edge feather radius (px) */
   softEdgePx?: number
   stroke?: RenderStroke
+  /** What `stroke` is drawn on instead of the outline of the shape */
+  drawnLine?: DrawnLine
+  /** The line of the shape starts and ends somewhere, so it can have arrowheads */
+  looseEnds?: true
   shadow?: RenderShadow
   glow?: RenderGlow
   reflection?: RenderReflection

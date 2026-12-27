@@ -21,7 +21,7 @@ export function isConnectorPreset(preset: string | undefined): boolean {
  * Flips are baked directly into the points (the render layer no longer scale-flips this node).
  *
  * bentConnector: Manhattan polyline, elbow positions controlled by adj1/adj2.
- * curvedConnector: S-shaped bezier (same points as bent; the caller smooths via bezier control points).
+ * curvedConnector: the same points; `connectorPath` rounds the elbows.
  */
 export function connectorPoints(
   preset: string,
@@ -58,9 +58,9 @@ function bentConnectorPts(
   adjust?: Record<string, number>,
 ): number[] {
   const n = parseInt(preset.slice(-1), 10) || 2
-  const clamp = (v: number, lo = -2, hi = 3) => Math.min(Math.max(v, lo), hi)
+  // a fraction of a narrow box: an elbow that stands clear of it can be a hundred widths away
   const adj = (name: string, dflt: number) =>
-    adjust?.[name] != null ? clamp(adjust[name]! / 100000) : dflt
+    Number.isFinite(adjust?.[name]) ? adjust![name]! / 100000 : dflt
 
   if (n <= 2) {
     // bentConnector2: (0,0) → (w,0) → (w,h) — one right-angle elbow, not adjustable
@@ -79,9 +79,9 @@ function bentConnectorPts(
     return [0, 0, mx, 0, mx, my, w, my, w, h]
   } else {
     // bentConnector5: adj1=x1, adj2=y1, adj3=x2 (the two x legs split y into three parts)
-    const a1 = adj('adj1', 0.333)
+    const a1 = adj('adj1', 0.5)
     const a2 = adj('adj2', 0.5)
-    const a3 = adj('adj3', 0.667)
+    const a3 = adj('adj3', 0.5)
     const x1 = w * a1
     const y1 = h * a2
     const x2 = w * a3
@@ -91,33 +91,34 @@ function bentConnectorPts(
 
 /**
  * SVG bezier control points for curved connectors (each segment: [cp1x,cp1y,cp2x,cp2y,ex,ey]).
- * Approximates an S-curve from the polyline points — control points shift 1/3 of the
- * distance along the segment direction near each elbow.
+ * As ECMA-376 defines them, each elbow of the bent connector is rounded from the middle of the
+ * leg before it to the middle of the leg after it; the first and last curves run to the ends.
  * An empty array means no curve (use the polyline points directly).
  */
 export function connectorBezier(pts: number[]): number[] {
   // At least 3 points are needed to bend (2 points is just a straight line)
-  const nPts = pts.length / 2
-  if (nPts < 3) return []
-
+  const elbows = pts.length / 2 - 2
   const bezier: number[] = []
-  for (let i = 1; i < nPts; i++) {
-    const x0 = pts[(i - 1) * 2]!
-    const y0 = pts[(i - 1) * 2 + 1]!
-    const x1 = pts[i * 2]!
-    const y1 = pts[i * 2 + 1]!
-    // Control points: previous-segment end offset 1/3, next-segment start offset 1/3 (tangent continuity = S curve)
-    const prevX = i > 1 ? pts[(i - 2) * 2]! : x0
-    const prevY = i > 1 ? pts[(i - 2) * 2 + 1]! : y0
-    const nextX = i < nPts - 1 ? pts[(i + 1) * 2]! : x1
-    const nextY = i < nPts - 1 ? pts[(i + 1) * 2 + 1]! : y1
-    const cp1x = x0 + (x1 - prevX) / 6
-    const cp1y = y0 + (y1 - prevY) / 6
-    const cp2x = x1 - (nextX - x0) / 6
-    const cp2y = y1 - (nextY - y0) / 6
-    bezier.push(cp1x, cp1y, cp2x, cp2y, x1, y1)
+  let [fromX, fromY] = [pts[0]!, pts[1]!]
+  for (let i = 1; i <= elbows; i++) {
+    const [x, y, nextX, nextY] = pts.slice(i * 2, i * 2 + 4) as [number, number, number, number]
+    const toX = i === elbows ? nextX : (x + nextX) / 2
+    const toY = i === elbows ? nextY : (y + nextY) / 2
+    bezier.push((fromX + x) / 2, (fromY + y) / 2, (x + toX) / 2, (y + toY) / 2, toX, toY)
+    fromX = toX
+    fromY = toY
   }
   return bezier
+}
+
+/** The path through the points of a connector (see `connectorPoints`), as SVG path data. */
+export function connectorPath(preset: string, pts: number[]): string {
+  const path = new PathB().M(pts[0]!, pts[1]!)
+  const curves = /^curvedConnector/.test(preset) ? connectorBezier(pts) : []
+  if (!curves.length) for (let i = 2; i + 1 < pts.length; i += 2) path.L(pts[i]!, pts[i + 1]!)
+  for (let i = 0; i + 5 < curves.length; i += 6)
+    path.C(...(curves.slice(i, i + 6) as [number, number, number, number, number, number]))
+  return path.d()
 }
 
 /**

@@ -14,7 +14,6 @@ import type {
   TableElement,
   ChartElement,
   PassthroughElement,
-  ArrowEnd,
 } from '@genoffice/pptx-engine'
 // Subpath import: the renderer bundles this package, so pulling the engine's index
 // (Node-only imports like node:crypto) would break the browser build
@@ -47,7 +46,6 @@ import type {
   TableRenderNode,
   TableCellRender,
   ChipRenderNode,
-  ArrowEndRender,
 } from './render-tree'
 import {
   isMirrored,
@@ -74,12 +72,13 @@ import { tableLinesPx } from './table-lines'
 import {
   isConnectorPreset,
   isPillPreset,
+  connectorPath,
   connectorPoints,
-  connectorBezier,
   presetPolygon,
   actionButtonPath,
   presetPath,
 } from './preset-geometry'
+import { drawLine, hasLooseEnds } from './line-ends'
 import {
   bevelMaterialFaceColor,
   isSheerColor,
@@ -458,25 +457,6 @@ function buildNodeInner(
 }
 
 /**
- * ArrowEnd (OOXML Stroke model) → ArrowEndRender (px sizes).
- * PowerPoint arrow sizing rules (ECMA-376 §20.1.8.27):
- *   sm / med / lg map to approximate multiples of line width (empirically):
- *   width:  sm≈2×lw, med≈3×lw, lg≈5×lw
- *   length: sm≈2×lw, med≈3×lw, lg≈5×lw
- * A 4px minimum keeps arrows visible.
- */
-function resolveArrowEnd(end: ArrowEnd, strokeWidthEmu: number, scale: number): ArrowEndRender {
-  const lw = Math.max(emuToPx(strokeWidthEmu, scale), 1)
-  const sizeMultW = end.w === 'sm' ? 2 : end.w === 'lg' ? 5 : 3
-  const sizeMultL = end.len === 'sm' ? 2 : end.len === 'lg' ? 5 : 3
-  return {
-    type: end.type as ArrowEndRender['type'],
-    widthPx: Math.max(lw * sizeMultW, 4),
-    lengthPx: Math.max(lw * sizeMultL, 4),
-  }
-}
-
-/**
  * Normalized path (0..1) → local px: numeric tokens alternate x/y, multiplied by w/h
  * (M/L/C/Q all have an even coordinate count, so the alternation always holds).
  */
@@ -515,6 +495,8 @@ function buildShape(
   }
   // Raw avLst values ride along for the edit layer (yellow adjust handles)
   if (el.adjust) node.adjust = { ...el.adjust }
+  const stroke = el.noGeometry ? undefined : resolveStroke(el.stroke, vp)
+  if (stroke) node.stroke = stroke
   // custGeom: the normalized path is scaled to local px by the element box (mutually exclusive with preset, takes priority)
   if (el.customGeometry) {
     const g = el.customGeometry
@@ -530,20 +512,12 @@ function buildShape(
   } else if (isConnectorPreset(el.presetGeometry)) {
     // Connectors: after baking flips into the points, clear the box flip flags (the render container no longer mirrors)
     const pts = connectorPoints(el.presetGeometry!, box.w, box.h, box.flipH, box.flipV, el.adjust)
-    const isCurved = /^curvedConnector/.test(el.presetGeometry ?? '')
-    const bezier = isCurved ? connectorBezier(pts) : undefined
-    const strokeWidth = el.stroke?.width ?? 12700
     node.line = {
       points: pts,
-      ...(bezier?.length ? { bezier } : {}),
-      ...(el.stroke?.headEnd
-        ? { headEnd: resolveArrowEnd(el.stroke.headEnd, strokeWidth, vp.scale) }
-        : {}),
-      ...(el.stroke?.tailEnd
-        ? { tailEnd: resolveArrowEnd(el.stroke.tailEnd, strokeWidth, vp.scale) }
-        : {}),
       ...(el.connection?.start || el.connection?.end ? { connected: true as const } : {}),
     }
+    node.looseEnds = true
+    if (stroke) node.drawnLine = drawLine(connectorPath(el.presetGeometry!, pts), stroke, vp.scale)
     node.box = { ...box, flipH: false, flipV: false }
   } else if (el.presetGeometry && el.presetGeometry !== 'rect') {
     const poly = presetPolygon(el.presetGeometry, box.w, box.h, el.adjust)
@@ -565,8 +539,13 @@ function buildShape(
   // deck: a generator dropped the geometry of a title bar that PowerPoint leaves
   // invisible). Editor-built elements without presetGeometry still render as rects.
   if (el.noGeometry) node.fill = { kind: 'none' }
-  const stroke = el.noGeometry ? undefined : resolveStroke(el.stroke, vp)
-  if (stroke) node.stroke = stroke
+  // An arc, a bracket or a freeform left open: its loose ends take the heads a line takes
+  if (!node.line) {
+    const path = [node.pathData, node.strokePathData].filter(Boolean).join(' ')
+    if (hasLooseEnds(path)) node.looseEnds = true
+    const drawn = stroke && drawLine(path, stroke, vp.scale)
+    if (drawn?.heads) node.drawnLine = drawn
+  }
   const shadow = resolveShadow(el.shadow, vp)
   if (shadow) node.shadow = shadow
   const glow = resolveGlow(el.glow, vp)

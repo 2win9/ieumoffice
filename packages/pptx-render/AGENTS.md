@@ -61,6 +61,14 @@
 - 브라우저가 그리는 폭이 여기서 정한 폭과 다를 수 있는 런에는 `GlyphRun.setWidthPx`를 싣는다. 그리는 쪽이 글자 사이를 벌려 맞춘다(`apps/slides`의 `letterFit`).
 - **일부러 다르게 둔 것이 하나 있다.** PowerPoint는 세로쓰기에서 CFF 글꼴(`.otf`)의 한글을 라틴 글자처럼 눕힌다. 우리는 세워 보인다. 글자가 내려가는 걸음은 같아서 줄 나눔은 달라지지 않는다.
 
+## 선과 화살촉
+
+- **선이 끝나는 자리와 화살촉은 `line-ends.ts`의 `drawLine`이 정한다(결정 0291).** 도형 노드의 `drawnLine`에 그릴 길과 촉의 길이 함께 있다. 그리는 쪽(화면, SVG)은 받은 대로 그리고 크기를 다시 계산하지 않는다. 숫자는 PowerPoint가 저장한 PDF의 꼭짓점이다.
+- 화살촉은 열린 길에만 단다(`looseEnds`). 닫힌 도형은 파일에 적혀 있어도 그리지 않는다.
+- 점선 간격은 `fill.ts`의 `DASHES`에 있다. 선 끝이 둥글거나 네모면 그은 자리를 굵기만큼 줄이고 빈 자리를 늘린다.
+- 굽은 연결선은 규격의 도형 정의대로 그린다(`connectorPath`). 조절값을 제한하지 않는다.
+- 시험: `tests/line-ends.test.ts`(기대값은 PowerPoint의 꼭짓점이다), `tests/dash-presets.test.ts`, `tests/connector-geometry.test.ts`.
+
 ## 원본과 다른 점
 
 2026-12-25에 원본 `61b91fd`와 맞췄다(결정 0274). 남은 차이는 아래다.

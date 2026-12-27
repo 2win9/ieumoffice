@@ -198,7 +198,7 @@ describe('what the deck starts a new shape with', () => {
     const look = ipc('slides:new-object-look', 0, 'rect')
     expect(look).toMatchObject({ type: 'shape', fill: { kind: 'solid', color: '#C43E1C' } })
     expect(ipc('slides:new-object-look', 0, 'lineArrow')).toMatchObject({
-      line: { tailEnd: { type: 'triangle' } },
+      stroke: { tailEnd: { type: 'triangle' } },
     })
     expect(session.opened.deck.slides[0]!.elements).toHaveLength(0)
     expect(session.undoStack).toHaveLength(0)

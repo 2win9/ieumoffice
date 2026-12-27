@@ -28,19 +28,22 @@ import type {
   RenderSlide,
   RenderNode,
   RenderFill,
+  RenderStroke,
   ShapeRenderNode,
   TableRenderNode,
   ChartRenderNode,
   PictureRenderNode,
   GroupRenderNode,
 } from '@genoffice/pptx-render'
-import { isMirrored } from '@genoffice/pptx-render'
+import { connectorPath, connectorPoints, drawLine, isMirrored } from '@genoffice/pptx-render'
 import {
   boxPivotProps,
   canTurn,
   fillToKonva,
+  headedLineProps,
   isConnectorNode,
   isEditableText,
+  strokeToKonva,
 } from './konva-adapter'
 import { TableGrips, TableStrips } from './TableGrips'
 import { tableGridlineSegments } from './table-gridlines'
@@ -70,13 +73,7 @@ import { NodeBody, StaticNode } from './NodeBody'
 import { CANVAS_COLORS, aiChangedMarkColors, tableCellSelectionColors } from './canvas-colors'
 import { ZOOM_PREVIEW_EVENT } from './zoom-preview'
 import { useI18n } from './i18n/locale'
-import {
-  defaultDrawSize,
-  isLineDrawKind,
-  isStraightLineKind,
-  resolveDrawRect,
-  type DrawRect,
-} from './draw-shape'
+import { defaultDrawSize, isLineDrawKind, resolveDrawRect, type DrawRect } from './draw-shape'
 import { shapePreviewPath } from './components/gallery-previews'
 import { adjustHandleSpecs } from './adjust-handles'
 import {
@@ -645,6 +642,9 @@ function applyChromeZoom(tr: Konva.Transformer, zoom: number, nodeCount: number)
 const ADJUST_HANDLE_FILL = '#ffc94d'
 const ADJUST_HANDLE_STROKE = '#a97d00'
 /** PowerPoint's Edit Points chrome: black vertex squares, white control squares (both themes). */
+/** What is being drawn, until it is known how the deck starts a new one */
+const PLAIN_LINE: RenderStroke = { color: '#000000', widthPx: 1.33, widthPt: 1 }
+
 const EDIT_POINT_FILL = '#000000'
 const EDIT_POINT_CONTROL_FILL = '#ffffff'
 const EDIT_POINT_SIZE = 7
@@ -1690,44 +1690,33 @@ export function SlideCanvas({
           drawPreview &&
           (() => {
             const p = drawPreview
-            // Line kinds preview with their real endpoints (flips encode leftward/upward drags)
-            const sx = p.flipH ? p.x + p.w : p.x
-            const sy = p.flipV ? p.y + p.h : p.y
-            const ex = p.flipH ? p.x : p.x + p.w
-            const ey = p.flipV ? p.y : p.y + p.h
             const { kind, look } = drawMode
-            // a plain outline until it is known how a new one looks
-            const stroke = look ? look.stroke?.color : '#000000'
-            const strokeWidth = look?.stroke?.widthPx ?? 1.33
-            const outline = { stroke, strokeWidth, dash: look?.stroke?.dash, listening: false }
-            if (isStraightLineKind(kind)) {
-              return kind === 'line' && !look?.line?.headEnd && !look?.line?.tailEnd ? (
-                <Line points={[sx, sy, ex, ey]} {...outline} />
-              ) : (
-                <Arrow
-                  points={[sx, sy, ex, ey]}
-                  {...outline}
-                  fill={stroke}
-                  pointerAtEnding={kind !== 'line' || !!look?.line?.tailEnd}
-                  pointerAtBeginning={kind === 'lineArrowDouble' || !!look?.line?.headEnd}
-                  pointerLength={8}
-                  pointerWidth={6}
-                />
-              )
-            }
-            if (isLineDrawKind(kind)) {
-              const mx = (sx + ex) / 2
-              const d =
-                kind === 'lineBent'
-                  ? `M ${sx} ${sy} L ${mx} ${sy} L ${mx} ${ey} L ${ex} ${ey}`
-                  : `M ${sx} ${sy} C ${sx + (ex - sx) * 0.6} ${sy} ${sx + (ex - sx) * 0.4} ${ey} ${ex} ${ey}`
-              return <Path data={d} {...outline} />
-            }
             const w = Math.max(p.w, 1)
             const h = Math.max(p.h, 1)
+            // a plain line until it is known how a new one looks
+            const lineLook = look ? look.stroke : PLAIN_LINE
+            const stroke = strokeToKonva(lineLook, { w, h })
+            if (isLineDrawKind(kind)) {
+              if (!lineLook) return null
+              const preset = look?.presetGeometry ?? 'line'
+              const points = connectorPoints(preset, p.w, p.h, !!p.flipH, !!p.flipV)
+              const line = drawLine(connectorPath(preset, points), lineLook, slide.scale)
+              return <Path x={p.x} y={p.y} {...headedLineProps(line, stroke)} listening={false} />
+            }
             const d = shapePreviewPath(kind, w, h)
             const fill = look && fillToKonva(look.fill, w, h, images)
-            if (d) return <Path x={p.x} y={p.y} data={d} opacity={0.6} {...fill} {...outline} />
+            if (d)
+              return (
+                <Path
+                  x={p.x}
+                  y={p.y}
+                  data={d}
+                  opacity={0.6}
+                  {...fill}
+                  {...stroke}
+                  listening={false}
+                />
+              )
             // Preset not covered by the preview geometry: dashed box fallback
             return (
               <Rect

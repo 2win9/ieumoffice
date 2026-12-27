@@ -109,7 +109,7 @@ describe('vector export: shapes', () => {
     )
     expect(svg).toContain('<g transform="translate(10 20)">')
     expect(svg).toContain(
-      '<rect width="200" height="100" fill="#FF0000" stroke="#00FF00" stroke-width="2" stroke-dasharray="4 2" stroke-linecap="round"/>',
+      '<rect width="200" height="100" fill="#FF0000" stroke="#00FF00" stroke-width="2" stroke-dasharray="4 2" stroke-linecap="round" stroke-linejoin="round"/>',
     )
   })
 
@@ -139,10 +139,8 @@ describe('vector export: shapes', () => {
       new Map(),
     )
     expect(svg).toContain('<ellipse cx="100" cy="50" rx="100" ry="50" fill="#FF0000"/>')
-    expect(svg).toContain(
-      '<polygon points="0 0 200 0 100 100" stroke-linejoin="round" fill="#FF0000"/>',
-    )
-    expect(svg).toContain('<path d="M0 0L200 100Z" fill="none" stroke-linejoin="round"/>')
+    expect(svg).toContain('<polygon points="0 0 200 0 100 100" fill="#FF0000"/>')
+    expect(svg).toContain('<path d="M0 0L200 100Z" fill="none"/>')
   })
 
   it('keeps the round join of polygons under a stroke without an explicit join', async () => {
@@ -156,7 +154,7 @@ describe('vector export: shapes', () => {
       new Map(),
     )
     expect(svg).toContain(
-      '<polygon points="0 0 200 0 100 100" stroke-linejoin="round" fill="#FF0000" stroke="#000000" stroke-width="3"/>',
+      '<polygon points="0 0 200 0 100 100" fill="#FF0000" stroke="#000000" stroke-width="3" stroke-linejoin="round"/>',
     )
   })
 
@@ -233,26 +231,48 @@ describe('vector export: shapes', () => {
     expect(svg).toContain('filter="url(#sh1)"')
   })
 
-  it('draws connectors as polylines with the arrow pointer at the tail', async () => {
+  it('draws a line and its arrowhead in one group, which is what one sees through', async () => {
+    const path = 'M 0 0 L 190 95'
+    const heads = 'M 190 90 L 200 100 L 186 98 Z'
+    const connector = (color: string, drawnLine: { path: string; heads?: string }) =>
+      shape({
+        fill: { kind: 'none' },
+        stroke: { color, widthPx: 2, widthPt: 1.5, cap: 'round' },
+        line: { points: [0, 0, 200, 100] },
+        drawnLine,
+      })
+    const { svg } = await renderSlideToSvg(
+      slide([
+        connector('#0000FF80', { path, heads }),
+        connector('#0000FF80', { path }),
+        shape({ line: { points: [0, 0, 200, 100] } }),
+      ]),
+      new Map(),
+    )
+    const ends = 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
+    expect(svg).toContain(
+      `<g opacity="0.502"><path d="${path}" fill="none" stroke="rgb(0,0,255)" ${ends}/><path d="${heads}" fill="rgb(0,0,255)"/></g>`,
+    )
+    expect(svg).toContain(`<path d="${path}" fill="none" stroke="rgba(0,0,255,0.502)" ${ends}/>`)
+    // the one with no line to draw is not drawn
+    expect(svg.match(/<path/g)).toHaveLength(3)
+  })
+
+  it('draws the line of an open freeform apart from what fills it', async () => {
     const { svg } = await renderSlideToSvg(
       slide([
         shape({
-          fill: { kind: 'none' },
+          fill: { kind: 'solid', color: '#00FF00' },
           stroke: { color: '#0000FF', widthPx: 2, widthPt: 1.5 },
-          line: {
-            points: [0, 0, 200, 100],
-            tailEnd: { type: 'triangle', widthPx: 8, lengthPx: 10 },
-          },
+          pathData: 'M 0 0 L 50 30 L 100 0',
+          drawnLine: { path: 'M 4 3 L 50 30 L 100 0', heads: 'M 4 9 L 0 0 L 9 1 Z' },
         }),
       ]),
       new Map(),
     )
-    expect(svg).toContain(
-      '<polyline points="0 0 200 100" fill="none" stroke="#0000FF" stroke-width="2"',
-    )
-    expect(svg).toContain(
-      '<polygon points="0 0 -10 4 -10 -4" fill="#0000FF" stroke="#0000FF" stroke-width="2" stroke-linejoin="round" transform="translate(200 100) rotate(26.565)"/>',
-    )
+    expect(svg).toContain('<path d="M 0 0 L 50 30 L 100 0" fill="#00FF00"/>')
+    expect(svg).toContain('<path d="M 4 3 L 50 30 L 100 0" fill="none" stroke="#0000FF"')
+    expect(svg).toContain('<path d="M 4 9 L 0 0 L 9 1 Z" fill="#0000FF"/>')
   })
 })
 
@@ -401,7 +421,7 @@ describe('vector export: composites', () => {
     const { svg } = await renderSlideToSvg(slide([table]), new Map())
     expect(svg).toContain('<path d="M0 0h200v40h-200z" fill="#EEEEEE"/>')
     expect(svg).toContain(
-      '<line x1="0" y1="40" x2="200" y2="40" stroke="#000000" stroke-width="1"/>',
+      '<line x1="0" y1="40" x2="200" y2="40" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>',
     )
     expect(svg).toMatch(/<text x="7.2" y="22.6"[^>]*>cell<\/text>/)
   })

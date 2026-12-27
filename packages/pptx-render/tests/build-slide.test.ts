@@ -937,9 +937,8 @@ describe('buildRenderSlide (end-to-end on real fixture)', () => {
     })
     const n = rs.nodes[0] as any
     expect(n.line).toBeTruthy()
-    expect(n.line.tailEnd).toBeTruthy()
-    expect(n.line.tailEnd.type).toBe('triangle')
-    expect(n.line.headEnd).toBeUndefined()
+    expect(n.stroke.tailEnd).toEqual({ type: 'triangle' })
+    expect(n.stroke.headEnd).toBeUndefined()
     // flipV is baked into the points: start at bottom-left, end at top-right; the box carries no flip flags anymore
     expect(n.line.points).toEqual([0, n.box.h, n.box.w, 0])
     expect(n.box.flipV).toBe(false)
