@@ -6,6 +6,7 @@ import { build } from 'esbuild'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { createBundleReader } from '../src/main/projects/bundle/reader'
 import type { BundleReader } from '../src/main/projects/bundle/types'
+import type { NamedValue } from '../src/main/projects/bundle/changed-values'
 import { hangul5, para } from './helpers/bundle-hangul5'
 import { DAY, HALL, hangulX, lookFor, workbook } from './helpers/bundle-reader'
 
@@ -66,6 +67,15 @@ it('look at several documents at once, and hand over the bytes of a rewritten on
     writeFileSync(documents[n]!.path, rewritten.after)
     expect(await reader.hashOf(documents[n]!.path)).toBe(rewritten.afterHash)
   }
+  // what a document held goes to a worker and comes back
+  const shared: NamedValue[] = [{ ...DAY, name: '날짜' }]
+  const asked = { shared, kept: [], linked: [], own: [] }
+  const first = await reader.compare(documents[1]!, { ...asked, before: null })
+  if (first.status !== 'ok') throw new Error(first.why)
+  writeFileSync(documents[1]!.path, hangulX(['모임 3월 28일(일)', '시민회관']))
+  const second = await reader.compare(documents[1]!, { ...asked, before: first.held })
+  expect(second).toMatchObject({ changed: [{ id: 'day', value: '2027-03-28' }] })
+
   const book = documents[3]!
   expect(await reader.amountCells(book, [5000])).toEqual([
     { value: 5000, sheet: '표', cell: 'B3', label: '합계' },

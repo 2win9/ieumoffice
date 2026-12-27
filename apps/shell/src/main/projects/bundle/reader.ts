@@ -11,6 +11,7 @@ import type { Versioned, Work, WorkAnswers } from './document-work'
 import type {
   BundleDocument,
   BundleReader,
+  CompareResult,
   FileVersion,
   LookResult,
   RewriteResult,
@@ -171,6 +172,23 @@ export function readerOver(runner: WorkRunner, { indexedText, log }: ReaderDeps)
       ),
 
     values: (document) => ask<'values'>('values', document, {}, (refusal): ValuesResult => refusal),
+
+    // what stood there before is part of the question, so no answer serves twice
+    async compare(document, what): Promise<CompareResult> {
+      const version = await versionOf(document.path)
+      if ('refused' in version) {
+        return { status: 'refused', why: version.refused, version: version.version }
+      }
+      try {
+        return await runner.run<'compare'>(
+          { kind: 'compare', document, what },
+          { path: document.path, size: version.size },
+        )
+      } catch (error) {
+        failed('compare', error)
+        return { status: 'refused', why: refusalOf(error), version }
+      }
+    },
 
     async amountCells(document, amounts) {
       if (!WORKBOOKS.has(document.ext) || amounts.length === 0) return []

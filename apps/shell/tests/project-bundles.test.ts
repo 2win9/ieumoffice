@@ -29,7 +29,7 @@ const shell = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   app: { getPath: () => shell.userData },
   dialog: {},
-  ipcMain: { handle: () => {} },
+  ipcMain: { handle: () => {}, on: () => {} },
 }))
 vi.mock('../src/main/projects/bundle/worker?modulePath', () => ({ default: 'worker.js' }))
 vi.mock('../../hwp/src/main/hwp-main', () => ({
@@ -68,9 +68,22 @@ vi.mock('../src/main/projects/bundle/service', () => ({
       onMarksChanged: () => {},
       documentSaved: noted('saved'),
       documentMade: noted('made'),
+      moved: noted('moved'),
       cleanUp: noted('cleanUp'),
       close: noted('close'),
     }
+  },
+}))
+
+vi.mock('../src/main/projects/bundle/on-save', () => ({
+  OnSave: class {
+    notices = () => []
+    projectChanged = async () => {}
+    shown = (documents: unknown) => void shell.calls.push(['shown', documents])
+    written = (save: unknown) => void shell.calls.push(['written', save])
+    writtenByApp = (path: string) => void shell.calls.push(['writtenByApp', path])
+    moved = (...paths: string[]) => void shell.calls.push(['watched', ...paths])
+    close = () => void shell.calls.push(['unwatched'])
   },
 }))
 
@@ -94,6 +107,14 @@ beforeEach(() => {
   tabs = { shown: new Map(), unloaded: [], held: new Set() }
   const manager = {
     openFilePaths: () => [...tabs.shown.keys(), ...tabs.unloaded],
+    list: () => [
+      { id: 'home', active: false },
+      ...[...tabs.shown.keys(), ...tabs.unloaded].map((filePath, n) => {
+        return { id: `t${n}`, filePath, active: n === 0 }
+      }),
+    ],
+    isTabUnloaded: (id: string) => Number(id.slice(1)) >= tabs.shown.size,
+    tabIdForWebContents: (id: number) => (id === 7 ? 't0' : undefined),
     webContentsIdsShowing: (each: string) => tabs.shown.get(each) ?? [],
     isFileHeld: (each: string) => tabs.held.has(each),
     reopenFile: async () => 'ok',
@@ -103,6 +124,7 @@ beforeEach(() => {
     settingsPath: () => join(base, 'app-settings.json'),
     guide: () => ({}),
     index: () => null,
+    refreshIndex: () => {},
   } as never)
   void bundles.service
 })
@@ -173,11 +195,60 @@ describe('what the app tells the service', () => {
     shell.links = [link('old.md', '1')]
     bundles.start()
     noteDocumentWritten({ path, webContentsId: 1, auto: true })
-    await expect.poll(() => shell.calls).toEqual([['saved', path]])
+    // it may join a project with this save, and is judged after that
+    const written = { path, tabId: null, auto: true }
+    const calls = [
+      ['shown', []],
+      ['saved', path],
+      ['written', written],
+    ]
+    await expect.poll(() => shell.calls).toEqual(calls)
     shell.links = [link('renamed.md', '1'), link('new.md', '2')]
     shell.linksChanged()
     shell.linksChanged()
-    expect(shell.calls.slice(1)).toEqual([['made', 'new.md', ['s.md']]])
+    expect(shell.calls.slice(calls.length)).toEqual([['made', 'new.md', ['s.md']]])
+  })
+
+  it('is every document in a tab or window, once after each change of them', async () => {
+    const [loaded, waiting, apart] = ['a.docx', 'b.md', 'c.txt'].map((name) => join(base, name))
+    tabs.shown.set(loaded!, [7])
+    tabs.unloaded.push(waiting!)
+    shell.detached.set(apart!, { kind: 'markdown', id: 9 })
+    bundles.tabsChanged()
+    await Promise.resolve()
+    // the records of made documents cannot be read yet
+    expect(shell.calls).toEqual([])
+    bundles.start()
+    bundles.tabsChanged()
+    // a renamed document has its new path in its tab first
+    bundles.moved('old.docx', loaded!)
+    await Promise.resolve()
+    expect(shell.calls).toEqual([
+      ['watched', 'old.docx', loaded],
+      ['moved', 'old.docx', loaded],
+      [
+        'shown',
+        [
+          { path: loaded, tabId: 't0', isInFront: true, isLoaded: true },
+          { path: waiting, tabId: 't1', isInFront: false, isLoaded: false },
+          { path: apart, tabId: null, isInFront: true, isLoaded: true },
+        ],
+      ],
+    ])
+    shell.calls = []
+    noteDocumentWritten({ path: loaded!, webContentsId: 7, auto: false })
+    given().fileWritten(loaded!)
+    await expect
+      .poll(() => shell.calls)
+      .toEqual([
+        ['writtenByApp', loaded],
+        ['saved', loaded],
+        ['written', { path: loaded, tabId: 't0', auto: false }],
+      ])
+    // what nobody answered is kept while the service can still write
+    shell.calls = []
+    bundles.close()
+    expect(shell.calls).toEqual([['unwatched'], ['close']])
   })
 
   it('names the projects whose folder is there', () => {

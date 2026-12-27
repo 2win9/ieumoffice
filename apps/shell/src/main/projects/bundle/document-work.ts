@@ -2,6 +2,7 @@
  * Everything the reader does with a document, one request after the other. Runs in a worker
  * thread (`worker.ts`), and without one in tests. Never throws for what is in a document.
  */
+import { compareValues, type CompareWith } from './changed-values'
 import { hashFile, readDocumentFile, isSameVersion, type Refused } from './document-file'
 import { readText, type IndexedText, type ReadText } from './document-text'
 import { amountCellsIn, readLinkedCells, type AmountCell, type LinkedCell } from './linked-cells'
@@ -10,6 +11,7 @@ import { rewriteDocument } from './rewrite'
 import type {
   BundleDocument,
   CellReading,
+  CompareResult,
   FileVersion,
   LookFor,
   LookResult,
@@ -34,6 +36,7 @@ export type Versioned<T> = { version: FileVersion; value: T } | Refused
 export interface WorkRequests {
   look: OfDocument & { what: LookFor }
   values: OfDocument
+  compare: { document: BundleDocument; what: CompareWith }
   amountCells: { document: BundleDocument; amounts: readonly number[] }
   readCells: { document: BundleDocument; cells: readonly LinkedCell[] }
   holdOld: { texts: readonly string[]; shared: readonly SharedValue[] }
@@ -44,6 +47,7 @@ export interface WorkRequests {
 export interface WorkAnswers {
   look: LookResult
   values: ValuesResult
+  compare: CompareResult
   amountCells: Versioned<AmountCell[]>
   readCells: Versioned<CellReading[] | null>
   holdOld: boolean[]
@@ -84,6 +88,8 @@ export class DocumentWork {
         return this.look(work)
       case 'values':
         return this.values(work)
+      case 'compare':
+        return this.compare(work)
       case 'amountCells':
         return this.workbook(work.document, (bytes) => amountCellsIn(bytes, work.amounts))
       case 'readCells':
@@ -131,6 +137,12 @@ export class DocumentWork {
     return { status: 'ok', found: { version: read.version, ...valuesIn(read.units) } }
   }
 
+  private async compare({ document, what }: WorkRequests['compare']): Promise<CompareResult> {
+    const read = await this.textOf({ document })
+    if ('refused' in read) return asRefusal(read)
+    return { status: 'ok', ...compareValues(read.units, what) }
+  }
+
   private async workbook<T>(
     { path }: BundleDocument,
     read: (bytes: Uint8Array) => T,
@@ -148,6 +160,8 @@ export class DocumentWork {
 
 /** The memory in an answer that can be handed over instead of being copied */
 export function handedOver(answer: WorkAnswers[WorkKind]): ArrayBuffer[] {
-  if (answer === null || typeof answer !== 'object' || !('after' in answer)) return []
+  if (answer === null || typeof answer !== 'object') return []
+  if ('held' in answer) return [answer.held.marks.buffer as ArrayBuffer]
+  if (!('after' in answer)) return []
   return [answer.before.buffer as ArrayBuffer, answer.after.buffer as ArrayBuffer]
 }

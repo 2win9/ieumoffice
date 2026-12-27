@@ -104,6 +104,25 @@ describe('the shell’s preload', () => {
   })
 })
 
+describe('the lines above documents', () => {
+  it('hear of tabs, windows and layouts, and have a key of their own', () => {
+    // the tabs of the window; the windows of their own and a shell window that closed
+    expect(main.match(/projectBundles\.tabsChanged\(\)/g)).toHaveLength(2)
+    expect(main).toContain('manager.setLinesListener(() => projectBundles.saveNotices.send())')
+    expect(main).toContain('projectBundles.saveNotices.takesKey(contents.id, input)')
+  })
+
+  it('are in the shell’s page and its preload', () => {
+    expect(read('src', 'renderer', 'src', 'AppFrame.tsx')).toContain('<SaveNoticeLines />')
+    expect(read('src', 'preload', 'index.ts')).toContain(
+      'exposeInMainWorld(SAVE_NOTICE_BRIDGE_KEY, saveNoticeApi)',
+    )
+    // home's first chunk goes without the strings of the project's tab
+    const light = read('src', 'renderer', 'src', 'project', 'SaveNotice.tsx')
+    expect(light).not.toMatch(/^import .*(?:i18n|SaveNoticeBar)/m)
+  })
+})
+
 describe('the shell renderer', () => {
   it('loads the project screen only for ?mode=project, apart from home’s first chunk', () => {
     const entry = read('src', 'renderer', 'src', 'main.tsx')

@@ -94,6 +94,12 @@ import {
   type FilePanelState,
 } from '../shared/file-panel-api'
 import type { SplitHint, SplitViewState } from '../shared/split-view-api'
+import {
+  SAVE_NOTICE_BRIDGE_KEY,
+  SAVE_NOTICE_CHANNELS,
+  type SaveNoticeApi,
+  type SaveNoticeLine,
+} from '../shared/save-notice-api'
 import type { GenerateHomeApi } from '../shared/generate-api'
 import { GENERATE_HOME_CHANNELS } from '../shared/generate-home-channels'
 import type { PdfToolsHomeApi } from '../shared/pdf-tools-api'
@@ -1239,6 +1245,26 @@ const filePanelApi: FilePanelApi = {
 }
 
 contextBridge.exposeInMainWorld('aiOfficeFilePanel', filePanelApi)
+
+// the line under the tab strip after a shared value was changed in one document
+const saveNoticeApi: SaveNoticeApi = {
+  get: () => ipcRenderer.invoke(SAVE_NOTICE_CHANNELS.get),
+  onChanged(listener) {
+    const wrapped = (_event: IpcRendererEvent, lines: SaveNoticeLine[]) => listener(lines)
+    ipcRenderer.on(SAVE_NOTICE_CHANNELS.changed, wrapped)
+    return () => ipcRenderer.removeListener(SAVE_NOTICE_CHANNELS.changed, wrapped)
+  },
+  answer: (number, answer) => ipcRenderer.send(SAVE_NOTICE_CHANNELS.answer, number, answer),
+  measured: (number, height) => ipcRenderer.send(SAVE_NOTICE_CHANNELS.measured, number, height),
+  onFocus(listener) {
+    const wrapped = (_event: IpcRendererEvent, number: number) => listener(number)
+    ipcRenderer.on(SAVE_NOTICE_CHANNELS.focus, wrapped)
+    return () => ipcRenderer.removeListener(SAVE_NOTICE_CHANNELS.focus, wrapped)
+  },
+  leave: () => ipcRenderer.send(SAVE_NOTICE_CHANNELS.leave),
+}
+
+contextBridge.exposeInMainWorld(SAVE_NOTICE_BRIDGE_KEY, saveNoticeApi)
 
 // Home's entry points into the generate window ("make a new document from these files")
 const generateHomeApi: GenerateHomeApi = {

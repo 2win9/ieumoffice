@@ -31,6 +31,7 @@ import type { KbRunScopes } from './knowledge-base'
 import type { OpenState } from './projects/bundle/aligner'
 import type { BundleGuide } from './projects/bundle/documents'
 import { registerProjectBundleIpc, type BundleIpcController } from './projects/bundle/ipc'
+import { OnSave, type ShownDocument } from './projects/bundle/on-save'
 import { createBundleReader } from './projects/bundle/reader'
 import { createBundleService, type BundleService } from './projects/bundle/service'
 import { STATE_FILE } from './projects/bundle/state'
@@ -38,6 +39,7 @@ import bundleWorkerPath from './projects/bundle/worker?modulePath'
 import type { CachedFileLister, CloudOnlyResolver } from './projects/project-files'
 import type { ProjectWindow } from './projects/project-ipc'
 import { shellRecoveryStore } from './recovery-shell'
+import { SaveNotices } from './save-notices'
 import { canonicalPath, type TabManager } from './tab-manager'
 
 export interface ProjectBundlesDeps {
@@ -56,6 +58,8 @@ export interface ProjectBundlesDeps {
   language(): Lang
   windowOf(sender: number): ProjectWindow | null
   dialogParent(): BrowserWindow | null
+  /** the page with the tab strip */
+  shellPage(): WebContents | null
   /** opens a document in a tab; whether one shows it now */
   openDocument(path: string): Promise<boolean>
   openWorkspace(projectId: ProjectId, view?: WorkspaceView): BundleDone
@@ -86,9 +90,21 @@ export class ProjectBundles {
   private made: BundleService | null = null
   private ipc: BundleIpcController | null = null
   private listed: { at: number; projects: { id: ProjectId; root: string }[] } | null = null
+  private isStarted = false
   private isClosed = false
+  private onSave: OnSave | null = null
+  private areTabsRead = false
+  private stopHearing = (): void => {}
+  /** The lines above documents in which a shared value was changed by hand */
+  readonly saveNotices: SaveNotices
 
-  constructor(private readonly deps: ProjectBundlesDeps) {}
+  constructor(private readonly deps: ProjectBundlesDeps) {
+    this.saveNotices = new SaveNotices({
+      onSave: () => this.onSave,
+      tabs: deps.tabs,
+      page: deps.shellPage,
+    })
+  }
 
   /** Made on first use: it needs the final app data folder */
   get service(): BundleService {
@@ -100,9 +116,11 @@ export class ProjectBundles {
     const userData = app.getPath('userData')
     const indexedText = (path: string, { mtimeMs, size }: { mtimeMs: number; size: number }) =>
       deps.index()?.textAsOf(path, mtimeMs, size) ?? null
+    const guide = deps.guide()
+    const reader = createBundleReader({ workerPath: bundleWorkerPath, indexedText, log })
     const service = createBundleService({
-      guide: deps.guide(),
-      reader: createBundleReader({ workerPath: bundleWorkerPath, indexedText, log }),
+      guide,
+      reader,
       dataDir: userData,
       statePath: join(userData, STATE_FILE),
       writeState: writeJsonAtomic,
@@ -112,7 +130,10 @@ export class ProjectBundles {
       projects: () => this.projects(),
       files: deps.files,
       filesChanged: () => deps.files.invalidate(),
-      fileWritten: deps.refreshIndex,
+      fileWritten: (path) => {
+        deps.refreshIndex()
+        this.onSave?.writtenByApp(path)
+      },
       resolveCloudOnly: deps.resolveCloudOnly,
       indexedText,
       sourcesOf: (path) => documentLinks()?.sourcesOf(path) ?? [],
@@ -129,11 +150,22 @@ export class ProjectBundles {
       openDocument: deps.openDocument,
       openWorkspace: deps.openWorkspace,
       language: deps.language,
-      changed: (projectId) => this.ipc?.changed(projectId),
+      changed: (projectId) => {
+        this.ipc?.changed(projectId)
+        void this.onSave?.projectChanged(projectId)
+      },
       log,
       writeFile: atomicWriteFile,
     })
     service.onMarksChanged(deps.alignMarksChanged)
+    this.onSave = new OnSave({
+      platform: process.platform,
+      service,
+      reader,
+      guide,
+      changed: () => this.saveNotices.update(),
+      log,
+    })
     return service
   }
 
@@ -203,7 +235,35 @@ export class ProjectBundles {
 
   // ────────────────────────── what happens in the app ──────────────────────────
 
+  /** A tab was opened, closed or came to the front, or a window of its own did */
+  tabsChanged(): void {
+    if (this.areTabsRead || !this.isStarted) return
+    this.areTabsRead = true
+    // a document that is renamed has its new path in the tabs before `moved` is called
+    queueMicrotask(() => {
+      this.areTabsRead = false
+      const shown = this.shownDocuments()
+      if (this.isClosed || (!this.made && shown.length === 0)) return
+      void this.service
+      this.onSave?.shown(shown)
+    })
+  }
+
+  private shownDocuments(): ShownDocument[] {
+    const tabs = this.deps.tabs()
+    const inTabs = (tabs?.list() ?? []).flatMap(({ id, filePath, active }) =>
+      filePath
+        ? [{ path: filePath, tabId: id, isInFront: active, isLoaded: !tabs!.isTabUnloaded(id) }]
+        : [],
+    )
+    const apart = detachedFilePaths().map((path) => {
+      return { path, tabId: null, isInFront: true, isLoaded: true }
+    })
+    return [...inTabs, ...apart]
+  }
+
   registerIpc(): void {
+    this.saveNotices.registerIpc()
     const { deps } = this
     this.ipc = registerProjectBundleIpc({
       service: () => this.service,
@@ -221,7 +281,14 @@ export class ProjectBundles {
 
   /** Once the app is ready and the records of made documents can be read */
   start(): void {
-    onDocumentWritten(({ path }) => this.service.documentSaved(path))
+    this.stopHearing = onDocumentWritten(async ({ path, webContentsId, auto }) => {
+      const tabId = this.deps.tabs()?.tabIdForWebContents(webContentsId) ?? null
+      // it may join a project with this save
+      await this.service.documentSaved(path)
+      this.onSave?.written({ path, tabId, auto })
+    })
+    this.isStarted = true
+    this.tabsChanged()
     const links = documentLinks()
     // a rename writes the same records under other paths: those were seen
     const keyOf = ({ createdAt, sources }: DocumentLink) => `${createdAt} ${sources.length}`
@@ -240,6 +307,7 @@ export class ProjectBundles {
 
   /** A file or a folder has another path: once for a folder, not for each file in it */
   moved(oldPath: string, newPath: string): void {
+    this.onSave?.moved(oldPath, newPath)
     void this.service.moved(oldPath, newPath)
   }
 
@@ -260,6 +328,8 @@ export class ProjectBundles {
 
   close(): void {
     this.isClosed = true
+    this.stopHearing()
+    this.onSave?.close()
     this.made?.close()
   }
 }
