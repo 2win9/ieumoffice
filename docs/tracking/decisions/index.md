@@ -265,8 +265,18 @@
 | [0271](0271-mobile-pdf-written-while-made.md)                 | 모바일 한글·엑셀·워드 PDF에 보이는 글자만 얹고, 만드는 대로 파일에 쓴다. 화질 낮추기와 크기 상한을 없앤다         | 2026-12-25 |
 | [0272](0272-pdf-import-keeps-hangul-tables.md)                | PDF를 한글 문서로 바꿀 때 표 안의 글을 칸에 담는다                                                                | 2026-12-25 |
 | [0273](0273-mobile-pdf-study.md)                              | 모바일 PDF의 읽기·공부 도구가 더하는 것도 PDF 안에 표준 모양으로 남긴다                                           | 2026-12-25 |
+| [0274](0274-slides-engine-upstream-and-text-language.md)      | 슬라이드 엔진을 원본 최신과 맞추고, 쓰는 글에 언어 표시를 넣는다                                                  | 2026-12-25 |
 | [0275](0275-mobile-pdf-editor-reads-scans-when-asked.md)      | 모바일 PDF 편집기는 스캔한 쪽의 글자를 물어본 뒤에 읽고, 읽기만으로는 문서를 바꾸지 않는다                        | 2026-12-25 |
 | [0276](0276-translated-pdf-keeps-protection.md)               | 암호나 제한이 걸린 PDF의 번역 PDF에는 원본의 암호와 제한을 다시 건다                                              | 2026-12-25 |
+| [0277](0277-slide-text-by-measured-powerpoint-rules.md)       | 슬라이드의 글 배치는 Windows용 PowerPoint에서 잰 규칙을 따른다                                                    | 2026-12-26 |
 | [0278](0278-pdf-engine-fixes.md)                              | PDF 변환 엔진의 결함을 더 고치고, 저장된 번역은 원문을 잘못 읽던 곳 말고는 지킨다                                 | 2026-12-26 |
+| [0279](0279-slide-motion-as-powerpoint-windows.md)            | 슬라이드의 전환과 애니메이션은 Windows용 PowerPoint에서 잰 대로 재생한다                                          | 2026-12-26 |
 | [0281](0281-printer-features-in-driver-window.md)             | 스테이플 같은 프린터 고유 기능은 드라이버의 설정 창에서 고른다                                                    | 2026-12-26 |
+| [0282](0282-large-decks-stay-in-their-file.md)                | 큰 슬라이드 덱은 그림과 영상을 파일에 둔 채 연다                                                                  | 2026-12-26 |
 | [0283](0283-hwp-tables-as-hangul-does.md)                     | 한글 편집기의 표 편집은 한컴 한글 2024에서 해 본 결과를 따르고, 표를 고치는 코드를 앱 모듈로 모은다               | 2026-12-26 |
+| [0284](0284-slide-text-tools-as-powerpoint.md)                | 슬라이드의 글 도구는 PowerPoint에서 잰 규칙대로 하고, 글을 고치는 동안의 되돌리기는 편집기가 맡는다               | 2026-12-26 |
+| [0285](0285-slide-tables-as-powerpoint.md)                    | 슬라이드의 표는 PowerPoint에서 잰 규칙대로 그리고 고치며, 되돌리기는 고친 자리로 돌아간다                         | 2026-12-27 |
+| [0286](0286-mobile-pdf-recovery-edits.md)                     | 모바일 PDF의 복구 사본은 연 문서 한 벌과 그 뒤에 바뀐 것의 기록이다                                               | 2026-12-27 |
+| [0287](0287-project-as-linked-documents.md)                   | 프로젝트의 가운데에 문서를 두고, 문서끼리 맞추는 일은 앱이 AI 없이 한다                                           | 2026-12-27 |
+| [0289](0289-new-objects-look-from-theme.md)                   | 슬라이드에 새로 넣는 도형·선·글상자의 모양은 덱의 테마가 정한다                                                   | 2026-12-27 |
+| [0291](0291-line-ends-and-partial-stroke.md)                  | 슬라이드의 선은 PowerPoint가 그리는 모양대로 그리고, 고칠 때는 고른 것만 적는다                                   | 2026-12-27 |

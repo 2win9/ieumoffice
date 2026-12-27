@@ -39,6 +39,7 @@ import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
+import { RecoveryDevice } from './helpers/recoveryDevice'
 import { BackStackProvider, SYSTEM_BACK } from '../src/renderer/shell/backStack'
 import { translateMobile } from '../src/renderer/i18n/strings'
 
@@ -130,7 +131,7 @@ function docState(s: MobileDocSession): ActiveDocState {
 function fakeClient(fileBytes: Uint8Array) {
   const saved: Uint8Array[] = []
   const shared: Uint8Array[] = []
-  const copies: Uint8Array[] = []
+  const device = new RecoveryDevice()
   const client = {
     getAppPrefs: async () => ({
       lang: 'ko',
@@ -147,13 +148,10 @@ function fakeClient(fileBytes: Uint8Array) {
       shared.push(fromBase64(params.bytesBase64 ?? ''))
       return { ok: true }
     },
-    recoveryWrite: async (params: { bytesBase64: string }) => {
-      copies.push(fromBase64(params.bytesBase64))
-      return { ok: true }
-    },
+    transport: device.transport,
     recoveryDiscard: async () => ({ ok: true }),
   } as unknown as MobileClient
-  return { client, saved, shared, copies }
+  return { client, saved, shared, device }
 }
 
 function fakeHost(client: MobileClient) {
@@ -1842,24 +1840,27 @@ describe('a recovery copy', () => {
     const { doc, s, fake } = started
     const { host } = mountEditor(started)
     const copy = () => act(async () => doc.writeRecovery!(docState(s)))
+    const texts = async () =>
+      (await fake.device.pending(s.docKey)).edits.drawings.map(
+        ({ input }) => input.kind === 'freetext' && input.text,
+      )
     // an empty box is nothing to keep
     pressTextTool(host)
     tap(host, 200, 300)
     await waitFor(() => draftBox(host), 'the new box')
     await copy()
-    expect(fake.copies).toHaveLength(0)
+    expect(fake.device.asked).toHaveLength(0)
 
     typeInto(draftBox(host)!, '아직 쓰는 중 😀')
     await copy()
-    expect(fake.copies).toHaveLength(1)
-    expect((await savedBoxes(fake.copies[0]!)).map((b) => b.text)).toEqual(['아직 쓰는 중 ?'])
+    expect(await texts()).toEqual(['아직 쓰는 중 ?'])
     expect(draftBox(host)?.value).toBe('아직 쓰는 중 😀')
     expect(started.edit.store.hasEdits()).toBe(false)
     // nothing new typed: no second copy; more typed: a new one
     await copy()
-    expect(fake.copies).toHaveLength(1)
+    expect(fake.device.count('mobile_recovery_append')).toBe(1)
     typeInto(draftBox(host)!, '아직 쓰는 중!')
     await copy()
-    expect((await savedBoxes(fake.copies[1]!)).map((b) => b.text)).toEqual(['아직 쓰는 중!'])
+    expect(await texts()).toEqual(['아직 쓰는 중!'])
   }, 60_000)
 })

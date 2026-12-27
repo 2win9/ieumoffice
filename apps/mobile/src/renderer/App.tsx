@@ -24,6 +24,7 @@ import {
 } from '@genoffice/mobile-bridge/transport'
 import { initialDocumentMode, type DocumentMode } from '@genoffice/mobile-bridge/view-edit-gate'
 import type { HeldPdf } from '@genoffice/mobile-bridge/print'
+import { readRecoveryDocument, readRecoveryEdits } from '@genoffice/mobile-bridge/recovery-edits'
 import type { DocumentJumpTarget } from '@genoffice/mobile-bridge/search'
 import { useMobileAi } from './ai/useMobileAi'
 import { HomeScreen } from './components/HomeScreen'
@@ -85,6 +86,16 @@ const endsWithin = (work: Promise<unknown>, ms: number): Promise<boolean> =>
   })
 const RECOVERY_IDLE_MS = 2000
 const RECOVERY_PERIODIC_MS = 30000
+
+/** What an editor opens a recovery copy from: a whole file, or a document and what was done to it. */
+async function readRecoveryCopy(client: MobileClient, { docKey, edits }: RecoveryEntry) {
+  if (!edits) return { recoveryBytesBase64: await client.recoveryRead(docKey) }
+  const [recoveryBytes, recoveryEdits] = await Promise.all([
+    readRecoveryDocument(client, docKey),
+    readRecoveryEdits(client, docKey),
+  ])
+  return { recoveryBytes, recoveryEdits }
+}
 
 type ScreenView = 'home' | 'editor' | 'settings'
 
@@ -509,6 +520,9 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       contentChanged: () => {
         if (openSeqRef.current === opening) setContentVersion((version) => version + 1)
       },
+      wantRecovery: () => {
+        if (openSeqRef.current === opening) void writeRecoveryRef.current()
+      },
       refreshHome: () => refreshHomeData(),
       openSession: async (session) => {
         await openLoadedSessionRef.current(session)
@@ -527,6 +541,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         isUntitled?: boolean
         recoveryBytesBase64?: string
         recoveryBytes?: Uint8Array
+        recoveryEdits?: Uint8Array
         returnToSettingsTab?: boolean
         /** Only in place of this opening (a lost document opened again). */
         replaces?: number
@@ -568,6 +583,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
           lang: langRef.current,
           recoveryBytesBase64: options?.recoveryBytesBase64,
           recoveryBytes: options?.recoveryBytes,
+          recoveryEdits: options?.recoveryEdits,
           initialLocation: options?.initialLocation,
         })
       } catch (err) {
@@ -859,7 +875,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   const handleRestoreRecovery = useCallback(
     async (entry: RecoveryEntry) => {
       try {
-        const bytesBase64 = await client.recoveryRead(entry.docKey)
+        const copy = await readRecoveryCopy(client, entry)
         const kind = findEditorKind(entry.format)
         if (!kind) {
           notifyNotOpenable()
@@ -868,7 +884,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         const session = await client.createUntitledSession(kind.recoveryFormat(entry.format))
         const switched = await openLoadedSession(
           { ...session, name: entry.title },
-          { isUntitled: true, recoveryBytesBase64: bytesBase64 },
+          { isUntitled: true, ...copy },
         )
         if (switched) {
           restoredFromRef.current = { seq: openSeqRef.current, docKey: entry.docKey }

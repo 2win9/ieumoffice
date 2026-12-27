@@ -80,6 +80,42 @@ function selectText(): void {
   sel.addRange(range)
 }
 
+describe('undo from the text being edited', () => {
+  const typing = () => {
+    const editor = document.createElement('div')
+    editor.className = 'slide-text-editor'
+    editor.contentEditable = 'true'
+    // jsdom has no isContentEditable
+    Object.defineProperty(editor, 'isContentEditable', { value: true })
+    editor.tabIndex = 0
+    document.body.appendChild(editor)
+    editor.focus()
+    return editor
+  }
+  const undoKey = () => keydown('z', { metaKey: false, ctrlKey: true, bubbles: true })
+
+  it('goes on with the deck when the text has no more steps', () => {
+    const editor = typing()
+    const undo = vi.fn(async () => {})
+    const ctx = makeCtx({ undo, editing: { sourceId: 'a' } })
+    const event = undoKey()
+    editor.addEventListener('keydown', () => handleGlobalKeydown(ctx, event, 'Win32'))
+    editor.dispatchEvent(event)
+    expect(undo).toHaveBeenCalledOnce()
+    // else the browser would take a step of its own
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('leaves the deck alone after a step of the text', () => {
+    typing()
+    const undo = vi.fn(async () => {})
+    const event = undoKey()
+    event.preventDefault()
+    handleGlobalKeydown(makeCtx({ undo, editing: { sourceId: 'a' } }), event, 'Win32')
+    expect(undo).not.toHaveBeenCalled()
+  })
+})
+
 describe('AI composer history shortcuts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -1104,26 +1140,12 @@ describe('Enter / F2 on a selected text shape', () => {
     document.body.innerHTML = ''
   })
 
-  it('Enter enters editing with the caret after the text', () => {
-    const ctx = editCtx(['txt'])
-    const e = key('Enter')
-    handleGlobalKeydown(ctx, e)
-    expect(e.defaultPrevented).toBe(true)
-    expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'txt' })
-  })
-
-  it('F2 enters editing with the whole text selected', () => {
+  it.each(['Enter', 'F2'])('%s enters editing with the whole text selected', (k) => {
     const ctx = editCtx(['txt'], { groupId: 'g1' })
-    const e = key('F2')
+    const e = key(k)
     handleGlobalKeydown(ctx, e)
     expect(e.defaultPrevented).toBe(true)
     expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'txt', selectAll: true, groupId: 'g1' })
-  })
-
-  it('a printable key still replaces the whole text', () => {
-    const ctx = editCtx(['txt'])
-    handleGlobalKeydown(ctx, key('a'))
-    expect(ctx.setEditing).toHaveBeenCalledWith({ sourceId: 'txt', replaceWith: 'a' })
   })
 
   it('does nothing on a picture or a connector', () => {

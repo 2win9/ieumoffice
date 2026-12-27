@@ -10,7 +10,7 @@
  */
 
 /** Connector/line presets (rendered as polylines instead of closed shapes). */
-const CONNECTOR_RE = /^(line|straightConnector\d?|bentConnector\d|curvedConnector\d)$/
+const CONNECTOR_RE = /^(line|lineInv|straightConnector\d?|bentConnector\d|curvedConnector\d)$/
 
 export function isConnectorPreset(preset: string | undefined): boolean {
   return !!preset && CONNECTOR_RE.test(preset)
@@ -21,7 +21,7 @@ export function isConnectorPreset(preset: string | undefined): boolean {
  * Flips are baked directly into the points (the render layer no longer scale-flips this node).
  *
  * bentConnector: Manhattan polyline, elbow positions controlled by adj1/adj2.
- * curvedConnector: S-shaped bezier (same points as bent; the caller smooths via bezier control points).
+ * curvedConnector: the same points; `connectorPath` rounds the elbows.
  */
 export function connectorPoints(
   preset: string,
@@ -35,8 +35,8 @@ export function connectorPoints(
   if (/^bentConnector|^curvedConnector/.test(preset)) {
     pts = bentConnectorPts(preset, w, h, adjust)
   } else {
-    // line / straightConnector: the two ends of a straight line
-    pts = [0, 0, w, h]
+    // line / straightConnector: the two ends of a straight line; lineInv is the other diagonal
+    pts = preset === 'lineInv' ? [0, h, w, 0] : [0, 0, w, h]
   }
   if (flipH) for (let i = 0; i < pts.length; i += 2) pts[i] = w - pts[i]!
   if (flipV) for (let i = 1; i < pts.length; i += 2) pts[i] = h - pts[i]!
@@ -58,9 +58,9 @@ function bentConnectorPts(
   adjust?: Record<string, number>,
 ): number[] {
   const n = parseInt(preset.slice(-1), 10) || 2
-  const clamp = (v: number, lo = -2, hi = 3) => Math.min(Math.max(v, lo), hi)
+  // a fraction of a narrow box: an elbow that stands clear of it can be a hundred widths away
   const adj = (name: string, dflt: number) =>
-    adjust?.[name] != null ? clamp(adjust[name]! / 100000) : dflt
+    Number.isFinite(adjust?.[name]) ? adjust![name]! / 100000 : dflt
 
   if (n <= 2) {
     // bentConnector2: (0,0) → (w,0) → (w,h) — one right-angle elbow, not adjustable
@@ -79,9 +79,9 @@ function bentConnectorPts(
     return [0, 0, mx, 0, mx, my, w, my, w, h]
   } else {
     // bentConnector5: adj1=x1, adj2=y1, adj3=x2 (the two x legs split y into three parts)
-    const a1 = adj('adj1', 0.333)
+    const a1 = adj('adj1', 0.5)
     const a2 = adj('adj2', 0.5)
-    const a3 = adj('adj3', 0.667)
+    const a3 = adj('adj3', 0.5)
     const x1 = w * a1
     const y1 = h * a2
     const x2 = w * a3
@@ -91,33 +91,34 @@ function bentConnectorPts(
 
 /**
  * SVG bezier control points for curved connectors (each segment: [cp1x,cp1y,cp2x,cp2y,ex,ey]).
- * Approximates an S-curve from the polyline points — control points shift 1/3 of the
- * distance along the segment direction near each elbow.
+ * As ECMA-376 defines them, each elbow of the bent connector is rounded from the middle of the
+ * leg before it to the middle of the leg after it; the first and last curves run to the ends.
  * An empty array means no curve (use the polyline points directly).
  */
 export function connectorBezier(pts: number[]): number[] {
   // At least 3 points are needed to bend (2 points is just a straight line)
-  const nPts = pts.length / 2
-  if (nPts < 3) return []
-
+  const elbows = pts.length / 2 - 2
   const bezier: number[] = []
-  for (let i = 1; i < nPts; i++) {
-    const x0 = pts[(i - 1) * 2]!
-    const y0 = pts[(i - 1) * 2 + 1]!
-    const x1 = pts[i * 2]!
-    const y1 = pts[i * 2 + 1]!
-    // Control points: previous-segment end offset 1/3, next-segment start offset 1/3 (tangent continuity = S curve)
-    const prevX = i > 1 ? pts[(i - 2) * 2]! : x0
-    const prevY = i > 1 ? pts[(i - 2) * 2 + 1]! : y0
-    const nextX = i < nPts - 1 ? pts[(i + 1) * 2]! : x1
-    const nextY = i < nPts - 1 ? pts[(i + 1) * 2 + 1]! : y1
-    const cp1x = x0 + (x1 - prevX) / 6
-    const cp1y = y0 + (y1 - prevY) / 6
-    const cp2x = x1 - (nextX - x0) / 6
-    const cp2y = y1 - (nextY - y0) / 6
-    bezier.push(cp1x, cp1y, cp2x, cp2y, x1, y1)
+  let [fromX, fromY] = [pts[0]!, pts[1]!]
+  for (let i = 1; i <= elbows; i++) {
+    const [x, y, nextX, nextY] = pts.slice(i * 2, i * 2 + 4) as [number, number, number, number]
+    const toX = i === elbows ? nextX : (x + nextX) / 2
+    const toY = i === elbows ? nextY : (y + nextY) / 2
+    bezier.push((fromX + x) / 2, (fromY + y) / 2, (x + toX) / 2, (y + toY) / 2, toX, toY)
+    fromX = toX
+    fromY = toY
   }
   return bezier
+}
+
+/** The path through the points of a connector (see `connectorPoints`), as SVG path data. */
+export function connectorPath(preset: string, pts: number[]): string {
+  const path = new PathB().M(pts[0]!, pts[1]!)
+  const curves = /^curvedConnector/.test(preset) ? connectorBezier(pts) : []
+  if (!curves.length) for (let i = 2; i + 1 < pts.length; i += 2) path.L(pts[i]!, pts[i + 1]!)
+  for (let i = 0; i + 5 < curves.length; i += 6)
+    path.C(...(curves.slice(i, i + 6) as [number, number, number, number, number, number]))
+  return path.d()
 }
 
 /**
@@ -686,6 +687,9 @@ export function isPillPreset(preset: string | undefined): boolean {
 
 // ── SVG path channel (arc/bezier presets) ────────────────────────────
 
+/** How much darker than the shape a shaded subpath is filled: black laid over the shape's own fill. */
+export const SHADE_FILL = 'rgba(0,0,0,0.25)'
+
 export interface PresetPathResult {
   /** Main path, fill + stroke */
   path?: string
@@ -693,6 +697,8 @@ export interface PresetPathResult {
   fillPath?: string
   /** Stroke-only subpath (OOXML path fill="none", e.g. arcs/brackets/decorative lines) */
   strokePath?: string
+  /** Subpath filled a shade darker than the shape and outlined (the glyph of an action button) */
+  shadePath?: string
 }
 
 const R2 = (v: number) => Math.round(v * 100) / 100
@@ -866,12 +872,18 @@ export function presetPath(
 
   switch (preset) {
     case 'arc': {
+      // The adjusts are the angles of two rays from the centre; the arc runs clockwise
+      // between the points where they meet the ellipse, and all the way round when the
+      // two are equal (Word probe 2026-12-23).
       const a1 = ang('adj1', 16200000)
       const a2 = ang('adj2', 0)
-      const sw = sweepCW(a1, a2) || 90
+      const onEllipse = (deg: number) =>
+        Math.atan2(cx * Math.sin(deg * D2R), cy * Math.cos(deg * D2R)) / D2R
+      const t1 = onEllipse(a1)
+      const sw = sweepCW(a1, a2) === 0 ? 360 : sweepCW(t1, onEllipse(a2)) || 360
       const fill = new PathB().M(cx, cy)
-      fill.arc(cx, cy, cx, cy, a1, sw, 'L').Z()
-      const stroke = new PathB().arc(cx, cy, cx, cy, a1, sw, 'M')
+      fill.arc(cx, cy, cx, cy, t1, sw, 'L').Z()
+      const stroke = new PathB().arc(cx, cy, cx, cy, t1, sw, 'M')
       return { fillPath: fill.d(), strokePath: stroke.d() }
     }
     case 'chord': {
@@ -884,6 +896,8 @@ export function presetPath(
           .d(),
       }
     }
+    case 'pieWedge':
+      return { path: new PathB().arc(w, h, w, h, 180, 90, 'M').L(w, h).Z().d() }
     case 'pie': {
       const a1 = ang('adj1', 0)
       const a2 = ang('adj2', 16200000)
@@ -1558,6 +1572,114 @@ export function presetPath(
     default:
       return null
   }
+}
+
+/**
+ * Action buttons: the button's rectangle and its glyph, which sits in a square
+ * three quarters of the short side, centred. The glyphs follow the shapes of
+ * the preset definitions without their finer shading steps.
+ * Kept out of presetPath: only the slide renderer draws them, so the other
+ * apps that share presetPath keep drawing these presets as they did.
+ */
+export function actionButtonPath(
+  preset: string | undefined,
+  w: number,
+  h: number,
+): PresetPathResult | null {
+  if (!preset || w <= 0 || h <= 0) return null
+  if (!preset.startsWith('actionButton')) return null
+  const path = new PathB().M(0, 0).L(w, 0).L(w, h).L(0, h).Z().d()
+  const side = Math.min(w, h) * 0.75
+  const x = (u: number) => w / 2 - side / 2 + u * side
+  const y = (v: number) => h / 2 - side / 2 + v * side
+  const g = new PathB()
+  const poly = (...pts: number[]) => {
+    g.M(x(pts[0]!), y(pts[1]!))
+    for (let i = 2; i < pts.length; i += 2) g.L(x(pts[i]!), y(pts[i + 1]!))
+    g.Z()
+  }
+  const ring = (u: number, v: number, r: number, ccw = false) =>
+    ellipseSub(g, x(u), y(v), r * side, r * side, ccw)
+  switch (preset) {
+    case 'actionButtonBlank':
+      return { path }
+    case 'actionButtonBackPrevious':
+      poly(0, 0.5, 1, 0, 1, 1)
+      break
+    case 'actionButtonForwardNext':
+      poly(1, 0.5, 0, 0, 0, 1)
+      break
+    case 'actionButtonBeginning':
+      poly(0, 0, 0.125, 0, 0.125, 1, 0, 1)
+      poly(0.25, 0.5, 1, 0, 1, 1)
+      break
+    case 'actionButtonEnd':
+      poly(0.875, 0, 1, 0, 1, 1, 0.875, 1)
+      poly(0.75, 0.5, 0, 0, 0, 1)
+      break
+    case 'actionButtonHome':
+      poly(
+        ...[0.5, 0, 0.6875, 0.1875, 0.6875, 0.0625, 0.8125, 0.0625, 0.8125, 0.3125],
+        ...[1, 0.5, 0.875, 0.5, 0.875, 1, 0.125, 1, 0.125, 0.5, 0, 0.5],
+      )
+      poly(0.4375, 1, 0.4375, 0.75, 0.5625, 0.75, 0.5625, 1)
+      break
+    case 'actionButtonInformation':
+      ring(0.5, 0.5, 0.5)
+      ring(0.5, 0.2, 0.08, true)
+      poly(
+        ...[0.34, 0.36, 0.59, 0.36, 0.59, 0.78, 0.67, 0.78, 0.67, 0.84],
+        ...[0.34, 0.84, 0.34, 0.78, 0.42, 0.78, 0.42, 0.42, 0.34, 0.42],
+      )
+      break
+    case 'actionButtonHelp':
+      ring(0.5, 0.5, 0.5)
+      ring(0.5, 0.8, 0.065, true)
+      g.M(x(0.3), y(0.36))
+        .C(x(0.3), y(0.08), x(0.72), y(0.08), x(0.72), y(0.34))
+        .C(x(0.72), y(0.5), x(0.56), y(0.5), x(0.56), y(0.66))
+        .L(x(0.44), y(0.66))
+        .C(x(0.44), y(0.46), x(0.6), y(0.46), x(0.6), y(0.34))
+        .C(x(0.6), y(0.22), x(0.42), y(0.22), x(0.42), y(0.36))
+        .Z()
+      break
+    case 'actionButtonReturn':
+      // a U-turn: down the left leg, round the bottom, up to an arrow head pointing up
+      g.M(x(0), y(0.125))
+        .L(x(0.25), y(0.125))
+        .L(x(0.25), y(0.625))
+        .C(x(0.25), y(0.72), x(0.3), y(0.75), x(0.375), y(0.75))
+        .L(x(0.5), y(0.75))
+        .C(x(0.58), y(0.75), x(0.625), y(0.72), x(0.625), y(0.625))
+        .L(x(0.625), y(0.5))
+        .L(x(0.5), y(0.5))
+        .L(x(0.75), y(0.125))
+        .L(x(1), y(0.5))
+        .L(x(0.875), y(0.5))
+        .L(x(0.875), y(0.625))
+        .C(x(0.875), y(0.87), x(0.75), y(1), x(0.5), y(1))
+        .L(x(0.375), y(1))
+        .C(x(0.13), y(1), x(0), y(0.87), x(0), y(0.625))
+        .Z()
+      break
+    case 'actionButtonMovie':
+      // a camera: the body, and the lens flaring out to the right
+      poly(0, 0.3, 0.7, 0.3, 0.7, 0.42, 1, 0.26, 1, 0.74, 0.7, 0.58, 0.7, 0.7, 0, 0.7)
+      break
+    case 'actionButtonDocument':
+      poly(0.125, 0, 0.625, 0, 0.875, 0.25, 0.875, 1, 0.125, 1)
+      poly(0.625, 0, 0.625, 0.25, 0.875, 0.25)
+      break
+    case 'actionButtonSound':
+      poly(0, 0.3125, 0.25, 0.3125, 0.625, 0, 0.625, 1, 0.25, 0.6875, 0, 0.6875)
+      poly(0.75, 0.28, 1, 0.16, 1, 0.22, 0.75, 0.34)
+      poly(0.75, 0.47, 1, 0.47, 1, 0.53, 0.75, 0.53)
+      poly(0.75, 0.66, 1, 0.78, 1, 0.84, 0.75, 0.72)
+      break
+    default:
+      return null
+  }
+  return { path, shadePath: g.d() }
 }
 
 /** Appends a callout tail triangle to an existing path (same positioning rules as wedgeCalloutPolygon). */

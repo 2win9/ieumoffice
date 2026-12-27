@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildCtxItems } from '../src/renderer/context-menu-items'
 import * as styleActions from '../src/renderer/style-actions'
-import * as tableActions from '../src/renderer/table-actions'
-import { flushActiveEdit } from '../src/renderer/active-edit'
 import * as insertActions from '../src/renderer/insert-actions'
 import { restoreEditSelection } from '../src/renderer/TextEditOverlay'
 import { t } from '../src/renderer/i18n/locale'
@@ -16,8 +14,7 @@ vi.mock('../src/renderer/show-actions', () => ({}))
 vi.mock('../src/renderer/arrange-actions', () => ({}))
 vi.mock('../src/renderer/insert-actions', () => ({ openLinkDialog: vi.fn() }))
 vi.mock('../src/renderer/picture-edit-actions', () => ({}))
-vi.mock('../src/renderer/table-actions', () => ({ tableStructureOp: vi.fn() }))
-vi.mock('../src/renderer/active-edit', () => ({ flushActiveEdit: vi.fn(() => Promise.resolve()) }))
+vi.mock('../src/renderer/table-actions', () => ({}))
 vi.mock('../src/renderer/style-actions', () => ({
   onFormat: vi.fn(),
   onParagraphFormat: vi.fn(),
@@ -25,6 +22,14 @@ vi.mock('../src/renderer/style-actions', () => ({
 
 const nativeClipboard = vi.fn()
 const openFormat = vi.fn()
+const textDialogs = { openFont: vi.fn(), openParagraph: vi.fn(), openPasteSpecial: vi.fn() }
+const table = {
+  insert: vi.fn(),
+  remove: vi.fn(),
+  merge: vi.fn(),
+  openSplit: vi.fn(),
+  canMerge: false,
+}
 
 function makeTextCtx(collapsed: boolean, hasClipboard = true) {
   return {
@@ -40,6 +45,8 @@ function makeTextCtx(collapsed: boolean, hasClipboard = true) {
     editingCell: null,
     findNodeCtx: () => ({ node: { type: 'text' } }),
     openFormat,
+    textDialogs,
+    table,
   } as unknown as ActionCtx
 }
 
@@ -64,6 +71,8 @@ describe('text edit context menu', () => {
       t('ribbonItalic'),
       t('ribbonUnderline'),
       '|',
+      t('appCtxFontDlg'),
+      t('appCtxParagraphDlg'),
       t('ribbonBullets'),
       t('ribbonNumbering'),
       '|',
@@ -101,6 +110,10 @@ describe('text edit context menu', () => {
     expect(styleActions.onFormat).toHaveBeenCalledWith('bold')
     find(ctx, 'ribbonNumbering')?.onClick?.()
     expect(styleActions.onParagraphFormat).toHaveBeenCalledWith(ctx, { bullet: 'number' })
+    find(ctx, 'appCtxFontDlg')?.onClick?.()
+    find(ctx, 'appCtxParagraphDlg')?.onClick?.()
+    expect(textDialogs.openFont).toHaveBeenCalled()
+    expect(textDialogs.openParagraph).toHaveBeenCalled()
     find(ctx, 'appCtxHyperlink')?.onClick?.()
     expect(insertActions.openLinkDialog).toHaveBeenCalledWith(ctx)
     find(ctx, 'appCtxSelectAll')?.onClick?.()
@@ -120,25 +133,25 @@ describe('text edit context menu', () => {
     expect(openFormat).toHaveBeenCalled()
   })
 
-  it.each([
-    ['appCtxInsertRowAbove', 'insert-row', 2, true],
-    ['appCtxInsertRowBelow', 'insert-row', 2, undefined],
-    ['appCtxInsertColLeft', 'insert-col', 3, true],
-    ['appCtxInsertColRight', 'insert-col', 3, undefined],
-    ['appCtxDeleteRow', 'delete-row', 2, undefined],
-    ['appCtxDeleteCol', 'delete-col', 3, undefined],
-  ] as const)('commits the edited cell before %s', async (item, kind, index, before) => {
+  it('offers the rows, columns and merging of the table to a cell under edit', () => {
     const ctx = {
       ...makeTextCtx(true),
       editing: null,
       editingCell: { sourceId: 'tbl', row: 2, col: 3 },
     } as unknown as ActionCtx
-    find(ctx, item)?.onClick?.()
-    expect(restoreEditSelection).toHaveBeenCalled()
-    expect(flushActiveEdit).toHaveBeenCalledWith(ctx)
-    expect(tableActions.tableStructureOp).not.toHaveBeenCalled()
-    await Promise.resolve()
-    expect(tableActions.tableStructureOp).toHaveBeenCalledWith(ctx, 'tbl', kind, index, before)
+    find(ctx, 'appCtxInsertRowAbove')?.onClick?.()
+    find(ctx, 'appCtxInsertRowBelow')?.onClick?.()
+    find(ctx, 'appCtxInsertColLeft')?.onClick?.()
+    find(ctx, 'appCtxInsertColRight')?.onClick?.()
+    expect(table.insert.mock.calls.flat()).toEqual(['above', 'below', 'left', 'right'])
+    find(ctx, 'appCtxDeleteRow')?.onClick?.()
+    find(ctx, 'appCtxDeleteCol')?.onClick?.()
+    expect(table.remove.mock.calls.flat()).toEqual(['rows', 'cols'])
+    // one cell has nothing to merge with
+    expect(find(ctx, 'ribbonTblMergeCells')?.disabled).toBe(true)
+    const split = buildCtxItems(ctx).find((i) => i?.label === `${t('ribbonTblSplitCells')}…`)
+    split?.onClick?.()
+    expect(table.openSplit).toHaveBeenCalled()
   })
 
   it('a cell edit keeps bullets/numbering and selection commands (cell-scoped commit)', () => {
@@ -150,7 +163,7 @@ describe('text edit context menu', () => {
     const labels = buildCtxItems(cell).map((i) => i?.label ?? '|')
     expect(labels).toContain(t('ribbonBullets'))
     expect(labels).toContain(t('ribbonNumbering'))
-    expect(labels.filter((l) => l === '|')).toHaveLength(5)
+    expect(labels.filter((l) => l === '|')).toHaveLength(6)
     expect(labels).toEqual(expect.arrayContaining([t('ribbonBold'), t('appCtxHyperlink')]))
   })
 })

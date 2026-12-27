@@ -9,7 +9,6 @@
  * to a per-node raster supplied by the caller.
  */
 import type {
-  ArrowEndRender,
   CellBevelRender,
   ChartRenderNode,
   ChipRenderNode,
@@ -27,7 +26,7 @@ import type {
   TableCellRender,
   TableRenderNode,
 } from '@genoffice/pptx-render'
-import { extrusionFrontFace } from '@genoffice/pptx-render'
+import { extrusionFrontFace, isMirrored } from '@genoffice/pptx-render'
 import {
   anchoredTileCanvas,
   averageColor,
@@ -40,6 +39,7 @@ import {
   insetFillTile,
   isDegenerateImage,
   isOverlayShadow,
+  konvaBaselineAscent,
   konvaBaselineDrop,
   linearGradientDirection,
   linearRampStops,
@@ -52,10 +52,13 @@ import {
   radialCircleGeometry,
   shapeShadowOverlay,
   smoothTension,
+  splitAlpha,
   type GlyphDraw,
   type ShadowGeom,
   displayFontFamily,
 } from './konva-adapter'
+import { gradientOutline } from './gradient-outline'
+import { cellFace, solidCells } from './table-fills'
 
 /** Raster of one top-level node in slide px (data URL), for effects SVG cannot express. */
 export interface NodeRaster {
@@ -117,15 +120,6 @@ function attrs(a: Record<string, string | number | undefined>): string {
 
 function el(tag: string, a: Record<string, string | number | undefined>, inner = ''): string {
   return inner ? `<${tag}${attrs(a)}>${inner}</${tag}>` : `<${tag}${attrs(a)}/>`
-}
-
-/** rgba(r,g,b,a) → separate color/opacity (SVG stop-color predates alpha colors in some PDF backends). */
-function splitAlpha(color: string): { color: string; opacity?: number } {
-  const c = normalizeColor(color)
-  const m = /^rgba\((\d+),(\d+),(\d+),([0-9.]+)\)$/.exec(c)
-  if (c === 'transparent') return { color: '#000000', opacity: 0 }
-  if (!m) return { color: c }
-  return { color: `rgb(${m[1]},${m[2]},${m[3]})`, opacity: Number(m[4]) }
 }
 
 const hrefCache = new WeakMap<object, string>()
@@ -415,6 +409,7 @@ class PageBuilder {
     w: number,
     h: number,
     o: Origin = { x: 0, y: 0 },
+    outline?: string | null,
   ): Paint | null {
     if (!fill || fill.kind === 'none') return null
     switch (fill.kind) {
@@ -427,26 +422,27 @@ class PageBuilder {
       }
       case 'gradient': {
         if (fill.radial) {
-          if (fill.path === 'rect' || fill.path === 'shape') {
+          if (fill.path === 'rect' || (fill.path === 'shape' && outline !== null)) {
             const cv = pathGradientCanvas(
-              fill.path,
               fill.stops,
               w,
               h,
               fill.center?.x ?? 0.5,
               fill.center?.y ?? 0.5,
+              (fill.path === 'shape' && outline) || undefined,
             )
             if (cv) {
               const p = this.imagePattern(cv, w, h, o)
               if (p) return { paint: p }
             }
           }
-          const { cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
+          const { fx, fy, cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
           const id = this.id('rg')
+          const at = { cx: o.x + cx, cy: o.y + cy, r, fx: o.x + fx, fy: o.y + fy }
           this.def(
             el(
               'radialGradient',
-              { id, gradientUnits: 'userSpaceOnUse', cx: o.x + cx, cy: o.y + cy, r },
+              { id, gradientUnits: 'userSpaceOnUse', ...at },
               this.gradientStops(fill.stops),
             ),
           )
@@ -486,24 +482,25 @@ class PageBuilder {
     o: Origin = { x: 0, y: 0 },
   ): Record<string, string | number | undefined> {
     if (!stroke) return {}
+    // a gradient goes from edge to edge of the line, which stands out half its width on every side
+    const half = stroke.widthPx / 2
     const paint =
       stroke.gradient && size
         ? this.linearGradient(
             stroke.gradient.stops,
             stroke.gradient.angleDeg,
             stroke.gradient.scaled,
-            size.w,
-            size.h,
-            o,
+            size.w + 2 * half,
+            size.h + 2 * half,
+            { x: o.x - half, y: o.y - half },
           )
         : normalizeColor(stroke.color)
-    // only defined keys: callers spread these over their own defaults (e.g. a round join)
     return {
       stroke: paint,
       'stroke-width': stroke.widthPx,
       ...(stroke.dash?.length ? { 'stroke-dasharray': stroke.dash.map(n).join(' ') } : {}),
       ...(stroke.cap ? { 'stroke-linecap': stroke.cap } : {}),
-      ...(stroke.join ? { 'stroke-linejoin': stroke.join } : {}),
+      'stroke-linejoin': stroke.join ?? 'round',
     }
   }
 
@@ -596,13 +593,9 @@ function outlineElement(
   h: number,
   a: Record<string, string | number | undefined>,
 ): string {
-  if (geom.pathData) return el('path', { d: geom.pathData, 'stroke-linejoin': 'round', ...a })
+  if (geom.pathData) return el('path', { d: geom.pathData, ...a })
   if (geom.polygonPoints)
-    return el('polygon', {
-      points: geom.polygonPoints.map(n).join(' '),
-      'stroke-linejoin': 'round',
-      ...a,
-    })
+    return el('polygon', { points: geom.polygonPoints.map(n).join(' '), ...a })
   if (geom.ellipse) return el('ellipse', { cx: w / 2, cy: h / 2, rx: w / 2, ry: h / 2, ...a })
   // Konva clamps cornerRadius to half the short side
   const r = Math.min(geom.cornerRadiusPx ?? 0, Math.min(w, h) / 2)
@@ -654,86 +647,13 @@ function overlayImage(
   return b.image(ov.canvas, { x: ov.x, y: ov.y, width: ov.w, height: ov.h, opacity })
 }
 
-// ── arrows ──────────────────────────────────────────────────────────────
-
-function arrowHead(end: ArrowEndRender, pts: number[], atStart: boolean, color: string): string {
-  const nPts = pts.length / 2
-  if (nPts < 2) return ''
-  let angle: number
-  let tipX: number
-  let tipY: number
-  if (atStart) {
-    angle = Math.atan2(pts[1]! - pts[3]!, pts[0]! - pts[2]!) * (180 / Math.PI)
-    tipX = pts[0]!
-    tipY = pts[1]!
-  } else {
-    const lx = pts[(nPts - 1) * 2]!
-    const ly = pts[(nPts - 1) * 2 + 1]!
-    angle = Math.atan2(ly - pts[(nPts - 2) * 2 + 1]!, lx - pts[(nPts - 2) * 2]!) * (180 / Math.PI)
-    tipX = lx
-    tipY = ly
-  }
-  const w = end.widthPx
-  const l = end.lengthPx
-  const halfW = w / 2
-  const tf = `translate(${n(tipX)} ${n(tipY)}) rotate(${n(angle)})`
-  if (end.type === 'oval')
-    return el('ellipse', { rx: l / 2, ry: halfW, fill: color, transform: tf })
-  if (end.type === 'diamond')
-    return el('polygon', {
-      points: [0, 0, -l / 2, -halfW, -l, 0, -l / 2, halfW].map(n).join(' '),
-      fill: color,
-      transform: tf,
-    })
-  if (end.type === 'stealth')
-    return el('polygon', {
-      points: [0, 0, -l, -halfW, -l * 0.65, 0, -l, halfW].map(n).join(' '),
-      fill: color,
-      transform: tf,
-    })
-  return el('polyline', {
-    points: [-l, -halfW, 0, 0, -l, halfW].map(n).join(' '),
-    fill: 'none',
-    stroke: color,
-    'stroke-width': Math.max(1, w * 0.12),
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    transform: tf,
-  })
-}
-
-/** Konva Arrow's built-in triangle pointer (filled and stroked with the line color). */
-function konvaPointer(
-  pts: number[],
-  atStart: boolean,
-  length: number,
-  width: number,
-  color: string,
-  sw: number,
-): string {
-  const nPts = pts.length
-  if (nPts < 4) return ''
-  const [tx, ty, px, py] = atStart
-    ? [pts[0]!, pts[1]!, pts[2]!, pts[3]!]
-    : [pts[nPts - 2]!, pts[nPts - 1]!, pts[nPts - 4]!, pts[nPts - 3]!]
-  const angle = Math.atan2(ty - py, tx - px) * (180 / Math.PI)
-  return el('polygon', {
-    points: [0, 0, -length, width / 2, -length, -width / 2].map(n).join(' '),
-    fill: color,
-    stroke: color,
-    'stroke-width': sw,
-    'stroke-linejoin': 'round',
-    transform: `translate(${n(tx)} ${n(ty)}) rotate(${n(angle)})`,
-  })
-}
-
 // ── text ────────────────────────────────────────────────────────────────
 
 /** One Konva-Text-equivalent glyph run as SVG text (x0/y0 = Konva node origin = run top-left). */
 function glyphText(
   b: PageBuilder,
   g: GlyphDraw,
-  run: { baselineY: number; widthPx: number; text: string; justifyExtraPx?: number },
+  run: { widthPx: number; text: string; justifyExtraPx?: number },
   x0: number,
   y0: number,
   extra: Record<string, string | number | undefined> = {},
@@ -742,8 +662,9 @@ function glyphText(
   const italic = g.fontStyle.includes('italic')
   // Konva's top-anchored y lands the alphabetic baseline on baselineY for resolved faces
   // and konvaBaselineDrop below it for fallback-drawn ones (the engine's legacy 0.8em rule)
-  const baseline = run.baselineY + konvaBaselineDrop(g.fontFamily, g.fontSize, bold, italic)
-  const dy = baseline - g.y
+  const dy =
+    konvaBaselineAscent(g.fontFamily, g.fontSize, bold, italic) +
+    konvaBaselineDrop(g.fontFamily, g.fontSize, bold, italic)
   b.fontFamilies.add(g.fontFamily)
   const trailing = g.letterSpacing ?? 0
   const chars = [...run.text]
@@ -761,6 +682,7 @@ function glyphText(
     'font-style': italic ? 'italic' : undefined,
     'letter-spacing': trailing && Math.abs(trailing) > 1e-3 ? trailing : undefined,
     'text-decoration': g.textDecoration || undefined,
+    style: g.unkerned ? 'font-kerning:none' : undefined,
     direction: g.direction,
     'unicode-bidi': g.direction ? 'bidi-override' : undefined,
     textLength: fitWidth > 0 ? fitWidth : undefined,
@@ -1115,26 +1037,21 @@ function emitTable(b: PageBuilder, table: TableRenderNode): string {
         ...b.fillAttrs(b.fillPaint(table.bgFill, tblW, tblH)),
       }),
     )
+  for (const [color, d] of solidCells(table))
+    out.push(el('path', { d, ...b.fillAttrs(b.fillPaint({ kind: 'solid', color }, tblW, tblH)) }))
   for (const cell of table.cells) {
-    const bw = cell.bevel?.widthPx ?? 0
-    out.push(
-      el('rect', {
-        x: cell.x + bw,
-        y: cell.y + bw,
-        width: cell.w - 2 * bw,
-        height: cell.h - 2 * bw,
-        ...b.fillAttrs(b.fillPaint(cell.fill, cell.w, cell.h, { x: cell.x, y: cell.y })),
-      }),
-    )
+    if (cell.fill.kind !== 'solid')
+      out.push(
+        el('rect', {
+          ...cellFace(cell),
+          ...b.fillAttrs(b.fillPaint(cell.fill, cell.w, cell.h, { x: cell.x, y: cell.y })),
+        }),
+      )
     if (cell.bevel) out.push(bevelBands(b, cell, cell.bevel))
-    const line = (x1: number, y1: number, x2: number, y2: number, s: RenderStroke | undefined) =>
-      s ? el('line', { x1, y1, x2, y2, ...b.strokeAttrs(s) }) : ''
-    out.push(line(cell.x, cell.y, cell.x + cell.w, cell.y, cell.borders?.t))
-    out.push(line(cell.x, cell.y + cell.h, cell.x + cell.w, cell.y + cell.h, cell.borders?.b))
-    out.push(line(cell.x, cell.y, cell.x, cell.y + cell.h, cell.borders?.l))
-    out.push(line(cell.x + cell.w, cell.y, cell.x + cell.w, cell.y + cell.h, cell.borders?.r))
-    out.push(textBody(b, cell.text, false, cell.x, cell.y))
   }
+  for (const { stroke, ...at } of table.lines)
+    out.push(el('line', { ...at, ...b.strokeAttrs(stroke) }))
+  for (const cell of table.cells) out.push(textBody(b, cell.text, false, cell.x, cell.y))
   return out.join('')
 }
 
@@ -1311,56 +1228,27 @@ function emitChip(b: PageBuilder, chip: ChipRenderNode): string {
   )
 }
 
+/**
+ * A line with its arrowheads. The heads lie over the end of the line: in a colour one can see
+ * through that must not show, so they are drawn solid and let through together.
+ */
 function emitLine(b: PageBuilder, shape: ShapeRenderNode): string {
-  const line = shape.line!
-  const stroke = b.strokeAttrs(shape.stroke, { w: shape.box.w, h: shape.box.h })
-  const color = (stroke.stroke as string | undefined) ?? normalizeColor('#000000')
-  const sw = (stroke['stroke-width'] as number | undefined) ?? 1
-  const dash = stroke['stroke-dasharray']
-  const { headEnd, tailEnd, bezier, points } = line
-  const bounds = pointsBounds(points)
-  const filter = b.shadowFilter(shape.shadow, shape.glow, bounds)
-  const common = {
-    fill: 'none',
-    stroke: color,
-    'stroke-width': sw,
-    'stroke-dasharray': dash,
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    filter,
-  }
-  const out: string[] = []
-  if (bezier && bezier.length) {
-    let d = `M${n(points[0] ?? 0)} ${n(points[1] ?? 0)}`
-    for (let i = 0; i + 5 < bezier.length; i += 6)
-      d += `C${n(bezier[i]!)} ${n(bezier[i + 1]!)} ${n(bezier[i + 2]!)} ${n(bezier[i + 3]!)} ${n(bezier[i + 4]!)} ${n(bezier[i + 5]!)}`
-    out.push(el('path', { d, ...common }))
-    if (headEnd) out.push(arrowHead(headEnd, points, true, color))
-    if (tailEnd) out.push(arrowHead(tailEnd, points, false, color))
-    return out.join('')
-  }
-  const customHead = headEnd && headEnd.type !== 'arrow' && headEnd.type !== 'triangle'
-  const customTail = tailEnd && tailEnd.type !== 'arrow' && tailEnd.type !== 'triangle'
-  const konvaArrow = (headEnd || tailEnd) && !customHead && !customTail
-  out.push(el('polyline', { points: points.map(n).join(' '), ...common }))
-  if (konvaArrow) {
-    const len = tailEnd
-      ? Math.max(tailEnd.lengthPx, 6)
-      : headEnd
-        ? Math.max(headEnd.lengthPx, 6)
-        : sw * 3.5
-    const wid = tailEnd
-      ? Math.max(tailEnd.widthPx, 5)
-      : headEnd
-        ? Math.max(headEnd.widthPx, 5)
-        : sw * 3
-    if (headEnd) out.push(konvaPointer(points, true, len, wid, color, sw))
-    if (tailEnd) out.push(konvaPointer(points, false, len, wid, color, sw))
-  } else {
-    if (customHead && headEnd) out.push(arrowHead(headEnd, points, true, color))
-    if (customTail && tailEnd) out.push(arrowHead(tailEnd, points, false, color))
-  }
-  return out.join('')
+  const { drawnLine, box } = shape
+  if (!drawnLine || !shape.stroke) return ''
+  const region = shape.line ? pointsBounds(shape.line.points) : { x: 0, y: 0, w: box.w, h: box.h }
+  const filter =
+    shape.fill.kind === 'none' ? b.shadowFilter(shape.shadow, shape.glow, region) : undefined
+  const stroke = b.strokeAttrs(shape.stroke, { w: box.w, h: box.h })
+  const line = { d: drawnLine.path, fill: 'none', ...stroke }
+  if (!drawnLine.heads) return el('path', { ...line, filter })
+  const { color, opacity } = shape.stroke.gradient
+    ? { color: stroke.stroke, opacity: undefined }
+    : splitAlpha(shape.stroke.color)
+  return el(
+    'g',
+    { opacity, filter },
+    el('path', { ...line, stroke: color }) + el('path', { d: drawnLine.heads, fill: color }),
+  )
 }
 
 function pointsBounds(points: number[]): Bounds {
@@ -1380,12 +1268,13 @@ function pointsBounds(points: number[]): Bounds {
 
 function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): string {
   const { box } = shape
-  if (shape.line) return emitLine(b, shape)
+  const line = emitLine(b, shape)
+  if (shape.line) return line
   if (shape.text?.txWarp && shape.text.lines.some((l) => l.runs.length))
     throw new Error('WordArt warp needs the raster fallback')
 
   const region = { x: 0, y: 0, w: box.w, h: box.h }
-  const fill = b.fillPaint(shape.fill, box.w, box.h)
+  const fill = b.fillPaint(shape.fill, box.w, box.h, undefined, gradientOutline(shape))
   const fillA = b.fillAttrs(fill)
   const strokeA = b.strokeAttrs(shape.stroke, { w: box.w, h: box.h })
   const filter = b.shadowFilter(shape.shadow, shape.glow, region)
@@ -1417,20 +1306,10 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
   } else if (shape.pathData || shape.fillPathData || shape.strokePathData) {
     if (shape.fillPathData) geometry += el('path', { d: shape.fillPathData, ...fillA, filter })
     if (shape.pathData)
-      geometry += el('path', {
-        d: shape.pathData,
-        ...fillA,
-        ...strokeA,
-        'stroke-linejoin': strokeA['stroke-linejoin'] ?? 'round',
-        filter,
-      })
-    if (shape.strokePathData)
-      geometry += el('path', {
-        d: shape.strokePathData,
-        fill: 'none',
-        ...strokeA,
-        'stroke-linejoin': strokeA['stroke-linejoin'] ?? 'round',
-      })
+      geometry += el('path', { d: shape.pathData, ...fillA, ...(line ? {} : strokeA), filter })
+    if (line) geometry += line
+    else if (shape.strokePathData)
+      geometry += el('path', { d: shape.strokePathData, fill: 'none', ...strokeA })
   } else if (
     !geom.polygonPoints &&
     !geom.ellipse &&
@@ -1483,13 +1362,9 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
 
   const text = textBody(b, shape.text)
   if (text) {
-    // PowerPoint flips geometry only: counter-flip the text layer like NodeBody
-    const fh = !!box.flipH !== flip.h
-    const fv = !!box.flipV !== flip.v
-    if (fh || fv)
-      out.push(
-        `<g transform="translate(${n(fh ? box.w : 0)} ${n(fv ? box.h : 0)}) scale(${fh ? -1 : 1} ${fv ? -1 : 1})">${text}</g>`,
-      )
+    // The box transform mirrors everything; text is mirrored back like in NodeBody
+    if (isMirrored(box, flip.h !== flip.v))
+      out.push(`<g transform="translate(${n(box.w)} 0) scale(-1 1)">${text}</g>`)
     else out.push(text)
   }
   return out.join('')
