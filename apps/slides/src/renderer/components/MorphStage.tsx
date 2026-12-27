@@ -9,7 +9,7 @@
  * same-layout case it's identical anyway; with different layouts we accept an instant switch.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Stage, Layer, Rect, Group } from 'react-konva'
+import { Stage, Layer, Group } from 'react-konva'
 import type Konva from 'konva'
 import type {
   GlyphRun,
@@ -20,7 +20,7 @@ import type {
   TextLine,
 } from '@genoffice/pptx-render'
 import type { ShapeKey } from '../../shared/ipc'
-import { fillToKonva } from '../konva-adapter'
+import { SlideBackground } from '../SlideBackground'
 import { StaticNode } from '../NodeBody'
 import { lettersOnly, withoutText } from '../anim-draw'
 import {
@@ -409,7 +409,6 @@ export function MorphStage({
 
   const scale = width / to.widthPx
   const h = to.heightPx * scale
-  const bg = fillToKonva(to.background, to.widthPx, to.heightPx, images)
   const raw = Math.min(1, Math.max(0, t))
   const q = morphEase(raw)
   const going = leavingOpacity(raw)
@@ -424,13 +423,7 @@ export function MorphStage({
       ref={stageRef}
     >
       <Layer scaleX={scale} scaleY={scale} listening={false}>
-        <Rect
-          x={0}
-          y={0}
-          width={to.widthPx}
-          height={to.heightPx}
-          {...(Object.keys(bg).length ? bg : { fill: '#ffffff' })}
-        />
+        <SlideBackground slide={to} images={images} />
         {/* Elements unique to the previous page: gone early, in place */}
         {plan.leaving.map((n) =>
           words?.gone.has(n) ? (

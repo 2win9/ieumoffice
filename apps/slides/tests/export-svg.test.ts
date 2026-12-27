@@ -146,6 +146,16 @@ describe('vector export: shapes', () => {
     expect(svg).not.toContain('M0 0L20 10Z')
   })
 
+  it('puts white paper under a background one can see through', async () => {
+    const page = async (color: string) =>
+      (await renderSlideToSvg({ ...slide([]), background: { kind: 'solid', color } }, new Map()))
+        .svg
+    expect(await page('#11223380')).toMatch(
+      /<rect [^>]*fill="#ffffff"\/><rect [^>]*fill="rgba\(17,34,51/i,
+    )
+    expect(await page('#112233')).not.toContain('#ffffff')
+  })
+
   it('fills the shaded parts of a shape one by one and outlines it last', async () => {
     const { svg } = await renderSlideToSvg(
       slide([
@@ -248,10 +258,10 @@ describe('vector export: shapes', () => {
       new Map(),
     )
     expect(svg).toContain(
-      '<filter id="sh1" filterUnits="userSpaceOnUse" x="-26" y="-26" width="252" height="152">',
+      '<filter id="sh1" filterUnits="userSpaceOnUse" x="-20.06" y="-20.06" width="240.12" height="140.12">',
     )
     expect(svg).toContain(
-      '<feDropShadow dx="3" dy="4" stdDeviation="3" flood-color="rgb(0,0,0)" flood-opacity="0.502"/>',
+      '<feDropShadow dx="3" dy="4" stdDeviation="2.01" flood-color="rgb(0,0,0)" flood-opacity="0.502"/>',
     )
     expect(svg).toContain('filter="url(#sh1)"')
   })

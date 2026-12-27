@@ -9,7 +9,7 @@
  *   transformed around the node center).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Stage, Layer, Rect, Group } from 'react-konva'
+import { Stage, Layer, Group } from 'react-konva'
 import type Konva from 'konva'
 import type { Context } from 'konva/lib/Context'
 import type {
@@ -63,7 +63,7 @@ import {
   restylePieces,
 } from '../anim-text'
 import { measureRun } from './MorphStage'
-import { fillToKonva } from '../konva-adapter'
+import { SlideBackground } from '../SlideBackground'
 import { hasMemberWhere, memberOnSlide } from '../group-members'
 import { StaticNode } from '../NodeBody'
 import { STAGE_BACKDROP, STAGE_CONTENT } from '../transition-options'
@@ -419,7 +419,6 @@ export function AnimatedSlideStage({
 }) {
   const scale = width / slide.widthPx
   const h = slide.heightPx * scale
-  const bg = fillToKonva(slide.background, slide.widthPx, slide.heightPx, images)
   // The states of the parts of a shape grouped by sourceId (key format: see animStateKey)
   const partStates = new Map<string, PartState[]>()
   for (const [key, st] of states) {
@@ -467,13 +466,7 @@ export function AnimatedSlideStage({
       <Layer scaleX={scale} scaleY={scale} listening={false}>
         {/* what a Dynamic Content transition holds still: the background and the master's and layout's own shapes */}
         <Group name={STAGE_BACKDROP} listening={false}>
-          <Rect
-            x={0}
-            y={0}
-            width={slide.widthPx}
-            height={slide.heightPx}
-            {...(Object.keys(bg).length ? bg : { fill: '#ffffff' })}
-          />
+          <SlideBackground slide={slide} images={images} />
           {slide.nodes.slice(0, contentFrom).map(animNode)}
         </Group>
         <Group name={STAGE_CONTENT} listening={false}>

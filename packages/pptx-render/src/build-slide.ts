@@ -156,18 +156,6 @@ const CHIP_LABEL: Record<string, string> = {
   unknown: 'Unsupported element',
 }
 
-/** White-DC backing for a metafile picture, after any clrChange keyed to that white. */
-function metafileDcColor(
-  isMetafile: boolean,
-  cc: { from: string; to: string } | undefined,
-): { bgColor: string } | undefined {
-  if (!isMetafile) return undefined
-  if (!cc || !cc.from.toUpperCase().startsWith('#FFFFFF')) return { bgColor: '#FFFFFF' }
-  const alpha = cc.to.length >= 9 ? parseInt(cc.to.slice(7, 9), 16) : 255
-  // Keep the target's alpha: a semi-transparent recolor backs with a translucent panel
-  return alpha > 0 ? { bgColor: cc.to } : undefined
-}
-
 export function buildRenderSlide(
   slide: Slide,
   size: SlideDeck['size'],
@@ -808,6 +796,13 @@ function buildPicture(
     ? { pathData: scaleUnitPath(geomPath, box.w, box.h) }
     : pictureClip(el.presetGeometry, box, el.adjust)
   const stroke = resolveStroke(el.stroke, vp)
+  const body: true | undefined =
+    !!(
+      el.scene3d?.bevelTop ||
+      el.scene3d?.bevelBottom ||
+      el.scene3d?.contour ||
+      el.scene3d?.extrusionEmu
+    ) || undefined
   let projection: PictureProjection | undefined
   if (el.scene3d) {
     // flat 180° camera: the bitmap content mirrors, so fold it into the container flips
@@ -833,19 +828,12 @@ function buildPicture(
         rings: pictureRings(el.presetGeometry, clip, box),
         scale: emuToPx(1, vp.scale),
         ...(stroke ? { strokeColor: stroke.color } : {}),
-        padPx: stroke ? stroke.widthPx / 2 : 0,
+        padPx: stroke ? stroke.widthPx / (body ? 2 : 1) : 0,
       })
       if (drawn?.spinDeg) box = { ...box, rotationDeg: box.rotationDeg + drawn.spinDeg }
       projection = drawn?.projection
     }
   }
-  // An EMF plays back on an opaque white DC: PowerPoint shows a white panel for one
-  // that never paints its background (PlanS academy banner, measured). A WMF is
-  // transparent: a legacy-deck table metafile over a tinted rectangle shows the tint.
-  const isMetafile =
-    typeof dataUrl === 'string' &&
-    (/^data:image\/(x-)?(emf|emz)[;,]/.test(dataUrl) ||
-      /^genoffice-slide-media:.*[?&]mime=image%2F(?:x-)?emf(?:&|$)/i.test(dataUrl))
   const node: PictureRenderNode = {
     id: `r_${el.id}`,
     type: 'picture',
@@ -863,19 +851,13 @@ function buildPicture(
     ...(el.name ? { name: el.name } : {}),
     ...(el.descr ? { descr: el.descr } : {}),
     ...(el.fill && el.fill.type !== 'none' ? { fill: resolveFill(el.fill, vp, media) } : {}),
-    // clrChange applies to the metafile playback result including that white DC:
-    // a clrChange keyed to white recolors the backing (an alpha-0 target drops it —
-    // tdf113163's black master bg shows through); other keys leave the DC white
-    // an authored spPr fill is that DC background and is drawn behind the image instead
-    ...(el.fill && el.fill.type !== 'none'
-      ? {}
-      : (metafileDcColor(isMetafile, el.clrChange) ?? {})),
     ...(el.duotone ? { duotone: el.duotone } : {}),
     ...(el.lum ? { lum: el.lum } : {}),
     ...(el.clrChange ? { clrChange: el.clrChange } : {}),
     ...(el.biLevel != null ? { biLevel: el.biLevel } : {}),
     ...(el.scene3d ? { scene3d: el.scene3d } : {}),
     ...(projection ? { projection } : {}),
+    ...(body ? { body } : {}),
     ...(el.imgEffects ? { imgEffects: el.imgEffects } : {}),
   }
   if (stroke) node.stroke = stroke

@@ -3824,9 +3824,9 @@ function parseDuotone(blipNode: any, ctx: ParseContext): [string, string] | unde
   // <a:schemeClr accent/>): restore dark-to-light by luminance in that case
   if (pair[0]!.tag !== pair[1]!.tag) {
     const lum = (h: string) =>
-      0.299 * parseInt(h.slice(1, 3), 16) +
-      0.587 * parseInt(h.slice(3, 5), 16) +
-      0.114 * parseInt(h.slice(5, 7), 16)
+      0.2126 * parseInt(h.slice(1, 3), 16) +
+      0.7152 * parseInt(h.slice(3, 5), 16) +
+      0.0722 * parseInt(h.slice(5, 7), 16)
     pair = [...pair].sort((a, b) => lum(a.c) - lum(b.c))
   }
   return [pair[0]!.c, pair[1]!.c]
