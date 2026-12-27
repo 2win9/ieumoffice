@@ -5,6 +5,7 @@ export const th = {
   noProject: 'ไม่ใช้โปรเจกต์',
   projectFallback: 'โปรเจกต์',
   pickerLabel: 'เลือกโปรเจกต์',
+  openProject: 'เปิดโปรเจกต์',
   searchPlaceholder: 'ค้นหาหรือสร้างโปรเจกต์',
   groupPinned: 'ปักหมุดไว้',
   groupRecent: 'ล่าสุด',

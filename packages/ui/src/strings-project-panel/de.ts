@@ -5,6 +5,7 @@ export const de = {
   noProject: 'Ohne Projekt',
   projectFallback: 'Projekt',
   pickerLabel: 'Projekt wählen',
+  openProject: 'Projekt öffnen',
   searchPlaceholder: 'Projekt suchen oder erstellen',
   groupPinned: 'Angeheftet',
   groupRecent: 'Zuletzt verwendet',

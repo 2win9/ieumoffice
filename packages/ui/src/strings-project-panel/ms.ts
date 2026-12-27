@@ -5,6 +5,7 @@ export const ms = {
   noProject: 'Tanpa projek',
   projectFallback: 'Projek',
   pickerLabel: 'Pilih projek',
+  openProject: 'Buka projek',
   searchPlaceholder: 'Cari atau cipta projek',
   groupPinned: 'Disemat',
   groupRecent: 'Terkini',

@@ -150,6 +150,22 @@ describe('telling main that an AI runs in this window', () => {
     controller.dispose()
     expect(fake.bridge.noteRun).toHaveBeenLastCalledWith({ active: false })
   })
+
+  it('says nothing any more once its panel is gone: another panel’s run may have begun', async () => {
+    const { controller, fake } = setup({ selection: P1 })
+    await controller.start()
+    await controller.prepareSend()
+    controller.dispose()
+    fake.bridge.noteRun.mockClear()
+    // the cancelled loop still reports that it is done
+    await controller.finishSend()
+    await controller.prepareSend()
+    expect(fake.bridge.noteRun).not.toHaveBeenCalled()
+    // a panel mounted twice (React's strict mode) starts the same controller again
+    await controller.start()
+    await controller.prepareSend()
+    expect(fake.bridge.noteRun.mock.calls).toEqual([[{ active: true }]])
+  })
 })
 
 describe('whether the document hides something', () => {

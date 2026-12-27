@@ -3,6 +3,7 @@ export const zh = {
   noProject: '不使用项目',
   projectFallback: '项目',
   pickerLabel: '选择项目',
+  openProject: '打开项目',
   searchPlaceholder: '查找或新建项目',
   groupPinned: '已固定',
   groupRecent: '最近',

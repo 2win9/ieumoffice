@@ -400,8 +400,12 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
     : null
 
   let running = false
+  let disposed = false
   /** main keeps the app from changing a document while an AI works in its window */
   const noteRun = (active: boolean) => {
+    // a cancelled loop still ends its run after the panel went, when the window may
+    // already have another panel with a run of its own
+    if (disposed) return
     running = active
     void Promise.resolve(bridge?.noteRun?.({ active })).catch(() => undefined)
   }
@@ -589,6 +593,7 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
       options = next
     },
     async start() {
+      disposed = false
       if (!bridge) {
         setState({ ready: true })
         return
@@ -636,6 +641,7 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
       for (const off of unsubscribe) off()
       unsubscribe = []
       if (running) noteRun(false)
+      disposed = true
       void run?.finish()
     },
     async selectProject(projectId) {

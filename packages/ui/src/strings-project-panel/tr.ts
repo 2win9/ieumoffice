@@ -5,6 +5,7 @@ export const tr = {
   noProject: 'Proje yok',
   projectFallback: 'Proje',
   pickerLabel: 'Bir proje seçin',
+  openProject: 'Projeyi aç',
   searchPlaceholder: 'Proje bulun veya oluşturun',
   groupPinned: 'Sabitlenenler',
   groupRecent: 'Son kullanılanlar',

@@ -5,6 +5,7 @@ export const ko = {
   noProject: '프로젝트 없이',
   projectFallback: '프로젝트',
   pickerLabel: '프로젝트 고르기',
+  openProject: '프로젝트 열기',
   searchPlaceholder: '프로젝트 찾기 또는 만들기',
   groupPinned: '고정됨',
   groupRecent: '최근',
