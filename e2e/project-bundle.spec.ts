@@ -372,6 +372,92 @@ for (const name of [BUDGET, DECK, PAGE, MAP, NOTICE] as const) {
   })
 }
 
+/** Presses Tab until the thing with this name has the keyboard */
+async function tabTo(tab: Page, name: RegExp): Promise<void> {
+  const nameNow = () =>
+    tab.evaluate(() => {
+      const now = document.activeElement
+      const label = now?.closest('label')?.textContent ?? ''
+      return now?.getAttribute('aria-label') || now?.textContent || label
+    })
+  const passed: string[] = []
+  for (let presses = 0; presses < 80; presses++) {
+    await tab.keyboard.press('Tab')
+    const now = await nameNow()
+    if (name.test(now)) return
+    passed.push(now)
+  }
+  throw new Error(`Tab does not reach ${name}: ${passed.join(' | ')}`)
+}
+
+test('the keyboard alone goes all the way', async () => {
+  test.setTimeout(180_000)
+  const own = 'keys'
+  const launched = await launch(own, { aiFeatures: false })
+  try {
+    const { tab, dir } = await newProject(launched, own)
+    const { keyboard } = tab
+    await expect(tab.locator('.project-pick')).toHaveCount(MADE.length + 1)
+    await tab.locator('body').focus()
+    // one stop for the whole list, and the arrows within it
+    await tabTo(tab, /\.(hwpx?|docx|xlsx|pptx|md|html|xmind)/)
+    for (let n = 0; n <= MADE.length; n++) {
+      if (!(await tab.locator('.project-pick input:focus').isChecked()))
+        await keyboard.press('Space')
+      await keyboard.press('ArrowDown')
+    }
+    await tabTo(tab, /^문서 \d+개 고르기$/)
+    await keyboard.press('Enter')
+    await expect(row(tab, PLAN)).toBeVisible()
+    await counted(tab)
+
+    await expect(tab.getByRole('button', { name: '보기', exact: true })).toBeVisible()
+    await tabTo(tab, /^보기$/)
+    await keyboard.press('Enter')
+    await tabTo(tab, /일시 넣기/)
+    await keyboard.press('Space')
+    await tabTo(tab, /^1개 넣기$/)
+    await keyboard.press('Enter')
+    await expect(tab.getByText('2027년 3월 13일(토)').first()).toBeVisible()
+
+    await tabTo(tab, /^고치기/)
+    await keyboard.press('Enter')
+    await expect(tab.locator('input[type=date]')).toBeFocused()
+    await tab.locator('input[type=date]').fill('2027-03-21')
+    await keyboard.press('Enter')
+    const apply = tab.getByRole('button', { name: /^\d+곳 맞추기$/ })
+    await expect(apply).toBeVisible()
+    await tabTo(tab, /^\d+곳 맞추기$/)
+    await keyboard.press('Enter')
+    await expect(tab.locator('#align-result')).toBeVisible({ timeout: 30_000 })
+    expect(await textOf(join(dir, NOTICE), WORK)).toContain(ALIGNED[NOTICE])
+
+    await keyboard.press('Escape')
+    await expect(row(tab, PLAN)).toBeVisible()
+    await tabTo(tab, /^확인: /)
+    await keyboard.press('Enter')
+    await tabTo(tab, /^되돌리기$/)
+    await keyboard.press('Enter')
+    await expect(tab.getByText('맞추기를 되돌렸습니다.')).toBeVisible()
+    const back = await Promise.all(MADE.map((name) => same(dir, name)))
+    expect(back.filter(Boolean)).toHaveLength(1)
+
+    // the space bar looks into a document and closes that again
+    await keyboard.press('Escape')
+    await tab.locator('.project-row').first().focus()
+    await keyboard.press('Space')
+    await expect(tab.locator('.ql-overlay')).toBeVisible()
+    await keyboard.press('Space')
+    await expect(tab.locator('.ql-overlay')).toHaveCount(0)
+    await expect(tab.locator('.project-row').first()).toBeFocused()
+  } catch (error) {
+    await shotOfAll(launched.app)
+    throw error
+  } finally {
+    await finish(launched)
+  }
+})
+
 test('unsaved words are never written over, and a saved document follows', async () => {
   test.setTimeout(180_000)
   const world = await linkedProject('unsaved')
