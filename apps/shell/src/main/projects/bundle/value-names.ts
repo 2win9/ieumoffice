@@ -17,7 +17,7 @@ const HEADING = new RegExp(
 )
 /** A sentence of its own, or a word that another value than the heading's may belong to */
 const OTHER_WORDS = /[\p{L})][.!?。]\s|\p{L}{3,}/u
-const LAST_WORD = /(?<![\p{L}\p{N}])(\p{L}[\p{L}\p{N}]*)[\s(（*_"'“‘[]*$/u
+const LAST_WORD = /(?<![\p{L}\p{N}])(\p{L}[\p{L}\p{N}]*)[\s(（*_"'“‘[~∼〜–-]*$/u
 /** What Korean puts behind a word to say what it does in the sentence, the longest first */
 const PARTICLE = /(?:에서|부터|까지|으로|은|는|이|가|을|를|의|에|로|와|과|도|만)$/
 const PARTICLE_ALONE = /^(?:에서|부터|까지|으로|또는|그리고|오전|오후)$/
