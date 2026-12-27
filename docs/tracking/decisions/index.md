@@ -269,3 +269,4 @@
 | [0276](0276-translated-pdf-keeps-protection.md)               | 암호나 제한이 걸린 PDF의 번역 PDF에는 원본의 암호와 제한을 다시 건다                                              | 2026-12-25 |
 | [0278](0278-pdf-engine-fixes.md)                              | PDF 변환 엔진의 결함을 더 고치고, 저장된 번역은 원문을 잘못 읽던 곳 말고는 지킨다                                 | 2026-12-26 |
 | [0281](0281-printer-features-in-driver-window.md)             | 스테이플 같은 프린터 고유 기능은 드라이버의 설정 창에서 고른다                                                    | 2026-12-26 |
+| [0288](0288-mobile-google-drive.md)                           | 휴대폰도 앱이 직접 Google 드라이브에 연결한다(Android는 Play 서비스, iOS는 앱의 클라이언트)                       | 2026-12-27 |
