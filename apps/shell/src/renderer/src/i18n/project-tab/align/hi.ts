@@ -29,7 +29,8 @@ export const hi = {
   kept: '{count, plural, one {# जगह वैसी ही छोड़ी गई} other {# जगहें वैसी ही छोड़ी गईं}}',
   keptAgain: 'फिर से दिखाएँ',
   unread: 'जो दस्तावेज़ पढ़े नहीं जा सके',
-  references: '{count} संदर्भ दस्तावेज़ में भी पुरानी सामग्री है (बदली नहीं गई)।',
+  references:
+    '{count, plural, one {# संदर्भ दस्तावेज़} other {# संदर्भ दस्तावेज़ों}} में भी पुरानी सामग्री है (बदली नहीं गई)।',
 
   local: 'इसी PC पर खोजा और बदला जाता है। AI का उपयोग ख़र्च नहीं होता।',
   localNoAi: 'इसी PC पर खोजा और बदला जाता है।',
@@ -57,7 +58,7 @@ export const hi = {
   lookingAgain: 'जो बचा है उसे ढूँढा जा रहा है…',
   lookFailed: 'जो बचा है उसे खोजा नहीं जा सका।',
   closing:
-    'आपके तैयार किए जा रहे {documents} दस्तावेज़ों में {places, plural, one {# जगह अपडेट हुई} other {# जगहें अपडेट हुईं}}।',
+    'आपके तैयार किए जा रहे {documents, plural, one {# दस्तावेज़} other {# दस्तावेज़ों}} में {places, plural, one {# जगह अपडेट हुई} other {# जगहें अपडेट हुईं}}।',
   noneLeft: 'ऐप लिखने के जो तरीके पहचानता है, उनमें कोई पुरानी सामग्री नहीं बची।',
   noneLeftHere:
     'ऐप लिखने के जो तरीके पहचानता है, उनमें इस दस्तावेज़ में कोई पुरानी सामग्री नहीं बची।',
@@ -70,7 +71,8 @@ export const hi = {
   remainingNear: '{count} मिलते-जुलते टेक्स्ट',
   remainingManual: 'ख़ुद बदलने के लिए {count, plural, one {# जगह} other {# जगहें}}',
   remainingKept: 'वैसी ही छोड़ी गई {count, plural, one {# जगह} other {# जगहें}}',
-  remainingUnread: '{count} दस्तावेज़ जो पढ़े नहीं जा सके',
+  remainingUnread:
+    '{count, plural, one {# दस्तावेज़ जो पढ़ा नहीं जा सका} other {# दस्तावेज़ जो पढ़े नहीं जा सके}}',
 
   slideNumber: 'स्लाइड {number}',
   whereIn: '{place}, {area}',

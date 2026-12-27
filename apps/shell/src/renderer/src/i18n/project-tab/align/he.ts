@@ -28,7 +28,7 @@ export const he = {
   keptAgain: 'הצגה מחדש',
   unread: 'מסמכים שלא ניתן היה לקרוא',
   references:
-    'תוכן ישן יש גם ב{count, plural, one {מסמך עזר אחד} two {שני מסמכי עזר} other {-# מסמכי עזר}} (לא משתנים).',
+    'תוכן ישן יש גם ב{count, plural, one {מסמך עזר אחד} two {שני מסמכי עזר} other {-# מסמכי עזר}} (ללא שינוי).',
 
   local: 'החיפוש והשינוי נעשים במחשב הזה, בלי לנצל את מכסת ה-AI.',
   localNoAi: 'החיפוש והשינוי נעשים במחשב הזה.',
@@ -63,14 +63,13 @@ export const he = {
   notLooked: 'האפליקציה לא מחפשת ביטויים מחושבים כמו ״לפני שבועיים״ וטקסט שבתוך תמונות.',
   remaining: 'מה שנשאר: {list}.',
   remainingOld: '{count, plural, one {מקום ישן אחד} two {שני מקומות ישנים} other {# מקומות ישנים}}',
-  remainingCheck: 'להחלטה: {count, plural, one {מקום אחד} two {שני מקומות} other {# מקומות}}',
+  remainingCheck: '{count, plural, one {מקום אחד} two {שני מקומות} other {# מקומות}} להחלטה',
   remainingNear:
     '{count, plural, one {טקסט דומה אחד} two {שני טקסטים דומים} other {# טקסטים דומים}}',
-  remainingManual: 'לשינוי ידני: {count, plural, one {מקום אחד} two {שני מקומות} other {# מקומות}}',
-  remainingKept:
-    'הושארו כמו שהם: {count, plural, one {מקום אחד} two {שני מקומות} other {# מקומות}}',
+  remainingManual: '{count, plural, one {מקום אחד} two {שני מקומות} other {# מקומות}} לשינוי ידני',
+  remainingKept: '{count, plural, one {מקום אחד} two {שני מקומות} other {# מקומות}} ללא שינוי',
   remainingUnread:
-    'לא ניתן היה לקרוא: {count, plural, one {מסמך אחד} two {שני מסמכים} other {# מסמכים}}',
+    '{count, plural, one {מסמך אחד שלא נקרא} two {שני מסמכים שלא נקראו} other {# מסמכים שלא נקראו}}',
 
   slideNumber: 'שקופית {number}',
   whereIn: '{place}, {area}',

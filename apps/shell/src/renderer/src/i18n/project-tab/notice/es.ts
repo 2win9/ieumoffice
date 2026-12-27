@@ -1,10 +1,10 @@
 import type { en } from './en'
 
 export const es = {
-  changed: 'Has cambiado «{name}» a {value}.',
+  changed: 'Cambiaste «{name}» a {value}.',
   changedMore:
-    'Has cambiado «{name}» a {value} y {count, plural, one {# valor más} other {# valores más}}.',
-  left: 'En «{project}», {documents, plural, one {otro documento (#) conserva} other {otros # documentos conservan}} el contenido antiguo en {places, plural, one {# lugar} other {# lugares}}.',
+    'Cambiaste «{name}» a {value} y {count, plural, one {# valor más} other {# valores más}}.',
+  left: 'En «{project}», {documents, plural, one {# documento más conserva} other {# documentos más conservan}} el contenido antiguo en {places, plural, one {# lugar} other {# lugares}}.',
   linkDiffers: 'No coincide con «{label}» en {file}.',
   linkDiffersFile: 'No coincide con lo que hay en {file}.',
   align: 'Ver lugares por unificar',

@@ -74,7 +74,7 @@ export const pl = {
     '{count, plural, one {# miejsce} few {# miejsca} many {# miejsc}} do ręcznej zmiany',
   remainingKept: '{count, plural, one {# miejsce} few {# miejsca} many {# miejsc}} bez zmian',
   remainingUnread:
-    'nie udało się odczytać: {count, plural, one {# dokument} few {# dokumenty} many {# dokumentów}}',
+    '{count, plural, one {# nieodczytany dokument} few {# nieodczytane dokumenty} many {# nieodczytanych dokumentów}}',
 
   slideNumber: 'Slajd {number}',
   whereIn: '{place}, {area}',

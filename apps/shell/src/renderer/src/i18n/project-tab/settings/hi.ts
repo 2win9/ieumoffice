@@ -9,5 +9,5 @@ export const hi = {
   list: 'प्रोजेक्ट की सूची',
 
   homeOld: '{count, plural, one {# पुरानी जगह} other {# पुरानी जगहें}}',
-  homeToConfirm: '{count} दस्तावेज़ जाँचने हैं',
+  homeToConfirm: '{count, plural, one {# दस्तावेज़ जाँचना है} other {# दस्तावेज़ जाँचने हैं}}',
 } satisfies Record<keyof typeof en, string>

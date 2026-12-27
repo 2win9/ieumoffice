@@ -25,7 +25,7 @@ export const it = {
   near: 'Testo simile',
   nearLead:
     'Potrebbe essere contenuto vecchio, ma non è scritto in un modo che l’app conosce. L’app non lo tocca.',
-  nearMore: 'e {count, plural, one {un altro punto (#)} other {altri # punti}}',
+  nearMore: 'e {count, plural, one {# altro punto} other {altri # punti}}',
   manual: 'Da modificare a mano',
   kept: '{count, plural, one {# punto lasciato com’è} other {# punti lasciati come sono}}',
   keptAgain: 'Mostra di nuovo',
@@ -36,7 +36,7 @@ export const it = {
   local: 'Ricerca e modifica avvengono su questo PC. Non si consuma utilizzo dell’IA.',
   localNoAi: 'Ricerca e modifica avvengono su questo PC.',
   willKeep:
-    '{count, plural, one {# punto sicuro che hai deselezionato resterà com’è e non sarà più contato} other {# punti sicuri che hai deselezionato resteranno come sono e non saranno più contati}} come vecchio.',
+    '{count, plural, one {# punto sicuro che hai deselezionato resterà com’è e non sarà più contato come vecchio} other {# punti sicuri che hai deselezionato resteranno come sono e non saranno più contati come vecchi}}.',
   later: 'Più tardi',
   align: 'Uniforma {count, plural, one {# punto} other {# punti}}',
   aligning: 'Uniformazione in corso…',
@@ -56,7 +56,7 @@ export const it = {
     'Il file è uniformato, ma la scheda aperta mostra ancora il testo vecchio. Chiudila e riapri il documento.',
   left: 'Ancora vecchio: {list}.',
   leftAt: '{where} ({count, plural, one {# punto} other {# punti}})',
-  leftMore: '{count, plural, one {un altro punto (#)} other {altri # punti}}',
+  leftMore: '{count, plural, one {# altro punto} other {altri # punti}}',
 
   lookingAgain: 'Ricerca di ciò che resta…',
   lookFailed: 'Impossibile cercare ciò che resta.',

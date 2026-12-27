@@ -7,7 +7,7 @@ export const de = {
     'Wählen Sie mindestens zwei Dokumente, die einheitlich bleiben sollen. Gemeinsame Inhalte wie ein Datum oder ein Ort lassen sich dann in allen auf einmal angleichen.',
   pickDocuments: 'Dokumente wählen',
   suggestions:
-    '{count, plural, one {# Wert} other {# Werte}} gefunden, die in mehreren Dokumenten vorkommen.',
+    '{count, plural, one {# Wert gefunden, der in mehreren Dokumenten vorkommt} other {# Werte gefunden, die in mehreren Dokumenten vorkommen}}.',
   showSuggestions: 'Anzeigen',
   add: 'Gemeinsamen Inhalt hinzufügen',
 

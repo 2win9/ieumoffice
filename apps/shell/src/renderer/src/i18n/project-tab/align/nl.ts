@@ -60,7 +60,7 @@ export const nl = {
   lookingAgain: 'Zoeken wat er nog over is…',
   lookFailed: 'Er kon niet worden gezocht wat er nog over is.',
   closing:
-    '{places, plural, one {# plek} other {# plekken}} gelijkgetrokken in {documents, plural, one {# document} other {# documenten}} die je maakt.',
+    '{places, plural, one {# plek} other {# plekken}} gelijkgetrokken in {documents, plural, one {# document dat je maakt} other {# documenten die je maakt}}.',
   noneLeft: 'Er is geen oude inhoud meer in de schrijfwijzen die de app kent.',
   noneLeftHere: 'In dit document is geen oude inhoud meer in de schrijfwijzen die de app kent.',
   noneLeftOf: '{names}: er is geen oude inhoud meer in de schrijfwijzen die de app kent.',

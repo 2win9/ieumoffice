@@ -35,7 +35,7 @@ export const pt = {
   local: 'A busca e a alteração são feitas neste PC. Nenhum uso da IA é gasto.',
   localNoAi: 'A busca e a alteração são feitas neste PC.',
   willKeep:
-    '{count, plural, one {# lugar certo que você desmarcou ficará como está e não contará} other {# lugares certos que você desmarcou ficarão como estão e não contarão}} mais como antigo.',
+    '{count, plural, one {# lugar certo que você desmarcou ficará como está e não contará mais como antigo} other {# lugares certos que você desmarcou ficarão como estão e não contarão mais como antigos}}.',
   later: 'Mais tarde',
   align: 'Uniformizar {count, plural, one {# lugar} other {# lugares}}',
   aligning: 'Uniformizando…',

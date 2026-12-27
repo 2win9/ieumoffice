@@ -35,7 +35,7 @@ export const es = {
   local: 'Se busca y se cambia en este PC. No gasta uso de la IA.',
   localNoAi: 'Se busca y se cambia en este PC.',
   willKeep:
-    '{count, plural, one {El # lugar seguro que desmarcaste se dejará como está y no contará} other {Los # lugares seguros que desmarcaste se dejarán como están y no contarán}} más como antiguo.',
+    '{count, plural, one {El # lugar seguro que desmarcaste se dejará como está y no contará más como antiguo} other {Los # lugares seguros que desmarcaste se dejarán como están y no contarán más como antiguos}}.',
   later: 'Más tarde',
   align: 'Unificar {count, plural, one {# lugar} other {# lugares}}',
   aligning: 'Unificando…',

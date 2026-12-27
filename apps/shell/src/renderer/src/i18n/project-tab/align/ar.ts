@@ -25,7 +25,7 @@ export const ar = {
   nearLead: 'قد يكون محتوى قديمًا، لكنه مكتوب بطريقة لا يعرفها التطبيق، لذا يتركه كما هو.',
   nearMore:
     'وأيضًا {count, plural, zero {# موضع} one {موضع واحد} two {موضعان} few {# مواضع} many {# موضعًا} other {# موضع}}',
-  manual: 'عليك تغييرها بنفسك',
+  manual: 'للتغيير يدويًا',
   kept: 'تُرك كما هو: {count, plural, zero {# موضع} one {موضع واحد} two {موضعان} few {# مواضع} many {# موضعًا} other {# موضع}}',
   keptAgain: 'إظهار مجددًا',
   unread: 'مستندات تعذّرت قراءتها',
@@ -72,15 +72,15 @@ export const ar = {
   remainingOld:
     '{count, plural, zero {# موضع قديم} one {موضع قديم واحد} two {موضعان قديمان} few {# مواضع قديمة} many {# موضعًا قديمًا} other {# موضع قديم}}',
   remainingCheck:
-    'بحاجة إلى قرار: {count, plural, zero {# موضع} one {موضع واحد} two {موضعان} few {# مواضع} many {# موضعًا} other {# موضع}}',
+    '{count, plural, zero {# موضع} one {موضع واحد} two {موضعان} few {# مواضع} many {# موضعًا} other {# موضع}} بحاجة إلى قرار',
   remainingNear:
     '{count, plural, zero {# نص مشابه} one {نص مشابه واحد} two {نصان مشابهان} few {# نصوص مشابهة} many {# نصًا مشابهًا} other {# نص مشابه}}',
   remainingManual:
-    'عليك تغييره بنفسك: {count, plural, zero {# موضع} one {موضع واحد} two {موضعان} few {# مواضع} many {# موضعًا} other {# موضع}}',
+    '{count, plural, zero {# موضع} one {موضع واحد} two {موضعان} few {# مواضع} many {# موضعًا} other {# موضع}} للتغيير يدويًا',
   remainingKept:
-    'تُرك كما هو: {count, plural, zero {# موضع} one {موضع واحد} two {موضعان} few {# مواضع} many {# موضعًا} other {# موضع}}',
+    '{count, plural, zero {# موضع} one {موضع واحد} two {موضعان} few {# مواضع} many {# موضعًا} other {# موضع}} دون تغيير',
   remainingUnread:
-    'تعذّرت قراءة {count, plural, zero {# مستند} one {مستند واحد} two {مستندين} few {# مستندات} many {# مستندًا} other {# مستند}}',
+    '{count, plural, zero {# مستند غير مقروء} one {مستند واحد غير مقروء} two {مستندان غير مقروءَين} few {# مستندات غير مقروءة} many {# مستندًا غير مقروء} other {# مستند غير مقروء}}',
 
   slideNumber: 'الشريحة {number}',
   whereIn: '{place}، {area}',

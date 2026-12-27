@@ -59,7 +59,7 @@ export const cs = {
   lookingAgain: 'Hledání toho, co zbývá…',
   lookFailed: 'Nepodařilo se vyhledat, co zbývá.',
   closing:
-    'V {documents, plural, one {# dokumentu} few {# dokumentech} other {# dokumentech}}, které vytváříte, sjednoceno: {places, plural, one {# místo} few {# místa} other {# míst}}.',
+    'Sjednoceno {places, plural, one {# místo} few {# místa} other {# míst}} v {documents, plural, one {# dokumentu} few {# dokumentech} other {# dokumentech}} z těch, které vytváříte.',
   noneLeft: 'Ve způsobech zápisu, které aplikace zná, už žádný starý obsah není.',
   noneLeftHere:
     'V tomto dokumentu už ve způsobech zápisu, které aplikace zná, žádný starý obsah není.',
@@ -71,9 +71,9 @@ export const cs = {
   remainingNear:
     '{count, plural, one {# podobný text} few {# podobné texty} other {# podobných textů}}',
   remainingManual: '{count, plural, one {# místo} few {# místa} other {# míst}} k ruční úpravě',
-  remainingKept: 'ponecháno, jak je: {count, plural, one {# místo} few {# místa} other {# míst}}',
+  remainingKept: '{count, plural, one {# místo} few {# místa} other {# míst}} beze změny',
   remainingUnread:
-    'nepodařilo se přečíst: {count, plural, one {# dokument} few {# dokumenty} other {# dokumentů}}',
+    '{count, plural, one {# nepřečtený dokument} few {# nepřečtené dokumenty} other {# nepřečtených dokumentů}}',
 
   slideNumber: 'Snímek {number}',
   whereIn: '{place}, {area}',
