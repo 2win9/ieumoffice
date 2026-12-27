@@ -117,6 +117,7 @@ import {
 import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 import { documentPasswordText } from '@genoffice/ui/document-password-strings'
 import { atomicWriteVia, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import {
   installProxyRoutingDispatcher,
   redactProxyUrl,
@@ -5401,10 +5402,12 @@ export function registerSheetsIpc(): void {
           entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
         }
         // UTF-8 BOM so Excel decodes the reopened file correctly.
-        await writeFile(
-          session.csvSourcePath,
-          Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(request.csvContent, 'utf8')]),
-        )
+        const { csvSourcePath } = session
+        const csvBytes = Buffer.concat([
+          Buffer.from([0xef, 0xbb, 0xbf]),
+          Buffer.from(request.csvContent, 'utf8'),
+        ])
+        await withDocumentWriteLock(csvSourcePath, () => writeFile(csvSourcePath, csvBytes))
       }
     } catch (error) {
       await client.close(stagedOpen.sessionId).catch(() => undefined)
@@ -5491,10 +5494,8 @@ export function registerSheetsIpc(): void {
     // saved path in recent files (mirrors the open hook; covers Save As + first
     // save after converting an .xls/.csv import). A CSV session's user-visible
     // file is the original .csv, not the temp copy the xlsx save landed on.
-    workbookOpenedHook?.(
-      event.sender,
-      (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath,
-    )
+    const savedPath = (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath
+    workbookOpenedHook?.(event.sender, savedPath)
     // The file on disk now carries these edits: the saved document's copy goes,
     // and so does the copy the session wrote under its own identity (an
     // untitled workbook's, or a restored file's when Save As went elsewhere).
@@ -5503,6 +5504,14 @@ export function registerSheetsIpc(): void {
       sessionRecoveryIdentity(session),
       session.restoreTarget === undefined ? null : fileRecoveryIdentity(session.restoreTarget),
     ])
+    // a CSV save that brought no CSV text wrote only the working copy
+    if (!csvInPlace || request.csvContent !== undefined) {
+      noteDocumentWritten({
+        path: savedPath,
+        webContentsId: event.sender.id,
+        auto: request.quiet === true,
+      })
+    }
     return {
       canceled: false,
       file,

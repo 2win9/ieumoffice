@@ -7,7 +7,7 @@
  * are real (blank pptx bytes); only the overwrite dialog is a controllable
  * stub.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,6 +30,11 @@ const hoisted = vi.hoisted(() => ({
 const handlers = hoisted.handlers
 
 const showMessageBox = vi.fn(async (..._args: unknown[]) => ({ response: 0 }))
+const showSaveDialog = vi.fn(
+  async (..._args: unknown[]): Promise<{ canceled: boolean; filePath?: string }> => ({
+    canceled: true,
+  }),
+)
 
 vi.mock('electron', () => ({
   app: {
@@ -44,7 +49,10 @@ vi.mock('electron', () => ({
     on: () => {},
     once: () => {},
   },
-  dialog: { showMessageBox: (...args: unknown[]) => showMessageBox(...args) },
+  dialog: {
+    showMessageBox: (...args: unknown[]) => showMessageBox(...args),
+    showSaveDialog: (...args: unknown[]) => showSaveDialog(...args),
+  },
   clipboard: { writeBuffer: () => {} },
   ipcMain: {
     handle: (channel: string, fn: (...args: never[]) => unknown) =>
@@ -82,12 +90,19 @@ vi.mock('../src/main/shaped-metrics', () => ({
 
 import { createBlankPptx } from '@genoffice/pptx-engine'
 import { setOpenPathProbe, sharedPathGrants } from '@genoffice/electron-utils'
-import { registerSlidesIpc } from '../src/main/slides-main'
+import { onDocumentWritten, type DocumentWritten } from '@genoffice/electron-utils/document-saved'
+import {
+  configureSlidesRuntime,
+  registerSlidesIpc,
+  saveSessionDeckTo,
+  setSlidesOpenedHook,
+  slidesFileRenamed,
+} from '../src/main/slides-main'
 import { sessions } from '../src/main/session-state'
 
 const WC = 7
 const FIT = 1280
-const event = { sender: { id: WC } } as never
+const event = { sender: { id: WC, send: () => {} } } as never
 
 interface SaveResult {
   ok: boolean
@@ -262,5 +277,94 @@ describe('split-view save guard (slides)', () => {
     expect(await saveDeck()).toEqual({ ok: false, reason: 'external-modified' })
     expect(showMessageBox).toHaveBeenCalledTimes(1)
     expect(readFileSync(path)).toEqual(externalBytes)
+  })
+})
+
+describe('telling the rest of the app of a save', () => {
+  const written: DocumentWritten[] = []
+  let off = () => {}
+  /** a note reaches its listeners only after the save has answered */
+  const told = async () => {
+    await new Promise((resolve) => setImmediate(resolve))
+    return written.splice(0)
+  }
+  beforeEach(() => {
+    off = onDocumentWritten((each) => written.push(each))
+  })
+  afterEach(() => {
+    off()
+    setSlidesOpenedHook(null)
+    configureSlidesRuntime({ preloadPath: '' })
+  })
+
+  /** the open deck as one that has no file yet */
+  const untitledDeck = async () => {
+    await openDeck(makeDeckFile())
+    const session = sessions.get(WC)!
+    session.path = ''
+    session.diskState = undefined
+  }
+
+  it('an ordinary save and AutoSave’s, each as what it was', async () => {
+    const path = makeDeckFile()
+    await openDeck(path)
+    await saveDeck()
+    expect(await told()).toEqual([{ path, webContentsId: WC, auto: false }])
+    await saveDeck(true)
+    expect(await told()).toEqual([{ path, webContentsId: WC, auto: true }])
+  })
+
+  it('Save As and a save to a given path, under the new path', async () => {
+    await openDeck(makeDeckFile())
+    const path = join(dir, 'copy.pptx')
+    showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: path })
+    await call('slides:save-as', 'copy.pptx')
+    expect(await told()).toEqual([{ path, webContentsId: WC, auto: false }])
+    const given = join(dir, 'given.pptx')
+    await saveSessionDeckTo(sessions.get(WC)!, given)
+    expect(await told()).toEqual([{ path: given, webContentsId: WC, auto: false }])
+  })
+
+  it('a first save, where the shell moved the new file to', async () => {
+    await untitledDeck()
+    const moved = join(dir, 'moved.pptx')
+    showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: join(dir, 'new.pptx') })
+    setSlidesOpenedHook((wc, saved) => {
+      renameSync(saved, moved)
+      slidesFileRenamed(wc, saved, moved)
+    })
+    expect((await saveDeck()).ok).toBe(true)
+    expect(await told()).toEqual([{ path: moved, webContentsId: WC, auto: false }])
+  })
+
+  it('a first save the project folder took', async () => {
+    await untitledDeck()
+    const path = join(dir, 'made.pptx')
+    configureSlidesRuntime({
+      preloadPath: '',
+      writeNewDocument: async (_id, _name, bytes) => {
+        writeFileSync(path, bytes)
+        return path
+      },
+    })
+    await call('slides:save-into-project')
+    expect(await told()).toEqual([{ path, webContentsId: WC, auto: false }])
+  })
+
+  it('nothing for a save that was cancelled, declined, failed or an export', async () => {
+    const path = makeDeckFile()
+    await openDeck(path)
+    await call('slides:save-as', 'copy.pptx')
+    showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: join(dir, 'deck.pdf') })
+    expect(await call('slides:save-as', 'deck')).toMatchObject({ exportAs: 'pdf' })
+    writeFileSync(path, externalBytes)
+    setOpenPathProbe((p) => p === path)
+    showMessageBox.mockResolvedValue({ response: 1 })
+    await saveDeck()
+    await saveDeck(true)
+    setOpenPathProbe(null)
+    rmSync(dir, { recursive: true, force: true })
+    expect((await saveDeck()).ok).toBe(false)
+    expect(await told()).toEqual([])
   })
 })

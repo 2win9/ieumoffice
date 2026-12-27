@@ -71,6 +71,9 @@ export default defineConfig({
       '@genoffice/electron-utils/ai-activity': local(
         '../../packages/electron-utils/src/ai-activity.ts',
       ),
+      '@genoffice/electron-utils/document-saved': local(
+        '../../packages/electron-utils/src/document-saved.ts',
+      ),
       '@genoffice/electron-utils/app-choice-bridge': local(
         '../../packages/electron-utils/src/app-choice-bridge.ts',
       ),

@@ -230,6 +230,8 @@ import {
 } from './ai-run'
 import { createChunkCoalescer } from './stream-coalesce'
 import { startFirstChunkKeepalive } from './ai-keepalive'
+import { overwriteDocument, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
 import { Worker } from 'node:worker_threads'
 import hwpExportWorkerPath from './hwp-export-worker?modulePath'
@@ -3923,6 +3925,17 @@ async function rememberDiskState(wcId: number, filePath: string, hash: string): 
   }
 }
 
+/**
+ * A save's write as one turn of the file's write lock, the record of what is on
+ * disk now included: it must be of these bytes, not of the next writer's.
+ */
+async function writeDocFile(wcId: number, filePath: string, bytes: Buffer): Promise<void> {
+  await withDocumentWriteLock(filePath, async () => {
+    await atomicWriteFile(filePath, bytes)
+    if (!tornDownWcIds.has(wcId)) await rememberDiskState(wcId, filePath, sha256Hex(bytes))
+  })
+}
+
 async function diskChangedExternally(wcId: number, filePath: string): Promise<boolean> {
   let current: { mtimeMs: number; size: number } | null
   try {
@@ -5579,10 +5592,9 @@ export function registerDocsIpc(): void {
         if (typeof filePath !== 'string' || !canDocWrite(event.sender.id, filePath)) {
           return { ok: false, error: 'save target is not an opened document' }
         }
-        if (await diskChangedExternally(event.sender.id, filePath)) {
-          // autosave must never clobber another program's edits silently; the
-          // renderer stays dirty and the next manual save raises the dialog
-          if (auto === true) return { ok: false, reason: 'external-modified' }
+        const wcId = event.sender.id
+        const changed = () => diskChangedExternally(wcId, filePath)
+        const askToOverwrite = async () => {
           const options = {
             type: 'warning' as const,
             message: tm('extModifiedMsg'),
@@ -5597,32 +5609,36 @@ export function registerDocsIpc(): void {
             parent && !parent.isDestroyed()
               ? await dialog.showMessageBox(parent, options)
               : await dialog.showMessageBox(options)
-          if (response !== 0) return { ok: false, reason: 'external-modified' }
+          return response === 0
         }
-        // The tab may have been closed while the external-change check or the
-        // overwrite prompt was pending: a Don't Save close revoked this tab's
-        // grants, and landing the write now would persist discarded edits.
-        if (tornDownWcIds.has(event.sender.id) || !canDocWrite(event.sender.id, filePath)) {
-          return { ok: false, error: 'save target is not an opened document' }
-        }
-        // Snapshot desired state: the disk password remains unchanged until the
-        // atomic write succeeds, and a newer ribbon intent survives this save.
-        const { bytes, plain, hashes, encrypted, passwordState } = await prepareDocSave(
-          event.sender.id,
+        const written = await overwriteDocument(
           filePath,
-          data,
-          filePath,
+          // autosave must never clobber another program's edits silently; the
+          // renderer stays dirty and the next manual save raises the dialog
+          { conflicted: changed, changed, ask: auto === true ? null : askToOverwrite },
+          async () => {
+            // The tab may have been closed while the external-change check or the
+            // overwrite prompt was pending: a Don't Save close revoked this tab's
+            // grants, and landing the write now would persist discarded edits.
+            if (tornDownWcIds.has(wcId) || !canDocWrite(wcId, filePath)) return null
+            // Snapshot desired state: the disk password remains unchanged until the
+            // atomic write succeeds, and a newer ribbon intent survives this save.
+            // Lazily served pictures are read back from the very file being
+            // replaced, so this too needs the lock.
+            const prepared = await prepareDocSave(wcId, filePath, data, filePath)
+            await atomicWriteFile(filePath, prepared.bytes)
+            // Teardown may have cleared all in-memory secrets while the atomic
+            // write was pending. Never resurrect state for an orphaned renderer.
+            if (tornDownWcIds.has(wcId)) return null
+            await rememberDiskState(wcId, filePath, sha256Hex(prepared.bytes))
+            return tornDownWcIds.has(wcId) ? null : prepared
+          },
         )
-        await atomicWriteFile(filePath, bytes)
-        // Teardown may have cleared all in-memory secrets while the atomic
-        // write was pending. Never resurrect state for an orphaned renderer.
-        if (tornDownWcIds.has(event.sender.id)) {
+        if (!written) return { ok: false, reason: 'external-modified' }
+        if (!written.value) {
           return { ok: false, error: 'save target is not an opened document' }
         }
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
-        if (tornDownWcIds.has(event.sender.id)) {
-          return { ok: false, error: 'save target is not an opened document' }
-        }
+        const { plain, hashes, encrypted, passwordState } = written.value
         pointLazyMediaAt(hashes, filePath, event.sender.id, encrypted ? plain : undefined)
         // Commit immediately after the final await: intents received during
         // post-write bookkeeping are included, with no later async race.
@@ -5631,6 +5647,7 @@ export function registerDocsIpc(): void {
         // write that crossed the document's first save) are stale now
         docsRecovery.noteSaved(event.sender.id, [filePath])
         pushRecent(filePath)
+        noteDocumentWritten({ path: filePath, webContentsId: wcId, auto: auto === true })
         return {
           ok: true,
           passwordIntentPending,
@@ -5907,11 +5924,10 @@ export function registerDocsIpc(): void {
         // the tab may have been closed while the dialog was open; checked before the
         // write because Save As may overwrite an existing file (no safe rollback)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
-        await atomicWriteFile(filePath, bytes)
+        await writeDocFile(event.sender.id, filePath, bytes)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         allowDocWrite(event.sender.id, filePath)
         rememberOpenDoc(event.sender.id, filePath)
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
         pointLazyMediaAt(hashes, filePath, event.sender.id, encrypted ? plain : undefined)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         const passwordIntentPending = commitSavePassword(event.sender.id, passwordState, filePath)
@@ -5923,6 +5939,7 @@ export function registerDocsIpc(): void {
         // the renderer has no path yet to match a rename notification against,
         // so the reply must carry the path it may save to next
         const savedPath = notifyFileSaved(event.sender, filePath)
+        noteDocumentWritten({ path: savedPath, webContentsId: event.sender.id, auto: false })
         return {
           ok: true,
           path: savedPath,
@@ -5981,7 +5998,7 @@ export function registerDocsIpc(): void {
         data,
         null,
       )
-      await atomicWriteFile(filePath, bytes)
+      await writeDocFile(event.sender.id, filePath, bytes)
       // teardown may have happened while the write was in flight — the path is
       // freshly created, so rolling it back is safe (mirrors docs:write-recovery)
       if (tornDownWcIds.has(event.sender.id)) {
@@ -5990,7 +6007,6 @@ export function registerDocsIpc(): void {
       }
       allowDocWrite(event.sender.id, filePath)
       rememberOpenDoc(event.sender.id, filePath)
-      await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
       pointLazyMediaAt(hashes, filePath, event.sender.id, encrypted ? plain : undefined)
       if (tornDownWcIds.has(event.sender.id)) {
         await unlink(filePath).catch(() => {})
@@ -6001,6 +6017,7 @@ export function registerDocsIpc(): void {
       docsRecovery.noteSaved(event.sender.id, [filePath])
       pushRecent(filePath)
       const savedPath = notifyFileSaved(event.sender, filePath)
+      noteDocumentWritten({ path: savedPath, webContentsId: event.sender.id, auto: false })
       return {
         ok: true,
         path: savedPath,
@@ -6059,6 +6076,7 @@ export function registerDocsIpc(): void {
         docsRecovery.noteSaved(wcId, [filePath])
         pushRecent(filePath)
         const savedPath = notifyFileSaved(event.sender, filePath)
+        noteDocumentWritten({ path: savedPath, webContentsId: event.sender.id, auto: false })
         return {
           ok: true,
           path: savedPath,
@@ -6111,7 +6129,7 @@ export function registerDocsIpc(): void {
           data,
           null,
         )
-        await atomicWriteFile(filePath, bytes)
+        await writeDocFile(event.sender.id, filePath, bytes)
         // teardown may have happened while the write was in flight — only a file
         // this handler created is safe to roll back; an overwritten one stays
         const rollback = async (): Promise<{ ok: false }> => {
@@ -6119,7 +6137,6 @@ export function registerDocsIpc(): void {
           return { ok: false }
         }
         if (tornDownWcIds.has(event.sender.id)) return rollback()
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
         pointLazyMediaAt(hashes, filePath, event.sender.id, encrypted ? plain : undefined)
         if (tornDownWcIds.has(event.sender.id)) return rollback()
         const passwordIntentPending = commitSavePassword(event.sender.id, passwordState, filePath)
@@ -6132,7 +6149,8 @@ export function registerDocsIpc(): void {
         )
         pushRecent(filePath)
         rememberOpenDoc(event.sender.id, filePath)
-        notifyFileSaved(event.sender, filePath)
+        const savedPath = notifyFileSaved(event.sender, filePath)
+        noteDocumentWritten({ path: savedPath, webContentsId: event.sender.id, auto: false })
         return {
           ok: true,
           path: filePath,
