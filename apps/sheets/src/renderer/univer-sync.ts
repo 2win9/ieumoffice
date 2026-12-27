@@ -1294,7 +1294,7 @@ export function navigateToAnchor(
   const match = /^'?([^'!]+)'?!(\$?[A-Z]+\$?[0-9]+)/.exec(location)
   // The location comes from the workbook file, so a malformed one must end in
   // the message below, not in an error escaping the click handler.
-  let parsed: ReturnType<typeof parseSheetQualifiedRef> = null
+  let parsed: ReturnType<typeof parseSheetQualifiedRef>
   try {
     parsed = parseSheetQualifiedRef(
       location.includes('!') ? location : workbookNameRef(runtime, fileNames, location),
