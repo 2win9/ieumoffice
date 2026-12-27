@@ -1290,6 +1290,7 @@ const publishOpenDocumentsIfOwner = (paths: readonly string[]) => {
 /** every open file: the shell's tabs plus the detached editor windows */
 function publishAllOpenDocuments(): void {
   publishOpenDocumentsIfOwner([...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()])
+  projectBundles.tabsChanged()
 }
 setDetachedChangedListener(() => {
   publishAllOpenDocuments()
@@ -6375,6 +6376,11 @@ function installTabShortcuts(): void {
           return
         }
       }
+      // Ctrl+F6: from a document to the line above it, while there is one
+      if (projectBundles.saveNotices.takesKey(contents.id, input)) {
+        event.preventDefault()
+        return
+      }
       // Global Quick Switcher (Ctrl+Shift+P / Cmd+Shift+P), preserving Ctrl+K hyperlink in editors
       if (
         input.type === 'keyDown' &&
@@ -6558,6 +6564,7 @@ function createShellWindow(): void {
       win.webContents.send(TABS_CHANNELS.changed, manager.list())
       syncShellWindowTitle()
       publishOpenDocumentsIfOwner([...manager.openFilePaths(), ...detachedFilePaths()])
+      projectBundles.tabsChanged()
       refreshDocumentLinkMenu()
       pushHwpRecoveryTitles(manager)
       noteLiveSession()
@@ -6599,6 +6606,7 @@ function createShellWindow(): void {
     (state) => handleSplitChanged(win, manager, state),
   )
   tabManager = manager
+  manager.setLinesListener(() => projectBundles.saveNotices.send())
   manager.setClosedListener((closed) => {
     if (currentRecentFileSettings().record) recentlyClosed.push(closed)
   })
@@ -7997,6 +8005,7 @@ const projectBundles = new ProjectBundles({
   windowOf: projectWindowOf,
   // a project's tab is never in a window of its own
   dialogParent: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow : null),
+  shellPage: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow.webContents : null),
   openDocument: async (path) => (await openDocumentPathAnswered(path)) === true,
   openWorkspace: (projectId, view) => projectWorkspace.open(projectId, view),
   listens: (sender) => projectWorkspace.listens(sender),

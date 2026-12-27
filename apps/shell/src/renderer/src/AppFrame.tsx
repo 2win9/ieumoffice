@@ -7,6 +7,7 @@ import type { TabSummary } from '../../shared/tabs-api'
 import { FilePanel } from './file-panel/FilePanel'
 import { useFirstConnectionNotice } from './FirstConnectionNotice'
 import { Home } from './Home'
+import { SaveNoticeLines } from './project/SaveNotice'
 import {
   SPLIT_EVEN_RATIO,
   dividerRect,
@@ -286,6 +287,7 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
           hidden={!filePanelShown}
         />
       )}
+      <SaveNoticeLines />
       {/* docs/sheets tabs render as WebContentsView children of this window, positioned
        * by the main process to cover this area — only Home paints its own content here. */}
       <div

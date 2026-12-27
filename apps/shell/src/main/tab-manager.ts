@@ -108,6 +108,7 @@ import {
   filePanelInset,
   type FilePanelChoice,
 } from '../shared/file-panel-api'
+import type { LineRect } from '../shared/save-notice-api'
 import {
   splitsInEditor,
   type SplitDropIntent,
@@ -337,6 +338,9 @@ export function createTargetedWorkbookNudger(
 
 const HOME_ID = 'home'
 
+/** A line above a document leaves it at least this share of its place */
+const DOCUMENT_SHARE = 0.5
+
 /**
  * Owns every open tab (Home + docs + sheets) inside the shell's single
  * BrowserWindow. Docs/sheets tabs are WebContentsView children of that
@@ -387,6 +391,11 @@ export class TabManager {
   private readonly loadingIds = new Set<string>()
   /** the file panel beside editor views; closed until the shell applies the stored choice */
   private filePanel: FilePanelChoice = { ...DEFAULT_FILE_PANEL_CHOICE }
+  /** px kept free above a tab's document for a line of the shell's page, by tab id */
+  private readonly linesAbove = new Map<string, number>()
+  /** where the lines of the tabs in sight stand, by tab id */
+  private lineRects: ReadonlyMap<string, LineRect> = new Map()
+  private linesListener: (() => void) | null = null
 
   constructor(
     private readonly shellWindow: BrowserWindow,
@@ -510,6 +519,43 @@ export class TabManager {
     this.layout()
   }
 
+  /**
+   * Keep `height` px free above the tab's document, wherever it stands, for a line the shell's
+   * page draws there (like the file panel, it is painted beside the views and not over them).
+   * With 0 the line has a place and the document has not moved yet; null takes it away.
+   */
+  setLineAbove(id: string, height: number | null): void {
+    if ((this.linesAbove.get(id) ?? null) === height) return
+    if (height === null) this.linesAbove.delete(id)
+    else this.linesAbove.set(id, height)
+    this.layout()
+  }
+
+  /** where the lines above documents are now; one of a tab out of sight is not among them */
+  linePlaces(): ReadonlyMap<string, LineRect> {
+    return this.lineRects
+  }
+
+  /** told after every layout with such a line, and once when the last one is gone */
+  setLinesListener(listener: (() => void) | null): void {
+    this.linesListener = listener
+  }
+
+  /** the tab's view in its place, below its line if it has one */
+  private placeView(id: string, place: Rectangle, lines: Map<string, LineRect>): void {
+    const view = this.tabById(id)?.view
+    const wanted = this.linesAbove.get(id)
+    if (wanted === undefined) {
+      view?.setBounds(place)
+      return
+    }
+    const { x, y, width, height } = place
+    const maxHeight = Math.floor(height * (1 - DOCUMENT_SHARE))
+    const line = Math.min(wanted, maxHeight)
+    lines.set(id, { left: x, top: y, width, maxHeight })
+    view?.setBounds({ x, y: y + line, width, height: height - line })
+  }
+
   /** the layout space normal tab views live in: the window below the strip */
   private contentBounds(): Rectangle {
     const { width, height } = this.shellWindow.getContentBounds()
@@ -612,6 +658,14 @@ export class TabManager {
     if (this.split && (!this.fillsPane(this.split.aTabId) || !this.fillsPane(this.split.bTabId))) {
       this.split = null
     }
+    const lines = new Map<string, LineRect>()
+    this.placeViews(bounds, lines)
+    const hadLines = this.lineRects.size > 0
+    this.lineRects = lines
+    if (hadLines || lines.size > 0) this.linesListener?.()
+  }
+
+  private placeViews(bounds: Rectangle, lines: Map<string, LineRect>): void {
     const cover = this.coverTabId()
     if (cover !== null) {
       for (const t of this.tabs) t.view?.setVisible(t.id === cover)
@@ -624,12 +678,12 @@ export class TabManager {
         t.view?.setVisible(t.id === split.aTabId || t.id === split.bTabId)
       }
       const rects = paneRects(bounds, split.orientation, split.ratio)
-      this.tabById(split.aTabId)?.view?.setBounds(rects.a)
-      this.tabById(split.bTabId)?.view?.setBounds(rects.b)
+      this.placeView(split.aTabId, rects.a, lines)
+      this.placeView(split.bTabId, rects.b, lines)
       return
     }
     for (const t of this.tabs) t.view?.setVisible(t.id === this.activeId)
-    this.tabById(this.activeId)?.view?.setBounds(bounds)
+    this.placeView(this.activeId, bounds, lines)
   }
 
   /**
@@ -2305,6 +2359,7 @@ export class TabManager {
     if (idx < 0) return
     if (this.htmlFullScreenId === id) this.htmlFullScreenId = null
     const [removed] = this.tabs.splice(idx, 1)
+    this.linesAbove.delete(id)
     if (removed.filePath && !removed.present)
       this.closedListener?.({ kind: removed.kind, filePath: removed.filePath })
     const split = this.split
@@ -2371,6 +2426,7 @@ export class TabManager {
     // an unloaded tab leaves with a live document: it loads first
     if (!this.loadTab(tab) || !tab.view) return null
     this.tabs.splice(idx, 1)
+    this.linesAbove.delete(id)
     if (this.htmlFullScreenId === id) this.htmlFullScreenId = null
     const view = tab.view
     view.setVisible(false)
