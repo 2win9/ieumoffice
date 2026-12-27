@@ -21,15 +21,16 @@ import type {
   GroupRenderNode,
   RenderReflection,
 } from '@genoffice/pptx-render'
-import { extrusionFrontFace, fillLayers, isMirrored, outlineStroke } from '@genoffice/pptx-render'
 import {
-  featheredImage,
-  featheredShapeCanvas,
-  clippedImageCanvas,
+  extrusionFrontFace,
+  fillLayers,
+  isMirrored,
+  outlineStroke,
+  shadowSigma,
+} from '@genoffice/pptx-render'
+import {
   fillToKonva,
   hasBlipEffects,
-  imageHasAlpha,
-  imageShadowCanvas,
   processedImage,
   processedImageKey,
   flatColorImage,
@@ -38,6 +39,9 @@ import {
   shadowToKonva,
   tracePictureClip,
   isOverlayShadow,
+  overlayShadowCaster,
+  shadowGeom,
+  shapeGlowOverlay,
   shapeShadowOverlay,
   type ShadowGeom,
   cropToKonva,
@@ -57,6 +61,15 @@ import { warpGlyphs, measureGlyph } from './text-warp'
 import { CANVAS_COLORS } from './canvas-colors'
 import { gradientOutline } from './gradient-outline'
 import { cellFace, solidCells } from './table-fills'
+import {
+  coversFrame,
+  outsideOf,
+  pictureLayers,
+  pictureLine,
+  reflectedSpan,
+  type PictureLine,
+} from './picture-draw'
+import { castGlow, castShadow, laidOver, sheet, softenEdges, type Laid } from './silhouette'
 
 export interface NodeBodyProps {
   node: RenderNode
@@ -154,143 +167,84 @@ export const NodeBody = React.memo(function NodeBody({
     const cropProps = tiny || !img ? {} : cropToKonva(pic, img)
     // srcRect inset: the image only covers a sub-rect of the frame. The full frame
     // stays the hit target and carries the outline (PowerPoint selects/strokes the
-    // frame, not the visible sub-image); shadow stays on the painted pixels.
+    // frame, not the visible sub-image).
     const inset = 'x' in cropProps
-    // Inner/perspective shadows draw as an offscreen overlay (canvas shadow props can't express them)
-    const picShadowOv = shapeShadowOverlay(
-      pic.shadow,
-      { kind: 'rect', w: box.w, h: box.h, cornerRadius: clip?.cornerRadiusPx },
-      box.w,
-      box.h,
-    )
-    const picShadowImg = picShadowOv ? (
-      <KImage
-        image={picShadowOv.canvas}
-        x={picShadowOv.x}
-        y={picShadowOv.y}
-        width={picShadowOv.w}
-        height={picShadowOv.h}
-        listening={false}
-      />
-    ) : null
-    const image = img ? (
+    const badges = (
       <>
-        {inset && !clip && (
-          <Rect width={box.w} height={box.h} fill="rgba(0,0,0,0)" {...strokeToKonva(pic.stroke)} />
+        {pic.media && <MediaBadge kind={pic.media} w={box.w} h={box.h} />}
+        {pic.redact && <RedactFrame label={pic.redact} w={box.w} h={box.h} />}
+      </>
+    )
+    const line = pictureLine(pic)
+    const fill = pic.fill && (
+      <Rect
+        width={box.w}
+        height={box.h}
+        {...fillToKonva(pic.fill, box.w, box.h, images, { x: box.x, y: box.y })}
+      />
+    )
+    if (!img)
+      return (
+        <>
+          {fill}
+          {line && <PictureLineShape line={line} pic={pic} hidden={false} />}
+          {pic.dataUrl && (
+            <Rect width={box.w} height={box.h} fill="#eef" stroke="#99f" dash={[4, 4]} />
+          )}
+          {badges}
+        </>
+      )
+    const layers = pictureLayers(pic, img, srcKey, cropProps)
+    if (layers.drawn)
+      return (
+        <>
+          {layers.under.map(laidImage)}
+          {/* selection and clicks stay on the flat frame */}
+          <Rect width={box.w} height={box.h} fill="rgba(0,0,0,0)" />
+          <KImage {...laidProps(layers.drawn)} opacity={layers.opacity ?? 1} />
+          {layers.over.map(laidImage)}
+          {badges}
+        </>
+      )
+    const hides = !!line && coversFrame(pic, img, srcKey, cropProps)
+    const drawnLine = line && <PictureLineShape line={line} pic={pic} hidden={hides} />
+    const content = (
+      <>
+        {/* spPr fill: PowerPoint always paints it behind the image, even a translucent one */}
+        {fill}
+        {/* Backdrop only for fully opaque previews: with partial opacity the two alphas would stack */}
+        {pic.bgColor && (pic.opacity ?? 1) >= 1 && (
+          <Rect width={box.w} height={box.h} {...insetBox(cropProps)} fill={pic.bgColor} />
         )}
+        {inset && <Rect width={box.w} height={box.h} fill="rgba(0,0,0,0)" />}
         <KImage
-          image={
-            pic.softEdgePx && img.width
-              ? featheredImage(img, srcKey, pic.softEdgePx * (img.width / Math.max(box.w, 1)))
-              : img
-          }
+          image={img}
           width={box.w}
           height={box.h}
           {...cropProps}
           {...(pic.opacity != null ? { opacity: pic.opacity } : {})}
-          {...(clip
-            ? {}
-            : {
-                ...(inset ? {} : strokeToKonva(pic.stroke)),
-                ...shadowToKonva(pic.shadow, pic.glow),
-              })}
         />
       </>
-    ) : pic.dataUrl ? (
-      <Rect width={box.w} height={box.h} fill="#eef" stroke="#99f" dash={[4, 4]} />
-    ) : null
-    if (clip && img) {
-      // picture styles shape clip: the image is clipped into the geometry, stroke follows the geometry outline;
-      // shadow/glow is cast by an opaque backing shape (the image exactly covers it, so no color shows through)
-      const shadowProps = shadowToKonva(pic.shadow, pic.glow)
-      const strokeProps = strokeToKonva(pic.stroke)
-      // A transparent picture casts its shadow from its own silhouette; an opaque
-      // backing there would paint the whole frame white
-      const alphaShadow =
-        'shadowColor' in shadowProps && imageHasAlpha(img, srcKey)
-          ? imageShadowCanvas(
-              clippedImageCanvas(img, srcKey, box.w, box.h, clip, cropProps),
-              shadowProps,
-            )
-          : undefined
-      const outline = (extra: Record<string, unknown>) =>
-        clip.pathData ? (
-          <Path data={clip.pathData} {...extra} />
-        ) : clip.polygonPoints ? (
-          <Line points={clip.polygonPoints} closed {...extra} />
-        ) : (
-          <Rect width={box.w} height={box.h} cornerRadius={clip.cornerRadiusPx ?? 0} {...extra} />
-        )
-      // Inset crops leave blank bands inside the geometry: back only the visible
-      // image sub-rect there (a full-geometry backing would show white through the bands)
-      const backing = (extra: Record<string, unknown>) =>
-        inset ? (
-          <Rect
-            x={cropProps.x}
-            y={cropProps.y}
-            width={cropProps.width}
-            height={cropProps.height}
-            {...extra}
-          />
-        ) : (
-          outline(extra)
-        )
-      return (
-        <>
-          {picShadowOv?.under ? picShadowImg : null}
-          {'shadowColor' in shadowProps &&
-            (alphaShadow ? (
-              <KImage
-                image={alphaShadow.canvas}
-                x={-alphaShadow.pad}
-                y={-alphaShadow.pad}
-                width={box.w + 2 * alphaShadow.pad}
-                height={box.h + 2 * alphaShadow.pad}
-                {...(pic.opacity != null ? { opacity: pic.opacity } : {})}
-                listening={false}
-              />
-            ) : (
-              backing({ fill: '#ffffff', ...shadowProps })
-            ))}
+    )
+    return (
+      <>
+        {layers.under.map(laidImage)}
+        {hides && drawnLine}
+        {clip ? (
           <Group
             clipFunc={(ctx) => {
               const p = tracePictureClip(ctx, clip, box.w, box.h)
               return p ? ([p] as [Path2D]) : undefined
             }}
           >
-            {/* spPr fill: PowerPoint always paints it behind the image, even a translucent one */}
-            {pic.fill &&
-              outline({ ...fillToKonva(pic.fill, box.w, box.h, images, { x: box.x, y: box.y }) })}
-            {/* Backdrop only for fully opaque previews: with partial opacity the two alphas would stack */}
-            {pic.bgColor && (pic.opacity ?? 1) >= 1 && backing({ fill: pic.bgColor })}
-            {image}
+            {content}
           </Group>
-          {'stroke' in strokeProps && outline({ ...strokeProps, fillEnabled: false })}
-          {picShadowOv && !picShadowOv.under ? picShadowImg : null}
-          {pic.media && <MediaBadge kind={pic.media} w={box.w} h={box.h} />}
-          {pic.redact && <RedactFrame label={pic.redact} w={box.w} h={box.h} />}
-        </>
-      )
-    }
-    return (
-      <>
-        {picShadowOv?.under ? picShadowImg : null}
-        {/* spPr fill: PowerPoint always paints it behind the image, even a translucent one */}
-        {pic.fill && (
-          <Rect
-            width={box.w}
-            height={box.h}
-            {...fillToKonva(pic.fill, box.w, box.h, images, { x: box.x, y: box.y })}
-          />
+        ) : (
+          content
         )}
-        {/* Backdrop only for fully opaque previews: with partial opacity the two alphas would stack */}
-        {pic.bgColor && img && (pic.opacity ?? 1) >= 1 && (
-          <Rect width={box.w} height={box.h} fill={pic.bgColor} />
-        )}
-        {image}
-        {picShadowOv && !picShadowOv.under ? picShadowImg : null}
-        {pic.media && <MediaBadge kind={pic.media} w={box.w} h={box.h} />}
-        {pic.redact && <RedactFrame label={pic.redact} w={box.w} h={box.h} />}
+        {!hides && drawnLine}
+        {layers.over.map(laidImage)}
+        {badges}
       </>
     )
   }
@@ -426,7 +380,10 @@ export const NodeBody = React.memo(function NodeBody({
   const at = { x: box.x, y: box.y }
   const fillProps = fillToKonva(shape.fill, box.w, box.h, images, at, gradientOutline(shape))
   const strokeProps = strokeToKonva(outlineStroke(shape), { w: box.w, h: box.h })
-  const shadowProps = shadowToKonva(shape.shadow, shape.glow)
+  // soft edges take the shadow and the glow with them: SoftEdges casts all three
+  const soft = shape.softEdgePx ?? 0
+  const glowOv = soft ? null : shapeGlow(shape)
+  const shadowProps = soft ? {} : shadowToKonva(shape.shadow, glowOv ? undefined : shape.glow)
   let glyphs = hideText ? [] : shapeGlyphs(shape)
   // WordArt envelope warp: per-character transforms replace the straight runs
   const txWarp = shape.text?.txWarp
@@ -449,7 +406,13 @@ export const NodeBody = React.memo(function NodeBody({
       {...(shape.fill.kind === 'none' ? shadowProps : {})}
     />
   )
-  if (shape.line) return line
+  if (shape.line)
+    return (
+      <>
+        {glowOv && laidImage(glowOv, 0)}
+        {line}
+      </>
+    )
 
   let geom: React.ReactNode
   if (shape.extrusion) {
@@ -533,43 +496,16 @@ export const NodeBody = React.memo(function NodeBody({
     const rounded =
       presetToShapeKind(shape.presetGeometry) === 'roundRect' || shape.cornerRadiusPx != null
     const cornerRadius = rounded ? (shape.cornerRadiusPx ?? Math.min(box.w, box.h) * 0.167) : 0
-    if (
-      shape.softEdgePx &&
-      shape.fill.kind === 'solid' &&
-      !shape.fillOverlay &&
-      box.w >= 1 &&
-      box.h >= 1
-    ) {
-      const feathered = featheredShapeCanvas(
-        shape.fill.color,
-        box.w,
-        box.h,
-        shape.softEdgePx,
-        cornerRadius,
-        shape.stroke ? { color: shape.stroke.color, widthPx: shape.stroke.widthPx } : undefined,
-      )
-      geom = (
-        <KImage
-          image={feathered.canvas}
-          x={-feathered.pad}
-          y={-feathered.pad}
-          width={box.w + 2 * feathered.pad}
-          height={box.h + 2 * feathered.pad}
-          {...shadowProps}
-        />
-      )
-    } else {
-      geom = (
-        <Rect
-          width={box.w}
-          height={box.h}
-          cornerRadius={cornerRadius}
-          {...fillProps}
-          {...strokeProps}
-          {...shadowProps}
-        />
-      )
-    }
+    geom = (
+      <Rect
+        width={box.w}
+        height={box.h}
+        cornerRadius={cornerRadius}
+        {...fillProps}
+        {...strokeProps}
+        {...shadowProps}
+      />
+    )
   }
 
   // fillOverlay: PowerPoint blends the overlay against the shape's own fill in isolation.
@@ -618,24 +554,21 @@ export const NodeBody = React.memo(function NodeBody({
   // Inner/perspective shadows draw as an offscreen overlay (canvas shadow props can't express them)
   let shapeShadowUnder: React.ReactNode = null
   let shapeShadowOver: React.ReactNode = null
-  if (isOverlayShadow(shape.shadow) && (!shape.extrusion || shape.extrusion.flat) && !shape.line) {
-    const sg: ShadowGeom =
-      shape.fillPathData || shape.pathData
-        ? { kind: 'path', data: (shape.fillPathData ?? shape.pathData)! }
-        : shape.polygonPoints
-          ? { kind: 'polygon', points: shape.polygonPoints }
-          : presetToShapeKind(shape.presetGeometry) === 'ellipse'
-            ? { kind: 'ellipse', w: box.w, h: box.h }
-            : {
-                kind: 'rect',
-                w: box.w,
-                h: box.h,
-                cornerRadius:
-                  presetToShapeKind(shape.presetGeometry) === 'roundRect'
-                    ? (shape.cornerRadiusPx ?? Math.min(box.w, box.h) * 0.167)
-                    : (shape.cornerRadiusPx ?? 0),
-              }
-    const ov = shapeShadowOverlay(shape.shadow, sg, box.w, box.h)
+  const caster = overlayShadowCaster(shape)
+  if (
+    isOverlayShadow(shape.shadow) &&
+    caster &&
+    !soft &&
+    (!shape.extrusion || shape.extrusion.flat) &&
+    !shape.line
+  ) {
+    const ov = shapeShadowOverlay(
+      shape.shadow,
+      shadowGeom(shape, !!caster.outlinePx),
+      box.w,
+      box.h,
+      caster.outlinePx,
+    )
     if (ov) {
       const img = (
         <KImage image={ov.canvas} x={ov.x} y={ov.y} width={ov.w} height={ov.h} listening={false} />
@@ -652,10 +585,21 @@ export const NodeBody = React.memo(function NodeBody({
           have no hit area. Cover every text-bearing shape (including round/custom
           geometry) so clicks inside its text frame cannot reach a picture underneath. */}
       {needsTextFrameHitArea(shape) && <Rect width={box.w} height={box.h} fill="transparent" />}
+      {glowOv && laidImage(glowOv, 0)}
       {shapeShadowUnder}
-      {overlayUnder}
-      {geom}
-      {overlayGeom}
+      {soft ? (
+        <SoftEdges shape={shape} images={images} radiusPx={soft}>
+          {overlayUnder}
+          {geom}
+          {overlayGeom}
+        </SoftEdges>
+      ) : (
+        <>
+          {overlayUnder}
+          {geom}
+          {overlayGeom}
+        </>
+      )}
       {shapeShadowOver}
       {/* The container Group mirrors everything; text is mirrored back (see isMirrored) */}
       <Group scaleX={textMirrored ? -1 : 1} x={textMirrored ? box.w : 0}>
@@ -820,59 +764,37 @@ function ReflectionCopy({
   flipVInherited?: boolean
 }) {
   const srcRef = useRef<Konva.Group>(null)
-  const [bitmap, setBitmap] = useState<HTMLCanvasElement | null>(null)
-  const pad = Math.ceil(refl.blurPx) + 2
-  // The hidden group is only a RENDER SOURCE: Konva's cache() draws into the cache
-  // canvas regardless of the top node's visibility (Container.drawScene bypasses the
-  // check while caching), so the group never needs to become visible — which also
-  // means react-konva's prop reconciliation can never fight the visibility state.
+  const [bitmap, setBitmap] = useState<Laid | null>(null)
+  // The hidden group is only a RENDER SOURCE, see groupBitmap.
   // Fade + blur composite on our own offscreen canvas (native gaussian blur), so no
   // destination-out ever touches the live layer.
   useLayoutEffect(() => {
-    const g = srcRef.current
-    if (!g || w < 1 || h < 1) return
-    try {
-      // Adaptive resolution: a blurred image carries no detail beyond its blur radius
-      const basePr = Math.min(globalThis.devicePixelRatio || 1, 2)
-      const pr = Math.max(basePr / Math.min(Math.max(refl.blurPx / 6, 1), 6), 0.2)
-      g.cache({
-        x: -pad,
-        y: -pad,
-        width: Math.max(w + 2 * pad, 1),
-        height: Math.max(h + 2 * pad, 1),
-        pixelRatio: pr,
-      })
-      const cached = (
-        g as unknown as { _getCanvasCache(): { scene: { canvas: HTMLCanvasElement } } }
-      )._getCanvasCache().scene.canvas
-      const out = document.createElement('canvas')
-      out.width = Math.max(cached.width, 1)
-      out.height = Math.max(cached.height, 1)
-      const ctx = out.getContext('2d')
-      if (!ctx) return
-      if (refl.blurPx) ctx.filter = `blur(${(refl.blurPx * pr) / 2}px)`
-      ctx.drawImage(cached, 0, 0)
-      ctx.filter = 'none'
-      // Fade: fully kept at the touching edge (shape-local y=h), fully erased past the
-      // fade extent. Canvas rows map shape-local y → (y + pad) · pr.
-      ctx.globalCompositeOperation = 'destination-out'
-      const grad = ctx.createLinearGradient(
-        0,
-        (h + pad) * pr,
-        0,
-        (h * (1 - Math.max(refl.endPos, 0.02)) + pad) * pr,
-      )
-      grad.addColorStop(0, 'rgba(0,0,0,0)')
-      grad.addColorStop(1, 'rgba(0,0,0,1)')
-      ctx.fillStyle = grad
-      ctx.fillRect(0, 0, out.width, out.height)
-      g.clearCache()
-      setBitmap(out)
-    } catch {
-      // jsdom / zero-size canvas: the reflection is cosmetic
-      setBitmap(null)
-    }
-  }, [node, images, refl, w, h, pad, hideText])
+    const { top, bottom, reach } = reflectedSpan(node)
+    const sigma = shadowSigma(refl.blurPx)
+    const pad = Math.ceil(3 * sigma + reach) + 2
+    // Adaptive resolution: a blurred image carries no detail beyond its blur radius
+    const ratio = Math.min(globalThis.devicePixelRatio || 1, 2)
+    const drawn = groupBitmap(srcRef.current, w, h, pad, Math.min(ratio, 4 / sigma))
+    const out = drawn && sheet(-pad, -pad, w + 2 * pad, h + 2 * pad, drawn.canvas.width / drawn.w)
+    if (!out) return setBitmap(null)
+    const { ctx } = out
+    if (sigma) ctx.filter = `blur(${sigma * out.density}px)`
+    ctx.drawImage(drawn.canvas, drawn.x, drawn.y, drawn.w, drawn.h)
+    ctx.filter = 'none'
+    // Fade: fully kept at the touching edge, fully erased past the fade extent
+    ctx.globalCompositeOperation = 'destination-out'
+    const fade = ctx.createLinearGradient(
+      0,
+      bottom,
+      0,
+      bottom - (bottom - top) * Math.max(refl.endPos, 0.02),
+    )
+    fade.addColorStop(0, 'rgba(0,0,0,0)')
+    fade.addColorStop(1, 'rgba(0,0,0,1)')
+    ctx.fillStyle = fade
+    ctx.fillRect(out.x, out.y, out.w, out.h)
+    setBitmap(out)
+  }, [node, images, refl, w, h, hideText])
   return (
     <>
       <Group ref={srcRef} visible={false} listening={false}>
@@ -886,18 +808,150 @@ function ReflectionCopy({
       </Group>
       {bitmap && (
         <KImage
-          image={bitmap}
-          x={-pad}
-          y={2 * h + refl.distPx + pad}
+          {...laidProps(bitmap)}
+          y={2 * reflectedSpan(node).bottom + refl.distPx - bitmap.y}
           scaleY={-1}
-          width={w + 2 * pad}
-          height={h + 2 * pad}
           opacity={refl.startAlpha}
           listening={false}
         />
       )}
     </>
   )
+}
+
+/** What a hidden group draws, with `pad` px around the box; null where there is no canvas */
+function groupBitmap(
+  g: Konva.Group | null,
+  w: number,
+  h: number,
+  pad: number,
+  pixelRatio: number,
+): Laid | null {
+  if (!g || w < 1 || h < 1) return null
+  const [width, height] = [Math.ceil(w + 2 * pad), Math.ceil(h + 2 * pad)]
+  // what is inside a hidden group is not drawn, not even into its cache
+  g.visible(true)
+  try {
+    g.cache({ x: -pad, y: -pad, width, height, pixelRatio })
+    const cache = g as unknown as { _getCanvasCache(): { scene: { _canvas: HTMLCanvasElement } } }
+    const drawn = cache._getCanvasCache().scene._canvas
+    // the cache gives its canvas back when it is cleared
+    const copy = sheet(-pad, -pad, width, height, drawn.width / width)
+    copy?.ctx.drawImage(drawn, -pad, -pad, width, height)
+    return copy
+  } catch {
+    // jsdom has no canvas to draw on
+    return null
+  } finally {
+    g.clearCache()
+    g.visible(false)
+  }
+}
+
+/**
+ * A shape with soft edges: fill and line are drawn as one bitmap, whose own outline fades, and
+ * the shadow and the glow are those of what is left. The text stays outside, as in PowerPoint.
+ */
+function SoftEdges({
+  shape,
+  images,
+  radiusPx,
+  children,
+}: {
+  shape: ShapeRenderNode
+  images: Map<string, HTMLImageElement>
+  radiusPx: number
+  children: React.ReactNode
+}) {
+  const srcRef = useRef<Konva.Group>(null)
+  const [laid, setLaid] = useState<Laid[]>([])
+  const { w, h } = shape.box
+  useLayoutEffect(() => {
+    const pad = Math.ceil((shape.stroke?.widthPx ?? 0) / 2) + 1
+    const drawn = groupBitmap(srcRef.current, w, h, pad, 2)
+    const soft = drawn && softenEdges(drawn, radiusPx)
+    if (!soft) return setLaid([])
+    const glow = shape.glow && castGlow(soft, shape.glow)
+    const caster = glow && !shape.shadow?.inner ? laidOver(glow, soft) : soft
+    const shadow = shape.shadow && castShadow(caster, shape.shadow, w, h)
+    const under = shape.shadow?.inner ? [glow, soft, shadow] : [shadow, glow, soft]
+    setLaid(under.filter((l): l is Laid => !!l))
+  }, [shape, images, radiusPx, w, h])
+  return (
+    <>
+      <Group ref={srcRef} visible={false} listening={false}>
+        {children}
+      </Group>
+      {/* what one clicks on is the shape, not what is left of it */}
+      <Rect width={w} height={h} fill="rgba(0,0,0,0)" />
+      {laid.map(laidImage)}
+    </>
+  )
+}
+
+/** The line around a picture: only what is outside the picture shows of it */
+function PictureLineShape({
+  line,
+  pic,
+  hidden,
+}: {
+  line: PictureLine
+  pic: PictureRenderNode
+  hidden: boolean
+}) {
+  const { w, h } = pic.box
+  const stroke = { ...strokeToKonva(pic.stroke, { w, h }), strokeWidth: line.widthPx }
+  if (line.kind === 'frame') {
+    // under a picture that hides it the line reaches a little further in, so that no seam is left
+    const more = hidden && !pic.stroke?.dash ? Math.min(1, line.widthPx / 2) : 0
+    return (
+      <Rect
+        x={line.x + more / 2}
+        y={line.y + more / 2}
+        width={line.w - more}
+        height={line.h - more}
+        cornerRadius={line.r}
+        {...stroke}
+        strokeWidth={line.widthPx + more}
+      />
+    )
+  }
+  const path = <Path data={line.d} {...stroke} fillEnabled={false} />
+  if (hidden || pic.body) return path
+  return (
+    <Group clipFunc={() => [new Path2D(outsideOf(line.d, w, h, line.widthPx)), 'evenodd'] as never}>
+      {path}
+    </Group>
+  )
+}
+
+const laidProps = (l: Laid) => ({ image: l.canvas, x: l.x, y: l.y, width: l.w, height: l.h })
+
+const laidImage = (l: Laid, key: number) => (
+  <KImage key={`fx${key}`} {...laidProps(l)} listening={false} />
+)
+
+/** Where a cropped image with bands around it lies in its frame */
+const insetBox = (crop: ReturnType<typeof cropToKonva>) =>
+  'x' in crop ? { x: crop.x, y: crop.y, width: crop.width, height: crop.height } : {}
+
+/** The glow of a shape, cast from its outline */
+function shapeGlow(shape: ShapeRenderNode) {
+  const { glow, box, drawnLine } = shape
+  if (!glow) return null
+  const strokePx = shape.stroke?.widthPx ?? 0
+  const filled = shape.fill.kind !== 'none'
+  const cast = (geom: ShadowGeom, fill: boolean) =>
+    fill || strokePx > 0
+      ? shapeGlowOverlay(glow, geom, box.w, box.h, { strokePx, filled: fill })
+      : null
+  if (drawnLine && !filled)
+    return cast({ kind: 'path', data: `${drawnLine.path} ${drawnLine.heads ?? ''}` }, false)
+  if (shape.extrusion) {
+    const path = shape.extrusion.shadowPath
+    return path ? cast({ kind: 'path', data: path }, true) : null
+  }
+  return cast(shadowGeom(shape, !filled), filled)
 }
 
 /** Darken a #RRGGBB color by factor (extrusion side layers). */

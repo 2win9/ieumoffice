@@ -134,14 +134,12 @@ export interface RenderStroke {
   gradient?: { stops: Array<{ pos: number; color: string }>; angleDeg: number; scaled?: boolean }
 }
 
-/** Outer shadow converted to px. */
 /**
- * The gaussian PowerPoint blurs an outer shadow with, for the file's blur radius: a 25 pt
- * blur is half strength at the edge and a fifth 13 px out at 128 dpi, a 10 pt one a
- * quarter 4 px out.
+ * The gaussian PowerPoint blurs a shadow with, for the file's blur radius (measured on blurs
+ * of 4, 10, 12 and 25 pt).
  */
 export function shadowSigma(blurPx: number): number {
-  return blurPx * 0.36
+  return blurPx * 0.335
 }
 
 /** Glow: `blurPx` is the file's radius */
@@ -151,11 +149,11 @@ export interface RenderGlow {
 }
 
 /**
- * How PowerPoint spreads a glow of radius r: the shape grown by half of it, the edge
- * blurred over the rest (full strength to 0.2 r, half at 0.5 r, gone by 0.9 r).
+ * How PowerPoint spreads a glow of radius r: the shape grown by almost half of it,
+ * the edge blurred over the rest (measured at 8 and 18 pt: half at 0.47 r, gone by 0.9 r).
  */
 export function glowSpread(radiusPx: number): { growPx: number; sigmaPx: number } {
-  return { growPx: radiusPx * 0.5, sigmaPx: radiusPx * 0.18 }
+  return { growPx: radiusPx * 0.47, sigmaPx: radiusPx * 0.17 }
 }
 
 /** Reflection: flipped fading copy drawn below the node. */
@@ -511,7 +509,7 @@ export interface PictureRenderNode extends RenderNodeBase {
    */
   redact?: string
   dataUrl?: string
-  /** Opaque backdrop behind the image (OLE previews render on a white canvas; metafiles are often transparent) */
+  /** Opaque backdrop behind the image (OLE previews render on a white canvas) */
   bgColor?: string
   /** Read-only preview of an embedded OLE object (PowerPoint treats the frame as a shape, not a picture) */
   ole?: true
@@ -523,6 +521,9 @@ export interface PictureRenderNode extends RenderNodeBase {
   scene3d?: Scene3DProps
   /** How that camera, depth and bevel are drawn; `box` stays the flat frame (selection, hit-testing) */
   projection?: PictureProjection
+  /** It has a bevel, a contour or a depth: its line lies on its edge like a shape's (that of a
+   *  flat picture stands outside it), and soft edges do not show */
+  body?: true
   /** Brightness/contrast applied to the picture pixels (-1..1 each) */
   lum?: { bright: number; contrast: number }
   /** clrChange applied to the picture pixels before duotone */

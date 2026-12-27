@@ -1177,8 +1177,8 @@ describe('picture spPr fill backdrop (napierone 0027)', () => {
   })
 })
 
-describe('metafile pictures get an opaque white backdrop (PlanS academy banner)', () => {
-  it('sets bgColor for EMF data URLs and leaves raster images and WMF alone', async () => {
+describe('metafile pictures', () => {
+  it('have nothing behind them: PowerPoint for Windows shows the slide through an EMF', async () => {
     const { deck } = await openPptx(enginePptx('01_standard_business.pptx'))
     const slide = deck.slides[0]!
     const mk = (dataUrl: string): any => ({
@@ -1210,49 +1210,8 @@ describe('metafile pictures get an opaque white backdrop (PlanS academy banner)'
       deck.size,
       { fitWidthPx: 1280 },
     )
-    const [emf, png, lazyEmf, lazyPng, wmf, lazyWmf] = rs.nodes as any[]
-    expect(emf.bgColor).toBe('#FFFFFF')
-    expect(png.bgColor).toBeUndefined()
-    expect(lazyEmf.bgColor).toBe('#FFFFFF')
-    expect(lazyPng.bgColor).toBeUndefined()
-    // a WMF plays back transparent: the shape behind it shows through
-    expect(wmf.bgColor).toBeUndefined()
-    expect(lazyWmf.bgColor).toBeUndefined()
-  })
-
-  it('a clrChange metafile drops the white DC backing (the recolor sees through it)', async () => {
-    const { deck } = await openPptx(enginePptx('01_standard_business.pptx'))
-    const slide = deck.slides[0]!
-    const el: any = {
-      id: 'pic_cc',
-      type: 'picture',
-      anchor: { spIndex: -1, originalXml: '', range: [0, 0] },
-      transform: {
-        offset: { x: 0, y: 0, cx: 1000000, cy: 1000000 },
-        rot: 0,
-        flipH: false,
-        flipV: false,
-      },
-      mediaRef: '',
-      dataUrl: 'data:image/x-emf;base64,AAAA',
-      clrChange: { from: '#FFFFFF', to: '#FFFFFF00' },
-    }
-    const rs = buildRenderSlide({ ...slide, elements: [el], decorations: [] }, deck.size, {
-      fitWidthPx: 1280,
-    })
-    const node = rs.nodes[0] as any
-    expect(node.bgColor).toBeUndefined()
-    expect(node.clrChange).toEqual({ from: '#FFFFFF', to: '#FFFFFF00' })
-
-    // non-white keys never touch the DC; an opaque white key recolors it
-    const build = (clrChange: any) =>
-      buildRenderSlide({ ...slide, elements: [{ ...el, clrChange }], decorations: [] }, deck.size, {
-        fitWidthPx: 1280,
-      }).nodes[0] as any
-    expect(build({ from: '#FF0000', to: '#00FF0000' }).bgColor).toBe('#FFFFFF')
-    expect(build({ from: '#FFFFFF', to: '#00FF00' }).bgColor).toBe('#00FF00')
-    // partial alpha stays on the backing (canvas accepts #RRGGBBAA)
-    expect(build({ from: '#FFFFFF', to: '#00FF0080' }).bgColor).toBe('#00FF0080')
+    expect(rs.nodes).toHaveLength(6)
+    for (const node of rs.nodes as any[]) expect(node.bgColor).toBeUndefined()
   })
 })
 

@@ -234,7 +234,8 @@ function tintFill(fill: RenderFill, tint: Tint): RenderFill {
   return fill
 }
 
-function seeThrough(fill: RenderFill): boolean {
+/** Whether what lies under a fill shows. */
+export function seeThrough(fill: RenderFill): boolean {
   if (fill.kind === 'solid') return isSheerColor(fill.color)
   if (fill.kind === 'gradient') return fill.stops.some((s) => isSheerColor(s.color))
   if (fill.kind === 'pattern') return isSheerColor(fill.fg) || isSheerColor(fill.bg)

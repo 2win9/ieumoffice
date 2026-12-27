@@ -19,7 +19,7 @@ import type {
   PictureRenderNode,
   GlyphRun,
 } from '@genoffice/pptx-render'
-import { graphemes, patternGrid } from '@genoffice/pptx-render'
+import { glowSpread, graphemes, patternGrid, shadowSigma } from '@genoffice/pptx-render'
 import { classifyCjkScript } from '../shared/cjk-script'
 import { parseSvgPath } from './edit-points'
 
@@ -515,6 +515,38 @@ export function isOverlayShadow(s: RenderShadow | undefined): boolean {
   return !!s && (!!s.inner || s.scaleX != null || s.scaleY != null || !!s.skewXDeg || !!s.skewYDeg)
 }
 
+/**
+ * What casts a shape's overlay shadow: {} = the filled silhouette, outlinePx = only the
+ * outline (unfilled shape), null = nothing. PowerPoint shadows what the shape paints.
+ */
+export function overlayShadowCaster(
+  shape: Pick<ShapeRenderNode, 'fill' | 'stroke' | 'shadow'>,
+): { outlinePx?: number } | null {
+  if (shape.shadow?.inner || shape.fill.kind !== 'none') return {}
+  return shape.stroke && shape.stroke.widthPx > 0 ? { outlinePx: shape.stroke.widthPx } : null
+}
+
+/** The path an overlay shadow traces: every stroked path for an outline, else the filled one */
+export function overlayShadowPath(
+  shape: Pick<ShapeRenderNode, 'pathData' | 'fillPathData' | 'strokePathData'>,
+  outline: boolean,
+): string | undefined {
+  const stroked = [shape.pathData, shape.strokePathData].filter(Boolean).join(' ')
+  return outline && stroked ? stroked : (shape.fillPathData ?? shape.pathData)
+}
+
+/** What a shape casts its overlay shadow or its glow from, in the shape's box */
+export function shadowGeom(shape: ShapeRenderNode, outline: boolean): ShadowGeom {
+  const { w, h } = shape.box
+  const path = overlayShadowPath(shape, outline)
+  if (path) return { kind: 'path', data: path }
+  if (shape.polygonPoints) return { kind: 'polygon', points: shape.polygonPoints }
+  const kind = presetToShapeKind(shape.presetGeometry)
+  if (kind === 'ellipse') return { kind: 'ellipse', w, h }
+  const plain = kind === 'roundRect' ? Math.min(w, h) * 0.167 : 0
+  return { kind: 'rect', w, h, cornerRadius: shape.cornerRadiusPx ?? plain }
+}
+
 /** Outer shadow → Konva shadow attributes; without a shadow, glow is approximated with a zero-offset shadow.
  * Overlay shadows (inner/perspective) are excluded here — see shapeShadowOverlay. */
 export function shadowToKonva(
@@ -540,7 +572,8 @@ export function shadowToKonva(
   if (!shadow) return {}
   return {
     shadowColor: normalizeColor(shadow.color),
-    shadowBlur: shadow.blurPx,
+    // a canvas shadow's gaussian is half its blur
+    shadowBlur: shadowSigma(shadow.blurPx) * 2,
     shadowOffsetX: shadow.offsetX,
     shadowOffsetY: shadow.offsetY,
     shadowEnabled: true,
@@ -593,8 +626,10 @@ export interface ShadowOverlay {
 const shadowOverlayCache = new Map<string, ShadowOverlay | null>()
 
 /** algn anchor → local point of the shape box the perspective transform pivots on ('b' is the OOXML default). */
-function algnPoint(algn: string | undefined, w: number, h: number): [number, number] {
+export function algnPoint(algn: string | undefined, w: number, h: number): [number, number] {
   const a = algn ?? 'b'
+  // 'ctr' is the middle; its letters are not sides
+  if (a === 'ctr') return [w / 2, h / 2]
   const x = a.includes('l') ? 0 : a.includes('r') ? w : w / 2
   const y = a.includes('t') ? 0 : a.includes('b') ? h : h / 2
   return [x, y]
@@ -613,9 +648,10 @@ export function shapeShadowOverlay(
   geom: ShadowGeom,
   boxW: number,
   boxH: number,
+  outlinePx?: number,
 ): ShadowOverlay | null {
   if (!shadow || !isOverlayShadow(shadow) || boxW < 1 || boxH < 1) return null
-  const key = JSON.stringify([shadow, geom, Math.round(boxW * 4), Math.round(boxH * 4)])
+  const key = JSON.stringify([shadow, geom, Math.round(boxW * 4), Math.round(boxH * 4), outlinePx])
   const hit = shadowOverlayCache.get(key)
   if (hit !== undefined) return hit
   if (shadowOverlayCache.size > 200) shadowOverlayCache.clear()
@@ -632,7 +668,7 @@ export function shapeShadowOverlay(
       ctx.clip(path, 'evenodd')
       // canvas shadow params live in device space (transforms don't apply to them)
       ctx.shadowColor = normalizeColor(shadow.color)
-      ctx.shadowBlur = shadow.blurPx * dpr
+      ctx.shadowBlur = shadowSigma(shadow.blurPx) * 2 * dpr
       ctx.shadowOffsetX = shadow.offsetX * dpr
       ctx.shadowOffsetY = shadow.offsetY * dpr
       const pad = shadow.blurPx + Math.abs(shadow.offsetX) + Math.abs(shadow.offsetY) + 4
@@ -652,7 +688,8 @@ export function shapeShadowOverlay(
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
     ctx.scale(dpr, dpr)
-    if (shadow.blurPx) ctx.filter = `blur(${shadow.blurPx / 2}px)`
+    // (a filter's lengths are in canvas pixels whatever the transform)
+    if (shadow.blurPx) ctx.filter = `blur(${shadowSigma(shadow.blurPx) * dpr}px)`
     const [ax, ay] = algnPoint(shadow.algn, boxW, boxH)
     ctx.translate(pad + shadow.offsetX + ax, pad + shadow.offsetY + ay)
     ctx.transform(
@@ -664,8 +701,14 @@ export function shapeShadowOverlay(
       0,
     )
     ctx.translate(-ax, -ay)
-    ctx.fillStyle = normalizeColor(shadow.color)
-    ctx.fill(path, 'evenodd')
+    if (outlinePx) {
+      ctx.strokeStyle = normalizeColor(shadow.color)
+      ctx.lineWidth = outlinePx
+      ctx.stroke(path)
+    } else {
+      ctx.fillStyle = normalizeColor(shadow.color)
+      ctx.fill(path, 'evenodd')
+    }
     return { canvas, x: -pad, y: -pad, w: boxW + 2 * pad, h: boxH + 2 * pad, under: true }
   }
   const built = build()
@@ -673,13 +716,77 @@ export function shapeShadowOverlay(
   return built
 }
 
-// softEdge feathering: source image + radius → offscreen canvas with edges fading to transparent (cached by url+radius)
-const featherCache = new Map<string, HTMLCanvasElement>()
+// Oldest first. A glow's canvas can run to megabytes and a resize asks for one per size on
+// the way, so what is kept is counted in bytes.
+const glowOverlayCache = new Map<string, ShadowOverlay>()
+const GLOW_CACHE_BYTES = 48 * 1024 * 1024
+let glowCacheBytes = 0
+const overlayBytes = (ov: ShadowOverlay) => ov.canvas.width * ov.canvas.height * 4
 
 /**
- * Soft-edge approximation: a blurred, inset rectangle as an alpha mask (destination-in).
- * srcRadPx is the feather radius in source-image pixel space (caller converts by display scale).
+ * A shape's glow as a canvas laid under it: the geometry filled and stroked wider by the
+ * glow's growth, blurred, in the glow's colour. Null where no 2D context exists (jsdom).
  */
+export function shapeGlowOverlay(
+  glow: RenderGlow,
+  geom: ShadowGeom,
+  boxW: number,
+  boxH: number,
+  opts: { strokePx: number; filled: boolean },
+): ShadowOverlay | null {
+  if (!(glow.blurPx > 0)) return null
+  const ratio = globalThis.devicePixelRatio || 1
+  const key = JSON.stringify([glow, geom, Math.round(boxW * 4), Math.round(boxH * 4), opts, ratio])
+  const hit = glowOverlayCache.get(key)
+  if (hit !== undefined) {
+    glowOverlayCache.delete(key)
+    glowOverlayCache.set(key, hit)
+    return hit
+  }
+  const build = (): ShadowOverlay | null => {
+    if (typeof document === 'undefined') return null
+    const { growPx, sigmaPx } = glowSpread(glow.blurPx)
+    const pad = Math.ceil(glow.blurPx * 1.2 + opts.strokePx / 2 + 4)
+    const w = Math.max(boxW, 0) + 2 * pad
+    const h = Math.max(boxH, 0) + 2 * pad
+    // soft all over: device resolution adds nothing, and a long thin line stays a small canvas
+    const dpr = Math.min(ratio, 2, 4096 / Math.max(w, h))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.ceil(w * dpr))
+    canvas.height = Math.max(1, Math.ceil(h * dpr))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    const path = geomPath2D(geom)
+    ctx.save()
+    ctx.scale(dpr, dpr)
+    ctx.translate(pad, pad)
+    ctx.filter = `blur(${sigmaPx * dpr}px)`
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+    ctx.lineWidth = opts.strokePx + 2 * growPx
+    ctx.fillStyle = '#000'
+    ctx.strokeStyle = '#000'
+    // one opaque silhouette: the fill and the stroke overlap, and the colour comes after
+    if (opts.filled) ctx.fill(path, 'evenodd')
+    ctx.stroke(path)
+    ctx.restore()
+    ctx.globalCompositeOperation = 'source-in'
+    ctx.fillStyle = normalizeColor(glow.color)
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    return { canvas, x: -pad, y: -pad, w, h, under: true }
+  }
+  const built = build()
+  if (!built) return null
+  glowOverlayCache.set(key, built)
+  glowCacheBytes += overlayBytes(built)
+  for (const [old, ov] of glowOverlayCache) {
+    if (glowCacheBytes <= GLOW_CACHE_BYTES || old === key) break
+    glowOverlayCache.delete(old)
+    glowCacheBytes -= overlayBytes(ov)
+  }
+  return built
+}
+
 const insetTileCache = new Map<string, HTMLCanvasElement>()
 
 /** Image composited into a transparent-padded tile per <a:stretch><a:fillRect> insets (negative insets crop). */
@@ -961,11 +1068,14 @@ export function processedImage(
   return src
 }
 
+/** How light PowerPoint takes a color to be when it recolors a picture (BT.709, 0..255) */
+const lightness = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+
 /** biLevel pixel mapping: luminance >= thresh (0-1) -> white, else black; alpha kept. */
 export function biLevelPixels(px: Uint8ClampedArray, thresh: number): void {
   const cut = thresh * 255
   for (let i = 0; i < px.length; i += 4) {
-    const lum = 0.299 * px[i]! + 0.587 * px[i + 1]! + 0.114 * px[i + 2]!
+    const lum = lightness(px[i]!, px[i + 1]!, px[i + 2]!)
     const v = lum >= cut ? 255 : 0
     px[i] = v
     px[i + 1] = v
@@ -1001,10 +1111,17 @@ export function biLevelImage(
 }
 
 /**
- * <a:lum> brightness/contrast: contrast scales around mid gray, then positive brightness
- * blends toward white / negative toward black. Calibrated against PowerPoint on a
- * bright=70% contrast=-70% washed-out photo box (navy 0.09 -> 0.813 measured on the ref).
+ * <a:lum> of a channel (0..1): the contrast is a slope about mid gray, and half the
+ * brightness is added before it, half after it. Measured on ramps PowerPoint drew with
+ * twelve pairs of values.
  */
+export function lumChannel(v: number, lum: Lum): number {
+  const slope = lum.contrast >= 0 ? 1 / (1 - Math.min(lum.contrast, 0.999)) : 1 + lum.contrast
+  const half = lum.bright / 2
+  return Math.max(0, Math.min(1, (v + half - 0.5) * slope + 0.5 + half))
+}
+
+/** <a:lum>: brightness and contrast. */
 export function lumImage(
   img: HTMLImageElement | HTMLCanvasElement,
   cacheKey: string,
@@ -1018,13 +1135,9 @@ export function lumImage(
     c.height = img.height || 1
     const ctx = c.getContext('2d')!
     ctx.drawImage(img, 0, 0)
-    const slope = lum.contrast >= 0 ? 1 / (1 - Math.min(lum.contrast, 0.99)) : 1 + lum.contrast
-    const lut = new Uint8ClampedArray(256)
-    for (let i = 0; i < 256; i++) {
-      let v = ((i / 255 - 0.5) * slope + 0.5) * 255
-      v = lum.bright >= 0 ? v + lum.bright * (255 - v) : v * (1 + lum.bright)
-      lut[i] = Math.max(0, Math.min(255, Math.round(v)))
-    }
+    const lut = Uint8ClampedArray.from({ length: 256 }, (_, i) =>
+      Math.round(lumChannel(i / 255, lum) * 255),
+    )
     try {
       const data = ctx.getImageData(0, 0, c.width, c.height)
       const px = data.data
@@ -1118,7 +1231,7 @@ export function duotoneImage(
       const data = ctx.getImageData(0, 0, c.width, c.height)
       const px = data.data
       for (let i = 0; i < px.length; i += 4) {
-        const lum = (0.299 * px[i]! + 0.587 * px[i + 1]! + 0.114 * px[i + 2]!) / 255
+        const lum = lightness(px[i]!, px[i + 1]!, px[i + 2]!) / 255
         px[i] = Math.round(d[0]! + (l[0]! - d[0]!) * lum)
         px[i + 1] = Math.round(d[1]! + (l[1]! - d[1]!) * lum)
         px[i + 2] = Math.round(d[2]! + (l[2]! - d[2]!) * lum)
@@ -1193,178 +1306,6 @@ export function imageHasAlpha(
     alphaCache.set(cacheKey, v)
   }
   return v
-}
-
-const clippedImageCache = new Map<string, HTMLCanvasElement>()
-
-/**
- * The picture drawn through its geometry clip on a box-sized canvas. A transparent
- * picture casts its shadow from these pixels (PowerPoint shadows the alpha silhouette,
- * not the frame), so no opaque backing shape is needed.
- */
-export function clippedImageCanvas(
-  img: HTMLImageElement | HTMLCanvasElement,
-  cacheKey: string,
-  w: number,
-  h: number,
-  clip: PictureClip,
-  crop: ReturnType<typeof cropToKonva>,
-): HTMLCanvasElement {
-  const key = `${cacheKey}|clipped:${w}x${h}|${clip.pathData ?? clip.polygonPoints?.join(',') ?? clip.cornerRadiusPx ?? 0}|${JSON.stringify(crop)}`
-  let c = clippedImageCache.get(key)
-  if (!c) {
-    c = document.createElement('canvas')
-    c.width = Math.max(1, Math.ceil(w))
-    c.height = Math.max(1, Math.ceil(h))
-    const ctx = c.getContext('2d')!
-    ctx.beginPath()
-    const p = tracePictureClip(ctx, clip, w, h)
-    if (p) ctx.clip(p)
-    else ctx.clip()
-    const dx = crop.x ?? 0
-    const dy = crop.y ?? 0
-    const dw = crop.width ?? w
-    const dh = crop.height ?? h
-    if (crop.crop)
-      ctx.drawImage(
-        img,
-        crop.crop.x,
-        crop.crop.y,
-        crop.crop.width,
-        crop.crop.height,
-        dx,
-        dy,
-        dw,
-        dh,
-      )
-    else ctx.drawImage(img, dx, dy, dw, dh)
-    if (clippedImageCache.size > 100) clippedImageCache.clear()
-    clippedImageCache.set(key, c)
-  }
-  return c
-}
-
-const imageShadowCache = new WeakMap<
-  HTMLCanvasElement,
-  Map<string, { canvas: HTMLCanvasElement; pad: number }>
->()
-
-/**
- * Only the shadow a canvas would cast: the source drawn with canvas shadow params,
- * then erased out of the result so the real picture paints exactly once on top.
- * Keyed by the source canvas itself (clippedImageCanvas already dedupes by image,
- * size, clip and crop), so two clips of one picture never share a silhouette.
- * The canvas is padded by `pad` on every side (draw it at -pad,-pad).
- */
-export function imageShadowCanvas(
-  src: HTMLCanvasElement,
-  shadow: ReturnType<typeof shadowToKonva>,
-): { canvas: HTMLCanvasElement; pad: number } {
-  const blur = shadow.shadowBlur ?? 0
-  const ox = shadow.shadowOffsetX ?? 0
-  const oy = shadow.shadowOffsetY ?? 0
-  const key = `${shadow.shadowColor},${blur},${ox},${oy}`
-  let perSrc = imageShadowCache.get(src)
-  if (!perSrc) {
-    perSrc = new Map()
-    imageShadowCache.set(src, perSrc)
-  }
-  let hit = perSrc.get(key)
-  if (!hit) {
-    const dpr = Math.min(globalThis.devicePixelRatio || 1, 2)
-    const pad = Math.ceil(blur * 2 + Math.abs(ox) + Math.abs(oy)) + 2
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.ceil((src.width + 2 * pad) * dpr))
-    canvas.height = Math.max(1, Math.ceil((src.height + 2 * pad) * dpr))
-    const ctx = canvas.getContext('2d')!
-    ctx.scale(dpr, dpr)
-    // canvas shadow params live in device space (transforms don't apply to them)
-    ctx.shadowColor = shadow.shadowColor ?? 'rgba(0,0,0,0)'
-    ctx.shadowBlur = blur * dpr
-    ctx.shadowOffsetX = ox * dpr
-    ctx.shadowOffsetY = oy * dpr
-    ctx.drawImage(src, pad, pad)
-    ctx.shadowColor = 'rgba(0,0,0,0)'
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.drawImage(src, pad, pad)
-    hit = { canvas, pad }
-    perSrc.set(key, hit)
-  }
-  return hit
-}
-
-/** Solid-fill shape with <a:softEdge>: the (rounded) rect pre-rendered with feathered edges. */
-const featherShapeCache = new Map<string, HTMLCanvasElement>()
-export function featheredShapeCanvas(
-  color: string,
-  w: number,
-  h: number,
-  radPx: number,
-  cornerRadiusPx = 0,
-  stroke?: { color: string; widthPx: number },
-): { canvas: HTMLCanvasElement; pad: number } {
-  const cw = Math.max(1, Math.round(w))
-  const ch = Math.max(1, Math.round(h))
-  const rad = Math.max(1, Math.round(radPx))
-  // Canvas strokes are centered on the path: pad the canvas so the outer half survives
-  const pad = stroke ? Math.ceil(stroke.widthPx / 2) : 0
-  const key = `${color}|${cw}|${ch}|${rad}|${Math.round(cornerRadiusPx)}|${stroke ? `${stroke.color}/${stroke.widthPx}` : ''}`
-  let c = featherShapeCache.get(key)
-  if (!c) {
-    c = document.createElement('canvas')
-    c.width = cw + 2 * pad
-    c.height = ch + 2 * pad
-    const ctx = c.getContext('2d')!
-    ctx.beginPath()
-    if (cornerRadiusPx > 0) ctx.roundRect(pad, pad, cw, ch, cornerRadiusPx)
-    else ctx.rect(pad, pad, cw, ch)
-    ctx.fillStyle = normalizeColor(color)
-    ctx.fill()
-    // The outline feathers together with the fill (PowerPoint applies softEdge to the composite)
-    if (stroke) {
-      ctx.strokeStyle = normalizeColor(stroke.color)
-      ctx.lineWidth = stroke.widthPx
-      ctx.stroke()
-    }
-    // Same alpha ramp as featheredImage: mask edge at 0.5r inset, blur 0.67r. The ramp
-    // starts from the composite's outer edge (stroke included) — the full padded canvas —
-    // so the padded outline half is inside the mask interior, not under its falloff.
-    ctx.globalCompositeOperation = 'destination-in'
-    ctx.filter = `blur(${(rad * 2) / 3}px)`
-    ctx.fillStyle = '#000'
-    ctx.fillRect(rad * 0.5, rad * 0.5, c.width - rad, c.height - rad)
-    if (featherShapeCache.size > 100) featherShapeCache.clear()
-    featherShapeCache.set(key, c)
-  }
-  return { canvas: c, pad }
-}
-
-export function featheredImage(
-  img: HTMLImageElement,
-  cacheKey: string,
-  srcRadPx: number,
-): CanvasImageSource {
-  const rad = Math.max(1, Math.round(srcRadPx))
-  const key = `${cacheKey}|${rad}`
-  let c = featherCache.get(key)
-  if (!c) {
-    c = document.createElement('canvas')
-    c.width = img.width || 1
-    c.height = img.height || 1
-    const ctx = c.getContext('2d')!
-    ctx.drawImage(img, 0, 0)
-    ctx.globalCompositeOperation = 'destination-in'
-    // PowerPoint's feather ramps from opaque at rad inside the edge to transparent AT the
-    // edge (50% alpha ~0.5r inside — NASA moon-limb measurement); a mask edge at 0.5r with
-    // a 0.67r blur (sigma r/3) reproduces that ramp. The previous 1.5r inset ate a full
-    // extra radius of image.
-    ctx.filter = `blur(${(rad * 2) / 3}px)`
-    ctx.fillStyle = '#000'
-    ctx.fillRect(rad * 0.5, rad * 0.5, c.width - rad, c.height - rad)
-    if (featherCache.size > 100) featherCache.clear()
-    featherCache.set(key, c)
-  }
-  return c
 }
 
 /**
