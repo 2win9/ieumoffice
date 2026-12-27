@@ -649,6 +649,7 @@ export function KbAskPanel({
     })
     return () => {
       // a question still being prepared must not start without its panel
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter: its latest value is meant
       askSeqRef.current++
       loopRef.current?.cancel()
       endRunScope()
