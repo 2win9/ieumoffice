@@ -53,6 +53,7 @@ export const vi = {
   editorHome: 'Trang chủ',
   instructionsChanged: 'Hướng dẫn đã thay đổi',
   memoryChanged: 'Bộ nhớ đã thay đổi',
+  sharedChanged: 'Nội dung dùng chung đã bị thay đổi bên ngoài ứng dụng này',
   view: 'Xem',
   memoryLong: 'Bộ nhớ đã dài',
   consolidate: 'Sắp xếp lại',

@@ -53,6 +53,7 @@ export const ko = {
   editorHome: '홈',
   instructionsChanged: '지침이 바뀌었습니다',
   memoryChanged: '기억이 바뀌었습니다',
+  sharedChanged: '공통 내용이 이 앱 밖에서 바뀌었습니다',
   view: '보기',
   memoryLong: '기억이 길어졌습니다',
   consolidate: '정리하기',

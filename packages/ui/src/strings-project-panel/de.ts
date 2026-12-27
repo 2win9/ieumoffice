@@ -54,6 +54,7 @@ export const de = {
   editorHome: 'Start',
   instructionsChanged: 'Die Anweisungen wurden geändert',
   memoryChanged: 'Das Gedächtnis wurde geändert',
+  sharedChanged: 'Die gemeinsamen Inhalte wurden außerhalb dieser App geändert',
   view: 'Anzeigen',
   memoryLong: 'Das Gedächtnis ist lang geworden',
   consolidate: 'Aufräumen',

@@ -54,6 +54,7 @@ export const nl = {
   editorHome: 'Start',
   instructionsChanged: 'De instructies zijn gewijzigd',
   memoryChanged: 'Het geheugen is gewijzigd',
+  sharedChanged: 'De gemeenschappelijke inhoud is buiten deze app gewijzigd',
   view: 'Bekijken',
   memoryLong: 'Het geheugen is lang geworden',
   consolidate: 'Opruimen',

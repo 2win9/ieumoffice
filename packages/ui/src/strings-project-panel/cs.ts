@@ -53,6 +53,7 @@ export const cs = {
   editorHome: 'Domů',
   instructionsChanged: 'Pokyny se změnily',
   memoryChanged: 'Paměť se změnila',
+  sharedChanged: 'Společný obsah byl změněn mimo tuto aplikaci',
   view: 'Zobrazit',
   memoryLong: 'Paměť je už dlouhá',
   consolidate: 'Uspořádat',

@@ -23,13 +23,21 @@ import {
   type ProjectSettings,
   type ProjectTrustPrompt,
 } from '@genoffice/project-store'
+import type { AlignMark } from '@genoffice/project-store/align-marks'
+import { BUNDLE_FILE } from '@genoffice/project-store/bundle-api'
 import type { KbRunScopes } from '../knowledge-base'
 import type { ProjectChatStore } from './chat-store'
 import type { ProjectFolderPickPurpose, ProjectTrustChoice } from './project-dialog-text'
 import { listIgnoredFiles, toEntry, withCloudFlags, type CloudOnlyResolver } from './project-files'
-import type { NewProjectRequest, ProjectGuide, SelectionTarget, TrustAsk } from './project-guide'
+import type {
+  ContextAsking,
+  NewProjectRequest,
+  ProjectGuide,
+  SelectionTarget,
+  TrustAsk,
+} from './project-guide'
 import { PROJECT_SCOPE_UNKNOWN, type ProjectFolderTools } from './project-tools'
-import { relativeInside } from './paths'
+import { canonicalPath, relativeInside, samePath } from './paths'
 
 /**
  * The shell main process's side of the project folder bridge (decision 0088,
@@ -146,6 +154,10 @@ export interface ProjectIpcDeps {
    * null. Asked only while the window's own panel has chosen nothing yet.
    */
   presetProjectOf?: (sender: number) => Promise<ProjectId | null> | ProjectId | null
+  /** an AI run started or ended in a window; also told when the window goes with its run on */
+  noteRun?: (sender: number, active: boolean) => void
+  /** the places the app aligned in a document and the person has not confirmed */
+  alignMarks?: (docPath: string) => Promise<AlignMark[]> | AlignMark[]
   platform?: NodeJS.Platform
 }
 
@@ -167,6 +179,8 @@ export interface ProjectIpcController {
    * Null for "no project" and for anything that is not an AI window.
    */
   windowProject(sender: number): Promise<ProjectId | null>
+  /** the aligned places of a document changed: its windows ask for them again */
+  alignMarksChanged(docPath: string): void
 }
 
 /** a request that names no usable project or chat id */
@@ -176,6 +190,16 @@ export const PROJECT_IPC_BAD_REQUEST = 'invalid project folder request'
 export const PROJECT_IPC_UNKNOWN_WINDOW = 'not an AI window'
 
 const EVENT_METHODS = Object.keys(PROJECT_FOLDER_EVENTS) as ProjectFolderEventMethod[]
+
+/** Editors that can hide text of a document from AIs; the others have nothing to say about it */
+const HIDING_EDITORS: ReadonlySet<ProjectEditor> = new Set<ProjectEditor>([
+  'docs',
+  'sheets',
+  'slides',
+  'hwp',
+  'markdown',
+  'html',
+])
 
 function record(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -243,6 +267,8 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
   const untitled = new Map<number, ProjectId | null>()
   /** window → the selection its panel was last given (getSelection / setSelection) */
   const chosen = new Map<number, ProjectId | null>()
+  /** windows an AI runs in */
+  const running = new Set<number>()
 
   let services: ProjectFolderServices | null = null
   const svc = (): ProjectFolderServices => {
@@ -273,7 +299,12 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     watchers.set(key, set)
   }
 
+  const endRun = (sender: number): void => {
+    if (running.delete(sender)) deps.noteRun?.(sender, false)
+  }
+
   const reset = (sender: number): void => {
+    endRun(sender)
     unwatch(sender)
     listening.delete(sender)
     untitled.delete(sender)
@@ -343,6 +374,16 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
   const docPathOf = (win: ProjectWindow): string | null =>
     win.kind === 'editor' ? win.docPath : null
 
+  /**
+   * Who asks for a request's context. Only `hiding` is the window's own word: nobody else
+   * knows its unsaved text. Null while an editor that can hide text did not give it.
+   */
+  const askingOf = (win: ProjectWindow, hiding: unknown): ContextAsking => {
+    const kind = win.kind === 'editor' ? win.editor : 'home'
+    const said = typeof hiding === 'boolean' ? hiding : null
+    return { kind, docPath: docPathOf(win), hiding: HIDING_EDITORS.has(kind) ? said : false }
+  }
+
   const targetOf = async (sender: number, win: ProjectWindow): Promise<SelectionTarget> => {
     if (win.kind === 'home') return { kind: 'home' }
     if (win.docPath) return { kind: 'document', path: win.docPath }
@@ -366,6 +407,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       [prompt.memory, join(root, N.dataDir, N.memoryFile)],
       [prompt.agents, join(root, N.rootAgentsFile)],
       [prompt.claude, join(root, N.rootClaudeFile)],
+      [prompt.shared.length > 0 ? '' : null, join(root, N.dataDir, BUNDLE_FILE)],
     ]
     let opened = false
     for (const [text, path] of files) {
@@ -514,7 +556,16 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     },
 
     // ---- one send ----
-    readContext: (_sender, raw) => svc().guide.readContext(projectIdOf(raw)),
+    noteRun: (sender, raw) => {
+      const active = record(raw).active
+      if (typeof active !== 'boolean') throw new Error(PROJECT_IPC_BAD_REQUEST)
+      if (!active) return endRun(sender)
+      windowOf(sender)
+      running.add(sender)
+      deps.noteRun?.(sender, true)
+    },
+    readContext: (sender, raw) =>
+      svc().guide.readContext(projectIdOf(raw), askingOf(windowOf(sender), record(raw).hiding)),
     openScope: (sender, raw) => svc().tools.openScope(sender, raw),
     closeScope: (sender, raw) => svc().tools.closeScope(sender, raw),
 
@@ -655,6 +706,12 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       if (target !== null) deliver(target, 'onOpenChat', event)
     },
 
+    // ---- places the app aligned ----
+    alignMarks: (sender) => {
+      const docPath = docPathOf(windowOf(sender))
+      return docPath && deps.alignMarks ? deps.alignMarks(docPath) : []
+    },
+
     // ---- project screen ----
     getProjectDetail: (_sender, raw) => svc().guide.getProjectDetail(projectIdOf(raw)),
     getSettings: (_sender, raw) => svc().guide.getSettings(projectIdOf(raw)),
@@ -758,6 +815,15 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
         return (await svc().guide.getSelection(await targetOf(sender, win))).projectId
       } catch {
         return null
+      }
+    },
+    alignMarksChanged(docPath) {
+      const changed = canonicalPath(docPath)
+      for (const [target, methods] of [...listening]) {
+        const win = methods.has('onAlignMarksChanged') ? deps.windowOf(target) : null
+        const open = win && docPathOf(win)
+        if (!open || !samePath(canonicalPath(open), changed, platform)) continue
+        if (!deps.send(target, PROJECT_FOLDER_EVENTS.onAlignMarksChanged, undefined)) forget(target)
       }
     },
   }

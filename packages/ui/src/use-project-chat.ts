@@ -73,6 +73,8 @@ export type ProjectChatBridge = ProjectSkillBridge &
     getProjectDetail?: ProjectFolderApi['getProjectDetail'] | undefined
     /** the app wrote part of a project in some window: memory and chats read again */
     onProjectChanged?: ProjectFolderApi['onProjectChanged'] | undefined
+    /** tells main an AI run starts or ended here; an older preload has no such call */
+    noteRun?: ProjectFolderApi['noteRun'] | undefined
   }
 
 /** The per-document chat store calls an earlier chat is continued with */
@@ -187,6 +189,11 @@ export interface ProjectChatOptions {
   onRemoteMessage?: ((entry: ProjectChatEntry) => void) | undefined
   /** most recent messages to load when a chat opens (default 200) */
   messageLimit?: number | undefined
+  /**
+   * Whether the document on screen hides something from AIs right now, saved or not (an
+   * editor that can hide text). Asked at each send; a failure counts as yes.
+   */
+  hidesSomething?: (() => boolean | Promise<boolean>) | undefined
 }
 
 export interface ProjectChatController {
@@ -217,11 +224,14 @@ export interface ProjectChatController {
   /** resolves when every record handed to `persist` so far was written (or failed) */
   settled(): Promise<void>
   /**
-   * Right before a send: feed the other window's finished exchanges into the
-   * loop, then read the project context and open the run scope.
+   * Right before a send: tell main that a run starts, feed the other window's finished
+   * exchanges into the loop, then read the project context and open the run scope.
    */
   prepareSend(): Promise<ProjectRunPrepared>
-  /** after the run (done, stopped or failed): close the run scope, feed what arrived meanwhile */
+  /**
+   * After the run (done, stopped or failed): tell main it ended, close the run scope, feed
+   * what arrived meanwhile.
+   */
   finishSend(): Promise<void>
   /** the document was saved (first save, save as): chat and choice stay (spec 5.3.6) */
   documentSaved(): Promise<void>
@@ -385,8 +395,16 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
         onUnwritable: () => {
           if (!state.unwritable) setState({ unwritable: true })
         },
+        hidesSomething: () => options.hidesSomething?.(),
       })
     : null
+
+  let running = false
+  /** main keeps the app from changing a document while an AI works in its window */
+  const noteRun = (active: boolean) => {
+    running = active
+    void Promise.resolve(bridge?.noteRun?.({ active })).catch(() => undefined)
+  }
 
   const resetTracking = (messages: readonly ChatMessage[] = []) => {
     known = new Set(messages.map((m) => m.seq))
@@ -617,6 +635,7 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
       epoch++
       for (const off of unsubscribe) off()
       unsubscribe = []
+      if (running) noteRun(false)
       void run?.finish()
     },
     async selectProject(projectId) {
@@ -719,11 +738,13 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
     },
     settled: () => writes,
     async prepareSend() {
+      noteRun(true)
       flush()
       if (!run) return { status: 'none' }
       return run.prepare()
     },
     async finishSend() {
+      noteRun(false)
       await run?.finish()
       flush()
     },

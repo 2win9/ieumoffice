@@ -53,6 +53,7 @@ export const ja = {
   editorHome: 'ホーム',
   instructionsChanged: '指示が変更されました',
   memoryChanged: '記憶が変更されました',
+  sharedChanged: '共通の内容がこのアプリの外で変更されました',
   view: '表示',
   memoryLong: '記憶が長くなりました',
   consolidate: '整理する',

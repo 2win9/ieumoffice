@@ -53,6 +53,7 @@ export const tr = {
   editorHome: 'Ana sayfa',
   instructionsChanged: 'Talimatlar değişti',
   memoryChanged: 'Bellek değişti',
+  sharedChanged: 'Ortak içerik bu uygulamanın dışında değiştirildi',
   view: 'Görüntüle',
   memoryLong: 'Bellek uzadı',
   consolidate: 'Toparla',

@@ -53,6 +53,7 @@ export const en = {
   editorHome: 'Home',
   instructionsChanged: 'The instructions changed',
   memoryChanged: 'The memory changed',
+  sharedChanged: 'The shared content was changed outside this app',
   view: 'View',
   memoryLong: 'The memory has grown long',
   consolidate: 'Tidy up',

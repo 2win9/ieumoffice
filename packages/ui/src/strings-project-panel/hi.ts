@@ -53,6 +53,7 @@ export const hi = {
   editorHome: 'होम',
   instructionsChanged: 'निर्देश बदल गए हैं',
   memoryChanged: 'स्मृति बदल गई है',
+  sharedChanged: 'साझा सामग्री इस ऐप के बाहर बदली गई',
   view: 'देखें',
   memoryLong: 'स्मृति लंबी हो गई है',
   consolidate: 'व्यवस्थित करें',

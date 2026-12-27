@@ -53,6 +53,7 @@ export const ru = {
   editorHome: 'Главная',
   instructionsChanged: 'Инструкции изменились',
   memoryChanged: 'Память изменилась',
+  sharedChanged: 'Общие данные изменены вне этого приложения',
   view: 'Показать',
   memoryLong: 'Память стала длинной',
   consolidate: 'Упорядочить',

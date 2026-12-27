@@ -53,6 +53,7 @@ export const zhTW = {
   editorHome: '首頁',
   instructionsChanged: '指引已變更',
   memoryChanged: '記憶已變更',
+  sharedChanged: '共用內容在此應用程式之外被變更了',
   view: '檢視',
   memoryLong: '記憶變長了',
   consolidate: '整理',

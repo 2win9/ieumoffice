@@ -37,7 +37,7 @@ function DismissButton({ lang, onDismiss }: { lang: Lang; onDismiss: () => void 
 }
 
 /**
- * One project notice in the AI panel: instructions or memory changed
+ * One project notice in the AI panel: instructions, memory or shared content changed
  * outside the app ("[View]"), memory grown long ("[Tidy up]"), instructions
  * cut, the folder cannot be written, or the one-time sync folder notice. The
  * button shows only when its handler is given; the caller decides how long
@@ -52,8 +52,11 @@ export function ProjectNoticeLine({
 }: {
   readonly lang: Lang
   readonly notice: ProjectNotice
-  /** "[View]": open the home project screen at that section */
-  readonly onView?: ((section: ProjectScreenSection) => void) | undefined
+  /**
+   * "[View]": open the project screen at that section; the project itself without one.
+   * Written as a method so that a panel's handler may still name its section as given.
+   */
+  onView?(section?: ProjectScreenSection): void
   /** "[Tidy up]": run the person-triggered memory consolidation */
   readonly onConsolidate?: (() => void) | undefined
   readonly onDismiss?: (() => void) | undefined
@@ -118,7 +121,7 @@ export function ProjectNoticeList({
 }: {
   readonly lang: Lang
   readonly notices: readonly ProjectNotice[]
-  readonly onView?: ((section: ProjectScreenSection) => void) | undefined
+  onView?(section?: ProjectScreenSection): void
   readonly onConsolidate?: (() => void) | undefined
   /** Called with the dismissed notice's index */
   readonly onDismiss?: ((index: number) => void) | undefined

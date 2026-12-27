@@ -264,6 +264,7 @@ const trustPrompt: ProjectTrustPrompt = {
   memory: null,
   agents: null,
   claude: null,
+  shared: [],
   foreignChats: [],
 }
 
@@ -392,6 +393,160 @@ describe('the asking window decides the document', () => {
       status: 'refused',
       reason: 'not-a-folder',
     })
+  })
+})
+
+describe('who asks for a request’s context', () => {
+  const askedAs = async (sender: number, hiding?: unknown) => {
+    t.guide.readContext.mockClear()
+    await t.call('readContext', sender, {
+      projectId: 'p1',
+      ...(hiding === undefined ? {} : { hiding }),
+      // none of this is the renderer's to say
+      kind: 'home',
+      docPath: 'C:/elsewhere/other.docx',
+    })
+    expect(t.guide.readContext).toHaveBeenCalledTimes(1)
+    const [project, asking] = t.guide.readContext.mock.calls[0] as unknown[]
+    expect(project).toBe('p1')
+    return asking
+  }
+
+  it('is the window as main knows it, with its word on whether its document hides something', async () => {
+    expect(await askedAs(DOCS, true)).toEqual({ kind: 'docs', docPath: DOC, hiding: true })
+    expect(await askedAs(DOCS, false)).toEqual({ kind: 'docs', docPath: DOC, hiding: false })
+    expect(await askedAs(UNTITLED, true)).toEqual({
+      kind: 'markdown',
+      docPath: null,
+      hiding: true,
+    })
+  })
+
+  it('is not known to hide nothing while an editor that can hide text does not say', async () => {
+    for (const editor of ['docs', 'sheets', 'slides', 'hwp', 'markdown', 'html'] as const) {
+      t.windows.set(DOCS, { kind: 'editor', editor, docPath: DOC })
+      expect(await askedAs(DOCS), editor).toEqual({ kind: editor, docPath: DOC, hiding: null })
+      expect(await askedAs(DOCS, 'no'), editor).toMatchObject({ hiding: null })
+    }
+  })
+
+  it('hides nothing in a window whose documents cannot, whatever the request says', async () => {
+    expect(await askedAs(HOME, true)).toEqual({ kind: 'home', docPath: null, hiding: false })
+    for (const editor of ['pdf', 'mindmap', 'epub', 'whiteboard', 'image', 'voice'] as const) {
+      t.windows.set(DOCS, { kind: 'editor', editor, docPath: DOC })
+      expect(await askedAs(DOCS, true), editor).toEqual({
+        kind: editor,
+        docPath: DOC,
+        hiding: false,
+      })
+    }
+  })
+
+  it('is refused for a window main does not know', async () => {
+    await expect(t.call('readContext', STRANGER, { projectId: 'p1' })).rejects.toThrow(
+      PROJECT_IPC_UNKNOWN_WINDOW,
+    )
+    expect(t.guide.readContext).not.toHaveBeenCalled()
+  })
+})
+
+describe('AI runs of a window', () => {
+  const runs = () => {
+    const noteRun = vi.fn()
+    t = setup({ noteRun })
+    return noteRun
+  }
+
+  it('are passed on as they start and end', async () => {
+    const noteRun = runs()
+    await t.call('noteRun', DOCS, { active: true })
+    await t.call('noteRun', HOME, { active: true })
+    await t.call('noteRun', DOCS, { active: false })
+    expect(noteRun.mock.calls).toEqual([
+      [DOCS, true],
+      [HOME, true],
+      [DOCS, false],
+    ])
+  })
+
+  it('end with the window, and when it loads a page anew', async () => {
+    const noteRun = runs()
+    await t.call('noteRun', DOCS, { active: true })
+    await t.call('noteRun', SHEETS, { active: true })
+    t.controller.reset(DOCS)
+    t.windows.delete(SHEETS)
+    t.controller.forget(SHEETS)
+    expect(noteRun.mock.calls.slice(2)).toEqual([
+      [DOCS, false],
+      [SHEETS, false],
+    ])
+    // nothing more to end
+    t.controller.forget(DOCS)
+    await t.call('noteRun', DOCS, { active: false })
+    expect(noteRun).toHaveBeenCalledTimes(4)
+  })
+
+  it('can still end after main lost sight of the window, but not start', async () => {
+    const noteRun = runs()
+    await t.call('noteRun', DOCS, { active: true })
+    t.windows.delete(DOCS)
+    await t.call('noteRun', DOCS, { active: false })
+    expect(noteRun).toHaveBeenLastCalledWith(DOCS, false)
+    await expect(t.call('noteRun', DOCS, { active: true })).rejects.toThrow(
+      PROJECT_IPC_UNKNOWN_WINDOW,
+    )
+    await expect(t.call('noteRun', HOME, { active: 'yes' })).rejects.toThrow(
+      PROJECT_IPC_BAD_REQUEST,
+    )
+    expect(noteRun).toHaveBeenCalledTimes(2)
+  })
+
+  it('go nowhere while nobody listens to them', async () => {
+    await t.call('noteRun', DOCS, { active: true })
+    t.controller.forget(DOCS)
+  })
+})
+
+describe('places the app aligned', () => {
+  const mark = { now: '3월 21일', before: '행사일은', after: '입니다' }
+  const changesTo = (target: number) =>
+    t.sent.filter(
+      (s) => s.target === target && s.channel === PROJECT_FOLDER_EVENTS.onAlignMarksChanged,
+    )
+
+  it('are those of the window’s own document', async () => {
+    const alignMarks = vi.fn(async (path: string) => (path === DOC ? [mark] : []))
+    t = setup({ alignMarks })
+    expect(await t.call('alignMarks', DOCS, { path: OUTSIDE_DOC })).toEqual([mark])
+    expect(await t.call('alignMarks', SHEETS)).toEqual([])
+    expect(alignMarks.mock.calls).toEqual([[DOC], [OUTSIDE_DOC]])
+  })
+
+  it('are none without a saved document, or while nobody knows any', async () => {
+    const alignMarks = vi.fn(async () => [mark])
+    t = setup({ alignMarks })
+    expect(await t.call('alignMarks', UNTITLED)).toEqual([])
+    expect(await t.call('alignMarks', HOME)).toEqual([])
+    expect(alignMarks).not.toHaveBeenCalled()
+    await expect(t.call('alignMarks', STRANGER)).rejects.toThrow(PROJECT_IPC_UNKNOWN_WINDOW)
+    t = setup()
+    expect(await t.call('alignMarks', DOCS)).toEqual([])
+  })
+
+  it('tell the windows of that document when they change', () => {
+    const second = 77
+    t.windows.set(second, { kind: 'editor', editor: 'docs', docPath: DOC })
+    for (const target of [DOCS, SHEETS, UNTITLED, HOME]) {
+      t.controller.listen(target, 'onAlignMarksChanged', true)
+    }
+    t.controller.alignMarksChanged(DOC)
+    expect(changesTo(DOCS)).toHaveLength(1)
+    for (const other of [SHEETS, UNTITLED, HOME, second]) expect(changesTo(other)).toEqual([])
+    // nothing is kept for a window that starts to listen later: it asks when it opens
+    t.controller.listen(second, 'onAlignMarksChanged', true)
+    expect(changesTo(second)).toEqual([])
+    t.controller.alignMarksChanged(DOC)
+    expect(changesTo(second)).toHaveLength(1)
   })
 })
 
@@ -563,6 +718,14 @@ describe('dialogs', () => {
       expect(t.dialogs.askTrust).toHaveBeenCalledTimes(2)
       expect(t.dialogs.askTrust).toHaveBeenLastCalledWith(DOCS, quoted)
       expect(result).toMatchObject({ status: 'added' })
+    })
+
+    it('opens the file the shared content is in', async () => {
+      const shared = [{ name: '날짜', kind: 'date' as const, text: '2027-03-21' }]
+      addWith({ ...trustPrompt, instructions: null, shared })
+      t.dialogs.askTrust.mockResolvedValueOnce('view').mockResolvedValueOnce('use')
+      expect(await t.call('addFolder', DOCS)).toMatchObject({ status: 'added' })
+      expect(t.openDocument.mock.calls).toEqual([[join(ROOT, '.ieumoffice', 'bundle.json')]])
     })
 
     it('keeps asking after each [view all] until the person answers', async () => {

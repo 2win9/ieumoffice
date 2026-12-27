@@ -98,6 +98,8 @@ export interface ProjectPanelOptions {
     | null
     | undefined
     | Promise<ProjectConsolidationRoute | null | undefined>
+  /** see `ProjectChatOptions.hidesSomething` */
+  hidesSomething?: (() => boolean | Promise<boolean>) | undefined
   /** tests inject one; the default is the window's `projectFolderApi` */
   bridge?: ProjectFolderApi | null | undefined
   /** tests inject one; the default is the window's `projectApi` */
@@ -196,6 +198,7 @@ export function useProjectPanel(options: ProjectPanelOptions): ProjectPanel {
     editor: options.editor,
     loop: options.loop,
     bridge,
+    hidesSomething: options.hidesSomething,
     ...(options.legacyApi !== undefined ? { legacyApi: options.legacyApi } : {}),
     onOpen: (opened) => {
       setForgotten(new Set())

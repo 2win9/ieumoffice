@@ -53,6 +53,7 @@ export const ms = {
   editorHome: 'Laman utama',
   instructionsChanged: 'Arahan telah berubah',
   memoryChanged: 'Memori telah berubah',
+  sharedChanged: 'Kandungan bersama telah diubah di luar aplikasi ini',
   view: 'Lihat',
   memoryLong: 'Memori sudah panjang',
   consolidate: 'Kemaskan',
