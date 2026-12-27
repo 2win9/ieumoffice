@@ -27,6 +27,8 @@ export interface FoundPlace {
   was: string
   /** the text that takes its place, in the notation used here; '' when it holds the current value */
   now: string
+  /** the value of the item this place holds, current or old, as its `HeldValue.value` */
+  held: string | number
   tier: PlaceTier
   /**
    * Set for a `check` place. `repeated-column`, `number-cell` and `kept-before`
