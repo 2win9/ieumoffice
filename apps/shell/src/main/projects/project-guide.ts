@@ -42,7 +42,7 @@ import {
   type StoredBundle,
 } from '@genoffice/project-store/bundle-api'
 import {
-  readProjectsSettings,
+  projectsSettingsReader,
   updateProjectsSettings,
   type StoredProjectsSettings,
 } from '../app-settings'
@@ -264,6 +264,7 @@ export class ProjectGuide {
   private readonly touchWrittenAt = new Map<ProjectId, number>()
   private touchTimer: ReturnType<typeof setTimeout> | null = null
   private readonly touchWriteMs: number
+  private readonly readSettings: () => StoredProjectsSettings
 
   constructor(private readonly deps: ProjectGuideDeps) {
     this.platform = deps.platform ?? process.platform
@@ -273,12 +274,14 @@ export class ProjectGuide {
     this.language = deps.language ?? (() => 'en')
     this.guard = new ProjectWriteGuard(this.platform)
     this.touchWriteMs = deps.touchWriteMs ?? PROJECT_TOUCH_WRITE_MS
+    this.readSettings = projectsSettingsReader(deps.settingsPath)
   }
 
   // ────────────────────────── settings ──────────────────────────
 
+  /** Only to look at: a change goes through `update` */
   private read(): StoredProjectsSettings {
-    return readProjectsSettings(this.deps.settingsPath)
+    return this.readSettings()
   }
 
   private update(change: (settings: StoredProjectsSettings) => void): StoredProjectsSettings {

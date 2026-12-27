@@ -118,6 +118,26 @@ describe('settings', () => {
     writeFileSync(settingsPath, '{broken')
     expect(await makeGuide().listProjects()).toEqual([])
   })
+
+  it('sees at once what something else wrote, and a file that is readable again', async () => {
+    const guide = makeGuide()
+    const folder = join(base, 'Trip')
+    mkdirSync(folder)
+    const added = await guide.addFolder(folder, never)
+    if (added.status !== 'added') throw new Error(added.status)
+    const { id } = added.project
+    expect(guide.projectRoot(id)).toBe(added.project.path)
+
+    const written = readFileSync(settingsPath, 'utf8')
+    writeFileSync(settingsPath, written.replaceAll('Trip', 'Journey'))
+    expect(guide.projectRoot(id)).toBe(added.project.path.replace('Trip', 'Journey'))
+    writeFileSync(settingsPath, '{broken')
+    expect(guide.projectRoot(id)).toBeNull()
+    writeFileSync(settingsPath, written)
+    expect(guide.projectRoot(id)).toBe(added.project.path)
+    rmSync(settingsPath)
+    expect(guide.projectRoot(id)).toBeNull()
+  })
 })
 
 describe('registration refusals', () => {
