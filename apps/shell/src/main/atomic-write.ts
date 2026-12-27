@@ -13,15 +13,26 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /// Not the electron-utils helper: that one falls back to an in-place write, this
 /// one must leave the destination untouched on failure (export-atomicity.test.ts).
-export function atomicWriteFile(filePath: string, data: Uint8Array): Promise<void> {
-  return viaTemp(filePath, (tmp) => writeFile(tmp, data))
+/// `beforeReplace` runs once the new bytes are on disk beside the destination and
+/// nothing slow is left to do: throwing there keeps the destination as it is.
+export function atomicWriteFile(
+  filePath: string,
+  data: Uint8Array,
+  beforeReplace?: () => Promise<void>,
+): Promise<void> {
+  return viaTemp(filePath, (tmp) => writeFile(tmp, data), beforeReplace)
 }
 
-async function viaTemp(filePath: string, fill: (tmp: string) => Promise<void>): Promise<void> {
+async function viaTemp(
+  filePath: string,
+  fill: (tmp: string) => Promise<void>,
+  beforeReplace?: () => Promise<void>,
+): Promise<void> {
   const tmp = tempPathBeside(filePath)
   try {
     await fill(tmp)
     await fsyncPath(tmp)
+    await beforeReplace?.()
     for (let attempt = 0; ; attempt += 1) {
       try {
         await rename(tmp, filePath)
