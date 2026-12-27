@@ -32,6 +32,8 @@ export interface ZipEntry {
   readonly name: string
   /** the data as it lies in the archive */
   readonly stored: Uint8Array
+  /** what the inflated bytes come to, as the archive declares it */
+  readonly size: number
   /** the inflated bytes; throws a `FileRefusal` when they are not what the archive says */
   read(): Uint8Array
 }
@@ -227,7 +229,7 @@ function contentOf(entry: Entry, stored: Uint8Array): Uint8Array {
 export function openZip(bytes: Uint8Array): ZipFile {
   const entries = readDirectory(bytes).entries.map((entry): ZipEntry => {
     const stored = bytes.subarray(entry.dataStart, entry.dataEnd)
-    return { name: entry.name, stored, read: () => contentOf(entry, stored) }
+    return { name: entry.name, stored, size: entry.size, read: () => contentOf(entry, stored) }
   })
   const byName = new Map(entries.map((entry) => [entry.name, entry]))
   return { entries, get: (name) => byName.get(name) }

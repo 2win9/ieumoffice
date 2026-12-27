@@ -3,7 +3,7 @@
  * of lists to choose from, and the lines printed above and below it.
  */
 import type { OfficeFile } from './ooxml'
-import { readSerial, type DateKind } from './sheet-dates'
+import { readSerial, type DateKind, type ReadDate } from './sheet-dates'
 import { cellAddress, formulaText, parseCell, printedTexts } from './sheet-refs'
 import type { PlaceWhere } from './types'
 import { detached, hasText, labelOf, unitSource, type UnitList } from './unit-list'
@@ -59,6 +59,19 @@ export class CellTexts {
   }
 }
 
+/** What a cell holds as the file was saved, also when a formula worked it out */
+export interface StoredCell {
+  sheet: string
+  row: number
+  column: number
+  /** what it reads as; '' for an empty cell */
+  text: string
+  /** set for a number, with what its format makes of it */
+  number?: { serial: number; date: ReadDate | null }
+  /** what names the cells right of it in its row: the first text of the row so far */
+  rowLabel: string | undefined
+}
+
 /** What the cells of every sheet of a workbook refer to */
 export interface Book {
   file: OfficeFile
@@ -70,6 +83,8 @@ export interface Book {
   /** how many cells use each shared text */
   uses: Map<number, number>
   hasFormulas: boolean
+  /** is told of every cell the file has, in order */
+  visit?(cell: StoredCell): void
 }
 
 const PRINTED = ['oddHeader', 'oddFooter', 'evenHeader', 'evenFooter', 'firstHeader', 'firstFooter']
@@ -155,6 +170,27 @@ export function readCells(
     )
   }
 
+  const storedCell = (): StoredCell => {
+    const at = { sheet, row, column, rowLabel }
+    const written = textOf(value)
+    if (type === 's') return { ...at, text: book.strings[Number(written)]?.text ?? '' }
+    if (type === 'inlineStr') return { ...at, text: textOf(inline) }
+    if (type === 'd') {
+      const [, date, time] = WRITTEN_DATE.exec(written) ?? []
+      const read: ReadDate | null = date
+        ? { kind: 'date', text: date }
+        : time
+          ? { kind: 'time', text: time }
+          : null
+      return { ...at, text: written, ...(read && { number: { serial: Number.NaN, date: read } }) }
+    }
+    const serial = Number(written || Number.NaN)
+    if (type !== 'n' || !Number.isFinite(serial)) return { ...at, text: written }
+    const format = book.formats[style] ?? null
+    const date = format && readSerial(serial, format, book.from1904)
+    return { ...at, text: written, number: { serial, date } }
+  }
+
   const finishCell = () => {
     let shown = ''
     if (formula !== null) {
@@ -179,6 +215,7 @@ export function readCells(
       }
     }
     if (rowLabel === undefined && hasText(shown)) rowLabel = labelOf(shown)
+    book.visit?.(storedCell())
   }
 
   /** where a rule or a list belongs: the first cell it is for */

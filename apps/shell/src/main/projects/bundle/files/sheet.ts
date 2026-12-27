@@ -6,7 +6,7 @@
 import { readCharts, shownPoints, type OnRange } from './chart'
 import { OfficeFile, readDiagrams } from './ooxml'
 import { readFile, type FileText } from './parts'
-import { CellTexts, readCells, readSharedStrings, type Book } from './sheet-cells'
+import { CellTexts, readCells, readSharedStrings, type Book, type StoredCell } from './sheet-cells'
 import { readComments } from './sheet-comments'
 import { formatKind, type DateKind } from './sheet-dates'
 import { editBook } from './sheet-edit'
@@ -169,7 +169,8 @@ function readDrawings(file: OfficeFile, { name, part }: SheetPart, texts: CellTe
   return list.done()
 }
 
-export function readBook(file: OfficeFile): Workbook {
+/** `visit` is told of every cell with the value it was saved with, formulas too */
+export function readBook(file: OfficeFile, visit?: (cell: StoredCell) => void): Workbook {
   const [main] = file.partsOf(MAIN)
   if (!main) throw new FileRefusal('damaged', 'no workbook in it')
   const { sheets, names, from1904 } = readMain(file, main)
@@ -183,6 +184,7 @@ export function readBook(file: OfficeFile): Workbook {
     texts: new CellTexts(),
     uses: new Map(),
     hasFormulas: false,
+    ...(visit && { visit }),
   }
   // a chart can show the cells of any sheet, so all of them are looked at before the cells
   const drawn = sheets.map((sheet) => readDrawings(file, sheet, book.texts))
@@ -204,11 +206,17 @@ export function readBook(file: OfficeFile): Workbook {
 
 const WORKBOOK = {
   open: (bytes: Uint8Array) => new OfficeFile(bytes),
-  read: readBook,
+  read: (file: OfficeFile) => readBook(file),
 }
 
 export function readSheet(bytes: Uint8Array): DocumentText | { refused: OpenRefusal } {
   return readFile(bytes, WORKBOOK)
+}
+
+/** Tells `visit` of every cell as it was saved, sheet by sheet. False when it cannot be read. */
+export function readStoredCells(bytes: Uint8Array, visit: (cell: StoredCell) => void): boolean {
+  const read = readFile(bytes, { ...WORKBOOK, read: (file) => readBook(file, visit) })
+  return !('refused' in read)
 }
 
 /** Throws when an edit cannot be made or the new bytes do not pass the checks */
