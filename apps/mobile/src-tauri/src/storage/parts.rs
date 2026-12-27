@@ -7,7 +7,7 @@
 
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ use uuid::Uuid;
 const PARTS_RELATIVE_DIR: &str = "ieum-tmp/parts";
 
 /// A staged file, as the commands that take one are given it. `bytes` is how long it has to be.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StagedParts {
     pub id: String,
@@ -35,7 +35,7 @@ impl PartsStore {
     }
 
     /// The file of a number that `begin` gave out; nothing else names a file here.
-    fn file(&self, id: &str) -> MobileResult<PathBuf> {
+    pub(crate) fn file(&self, id: &str) -> MobileResult<PathBuf> {
         let id = Uuid::try_parse(id).map_err(|e| invalid("mobile.parts.unknown", e.to_string()))?;
         Ok(self.dir.join(format!("{}.part", id.hyphenated())))
     }
