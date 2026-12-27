@@ -357,6 +357,9 @@ export interface PreviewManual {
   why: ManualReason
 }
 
+/** A place that still holds an old value after an alignment */
+export type LeftPlace = Omit<PreviewManual, 'why'>
+
 export interface PreviewDocument {
   path: string
   name: string
@@ -392,7 +395,7 @@ export interface AlignedDocument {
   /** Changed on disk, but the open tab still shows the old text */
   reopen?: 'stuck'
   /** Found by reading the written file again */
-  left: { old: PreviewManual[]; check: number; manual: number; near: number }
+  left: { old: LeftPlace[]; check: number; manual: number; near: number }
 }
 
 export type AlignResult =

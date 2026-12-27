@@ -18,7 +18,7 @@ import {
   isOpen,
   itemsOf,
   lookForOf,
-  manualPlace,
+  leftPlace,
   rivalsAmong,
   unitOf,
   type PreviewStore,
@@ -142,7 +142,7 @@ function leftIn(look: DocumentLook, isDone: (place: LookPlace) => boolean = () =
   const open = look.places.filter((place) => isOpen(place) && !isDone(place))
   const changeable = open.filter(({ manual }) => !manual)
   return {
-    old: changeable.filter(({ tier }) => tier === 'sure').map(manualPlace),
+    old: changeable.filter(({ tier }) => tier === 'sure').map(leftPlace),
     check: changeable.filter(({ tier }) => tier === 'check').length,
     manual: open.length - changeable.length,
     near: look.near.length,

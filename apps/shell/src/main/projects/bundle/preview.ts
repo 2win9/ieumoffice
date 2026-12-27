@@ -2,8 +2,8 @@ import type { ProjectId } from '@genoffice/project-store'
 import type {
   AlignPreview,
   DocumentRefusal,
+  LeftPlace,
   PreviewDocument,
-  PreviewManual,
   PreviewPlace,
   SharedCellRef,
   StoredBundle,
@@ -202,7 +202,7 @@ export class PreviewStore {
           ),
         ),
         near: { shown: near.slice(0, NEAR_SHOWN), more: Math.max(0, near.length - NEAR_SHOWN) },
-        manual: manual.map((place) => manualPlace(place)),
+        manual: manual.map((place) => ({ ...leftPlace(place), why: place.manual! })),
         kept,
       })
     }
@@ -252,12 +252,7 @@ function shownPlace(place: LookPlace, id: string, rivals: string[] | undefined):
   }
 }
 
-/**
- * A place as something that is only shown. A place the app could have changed has no reason
- * of its own (it is one of those an alignment left); the contract wants one, and `format` is
- * the one that says least.
- */
-export function manualPlace(place: LookPlace): PreviewManual {
-  const { sharedId, where, before, was, after, manual } = place
-  return { sharedId, where, before, was, after, why: manual ?? 'format' }
+/** The place as text, without a reason: what an alignment left is an ordinary place */
+export function leftPlace({ sharedId, where, before, was, after }: LookPlace): LeftPlace {
+  return { sharedId, where, before, was, after }
 }
