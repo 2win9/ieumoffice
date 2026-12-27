@@ -197,6 +197,11 @@ export function fakeBundleBridge(first: BundleSnapshot = snapshotOf()) {
     suggestions: vi.fn<ProjectBundleApi['suggestions']>(async () => []),
     addSuggestions: ok() as ReturnType<typeof vi.fn>,
     dismissSuggestion: ok() as ReturnType<typeof vi.fn>,
+    propose: vi.fn<ProjectBundleApi['propose']>(async () => ({ status: 'invalid', why: 'No.' })),
+    proposals: vi.fn<ProjectBundleApi['proposals']>(async ({ ids }) =>
+      ids.map((id) => ({ id, state: 'unknown', items: [] })),
+    ),
+    settleProposal: vi.fn<ProjectBundleApi['settleProposal']>(async () => ({ status: 'ok' })),
     onChanged: (listener: (event: { projectId: string }) => void) => {
       listeners.changed.add(listener)
       return () => listeners.changed.delete(listener)

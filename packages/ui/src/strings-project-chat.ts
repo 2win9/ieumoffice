@@ -14,6 +14,8 @@ const zh = {
   toolMemoryChanged: '已修改记忆：{text}',
   toolMemoryRemoved: '已删除记忆：{text}',
   toolRememberFailed: '无法记住：{text}',
+  toolProposeShared: '提议修改共享内容',
+  toolProposeSharedFailed: '未能提议修改共享内容',
 }
 
 export const PROJECT_CHAT_STRINGS = defineStrings({
@@ -27,6 +29,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Memory changed: {text}',
     toolMemoryRemoved: 'Memory removed: {text}',
     toolRememberFailed: 'Could not remember: {text}',
+    toolProposeShared: 'Proposed a change of the shared content',
+    toolProposeSharedFailed: 'Could not propose a change of the shared content',
   },
   ja: {
     toolListFiles: 'プロジェクトのファイル一覧を見ました',
@@ -37,6 +41,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: '記憶を修正：{text}',
     toolMemoryRemoved: '記憶を削除：{text}',
     toolRememberFailed: '記憶できません：{text}',
+    toolProposeShared: '共通内容の変更を提案しました',
+    toolProposeSharedFailed: '共通内容の変更を提案できませんでした',
   },
   ko: {
     toolListFiles: '프로젝트 파일 목록을 봤습니다',
@@ -47,6 +53,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: '기억 고침: {text}',
     toolMemoryRemoved: '기억 지움: {text}',
     toolRememberFailed: '기억하지 못함: {text}',
+    toolProposeShared: '공통 내용 바꾸기를 제안함',
+    toolProposeSharedFailed: '공통 내용 바꾸기를 제안하지 못함',
   },
   fr: {
     toolListFiles: 'Liste des fichiers du projet consultée',
@@ -57,6 +65,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Mémoire modifiée : {text}',
     toolMemoryRemoved: 'Mémoire supprimée : {text}',
     toolRememberFailed: 'Mémorisation impossible : {text}',
+    toolProposeShared: 'Modification du contenu commun proposée',
+    toolProposeSharedFailed: 'Impossible de proposer une modification du contenu commun',
   },
   de: {
     toolListFiles: 'Dateiliste des Projekts angesehen',
@@ -67,6 +77,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Merkliste geändert: {text}',
     toolMemoryRemoved: 'Aus der Merkliste entfernt: {text}',
     toolRememberFailed: 'Konnte nicht gemerkt werden: {text}',
+    toolProposeShared: 'Änderung der gemeinsamen Inhalte vorgeschlagen',
+    toolProposeSharedFailed: 'Änderung der gemeinsamen Inhalte konnte nicht vorgeschlagen werden',
   },
   es: {
     toolListFiles: 'Consultó la lista de archivos del proyecto',
@@ -77,6 +89,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Memoria cambiada: {text}',
     toolMemoryRemoved: 'Memoria borrada: {text}',
     toolRememberFailed: 'No se pudo recordar: {text}',
+    toolProposeShared: 'Propuso un cambio del contenido común',
+    toolProposeSharedFailed: 'No se pudo proponer un cambio del contenido común',
   },
   th: {
     toolListFiles: 'ดูรายการไฟล์ของโปรเจกต์แล้ว',
@@ -87,6 +101,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'แก้ไขความจำ: {text}',
     toolMemoryRemoved: 'ลบความจำ: {text}',
     toolRememberFailed: 'จำไว้ไม่ได้: {text}',
+    toolProposeShared: 'เสนอให้เปลี่ยนเนื้อหาที่ใช้ร่วมกัน',
+    toolProposeSharedFailed: 'เสนอให้เปลี่ยนเนื้อหาที่ใช้ร่วมกันไม่ได้',
   },
   id: {
     toolListFiles: 'Melihat daftar file proyek',
@@ -97,6 +113,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Ingatan diubah: {text}',
     toolMemoryRemoved: 'Ingatan dihapus: {text}',
     toolRememberFailed: 'Tidak dapat diingat: {text}',
+    toolProposeShared: 'Mengusulkan perubahan isi bersama',
+    toolProposeSharedFailed: 'Tidak dapat mengusulkan perubahan isi bersama',
   },
   ru: {
     toolListFiles: 'Просмотрен список файлов проекта',
@@ -107,6 +125,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Память изменена: {text}',
     toolMemoryRemoved: 'Удалено из памяти: {text}',
     toolRememberFailed: 'Не удалось запомнить: {text}',
+    toolProposeShared: 'Предложено изменить общие данные',
+    toolProposeSharedFailed: 'Не удалось предложить изменение общих данных',
   },
   ar: {
     toolListFiles: 'اطّلع على قائمة ملفات المشروع',
@@ -117,6 +137,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'تم تعديل الذاكرة: {text}',
     toolMemoryRemoved: 'تم الحذف من الذاكرة: {text}',
     toolRememberFailed: 'تعذّر التذكّر: {text}',
+    toolProposeShared: 'تم اقتراح تغيير في المحتوى المشترك',
+    toolProposeSharedFailed: 'تعذّر اقتراح تغيير في المحتوى المشترك',
   },
   pt: {
     toolListFiles: 'Consultou a lista de arquivos do projeto',
@@ -127,6 +149,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Memória alterada: {text}',
     toolMemoryRemoved: 'Memória apagada: {text}',
     toolRememberFailed: 'Não foi possível memorizar: {text}',
+    toolProposeShared: 'Propôs uma alteração do conteúdo comum',
+    toolProposeSharedFailed: 'Não foi possível propor uma alteração do conteúdo comum',
   },
   it: {
     toolListFiles: 'Ha consultato l’elenco dei file del progetto',
@@ -137,6 +161,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Memoria modificata: {text}',
     toolMemoryRemoved: 'Memoria eliminata: {text}',
     toolRememberFailed: 'Impossibile memorizzare: {text}',
+    toolProposeShared: 'Proposta una modifica dei contenuti comuni',
+    toolProposeSharedFailed: 'Impossibile proporre una modifica dei contenuti comuni',
   },
   pl: {
     toolListFiles: 'Przejrzano listę plików projektu',
@@ -147,6 +173,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Zmieniono pamięć: {text}',
     toolMemoryRemoved: 'Usunięto z pamięci: {text}',
     toolRememberFailed: 'Nie można zapamiętać: {text}',
+    toolProposeShared: 'Zaproponowano zmianę wspólnych treści',
+    toolProposeSharedFailed: 'Nie można zaproponować zmiany wspólnych treści',
   },
   cs: {
     toolListFiles: 'Prohlédnut seznam souborů projektu',
@@ -157,6 +185,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Paměť změněna: {text}',
     toolMemoryRemoved: 'Odstraněno z paměti: {text}',
     toolRememberFailed: 'Nelze zapamatovat: {text}',
+    toolProposeShared: 'Navržena změna společného obsahu',
+    toolProposeSharedFailed: 'Změnu společného obsahu nelze navrhnout',
   },
   nl: {
     toolListFiles: 'Bestandenlijst van het project bekeken',
@@ -167,6 +197,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Geheugen gewijzigd: {text}',
     toolMemoryRemoved: 'Uit geheugen verwijderd: {text}',
     toolRememberFailed: 'Kan niet onthouden: {text}',
+    toolProposeShared: 'Wijziging van de gedeelde inhoud voorgesteld',
+    toolProposeSharedFailed: 'Kan geen wijziging van de gedeelde inhoud voorstellen',
   },
   ms: {
     toolListFiles: 'Melihat senarai fail projek',
@@ -177,6 +209,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Ingatan diubah: {text}',
     toolMemoryRemoved: 'Ingatan dipadam: {text}',
     toolRememberFailed: 'Tidak dapat diingati: {text}',
+    toolProposeShared: 'Mencadangkan perubahan kandungan bersama',
+    toolProposeSharedFailed: 'Tidak dapat mencadangkan perubahan kandungan bersama',
   },
   he: {
     toolListFiles: 'עיין ברשימת הקבצים של הפרויקט',
@@ -187,6 +221,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'הזיכרון שונה: {text}',
     toolMemoryRemoved: 'נמחק מהזיכרון: {text}',
     toolRememberFailed: 'לא ניתן לזכור: {text}',
+    toolProposeShared: 'הוצע שינוי בתוכן המשותף',
+    toolProposeSharedFailed: 'לא ניתן להציע שינוי בתוכן המשותף',
   },
   hi: {
     toolListFiles: 'प्रोजेक्ट की फ़ाइल सूची देखी',
@@ -197,6 +233,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'याद बदली: {text}',
     toolMemoryRemoved: 'याद से हटाया: {text}',
     toolRememberFailed: 'याद नहीं रखा जा सका: {text}',
+    toolProposeShared: 'साझा सामग्री में बदलाव सुझाया',
+    toolProposeSharedFailed: 'साझा सामग्री में बदलाव नहीं सुझाया जा सका',
   },
   'zh-TW': {
     toolListFiles: '查看了專案檔案清單',
@@ -207,6 +245,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: '已修改記憶：{text}',
     toolMemoryRemoved: '已刪除記憶：{text}',
     toolRememberFailed: '無法記住：{text}',
+    toolProposeShared: '提議修改共用內容',
+    toolProposeSharedFailed: '無法提議修改共用內容',
   },
   vi: {
     toolListFiles: 'Đã xem danh sách tệp của dự án',
@@ -217,6 +257,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Đã sửa ghi nhớ: {text}',
     toolMemoryRemoved: 'Đã xóa ghi nhớ: {text}',
     toolRememberFailed: 'Không ghi nhớ được: {text}',
+    toolProposeShared: 'Đã đề xuất thay đổi nội dung chung',
+    toolProposeSharedFailed: 'Không đề xuất được thay đổi nội dung chung',
   },
   tr: {
     toolListFiles: 'Projenin dosya listesine bakıldı',
@@ -227,6 +269,8 @@ export const PROJECT_CHAT_STRINGS = defineStrings({
     toolMemoryChanged: 'Bellek değişti: {text}',
     toolMemoryRemoved: 'Bellekten kaldırıldı: {text}',
     toolRememberFailed: 'Hatırlanamadı: {text}',
+    toolProposeShared: 'Ortak içerikte değişiklik önerildi',
+    toolProposeSharedFailed: 'Ortak içerikte değişiklik önerilemedi',
   },
 })
 
