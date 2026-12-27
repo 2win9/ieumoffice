@@ -27,9 +27,12 @@ import {
   REPORT,
   save,
   share,
+  slidesIn,
   splitWith,
   tabsOf,
   textOf,
+  viewsOf,
+  windowPicture,
   type Made,
 } from './project-bundle-lib'
 import {
@@ -40,6 +43,7 @@ import {
   removeRun,
   scratch,
   shot,
+  shotPath,
   stubEverything,
 } from './project-folder-user-lib'
 
@@ -559,6 +563,146 @@ test('after a crash the tab of the project comes back with the documents', async
   }
 })
 
+for (const uiScale of [1, 1.5]) {
+  test(`the line above a document stands over it alone at ${uiScale * 100}%`, async () => {
+    test.setTimeout(180_000)
+    const own = `line-${uiScale}`
+    const world = await linkedProject(own, { uiScale })
+    const { app, page, tab, dir } = world
+    try {
+      await openDocument(app, page, dir, POST)
+      const word = await openDocument(app, page, dir, NOTICE)
+      const [post] = (await tabsOf(page)).filter((each) => isFile(each, POST))
+      await splitWith(app, page, post!.id)
+      await expect.poll(async () => (await viewsOf(app)).length).toBe(2)
+      const boundsOf = async (part: string) =>
+        (await viewsOf(app)).find(({ url }) => url.includes(part))!.bounds
+      const [wasWord, wasPost] = [await boundsOf('://docs/'), await boundsOf('://markdown/')]
+
+      await retype(word, '일시: 2027년 3월 28일(일) 오후 2시')
+      await save(app, word, NOTICE)
+      const line = page.locator('.save-notice-line')
+      await expect(line).toHaveCount(1, { timeout: 20_000 })
+      await expect(line).toContainText(`${NAME}의 다른 문서`)
+      await expect.poll(async () => (await boundsOf('://docs/')).y).toBeGreaterThan(wasWord.y)
+      // the document begins where its line ends, and the one beside it did not move
+      const box = (await line.boundingBox())!
+      const now = await boundsOf('://docs/')
+      expect(Math.abs(box.y - wasWord.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(box.y + box.height - now.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(box.x - wasWord.x)).toBeLessThanOrEqual(1)
+      expect(Math.abs(box.width - wasWord.width)).toBeLessThanOrEqual(1)
+      expect(now.y + now.height).toBe(wasWord.y + wasWord.height)
+      expect(await boundsOf('://markdown/')).toEqual(wasPost)
+      await writeFile(shotPath(`line-${uiScale}`), await windowPicture(app, page))
+
+      // the keyboard finds the line and goes back to the document from it
+      await app.evaluate(({ webContents }) => {
+        const contents = webContents
+          .getAllWebContents()
+          .find((c) => c.getURL().includes('://docs/'))
+        const key = {
+          type: 'keyDown',
+          key: 'F6',
+          control: true,
+          meta: false,
+          shift: false,
+          alt: false,
+        }
+        contents!.emit('before-input-event', { preventDefault: () => undefined }, key)
+      })
+      const align = line.getByRole('button', { name: '맞출 곳 보기' })
+      await expect(align).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(line).toHaveCount(1)
+
+      // closed without an answer, the document is again where it was and the tab still asks
+      await line.getByRole('button', { name: '닫기' }).click()
+      await expect(line).toHaveCount(0)
+      expect(await boundsOf('://docs/')).toEqual(wasWord)
+      await expect
+        .poll(async () => {
+          const { made } = await counted(tab)
+          return made.find(({ path }) => path === NOTICE)?.state.kind
+        })
+        .toBe('differs')
+      expect(await ask(tab, 'answerDiffers', { path: NOTICE, answer: 'keep' })).toEqual({
+        status: 'ok',
+      })
+      const left = (await counted(tab)).made.find(({ path }) => path === NOTICE)
+      expect(left?.state.kind).toBe('idle')
+    } catch (error) {
+      await shotOfAll(app)
+      throw error
+    } finally {
+      await finish(world)
+    }
+  })
+}
+
+/** Holds the moment in which a document is put in place until `letGo` is called */
+const holdWriting = (app: ElectronApplication) =>
+  app.evaluate((_electron, dir) => {
+    const files = process.getBuiltinModule('node:fs/promises')
+    const rename = files.rename
+    const held = globalThis as { __held?: boolean; __letGo?: () => void }
+    const free = new Promise<void>((resolve) => (held.__letGo = resolve))
+    files.rename = async (from, to) => {
+      if (String(to).includes(dir) && !String(to).includes('.ieumoffice') && !held.__held) {
+        held.__held = true
+        await free
+      }
+      return rename(from, to)
+    }
+  }, NAME)
+const isHeld = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as { __held?: boolean }).__held === true)
+const letGo = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as { __letGo?: () => void }).__letGo!())
+
+for (const name of [REPORT, BUDGET, DECK, NOTICE, POST] as const) {
+  test(`${name}: what is typed and saved while it is aligned is not lost`, async () => {
+    test.setTimeout(180_000)
+    const world = await linkedProject(`waiting-${MADE.indexOf(name)}`)
+    const { app, page, tab, dir, day } = world
+    const file = join(dir, name)
+    try {
+      const editor = await openDocument(app, page, dir, name)
+      await moveDay(tab, day, '2027-03-21')
+      await holdWriting(app)
+      const aligning = alignAll(tab, { path: name })
+      await expect.poll(() => isHeld(app)).toBe(true)
+      await edit(editor, name)
+      const saving = save(app, editor, name).catch(() => undefined)
+      await page.waitForTimeout(1_500)
+      await letGo(app)
+      const result = (await aligning).get(name)!
+      await saving
+      await page.waitForTimeout(3_000)
+      const text = await textOf(file, WORK)
+      if (name === NOTICE || name === POST) {
+        // these see that their file is another one, and ask: the words stay in the editor
+        expect(result).toMatchObject({ changed: 1, reopen: 'stuck' })
+        expect(text).toContain(ALIGNED[name])
+        expect((await recorded(app)).boxes).toHaveLength(1)
+        await expect(editor.getByText(EDITED).first()).toBeVisible()
+      } else {
+        // the others write what the person has: the alignment says that it did not come through
+        expect(result).toMatchObject({ changed: 0, refused: 'changed-since' })
+        expect(result.left.old).toHaveLength(1)
+        expect(text).not.toContain(ALIGNED[name])
+        if (name === DECK) expect(await slidesIn(file)).toBe(2)
+        else expect(text).toContain(EDITED)
+      }
+    } catch (error) {
+      await shotOfAll(app)
+      throw error
+    } finally {
+      await finish(world)
+    }
+  })
+}
+
 const PROPOSE = 'project_propose_shared'
 const propose = (value: string) => ({
   toolCalls: [
@@ -642,7 +786,7 @@ test('what a document hides goes into no request, saved or not', async () => {
     await editor.locator('.doc-editor').getByText('시민회관').first().click({ clickCount: 3 })
     await editor.locator('.doc-editor').getByText('시민회관').first().click({ button: 'right' })
     await editor.getByText('선택한 부분을 AI에서 숨기기').first().click()
-    await editor.locator('.modal .modal-actions button').last().click()
+    await editor.getByRole('dialog').getByRole('button').last().click()
     isWithheld(await asked(editor, '다시, 언제야?'))
     isWithheld(await asked(tab, '다시, 언제야?'))
 

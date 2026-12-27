@@ -138,6 +138,11 @@ export async function textOf(path: string, work: string): Promise<string> {
   return texts.map((text) => text.replace(/<[^>]*>/g, '')).join('\n')
 }
 
+export async function slidesIn(path: string): Promise<number> {
+  const zip = await JSZip.loadAsync(await readFile(path))
+  return Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).length
+}
+
 // ────────────────────────── the project's tab ──────────────────────────
 
 type Api = Omit<ProjectBundleApi, 'onChanged' | 'onShowView' | 'propose'>
@@ -432,4 +437,63 @@ export async function splitWith(app: ElectronApplication, shell: Page, id: strin
     await expect(shell.locator('.tab-split-hint')).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 15_000 })
   await call('endTornDrag')
+}
+
+export interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** Where the window has the documents in sight, by the title of their tab's page */
+export const viewsOf = (app: ElectronApplication): Promise<{ url: string; bounds: Rect }[]> =>
+  app.evaluate(({ BrowserWindow, WebContentsView }) => {
+    const views = BrowserWindow.getAllWindows()[0]!.contentView.children
+    return views.flatMap((view) =>
+      view instanceof WebContentsView && view.getVisible() && view.getBounds().width > 0
+        ? [{ url: view.webContents.getURL(), bounds: view.getBounds() }]
+        : [],
+    )
+  })
+
+/**
+ * A picture of the whole window: its own page, and over it the documents where they stand.
+ * No screenshot has both, for each of them is a page of its own.
+ */
+export async function windowPicture(app: ElectronApplication, shell: Page): Promise<Buffer> {
+  const pictures = await app.evaluate(async ({ BrowserWindow, WebContentsView }) => {
+    const views = BrowserWindow.getAllWindows()[0]!.contentView.children
+    const out: { data: string; x: number; y: number; width: number; height: number }[] = []
+    for (const view of views) {
+      if (!(view instanceof WebContentsView) || !view.getVisible()) continue
+      const image = await view.webContents.capturePage()
+      out.push({ data: image.toPNG().toString('base64'), ...view.getBounds() })
+    }
+    return out
+  })
+  const own = (await shell.screenshot({ type: 'png' })).toString('base64')
+  const whole = await shell.evaluate(
+    async ([page, views]) => {
+      const load = (data: string) => {
+        const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0))
+        return createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+      }
+      const base = await load(page)
+      const canvas = new OffscreenCanvas(base.width, base.height)
+      const context = canvas.getContext('2d')!
+      context.drawImage(base, 0, 0)
+      const ratio = base.width / innerWidth
+      for (const { data, x, y, width, height } of views) {
+        if (!data || width === 0) continue
+        context.drawImage(await load(data), x * ratio, y * ratio, width * ratio, height * ratio)
+      }
+      const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())
+      let text = ''
+      for (const byte of bytes) text += String.fromCharCode(byte)
+      return btoa(text)
+    },
+    [own, pictures] as const,
+  )
+  return Buffer.from(whole, 'base64')
 }
