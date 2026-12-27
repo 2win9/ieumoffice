@@ -69,6 +69,8 @@ export interface ProjectBundlesDeps {
   track(contents: WebContents): void
   send(target: number, channel: string, payload: unknown): boolean
   alignMarksChanged(path: string): void
+  /** an editor that has the file open all the time closes it, for another to take its place */
+  letGoOfFile(path: string): void
 }
 
 /** The folders of the projects are asked for many times in one reading */
@@ -155,7 +157,11 @@ export class ProjectBundles {
         void this.onSave?.projectChanged(projectId)
       },
       log,
-      writeFile: atomicWriteFile,
+      writeFile: (path, bytes, beforeReplace) =>
+        atomicWriteFile(path, bytes, async () => {
+          await beforeReplace?.()
+          deps.letGoOfFile(path)
+        }),
     })
     service.onMarksChanged(deps.alignMarksChanged)
     this.onSave = new OnSave({

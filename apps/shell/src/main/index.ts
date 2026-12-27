@@ -322,6 +322,7 @@ import {
   setSlidesShellWindow,
   setSlidesShowBleed,
   slidesFileRenamed,
+  letGoOfDeckFile,
 } from '../../../slides/src/main/slides-main'
 import { moveSlidesTemplateSelection } from '../../../slides/src/main/template-selection-ipc'
 import {
@@ -8012,6 +8013,7 @@ const projectBundles = new ProjectBundles({
   track: trackProjectContents,
   send: sendToContents,
   alignMarksChanged: (path) => projectFolderIpc?.alignMarksChanged(path),
+  letGoOfFile: letGoOfDeckFile,
 })
 
 function registerProjectFolderChannels(): void {

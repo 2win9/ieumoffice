@@ -602,6 +602,12 @@ function showDeck(wcId: number, session: Session | undefined): void {
   if (before && before !== session) closeFilesOf(sessionParts(before), keptParts())
 }
 
+/** Another part of the app is about to replace this file, which Windows refuses while a deck has
+ *  it open. The decks shown keep what they still need of it in memory. */
+export function letGoOfDeckFile(path: string): void {
+  keepInMemory(path, keptParts())
+}
+
 /** What was copied before may have been the last to need the file of a deck. */
 function copy(change: () => void): void {
   const before = copiedParts()

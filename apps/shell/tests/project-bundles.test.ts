@@ -1,5 +1,5 @@
 /** What the shell says of a document's windows and copies before the app may write it */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setOpenFilesSource } from '@genoffice/electron-utils'
@@ -125,6 +125,7 @@ beforeEach(() => {
     guide: () => ({}),
     index: () => null,
     refreshIndex: () => {},
+    letGoOfFile: (each: string) => void shell.calls.push(['letGo', each]),
   } as never)
   void bundles.service
 })
@@ -132,6 +133,20 @@ afterEach(() => {
   setOpenFilesSource(null)
   bundles.close()
   rmSync(base, { recursive: true, force: true })
+})
+
+describe('writing a document', () => {
+  it('has an editor let go of the file, once it is sure to be replaced', async () => {
+    const bytes = Buffer.from('new')
+    const refuse = async () => {
+      throw new Error('not now')
+    }
+    await expect(given().writeFile(path, bytes, refuse)).rejects.toThrow('not now')
+    expect(shell.calls).toEqual([])
+    await given().writeFile(path, bytes)
+    expect(shell.calls).toEqual([['letGo', path]])
+    expect(readFileSync(path, 'utf8')).toBe('new')
+  })
 })
 
 describe('the state of an open document', () => {
