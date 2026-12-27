@@ -98,6 +98,8 @@ describe('a rewritten document', () => {
   it('hands over memory of its own', () => {
     const { hash: whole, places } = found('txt', bytes, lookFor([DAY]))
     const { before, after } = done(rewriteDocument('txt', bytes, { hash: whole, places }))
+    // small ones of Node share theirs
+    expect(bytes.buffer.byteLength).toBeGreaterThan(bytes.byteLength)
     for (const own of [before, after]) expect(own.buffer.byteLength).toBe(own.byteLength)
     expect(before.buffer).not.toBe(after.buffer)
   })

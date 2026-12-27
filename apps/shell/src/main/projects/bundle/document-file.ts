@@ -62,7 +62,8 @@ export async function readDocumentFile(
       version = versionIn(info)
       if (info.size > MAX_FILE_BYTES) return { refused: 'too-large', version }
       if (isKnown(version)) return { version, bytes: null }
-      const bytes = Buffer.alloc(info.size)
+      // no `Buffer`: its `slice` is no copy, and small ones share their memory
+      const bytes = new Uint8Array(info.size)
       let at = 0
       while (at < bytes.length) {
         const { bytesRead } = await file.read(bytes, at, bytes.length - at, at)

@@ -126,7 +126,7 @@ function markAt(text: string, { start, end }: Span): AlignMark {
   return alignMarkAt(text.slice(from, end + MARK_REACH), start - from, end - from)
 }
 
-/** Bytes whose memory is their own, so that it can be handed to another thread */
+/** Plain bytes whose memory is their own, so that it can be handed to another thread */
 function owned(bytes: Uint8Array): Uint8Array {
   const isWhole = bytes.byteLength === bytes.buffer.byteLength
   return isWhole ? new Uint8Array(bytes.buffer as ArrayBuffer) : new Uint8Array(bytes)
@@ -134,9 +134,10 @@ function owned(bytes: Uint8Array): Uint8Array {
 
 export function rewriteDocument(
   ext: string,
-  bytes: Uint8Array,
+  file: Uint8Array,
   { hash, places }: RewriteRequest,
 ): RewriteResult {
+  const bytes = owned(file)
   const was = readDocument(ext, bytes)
   if ('refused' in was) return { status: 'refused', why: refusalFor(was.refused) }
   if (was.hash !== hash) return { status: 'changed-since' }
@@ -184,11 +185,10 @@ export function rewriteDocument(
       const move = { from: paragraphHash(text), to: paragraphHash(next) }
       moved.set(`${move.from} ${move.to}`, move)
     })
-    const before = owned(bytes)
     return {
       status: 'ok',
-      before,
-      after: after === bytes ? before.slice() : owned(after),
+      before: bytes,
+      after: after === bytes ? bytes.slice() : owned(after),
       afterHash: createHash('sha256').update(after).digest('hex'),
       changed: places.map((place) => changed.get(place)!),
       moved: [...moved.values()],
