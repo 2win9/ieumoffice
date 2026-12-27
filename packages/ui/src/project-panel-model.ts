@@ -311,7 +311,7 @@ export function projectFullTime(iso: string, lang: Lang): string {
 
 /** The button a notice line offers */
 export type ProjectNoticeAction =
-  /** "[View]": opens the project screen at that section; without one, the project itself */
+  /** "[View]": opens the project's settings at that section; without one, its documents */
   | { readonly type: 'view'; readonly section?: ProjectScreenSection }
   /** "[Tidy up]": the person-triggered memory consolidation */
   | { readonly type: 'consolidate' }

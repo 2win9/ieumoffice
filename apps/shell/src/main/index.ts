@@ -7775,7 +7775,7 @@ const projectTrackedContents = new Set<number>()
 
 /**
  * The "not on this PC" check for lists that are read often (the context file
- * names of every send, the project screen): a verdict is reused for a short
+ * names of every send, a project's settings): a verdict is reused for a short
  * while instead of starting the detector each time. Reads never use it.
  */
 const projectListCloudOnly = createCachedCloudResolver((paths) => resolveCloudOnly(paths))

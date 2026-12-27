@@ -458,7 +458,7 @@ describe('the same chat in two windows (spec 5.3.3)', () => {
   })
 })
 
-describe('opening a chat on request (project screen, spec 5.12)', () => {
+describe('opening a chat on request (spec 5.12)', () => {
   it('opens chat X when main says so', async () => {
     const { controller, fake, opened } = setup({
       selection: P1,
@@ -489,8 +489,6 @@ describe('opening a chat on request (project screen, spec 5.12)', () => {
       chats: { c9: [chatMessage({ seq: 1 }), chatMessage({ seq: 2, role: 'assistant' })] },
     })
     const started = controller.start()
-    // the home project screen handed it over before the window's selection came back
-    controller.openChatRef({ projectId: 'p1', chatId: 'c9' })
     fake.emitOpenChat({ projectId: 'p1', chatId: 'c9' })
     await started
     expect(controller.getState().ready).toBe(true)

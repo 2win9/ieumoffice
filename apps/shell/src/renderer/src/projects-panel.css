@@ -174,7 +174,10 @@
 }
 
 .projects-group-title {
-  margin-top: 24px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
 }
 
 .projects-list {

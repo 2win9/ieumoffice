@@ -130,7 +130,7 @@ export type SelectionTarget =
   | { kind: 'document'; path: string }
   /** A never-saved document; `projectId` is the project a create flow opened it in (spec 5.2, 6) */
   | { kind: 'untitled'; projectId?: ProjectId | null }
-  /** The home ask panel */
+  /** Home, which has no project */
   | { kind: 'home' }
 
 /** What the AI may see in one project: used by the tools and the file list */
@@ -1017,9 +1017,9 @@ export class ProjectGuide {
     return shared.items.length > 0 ? shared : undefined
   }
 
-  // ────────────────────────── project screen ──────────────────────────
+  // ────────────────────────── project settings ──────────────────────────
 
-  /** Everything the project screen shows, read as it is (trust does not hide it) */
+  /** Everything a project's settings show, read as it is (trust does not hide it) */
   async getProjectDetail(id: ProjectId): Promise<ProjectDetail> {
     const entry = this.entry(id)
     if (!entry) throw new Error(`unknown project ${id}`)
@@ -1065,7 +1065,7 @@ export class ProjectGuide {
   }
 
   /**
-   * Change trust from the project screen. `without` applies at once; `use` shows the
+   * Change trust from the project's settings. `without` applies at once; `use` shows the
    * trust prompt again when the folder holds anything to confirm, and a closed prompt
    * leaves the project as it was.
    */

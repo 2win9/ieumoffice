@@ -11,6 +11,11 @@
   zoom: var(--ui-scale);
 }
 
+/* left and right are the window's in every language, as the setting names them */
+[dir='rtl'] .project-tab {
+  flex-direction: row-reverse;
+}
+
 .project-ai.is-resizing {
   cursor: col-resize;
   user-select: none;
@@ -91,8 +96,8 @@
   scrollbar-width: thin;
 }
 
-/* the text size of the AI panels (Settings, General) */
-html[data-ai-font-size] .project-ai :is(.kb-ask-thread, .ai-composer) {
+/* the text size of the AI panels (Settings, General); the composer has it already */
+html[data-ai-font-size] .project-ai .kb-ask-thread {
   zoom: var(--ai-font-zoom, 1);
 }
 
