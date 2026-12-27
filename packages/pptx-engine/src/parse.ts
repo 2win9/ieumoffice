@@ -646,7 +646,7 @@ function parseSpShape(
     if (inherited != null) text.anchorCtr = inherited
   }
 
-  let stroke = parseStroke(spPr, ctx)
+  const stroke = parseStroke(spPr, ctx, styleRefStroke(node, ctx))
   let shadow = parseShadow(spPr, ctx)
   let glow = parseGlow(spPr, ctx)
   const reflection = parseReflection(spPr)
@@ -677,8 +677,6 @@ function parseSpShape(
         fill = tplFill ?? (phClr ? { type: 'solid', color: phClr } : undefined)
       }
     }
-    // explicit <a:ln><a:noFill/> (stroke === null) wins over the lnRef template
-    if (stroke === undefined) stroke = styleRefStroke(node, ctx)
     const effectRef = style['a:effectRef']
     const effectIdx = parseInt(String(effectRef?.['@_idx'] ?? '0'), 10) || 0
     const es =
@@ -767,30 +765,25 @@ function styleRefStroke(node: any, ctx: ParseContext): Stroke | undefined {
   )
 }
 
+/** The width of a line that states none, with no style to take one from (PowerPoint for Windows) */
+const LINE_WIDTH = 9525
+
 /**
- * <a:ln> stroke: fill (solid/gradient…) + width + dash + cap + arrowheads.
- * Returns undefined when a:ln is absent (nothing specified — callers may
- * inherit from p:style/lnRef) and null for an explicit <a:noFill/> (the
- * author turned the outline off — must NOT be upgraded to a theme stroke).
+ * <a:ln> stroke: fill (solid/gradient…) + width + dash + cap + arrowheads. What it leaves out
+ * comes from `base`, the line of the shape's style, each part by itself: PowerPoint for Windows
+ * does so with colour, width, dash, compound type and ends. Undefined when nothing gives it a
+ * colour, null for an explicit <a:noFill/> (the author turned the outline off).
  */
-function parseStroke(
-  spPr: any,
-  ctx: ParseContext,
-  fallbackColor?: string,
-): Stroke | null | undefined {
+function parseStroke(spPr: any, ctx: ParseContext, base?: Stroke): Stroke | null | undefined {
   const ln = spPr?.['a:ln']
-  if (!ln || typeof ln !== 'object') return undefined
+  if (!ln || typeof ln !== 'object') return base
   if ('a:noFill' in ln) return null
-  let fill = parseFill(ln, ctx)
-  // <a:ln> with no explicit fill is treated as "no stroke" (a full implementation would inherit the theme lnStyleLst);
-  // connectors are the exception: with no explicit fill use the caller's fallback color (a connector without a stroke is invisible)
-  if (!fill || fill.type === 'none') {
-    if (!fallbackColor) return undefined
-    fill = { type: 'solid', color: fallbackColor }
-  }
+  const own = parseFill(ln, ctx)
+  const fill = own && own.type !== 'none' ? own : base?.fill
+  if (!fill) return undefined
   const capMap: Record<string, Stroke['cap']> = { flat: 'flat', rnd: 'round', sq: 'square' }
-  const dash = ln['a:prstDash']?.['@_val']
-  const cap = ln['@_cap'] ? capMap[ln['@_cap']] : undefined
+  const dash = ln['a:prstDash']?.['@_val'] ?? ('a:custDash' in ln ? undefined : base?.dash)
+  const cap = ln['@_cap'] ? capMap[ln['@_cap']] : base?.cap
   const cmpdMap: Record<string, Stroke['compound']> = {
     sng: 'sng',
     dbl: 'dbl',
@@ -798,14 +791,14 @@ function parseStroke(
     thinThick: 'thinThick',
     tri: 'tri',
   }
-  const compound = ln['@_cmpd'] ? cmpdMap[ln['@_cmpd']] : undefined
+  const compound = ln['@_cmpd'] ? cmpdMap[ln['@_cmpd']] : base?.compound
   const join: Stroke['join'] =
-    'a:round' in ln ? 'round' : 'a:bevel' in ln ? 'bevel' : 'a:miter' in ln ? 'miter' : undefined
-  const headEnd = parseArrowEnd(ln['a:headEnd'])
-  const tailEnd = parseArrowEnd(ln['a:tailEnd'])
+    'a:round' in ln ? 'round' : 'a:bevel' in ln ? 'bevel' : 'a:miter' in ln ? 'miter' : base?.join
+  const headEnd = 'a:headEnd' in ln ? parseArrowEnd(ln['a:headEnd']) : base?.headEnd
+  const tailEnd = 'a:tailEnd' in ln ? parseArrowEnd(ln['a:tailEnd']) : base?.tailEnd
   return {
     fill,
-    width: intOr(ln['@_w'], 12700),
+    width: intOr(ln['@_w'], base?.width ?? LINE_WIDTH),
     ...(dash ? { dash: String(dash) } : {}),
     ...(cap ? { cap } : {}),
     ...(join ? { join } : {}),
@@ -843,22 +836,16 @@ function parseConnector(node: any, anchor: ByteAnchor, ctx: ParseContext): TextE
   const nvCxn = node['p:nvCxnSpPr']
   const name = nvCxn?.['p:cNvPr']?.['@_name']
   const prstGeom = spPr['a:prstGeom']
-  // Stroke priority: explicit <a:ln> (when it has no fill, complete the color from the lnRef reference color/dk1, keeping arrows and dashes)
-  // -> lnRef theme template -> dk1 solid-line fallback (a connector without a stroke is effectively invisible)
-  const refStroke = styleRefStroke(node, ctx)
-  const fallback =
-    (refStroke?.fill.type === 'solid' ? refStroke.fill.color : undefined) ??
-    ctx.theme?.colors?.['dk1'] ??
-    '#000000'
-  const explicitStroke = parseStroke(spPr, ctx, spPr?.['a:ln'] ? fallback : undefined)
-  // null = author explicitly disabled the outline; only an *absent* a:ln
-  // falls back (so an unstyled connector never turns invisible)
-  const stroke =
-    explicitStroke === null
-      ? undefined
-      : (explicitStroke ??
-        refStroke ??
-        ({ fill: { type: 'solid', color: fallback }, width: 12700 } satisfies Stroke))
+  // Explicit <a:ln> over the lnRef theme template; with neither to give it a colour, dk1
+  // (a connector without a stroke is effectively invisible)
+  const stroke = parseStroke(
+    spPr,
+    ctx,
+    styleRefStroke(node, ctx) ?? {
+      fill: { type: 'solid', color: ctx.theme?.colors?.['dk1'] ?? '#000000' },
+      width: LINE_WIDTH,
+    },
+  )
   // Attachment <a:stCxn>/<a:endCxn>: target shape cNvPr id + connection point index (for move-following)
   const cxnPr = nvCxn?.['p:cNvCxnSpPr']
   const st = cxnPr?.['a:stCxn']
