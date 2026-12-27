@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import type { DocumentRow } from '@genoffice/project-store/bundle-api'
+import { IconPlus } from '@genoffice/ui/icons'
 import { useProjectTabText } from '../i18n/project-tab'
 import { DocumentRows, type DocumentRowsProps } from './document-rows'
 import { sectionDrop, type DraggedDocument } from './section-drop'
@@ -44,6 +45,18 @@ export function DocumentSection(props: DocumentSectionProps): ReactElement {
         <p>
           {drop.waiting ? tx('madeDrop') : toConfirm > 0 && tx('toConfirm', { count: toConfirm })}
         </p>
+        {/* absent like the other changes of a document's role while none can be kept */}
+        {actions.setRole && (
+          <button
+            type="button"
+            className="project-link project-head-action"
+            aria-label={tx('addDocumentsAria')}
+            onClick={() => actions.onShow({ kind: 'pick' })}
+          >
+            <IconPlus />
+            {tx('addDocuments')}
+          </button>
+        )}
       </div>
       <DocumentRows {...props} role="made" labelledBy="project-made" moved={moved}>
         {rows.length === 0 && <p className="project-empty">{tx('madeEmpty')}</p>}

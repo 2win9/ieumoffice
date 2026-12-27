@@ -1,9 +1,13 @@
 import { vi } from 'vitest'
 import type { ProjectChangedEvent, ProjectListItem } from '@genoffice/project-store'
 import type {
+  AlignedDocument,
+  AlignPreview,
   BundleSnapshot,
   DocumentRow,
   PickableDocument,
+  PreviewDocument,
+  PreviewPlace,
   ProjectBundleApi,
   SharedRow,
   WorkspaceView,
@@ -85,6 +89,61 @@ export const PICKABLE: PickableDocument[] = [
   { path: 'old/plan 2026.hwp', name: 'plan 2026.hwp', ext: 'hwp', picked: false },
 ].map((each) => ({ ...each, editedAt: '2026-12-20T00:00:00.000Z' }))
 
+export function placeOf(id: string, patch: Partial<PreviewPlace> = {}): PreviewPlace {
+  return {
+    id,
+    sharedId: 'day',
+    where: { area: 'body' },
+    before: `${id}: `,
+    was: 'March 13',
+    now: 'March 21',
+    after: '.',
+    tier: 'sure',
+    ...patch,
+  }
+}
+
+export function previewDocument(
+  path: string,
+  places: PreviewPlace[],
+  patch: Partial<PreviewDocument> = {},
+): PreviewDocument {
+  return {
+    path,
+    name: path.slice(path.lastIndexOf('/') + 1),
+    open: false,
+    tracked: false,
+    places,
+    near: { shown: [], more: 0 },
+    manual: [],
+    kept: 0,
+    ...patch,
+  }
+}
+
+export function previewOf(
+  documents: PreviewDocument[],
+  patch: Partial<AlignPreview> = {},
+): AlignPreview {
+  return {
+    status: 'ok',
+    previewId: 'first',
+    askShort: [],
+    documents,
+    references: 0,
+    unread: [],
+    ...patch,
+  }
+}
+
+export function alignedDocument(
+  path: string,
+  changed: number,
+  patch: Partial<AlignedDocument> = {},
+): AlignedDocument {
+  return { path, changed, left: { old: [], check: 0, manual: 0, near: 0 }, ...patch }
+}
+
 export function fakeBundleBridge(first: BundleSnapshot = snapshotOf()) {
   const listeners = {
     changed: new Set<(event: { projectId: string }) => void>(),
@@ -120,6 +179,24 @@ export function fakeBundleBridge(first: BundleSnapshot = snapshotOf()) {
     seenMove: ok() as ReturnType<typeof vi.fn>,
     answerDiffers: ok() as ReturnType<typeof vi.fn>,
     openDocument: ok() as ReturnType<typeof vi.fn>,
+    preview: vi.fn<ProjectBundleApi['preview']>(async () => previewOf([])),
+    apply: vi.fn<ProjectBundleApi['apply']>(async () => ({
+      status: 'ok',
+      documents: [],
+      kept: 0,
+      references: 0,
+    })),
+    keep: ok() as ReturnType<typeof vi.fn>,
+    forgetKept: ok() as ReturnType<typeof vi.fn>,
+    setShort: saved() as ReturnType<typeof vi.fn>,
+    changes: vi.fn<ProjectBundleApi['changes']>(async () => null),
+    confirmChanges: ok() as ReturnType<typeof vi.fn>,
+    revert: vi.fn<ProjectBundleApi['revert']>(async () => ({ status: 'ok' })),
+    undoRevert: vi.fn<ProjectBundleApi['undoRevert']>(async () => ({ status: 'ok' })),
+    exportCopy: ok() as ReturnType<typeof vi.fn>,
+    suggestions: vi.fn<ProjectBundleApi['suggestions']>(async () => []),
+    addSuggestions: ok() as ReturnType<typeof vi.fn>,
+    dismissSuggestion: ok() as ReturnType<typeof vi.fn>,
     onChanged: (listener: (event: { projectId: string }) => void) => {
       listeners.changed.add(listener)
       return () => listeners.changed.delete(listener)
