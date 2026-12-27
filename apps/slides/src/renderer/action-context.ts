@@ -15,13 +15,16 @@ import type {
   MasterPartItem,
   PasteSlideMode,
   SectionInfo,
-  TransitionKind,
 } from '../shared/ipc'
 import type { BrushFormat } from './format-brush'
 import type { InkTool } from './ink'
+import type { PathPointMenuRow } from './motion-path-edit'
+import type { ContextTab } from './components/context-tabs'
 import type { SlidesViewMode } from './components/ribbon-shared'
 import type { CustomShow } from './slideshow-utils'
 import type { TableCellSelection } from './table-selection'
+import type { TableRibbon } from './use-table-tools'
+import type { TextRibbon } from './use-text-tools'
 
 type Set<T> = React.Dispatch<React.SetStateAction<T>>
 
@@ -41,11 +44,12 @@ export interface EditingState {
   sourceId: string
   caret?: EditCaret
   groupId?: string
-  replaceWith?: string
-  /** Open with the whole text selected (F2, WordArt placeholder) */
+  /** Open with the whole text selected (Enter, F2, WordArt placeholder) */
   selectAll?: boolean
   /** Fresh click-to-type text box: leaving it without typing deletes it (PowerPoint) */
   discardIfEmpty?: boolean
+  /** The editor that stood by for this edit and goes on with it (use-standby-editor.ts) */
+  session?: number
 }
 
 export interface EditingCellState {
@@ -53,8 +57,9 @@ export interface EditingCellState {
   row: number
   col: number
   caret?: EditCaret
-  replaceWith?: string
   selectAll?: boolean
+  /** Open with the text gone */
+  clear?: boolean
   /** Monotonic edit-session token so async blur commits never close a newer cell edit */
   session?: number
 }
@@ -75,6 +80,8 @@ export type CtxMenuState =
   | { kind: 'gap'; x: number; y: number; pos: number }
   /** Section header; sectionId null = the unsectioned lead group */
   | { kind: 'section'; x: number; y: number; sectionId: string | null }
+  /** A point or the line of a motion path in Edit Points */
+  | { kind: 'pathPoint'; x: number; y: number; rows: PathPointMenuRow[]; exit: () => void }
   | null
 
 export interface CropTargetState {
@@ -214,12 +221,13 @@ export interface ActionCtx {
   setAnimPainter: Set<AnimPainterState | null>
   /** Show/hide the selection pane (Alt+F10) */
   toggleSelectionPane: () => void
-  selAnim: number
-  setSelAnim: Set<number>
-  setHoverAnim: Set<{ nonce: number; items: AnimationItem[] } | null>
-  setTransition: Set<TransitionKind>
-  animByParagraph: boolean
-  timingIdx: number
+  /** Rows picked in the Animation Pane; none while objects on the slide are what is picked */
+  selAnims: number[]
+  setSelAnims: Set<number[]>
+  /** An effect played on the slide: one hovered in a gallery, or one just applied */
+  setHoverAnim: Set<{ nonce: number; items: AnimationItem[]; applied?: boolean } | null>
+  /** Preview > AutoPreview: an effect plays once when it is applied */
+  autoPreview: boolean
 
   // Show / presenter / rehearse
   slideShow: SlideShowState | null
@@ -247,6 +255,8 @@ export interface ActionCtx {
   overlayOpen: boolean
   cutoutTarget: CutoutTargetState | null
   setCutoutTarget: Set<CutoutTargetState | null>
+  /** Font…, Paragraph… and Paste Special… for the text picked or being typed */
+  textDialogs: Pick<TextRibbon, 'openFont' | 'openParagraph' | 'openPasteSpecial'>
   editPointsTarget: EditPointsState | null
   setEditPointsTarget: Set<EditPointsState | null>
   /** Edit Points commit (box-local px path); preview follows the adjust-handle gesture semantics */
@@ -260,7 +270,6 @@ export interface ActionCtx {
   redactDialog: RedactDialogState | null
   setRedactDialog: Set<RedactDialogState | null>
   setHfDialog: Set<HfDialogState | null>
-  setEqDialogOpen: Set<boolean>
   setChartDataDialogInit: Set<ChartDataDialogInit | null>
   setChartDataDialogOpen: Set<boolean>
   setFindOpen: Set<boolean>
@@ -302,6 +311,10 @@ export interface ActionCtx {
     preview?: boolean,
     groupId?: string,
   ) => Promise<void>
+  /** Bring up the tab of what was just inserted; one that is merely picked leaves the tab as it is */
+  openContextTab: (tab: ContextTab) => void
+  /** The commands for what is picked in a table */
+  table: TableRibbon
   /** Open the format-background pane (canvas context menu entry) */
   openBgFormat: () => void
   /** Open the format pane for the selection; 'size' lands on its Size & Properties tab */

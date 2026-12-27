@@ -13,13 +13,12 @@ import { armColorInput } from './color-input'
 import { ContextMenu, type CtxItem } from './components/ContextMenu'
 import { ShapeGalleryContent } from './components/ShapeGalleryPopover'
 import { IconShapes, IconTextBox } from './components/icons'
-import { defaultShapeStyle } from './default-shape'
-import { isLineDrawKind, type DrawRect } from './draw-shape'
-import { textBoxInsertSpec } from './textbox-insert'
+import { drawnObject, type DrawRect } from './draw-shape'
 import type { EditCaret } from './action-context'
 import type { EditParagraph, MasterPartItem } from '../shared/ipc'
 import { t } from './i18n/locale'
 import { setImageSource } from './image-loader'
+import { useNewObjectLook } from './use-new-object-look'
 
 interface Props {
   initialItems: MasterPartItem[]
@@ -39,6 +38,7 @@ export function MasterView({ initialItems, onClose }: Props) {
   )
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map())
   const [drawKind, setDrawKind] = useState<string | null>(null)
+  const drawLook = useNewObjectLook(drawKind, null)
   const [shapesOpen, setShapesOpen] = useState(false)
   const colorInputRef = useRef<HTMLInputElement>(null)
   const colorTargetRef = useRef<{ kind: 'fill' | 'stroke'; sourceId: string } | null>(null)
@@ -156,7 +156,7 @@ export function MasterView({ initialItems, onClose }: Props) {
           ? await window.slidesApi.masterEditFill({ sourceId: target.sourceId, fill: hex })
           : await window.slidesApi.masterEditStroke({
               sourceId: target.sourceId,
-              stroke: { color: hex, widthPt: 1 },
+              stroke: { color: hex },
             }),
       )
     },
@@ -168,29 +168,13 @@ export function MasterView({ initialItems, onClose }: Props) {
     setDrawKind(kind)
   }, [])
 
-  // Draw-mode commit: text box / shape / line onto the current part. A text box
-  // opens straight into typing like the slide path; shapes take the install's
-  // default shape style, lines a plain black stroke.
+  // Draw-mode commit onto the current part. A text box opens straight into typing like the slide path
   const commitDraw = useCallback(
     async (rect: DrawRect) => {
       const kind = drawKindRef.current
       setDraw(null)
       if (!kind || !slide) return
-      const box = kind === 'textbox' ? textBoxInsertSpec(rect) : null
-      const spec = box ?? rect
-      const r = await window.slidesApi.masterAddElement({
-        kind,
-        xPx: Math.round(spec.x),
-        yPx: Math.round(spec.y),
-        wPx: Math.round(spec.w),
-        hPx: Math.round(spec.h),
-        fitWidthPx: 1280,
-        ...(isLineDrawKind(kind)
-          ? { stroke: { color: '#000000', widthPt: 1 } }
-          : kind === 'textbox'
-            ? { bodyPr: box!.bodyPr }
-            : defaultShapeStyle()),
-      })
+      const r = await window.slidesApi.masterInsertObject(drawnObject(kind, rect))
       if (!r) return
       applyCurrent(r.slide)
       setSelectedIds([r.sourceId])
@@ -361,7 +345,7 @@ export function MasterView({ initialItems, onClose }: Props) {
               onMarqueeSelect={setSelectedIds}
               images={images}
               editingText={editing ? { sourceId: editing.sourceId } : null}
-              drawMode={drawKind ? { kind: drawKind } : null}
+              drawMode={drawKind ? { kind: drawKind, look: drawLook } : null}
               onDrawCommit={(rect) => void commitDraw(rect)}
               onDrawCancel={() => setDraw(null)}
             />
