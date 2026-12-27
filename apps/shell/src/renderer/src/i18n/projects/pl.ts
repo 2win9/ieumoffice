@@ -8,7 +8,6 @@ export const pl = {
   newNameLabel: 'Nazwa nowego projektu',
   create: 'Utwórz',
   cancel: 'Anuluj',
-  backToList: 'Wszystkie projekty',
   projectNameLabel: 'Nazwa projektu',
   saveName: 'Zapisz nazwę',
   renameHint: 'Folder zachowuje swoją nazwę.',

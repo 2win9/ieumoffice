@@ -8,7 +8,6 @@ export const ko = {
   newNameLabel: '새 프로젝트 이름',
   create: '만들기',
   cancel: '취소',
-  backToList: '모든 프로젝트',
   projectNameLabel: '프로젝트 이름',
   saveName: '이름 저장',
   renameHint: '폴더 이름은 그대로입니다.',

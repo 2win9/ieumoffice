@@ -8,7 +8,6 @@ export const he = {
   newNameLabel: 'שם הפרויקט החדש',
   create: 'יצירה',
   cancel: 'ביטול',
-  backToList: 'כל הפרויקטים',
   projectNameLabel: 'שם הפרויקט',
   saveName: 'שמירת השם',
   renameHint: 'שם התיקייה נשאר כפי שהוא.',

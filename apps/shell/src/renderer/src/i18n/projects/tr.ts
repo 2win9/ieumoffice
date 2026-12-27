@@ -9,7 +9,6 @@ export const tr = {
   newNameLabel: 'Yeni proje adı',
   create: 'Oluştur',
   cancel: 'İptal',
-  backToList: 'Tüm projeler',
   projectNameLabel: 'Proje adı',
   saveName: 'Adı kaydet',
   renameHint: 'Klasörün adı değişmez.',

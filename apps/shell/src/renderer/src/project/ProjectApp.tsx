@@ -3,13 +3,14 @@ import type { ReactElement } from 'react'
 import type { ProjectId, ProjectListItem } from '@genoffice/project-store'
 import { useAiFeaturesOn } from '../ai-features'
 import { useI18n } from '../locale'
-import { useProjectTabText } from '../i18n/project-tab'
+import { projectTabText, useProjectTabText } from '../i18n/project-tab'
 import { projectsText } from '../i18n/strings-projects'
 import { AlignView } from './AlignView'
 import { ChangesView } from './ChangesView'
 import { DocumentsView } from './DocumentsView'
 import { FirstPick } from './FirstPick'
 import { focusSpot, spotOf, useKeptFocus, type FocusSpot } from './focus'
+import { ProjectAiProvider } from './project-ai'
 import { ProjectAiPanel } from './ProjectAiPanel'
 import { ProjectHead } from './ProjectHead'
 import { ProjectSettings } from './ProjectSettings'
@@ -70,11 +71,15 @@ export function ProjectApp({ projectId }: { projectId: ProjectId }): ReactElemen
   if (!project) {
     return (
       <p className="project-notice" role="status">
-        {projectsText(lang, 'loadFailed')}
+        {projectTabText(lang, 'settings', 'gone')}
       </p>
     )
   }
-  return <ProjectScreen key={projectId} project={project} />
+  return (
+    <ProjectAiProvider key={projectId}>
+      <ProjectScreen project={project} />
+    </ProjectAiProvider>
+  )
 }
 
 function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement {
@@ -135,6 +140,17 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
     [project.id, show],
   )
 
+  // an editor's "[View]" or its picker: a section of the settings, else the documents
+  useEffect(
+    () =>
+      window.projectFolderApi?.onOpenProjectScreen?.(({ projectId, section }) => {
+        if (projectId === project.id) {
+          show(section ? { kind: 'settings', section } : { kind: 'documents' })
+        }
+      }),
+    [project.id, show],
+  )
+
   useEffect(() => {
     if (shown === 'documents') return
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -156,9 +172,9 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
         <div className="project-column">
           {view.kind === 'settings' && (
             <ProjectSettings
-              key={view.section}
               project={project}
               section={view.section ?? 'general'}
+              request={view}
               onBack={back}
               onShow={show}
             />

@@ -8,7 +8,6 @@ export const cs = {
   newNameLabel: 'Název nového projektu',
   create: 'Vytvořit',
   cancel: 'Zrušit',
-  backToList: 'Všechny projekty',
   projectNameLabel: 'Název projektu',
   saveName: 'Uložit název',
   renameHint: 'Složka si ponechá svůj název.',

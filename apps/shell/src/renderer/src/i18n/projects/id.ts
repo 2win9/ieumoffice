@@ -8,7 +8,6 @@ export const id = {
   newNameLabel: 'Nama proyek baru',
   create: 'Buat',
   cancel: 'Batal',
-  backToList: 'Semua proyek',
   projectNameLabel: 'Nama proyek',
   saveName: 'Simpan nama',
   renameHint: 'Nama folder tetap sama.',

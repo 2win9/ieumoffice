@@ -9,7 +9,7 @@ import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/ai-usage.css'
 import './home.css'
 import './tabbar.css'
-import { installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
 import { watchMcpOpenServer } from './mcp/mcp-open-request'
 
 installScreenTips()
@@ -23,6 +23,9 @@ if (IS_MAC) document.body.classList.add('vib')
 // non-mac: the tab strip doubles as the title bar (caption buttons overlay it)
 document.body.classList.add(IS_MAC ? 'mac' : 'overlay-title-bar')
 
+const query = new URLSearchParams(location.search)
+const mode = query.get('mode')
+
 // resolve the persisted language, first-run flag, and theme before first paint
 // so the UI never flashes (home showing briefly before the onboarding overlay)
 void Promise.all([
@@ -30,6 +33,13 @@ void Promise.all([
   // if the flag is unreadable, skip onboarding rather than block the home screen
   window.aiOffice.onboardingSeen().catch(() => true),
   window.aiOffice.getTheme().catch(() => 'system' as const),
+  // a project's tab has an AI panel: its side, and whether it starts folded
+  mode === 'project'
+    ? window.aiOffice
+        .getAiPanelPrefs()
+        .then(applyAiPanelPrefs)
+        .catch(() => undefined)
+    : undefined,
 ]).then(([lang, onboardingSeen, theme]) => {
   document.documentElement.lang = htmlLang(lang)
   document.documentElement.dir = htmlDir(lang)
@@ -39,6 +49,7 @@ void Promise.all([
   if (theme !== 'system') {
     document.documentElement.setAttribute('data-theme', theme)
   }
+  if (mode === 'project') window.aiOffice.onAiPanelPrefsChanged(applyAiPanelPrefs)
   window.aiOffice.onThemeChanged((next) => {
     if (next === 'system') document.documentElement.removeAttribute('data-theme')
     else document.documentElement.setAttribute('data-theme', next)
@@ -51,8 +62,6 @@ void Promise.all([
   // one. A static import meant Home's first paint paid for a manual nobody had
   // opened.
   // A project's tab is this bundle again, at ?mode=project&project=<id>.
-  const query = new URLSearchParams(location.search)
-  const mode = query.get('mode')
   const HelpScreen = React.lazy(() =>
     import('./i18n/help/HelpScreen').then((m) => ({ default: m.HelpScreen })),
   )

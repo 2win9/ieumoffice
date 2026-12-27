@@ -8,7 +8,6 @@ export const zhTW = {
   newNameLabel: '新專案名稱',
   create: '建立',
   cancel: '取消',
-  backToList: '所有專案',
   projectNameLabel: '專案名稱',
   saveName: '儲存名稱',
   renameHint: '資料夾名稱維持不變。',
