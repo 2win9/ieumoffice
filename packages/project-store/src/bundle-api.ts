@@ -144,6 +144,8 @@ export type DocumentRefusal =
   | 'locked'
   | 'cloud-only'
   | 'damaged'
+  /** The app has no way to read the text of this kind of file */
+  | 'unsupported'
   | 'too-large'
   /** A link, a junction, or a file with a second hard link */
   | 'linked-file'

@@ -2,10 +2,9 @@
 import { createHash } from 'node:crypto'
 import { readHidingMemoLabel } from '@genoffice/agent-core/hiding-memo'
 import { hidingMarksOf, parseFileToText } from '@genoffice/file-parse'
-import type { DocumentRefusal } from '@genoffice/project-store/bundle-api'
 import { isSameVersion, readDocumentFile, versionOf, type Refused } from './document-file'
 import { ALIGNABLE_EXTS, readDocument } from './files'
-import type { DocumentText, OpenRefusal, TextUnit } from './files/types'
+import type { DocumentText, TextUnit } from './files/types'
 import { openZip } from './files/zip'
 import type { BundleDocument, FileVersion } from './types'
 
@@ -69,10 +68,6 @@ function holdsTooMuch(ext: string, bytes: Uint8Array): boolean {
   }
 }
 
-/** Why a file cannot be read, as the person is told */
-export const refusalFor = (why: OpenRefusal): DocumentRefusal =>
-  why === 'unsupported' ? 'damaged' : why
-
 async function isHiding(ext: string, bytes: Uint8Array, text: DocumentText | null) {
   if (!HANGUL.has(ext)) return (await hidingMarksOf(`x.${ext}`, bytes)) !== 'none'
   // a Hangul file whose memos nobody could look at
@@ -100,7 +95,7 @@ export async function readText(
 
   const read = readDocument(ext, bytes)
   if (!('refused' in read)) return { ...read, version, hides: await isHiding(ext, bytes, read) }
-  if (read.refused !== 'unsupported') return { refused: refusalFor(read.refused), version }
+  if (read.refused !== 'unsupported') return { refused: read.refused, version }
 
   const parsed = await parseFileToText(path)
   const now = await versionOf(path)
@@ -108,7 +103,8 @@ export async function readText(
   // it reads the file by itself: the text of another version belongs to no hash here
   if (!isSameVersion(version, now)) return { refused: 'locked', version: now }
   if (!parsed.ok || parsed.text === undefined) {
-    return { refused: /password/i.test(parsed.error ?? '') ? 'password' : 'damaged', version }
+    if (/password/i.test(parsed.error ?? '')) return { refused: 'password', version }
+    return { refused: parsed.kind === 'unsupported' ? 'unsupported' : 'damaged', version }
   }
   return {
     version,

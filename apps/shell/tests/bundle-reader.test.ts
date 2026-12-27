@@ -211,11 +211,12 @@ describe('a format the app does not change', () => {
     expect(log).toHaveBeenCalledOnce()
   })
 
-  it('without a text is damaged', async () => {
+  it('says apart a broken file and a kind of file nobody can read', async () => {
     const reader = readerWithoutThreads()
-    const refused = { status: 'refused', why: 'damaged', version: { size: 4 } }
-    expect(await reader.look(save('a.pdf', 'text'), WHAT)).toMatchObject(refused)
-    expect(await reader.values(save('a.xyz', 'text'))).toMatchObject(refused)
+    const refused = (why: string) => ({ status: 'refused', why, version: { size: 4 } })
+    expect(await reader.look(save('a.pdf', 'text'), WHAT)).toMatchObject(refused('damaged'))
+    expect(await reader.look(save('a.xyz', 'text'), WHAT)).toMatchObject(refused('unsupported'))
+    expect(await reader.values(save('b.xyz', 'text'))).toMatchObject(refused('unsupported'))
   })
 })
 

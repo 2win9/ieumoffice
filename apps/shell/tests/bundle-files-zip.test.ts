@@ -220,3 +220,10 @@ describe('replacing entries', () => {
     )
   })
 })
+
+it('leaves the bytes it was given as they are, a Node buffer too', () => {
+  const file = Buffer.from(office())
+  const before = Buffer.copyBytesFrom(file)
+  replaceEntries(file, new Map([['Contents/a.xml', Buffer.from('<a>another text</a>')]]))
+  expect(file.equals(before)).toBe(true)
+})

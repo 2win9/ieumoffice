@@ -4,7 +4,6 @@
  */
 import { createHash } from 'node:crypto'
 import { alignMarkAt, type AlignMark } from '@genoffice/project-store/align-marks'
-import { refusalFor } from './document-text'
 import { editDocument, readDocument } from './files'
 import { editedText } from './files/text-file'
 import type { TextEdit, TextUnit, TypedEdit } from './files/types'
@@ -162,7 +161,7 @@ export function rewriteDocument(
   if (sha256(bytes) !== hash) return { status: 'changed-since' }
   try {
     const was = readBefore(ext, bytes, places)
-    if ('refused' in was) return { status: 'refused', why: refusalFor(was.refused) }
+    if ('refused' in was) return { status: 'refused', why: was.refused }
     const { edits, typed } = editsFor(places)
     const after = editDocument(ext, bytes, edits, typed)
     const now = readDocument(ext, after)

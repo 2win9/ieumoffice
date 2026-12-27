@@ -58,6 +58,7 @@ export const ko = {
   whyLocked: '다른 프로그램이 쓰고 있습니다.',
   whyCloudOnly: '클라우드에만 있는 파일입니다. 한 번 열면 내려받습니다.',
   whyDamaged: '파일이 깨져 읽을 수 없습니다.',
+  whyUnsupported: '이 형식의 글은 앱이 읽지 못합니다.',
   whyTooLarge: '파일이 너무 큽니다.',
   whyLinkedFile: '다른 곳에 있는 파일로 이어지는 링크입니다.',
   whyUnsaved: '저장하지 않은 변경이 있습니다. 먼저 저장해 주세요.',

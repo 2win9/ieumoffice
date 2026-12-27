@@ -235,6 +235,9 @@ export function openZip(bytes: Uint8Array): ZipFile {
   return { entries, get: (name) => byName.get(name) }
 }
 
+/** A `slice` of a Node buffer is the same memory, and the file read must stay as it is */
+const copyOf = (bytes: Uint8Array): Uint8Array => new Uint8Array(bytes)
+
 /** The two records of an entry with new content. A stored entry stays stored. */
 function packed(entry: Entry, bytes: Uint8Array, content: Uint8Array) {
   const data = entry.method === STORED ? content : deflateRawSync(content)
@@ -242,7 +245,7 @@ function packed(entry: Entry, bytes: Uint8Array, content: Uint8Array) {
   const crc = crc32(content)
   // the header with its own name but without its extra field, which may speak of the old sizes
   const nameEnd = entry.start + LOCAL_SIZE + viewOf(bytes).getUint16(entry.start + 26, true)
-  const header = bytes.slice(entry.start, nameEnd)
+  const header = copyOf(bytes.subarray(entry.start, nameEnd))
   const local = viewOf(header)
   local.setUint16(6, flags, true)
   local.setUint16(8, entry.method, true)
@@ -250,7 +253,7 @@ function packed(entry: Entry, bytes: Uint8Array, content: Uint8Array) {
   local.setUint32(18, data.length, true)
   local.setUint32(22, content.length, true)
   local.setUint16(28, 0, true)
-  const central = entry.central.slice()
+  const central = copyOf(entry.central)
   const listed = viewOf(central)
   listed.setUint16(8, flags, true)
   listed.setUint32(16, crc, true)
@@ -286,7 +289,7 @@ export function replaceEntries(
     let central: Uint8Array
     if (content === undefined) {
       add(bytes.subarray(entry.start, entry.end))
-      central = entry.central.slice()
+      central = copyOf(entry.central)
     } else {
       const records = packed(entry, bytes, content)
       records.local.forEach(add)
@@ -297,7 +300,7 @@ export function replaceEntries(
   }
   const directoryAt = at
   for (const entry of entries) add(centrals.get(entry)!)
-  const tail = end.slice()
+  const tail = copyOf(end)
   viewOf(tail).setUint32(12, at - directoryAt, true)
   viewOf(tail).setUint32(16, directoryAt, true)
   add(tail)

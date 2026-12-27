@@ -56,6 +56,7 @@ export const en = {
   whyLocked: 'Another program is using it.',
   whyCloudOnly: 'It is only in the cloud. Open it once to download it.',
   whyDamaged: "It is damaged and can't be read.",
+  whyUnsupported: "The app can't read the text of this kind of file.",
   whyTooLarge: 'It is too large.',
   whyLinkedFile: 'It is a link to a file kept somewhere else.',
   whyUnsaved: 'It has changes that are not saved. Save it first.',

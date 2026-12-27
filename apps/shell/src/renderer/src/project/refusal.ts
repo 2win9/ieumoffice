@@ -19,6 +19,7 @@ export const REFUSALS: Record<DocumentRefusal, RefusalText> = {
   locked: { why: 'whyLocked', step: 'again' },
   'cloud-only': { why: 'whyCloudOnly', step: 'open' },
   damaged: { why: 'whyDamaged' },
+  unsupported: { why: 'whyUnsupported' },
   'too-large': { why: 'whyTooLarge' },
   'linked-file': { why: 'whyLinkedFile' },
   unsaved: { why: 'whyUnsaved', step: 'open' },
