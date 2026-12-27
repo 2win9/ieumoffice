@@ -1147,6 +1147,17 @@ describe('what the user selected', () => {
     expect(plugin.selection()).toEqual({ ok: false, reason: 'unsupported' })
   })
 
+  it('leaves out a merged cell that only reaches into the block, as the editor does', () => {
+    // row 3 has 활동 and one cell over the columns 2 to 4
+    const { plugin, selectCells } = openForm((doc) => {
+      doc.insertTextInCellByPath(0, 1, cellPath(9), 0, '병합된 칸')
+    })
+    selectCells({ startRow: 0, startCol: 2, endRow: 2, endCol: 3 })
+    expect(texts(plugin.selection())).toEqual(['소속', '비고', '기존 내용'])
+    selectCells({ startRow: 1, startCol: 0, endRow: 2, endCol: 1 })
+    expect(texts(plugin.selection())).toEqual(['연락처', '활동', '병합된 칸'])
+  })
+
   it('treats a selection of no characters as none', () => {
     const { plugin, select } = openForm()
     select(inBody(0, 2), inBody(0, 2))

@@ -74,11 +74,13 @@ export function createPdfEditorKind(deps: PdfKindDeps = {}): EditorKind {
       isUntitled,
       recoveryBytesBase64,
       recoveryBytes,
+      recoveryEdits,
       initialLocation,
     }): Promise<EditorOpened> {
       const lang = await appLang(client)
       const [view, edit] = await Promise.all([import('./view'), import('./edit')])
       let model: PdfOpenedDocument
+      const pending = recoveryEdits ? await edit.readPendingEdits(recoveryEdits) : undefined
       try {
         const bytes =
           recoveryBytes ??
@@ -124,6 +126,7 @@ export function createPdfEditorKind(deps: PdfKindDeps = {}): EditorKind {
             : edit.startPdfEditDocument(host, model, {
                 ...deps.edit,
                 session,
+                pending,
                 unlockProbe: deps.unlockProbe ?? view.pcUnlockProbe,
                 ...(jumpLocation ? { initialLocation: jumpLocation } : {}),
                 onModelReplaced: (next) => {

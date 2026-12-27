@@ -110,6 +110,11 @@ export function mediaLineForModel(node: RenderNode): string | null {
  */
 export function redactLabelsOf(slide: { nodes: RenderNode[] }): string[] {
   const seen = new Set<string>()
+  const visitLines = (lines: TextLine[]) => {
+    for (const line of lines) {
+      for (const r of line.runs) if (r.redact) seen.add(r.redact)
+    }
+  }
   const visit = (nodes: RenderNode[]) => {
     for (const n of nodes) {
       if (n.type === 'group') {
@@ -120,27 +125,15 @@ export function redactLabelsOf(slide: { nodes: RenderNode[] }): string[] {
         seen.add(n.redact)
         continue
       }
-      if (!isTextNode(n)) continue
-      for (const line of linesOf(n)) {
-        for (const r of line.runs) if (r.redact) seen.add(r.redact)
+      if (n.type === 'table') {
+        for (const cell of n.cells) visitLines(linesOf(cell))
+        continue
       }
+      if (isTextNode(n)) visitLines(linesOf(n))
     }
   }
   visit(slide.nodes)
   return [...seen]
-}
-
-/**
- * Whether the model's view of a slide differs from the reader's: something on it is
- * withheld, in a table cell too. It compares the two readings `textForModel` gives, so it
- * holds no rule of its own about what a mark is.
- */
-export function withholdsSomething(slide: { nodes: RenderNode[] }): boolean {
-  return slide.nodes.some((node) =>
-    node.type === 'group'
-      ? withholdsSomething({ nodes: node.children })
-      : textForModel(node) !== textForModel(node, true),
-  )
 }
 
 /**

@@ -1,9 +1,10 @@
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use crate::hwp::{HwpFixPayload, TabSpot};
+use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use crate::storage::{
     HwpBackupEntry, MobileDocFormat, MobileDocSession, MobileFileService, MobileShareMode,
-    PdfStageTarget, ReadFileBytesResult, RecentDocEntry, RecoveryEntry, RestoreBackupResult,
-    RestoreTarget, SaveFileBytesResult, StagedParts, TextProbeResult, TextRangeResult,
+    PdfStageTarget, ReadFileBytesResult, RecentDocEntry, RecoveryDocument, RecoveryEntry,
+    RecoveryState, RestoreBackupResult, RestoreTarget, SaveFileBytesResult, StagedParts, TextProbeResult, TextRangeResult,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -135,6 +136,16 @@ pub async fn mobile_parts_discard(
         Ok(OkResult { ok: true })
     })
     .await
+}
+
+/// Copies the PDF of a session among the staged files, from its own file.
+#[tauri::command]
+pub async fn mobile_parts_copy_document(
+    state: State<'_, Arc<MobileFileService>>,
+    session_id: String,
+) -> MobileResult<StagedParts> {
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || svc.parts_copy_document(&session_id)).await
 }
 
 fn no_contents() -> MobileError {
@@ -322,6 +333,81 @@ pub fn mobile_recovery_discard(
 ) -> MobileResult<OkResult> {
     state.recovery_discard(&doc_key)?;
     Ok(OkResult { ok: true })
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryBegun {
+    pub copy_id: String,
+}
+
+/// Begins a recovery copy that is a document and a log of its edits (`storage/recovery.rs`).
+#[tauri::command]
+pub async fn mobile_recovery_begin(
+    state: State<'_, Arc<MobileFileService>>,
+    doc_key: String,
+    bytes_base64: Option<String>,
+    parts: Option<StagedParts>,
+) -> MobileResult<RecoveryBegun> {
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || {
+        let copy_id = match (parts, bytes_base64) {
+            (Some(parts), _) => {
+                svc.recovery_begin(&doc_key, RecoveryDocument::File(&svc.parts_path(&parts)?))?
+            }
+            (None, Some(text)) => {
+                let bytes = B64.decode(text).map_err(|e| {
+                    MobileError::with_detail(
+                        MobileErrorCode::InvalidArgument,
+                        "mobile.decode.base64",
+                        e.to_string(),
+                    )
+                })?;
+                svc.recovery_begin(&doc_key, RecoveryDocument::Bytes(&bytes))?
+            }
+            (None, None) => return Err(no_contents()),
+        };
+        Ok(RecoveryBegun { copy_id })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mobile_recovery_append(
+    service: State<'_, Arc<MobileFileService>>,
+    doc_key: String,
+    copy_id: String,
+    offset: u64,
+    chunk_base64: String,
+    state: Option<RecoveryState>,
+) -> MobileResult<PartsLength> {
+    let svc = service.inner().clone();
+    run_blocking_file_op(move || {
+        Ok(PartsLength {
+            bytes: svc.recovery_append(&doc_key, &copy_id, offset, &chunk_base64, state.as_ref())?,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mobile_recovery_read_document(
+    state: State<'_, Arc<MobileFileService>>,
+    doc_key: String,
+) -> MobileResult<tauri::ipc::Response> {
+    let svc = state.inner().clone();
+    let bytes = run_blocking_file_op(move || svc.recovery_read_document(&doc_key)).await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+pub async fn mobile_recovery_read_edits(
+    state: State<'_, Arc<MobileFileService>>,
+    doc_key: String,
+) -> MobileResult<tauri::ipc::Response> {
+    let svc = state.inner().clone();
+    let bytes = run_blocking_file_op(move || svc.recovery_read_edits(&doc_key)).await?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]

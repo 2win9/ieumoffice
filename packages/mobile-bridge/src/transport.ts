@@ -163,6 +163,8 @@ export interface RecoveryEntry {
   readonly title: string
   readonly updatedAt: number
   readonly sizeBytes: number
+  /** There when the copy is a document and a log of its edits (`recovery-edits.ts`). */
+  readonly edits?: { readonly copyId: string; readonly documentBytes: number }
 }
 
 export interface HwpBackupEntry {

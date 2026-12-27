@@ -345,6 +345,7 @@ Ini berlaku pada teks bentuk yang terpilih, atau pada paragraf tempat caret bera
 | Tebal                                        | ⌘B    | Ctrl+B          |
 | Miring                                       | ⌘I    | Ctrl+I          |
 | Garis bawah                                  | ⌘U    | Ctrl+U          |
+| Buka dialog Font                             | ⌘T    | Ctrl+T          |
 | Rata kiri                                    | ⌘L    | Ctrl+L          |
 | Rata tengah                                  | ⌘E    | Ctrl+E          |
 | Rata kanan                                   | ⌘R    | Ctrl+R          |
@@ -364,6 +365,7 @@ Tombol tangga font itu juga menerima tombol . dan , dengan Shift ditahan, untuk 
 | Potong                                                   | ⌘X          | Ctrl+X             |
 | Tempel                                                   | ⌘V          | Ctrl+V             |
 | Tempel format saja                                       | ⇧⌘V         | Ctrl+Shift+V       |
+| Tempel Spesial                                           | ⌃⌘V         | Ctrl+Alt+V         |
 | Salin format saja (dengan bentuk terpilih)               | ⇧⌘C         | Ctrl+Shift+C       |
 | Duplikat di tempat (dengan bentuk terpilih)              | ⌘D          | Ctrl+D             |
 | Kelompokkan seleksi (dengan bentuk terpilih)             | ⌘G          | Ctrl+G             |
@@ -412,8 +414,8 @@ Tab berarti dua hal berbeda: sel berikutnya di dalam tabel, dan menurunkan tingk
 | --------------------------- | ----------------- | ------------------------------------ |
 | Mulai dari awal             | F5                | F5                                   |
 | Mulai dari slide sekarang   | ⇧F5 atau ⌘⏎       | ⇧F5                                  |
-| Slide berikutnya            | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
-| Slide sebelumnya            | ← ↑ Page Up       | Left, Up, Page Up                    |
+| Efek atau slide berikutnya  | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
+| Efek atau slide sebelumnya  | ← ↑ Page Up       | Left, Up, Page Up                    |
 | Slide pertama               | Home              | Home                                 |
 | Slide terakhir              | End               | End                                  |
 | Ke slide N                  | ketik N, lalu ⏎   | ketik N, lalu Enter                  |
@@ -710,6 +712,7 @@ Tombol ini berlaku saat tab HWP/HWPX berada di depan dan dokumen memiliki fokus.
 | --------------------------------------------------- | -------------- | ---------------------- |
 | Tambah baris/kolom                                  | ⌥⏎ / ⌥Insert   | Alt+Enter / Alt+Insert |
 | Hapus baris/kolom                                   | ⌥⌫             | Alt+Delete             |
+| Pilih seluruh baris / kolom                         | F5 → F8 / F7   | F5 → F8 / F7           |
 | Pisahkan sel                                        | F5 → S         | F5 → S                 |
 | Gabungkan sel                                       | F5 → M         | F5 → M                 |
 | Properti tabel/sel                                  | F5 → P         | F5 → P                 |
@@ -727,9 +730,12 @@ Tombol ini berlaku saat tab HWP/HWPX berada di depan dan dokumen memiliki fokus.
 | Produk blok                                         | F5 → ⌃⇧P       | F5 → Ctrl+Shift+P      |
 | Pisahkan tabel                                      | ⌃N, A          | Ctrl+N, A              |
 | Gabungkan tabel                                     | ⌃N, Z          | Ctrl+N, Z              |
+| Balik tabel                                         | Esc → T        | Esc → T                |
 | Rumus perhitungan                                   | ⌃N, F          | Ctrl+N, F              |
 
 Saat beberapa sel dipilih dalam blok sel, tombol pengubah ukuran berlaku untuk semua sel yang dipilih. Pada papan ketik MacBook, F5 adalah fn+F5. Anda juga dapat menyeret tetikus melintasi sel untuk memilih blok sel. Tanpa blok sel, menekan Shift+panah di dalam sel memperluas pilihan teks, dan saat melewati batas sel akan memperluas pilihan sel.
+
+Menyeret garis tabel dengan tetikus hanya mengubah baris atau kolom di kedua sisinya, dan ukuran tabel tetap. Dengan menahan Ctrl (⌘ di macOS), hanya sisi sebelum garis yang berubah dan ukuran tabel ikut berubah. Dengan menahan Shift, hanya tepi sel di bawah penunjuk yang bergeser.
 
 ### Perhitungan tabel
 
@@ -771,4 +777,4 @@ Hanya berlaku saat kursor berada di sel tabel yang kosong. Ada tombol terpisah u
 
 Tombol yang ditulis `Ctrl+N,T` berarti tekan Ctrl+N, lepaskan, lalu tekan T. `F5 → S` berarti pilih blok sel dengan F5 lalu tekan S. `Ctrl+1 … Ctrl+0` adalah gaya pertama hingga kesepuluh dokumen; `Ctrl+Alt+1 … Ctrl+Alt+0` menerapkan gaya yang sama. Saat blok sel dipilih, `Ctrl+Shift+S` (di macOS `⇧⌘S`) adalah jumlah blok; di luar itu tombol ini menyimpan sebagai.
 
-Dengan mouse, seperti di Hangul, klik dua kali memilih satu kata, klik tiga kali seluruh paragraf, dan klik dua kali lalu tahan dan seret memperluas pilihan kata demi kata. Ini juga berlaku saat mengedit header, footer, atau catatan kaki. Menyalin blok sel (`Ctrl+C`) menyalin teks sel sekaligus tabelnya, sehingga jika ditempel di badan teks, tabel yang sama dibuat lagi. Menempel dengan kursor saja di sel tabel lain membuka dialog Paste Cells: timpa mulai dari sel itu (sel yang keluar dari tabel dibuang) atau sisipkan sel di atas, di bawah, di kiri, atau di kanan. Menyeret gagang sudut gambar mempertahankan proporsinya; bentuk atau kotak teks mempertahankannya jika Anda menahan `Shift` saat menyeret sudut. Tekan `Shift` saat memindahkan objek agar hanya bergerak mendatar atau tegak, dan tekan `Esc` saat memindahkan atau mengubah ukuran untuk mengembalikan objek ke tempatnya. Saat sebuah objek dipilih, tombol panah memindahkannya 0,2 mm dan `Shift`+panah mengubah ukurannya 1 mm. `Tab` dan `Shift+Tab` memilih objek berikutnya dan sebelumnya di halaman, `Shift+PageUp` dan `Shift+PageDown` membawa objek ke paling depan atau paling belakang, dan `Shift+Home` serta `Shift+End` menaruh objek di depan atau di belakang teks. `G` dan `U` mengelompokkan dan memisahkan kelompok, `L` dan `C` membuka tab Garis dan Isian pada properti objek, dan `Ctrl+E` menghapus objek. Untuk memilih objek yang tertutup objek lain, tahan `Alt` lalu klik; setiap klik berikutnya memilih objek di bawahnya. Menyeret sudut gambar sambil menahan `Shift` memangkas gambar pada skalanya, dan menyeret objek sambil menahan `Ctrl` membiarkan objek di tempatnya dan menaruh salinannya di tempat Anda melepas.
+Dengan mouse, seperti di Hangul, klik dua kali memilih satu kata, klik tiga kali seluruh paragraf, dan klik dua kali lalu tahan dan seret memperluas pilihan kata demi kata. Ini juga berlaku saat mengedit header, footer, atau catatan kaki. Menyalin blok sel (`Ctrl+C`) menyalin teks sel sekaligus tabelnya, sehingga jika ditempel di badan teks, tabel yang sama dibuat lagi. Menempel dengan kursor saja di sel tabel lain membuka dialog Paste Cells: timpa mulai dari sel itu (sel yang keluar dari tabel dibuang) atau sisipkan sel di atas, di bawah, di kiri, atau di kanan. Overwrite juga mengganti garis dan isian sel; Overwrite the contents only membiarkannya apa adanya. Menyeret gagang sudut gambar mempertahankan proporsinya; bentuk atau kotak teks mempertahankannya jika Anda menahan `Shift` saat menyeret sudut. Tekan `Shift` saat memindahkan objek agar hanya bergerak mendatar atau tegak, dan tekan `Esc` saat memindahkan atau mengubah ukuran untuk mengembalikan objek ke tempatnya. Saat sebuah objek dipilih, tombol panah memindahkannya 0,2 mm dan `Shift`+panah mengubah ukurannya 1 mm. `Tab` dan `Shift+Tab` memilih objek berikutnya dan sebelumnya di halaman, `Shift+PageUp` dan `Shift+PageDown` membawa objek ke paling depan atau paling belakang, dan `Shift+Home` serta `Shift+End` menaruh objek di depan atau di belakang teks. `G` dan `U` mengelompokkan dan memisahkan kelompok, `L` dan `C` membuka tab Garis dan Isian pada properti objek, dan `Ctrl+E` menghapus objek. Untuk memilih objek yang tertutup objek lain, tahan `Alt` lalu klik; setiap klik berikutnya memilih objek di bawahnya. Menyeret sudut gambar sambil menahan `Shift` memangkas gambar pada skalanya, dan menyeret objek sambil menahan `Ctrl` membiarkan objek di tempatnya dan menaruh salinannya di tempat Anda melepas.

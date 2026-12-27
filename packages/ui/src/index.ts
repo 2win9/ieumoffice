@@ -285,12 +285,15 @@ export {
 } from './live-split'
 export {
   ColorPicker,
+  ColorPickerThemeContext,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
   type ColorPickerProps,
   type ColorPickerStrings,
   type ColorSwatch,
+  type ThemeColorPick,
+  type ThemePaletteCell,
   canPickScreenColor,
   pickScreenColor,
 } from './color-picker'

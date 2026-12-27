@@ -27,6 +27,7 @@ import {
   WrapStrategy,
   type CustomData,
 } from '@univerjs/core'
+import { deserializeRangeWithSheet } from '@univerjs/engine-formula'
 import { IFindReplaceService } from '@univerjs/preset-sheets-find-replace'
 import type { IFilterColumn } from '@univerjs/preset-sheets-filter'
 import { CustomFilterOperator, SheetsFilterService } from '@univerjs/sheets-filter'
@@ -130,6 +131,7 @@ import {
 import { isPlainArithmeticFormula } from './formula-cached-fallback'
 import { degradeQuadraticFormulaCells } from './formula-cost'
 import { extractFunctionNames } from './formula-functions'
+import { parseSheetQualifiedRef } from './interactive-bindings'
 import { DEFAULT_SHORT_DATE, setSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import { getWorkbookMdw, REORDER_JOURNAL_MAX_CELLS, setWorkbookMdw } from './app-constants'
 import { excelRowPitchPx } from './autofit-line-pitch'
@@ -1264,26 +1266,78 @@ export function installFindRevealFix(runtime: UniverRuntime): () => void {
   }
 }
 
+/// The reference behind a defined name, when only the workbook defines it.
+/// Univer drops the second of two definitions that share a name, so a name the
+/// file also defines for a sheet is ambiguous here and resolves to nothing.
+function workbookNameRef(
+  runtime: UniverRuntime,
+  fileNames: WorkbookFile['definedNames'],
+  name: string,
+): string {
+  const same = (other: string) => other.toLowerCase() === name.toLowerCase()
+  const [defined, ...rest] = univerDefinedNames(runtime).filter((entry) => same(entry.getName()))
+  if (!defined || rest.length > 0) return ''
+  if ((defined.getLocalSheetId() ?? 'AllDefaultWorkbook') !== 'AllDefaultWorkbook') return ''
+  if (fileNames.some((entry) => entry.sheetIndex != null && same(entry.name))) return ''
+  const ref = defined.getFormulaOrRefString().replace(/^=/, '')
+  // Only a lone cell or range reference is a place to go. A name defined by
+  // an expression (Sheet!A1+1, OFFSET(...), a constant) must not move.
+  return parseSheetQualifiedRef(ref) ? ref : ''
+}
+
 export function navigateToAnchor(
   runtime: UniverRuntime,
   location: string,
   setMessage: (message: string) => void,
+  fileNames: WorkbookFile['definedNames'],
 ): void {
   const match = /^'?([^'!]+)'?!(\$?[A-Z]+\$?[0-9]+)/.exec(location)
+  // The location comes from the workbook file, so a malformed one must end in
+  // the message below, not in an error escaping the click handler.
+  let parsed: ReturnType<typeof parseSheetQualifiedRef>
+  try {
+    parsed = parseSheetQualifiedRef(
+      location.includes('!') ? location : workbookNameRef(runtime, fileNames, location),
+    )
+  } catch {
+    parsed = null
+  }
+  // The parser trims, but an unquoted sheet name may start with a space.
+  const name = /^\s/.test(location) ? match?.[1] : (parsed?.sheetName ?? match?.[1])
+  const cells = parsed?.range ?? match?.[2]
   const workbook = runtime.univerAPI.getActiveWorkbook()
-  if (!match?.[1] || !match[2] || !workbook) {
+  if (!name || !cells || !workbook) {
     setMessage(t('appLinkInternal', { location }))
     return
   }
-  const sheet = workbook.getSheets().find((candidate) => candidate.getSheetName() === match[1])
+  const sheet = workbook.getSheets().find((candidate) => candidate.getSheetName() === name)
   if (!sheet) {
-    setMessage(t('appLinkSheetNotFound', { name: match[1] }))
+    setMessage(t('appLinkSheetNotFound', { name }))
     return
   }
   try {
     workbook.setActiveSheet(sheet)
-    const coordinates = parseAddress(match[2].replace(/\$/g, ''))
-    void revealCellBelowFreeze(sheet, coordinates.row, coordinates.column)
+    // The grid can be smaller than the sheet Excel allows. Check before getRange:
+    // each range it rejects leaks a slot in Univer's injector.
+    const { startRow, startColumn, endRow, endColumn } = deserializeRangeWithSheet(cells).range
+    const inGrid = (row: number, column: number): boolean =>
+      Number.isInteger(row) &&
+      Number.isInteger(column) &&
+      row >= 0 &&
+      row < sheet.getMaxRows() &&
+      column >= 0 &&
+      column < sheet.getMaxColumns()
+    // A whole column or row has no start row or column of its own: that axis
+    // deserializes to a non-integer and counts as the first row or column.
+    const firstRow = Number.isInteger(startRow) ? startRow : 0
+    const firstColumn = Number.isInteger(startColumn) ? startColumn : 0
+    if (!inGrid(firstRow, firstColumn)) throw new Error('The target is outside the grid.')
+    const endFits =
+      (!Number.isInteger(endRow) || inGrid(endRow, firstColumn)) &&
+      (!Number.isInteger(endColumn) || inGrid(firstRow, endColumn))
+    const range = endFits ? sheet.getRange(cells) : sheet.getRange(firstRow, firstColumn)
+    workbook.setActiveRange(range)
+    void revealCellBelowFreeze(sheet, range.getRow(), range.getColumn())
   } catch {
     setMessage(t('appLinkJumpFailed', { location }))
   }

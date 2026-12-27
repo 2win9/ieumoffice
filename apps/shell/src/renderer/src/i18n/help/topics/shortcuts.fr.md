@@ -345,6 +345,7 @@ Ces commandes agissent sur le texte d’une forme sélectionnée, ou sur le para
 | Gras                                                        | ⌘B    | Ctrl+B          |
 | Italique                                                    | ⌘I    | Ctrl+I          |
 | Souligné                                                    | ⌘U    | Ctrl+U          |
+| Ouvrir la boîte de dialogue Police                          | ⌘T    | Ctrl+T          |
 | Aligner à gauche                                            | ⌘L    | Ctrl+L          |
 | Centrer                                                     | ⌘E    | Ctrl+E          |
 | Aligner à droite                                            | ⌘R    | Ctrl+R          |
@@ -364,6 +365,7 @@ Les touches de l’échelle de police acceptent aussi les touches . et , avec Ma
 | Couper                                                         | ⌘X          | Ctrl+X             |
 | Coller                                                         | ⌘V          | Ctrl+V             |
 | Coller la mise en forme seule                                  | ⇧⌘V         | Ctrl+Shift+V       |
+| Collage spécial                                                | ⌃⌘V         | Ctrl+Alt+V         |
 | Copier la mise en forme seule (avec des formes sélectionnées)  | ⇧⌘C         | Ctrl+Shift+C       |
 | Dupliquer sur place (avec des formes sélectionnées)            | ⌘D          | Ctrl+D             |
 | Grouper la sélection (avec des formes sélectionnées)           | ⌘G          | Ctrl+G             |
@@ -408,19 +410,19 @@ Tab signifie deux choses : la cellule suivante dans un tableau, et le fait de ra
 
 ### Diaporama
 
-| Action                                  | macOS                   | Windows / Linux                      |
-| --------------------------------------- | ----------------------- | ------------------------------------ |
-| Démarrer depuis le début                | F5                      | F5                                   |
-| Démarrer depuis la diapositive en cours | ⇧F5 ou ⌘⏎               | ⇧F5                                  |
-| Diapositive suivante                    | → ↓ ␣ ⏎ Page Down       | Right, Down, Space, Enter, Page Down |
-| Diapositive précédente                  | ← ↑ Page Up             | Left, Up, Page Up                    |
-| Première diapositive                    | Home                    | Home                                 |
-| Dernière diapositive                    | End                     | End                                  |
-| Aller à la diapositive N                | tapez N, puis ⏎         | tapez N, puis Enter                  |
-| Écran noir                              | B ou .                  | B ou .                               |
-| Écran blanc                             | W ou ,                  | W ou ,                               |
-| Rétablir après un écran noir            | n’importe quelle touche | n’importe quelle touche              |
-| Terminer le diaporama                   | Esc                     | Esc                                  |
+| Action                                    | macOS                   | Windows / Linux                      |
+| ----------------------------------------- | ----------------------- | ------------------------------------ |
+| Démarrer depuis le début                  | F5                      | F5                                   |
+| Démarrer depuis la diapositive en cours   | ⇧F5 ou ⌘⏎               | ⇧F5                                  |
+| Effet suivant ou diapositive suivante     | → ↓ ␣ ⏎ Page Down       | Right, Down, Space, Enter, Page Down |
+| Effet précédent ou diapositive précédente | ← ↑ Page Up             | Left, Up, Page Up                    |
+| Première diapositive                      | Home                    | Home                                 |
+| Dernière diapositive                      | End                     | End                                  |
+| Aller à la diapositive N                  | tapez N, puis ⏎         | tapez N, puis Enter                  |
+| Écran noir                                | B ou .                  | B ou .                               |
+| Écran blanc                               | W ou ,                  | W ou ,                               |
+| Rétablir après un écran noir              | n’importe quelle touche | n’importe quelle touche              |
+| Terminer le diaporama                     | Esc                     | Esc                                  |
 
 Démarrer depuis la diapositive en cours accepte `⌘⏎` autant que `⇧F5` sur macOS. Sous Windows, cette même touche reste réservée au passage d’un placeholder à l’autre.
 
@@ -710,6 +712,7 @@ Ces touches s’appliquent lorsque l’onglet HWP/HWPX est au premier plan et qu
 | ------------------------------------------------------------------ | --------------- | ---------------------- |
 | Ajouter une ligne/colonne                                          | ⌥⏎ / ⌥Insert    | Alt+Enter / Alt+Insert |
 | Supprimer une ligne/colonne                                        | ⌥⌫              | Alt+Delete             |
+| Sélectionner toute la ligne / colonne                              | F5 → F8 / F7    | F5 → F8 / F7           |
 | Fractionner la cellule                                             | F5 → S          | F5 → S                 |
 | Fusionner les cellules                                             | F5 → M          | F5 → M                 |
 | Propriétés du tableau/de la cellule                                | F5 → P          | F5 → P                 |
@@ -727,9 +730,12 @@ Ces touches s’appliquent lorsque l’onglet HWP/HWPX est au premier plan et qu
 | Produit du bloc                                                    | F5 → ⌃⇧P        | F5 → Ctrl+Shift+P      |
 | Fractionner le tableau                                             | ⌃N, A           | Ctrl+N, A              |
 | Joindre les tableaux                                               | ⌃N, Z           | Ctrl+N, Z              |
+| Retourner le tableau                                               | Esc → T         | Esc → T                |
 | Formule de calcul                                                  | ⌃N, F           | Ctrl+N, F              |
 
 Lorsque plusieurs cellules sont sélectionnées dans un bloc de cellules, les touches de redimensionnement s’appliquent à toutes les cellules sélectionnées. Sur un clavier de MacBook, F5 correspond à fn+F5. Vous pouvez aussi faire glisser la souris sur les cellules pour sélectionner un bloc de cellules. Sans bloc de cellules, appuyer sur Shift+flèche dans une cellule étend la sélection de texte, puis élargit la sélection de cellules en passant à la cellule voisine.
+
+Faire glisser un trait du tableau avec la souris ne redimensionne que les lignes ou colonnes situées de part et d’autre, et le tableau garde sa taille. Avec Ctrl enfoncé (⌘ sur macOS), seul le côté situé avant le trait change, et la taille du tableau avec lui. Avec Shift enfoncé, seul le bord de la cellule sous le pointeur se déplace.
 
 ### Calculs de tableau
 
@@ -771,4 +777,4 @@ Elles ne s’appliquent que lorsque le curseur se trouve dans une cellule vide d
 
 Une touche écrite `Ctrl+N,T` signifie appuyer sur Ctrl+N, relâcher, puis appuyer sur T. `F5 → S` signifie sélectionner un bloc de cellules avec F5, puis appuyer sur S. `Ctrl+1 … Ctrl+0` désignent les styles un à dix du document ; `Ctrl+Alt+1 … Ctrl+Alt+0` appliquent les mêmes styles. Lorsqu’un bloc de cellules est sélectionné, `Ctrl+Shift+S` (sous macOS `⇧⌘S`) calcule la somme du bloc ; ailleurs, cette touche enregistre sous un nouveau nom.
 
-À la souris, comme dans Hangul, un double-clic sélectionne un mot, un triple-clic le paragraphe entier, et un double-clic maintenu puis glissé étend la sélection mot par mot. Cela fonctionne aussi pendant la modification d’un en-tête, d’un pied de page ou d’une note de bas de page. Copier un bloc de cellules (`Ctrl+C`) copie le texte des cellules et le tableau lui-même : collé dans le corps du texte, il recrée le même tableau. Coller avec le seul curseur dans une cellule d’un autre tableau ouvre la boîte de dialogue Paste Cells : écraser à partir de cette cellule (les cellules qui dépassent du tableau sont abandonnées) ou insérer les cellules au-dessus, en dessous, à gauche ou à droite. Faire glisser la poignée d'angle d'une image conserve ses proportions ; une forme ou une zone de texte les conserve si vous maintenez `Shift` en faisant glisser un angle. Appuyez sur `Shift` pendant le déplacement d'un objet pour le garder sur une ligne horizontale ou verticale, et sur `Esc` pendant un déplacement ou un redimensionnement pour le remettre à sa place. Avec un objet sélectionné, les flèches le déplacent de 0,2 mm et `Shift`+flèches le redimensionnent de 1 mm. `Tab` et `Shift+Tab` sélectionnent l'objet suivant ou précédent de la page, `Shift+PageUp` et `Shift+PageDown` mettent l'objet au premier ou à l'arrière-plan, et `Shift+Home` et `Shift+End` placent l'objet devant ou derrière le texte. `G` et `U` groupent et dissocient, `L` et `C` ouvrent les onglets Trait et Remplissage des propriétés de l'objet, et `Ctrl+E` supprime l'objet. Pour sélectionner un objet placé sous un autre, maintenez `Alt` et cliquez ; chaque nouveau clic sélectionne le suivant en dessous. Faire glisser un angle d'une image en maintenant `Shift` la rogne à son échelle, et faire glisser un objet en maintenant `Ctrl` le laisse en place et dépose une copie là où vous relâchez.
+À la souris, comme dans Hangul, un double-clic sélectionne un mot, un triple-clic le paragraphe entier, et un double-clic maintenu puis glissé étend la sélection mot par mot. Cela fonctionne aussi pendant la modification d’un en-tête, d’un pied de page ou d’une note de bas de page. Copier un bloc de cellules (`Ctrl+C`) copie le texte des cellules et le tableau lui-même : collé dans le corps du texte, il recrée le même tableau. Coller avec le seul curseur dans une cellule d’un autre tableau ouvre la boîte de dialogue Paste Cells : écraser à partir de cette cellule (les cellules qui dépassent du tableau sont abandonnées) ou insérer les cellules au-dessus, en dessous, à gauche ou à droite. Overwrite remplace aussi les bordures et le remplissage des cellules ; Overwrite the contents only les laisse tels quels. Faire glisser la poignée d'angle d'une image conserve ses proportions ; une forme ou une zone de texte les conserve si vous maintenez `Shift` en faisant glisser un angle. Appuyez sur `Shift` pendant le déplacement d'un objet pour le garder sur une ligne horizontale ou verticale, et sur `Esc` pendant un déplacement ou un redimensionnement pour le remettre à sa place. Avec un objet sélectionné, les flèches le déplacent de 0,2 mm et `Shift`+flèches le redimensionnent de 1 mm. `Tab` et `Shift+Tab` sélectionnent l'objet suivant ou précédent de la page, `Shift+PageUp` et `Shift+PageDown` mettent l'objet au premier ou à l'arrière-plan, et `Shift+Home` et `Shift+End` placent l'objet devant ou derrière le texte. `G` et `U` groupent et dissocient, `L` et `C` ouvrent les onglets Trait et Remplissage des propriétés de l'objet, et `Ctrl+E` supprime l'objet. Pour sélectionner un objet placé sous un autre, maintenez `Alt` et cliquez ; chaque nouveau clic sélectionne le suivant en dessous. Faire glisser un angle d'une image en maintenant `Shift` la rogne à son échelle, et faire glisser un objet en maintenant `Ctrl` le laisse en place et dépose une copie là où vous relâchez.

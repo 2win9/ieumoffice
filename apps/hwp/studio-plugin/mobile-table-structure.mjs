@@ -3,20 +3,19 @@
  *
  * Bridges mobile touch table actions (row/col insert & delete, merge, split,
  * equal width/height, touch cell-block selection, delete table) directly to
- * the same PC command dispatcher, nestedTableCommand path proxy, and
- * equalizeTableCells calculations so saved .hwp/.hwpx files match PC results.
+ * the same PC command dispatcher, nestedTableCommand path proxy and table
+ * commands (table-commands.mjs), so saved .hwp/.hwpx files match PC results.
  */
 
 import {
-  equalizeTableCells,
   innerTableBridge,
   innerTableTarget,
   nestedTableAt,
   nestedTableCommand,
-  splitCellBlock,
+  tableCommands,
 } from './hancom-keys.mjs'
 import { mobileClientRect } from './mobile-text-selection.mjs'
-import { coveringRange } from './table-sizes.mjs'
+import { holdsCell } from './table-grid.mjs'
 import { isTableCellPosition } from './textbox-edit.mjs'
 
 export const MOBILE_TABLE_STATE_EVENT = 'ieum:mobile-table-state'
@@ -67,23 +66,13 @@ function boxHeight(box) {
 
 function rangeBoundsInViewport(ih, bboxes, range) {
   if (!range || !bboxes.length) return null
-  const covered = coveringRange(bboxes, range)
   let left = Number.POSITIVE_INFINITY
   let top = Number.POSITIVE_INFINITY
   let right = Number.NEGATIVE_INFINITY
   let bottom = Number.NEGATIVE_INFINITY
   let matched = false
   for (const box of bboxes) {
-    const lastRow = box.row + Math.max(1, box.rowSpan || 1) - 1
-    const lastCol = box.col + Math.max(1, box.colSpan || 1) - 1
-    if (
-      box.row > covered.endRow ||
-      lastRow < covered.startRow ||
-      box.col > covered.endCol ||
-      lastCol < covered.startCol
-    ) {
-      continue
-    }
+    if (!holdsCell(range, box)) continue
     const client = mobileClientRect(ih, {
       pageIndex: box.pageIndex ?? 0,
       x: box.x,
@@ -155,62 +144,6 @@ export function readMobileTableState(services) {
   }
 }
 
-function clampedCellAfterDelete(
-  wasm,
-  sec,
-  ppi,
-  ci,
-  origRow,
-  origCol,
-  rowCount,
-  colCount,
-  cellPath,
-) {
-  if (rowCount <= 0 || colCount <= 0) return null
-  const row = Math.min(origRow, rowCount - 1)
-  const col = Math.min(origCol, colCount - 1)
-  const bboxes = readBboxes(wasm, sec, ppi, ci)
-  const hit = bboxes.find(
-    (b) =>
-      row >= b.row &&
-      row < b.row + Math.max(1, b.rowSpan || 1) &&
-      col >= b.col &&
-      col < b.col + Math.max(1, b.colSpan || 1),
-  )
-  const cellIndex = hit ? hit.cellIdx : 0
-  return {
-    cellIndex,
-    cellParaIndex: 0,
-    paragraphIndex: 0,
-    cellPath: cellPath?.map((entry, index) =>
-      index === cellPath.length - 1 ? { ...entry, cellIndex, cellParaIndex: 0 } : { ...entry },
-    ),
-  }
-}
-
-/**
- * A row or column put in shifts the cells' numbers, and the studio's commands leave the caret at
- * its old number, which is another cell by then. Puts it back into the cell it was in.
- */
-function keepCellAfterInsert(services, row, col) {
-  const ctx = tableContext(services)
-  if (!ctx || ctx.inBlock || !ctx.pos) return
-  const { ih, cursor, pos, sec, ppi, ci, bridge } = ctx
-  const cell = readBboxes(bridge, sec, ppi, ci).find((b) => b.row === row && b.col === col)
-  if (!cell || cell.cellIdx === pos.cellIndex) return
-  const last = (pos.cellPath?.length ?? 0) - 1
-  cursor.moveTo?.({
-    ...pos,
-    // the place on the page belongs to the cell the caret was sent to
-    cursorRect: undefined,
-    cellIndex: cell.cellIdx,
-    cellPath: pos.cellPath?.map((entry, index) =>
-      index === last ? { ...entry, cellIndex: cell.cellIdx } : { ...entry },
-    ),
-  })
-  ih.updateCaret?.(true)
-}
-
 function findCellAtClientPoint(ih, bboxes, x, y, nearestFallback = false) {
   if (!Number.isFinite(x) || !Number.isFinite(y) || !bboxes.length) return null
   const point = ih.pagePointFromClientPoint?.(x, y)
@@ -271,78 +204,9 @@ function dispatchCommand(ih, commandId) {
   return result !== false
 }
 
-/**
- * The block as it was dragged. The range the studio shows grows over the merged cells the block
- * touches, and deleting by it would take lines that have cells of their own beside a merged one.
- */
-function draggedRange(services) {
-  const cursor = services.getInputHandler?.()?.cursor
-  return cursor?.isInCellSelectionMode?.() ? (cursor.getCellSelectionAnchorRange?.() ?? null) : null
-}
-
-function runMultiDelete(services, kind, range) {
-  const commandId = kind === 'row' ? 'table:delete-row' : 'table:delete-col'
-  const wrapped = nestedTableCommand(commandId, services)
-  if (wrapped === false) return { ok: false, reason: 'nested_refused' }
-  const target = wrapped ?? services
-  const ih = target.getInputHandler()
-  const pos = ih.getCursorPosition()
-  const blockCtx = ih.cursor.getCellTableContext?.()
-  const sec = blockCtx?.sec ?? pos.sectionIndex
-  const ppi = blockCtx?.ppi ?? pos.parentParaIndex
-  const ci = blockCtx?.ci ?? pos.controlIndex
-  if (ppi === undefined || ci === undefined) return { ok: false, reason: 'not_in_table' }
-
-  const bodyPos = { sectionIndex: sec, paragraphIndex: ppi, charOffset: 0 }
-  const selection = ih.cursor.captureCellSelection?.() ?? null
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType: kind === 'row' ? 'deleteTableRow' : 'deleteTableColumn',
-      operation: (wasm) => {
-        let last = null
-        if (kind === 'row') {
-          for (let r = range.endRow; r >= range.startRow; r -= 1) {
-            last = wasm.deleteTableRow(sec, ppi, ci, r)
-            if (!last?.ok) throw new Error('failed to delete table row')
-          }
-        } else {
-          for (let c = range.endCol; c >= range.startCol; c -= 1) {
-            last = wasm.deleteTableColumn(sec, ppi, ci, c)
-            if (!last?.ok) throw new Error('failed to delete table column')
-          }
-        }
-        const corrected =
-          last &&
-          clampedCellAfterDelete(
-            wasm,
-            sec,
-            ppi,
-            ci,
-            range.startRow,
-            range.startCol,
-            last.rowCount,
-            last.colCount,
-            pos.cellPath,
-          )
-        if (!corrected) return bodyPos
-        return { ...pos, charOffset: 0, ...corrected }
-      },
-      selectionBefore: selection ? { mode: 'cellBlock', state: selection } : null,
-    })
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
-  exitBlockIfActive(ih, ih.cursor)
-  ih.updateCaret?.(true)
-  return { ok: true }
-}
-
 function runSplitCells(services, request) {
   const nRows = Number(request.rows)
   const mCols = Number(request.cols)
-  const equalHeight = Boolean(request.equalHeight)
-  const mergeFirst = Boolean(request.mergeFirst)
   if (
     !Number.isInteger(nRows) ||
     !Number.isInteger(mCols) ||
@@ -358,61 +222,29 @@ function runSplitCells(services, request) {
   const wrapped = nestedTableCommand('table:cell-split', services)
   if (wrapped === false) return { ok: false, reason: 'nested_refused' }
   const target = wrapped ?? services
-  const ih = target.getInputHandler()
-  const pos = ih.getCursorPosition()
-  if (
-    pos.parentParaIndex === undefined ||
-    pos.controlIndex === undefined ||
-    pos.cellIndex === undefined
-  ) {
-    return { ok: false, reason: 'not_in_table' }
+  if (!tableCommands.splitTargets(target)) return { ok: false, reason: 'not_in_table' }
+  const done = tableCommands.splitSelected(target, {
+    rows: nRows,
+    cols: mCols,
+    equalHeight: Boolean(request.equalHeight),
+    mergeFirst: Boolean(request.mergeFirst),
+  })
+  return done ? { ok: true } : { ok: false, reason: 'failed' }
+}
+
+/** Deletes the rows or columns of the caret's cell or the cell block; a table keeps its last one. */
+function runDeleteLines(services, ih, axis) {
+  const commandId = axis === 'row' ? 'table:delete-row' : 'table:delete-col'
+  const wrapped = nestedTableCommand(commandId, services)
+  if (wrapped === false) return { ok: false, reason: 'nested_refused' }
+  if (tableCommands.deletesAll(wrapped ?? services, axis)) {
+    return { ok: false, reason: axis === 'row' ? 'last_row' : 'last_col' }
   }
-  const range = ih.cursor.isInCellSelectionMode?.() ? ih.cursor.getSelectedCellRange?.() : null
-  const tableCtx = ih.cursor.getCellTableContext?.()
-  const isMultiCell = Boolean(
-    range && tableCtx && (range.startRow !== range.endRow || range.startCol !== range.endCol),
-  )
-  let cellInfo
-  try {
-    cellInfo = target.wasm.getCellInfo(
-      pos.sectionIndex,
-      pos.parentParaIndex,
-      pos.controlIndex,
-      pos.cellIndex,
-    )
-  } catch {
-    return { ok: false, reason: 'not_in_table' }
-  }
-  const canMergeFirst = !isMultiCell && (cellInfo.rowSpan > 1 || cellInfo.colSpan > 1)
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType: 'splitTableCell',
-      operation: (wasm) => {
-        if (isMultiCell && range && tableCtx) {
-          splitCellBlock(wasm, tableCtx, range, nRows, mCols, equalHeight)
-        } else {
-          const res = wasm.splitTableCellInto(
-            pos.sectionIndex,
-            pos.parentParaIndex,
-            pos.controlIndex,
-            cellInfo.row,
-            cellInfo.col,
-            nRows,
-            mCols,
-            equalHeight,
-            canMergeFirst && mergeFirst,
-          )
-          if (res && res.ok === false) throw new Error('failed to split cell')
-        }
-        return pos
-      },
-    })
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
-  if (isMultiCell) exitBlockIfActive(ih, ih.cursor)
-  return { ok: true }
+  const count = (state) => (axis === 'row' ? state?.rowCount : state?.colCount)
+  const before = count(readMobileTableState(services))
+  const dispatched = dispatchCommand(ih, commandId)
+  const ok = Boolean(dispatched && count(readMobileTableState(services)) < before)
+  return ok ? { ok } : { ok, reason: 'failed' }
 }
 
 /**
@@ -442,15 +274,10 @@ export function createMobileTableStructure() {
         const commandId =
           request.action === 'insertRowAbove' ? 'table:insert-row-above' : 'table:insert-row-below'
         const dispatched = dispatchCommand(ih, commandId)
-        if (dispatched) {
-          const shift = request.action === 'insertRowAbove' ? 1 : 0
-          keepCellAfterInsert(services, stateBefore.row + shift, stateBefore.col)
-        }
         const stateAfter = readMobileTableState(services)
         const ok = Boolean(
           dispatched && stateAfter !== null && stateAfter.rowCount > stateBefore.rowCount,
         )
-        if (ok && cursor.isInCellSelectionMode?.()) ih.updateCellSelection?.()
         return { ok, reason: ok ? undefined : 'failed', state: stateAfter }
       }
 
@@ -459,54 +286,17 @@ export function createMobileTableStructure() {
         const commandId =
           request.action === 'insertColLeft' ? 'table:insert-col-left' : 'table:insert-col-right'
         const dispatched = dispatchCommand(ih, commandId)
-        if (dispatched) {
-          const shift = request.action === 'insertColLeft' ? 1 : 0
-          keepCellAfterInsert(services, stateBefore.row, stateBefore.col + shift)
-        }
         const stateAfter = readMobileTableState(services)
         const ok = Boolean(
           dispatched && stateAfter !== null && stateAfter.colCount > stateBefore.colCount,
         )
-        if (ok && cursor.isInCellSelectionMode?.()) ih.updateCellSelection?.()
         return { ok, reason: ok ? undefined : 'failed', state: stateAfter }
       }
 
-      case 'deleteRow': {
-        const range = draggedRange(services) ?? stateBefore.selectionRange
-        const span = range ? range.endRow - range.startRow + 1 : 1
-        if (stateBefore.rowCount <= 1 || span >= stateBefore.rowCount) {
-          return { ok: false, reason: 'last_row', state: stateBefore }
-        }
-        if (inBlock && range && span > 1) {
-          const res = runMultiDelete(services, 'row', range)
-          return { ...res, state: readMobileTableState(services) }
-        }
-        if (inBlock) exitBlockIfActive(ih, cursor)
-        const dispatched = dispatchCommand(ih, 'table:delete-row')
-        const stateAfter = readMobileTableState(services)
-        const ok = Boolean(
-          dispatched && stateAfter !== null && stateAfter.rowCount < stateBefore.rowCount,
-        )
-        return { ok, reason: ok ? undefined : 'failed', state: stateAfter }
-      }
-
+      case 'deleteRow':
       case 'deleteCol': {
-        const range = draggedRange(services) ?? stateBefore.selectionRange
-        const span = range ? range.endCol - range.startCol + 1 : 1
-        if (stateBefore.colCount <= 1 || span >= stateBefore.colCount) {
-          return { ok: false, reason: 'last_col', state: stateBefore }
-        }
-        if (inBlock && range && span > 1) {
-          const res = runMultiDelete(services, 'col', range)
-          return { ...res, state: readMobileTableState(services) }
-        }
-        if (inBlock) exitBlockIfActive(ih, cursor)
-        const dispatched = dispatchCommand(ih, 'table:delete-col')
-        const stateAfter = readMobileTableState(services)
-        const ok = Boolean(
-          dispatched && stateAfter !== null && stateAfter.colCount < stateBefore.colCount,
-        )
-        return { ok, reason: ok ? undefined : 'failed', state: stateAfter }
+        const res = runDeleteLines(services, ih, request.action === 'deleteRow' ? 'row' : 'col')
+        return { ...res, state: readMobileTableState(services) }
       }
 
       case 'deleteTable': {
@@ -547,14 +337,14 @@ export function createMobileTableStructure() {
 
       case 'equalWidth':
       case 'equalHeight': {
-        const axis = request.action === 'equalHeight' ? 'height' : 'width'
-        const commandId = axis === 'height' ? 'table:cell-height-equal' : 'table:cell-width-equal'
+        const axis = request.action === 'equalHeight' ? 'row' : 'col'
+        const commandId = axis === 'row' ? 'table:cell-height-equal' : 'table:cell-width-equal'
         const wrapped = nestedTableCommand(commandId, services)
         if (wrapped === false) {
           return { ok: false, reason: 'nested_refused', state: stateBefore }
         }
         let refusal = null
-        const ok = equalizeTableCells(wrapped ?? services, axis, false, (code) => {
+        const ok = tableCommands.equalize(wrapped ?? services, axis, (code) => {
           refusal = code
         })
         return {

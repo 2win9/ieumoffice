@@ -42,7 +42,7 @@ export const es = {
   splitColsDec: 'Reducir columnas',
   splitColsInc: 'Aumentar columnas',
   splitEqualHeight: 'Dividir alturas de fila por igual',
-  splitMergeFirst: 'Combinar celda antes de dividir',
+  splitMergeFirst: 'Combinar celdas antes de dividir',
   splitApply: 'Dividir',
   menuLabel: 'Acciones de celdas seleccionadas',
   menuMerge: 'Combinar',

@@ -42,7 +42,7 @@ export const cs = {
   splitColsDec: 'Snížit počet sloupců',
   splitColsInc: 'Zvýšit počet sloupců',
   splitEqualHeight: 'Rozdělit výšky řádků rovnoměrně',
-  splitMergeFirst: 'Před rozdělením sloučit buňku',
+  splitMergeFirst: 'Před rozdělením sloučit buňky',
   splitApply: 'Rozdělit',
   menuLabel: 'Akce vybraných buněk',
   menuMerge: 'Sloučit',

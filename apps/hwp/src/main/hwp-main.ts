@@ -1633,7 +1633,15 @@ function installFileShortcuts(wc: WebContents): void {
     }
     if (input.type !== 'keyDown' || input.isAutoRepeat) return
     if (input.alt) {
-      if (hancomFileKey(wc, input)) event.preventDefault()
+      const run = hancomFileKey(wc, input)
+      if (!run) return
+      event.preventDefault()
+      // with a dialog open in the editor the letter is the dialog's own (셀 보호 is Alt+P there)
+      void editorTakes(wc, `alt-${input.code.slice(3).toLowerCase()}` as EditorKey).then(
+        (taken) => {
+          if (!taken) run()
+        },
+      )
       return
     }
     const mod = process.platform === 'darwin' ? input.meta : input.control
@@ -1709,54 +1717,53 @@ function installFileShortcuts(wc: WebContents): void {
 
 /**
  * Hangul's file keys, Alt+N/O/S/V/P: new, open, save, save as, print (decision 0060). Not on a
- * Mac, where Option with a letter types a character. True when the key was one of them.
+ * Mac, where Option with a letter types a character. What the key does, or null when it is none
+ * of them.
  */
 export function hancomFileKey(
   wc: WebContents,
   input: Pick<Electron.Input, 'code' | 'shift' | 'control' | 'meta'>,
-): boolean {
-  if (process.platform === 'darwin' || input.shift || input.control || input.meta) return false
+): (() => void) | null {
+  if (process.platform === 'darwin' || input.shift || input.control || input.meta) return null
   switch (input.code) {
     case 'KeyN':
-      if (!runtime.newDocument) return false
-      runtime.newDocument()
-      return true
+      return runtime.newDocument ?? null
     case 'KeyO':
-      if (!runtime.openFileDialog) return false
-      runtime.openFileDialog()
-      return true
+      return runtime.openFileDialog ?? null
     case 'KeyS':
-      void requestHwpSave(wc, 'save')
-      return true
+      return () => void requestHwpSave(wc, 'save')
     case 'KeyV':
-      void requestHwpSave(wc, 'saveAs')
-      return true
+      return () => void requestHwpSave(wc, 'saveAs')
     case 'KeyP':
-      requestHwpPreview(wc, 'print')
-      return true
+      return () => requestHwpPreview(wc, 'print')
     default:
-      return false
+      return null
   }
 }
 
+/** The keys the main process asks the editor frame about (editorTakes). */
+type EditorKey =
+  | 'ctrl-shift-s'
+  | 'ctrl-shift-h'
+  | 'ctrl-tab'
+  | 'ctrl-shift-tab'
+  | 'ctrl-e'
+  | 'ctrl-c'
+  | 'ctrl-x'
+  | 'cmd-c'
+  | 'cmd-x'
+  | 'alt-n'
+  | 'alt-o'
+  | 'alt-s'
+  | 'alt-v'
+  | 'alt-p'
+
 /**
- * Asks the editor frame whether a key the main process took is one of Hangul's table keys there
- * (studio-plugin/hancom-keys.mjs, MAIN_PROCESS_KEYS), and lets it run the table command if so.
- * False when the frame cannot say: the key then does what it does in the app.
+ * Asks the editor frame whether a key the main process took is one of Hangul's table keys there, or
+ * one of a dialog that is open in it (studio-plugin/hancom-keys.mjs, MAIN_PROCESS_KEYS), and lets it
+ * do that if so. False when the frame cannot say: the key then does what it does in the app.
  */
-export async function editorTakes(
-  wc: WebContents,
-  key:
-    | 'ctrl-shift-s'
-    | 'ctrl-shift-h'
-    | 'ctrl-tab'
-    | 'ctrl-shift-tab'
-    | 'ctrl-e'
-    | 'ctrl-c'
-    | 'ctrl-x'
-    | 'cmd-c'
-    | 'cmd-x',
-): Promise<boolean> {
+export async function editorTakes(wc: WebContents, key: EditorKey): Promise<boolean> {
   if (wc.isDestroyed()) return false
   const frame = wc.mainFrame?.framesInSubtree.find((f) => /\/studio\//.test(f.url))
   if (!frame) return false

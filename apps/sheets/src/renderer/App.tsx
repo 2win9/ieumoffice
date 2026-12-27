@@ -4527,7 +4527,7 @@ export function App({
         if (target?.startsWith('http')) {
           void window.desktopApi.openExternal(target)
         } else if (target?.startsWith('#')) {
-          navigateToAnchor(runtime, target.slice(1), setMessage)
+          navigateToAnchor(runtime, target.slice(1), setMessage, state.file.definedNames)
         }
       },
     )

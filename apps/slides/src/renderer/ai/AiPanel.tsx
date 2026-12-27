@@ -102,7 +102,7 @@ import { runSlidesStaticQualityAudit } from './slides-static-qc'
 import type { QualityFinding } from '@genoffice/agent-core'
 import { extractJsonObject, parseOutlineJson } from './outline-json'
 import { createDeckContextGate } from './deck-context-gate'
-import { withholdsSomething } from './redact-view'
+import { redactionCount } from './redact-view'
 import { buildPageSystemPrompt } from './page-system-prompt'
 import { defaultFontsPageNote, defaultFontsStyleNote } from './default-fonts'
 import { slidesAiFontRoles } from '@genoffice/ui/slides-ai-fonts'
@@ -995,7 +995,7 @@ export function AiPanel({
       })
       return { transport, gate: sendGate.peek }
     },
-    hidesSomething: () => slidesRef.current.some(withholdsSomething),
+    hidesSomething: () => slidesRef.current.some((slide) => redactionCount(slide) > 0),
   })
   const projectPanelRef = useRef(projectPanel)
   projectPanelRef.current = projectPanel
