@@ -280,7 +280,7 @@ export class ChangedDocuments {
     try {
       return await writer.locked(target, async () => {
         // the text a window shows would be written over this at its next save
-        if (this.deps.openStateOf(target) !== 'closed') return { status: 'unwritable' }
+        if ((await this.deps.openStateOf(target)) !== 'closed') return { status: 'unwritable' }
         await this.deps.writeFile(target, bytes)
         return { status: 'ok' }
       })
