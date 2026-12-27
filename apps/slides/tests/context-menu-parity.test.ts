@@ -64,11 +64,18 @@ function makeCtx(over: Partial<Record<keyof ActionCtx, unknown>>) {
     canPasteSlide: false,
     layouts,
     showRuler: false,
-    showGrid: true,
-    showGuides: false,
     toggleRuler: vi.fn(),
-    toggleGrid: vi.fn(),
-    toggleGuides: vi.fn(),
+    view: {
+      showGrid: true,
+      showGuides: false,
+      smartGuides: true,
+      snapToGrid: false,
+      set: vi.fn(),
+      addGuide: vi.fn(),
+      removeGuide: vi.fn(),
+      colorGuide: vi.fn(),
+      openGridOptions: vi.fn(),
+    },
     setCurrent: vi.fn(),
     openBgFormat: vi.fn(),
     openFormat: vi.fn(),
@@ -95,8 +102,7 @@ describe('canvas context menu (PowerPoint order)', () => {
       t('appCtxPaste'),
       '|',
       t('ribbonRuler'),
-      t('ribbonGridlines'),
-      t('ribbonGuides'),
+      t('appCtxGridAndGuides'),
       '|',
       t('appCtxNewSlide'),
       t('ribbonLayout'),
@@ -113,9 +119,29 @@ describe('canvas context menu (PowerPoint order)', () => {
     const ctx = makeCtx({ ctxMenu: { kind: 'canvas', x: 0, y: 0 } })
     const items = buildCtxItems(ctx)
     expect(find(items, t('ribbonRuler'))?.checked).toBe(false)
-    expect(find(items, t('ribbonGridlines'))?.checked).toBe(true)
-    find(items, t('ribbonGuides'))?.onClick?.()
-    expect(ctx.toggleGuides).toHaveBeenCalled()
+    const grid = find(items, t('appCtxGridAndGuides'))!.sub!
+    expect(find(grid, t('ribbonGridlines'))?.checked).toBe(true)
+    find(grid, t('ribbonGuides'))?.onClick?.()
+    expect(ctx.view.set).toHaveBeenCalledWith({ showGuides: true })
+    find(grid, t('appCtxAddHGuide'))?.onClick?.()
+    expect(ctx.view.addGuide).toHaveBeenCalledWith('h')
+  })
+
+  it('a guide has a menu of its own: two more, its color, and Delete', () => {
+    const ctx = makeCtx({ ctxMenu: { kind: 'canvas', x: 0, y: 0, guide: 1 } })
+    const items = buildCtxItems(ctx)
+    expect(labels(items)).toEqual([
+      t('appCtxAddVGuide'),
+      t('appCtxAddHGuide'),
+      '|',
+      t('appCtxGuideColor'),
+      '|',
+      t('appCtxDeleteGuide'),
+    ])
+    find(items, t('appCtxGuideColor'))?.onSwatch?.('#FF0000')
+    expect(ctx.view.colorGuide).toHaveBeenCalledWith(1, '#FF0000')
+    find(items, t('appCtxDeleteGuide'))?.onClick?.()
+    expect(ctx.view.removeGuide).toHaveBeenCalledWith(1)
   })
 
   it('Layout lists the deck layouts with localized built-in names and applies to the current slide', () => {

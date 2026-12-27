@@ -5,6 +5,7 @@
  * exposes each extracted action as a stable `useCallback(() => impl(ctxRef.current, ...))`
  * wrapper, so module functions always see the latest state without stale closures.
  */
+import type { ViewRibbon } from './use-view-tools'
 import type { PathCmd } from './edit-points'
 import type React from 'react'
 import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
@@ -72,7 +73,7 @@ export interface SlideShowState {
 
 export type CtxMenuState =
   | { kind: 'element'; x: number; y: number; targetId: string; cell?: { row: number; col: number } }
-  | { kind: 'canvas'; x: number; y: number }
+  | { kind: 'canvas'; x: number; y: number; /** the guide pointed at */ guide?: number }
   /** Inside the text edit overlay; collapsed = caret only (nothing to cut/copy) */
   | { kind: 'text'; x: number; y: number; collapsed: boolean }
   | { kind: 'thumb'; x: number; y: number; index: number }
@@ -288,11 +289,9 @@ export interface ActionCtx {
   /** slideLayout list of the open deck (null until fetched) */
   layouts: GetLayoutsResult['layouts'] | null
   showRuler: boolean
-  showGrid: boolean
-  showGuides: boolean
   toggleRuler: () => void
-  toggleGrid: () => void
-  toggleGuides: () => void
+  /** grid, guides and zoom of the View tab; `gridStep` in slide px, null while nothing snaps to it */
+  view: ViewRibbon & { gridStep: number | null }
 
   // Screen recording
   recorderRef: { current: { rec: MediaRecorder; stream: MediaStream } | null }

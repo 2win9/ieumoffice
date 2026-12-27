@@ -23,6 +23,48 @@ import { TABLE_SHADING_COLORS } from './components/table-shading-colors'
 import { layoutLabel } from './layout-names'
 import { t, type StringKey } from './i18n/locale'
 import { groupSections, setAllCollapsed } from './section-groups'
+import { GUIDE_SWATCHES } from './guide-colors'
+
+/** A guide's own menu, as in PowerPoint */
+function guideItems(view: ActionCtx['view'], guide: number): Array<CtxItem | null> {
+  return [
+    { label: t('appCtxAddVGuide'), onClick: () => view.addGuide('v') },
+    { label: t('appCtxAddHGuide'), onClick: () => view.addGuide('h') },
+    null,
+    {
+      label: t('appCtxGuideColor'),
+      swatches: GUIDE_SWATCHES,
+      onSwatch: (color) => view.colorGuide(guide, color),
+    },
+    null,
+    { label: t('appCtxDeleteGuide'), onClick: () => view.removeGuide(guide) },
+  ]
+}
+
+const gridAndGuides = (view: ActionCtx['view']): CtxItem => {
+  const toggle = (
+    label: StringKey,
+    what: 'showGrid' | 'showGuides' | 'smartGuides' | 'snapToGrid',
+  ): CtxItem => ({
+    label: t(label),
+    checked: view[what],
+    onClick: () => view.set({ [what]: !view[what] }),
+  })
+  return {
+    label: t('appCtxGridAndGuides'),
+    sub: [
+      { label: t('appCtxAddVGuide'), onClick: () => view.addGuide('v') },
+      { label: t('appCtxAddHGuide'), onClick: () => view.addGuide('h') },
+      null,
+      toggle('appCtxSmartGuides', 'smartGuides'),
+      toggle('ribbonGuides', 'showGuides'),
+      toggle('ribbonGridlines', 'showGrid'),
+      toggle('appCtxSnapToGrid', 'snapToGrid'),
+      null,
+      { label: t('appCtxGridOptions'), onClick: view.openGridOptions },
+    ],
+  }
+}
 
 export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
   const { ctxMenu, slides, sections, selectedIds, slide, current } = ctx
@@ -197,6 +239,8 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
     ]
   }
   if (ctxMenu.kind === 'pathPoint') return pathPointMenuItems(ctxMenu.rows, ctxMenu.exit)
+  if (ctxMenu.kind === 'canvas' && ctxMenu.guide !== undefined)
+    return guideItems(ctx.view, ctxMenu.guide)
   if (ctxMenu.kind === 'canvas') {
     // PowerPoint's blank-canvas menu order; cut/copy are placeholders (nothing is selected)
     return [
@@ -210,8 +254,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       },
       null,
       { label: t('ribbonRuler'), checked: ctx.showRuler, onClick: ctx.toggleRuler },
-      { label: t('ribbonGridlines'), checked: ctx.showGrid, onClick: ctx.toggleGrid },
-      { label: t('ribbonGuides'), checked: ctx.showGuides, onClick: ctx.toggleGuides },
+      gridAndGuides(ctx.view),
       null,
       { label: t('appCtxNewSlide'), onClick: () => void slideActions.addSlide(ctx) },
       ...layoutItems(ctx, current),

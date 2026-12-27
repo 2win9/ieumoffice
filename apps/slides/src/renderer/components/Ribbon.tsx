@@ -29,26 +29,20 @@ import { getRecentColors, pushRecentColor } from '../recent-colors'
 import { ICON_COLORS } from '../insert-presets'
 import { THEME_PRESETS, type SlideThemePreset } from '../themes'
 import { armColorInput, toPickerHex } from '../color-input'
-import { nextPreset, prevPreset } from '../zoom-steps'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useEscOverlay } from '../esc-overlay'
 import {
-  IconSlideMaster,
-  IconArrangeAll,
   IconComment,
   IconCursor,
   IconCustomShow,
   IconEraser,
   IconHideSlide,
   IconNavPane,
-  IconOutlineView,
   IconPageColor,
   IconPageSize,
   IconPlayCurrent,
   IconPlayFromStart,
   IconPresenterView,
-  IconPrintLayout,
-  IconReadMode,
   IconRecord,
   IconRedo,
   IconRehearse,
@@ -59,10 +53,6 @@ import {
   IconSetupShow,
   IconMergeShapes,
   IconUndo,
-  IconFitWindow,
-  IconZoom100,
-  IconZoomIn,
-  IconZoomOut,
   IconSwitchRowCol,
   IconEditChartData,
   IconChangeChartType,
@@ -88,7 +78,6 @@ import {
   BIG,
   Group,
   RbCaret,
-  RbCheck,
   RIBBON_SHAPE_STYLES,
   closeSiblingPanels,
   type InsertDropKey,
@@ -108,6 +97,7 @@ import { EffectsMenu } from './RibbonPictureMenus'
 import { DropButton, RibbonPictureTab } from './RibbonPictureTab'
 import { RibbonTableDesignTab, RibbonTableLayoutTab } from './RibbonTableTabs'
 import { RibbonTransitionsTab } from './RibbonTransitionsTab'
+import { RibbonViewTab } from './RibbonViewTab'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
 import { fitGallery } from './gallery-fit'
 import { contextTabsFor, type ContextTab } from './context-tabs'
@@ -519,6 +509,7 @@ const COLLAPSE_ORDER: Record<string, string[]> = {
   animations: ['animation'],
   tableDesign: ['tblStyles', 'tblOptions'],
   tableLayout: ['tblSelect', 'tblSize', 'tblMerge', 'tblCellSize', 'tblAlign', 'tblRows'],
+  view: ['viewShow', 'viewZoom'],
   pictureFormat: ['picArrange', 'picStyles', 'picAdjust'],
 }
 
@@ -956,10 +947,7 @@ export function Ribbon({
   onZoomFit,
   showRuler,
   onToggleRuler,
-  showGrid,
-  onToggleGrid,
-  showGuides,
-  onToggleGuides,
+  view,
   showNotes,
   onToggleNotes,
   commentsOpen,
@@ -2210,127 +2198,23 @@ export function Ribbon({
             </Group>
           </>
         ) : tab === 'view' ? (
-          <>
-            <Group label={t('ribbonGroupPresentationViews')}>
-              {(
-                [
-                  [
-                    'normal',
-                    <IconPrintLayout key="n" size={BIG} />,
-                    t('ribbonViewNormal'),
-                    t('ribbonViewNormalTip'),
-                  ],
-                  [
-                    'outline',
-                    <IconOutlineView key="o" size={BIG} />,
-                    t('ribbonViewOutline'),
-                    t('ribbonViewOutlineTip'),
-                  ],
-                  [
-                    'sorter',
-                    <IconArrangeAll key="s" size={BIG} />,
-                    t('ribbonViewSorter'),
-                    t('ribbonViewSorterTip'),
-                  ],
-                  [
-                    'reading',
-                    <IconReadMode key="r" size={BIG} />,
-                    t('ribbonViewReading'),
-                    t('ribbonViewReadingTip'),
-                  ],
-                ] as const
-              ).map(([mode, icon, label, title]) => (
-                <button
-                  key={mode}
-                  className={`rb-big ${viewMode === mode ? 'active' : ''}`}
-                  disabled={!hasDoc}
-                  onClick={() => onViewMode(mode)}
-                  data-tip={title}
-                >
-                  <span className="rb-big-icon">{icon}</span>
-                  <span>{label}</span>
-                </button>
-              ))}
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={onSlideMaster}
-                data-tip={t('ribbonViewMasterTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconSlideMaster size={BIG} />
-                </span>
-                <span>{t('ribbonViewMaster')}</span>
-              </button>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupShow')}>
-              <div className="rb-check-grid">
-                <RbCheck
-                  label={t('ribbonRuler')}
-                  on={showRuler}
-                  disabled={!hasDoc}
-                  title={t('ribbonRulerTip')}
-                  onClick={onToggleRuler}
-                />
-                <RbCheck
-                  label={t('ribbonGridlines')}
-                  on={showGrid}
-                  disabled={!hasDoc}
-                  title={t('ribbonGridlinesTip')}
-                  onClick={onToggleGrid}
-                />
-                <RbCheck
-                  label={t('ribbonGuides')}
-                  on={showGuides}
-                  disabled={!hasDoc}
-                  title={t('ribbonGuidesTip')}
-                  onClick={onToggleGuides}
-                />
-                <RbCheck
-                  label={t('ribbonNotes')}
-                  on={showNotes}
-                  disabled={!hasDoc}
-                  title={t('ribbonNotesTip')}
-                  onClick={onToggleNotes}
-                />
-                <RbCheck
-                  label={t('ribbonThumbnailPane')}
-                  on={showThumbs}
-                  title={t('ribbonThumbnailPaneTip')}
-                  onClick={onToggleThumbs}
-                />
-              </div>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupZoom')}>
-              <div className="rb-col">
-                <button className="rb-small" disabled={!hasDoc} onClick={() => onZoom(nextPreset)}>
-                  <IconZoomIn size={18} />
-                  <span>{t('ribbonZoomIn')}</span>
-                </button>
-                <button className="rb-small" disabled={!hasDoc} onClick={() => onZoom(prevPreset)}>
-                  <IconZoomOut size={18} />
-                  <span>{t('ribbonZoomOut')}</span>
-                </button>
-                <button className="rb-small" disabled={!hasDoc} onClick={() => onZoom(1)}>
-                  <IconZoom100 size={18} />
-                  <span>100%</span>
-                </button>
-              </div>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={onZoomFit}
-                data-tip={t('ribbonFitWindowTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconFitWindow size={BIG} />
-                </span>
-                <span>{t('ribbonFitWindow')}</span>
-              </button>
-            </Group>
-          </>
+          <RibbonViewTab
+            rb={tabCtx}
+            tab={{
+              view,
+              viewMode,
+              onViewMode,
+              onSlideMaster,
+              onZoom,
+              onZoomFit,
+              showRuler,
+              onToggleRuler,
+              showNotes,
+              onToggleNotes,
+              showThumbs,
+              onToggleThumbs,
+            }}
+          />
         ) : tab === 'tableDesign' ? (
           <RibbonTableDesignTab rb={tabCtx} />
         ) : tab === 'tableLayout' ? (

@@ -130,6 +130,7 @@ import {
   readHeaderFooter,
   createBlankPptx,
   setSlideSize,
+  setViewSettings,
   copySlide,
   type SlideBundle,
   listSlideLayouts,
@@ -398,6 +399,7 @@ import { initFontStore, installLocalFontFiles } from './font-store'
 import { initTemplateFonts, registerTemplateFontsIpc } from './template-fonts'
 import { registerTemplateCoverIpc } from './template-cover'
 import { registerTableIpc } from './table-ipc'
+import { registerViewIpc } from './view-ipc'
 
 /** One slide, copied from any deck open in this process, waiting to be pasted into another. */
 let slideClipboard: { bundles: SlideBundle[]; pngs?: string[] } | null = null
@@ -1641,6 +1643,8 @@ function refitTargets(session: Session, at: TextTargets): RenderSlide | null {
 }
 
 /** Ops that change the text of a box or the room it has. */
+/** Presses of one arrow key that follow within this time are one undo step */
+const NUDGE_RUN_MS = 1000
 const REFIT_OPS = new Set([
   'setText',
   'setFont',
@@ -1959,6 +1963,7 @@ export function registerSlidesIpc(): void {
     return r
   }
   registerTableIpc(sessionTxn)
+  registerViewIpc()
 
   ipcMain.handle('slides:open', async (e, fitWidthPx: number) => {
     const parent = dialogParent()
@@ -2309,7 +2314,7 @@ export function registerSlidesIpc(): void {
     return rebuildSlide(session, op.slideIndex)
   })
 
-  // A multi-selection nudge/rotate: every item commits exactly like edit-transform,
+  // An arrow-key nudge or a multi-selection rotate: every item commits exactly like edit-transform,
   // the whole batch is one undo step (PowerPoint undoes the action, not each shape).
   ipcMain.handle('slides:edit-transform-multi', (e, op: EditTransformMultiOp) => {
     const session = sessions.get(e.sender.id)
@@ -2321,8 +2326,22 @@ export function registerSlidesIpc(): void {
       ops.push(payload)
     }
     if (!ops.length) return null
-    const r = sessionTxn(session, { ops })
-    return r ? rebuildSlide(session, op.slideIndex) : null
+    const ids = op.items.map((item) => item.sourceId)
+    const what = op.nudge && [op.nudge, op.slideIndex, ...ids].join(' ')
+    const last = session.nudge
+    const goesOn =
+      !!what &&
+      what === last?.what &&
+      Date.now() - last.at < NUDGE_RUN_MS &&
+      session.undoStack.at(-1) === last.step
+    const r = goesOn ? journaledTxn(session, 'edit', { ops }) : sessionTxn(session, { ops })
+    if (!r?.applied) return null
+    const step = session.undoStack.at(-1)
+    session.nudge = what && step ? { what, at: Date.now(), step } : undefined
+    const rendered = rebuildSlide(session, op.slideIndex)
+    if (!op.resized) return rendered
+    const { groupId } = op.items[0]!
+    return refitBoxes(session, op.slideIndex, ids, rendered, groupId ? { groupId } : {})
   })
 
   // Connector endpoint drag: box+flip re-derived from the two endpoints;
@@ -2687,7 +2706,7 @@ export function registerSlidesIpc(): void {
 
   ipcMain.handle(
     'slides:new-blank',
-    async (e, fitWidthPx: number, size?: unknown): Promise<OpenResult> => {
+    async (e, fitWidthPx: number, size?: unknown, grid?: unknown): Promise<OpenResult> => {
       // the second pane of an untitled deck the shell split (decision 0228): the deck itself,
       // not a new one, as a saved deck's second pane attaches by its path
       const from = sessionShares.get(e.sender.id)
@@ -2709,6 +2728,9 @@ export function registerSlidesIpc(): void {
         typeof v === 'number' && Number.isInteger(v) && v >= 914400 && v <= 51206400
       const s = size as { cx?: unknown; cy?: unknown } | undefined
       if (s && side(s.cx) && side(s.cy)) setSlideSize(opened, s.cx, s.cy)
+      const g = grid as { snapToGrid?: unknown; gridSpacingEmu?: unknown } | undefined
+      if (g && typeof g.snapToGrid === 'boolean' && typeof g.gridSpacingEmu === 'number')
+        setViewSettings(opened, { snapToGrid: g.snapToGrid, gridSpacing: g.gridSpacingEmu })
       showDeck(e.sender.id, { path: '', opened, fitWidthPx, undoStack: [], redoStack: [] })
       scheduleHistoryNotify(sessions.get(e.sender.id)!)
       return {

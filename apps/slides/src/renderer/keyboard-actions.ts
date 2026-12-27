@@ -9,9 +9,8 @@ import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
 import { shortcutLetterOf } from '@genoffice/ui'
 import type { ActionCtx, EditingCellState, EditingState } from './action-context'
 import { focusedElement, pageTextSelected, standbyEditor } from './active-edit'
-import type { EditTransformMultiOp } from '../shared/ipc'
-import { FIT_WIDTH, NUDGE_STEP_PX } from './app-constants'
-import { isConnectorNode, isEditableText } from './konva-adapter'
+import { nudge, nudgeOf } from './nudge'
+import { isEditableText } from './konva-adapter'
 import * as clipboardActions from './clipboard-actions'
 import * as arrangeActions from './arrange-actions'
 import * as slideActions from './slide-actions'
@@ -126,14 +125,6 @@ function opensText(e: KeyboardEvent, ctx: ActionCtx): boolean {
   return !ctx.masterItems && ctx.viewMode !== 'reading'
 }
 
-/** One Shift+arrow step on a side; shrinking never drops below one step (or the side's current size if already thinner) */
-function resizeBy(size: number, dir: number): number {
-  return dir > 0
-    ? size + NUDGE_STEP_PX
-    : Math.max(Math.min(size, NUDGE_STEP_PX), size - NUDGE_STEP_PX)
-}
-
-// Shortcuts: ⌘/Ctrl+Z undo, ⇧⌘Z / Ctrl+Y redo, ⌘/Ctrl+=/-/0 zoom,
 // Delete/Backspace delete selection, arrow keys nudge selection
 export function handleGlobalKeydown(
   ctx: ActionCtx,
@@ -597,70 +588,8 @@ export function handleGlobalKeydown(
     void clipboardActions.deleteSelected(ctx)
     return
   }
-  if (e.altKey) return
-  let ux = 0
-  let uy = 0
-  if (e.key === 'ArrowLeft') ux = -1
-  else if (e.key === 'ArrowRight') ux = 1
-  else if (e.key === 'ArrowUp') uy = -1
-  else if (e.key === 'ArrowDown') uy = 1
-  else return
+  const arrow = e.altKey ? null : nudgeOf(e, mod)
+  if (!arrow) return
   e.preventDefault()
-  // PowerPoint tiers: plain arrow = one grid step, ⌘/Ctrl = one screen pixel,
-  // Shift = resize about the center; a multi-selection commits as one undo step.
-  const step = mod ? 1 / (ctx.zoom || 1) : NUDGE_STEP_PX
-  const items: EditTransformMultiOp['items'] = []
-  for (const id of selectedIds) {
-    const nodeCtx = ctx.findNodeCtx(id)
-    if (!nodeCtx) continue
-    const b = nodeCtx.node.box
-    const box = { x: b.x, y: b.y, w: b.w, h: b.h, rotationDeg: b.rotationDeg }
-    if (e.shiftKey && !mod) {
-      if (isConnectorNode(nodeCtx.node)) continue
-      if (ux) {
-        box.w = resizeBy(b.w, ux)
-        box.x = b.x + (b.w - box.w) / 2
-      } else {
-        box.h = resizeBy(b.h, -uy)
-        box.y = b.y + (b.h - box.h) / 2
-      }
-    } else {
-      box.x = b.x + ux * step
-      box.y = b.y + uy * step
-    }
-    items.push({
-      sourceId: id,
-      xPx: box.x,
-      yPx: box.y,
-      wPx: box.w,
-      hPx: box.h,
-      rotationDeg: box.rotationDeg,
-      ...(nodeCtx.groupId ? { groupId: nodeCtx.groupId } : {}),
-    })
-  }
-  void commitTransforms(ctx, items)
-}
-
-/** One element keeps the per-element transform path; several go out as a single batch. */
-async function commitTransforms(
-  ctx: ActionCtx,
-  items: EditTransformMultiOp['items'],
-): Promise<void> {
-  if (!items.length) return
-  if (items.length === 1) {
-    const it = items[0]!
-    await ctx.onTransform(
-      it.sourceId,
-      { x: it.xPx, y: it.yPx, w: it.wPx, h: it.hPx, rotationDeg: it.rotationDeg },
-      undefined,
-      it.groupId,
-    )
-    return
-  }
-  const updated = await window.slidesApi.editTransformMulti({
-    slideIndex: ctx.current,
-    fitWidthPx: FIT_WIDTH,
-    items,
-  })
-  if (updated) ctx.applySlide(ctx.current, updated)
+  void nudge(ctx, arrow)
 }

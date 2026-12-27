@@ -1298,6 +1298,43 @@ export interface EditTransformMultiOp {
     hPx: number
     rotationDeg: number
   }>
+  /** the arrow key it comes from: presses that follow at once are undone together (PowerPoint) */
+  nudge?: string
+  /** the boxes changed size, so text that fits its box is fitted again */
+  resized?: boolean
+}
+
+/** A drawing guide: `v` runs top to bottom; `pos` is the fraction of the slide's width or height */
+export interface ViewGuide {
+  axis: 'v' | 'h'
+  pos: number
+  /** `#RRGGBB` when the file names a plain color; changed, it becomes the guide's color */
+  color?: string
+  /** the guide's own XML in the file, carried back as it is */
+  inner?: string
+  /** false for a guide the file does not mark as drawn by hand; carried back as it is */
+  userDrawn?: boolean
+}
+/** Grid and guides as the file keeps them */
+export interface DeckViewSettings {
+  /** what a file written with the flag says; null when it has none and the app's own choice holds */
+  showGuides: boolean | null
+  snapToGrid: boolean
+  /** the grid spacing as a fraction of the slide's width */
+  gridSpacing: number
+  gridSpacingEmu: number
+  /** null when the file lists none */
+  guides: ViewGuide[] | null
+}
+export interface SetViewSettingsOp {
+  snapToGrid?: boolean
+  gridSpacingEmu?: number
+  guides?: ViewGuide[]
+}
+/** The guides a slide shows from its layout and its master; they are moved in the master view */
+export interface InheritedGuides {
+  layout: ViewGuide[]
+  master: ViewGuide[]
 }
 
 /**
@@ -1794,7 +1831,11 @@ export interface SlidesApi {
   headlessExportDone: (result: { ok: boolean; error?: string }) => void
   /** New blank presentation (single blank 16:9 page, untitled) */
   /** `size` (EMU): the "Use for New Presentations" slide size; omitted keeps the 16:9 template */
-  newBlank: (fitWidthPx: number, size?: { cx: number; cy: number }) => Promise<OpenResult>
+  newBlank: (
+    fitWidthPx: number,
+    size?: { cx: number; cy: number },
+    grid?: { snapToGrid: boolean; gridSpacingEmu: number },
+  ) => Promise<OpenResult>
   /** Land generated pages: each pageMarkers entry is a marker (cloudpptx:<path>) redeemable for a one-slide pptx.
    *  mode="append" merges the new pages onto the existing deck (appendedFrom = existing page count);
    *  mode="replace_at" redoes page atIndex in place from a single marker (other pages untouched, undoable, replacedIndex = that page's index);
@@ -1871,6 +1912,10 @@ export interface SlidesApi {
   } | null>
   getAltText: (op: { slideIndex: number; sourceId: string }) => Promise<string>
   setAltText: (op: SetAltTextOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  getViewSettings: () => Promise<DeckViewSettings | null>
+  /** true when the file changed */
+  setViewSettings: (op: SetViewSettingsOp) => Promise<boolean>
+  inheritedGuides: (slideIndex: number) => Promise<InheritedGuides>
   getThemeColors: () => Promise<{ name: string; colors: Record<string, string> } | null>
   /** Whole-picture opacity */
   editPictureOpacity: (op: EditPictureOpacityOp) => Promise<RenderSlide | null>

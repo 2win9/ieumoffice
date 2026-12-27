@@ -17,6 +17,7 @@ import type {
   InsertKind,
   StrokeEdit,
 } from '../../shared/ipc'
+import type { ViewRibbon } from '../use-view-tools'
 import type { InkPenSettings, InkTool } from '../ink'
 import type { WordArtPreset } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
@@ -699,10 +700,8 @@ export interface Props {
   onZoomFit: () => void
   showRuler: boolean
   onToggleRuler: () => void
-  showGrid: boolean
-  onToggleGrid: () => void
-  showGuides: boolean
-  onToggleGuides: () => void
+  /** Grid, guides and zoom of the View tab */
+  view: ViewRibbon
   /** Notes pane (below the canvas, reads/writes pptx speaker notes) */
   showNotes: boolean
   onToggleNotes: () => void
