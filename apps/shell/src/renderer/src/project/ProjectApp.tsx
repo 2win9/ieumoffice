@@ -1,8 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { ProjectId, ProjectListItem } from '@genoffice/project-store'
+import { useAiFeaturesOn } from '../ai-features'
 import { useI18n } from '../locale'
+import { useProjectTabText } from '../i18n/project-tab'
 import { projectsText } from '../i18n/strings-projects'
+import { AlignView } from './AlignView'
+import { ChangesView } from './ChangesView'
+import { DocumentsView } from './DocumentsView'
+import { FirstPick } from './FirstPick'
+import { focusSpot, spotOf, useKeptFocus, type FocusSpot } from './focus'
+import { ProjectAiPanel } from './ProjectAiPanel'
+import { ProjectHead } from './ProjectHead'
+import { ProjectSettings } from './ProjectSettings'
+import { SuggestionsView } from './SuggestionsView'
+import { useBundle } from './use-bundle'
+import type { ProjectView } from './views'
+import './project.css'
 
 /**
  * What the tab knows of its project: `reading` until main answered the first
@@ -53,11 +67,154 @@ export function ProjectApp({ projectId }: { projectId: ProjectId }): ReactElemen
   const { lang } = useI18n()
   const project = useTabProject(projectId)
   if (project === 'reading') return <div className="boot" />
-  if (!project) return <p role="status">{projectsText(lang, 'loadFailed')}</p>
+  if (!project) {
+    return (
+      <p className="project-notice" role="status">
+        {projectsText(lang, 'loadFailed')}
+      </p>
+    )
+  }
+  return <ProjectScreen key={projectId} project={project} />
+}
+
+function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement {
+  const { lang } = useI18n()
+  const tx = useProjectTabText('shell')
+  const aiOn = useAiFeaturesOn()
+  const { snapshot, state, reload } = useBundle(project.id)
+  const [view, setView] = useState<ProjectView>({ kind: 'documents' })
+  /** the person left the first picking; it can be opened again */
+  const [skipped, setSkipped] = useState(false)
+  const main = useRef<HTMLElement>(null)
+  const { onFocus } = useKeptFocus(main)
+
+  const missing = project.missing || state === 'missing'
+  const mayPick = !!snapshot && !snapshot.newer && !snapshot.unwritable
+  const firstPick = view.kind === 'documents' && !!snapshot?.firstTime && !skipped && mayPick
+  const shown = firstPick ? 'pick' : view.kind
+
+  /** where the person was in the documents when another view opened */
+  const left = useRef<{ spot: FocusSpot | null; scroll: number } | null>(null)
+  const covered = useRef(false)
+  covered.current = view.kind !== 'documents'
+  const show = useCallback((next: ProjectView): void => {
+    if (!covered.current && next.kind !== 'documents') {
+      left.current = {
+        spot: spotOf(document.activeElement),
+        scroll: main.current?.scrollTop ?? 0,
+      }
+    }
+    setView(next)
+  }, [])
+  const back = useCallback((): void => {
+    if (shown === 'pick') setSkipped(true)
+    setView({ kind: 'documents' })
+  }, [shown])
+
+  const before = useRef(shown)
+  useLayoutEffect(() => {
+    if (before.current === shown) return
+    before.current = shown
+    const node = main.current
+    if (!node) return
+    if (shown !== 'documents') {
+      node.scrollTop = 0
+      return
+    }
+    const place = left.current
+    left.current = null
+    node.scrollTop = place?.scroll ?? 0
+    focusSpot(node, place?.spot ?? null)
+  }, [shown])
+
+  useEffect(
+    () =>
+      window.projectBundleApi?.onShowView((event) => {
+        if (event.projectId === project.id) show({ kind: event.view })
+      }),
+    [project.id, show],
+  )
+
+  useEffect(() => {
+    if (shown === 'documents') return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      // the AI panel has its own use for the key
+      if (event.target instanceof Element && event.target.closest('.project-ai')) return
+      back()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [shown, back])
+
+  const viewProps = snapshot && { projectId: project.id, snapshot, onBack: back, onShow: show }
   return (
-    <main>
-      <h1>{project.name}</h1>
-      {project.missing && <p role="status">{projectsText(lang, 'missingNote')}</p>}
-    </main>
+    <div className="project-tab">
+      {aiOn && <ProjectAiPanel project={project} onShow={show} />}
+      <main ref={main} className="project-main" tabIndex={-1} onFocus={onFocus}>
+        <ProjectHead project={project} onShow={show} />
+        <div className="project-column">
+          {view.kind === 'settings' && (
+            <ProjectSettings
+              key={view.section}
+              project={project}
+              section={view.section ?? 'general'}
+              onBack={back}
+              onShow={show}
+            />
+          )}
+          {view.kind !== 'settings' && missing && (
+            <p className="project-notice" role="status">
+              {projectsText(lang, 'missingNote')}
+            </p>
+          )}
+          {view.kind !== 'settings' && !missing && state === 'failed' && (
+            <p className="project-notice" role="alert">
+              <span>{tx('readFailed')}</span>
+              <button type="button" className="project-button" onClick={() => void reload()}>
+                {tx('tryAgain')}
+              </button>
+            </p>
+          )}
+          {viewProps && !missing && (
+            <>
+              {shown === 'pick' && (
+                <FirstPick
+                  projectId={project.id}
+                  made={viewProps.snapshot.made}
+                  first={firstPick}
+                  onDone={(changed) => {
+                    if (changed) void reload().then(back)
+                    else back()
+                  }}
+                />
+              )}
+              {view.kind === 'align' && (
+                <AlignView
+                  key={JSON.stringify([view.shared, view.path])}
+                  {...viewProps}
+                  shared={view.shared}
+                  path={view.path}
+                />
+              )}
+              {view.kind === 'changes' && (
+                <ChangesView key={view.path} {...viewProps} path={view.path} />
+              )}
+              {view.kind === 'suggest' && <SuggestionsView {...viewProps} />}
+              <div hidden={shown !== 'documents'}>
+                <DocumentsView
+                  projectId={project.id}
+                  snapshot={viewProps.snapshot}
+                  active={shown === 'documents'}
+                  aiOn={aiOn}
+                  reload={reload}
+                  onShow={show}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+    </div>
   )
 }
