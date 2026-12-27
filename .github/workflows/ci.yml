@@ -327,13 +327,19 @@ jobs:
         run: npm ci
 
       - name: Build apps
-        # The same builds as `build:all`, four at a time: each app writes only its
-        # own output. The log of each build is printed when it ends.
-        # `shell: bash` turns on pipefail.
+        # The same builds as `build:all`, four at a time. They run in no fixed
+        # order: each writes only its own output and none reads another's. A build
+        # that needs another one's output has to run in a step of its own.
+        # Logs are streamed, so a cancelled or killed job keeps what was printed,
+        # and each line starts with its workspace. `shell: bash` turns on pipefail
+        # for this script; the inner bash needs its own.
         shell: bash
         run: |
           node -p "require('./package.json').scripts['build:all'].split(' && ').join('\n')" |
-            xargs -d '\n' -P 4 -I{} bash -c 'log=$({} 2>&1); code=$?; echo "$log"; exit $code'
+            xargs -d '\n' -P 4 -I{} bash -o pipefail -c '
+              bash -c "$1" 2>&1 | sed -u "s|^|[${1##* }] |" ||
+                { printf "\n::error::Build failed: %s\n" "$1"; exit 1; }
+            ' _ {}
 
       - name: Generate sheets fixtures
         run: npm run fixtures -w @genoffice/sheets
