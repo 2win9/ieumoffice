@@ -265,6 +265,8 @@ export class ProjectGuide {
   private touchTimer: ReturnType<typeof setTimeout> | null = null
   private readonly touchWriteMs: number
   private readonly readSettings: () => StoredProjectsSettings
+  /** The end of the last change of each project's `bundle.json` that was asked for */
+  private readonly bundleChanges = new Map<ProjectId, Promise<void>>()
 
   constructor(private readonly deps: ProjectGuideDeps) {
     this.platform = deps.platform ?? process.platform
@@ -880,9 +882,24 @@ export class ProjectGuide {
 
   /**
    * Change `bundle.json`. `change` gets it as it is right before the write, so two windows
-   * changing it together lose nothing of each other's.
+   * changing it together lose nothing of each other's. Changes are made in the order they were
+   * asked for: of two to one value the later one stays.
    */
-  async updateBundle(id: ProjectId, change: BundleChange): Promise<BundleUpdateResult> {
+  updateBundle(id: ProjectId, change: BundleChange): Promise<BundleUpdateResult> {
+    const before = this.bundleChanges.get(id) ?? Promise.resolve()
+    const done = before.then(() => this.changeBundle(id, change))
+    const settled = done.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.bundleChanges.set(id, settled)
+    void settled.then(() => {
+      if (this.bundleChanges.get(id) === settled) this.bundleChanges.delete(id)
+    })
+    return done
+  }
+
+  private async changeBundle(id: ProjectId, change: BundleChange): Promise<BundleUpdateResult> {
     if ((await this.folderOf(id)) === null) return { status: 'missing' }
     let result: BundleUpdateResult = { status: 'unwritable' }
     // a mistake in `change` is the caller's: it says nothing about the folder
