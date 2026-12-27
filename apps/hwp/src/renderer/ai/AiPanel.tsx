@@ -88,6 +88,7 @@ import {
   windowUserSkillsBridge,
   toolStepLabel,
 } from '@genoffice/agent-core'
+import { isHidingMemoText } from '@genoffice/agent-core/hiding-memo'
 import {
   maskUserMessageForPrivacy,
   wrapSkillWithPseudonym,
@@ -893,6 +894,11 @@ export function AiPanel({
       setChat((prev) => placeRemoteEntries(prev, entries.map(chatEntryOf), running))
     },
     onNewChat: () => startNewChat(),
+    hidesSomething: async () => {
+      const listed = await bridgeRef.current.listMemos()
+      // an engine that cannot list memos cannot say that none of them hides something
+      return listed.supported === false || listed.memos.some((memo) => isHidingMemoText(memo.text))
+    },
   })
   projectRef.current = project
 
@@ -1563,6 +1569,8 @@ export function AiPanel({
     msgQueue.clear()
     sendGate.reset()
     loopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    projectRef.current?.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     void reviewRun.current?.finish(true)
