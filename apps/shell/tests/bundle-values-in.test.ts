@@ -83,7 +83,11 @@ describe('the name of a value', () => {
 
   it('is no heading that speaks of something else', () => {
     expect(
-      namesIn('장소: 시민회관, 참가비 30,000원', '참고: 작년과 같다. 회비는 50,000원', '시작 09:00~18:00'),
+      namesIn(
+        '장소: 시민회관, 참가비 30,000원',
+        '참고: 작년과 같다. 회비는 50,000원',
+        '시작 09:00~18:00',
+      ),
     ).toEqual([
       [30_000, ['참가비']],
       [50_000, ['회비']],

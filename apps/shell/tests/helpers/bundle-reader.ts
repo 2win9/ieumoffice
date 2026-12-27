@@ -1,5 +1,9 @@
 /** A reader that does the work of the threads in this one, and small documents to read */
-import { DocumentWork, type Work, type WorkAnswers } from '../../src/main/projects/bundle/document-work'
+import {
+  DocumentWork,
+  type Work,
+  type WorkAnswers,
+} from '../../src/main/projects/bundle/document-work'
 import { readerOver, type ReaderDeps } from '../../src/main/projects/bundle/reader'
 import type { TextUnit } from '../../src/main/projects/bundle/files/types'
 import type { BundleReader, LookFor } from '../../src/main/projects/bundle/types'
@@ -141,7 +145,9 @@ export function workbook(sheets: Record<string, Record<string, Cell>>): Uint8Arr
     }
     return [...rows].map(([row, cells]) => `<row r="${row}">${cells.join('')}</row>`).join('')
   })
-  const list = names.map((name, n) => `<sheet name="${name}" sheetId="${n + 1}" r:id="rId${n + 1}"/>`)
+  const list = names.map(
+    (name, n) => `<sheet name="${name}" sheetId="${n + 1}" r:id="rId${n + 1}"/>`,
+  )
   return officeFile(
     {
       'xl/workbook.xml': `${XML}<workbook xmlns="${MAIN}" xmlns:r="${REL}"><sheets>${list.join('')}</sheets></workbook>`,
@@ -156,7 +162,11 @@ export function workbook(sheets: Record<string, Record<string, Cell>>): Uint8Arr
     },
     {
       'xl/workbook.xml': [
-        ...names.map((_name, n): Rel => [`rId${n + 1}`, 'worksheet', `worksheets/sheet${n + 1}.xml`]),
+        ...names.map((_name, n): Rel => [
+          `rId${n + 1}`,
+          'worksheet',
+          `worksheets/sheet${n + 1}.xml`,
+        ]),
         ['rIdS', 'sharedStrings', 'sharedStrings.xml'],
         ['rIdT', 'styles', 'styles.xml'],
       ],

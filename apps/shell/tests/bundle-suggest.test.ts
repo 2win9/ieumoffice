@@ -182,7 +182,9 @@ describe('a suggestion', () => {
 
   it('needs two documents, and shows a sentence of up to three', () => {
     expect(suggestions({ 'a.txt': '2027-03-13\n2027-03-13' })).toEqual([])
-    const given = Object.fromEntries(['a', 'b', 'c', 'd'].map((n) => [`${n}.txt`, `${n} 2027-03-13`]))
+    const given = Object.fromEntries(
+      ['a', 'b', 'c', 'd'].map((n) => [`${n}.txt`, `${n} 2027-03-13`]),
+    )
     const [found] = suggestions(given)
     expect(found).toMatchObject({ documents: 4, places: 4, kind: 'date', value: '2027-03-13' })
     expect(found!.examples).toEqual(
@@ -245,7 +247,9 @@ describe('a suggestion', () => {
   it('has the name most of them use, or none', () => {
     const named = (...texts: string[]) =>
       suggestions(Object.fromEntries(texts.map((text, n) => [`${n}.txt`, text])))[0]!.name
-    expect(named('모임: 2027-03-13', '행사: 2027-03-13', '행사일은 2027-03-13', '3. 행사: 2027-03-13')).toBe('행사')
+    expect(
+      named('모임: 2027-03-13', '행사: 2027-03-13', '행사일은 2027-03-13', '3. 행사: 2027-03-13'),
+    ).toBe('행사')
     expect(named('금 3,000원', '3,000원')).toBe('')
   })
 })

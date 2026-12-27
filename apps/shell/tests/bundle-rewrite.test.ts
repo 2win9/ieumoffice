@@ -20,7 +20,11 @@ import { officeFile, para, run, textPara, wordPart, type Rel } from './helpers/b
 const sha = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex')
 const hash = (text: string) => sha(text).slice(0, 16)
 
-function found(ext: string, bytes: Uint8Array, what: LookFor): { hash: string; places: LookPlace[] } {
+function found(
+  ext: string,
+  bytes: Uint8Array,
+  what: LookFor,
+): { hash: string; places: LookPlace[] } {
   const read = readDocument(ext, bytes)
   if ('refused' in read) throw new Error(read.refused)
   return { hash: read.hash, places: lookIn({ relPath: `a.${ext}`, ext }, read.units, what).places }
@@ -49,7 +53,9 @@ describe('a rewritten document', () => {
   it('tells of every place in the order asked, with its paragraph as it reads now', () => {
     const { hash: whole, places } = found('txt', bytes, lookFor([DAY, HALL]))
     const [first, hall, second, last] = places as [LookPlace, LookPlace, LookPlace, LookPlace]
-    const result = done(rewriteDocument('txt', bytes, { hash: whole, places: [last, second, hall] }))
+    const result = done(
+      rewriteDocument('txt', bytes, { hash: whole, places: [last, second, hall] }),
+    )
     const now = 'A 2027-03-13 문화센터는 2027-03-21 Z'
     expect(Buffer.from(result.after).toString()).toBe(`머리\n${now}\n문화센터\n`)
     expect(Buffer.from(result.before)).toEqual(bytes)
@@ -89,7 +95,13 @@ describe('a rewritten document', () => {
     ])
     // a place that was kept in the paragraph is found kept again under its new hash
     const kept = [
-      { path: 'a.txt', id: 'day', value: first.held, against: DAY.value, text: result.moved[0]!.to },
+      {
+        path: 'a.txt',
+        id: 'day',
+        value: first.held,
+        against: DAY.value,
+        text: result.moved[0]!.to,
+      },
     ]
     const again = found('txt', result.after, lookFor([DAY, HALL], { kept })).places
     expect(again.filter(isOpen).map((place) => place.kept)).toEqual([true])
@@ -134,9 +146,7 @@ describe('one Word file', () => {
     const { hash: whole, places } = found('docx', file, lookFor([DAY]))
     expect(places.map(({ where }) => where.area).sort()).toEqual(['footnote', 'header', 'table'])
     const { changed, after } = done(rewriteDocument('docx', file, { hash: whole, places }))
-    expect(changed.map(({ now }) => now)).toEqual(
-      places.map(({ now }) => now),
-    )
+    expect(changed.map(({ now }) => now)).toEqual(places.map(({ now }) => now))
     expect(textsOf('docx', after).sort()).toEqual(
       ['2027. 3. 21.(일)', '각주 2027-03-21', '날짜', '머리말 3월 21일', '본문'].sort(),
     )

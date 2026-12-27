@@ -31,6 +31,13 @@ parentPort.on('message', async ({ id, work }) => {
   answered++
   parentPort.postMessage({
     id,
-    answer: { path, threadId, answered, began, ended: Date.now(), sidecar: process.env.GENOFFICE_PARSE_SIDECAR },
+    answer: {
+      path,
+      threadId,
+      answered,
+      began,
+      ended: Date.now(),
+      sidecar: process.env.GENOFFICE_PARSE_SIDECAR,
+    },
   })
 })

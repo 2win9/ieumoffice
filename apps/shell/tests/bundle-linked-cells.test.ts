@@ -65,7 +65,9 @@ describe('a linked cell', () => {
     ])
     expect(read(moved, link('B3', '교통비'))).toEqual([{ status: 'lost' }])
     // the text left of the cell names it, not one right of it
-    expect(read(workbook({ 집계: { B1: 3, C1: '합계' } }), link('B1'))).toEqual([{ status: 'lost' }])
+    expect(read(workbook({ 집계: { B1: 3, C1: '합계' } }), link('B1'))).toEqual([
+      { status: 'lost' },
+    ])
     expect(read(workbook({ 집계: { B1: 3 } }), link('B1', ''))).toMatchObject([{ status: 'ok' }])
   })
 

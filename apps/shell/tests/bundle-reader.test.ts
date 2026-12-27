@@ -52,7 +52,11 @@ const lookOf = (result: LookResult) => {
 }
 
 const WHAT = lookFor([DAY])
-const word = (body: string, more: Record<string, string> = {}, rels: [string, string, string][] = []) =>
+const word = (
+  body: string,
+  more: Record<string, string> = {},
+  rels: [string, string, string][] = [],
+) =>
   officeFile(
     { 'word/document.xml': wordPart('document', body), ...more },
     { 'word/document.xml': rels },
@@ -131,7 +135,9 @@ describe('what a document hides', () => {
     const span = '<span class="redact-span" data-redaction="" data-label="이름">홍길동</span>'
     expect(await hides('a.md', `가 ${span} 나`)).toBe(true)
     // a mark that cannot be read may hide anything
-    expect(await hides('b.md', '가 <span class="redact-span" data-redaction="" data-label="이름">홍')).toBe(true)
+    expect(
+      await hides('b.md', '가 <span class="redact-span" data-redaction="" data-label="이름">홍'),
+    ).toBe(true)
     expect(await hides('c.md', '가나다')).toBe(false)
     expect(await hides('a.json', span)).toBe(true)
     expect(await hides('a.xlsx', workbook({ 집계: { A1: '이름' } }))).toBe(false)
@@ -162,7 +168,11 @@ describe('a format the app does not change', () => {
 
   it('is not opened when the search index has its text', async () => {
     const asked: unknown[] = []
-    const texts: Record<string, string | null> = { pdf: '모임\n2027-03-13', json: '없음', csv: null }
+    const texts: Record<string, string | null> = {
+      pdf: '모임\n2027-03-13',
+      json: '없음',
+      csv: null,
+    }
     const reader = readerWithoutThreads({
       indexedText: (path, version) => {
         asked.push([path.slice(-5), version.size])
@@ -170,7 +180,11 @@ describe('a format the app does not change', () => {
       },
     })
     const look = lookOf(await reader.look(save('a.pdf', 'no pdf at all'), WHAT))
-    expect(look).toMatchObject({ places: [{ manual: 'format' }], hides: false, version: { size: 13 } })
+    expect(look).toMatchObject({
+      places: [{ manual: 'format' }],
+      hides: false,
+      version: { size: 13 },
+    })
     expect(files.opened).toEqual([])
     expect((await reader.values(save('b.pdf', '-'))).status).toBe('ok')
     // the index has not read this one yet
@@ -216,10 +230,9 @@ describe('a file that is not read', () => {
       undefined,
     ])
     mkdirSync(join(dir, 'folder.txt'))
-    expect(await why({ relPath: 'folder.txt', path: join(dir, 'folder.txt'), ext: 'txt' })).toEqual([
-      'gone',
-      undefined,
-    ])
+    expect(await why({ relPath: 'folder.txt', path: join(dir, 'folder.txt'), ext: 'txt' })).toEqual(
+      ['gone', undefined],
+    )
     expect(await why(save('a.docx', 'no zip'))).toEqual(['damaged', 6])
 
     const held = save('held.txt', '2027-03-13')
@@ -264,7 +277,9 @@ describe('a file that is not read', () => {
     expect([crash.runs(), crash.log.mock.calls.length]).toEqual([1, 1])
     expect(await crash.reader.values(document)).toMatchObject({ why: 'damaged' })
     expect(await crash.reader.amountCells(document, [1])).toEqual([])
-    expect(await crash.reader.readCells(document, [{ sheet: '표', cell: 'A1', label: '' }])).toBeNull()
+    expect(
+      await crash.reader.readCells(document, [{ sheet: '표', cell: 'A1', label: '' }]),
+    ).toBeNull()
     expect(await crash.reader.holdOld(['2027-03-13'], [DAY])).toEqual([false])
     expect(await crash.reader.hashOf(document.path)).toBeNull()
     expect(await crash.reader.rewrite(document, { hash: '', places: [] })).toEqual({
