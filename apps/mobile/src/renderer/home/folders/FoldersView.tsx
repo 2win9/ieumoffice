@@ -16,6 +16,8 @@ import { useMobileLocale } from '../../i18n'
 import { HomeConfirmDialog } from '../actions'
 import type { HomeHost } from '../homeHost'
 import { useFoldersRevision } from '../homeRuntime'
+import { DriveBrowser, DriveFolderRow } from '../drive/DriveBrowser'
+import { driveUsable, useDriveState } from '../drive/driveStore'
 import { DeviceDocsBrowser, DeviceDocsEntry, useDeviceDocsAccess } from './DeviceDocs'
 import { FolderBrowser } from './FolderBrowser'
 import {
@@ -57,6 +59,8 @@ export function FoldersView({ host }: { readonly host: HomeHost }) {
   const [pending, setPending] = useState<PendingRemoval | null>(null)
   const [deviceOpen, setDeviceOpen] = useState(false)
   const device = useDeviceDocsAccess(client)
+  const drive = useDriveState(client)
+  const [driveOpen, setDriveOpen] = useState(false)
   const foldersRevision = useFoldersRevision()
   const busy = useRef(false)
 
@@ -163,6 +167,10 @@ export function FoldersView({ host }: { readonly host: HomeHost }) {
 
   const current = place ? folders.find((folder) => folder.id === place.folderId) : undefined
 
+  if (driveOpen && client && drive && driveUsable(drive)) {
+    return <DriveBrowser host={host} client={client} onClose={() => setDriveOpen(false)} />
+  }
+
   if (deviceOpen && client && device.access?.granted) {
     return (
       <DeviceDocsBrowser
@@ -206,6 +214,12 @@ export function FoldersView({ host }: { readonly host: HomeHost }) {
       aria-label={t('homeFolderListLabel')}
       data-testid="home-folders"
     >
+      {drive && (
+        <DriveFolderRow
+          drive={drive}
+          onOpen={() => (driveUsable(drive) ? setDriveOpen(true) : host.openSettings('drive'))}
+        />
+      )}
       <DeviceDocsEntry
         client={client}
         access={device.access}

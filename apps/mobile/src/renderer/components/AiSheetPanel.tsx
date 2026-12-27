@@ -652,6 +652,18 @@ export function AiSheetPanel({
         </Notice>
       )}
 
+      {(effectiveRecovery === 'drive-free-ai' || effectiveRecovery === 'drive-solar-free') && (
+        <Notice
+          testId={`ai-recovery-${effectiveRecovery}`}
+          title={t('driveTitle')}
+          text={t(effectiveRecovery === 'drive-free-ai' ? 'driveFreeAi' : 'driveSolarFree')}
+        >
+          <Button variant="secondary" data-testid="ai-notice-drive" onClick={onOpenSettings}>
+            {t('aiOpenSettings')}
+          </Button>
+        </Notice>
+      )}
+
       {gate.kind === 'notice' && (
         <div className="mobile-card" data-testid="ai-subscription-notice">
           <p className="mobile-muted">{t('settingsChatgptConnectedPlan')}</p>

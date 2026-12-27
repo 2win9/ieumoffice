@@ -3,13 +3,30 @@ import { hasVoiceNotes } from '../../editors/voice/released'
 import type { MobileStringKey } from '../../i18n'
 
 export type HelpArticleId =
-  'open' | 'edit' | 'recovery' | 'share' | 'flow' | 'study' | 'ink' | 'scanText' | 'ai' | 'voice'
+  | 'open'
+  | 'edit'
+  | 'recovery'
+  | 'share'
+  | 'flow'
+  | 'study'
+  | 'ink'
+  | 'scanText'
+  | 'ai'
+  | 'voice'
+  | 'drive'
 
 export interface HelpArticle {
   readonly id: HelpArticleId
   readonly titleKey: MobileStringKey
   /** One string key per paragraph. */
   readonly bodyKeys: readonly MobileStringKey[]
+}
+
+/** Only where Google Drive is (`readDriveState`). */
+export const DRIVE_ARTICLE: HelpArticle = {
+  id: 'drive',
+  titleKey: 'driveTitle',
+  bodyKeys: ['driveHelp1', 'driveHelp2', 'driveHelp3', 'driveHelp4'],
 }
 
 export const HELP_ARTICLES: readonly HelpArticle[] = [
