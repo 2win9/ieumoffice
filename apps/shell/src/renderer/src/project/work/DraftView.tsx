@@ -123,8 +123,8 @@ export function DraftView({ projectId, active, onBack, onShow }: DraftViewProps)
     if (draft?.state !== 'stopped') return ''
     const { stop } = draft
     if (isBlocked(stop)) return blockedText(lang, work, stop)
-    if (stop.why === 'failed' && stop.reason === 'no-document') return `${tx('draftUnread')}.`
-    return `${stopText(work, stop, true)}.`
+    if (stop.why === 'failed' && stop.reason === 'no-document') return tx('draftUnread')
+    return stopText(work, stop, true)
   }
 
   const isFromWords =
