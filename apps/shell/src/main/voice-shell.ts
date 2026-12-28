@@ -28,6 +28,7 @@ import {
 import { resetSheetsShuttingDown } from '../../../sheets/src/main/sheets-main'
 import { VOICE_SHELL_CHANNELS, type RecordingNow } from '../shared/voice-api'
 import { activateDetached, detachedWindowForWebContents } from './detached-windows'
+import { workClosingCalledOff, workWindowsAway } from './projects/work/ask-before-closing'
 import { syncQuickLookTray } from './quick-look/quick-look-window'
 import type { TabManager } from './tab-manager'
 import { cancelUpdateRestart, setUpdateRestartGate } from './update-restart'
@@ -78,6 +79,7 @@ function goAway(how: 'hide' | 'minimize', windows: readonly BrowserWindow[]): vo
     else window.minimize()
     away.push(window)
   }
+  workWindowsAway()
 }
 
 function show(contents: WebContents): void {
@@ -231,6 +233,7 @@ function asksBeforeQuit(): boolean {
 
 async function askToQuit(contents: WebContents | null): Promise<void> {
   askingToQuit = true
+  let quits = false
   try {
     const own = contents ? detachedWindowForWebContents(contents.id) : undefined
     if (!own) deps?.reveal()
@@ -239,12 +242,14 @@ async function askToQuit(contents: WebContents | null): Promise<void> {
     const answer = await requestVoiceWindowClose(window)
     if (answer === 'close') {
       askingToQuit = false
+      quits = true
       return app.quit()
     }
     const shell = deps?.window()
     if (answer !== 'stay') goAway(answer, shell && shell !== window ? [window, shell] : [window])
   } finally {
     askingToQuit = false
+    if (!quits) workClosingCalledOff()
   }
 }
 
