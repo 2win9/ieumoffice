@@ -226,6 +226,8 @@ export const he = {
   appCtxSaveAsPicture: 'שמור כתמונה…',
   appStatusPictureSaved: 'התמונה נשמרה ב-{path}',
   appStatusPictureSaveFailed: 'השמירה כתמונה נכשלה: {error}',
+  appStatusMediaSaved: 'המדיה נשמרה ב-{path}',
+  appStatusMediaSaveFailed: 'שמירת המדיה נכשלה: {error}',
   appCtxUngroup: 'פרק קבוצה',
   appCtxRegroup: 'קבץ מחדש',
   appCtxLock: 'נעל',

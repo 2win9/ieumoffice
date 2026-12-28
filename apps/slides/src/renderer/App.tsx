@@ -22,6 +22,7 @@ import type {
   LinkTargetOp,
   MasterEnterResult,
   MasterViewKind,
+  MediaData,
   OpenFailure,
   OpenResult,
   PasteSlideMode,
@@ -249,6 +250,8 @@ import { fontStatusOf, pickedText, textOf, type FontStatus } from './picked-text
 import { useMotion } from './use-motion'
 import { useNewObjectLook } from './use-new-object-look'
 import { usePictureTools } from './use-picture-tools'
+import { useMediaTools } from './use-media-tools'
+import { MediaPreview } from './components/MediaPreview'
 import { defaultNewGrid } from './use-grid-guides'
 import { useViewTools } from './use-view-tools'
 import { useThemeColors } from './use-theme-colors'
@@ -2691,16 +2694,12 @@ export function App() {
   )
 
   // Audio/video playback overlay: triggered by double-clicking a media element, closed on page switch/Escape
-  const [mediaPlay, setMediaPlay] = useState<{
-    sourceId: string
-    kind: 'video' | 'audio'
-    dataUrl: string
-  } | null>(null)
+  const [mediaPlay, setMediaPlay] = useState<{ sourceId: string; media: MediaData } | null>(null)
   useEffect(() => setMediaPlay(null), [current])
   const startMediaPlayback = useCallback(
     async (sourceId: string) => {
       const r = await window.slidesApi.getMediaData(current, sourceId)
-      if (r) setMediaPlay({ sourceId, ...r })
+      if (r) setMediaPlay({ sourceId, media: r })
     },
     [current],
   )
@@ -3365,6 +3364,11 @@ export function App() {
     view: { slide, current, selectedIds, tableSelection, editingCell },
   })
 
+  const mediaTools = useMediaTools({
+    ctxRef,
+    view: { slide, current, selectedIds },
+    onPlay: (sourceId) => void startMediaPlayback(sourceId),
+  })
   const pictureTools = usePictureTools({
     ctxRef,
     view: { slide, current, selectedIds, findNodeCtx, enteredGroupId, cropTarget },
@@ -3936,6 +3940,7 @@ export function App() {
             : null
         }
         pictures={pictureTools.ribbon}
+        media={mediaTools.ribbon}
         onPictureCutout={startCutout}
         onPictureReplace={() => void replacePicture()}
         onPictureRotate={(delta) => void rotateSelected(delta)}
@@ -4574,60 +4579,12 @@ export function App() {
                               />
                             )}
                             {mediaPlay && mediaPlayNode && (
-                              <div
-                                style={{
-                                  position: 'absolute',
-                                  left: mediaPlayNode.box.x,
-                                  top: mediaPlayNode.box.y,
-                                  width: mediaPlayNode.box.w,
-                                  height:
-                                    mediaPlay.kind === 'video'
-                                      ? mediaPlayNode.box.h
-                                      : Math.max(mediaPlayNode.box.h, 40),
-                                  zIndex: 20,
-                                  background: mediaPlay.kind === 'video' ? '#000' : 'transparent',
-                                  borderRadius: 4,
-                                  overflow: 'hidden',
-                                  boxShadow: '0 2px 12px rgba(0,0,0,.35)',
-                                }}
-                              >
-                                {mediaPlay.kind === 'video' ? (
-                                  <video
-                                    src={mediaPlay.dataUrl}
-                                    controls
-                                    autoPlay
-                                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                                  />
-                                ) : (
-                                  <audio
-                                    src={mediaPlay.dataUrl}
-                                    controls
-                                    autoPlay
-                                    style={{ width: '100%' }}
-                                  />
-                                )}
-                                <button
-                                  onClick={() => setMediaPlay(null)}
-                                  data-tip={t('appMediaCloseTitle')}
-                                  aria-label={t('appMediaCloseTitle')}
-                                  style={{
-                                    position: 'absolute',
-                                    top: 4,
-                                    right: 4,
-                                    width: 22,
-                                    height: 22,
-                                    lineHeight: '20px',
-                                    padding: 0,
-                                    border: 'none',
-                                    borderRadius: '50%',
-                                    background: 'rgba(0,0,0,.55)',
-                                    color: '#fff',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  ×
-                                </button>
-                              </div>
+                              <MediaPreview
+                                key={mediaPlay.sourceId}
+                                media={mediaPlay.media}
+                                box={mediaPlayNode.box}
+                                onClose={() => setMediaPlay(null)}
+                              />
                             )}
                             {motion.overlay}
                             {pictureTools.overlay}
@@ -5015,6 +4972,7 @@ export function App() {
       {themeColors.dialogs}
       {tableTools.dialogs}
       {pictureTools.dialogs}
+      {mediaTools.dialogs}
       {zoomDialog && (
         <ZoomDialog
           mode={zoomDialog}

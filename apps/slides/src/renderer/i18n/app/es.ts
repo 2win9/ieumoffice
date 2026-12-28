@@ -239,6 +239,8 @@ export const es = {
   appCtxSaveAsPicture: 'Guardar como imagen…',
   appStatusPictureSaved: 'Imagen guardada en {path}',
   appStatusPictureSaveFailed: 'Error al guardar como imagen: {error}',
+  appStatusMediaSaved: 'Medio guardado en {path}',
+  appStatusMediaSaveFailed: 'No se pudo guardar el medio: {error}',
   appCtxUngroup: 'Desagrupar',
   appCtxRegroup: 'Reagrupar',
   appCtxLock: 'Bloquear',

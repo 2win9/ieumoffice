@@ -640,6 +640,17 @@ export {
   type NewInkOptions,
 } from './media-insert'
 export {
+  ALL_SLIDES,
+  DEFAULT_MEDIA_PLAYBACK,
+  getMediaPlayback,
+  getMediaStart,
+  setMediaPlayback,
+  setMediaStart,
+  type MediaPlayback,
+  type MediaPlaybackPatch,
+  type MediaStart,
+} from './media-playback'
+export {
   addOleObject,
   blankOlePackage,
   findOleObject,

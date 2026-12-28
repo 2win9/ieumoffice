@@ -245,6 +245,8 @@ export const de = {
   appCtxSaveAsPicture: 'Als Grafik speichern…',
   appStatusPictureSaved: 'Grafik gespeichert unter {path}',
   appStatusPictureSaveFailed: 'Als Grafik speichern fehlgeschlagen: {error}',
+  appStatusMediaSaved: 'Medien gespeichert unter {path}',
+  appStatusMediaSaveFailed: 'Medien konnten nicht gespeichert werden: {error}',
   appCtxUngroup: 'Gruppierung aufheben',
   appCtxRegroup: 'Gruppierung wiederherstellen',
   appCtxLock: 'Sperren',

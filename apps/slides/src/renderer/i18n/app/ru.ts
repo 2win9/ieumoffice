@@ -236,6 +236,8 @@ export const ru = {
   appCtxSaveAsPicture: 'Сохранить как рисунок…',
   appStatusPictureSaved: 'Рисунок сохранен в {path}',
   appStatusPictureSaveFailed: 'Не удалось сохранить как рисунок: {error}',
+  appStatusMediaSaved: 'Мультимедиа сохранено в {path}',
+  appStatusMediaSaveFailed: 'Не удалось сохранить мультимедиа: {error}',
   appCtxUngroup: 'Разгруппировать',
   appCtxRegroup: 'Перегруппировать',
   appCtxLock: 'Заблокировать',

@@ -230,6 +230,8 @@ export const ko = {
   appCtxSaveAsPicture: '그림으로 저장…',
   appStatusPictureSaved: '그림을 {path}에 저장했습니다',
   appStatusPictureSaveFailed: '그림으로 저장 실패: {error}',
+  appStatusMediaSaved: '미디어를 {path}에 저장했습니다',
+  appStatusMediaSaveFailed: '미디어를 저장하지 못했습니다: {error}',
   appCtxUngroup: '그룹 해제',
   appCtxRegroup: '다시 그룹화',
   appCtxLock: '잠금',

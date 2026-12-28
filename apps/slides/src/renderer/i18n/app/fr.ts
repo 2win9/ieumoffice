@@ -242,6 +242,8 @@ export const fr = {
   appCtxSaveAsPicture: 'Enregistrer en tant qu’image…',
   appStatusPictureSaved: 'Image enregistrée dans {path}',
   appStatusPictureSaveFailed: 'Échec de l’enregistrement en tant qu’image : {error}',
+  appStatusMediaSaved: 'Média enregistré dans {path}',
+  appStatusMediaSaveFailed: 'Impossible d’enregistrer le média : {error}',
   appCtxUngroup: 'Dissocier',
   appCtxRegroup: 'Regrouper',
   appCtxLock: 'Verrouiller',

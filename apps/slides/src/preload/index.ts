@@ -86,6 +86,7 @@ import type {
   SetAnimationsOp,
   SetSlideHiddenOp,
   SetTransitionOp,
+  SetMediaPlaybackOp,
   SetTransitionOptionsOp,
   SetTransitionSoundOp,
   SectionInfo,
@@ -448,6 +449,11 @@ const api: SlidesApi = {
   addMediaBytes: (op: AddMediaBytesOp) => ipcRenderer.invoke('slides:add-media-bytes', op),
   getMediaData: (slideIndex: number, sourceId: string) =>
     ipcRenderer.invoke('slides:media-data', slideIndex, sourceId),
+  getMediaPlayback: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:get-media-playback', slideIndex, sourceId),
+  setMediaPlayback: (op: SetMediaPlaybackOp) => ipcRenderer.invoke('slides:set-media-playback', op),
+  saveMedia: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:save-media', slideIndex, sourceId),
   insertModel3d: (slideIndex: number, fitWidthPx: number) =>
     ipcRenderer.invoke('slides:insert-model3d', slideIndex, fitWidthPx),
   setLink: (op: SetLinkOp) => ipcRenderer.invoke('slides:set-link', op),

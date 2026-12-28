@@ -32,6 +32,8 @@ import { useI18n } from '../i18n/locale'
 import { MorphStage, morphOption } from './MorphStage'
 import { needsParts, snapshotStage, TransitionCanvas } from './TransitionCanvas'
 import { useTransitionSound } from './use-transition-sound'
+import { useCarriedMedia } from '../show-carried-media'
+import { useShownSlide } from '../shown-slide'
 import { usePageTurn } from '../show-turn'
 import {
   isFileLink,
@@ -260,6 +262,7 @@ export function SlideShowView({
   }, [entering, player.epoch, player.begin]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useTransitionSound(open ? curIdx : undefined, timings, navModeRef, turn.nonce, ended)
+  const carried = useCarriedMedia({ slideIndex: curIdx, turn: turn.nonce, timings, ended })
 
   const ink = useShowInk(
     curIdx,
@@ -700,17 +703,10 @@ export function SlideShowView({
     () => new Set(curIdx == null ? [] : timings?.[curIdx]?.mediaCallIds),
     [timings, curIdx],
   )
-  /** The slide as shown: a recorded narration plays without its picture */
-  const narrationIds = useMemo(
-    () => new Set(curIdx == null ? [] : timings?.[curIdx]?.narrationIds),
-    [timings, curIdx],
-  )
-  const shown = useMemo(
-    () =>
-      slide && narrationIds.size
-        ? { ...slide, nodes: slide.nodes.filter((n) => !narrationIds.has(n.sourceId)) }
-        : slide,
-    [slide, narrationIds],
+  const { drawn, played, hiddenIds } = useShownSlide(
+    slide,
+    curIdx == null ? undefined : timings?.[curIdx],
+    setup.showNarration,
   )
   const inkPoint = (e: React.PointerEvent): { x: number; y: number } => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -866,7 +862,7 @@ export function SlideShowView({
                 }}
               >
                 <AnimatedSlideStage
-                  slide={shown!}
+                  slide={drawn!}
                   images={images}
                   width={fitW}
                   states={player.states}
@@ -874,8 +870,9 @@ export function SlideShowView({
                 />
                 <ShowMediaLayer
                   key={order[pos]!}
-                  slide={setup.showNarration ? slide : shown!}
-                  hiddenIds={narrationIds}
+                  slide={played!}
+                  hiddenIds={hiddenIds}
+                  carried={carried}
                   controls={setup.mediaControls && !kiosk}
                   slideIndex={order[pos]!}
                   width={fitW}

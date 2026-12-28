@@ -221,6 +221,8 @@ export const zh = {
   appCtxSaveAsPicture: '另存为图片…',
   appStatusPictureSaved: '已保存图片到 {path}',
   appStatusPictureSaveFailed: '另存为图片失败：{error}',
+  appStatusMediaSaved: '媒体已保存到 {path}',
+  appStatusMediaSaveFailed: '无法保存媒体：{error}',
   appCtxUngroup: '取消组合',
   appCtxRegroup: '重新组合',
   appCtxLock: '锁定',

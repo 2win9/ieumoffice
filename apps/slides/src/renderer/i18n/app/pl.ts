@@ -240,6 +240,8 @@ export const pl = {
   appCtxSaveAsPicture: 'Zapisz jako obraz…',
   appStatusPictureSaved: 'Obraz zapisano w {path}',
   appStatusPictureSaveFailed: 'Zapisywanie jako obraz nie powiodło się: {error}',
+  appStatusMediaSaved: 'Zapisano multimedia w {path}',
+  appStatusMediaSaveFailed: 'Nie udało się zapisać multimediów: {error}',
   appCtxUngroup: 'Rozgrupuj',
   appCtxRegroup: 'Grupuj ponownie',
   appCtxLock: 'Zablokuj',

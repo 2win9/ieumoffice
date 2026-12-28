@@ -232,6 +232,8 @@ export const vi = {
   appCtxSaveAsPicture: 'Lưu dưới dạng hình ảnh…',
   appStatusPictureSaved: 'Đã lưu hình ảnh vào {path}',
   appStatusPictureSaveFailed: 'Lưu dưới dạng hình ảnh thất bại: {error}',
+  appStatusMediaSaved: 'Đã lưu phương tiện vào {path}',
+  appStatusMediaSaveFailed: 'Không lưu được phương tiện: {error}',
   appCtxUngroup: 'Hủy nhóm',
   appCtxRegroup: 'Nhóm lại',
   appCtxLock: 'Khóa',

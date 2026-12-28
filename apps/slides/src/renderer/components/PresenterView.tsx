@@ -32,6 +32,7 @@ import { ShowMediaLayer } from './ShowMediaLayer'
 import { MorphStage, morphOption } from './MorphStage'
 import { needsParts, snapshotStage, TransitionCanvas } from './TransitionCanvas'
 import { useTransitionSound } from './use-transition-sound'
+import { useShownSlide } from '../shown-slide'
 import { turnSyncOf, usePageTurn, type PageTurn } from '../show-turn'
 import { showAnimations, showClickAction, type CustomShow } from '../slideshow-utils'
 import {
@@ -258,6 +259,7 @@ export function PresenterView({
 
   const curIdx = order[pos]!
   const slide = slides[curIdx]
+  const { drawn, played, hiddenIds } = useShownSlide(slide, timings?.[curIdx], setup.showNarration)
   const player = useAnimPlayer()
   const ink = useShowInk(
     curIdx,
@@ -857,7 +859,7 @@ export function PresenterView({
                 ) : (
                   <React.Fragment key={turn.nonce}>
                     <AnimatedSlideStage
-                      slide={slide}
+                      slide={drawn}
                       images={images}
                       width={fitW}
                       states={player.states}
@@ -865,7 +867,8 @@ export function PresenterView({
                     />
                     <ShowMediaLayer
                       key={curIdx}
-                      slide={slide}
+                      slide={played}
+                      hiddenIds={hiddenIds}
                       slideIndex={curIdx}
                       width={fitW}
                       commands={player.mediaCmds}

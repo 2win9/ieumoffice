@@ -234,6 +234,8 @@ export const ja = {
   appCtxSaveAsPicture: '図として保存…',
   appStatusPictureSaved: '画像を {path} に保存しました',
   appStatusPictureSaveFailed: '図として保存できませんでした: {error}',
+  appStatusMediaSaved: 'メディアを {path} に保存しました',
+  appStatusMediaSaveFailed: 'メディアを保存できませんでした: {error}',
   appCtxUngroup: 'グループ解除',
   appCtxRegroup: '再グループ化',
   appCtxLock: 'ロック',

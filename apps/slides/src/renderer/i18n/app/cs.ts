@@ -233,6 +233,8 @@ export const cs = {
   appCtxSaveAsPicture: 'Uložit jako obrázek…',
   appStatusPictureSaved: 'Obrázek uložen do {path}',
   appStatusPictureSaveFailed: 'Uložení jako obrázek se nezdařilo: {error}',
+  appStatusMediaSaved: 'Médium uloženo do {path}',
+  appStatusMediaSaveFailed: 'Médium se nepodařilo uložit: {error}',
   appCtxUngroup: 'Oddělit',
   appCtxRegroup: 'Znovu seskupit',
   appCtxLock: 'Zamknout',

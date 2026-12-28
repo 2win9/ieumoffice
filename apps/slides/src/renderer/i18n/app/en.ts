@@ -231,6 +231,8 @@ export const en = {
   appCtxSaveAsPicture: 'Save as Picture…',
   appStatusPictureSaved: 'Picture saved to {path}',
   appStatusPictureSaveFailed: 'Save as Picture failed: {error}',
+  appStatusMediaSaved: 'Media saved to {path}',
+  appStatusMediaSaveFailed: 'Could not save the media: {error}',
   appCtxUngroup: 'Ungroup',
   appCtxRegroup: 'Regroup',
   appCtxLock: 'Lock',

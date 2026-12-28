@@ -223,6 +223,8 @@ export const zhTW = {
   appCtxSaveAsPicture: '另存為圖片…',
   appStatusPictureSaved: '已將圖片儲存至 {path}',
   appStatusPictureSaveFailed: '另存為圖片失敗：{error}',
+  appStatusMediaSaved: '媒體已儲存至 {path}',
+  appStatusMediaSaveFailed: '無法儲存媒體：{error}',
   appCtxUngroup: '取消群組',
   appCtxRegroup: '重新群組',
   appCtxLock: '鎖定',

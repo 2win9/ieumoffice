@@ -245,6 +245,8 @@ export const nl = {
   appCtxSaveAsPicture: 'Opslaan als afbeelding…',
   appStatusPictureSaved: 'Afbeelding opgeslagen in {path}',
   appStatusPictureSaveFailed: 'Opslaan als afbeelding mislukt: {error}',
+  appStatusMediaSaved: 'Media opgeslagen in {path}',
+  appStatusMediaSaveFailed: 'Media konden niet worden opgeslagen: {error}',
   appCtxUngroup: 'Groep opheffen',
   appCtxRegroup: 'Opnieuw groeperen',
   appCtxLock: 'Vergrendelen',

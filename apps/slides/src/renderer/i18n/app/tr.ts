@@ -236,6 +236,8 @@ export const tr = {
   appCtxSaveAsPicture: 'Resim Olarak Kaydet…',
   appStatusPictureSaved: 'Resim şuraya kaydedildi: {path}',
   appStatusPictureSaveFailed: 'Resim olarak kaydetme başarısız: {error}',
+  appStatusMediaSaved: 'Medya {path} konumuna kaydedildi',
+  appStatusMediaSaveFailed: 'Medya kaydedilemedi: {error}',
   appCtxUngroup: 'Gruplandırmayı Kaldır',
   appCtxRegroup: 'Yeniden Grupla',
   appCtxLock: 'Kilitle',

@@ -239,6 +239,8 @@ export const hi = {
   appCtxSaveAsPicture: 'चित्र के रूप में सहेजें…',
   appStatusPictureSaved: 'चित्र {path} में सहेजा गया',
   appStatusPictureSaveFailed: 'चित्र के रूप में सहेजना विफल: {error}',
+  appStatusMediaSaved: 'मीडिया {path} में सहेजा गया',
+  appStatusMediaSaveFailed: 'मीडिया सहेजा नहीं जा सका: {error}',
   appCtxUngroup: 'समूह हटाएँ',
   appCtxRegroup: 'पुनः समूहित करें',
   appCtxLock: 'लॉक करें',

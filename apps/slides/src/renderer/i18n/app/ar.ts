@@ -230,6 +230,8 @@ export const ar = {
   appCtxSaveAsPicture: 'حفظ كصورة…',
   appStatusPictureSaved: 'تم حفظ الصورة في {path}',
   appStatusPictureSaveFailed: 'فشل الحفظ كصورة: {error}',
+  appStatusMediaSaved: 'تم حفظ الوسائط في {path}',
+  appStatusMediaSaveFailed: 'تعذر حفظ الوسائط: {error}',
   appCtxUngroup: 'فك التجميع',
   appCtxRegroup: 'إعادة التجميع',
   appCtxLock: 'تأمين',

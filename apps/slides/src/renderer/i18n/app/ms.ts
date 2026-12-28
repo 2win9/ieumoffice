@@ -240,6 +240,8 @@ export const ms = {
   appCtxSaveAsPicture: 'Simpan sebagai Gambar…',
   appStatusPictureSaved: 'Gambar disimpan ke {path}',
   appStatusPictureSaveFailed: 'Gagal menyimpan sebagai gambar: {error}',
+  appStatusMediaSaved: 'Media disimpan ke {path}',
+  appStatusMediaSaveFailed: 'Media tidak dapat disimpan: {error}',
   appCtxUngroup: 'Leraikan Kumpulan',
   appCtxRegroup: 'Kumpulkan Semula',
   appCtxLock: 'Kunci',

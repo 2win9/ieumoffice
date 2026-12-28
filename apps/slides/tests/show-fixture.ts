@@ -43,6 +43,7 @@ export function stubShowApi({ timings = [], anims = [] }: ShowDeck, more: object
   const none = () => Promise.resolve([])
   ;(window as unknown as { slidesApi: unknown }).slidesApi = {
     getShowTimings: () => Promise.resolve(timings),
+    getShowSetup: () => Promise.resolve(null),
     getAnimations: (i: number) => Promise.resolve(anims[i] ?? []),
     getShapeKeys: none,
     getSlideLinks: none,

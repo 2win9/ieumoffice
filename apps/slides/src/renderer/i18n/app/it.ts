@@ -243,6 +243,8 @@ export const it = {
   appCtxSaveAsPicture: 'Salva come immagine…',
   appStatusPictureSaved: 'Immagine salvata in {path}',
   appStatusPictureSaveFailed: 'Salvataggio come immagine non riuscito: {error}',
+  appStatusMediaSaved: 'Contenuto multimediale salvato in {path}',
+  appStatusMediaSaveFailed: 'Impossibile salvare il contenuto multimediale: {error}',
   appCtxUngroup: 'Separa',
   appCtxRegroup: 'Raggruppa di nuovo',
   appCtxLock: 'Blocca',

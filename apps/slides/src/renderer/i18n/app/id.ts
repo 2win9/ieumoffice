@@ -236,6 +236,8 @@ export const id = {
   appCtxSaveAsPicture: 'Simpan sebagai Gambar…',
   appStatusPictureSaved: 'Gambar disimpan ke {path}',
   appStatusPictureSaveFailed: 'Gagal menyimpan sebagai gambar: {error}',
+  appStatusMediaSaved: 'Media disimpan ke {path}',
+  appStatusMediaSaveFailed: 'Media tidak dapat disimpan: {error}',
   appCtxUngroup: 'Batalkan Pengelompokan',
   appCtxRegroup: 'Kelompokkan Ulang',
   appCtxLock: 'Kunci',

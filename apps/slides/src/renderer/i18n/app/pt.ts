@@ -240,6 +240,8 @@ export const pt = {
   appCtxSaveAsPicture: 'Salvar como imagem…',
   appStatusPictureSaved: 'Imagem salva em {path}',
   appStatusPictureSaveFailed: 'Falha ao salvar como imagem: {error}',
+  appStatusMediaSaved: 'Mídia salva em {path}',
+  appStatusMediaSaveFailed: 'Não foi possível salvar a mídia: {error}',
   appCtxUngroup: 'Desagrupar',
   appCtxRegroup: 'Reagrupar',
   appCtxLock: 'Bloquear',

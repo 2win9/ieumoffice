@@ -229,6 +229,8 @@ export const th = {
   appCtxSaveAsPicture: 'บันทึกเป็นรูปภาพ…',
   appStatusPictureSaved: 'บันทึกรูปภาพไปที่ {path} แล้ว',
   appStatusPictureSaveFailed: 'บันทึกเป็นรูปภาพไม่สำเร็จ: {error}',
+  appStatusMediaSaved: 'บันทึกสื่อไปที่ {path} แล้ว',
+  appStatusMediaSaveFailed: 'บันทึกสื่อไม่สำเร็จ: {error}',
   appCtxUngroup: 'ยกเลิกการจัดกลุ่ม',
   appCtxRegroup: 'จัดกลุ่มใหม่',
   appCtxLock: 'ล็อก',
