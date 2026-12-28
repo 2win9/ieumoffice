@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import type { ProjectId } from '@genoffice/project-store'
 import type { NewDocumentPlacer } from '../new-documents'
 import type { ProjectGuide } from '../project-guide'
+import { ProjectWriteRefused } from '../write-guard'
 import type { RunsDeps } from './runs'
 import type { DocumentJob } from './types'
 
@@ -19,6 +20,24 @@ export interface LandingDeps {
    * not fail the document
    */
   landed(job: DocumentJob, path: string): Promise<void>
+}
+
+/** The folder takes files, only not this one */
+export class FileRefused extends Error {}
+
+const OF_THE_FILE: ReadonlySet<string> = new Set([
+  ...['ENAMETOOLONG', 'EINVAL', 'EILSEQ', 'EBUSY', 'EFBIG'],
+  // the folder itself is looked at first
+  'ENOENT',
+])
+
+/**
+ * Whatever is not known to be the file's own trouble counts as the folder's: each further
+ * document would be paid for and then not be written either
+ */
+function isOfTheFile(error: unknown): boolean {
+  if (error instanceof ProjectWriteRefused) return ['bad-path', 'exists'].includes(error.reason)
+  return OF_THE_FILE.has((error as NodeJS.ErrnoException).code ?? '')
 }
 
 const NUMBER = / \((\d+)\)$/
@@ -56,7 +75,15 @@ export function createLanding(deps: LandingDeps): Pick<RunsDeps, 'land' | 'lande
       const root = await rootOf(job.projectId)
       if (root === null) throw new Error('the folder of the project is not there')
       const { projectId } = job
-      const path = await deps.placer.write({ projectId, root, dir: root }, job.name, bytes)
+      let path: string
+      try {
+        path = await deps.placer.write({ projectId, root, dir: root }, job.name, bytes)
+      } catch (error) {
+        if (isOfTheFile(error) && (await rootOf(projectId)) !== null) {
+          throw new FileRefused('this file could not be written', { cause: error })
+        }
+        throw error
+      }
       await deps.landed(job, path)
       return {
         path: path

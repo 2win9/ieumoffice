@@ -133,6 +133,10 @@ const isOrder = shape({
   closed: maybe(isTrue),
 })
 
+/** What it holds is not for this app to judge */
+export const isOfNewerApp: Fits = (raw) =>
+  isObject(raw) && isNumber(raw.version) && (raw.version as number) > RECORD_VERSION
+
 export function readRecord(raw: unknown, projectId: ProjectId): WorkRecord | null {
   if (!isValidProjectId(projectId) || !isObject(raw)) return null
   if (raw.version !== RECORD_VERSION || raw.projectId !== projectId) return null

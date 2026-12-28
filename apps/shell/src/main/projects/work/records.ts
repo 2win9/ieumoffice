@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { QuestionSurfaceView } from '@genoffice/agent-core'
 import { isValidProjectId, type ProjectId } from '@genoffice/project-store'
 import type {
@@ -10,7 +11,7 @@ import type {
   WorkValue,
 } from '@genoffice/project-store/work-api'
 import type { atomicWriteFile } from '../../atomic-write'
-import { readRecord } from './record-shape'
+import { isOfNewerApp, readRecord } from './record-shape'
 import type { AnsweredQuestion } from './types'
 
 /**
@@ -21,6 +22,10 @@ import type { AnsweredQuestion } from './types'
 
 /** Raise it when an older app must not read the file; what it cannot read is no work */
 export const RECORD_VERSION = 1
+
+/** Another program may hold a file for a moment when the app starts (tunable) */
+const LOAD_TRIES = 5
+const LOAD_AGAIN_MS = 400
 
 export interface AskedDocument extends PlannedDocument {
   /** What the AI that split the work asks for */
@@ -113,6 +118,8 @@ export interface RecordsDeps {
   dir: string
   /** The shell's own: a write that fails leaves the file as it was */
   writeFile: typeof atomicWriteFile
+  readFile?(path: string): Promise<string>
+  wait?(ms: number): Promise<unknown>
   log(message: string, error?: unknown): void
 }
 
@@ -124,15 +131,28 @@ interface Slot {
 
 export class WorkRecords {
   private readonly slots = new Map<ProjectId, Slot>()
+  private readonly unread = new Set<ProjectId>()
+  /** Nobody could say which files there are */
+  private isDirUnread = false
 
   constructor(private readonly deps: RecordsDeps) {}
+
+  /**
+   * There is a file that a newer app wrote or nobody could read. It is never written over, so
+   * the project takes no work until the app starts again
+   */
+  isUnread(projectId: ProjectId): boolean {
+    return this.isDirUnread || this.unread.has(projectId)
+  }
 
   /** The projects there is a file of */
   async ids(): Promise<ProjectId[]> {
     let names: string[]
     try {
-      names = await readdir(this.deps.dir)
-    } catch {
+      names = (await this.patiently(() => readdir(this.deps.dir))) ?? []
+    } catch (error) {
+      this.isDirUnread = true
+      this.deps.log('[work] the records of the projects could not be looked for', error)
       return []
     }
     // what a write left when the app ended in the middle of it
@@ -144,15 +164,44 @@ export class WorkRecords {
       .filter(isValidProjectId)
   }
 
-  /** null when there is none, or when it is not a record of this project */
+  /** null when there is none, or when it is not a record of this project; see `isUnread` */
   async load(projectId: ProjectId): Promise<WorkRecord | null> {
+    const { log, readFile: read = (path) => readFile(path, 'utf8') } = this.deps
+    let text: string | null
     try {
-      return readRecord(JSON.parse(await readFile(this.pathOf(projectId), 'utf8')), projectId)
+      const path = this.pathOf(projectId)
+      text = await this.patiently(() => read(path))
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        this.deps.log('[work] the record of a project could not be read', error)
-      }
+      this.unread.add(projectId)
+      log('[work] the record of a project could not be read', error)
       return null
+    }
+    if (text === null) return null
+    try {
+      const raw: unknown = JSON.parse(text)
+      if (isOfNewerApp(raw)) {
+        this.unread.add(projectId)
+        log('[work] the record of a project is one of a newer app')
+      }
+      return readRecord(raw, projectId)
+    } catch (error) {
+      log('[work] the record of a project is broken', error)
+      return null
+    }
+  }
+
+  /** null: it is not there */
+  private async patiently<T>(read: () => Promise<T>): Promise<T | null> {
+    const { wait = sleep } = this.deps
+    for (let tries = 1; ; tries += 1) {
+      try {
+        return await read()
+      } catch (error) {
+        const { code } = error as NodeJS.ErrnoException
+        if (code === 'ENOENT') return null
+        if (code === 'EISDIR' || tries >= LOAD_TRIES) throw error
+      }
+      await wait(LOAD_AGAIN_MS)
     }
   }
 
@@ -185,8 +234,10 @@ export class WorkRecords {
       await unlink(path).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') throw error
       })
+      this.unread.delete(projectId)
       return
     }
+    if (this.isUnread(projectId)) throw new Error('there is a record that was not read')
     const text = JSON.stringify({ version: RECORD_VERSION, projectId, ...record })
     await mkdir(this.deps.dir, { recursive: true })
     await this.deps.writeFile(path, Buffer.from(text, 'utf8'))

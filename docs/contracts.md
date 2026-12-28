@@ -657,7 +657,7 @@ metadata:
 - 파일은 첫 어시스턴트 답이 올 때 만든다. 대화를 지우면 두 파일을 운영체제 휴지통으로 옮긴다.
 - **다른 PC의 대화**: 대화 정보의 `origin`이나 메시지 하나라도의 `origin`이 이 PC의 값과 다른 대화. 처음 믿음 확인의 대상이 되고, 목록에 "다른 PC"가 붙는다.
 - **앱이 맡아 쓴 문서의 대화(결정 0301)**: `kind`가 `task`이고 제목은 그 문서의 이름이다. 사람이 보낸 메시지와 AI의 짧은 보고로 시작한다. `kind`를 모르는 예전 앱에는 보통 대화로 보인다.
-- **앱이 적은 줄(결정 0301)**: 맡긴 문서의 진행을 알리는 줄이다. `role`은 `assistant`, 본문은 비어 있고, `tools`에 이름이 `project_work`인 기록 하나가 있다. `summary`는 적을 때의 화면 언어로 쓴 문장이고 `output`은 JSON이다. `note`가 `started`(`count`), `made`(`id`, 폴더 안 `path`, `.hwp` 대신 `.hwpx`로 만들었으면 `asHwpx`), `asking`(`id`, `name`, `count`), `stopped`(`count`, 까닭 `stop`), `all-made`(`count`), `answer-failed` 가운데 하나다. 이 앱은 `output`을 읽어 화면 언어로 다시 쓰고, 이 줄을 모르는 예전 앱은 `summary` 한 줄을 도구 기록으로 보인다. 이 앱은 이 줄을 모델에게 보내지 않는다.
+- **앱이 적은 줄(결정 0301)**: 맡긴 문서의 진행을 알리는 줄이다. `role`은 `assistant`, 본문은 비어 있고, `tools`에 이름이 `project_work`인 기록 하나가 있다. `summary`는 적을 때의 화면 언어로 쓴 문장이고 `output`은 JSON이다. `note`가 `started`(`count`), `made`(`id`, 폴더 안 `path`, `.hwp` 대신 `.hwpx`로 만들었으면 `asHwpx`), `asking`(`id`, `name`, `count`), `stopped`(`count`, 까닭 `stop`. 제공자나 프로그램이 한 말은 이 PC의 경로가 들 수 있어 빼고 적는다), `all-made`(`count`), `answer-failed` 가운데 하나다. 이 앱은 `output`을 읽어 화면 언어로 다시 쓰고, 이 줄을 모르는 예전 앱은 `summary` 한 줄을 도구 기록으로 보인다. 이 앱은 이 줄을 모델에게 보내지 않는다.
 
 **이 PC에만 두는 것.** 고정·최근 목록, 믿음 기록(프로젝트 id마다 `use`·`without`과, 앱이 마지막으로 보거나 쓴 `instructions.md`·`memory.md`·`AGENTS.md`·`CLAUDE.md`·`bundle.json`의 해시), 문서마다 고른 프로젝트와 마지막 대화, "프로젝트 없이"로 바꾼 문서, 프로젝트별 설정(기억 쌓기, 루트 `AGENTS.md`·`CLAUDE.md` 읽기), `installId`는 폴더가 아니라 데이터 폴더의 `app-settings.json`(`projects`)에 있다. 앱만 읽고 쓴다. 예전 판이 적은 `homeProjectId`(홈 AI 질문에서 마지막으로 고른 프로젝트)는 남겨 두고 쓰지 않는다.
 
@@ -763,7 +763,8 @@ metadata:
 | `jobs[]`    | 문서 하나. 이름, 형식, 할 일(`what`), 참고할 파일(`from`), 먼저 끝나야 하는 문서(`after`), 쓰는 AI(`ai`), 상태(`state`), 답한 물음(`answered`), 열린 물음(`question`), 쓰던 본문(`draft`), 읽은 파일(`read`), 드라이브 내용을 읽었는지(`drive`), 폴더에 쓰려던 파일의 SHA-256(`landing`), 만든 때(`madeAt`) |
 
 - `state.kind`는 `waiting`, `writing`, `asking`, `stopped`, `done`이다. `stopped`의 까닭(`stop.why`)은 `person`, `limit`, `connection`, `app-closed`, `ai-off`, `folder`, `drive`, `failed`다.
-- 한 칸이라도 모양이 틀리거나, 판이 다르거나, `projectId`가 파일 이름과 다르면 파일 전체를 없는 것으로 본다. 반만 읽으면 먼저 끝나야 하는 문서 없이 시작할 수 있기 때문이다.
+- 이 앱보다 새 판(`version`이 더 큼)이거나 다른 프로그램이 잡고 있어 몇 번 다시 해도 읽지 못한 파일은 그대로 두고 덮어쓰지 않는다. 앱을 다시 켤 때까지 그 프로젝트에는 맡긴 일이 보이지 않고 새 일도 받지 않는다("폴더에 쓸 수 없음"과 같은 까닭). 프로젝트를 목록에서 빼면 지운다.
+- 한 칸이라도 모양이 틀리거나, 판이 없거나, `projectId`가 파일 이름과 다르면 파일 전체를 없는 것으로 본다. 반만 읽으면 먼저 끝나야 하는 문서 없이 시작할 수 있기 때문이다.
 - `writing`과 `waiting`은 앱을 켤 때 `stopped`(`app-closed`)로 읽는다.
 
 **`project-drive-marks.json`**(데이터 폴더). `{ "version": 1, "chats": ["<프로젝트 id>/<chatId>"], "documents": ["<정식 경로>"] }`. Google 드라이브 내용이 든 프로젝트 대화와, 앱이 그런 내용으로 만든 문서다(결정 0085). 앱은 여기서 항목을 빼지 않는다. 파일을 읽을 수 없는 동안에는 모두 표시된 것으로 본다. JSON이 아니면 빈 것으로 본다.

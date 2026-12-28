@@ -1,5 +1,5 @@
 /** From the person's message to the documents, their chats and the closing answer */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveCustomEndpoints } from '@genoffice/ai-provider'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
@@ -44,6 +44,16 @@ describe('a request', () => {
     expect(app.turns).toHaveLength(turns)
   })
 
+  it('may have the longest name the file systems take, with room for a number', async () => {
+    const letters = '가'.repeat(81)
+    expect(await app.request([letters])).toMatchObject({ status: 'started' })
+    await app.until(isDone(1))
+    app.write(`${'나'.repeat(81)}.md`, 'there')
+    await app.request(['나'.repeat(81)])
+    await app.until(isDone(2))
+    expect(app.files()).toContain(`${'나'.repeat(81)} (2).md`)
+  })
+
   it('is cleaned: names, extensions, paths as they are on disk, documents it waits for', async () => {
     await app.request([
       { name: ' Plan: 2027?.docx ', format: 'docx', from: ['./sub\\budget.md', 'sub/budget.md'] },
@@ -64,6 +74,7 @@ describe('a request', () => {
     ['no name', [{ name: ' .. ' }], /not a file name/],
     ['a name Windows keeps', [{ name: 'con' }], /cannot be the name/],
     ['a long name', [{ name: 'x'.repeat(121) }], /too long/],
+    ['a name of too many bytes', [{ name: '가'.repeat(100) }], /too long/],
     ['a name twice', ['A', { name: 'a.md' }], /asked for twice/],
     ['nothing to write', [{ name: 'A', what: '  ' }], /what to write/],
     ['a format there is not', [{ name: 'A', format: 'pdf' }], /cannot be made/],
@@ -117,6 +128,19 @@ describe('a request', () => {
     app.work.service.setSettings(app.id, { ask: false })
     expect(await app.request(['A', 'B'])).toEqual({ status: 'started', count: 2 })
     await app.until(isDone(2))
+  })
+
+  it('is refused where the work of a newer app is kept, and leaves that as it is', async () => {
+    await app.work.close()
+    const path = join(app.userData, 'project-work', `${app.id}.json`)
+    mkdirSync(join(path, '..'), { recursive: true })
+    const newer = JSON.stringify({ version: 99, projectId: app.id, later: 1 })
+    writeFileSync(path, newer)
+    await app.launch()
+    expect(app.work.service.open(app.id)).toMatchObject({ plan: null, documents: [] })
+    expect(await why(['A'])).toMatch(/cannot write/)
+    expect(app.turns).toEqual([])
+    expect(readFileSync(path, 'utf8')).toBe(newer)
   })
 
   it('is told that the folder is gone', async () => {
@@ -272,6 +296,19 @@ describe('lines of the app', () => {
     app.work.runEnded()
     await app.untilNotes(2)
     expect((await app.notes()).map(({ note }) => note)).toEqual(['started', 'made'])
+  })
+
+  it('leave what a provider or a program said of its failure on this PC', async () => {
+    app.model = ({ fail }) => fail({ error: 'cannot open C:/Users/someone/plan.txt' })
+    await app.request(['A'])
+    await app.untilNotes(2)
+    expect((await app.notes())[1]).toEqual({
+      ...{ note: 'stopped', count: 1, stop: { why: 'failed', reason: 'model' } },
+    })
+    expect(JSON.stringify(await app.messages())).not.toContain('someone')
+    expect(app.documents()[0]!.state).toMatchObject({
+      stop: { detail: 'cannot open C:/Users/someone/plan.txt' },
+    })
   })
 
   it('do not bring back a chat the person deleted, and the work goes on', async () => {
@@ -507,6 +544,34 @@ describe('stopping', () => {
     await app.until(() => app.active === 0)
     expect(app.documents()[0]!.state).toMatchObject({ stop: { kind: 'off-in-app' } })
   })
+
+  it('a file that cannot be written stops its document, and the others are written', async () => {
+    const place = app.guide.writeNewDocument.bind(app.guide)
+    app.guide.writeNewDocument = async (id, target, data) => {
+      if (target.endsWith('A.md')) {
+        throw Object.assign(new Error('name too long'), { code: 'ENAMETOOLONG' })
+      }
+      return place(id, target, data)
+    }
+    await app.request(['A', 'B'])
+    await app.startPlan()
+    await app.until(() => app.standing()['B.md'] === 'done')
+    expect(app.standing()['A.md']).toBe('stopped: failed')
+    expect(app.documents()[0]!.state).toMatchObject({ stop: { reason: 'build' } })
+  })
+
+  it.each(['EACCES', 'ENOSPC', 'EROFS'])(
+    'a folder that takes no file (%s) stops all',
+    async (code) => {
+      app.guide.writeNewDocument = async () => {
+        throw Object.assign(new Error('no'), { code })
+      }
+      await app.request(['A', 'B'])
+      await app.startPlan()
+      await app.until(() => Object.values(app.standing()).every((s) => s === 'stopped: folder'))
+      expect(new Set(app.turns.map(({ name }) => name))).toEqual(new Set(['A.md']))
+    },
+  )
 
   it('a folder that vanishes stops the project; one taken off the list is forgotten', async () => {
     let go = (): void => {}

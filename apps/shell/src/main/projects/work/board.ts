@@ -142,6 +142,11 @@ export class WorkBoard {
     }
   }
 
+  /** What this PC keeps of the project cannot be written now: it takes no work */
+  isLocked(projectId: ProjectId): boolean {
+    return this.deps.records.isUnread(projectId)
+  }
+
   // ---- looking ----
 
   ids(): ProjectId[] {

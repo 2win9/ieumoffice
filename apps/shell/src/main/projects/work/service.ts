@@ -364,7 +364,7 @@ export class WorkService {
   }
 
   private async folderProblem(projectId: ProjectId): Promise<'missing' | 'unwritable' | null> {
-    const { guide } = this.deps
+    const { board, guide } = this.deps
     const root = guide.projectRoot(projectId)
     if (root === null) return 'missing'
     try {
@@ -372,7 +372,7 @@ export class WorkService {
     } catch {
       return 'missing'
     }
-    if (guide.isUnwritable(projectId)) return 'unwritable'
+    if (guide.isUnwritable(projectId) || board.isLocked(projectId)) return 'unwritable'
     return access(root, constants.W_OK).then(
       () => null,
       () => 'unwritable' as const,

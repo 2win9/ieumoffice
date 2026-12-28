@@ -1,6 +1,11 @@
 import type { Lang } from '@genoffice/i18n'
 import type { AppendProjectChatArgs, ProjectChatRef, ProjectEditor } from '@genoffice/project-store'
-import { WORK_NOTE_TOOL, type WorkFormat, type WorkNote } from '@genoffice/project-store/work-api'
+import {
+  WORK_NOTE_TOOL,
+  type WorkFormat,
+  type WorkNote,
+  type WorkStop,
+} from '@genoffice/project-store/work-api'
 import type { ChatSender, ProjectChatStore } from '../chat-store'
 import { workNoteText } from './note-text'
 
@@ -35,6 +40,14 @@ const EDITOR_OF: Record<WorkFormat, ProjectEditor> = {
 
 /** The app itself: no window of its own, so every one that shows the chat hears of it */
 const APP: ChatSender = { editor: 'home', docPath: null }
+
+/**
+ * What a provider or a program said of its failure may hold anything, such as a path of this
+ * PC, and the folder of the project may be on other PCs too
+ */
+function withoutDetail(stop: WorkStop): WorkStop {
+  return stop.why === 'failed' ? { why: 'failed', reason: stop.reason } : stop
+}
 
 const keyOf = ({ projectId, chatId }: ProjectChatRef) => `${projectId}/${chatId}`
 
@@ -110,10 +123,11 @@ export class WorkConversation {
 
   private lineOf(note: WorkNote): Message {
     const summary = workNoteText(this.deps.language(), note)
+    const kept = note.note === 'stopped' ? { ...note, stop: withoutDetail(note.stop) } : note
     return {
       role: 'assistant',
       text: '',
-      tools: [{ name: WORK_NOTE_TOOL, summary, output: JSON.stringify(note) }],
+      tools: [{ name: WORK_NOTE_TOOL, summary, output: JSON.stringify(kept) }],
     }
   }
 
