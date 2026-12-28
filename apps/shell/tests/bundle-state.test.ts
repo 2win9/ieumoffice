@@ -48,6 +48,7 @@ describe('what is remembered', () => {
       cells: {},
       moves: ['a.md'],
       proposals: [],
+      rules: [],
     })
     expect(next.of('q').counts).toBeNull()
   })
@@ -88,6 +89,7 @@ describe('what is remembered', () => {
       writeFileSync(path, text)
       expect(state().of('p').moves).toEqual([])
     }
+    const rule = { id: 'r', state: 'taken', text: 't' }
     const proposal = { id: 'x', state: 'open', items: [{ name: 'n', kind: 'text', value: 'v' }] }
     writeFileSync(
       path,
@@ -102,6 +104,7 @@ describe('what is remembered', () => {
             cells: { sum: 5, day: null },
             moves: ['a.md', 7, '/etc'],
             proposals: [proposal, { ...proposal, state: 'done' }, { ...proposal, items: [{}] }],
+            rules: [rule, { ...rule, state: 'applied' }, { ...rule, text: 1 }, null],
           },
         },
       }),
@@ -113,6 +116,7 @@ describe('what is remembered', () => {
       cells: { sum: 5 },
       moves: ['a.md'],
       proposals: [proposal],
+      rules: [rule],
     })
   })
 
