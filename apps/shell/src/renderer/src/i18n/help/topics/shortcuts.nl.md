@@ -343,6 +343,7 @@ Deze werken op de tekst van een geselecteerde vorm, of op de alinea van de caret
 | Vet                                              | ⌘B    | Ctrl+B          |
 | Cursief                                          | ⌘I    | Ctrl+I          |
 | Onderstrepen                                     | ⌘U    | Ctrl+U          |
+| Venster Lettertype openen                        | ⌘T    | Ctrl+T          |
 | Links uitlijnen                                  | ⌘L    | Ctrl+L          |
 | Centreren                                        | ⌘E    | Ctrl+E          |
 | Rechts uitlijnen                                 | ⌘R    | Ctrl+R          |
@@ -362,6 +363,7 @@ De toetsen van de lettertype-ladder nemen ook de toetsen . en , met Shift vast, 
 | Knippen                                                   | ⌘X          | Ctrl+X             |
 | Plakken                                                   | ⌘V          | Ctrl+V             |
 | Alleen opmaak plakken                                     | ⇧⌘V         | Ctrl+Shift+V       |
+| Plakken speciaal                                          | ⌃⌘V         | Ctrl+Alt+V         |
 | Alleen opmaak kopiëren (met vormen geselecteerd)          | ⇧⌘C         | Ctrl+Shift+C       |
 | Ter plaatse dupliceren (met vormen geselecteerd)          | ⌘D          | Ctrl+D             |
 | Selectie groeperen (met vormen geselecteerd)              | ⌘G          | Ctrl+G             |
@@ -410,8 +412,8 @@ Tab betekent twee verschillende dingen: de volgende cel in een tabel, en het lij
 | ------------------------------ | ---------------------- | ------------------------------------ |
 | Vanaf het begin starten        | F5                     | F5                                   |
 | Vanaf de huidige dia starten   | ⇧F5 of ⌘⏎              | ⇧F5                                  |
-| Volgende dia                   | → ↓ ␣ ⏎ Page Down      | Right, Down, Space, Enter, Page Down |
-| Vorige dia                     | ← ↑ Page Up            | Left, Up, Page Up                    |
+| Volgend effect of volgende dia | → ↓ ␣ ⏎ Page Down      | Right, Down, Space, Enter, Page Down |
+| Vorig effect of vorige dia     | ← ↑ Page Up            | Left, Up, Page Up                    |
 | Eerste dia                     | Home                   | Home                                 |
 | Laatste dia                    | End                    | End                                  |
 | Naar dia N gaan                | typ N en daarna ⏎      | typ N en daarna Enter                |
@@ -708,6 +710,7 @@ Deze toetsen werken zolang het tabblad HWP/HWPX vooraan staat en het document fo
 | ---------------------------------------------------------------------- | ------------- | ---------------------- |
 | Rij/kolom toevoegen                                                    | ⌥⏎ / ⌥Insert  | Alt+Enter / Alt+Insert |
 | Rij/kolom verwijderen                                                  | ⌥⌫            | Alt+Delete             |
+| Hele rij / kolom selecteren                                            | F5 → F8 / F7  | F5 → F8 / F7           |
 | Cel splitsen                                                           | F5 → S        | F5 → S                 |
 | Cellen samenvoegen                                                     | F5 → M        | F5 → M                 |
 | Tabel-/celeigenschappen                                                | F5 → P        | F5 → P                 |
@@ -725,9 +728,12 @@ Deze toetsen werken zolang het tabblad HWP/HWPX vooraan staat en het document fo
 | Blokproduct                                                            | F5 → ⌃⇧P      | F5 → Ctrl+Shift+P      |
 | Tabel splitsen                                                         | ⌃N, A         | Ctrl+N, A              |
 | Tabellen samenvoegen                                                   | ⌃N, Z         | Ctrl+N, Z              |
+| Tabel spiegelen of draaien                                             | Esc → T       | Esc → T                |
 | Berekeningsformule                                                     | ⌃N, F         | Ctrl+N, F              |
 
 Wanneer meerdere cellen in een celblok zijn geselecteerd, werken de formaattoetsen op alle geselecteerde cellen. Op een MacBook-toetsenbord is F5 gelijk aan fn+F5. U kunt ook met de muis over cellen slepen om een celblok te selecteren. Zonder celblok breidt Shift+pijl in een cel de tekstselectie uit en wordt bij het overschrijden van de celgrens de celselectie uitgebreid.
+
+Als u een lijn van de tabel met de muis versleept, veranderen alleen de rijen of kolommen aan weerszijden en houdt de tabel zijn grootte. Met Ctrl ingedrukt (⌘ op macOS) verandert alleen de kant vóór de lijn en daarmee de grootte van de tabel. Met Shift ingedrukt verschuift alleen de rand van de cel onder de aanwijzer.
 
 ### Tabelberekeningen
 
@@ -769,4 +775,4 @@ Ze werken alleen als de cursor in een lege tabelcel staat. Er zijn aparte toetse
 
 Een toets als `Ctrl+N,T` betekent: druk op Ctrl+N, laat los en druk dan op T. `F5 → S` betekent: selecteer met F5 een celblok en druk dan op S. `Ctrl+1 … Ctrl+0` staan voor de eerste tot en met tiende stijl van het document; `Ctrl+Alt+1 … Ctrl+Alt+0` passen dezelfde stijlen toe. Met een celblok geselecteerd is `Ctrl+Shift+S` (op macOS `⇧⌘S`) de bloksom; daarbuiten slaat die toets op onder een nieuwe naam.
 
-Met de muis werkt het zoals in Hangul: dubbelklikken selecteert een woord, driemaal klikken de hele alinea, en dubbelklikken, ingedrukt houden en slepen breidt de selectie per woord uit. Dat werkt ook tijdens het bewerken van een koptekst, voettekst of voetnoot. Een celblok kopiëren (`Ctrl+C`) kopieert de tekst van de cellen en de tabel zelf, dus plakken in de lopende tekst maakt dezelfde tabel opnieuw. Plakken met alleen de cursor in een cel van een andere tabel opent het venster Paste Cells: overschrijven vanaf die cel (cellen buiten de tabel vervallen) of de cellen boven, onder, links of rechts invoegen. Als u aan een hoekgreep van een afbeelding sleept, blijven de verhoudingen behouden; een vorm of tekstvak behoudt ze als u daarbij `Shift` ingedrukt houdt. Druk tijdens het verplaatsen van een object op `Shift` om het alleen horizontaal of verticaal te bewegen, en op `Esc` tijdens het verplaatsen of van grootte veranderen om het object terug te zetten. Met een object geselecteerd verplaatsen de pijltoetsen het 0,2 mm en wijzigen `Shift`+pijltoetsen de grootte met 1 mm. `Tab` en `Shift+Tab` selecteren het volgende en vorige object op de pagina, `Shift+PageUp` en `Shift+PageDown` zetten het object helemaal vooraan of achteraan, en `Shift+Home` en `Shift+End` plaatsen het object voor of achter de tekst. `G` en `U` groeperen en heffen de groepering op, `L` en `C` openen de tabbladen Lijn en Opvulling van de objecteigenschappen, en `Ctrl+E` verwijdert het object. Een object dat onder een ander ligt, selecteert u door `Alt` ingedrukt te houden en te klikken; elke volgende klik selecteert het object daaronder. Sleept u een hoek van een afbeelding met `Shift` ingedrukt, dan wordt de afbeelding op dezelfde schaal bijgesneden; sleept u een object met `Ctrl` ingedrukt, dan blijft het staan en verschijnt er een kopie waar u loslaat.
+Met de muis werkt het zoals in Hangul: dubbelklikken selecteert een woord, driemaal klikken de hele alinea, en dubbelklikken, ingedrukt houden en slepen breidt de selectie per woord uit. Dat werkt ook tijdens het bewerken van een koptekst, voettekst of voetnoot. Een celblok kopiëren (`Ctrl+C`) kopieert de tekst van de cellen en de tabel zelf, dus plakken in de lopende tekst maakt dezelfde tabel opnieuw. Plakken met alleen de cursor in een cel van een andere tabel opent het venster Paste Cells: overschrijven vanaf die cel (cellen buiten de tabel vervallen) of de cellen boven, onder, links of rechts invoegen. Overwrite vervangt ook de lijnen en de opvulling van de cellen; Overwrite the contents only laat die zoals ze zijn. Als u aan een hoekgreep van een afbeelding sleept, blijven de verhoudingen behouden; een vorm of tekstvak behoudt ze als u daarbij `Shift` ingedrukt houdt. Druk tijdens het verplaatsen van een object op `Shift` om het alleen horizontaal of verticaal te bewegen, en op `Esc` tijdens het verplaatsen of van grootte veranderen om het object terug te zetten. Met een object geselecteerd verplaatsen de pijltoetsen het 0,2 mm en wijzigen `Shift`+pijltoetsen de grootte met 1 mm. `Tab` en `Shift+Tab` selecteren het volgende en vorige object op de pagina, `Shift+PageUp` en `Shift+PageDown` zetten het object helemaal vooraan of achteraan, en `Shift+Home` en `Shift+End` plaatsen het object voor of achter de tekst. `G` en `U` groeperen en heffen de groepering op, `L` en `C` openen de tabbladen Lijn en Opvulling van de objecteigenschappen, en `Ctrl+E` verwijdert het object. Een object dat onder een ander ligt, selecteert u door `Alt` ingedrukt te houden en te klikken; elke volgende klik selecteert het object daaronder. Sleept u een hoek van een afbeelding met `Shift` ingedrukt, dan wordt de afbeelding op dezelfde schaal bijgesneden; sleept u een object met `Ctrl` ingedrukt, dan blijft het staan en verschijnt er een kopie waar u loslaat.

@@ -3,8 +3,8 @@
 // unpacking. Only these streams are unpacked here, a little at a time: they are a small part of
 // a file, whose size is in its pictures and fonts. No React, no PDF library.
 
-/** What a stretch of work may take before the screen has its turn. */
-const STRETCH_MS = 8
+import { breather, type Breathe } from './breather'
+
 /** Looked through at once. */
 const LOOK_BYTES = 1 << 20
 /** Unpacked at once. */
@@ -35,30 +35,6 @@ export function placeOf(file: Uint8Array, word: string, from = 0, to = file.leng
 const latin = new TextDecoder('latin1')
 const textOf = (file: Uint8Array, from: number, to: number) =>
   latin.decode(file.subarray(Math.max(0, from), Math.max(0, to)))
-
-type Breathe = () => Promise<void> | void
-
-/** Gives the screen its turn when it is due. A timer would wait 4 ms each time. */
-function breather(): { readonly breathe: Breathe; readonly done: () => void } {
-  const { port1, port2 } = new MessageChannel()
-  let since = performance.now()
-  let turn: Promise<void> | null = null
-  let begin = () => {}
-  port1.onmessage = () => {
-    since = performance.now()
-    turn = null
-    begin()
-  }
-  return {
-    breathe() {
-      if (turn || performance.now() - since < STRETCH_MS) return turn ?? undefined
-      turn = new Promise((resolve) => (begin = resolve))
-      port2.postMessage(null)
-      return turn
-    },
-    done: () => port1.close(),
-  }
-}
 
 /** Where the packed bytes may end: the length that is written, or the word after them. */
 function endsOf(file: Uint8Array, start: number, dict: string): number[] {

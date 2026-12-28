@@ -12,12 +12,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
-import {
-  equalizeTableCells,
-  hancomCommands,
-  insertRowBelow,
-  nestedTableCommand,
-} from '../studio-plugin/hancom-keys.mjs'
+import { hancomCommands, nestedTableCommand, tableCommands } from '../studio-plugin/hancom-keys.mjs'
 
 const require = createRequire(import.meta.url)
 
@@ -84,6 +79,7 @@ function bridgeOf(doc: HwpDocument): Record<string, (...args: unknown[]) => unkn
     get(_, prop: string) {
       if (prop === 'runInBatch') return (fn: () => unknown) => fn()
       if (prop === 'then') return undefined
+      if (prop === 'doc') return doc
       return (...args: unknown[]) => {
         let list = args
         if (prop === 'setCellZoneProperties' || prop === 'setCellZonePropertiesByPath') {
@@ -157,6 +153,10 @@ function editorAt(doc: HwpDocument, para: number, cellPath: Step[], textBox = fa
   return { ih, services, position: () => position }
 }
 
+/** Ctrl+Enter: a row below the caret's, which the caret goes into. */
+const addRow = (services: unknown): boolean =>
+  tableCommands.insertLines(services, 'row', false, 1, { follow: true })
+
 const fixture = (file: string) => new HwpDocument(readFileSync(join(__dirname, 'fixtures', file)))
 
 const tablePath = (cellPath: Step[]): Step[] => [
@@ -207,14 +207,14 @@ function expectSavedAs(doc: HwpDocument, t: Target, want: Dims): void {
 describe.each(TARGETS)('$name', (t) => {
   const inner = tablePath(t.last)
 
-  it('takes Ctrl+Enter’s row in the inner table only, the caret staying in it', () => {
+  it('takes Ctrl+Enter’s row in the inner table only, the caret going into it', () => {
     const doc = fixture(t.file)
     const before = dims(doc, t.para, inner)
     const around = surroundings(doc, t)
     const { services, position } = editorAt(doc, t.para, t.last, t.textBox)
     const scoped = nestedTableCommand('ieum:table-insert-row-below', services)
     expect(scoped).toBeTruthy()
-    expect(insertRowBelow(scoped)).toBe(true)
+    expect(addRow(scoped)).toBe(true)
     const after = dims(doc, t.para, inner)
     expect(after).toEqual({
       ...before,
@@ -257,7 +257,7 @@ describe.each(TARGETS)('$name', (t) => {
       view.resizeTableCells(0, t.para, t.last[0].controlIndex, [{ cellIdx: 0, widthDelta: 900 }])
         .ok,
     ).toBe(true)
-    expect(equalizeTableCells(scoped, 'width', false)).toBe(true)
+    expect(tableCommands.equalize(scoped, 'col')).toBe(true)
     const widths = new Set<number>()
     const size = dims(doc, t.para, inner)
     for (let cell = 0; cell < size.cellCount; cell += 1) {
@@ -280,7 +280,7 @@ describe('a table in the body', () => {
     const doc = fixture('nested-form.hwp')
     const { services } = editorAt(doc, 2, [step(0, 9, 0)])
     expect(nestedTableCommand('ieum:table-insert-row-below', services)).toBeNull()
-    expect(insertRowBelow(services)).toBe(true)
+    expect(addRow(services)).toBe(true)
     expect(dims(doc, 2, [step(0)]).rowCount).toBe(6)
     expect(dims(doc, 2, [step(0, 9, 11), step(0)]).rowCount).toBe(6)
   })
@@ -288,7 +288,7 @@ describe('a table in the body', () => {
   it('cannot reach an inner table without the services that do', () => {
     const doc = fixture('nested-form.hwp')
     const { services } = editorAt(doc, 2, TARGETS[0].last)
-    expect(insertRowBelow(services)).toBe(false)
+    expect(addRow(services)).toBe(false)
     expect(dims(doc, 2, [step(0)]).rowCount).toBe(5)
     expect(dims(doc, 2, [step(0, 9, 11), step(0)]).rowCount).toBe(6)
   })

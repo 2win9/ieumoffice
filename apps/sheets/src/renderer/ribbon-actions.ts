@@ -127,6 +127,7 @@ import {
   normalizeLinkTarget,
   topUndoElement,
   pushVisualUndo,
+  fileHyperlinkAt,
   revealCellBelowFreeze,
   queueSparklineInstall,
   workbookStructureLocked,
@@ -720,12 +721,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         ctx.setMessage(t('appClearLinksTooLarge'))
         return
       }
-      const fileLinks = state.hyperlinkTargets.get(sheetId)
       const ops: WorkbookOperation[] = []
       for (let row = startRow; row <= endRow; row += 1) {
         for (let column = startColumn; column <= endColumn; column += 1) {
           const journaled = hyperlinkEditAt(state.editJournal, sheetId, row, column)
-          const target = journaled === undefined ? fileLinks?.get(`${row}:${column}`) : journaled
+          const target =
+            journaled === undefined ? fileHyperlinkAt(state, sheetId, row, column) : journaled
           if (target) {
             ops.push({
               op: 'set_hyperlink',

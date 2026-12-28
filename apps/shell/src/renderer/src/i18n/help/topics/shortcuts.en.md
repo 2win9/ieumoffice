@@ -343,6 +343,7 @@ These act on the text of a selected shape, or on the caret's paragraph when you 
 | Bold                                       | ⌘B    | Ctrl+B          |
 | Italic                                     | ⌘I    | Ctrl+I          |
 | Underline                                  | ⌘U    | Ctrl+U          |
+| Open the Font dialog                       | ⌘T    | Ctrl+T          |
 | Align left                                 | ⌘L    | Ctrl+L          |
 | Align centre                               | ⌘E    | Ctrl+E          |
 | Align right                                | ⌘R    | Ctrl+R          |
@@ -362,6 +363,7 @@ The font-ladder keys also take the . and , keys with Shift held, for the keyboar
 | Cut                                         | ⌘X          | Ctrl+X             |
 | Paste                                       | ⌘V          | Ctrl+V             |
 | Paste format only                           | ⇧⌘V         | Ctrl+Shift+V       |
+| Paste Special                               | ⌃⌘V         | Ctrl+Alt+V         |
 | Copy format only (with shapes selected)     | ⇧⌘C         | Ctrl+Shift+C       |
 | Duplicate in place (with shapes selected)   | ⌘D          | Ctrl+D             |
 | Group selection (with shapes selected)      | ⌘G          | Ctrl+G             |
@@ -410,8 +412,8 @@ Tab means two different things: the next cell inside a table, and demote the lis
 | ---------------------------- | ----------------- | ------------------------------------ |
 | Start from the beginning     | F5                | F5                                   |
 | Start from the current slide | ⇧F5 or ⌘⏎         | ⇧F5                                  |
-| Next slide                   | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
-| Previous slide               | ← ↑ Page Up       | Left, Up, Page Up                    |
+| Next step or slide           | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
+| Previous step or slide       | ← ↑ Page Up       | Left, Up, Page Up                    |
 | First slide                  | Home              | Home                                 |
 | Last slide                   | End               | End                                  |
 | Go to slide N                | type N, then ⏎    | type N, then Enter                   |
@@ -708,6 +710,7 @@ These keys work while the HWP/HWPX tab is in front and the document has focus. T
 | ---------------------------------------- | -------------- | ---------------------- |
 | Add row/column                           | ⌥⏎ / ⌥Insert   | Alt+Enter / Alt+Insert |
 | Delete row/column                        | ⌥⌫             | Alt+Delete             |
+| Select whole row / column                | F5 → F8 / F7   | F5 → F8 / F7           |
 | Split cell                               | F5 → S         | F5 → S                 |
 | Merge cells                              | F5 → M         | F5 → M                 |
 | Table/cell properties                    | F5 → P         | F5 → P                 |
@@ -725,9 +728,12 @@ These keys work while the HWP/HWPX tab is in front and the document has focus. T
 | Block product                            | F5 → ⌃⇧P       | F5 → Ctrl+Shift+P      |
 | Split table                              | ⌃N, A          | Ctrl+N, A              |
 | Attach table                             | ⌃N, Z          | Ctrl+N, Z              |
+| Flip table                               | Esc → T        | Esc → T                |
 | Calculation formula                      | ⌃N, F          | Ctrl+N, F              |
 
 When multiple cells are selected in a cell block, the resize keys apply to every selected cell. On a MacBook keyboard, F5 is fn+F5. You can also drag across cells with the mouse to select a cell block. Without a cell block, pressing Shift+arrow inside a cell extends the text selection, and crossing into an adjacent cell widens the cell selection.
+
+Dragging a line of a table with the mouse resizes only the rows or columns on both sides of it, and the table keeps its size. With Ctrl held (⌘ on macOS), only the side before the line changes, and the size of the table with it. With Shift held, only the edge of the cell under the pointer moves.
 
 ### Table calculations
 
@@ -769,4 +775,4 @@ These work only while the caret is in an empty table cell. Separate keys calcula
 
 A key written `Ctrl+N,T` means press Ctrl+N, release it, then press T. `F5 → S` means select a cell block with F5 and then press S. `Ctrl+1 … Ctrl+0` stand for the document’s first through tenth styles; `Ctrl+Alt+1 … Ctrl+Alt+0` apply the same styles. While a block of cells is selected, `Ctrl+Shift+S` (on macOS `⇧⌘S`) is the block sum; elsewhere that key saves under a new name.
 
-With the mouse, as in Hangul, a double click selects a word, a triple click selects the whole paragraph, and a double click held and dragged extends the selection word by word. This also works while you edit a header, footer or footnote. Copying a cell block (`Ctrl+C`) copies the cells' text and the table itself, so pasting it in the body makes the same table again. Pasting with just the caret in a cell of another table opens the Paste Cells dialog: overwrite from that cell (cells that fall outside the table are dropped), or insert the cells above, below, to the left or to the right. Dragging a picture's corner handle keeps its proportions; a shape or text box keeps them when you hold `Shift` while dragging a corner. Press `Shift` while moving an object to keep it on a horizontal or vertical line, and press `Esc` during a move or resize to put the object back where it was. With an object selected, the arrow keys move it 0.2 mm and `Shift`+arrow keys resize it 1 mm. `Tab` and `Shift+Tab` select the next and previous object on the page, `Shift+PageUp` and `Shift+PageDown` bring the object to the front or send it to the back, and `Shift+Home` and `Shift+End` put the object in front of or behind the text. `G` and `U` group and ungroup, `L` and `C` open the line and fill tabs of the object properties, and `Ctrl+E` deletes the object. To select an object lying under another, hold `Alt` and click; each further click selects the next one down. Dragging a picture's corner with `Shift` held crops the picture at its scale, and dragging an object with `Ctrl` held leaves it in place and drops a copy where you let go.
+With the mouse, as in Hangul, a double click selects a word, a triple click selects the whole paragraph, and a double click held and dragged extends the selection word by word. This also works while you edit a header, footer or footnote. Copying a cell block (`Ctrl+C`) copies the cells' text and the table itself, so pasting it in the body makes the same table again. Pasting with just the caret in a cell of another table opens the Paste Cells dialog: overwrite from that cell (cells that fall outside the table are dropped), or insert the cells above, below, to the left or to the right. Overwrite also replaces the cells' lines and fill; Overwrite the contents only leaves them as they are. Dragging a picture's corner handle keeps its proportions; a shape or text box keeps them when you hold `Shift` while dragging a corner. Press `Shift` while moving an object to keep it on a horizontal or vertical line, and press `Esc` during a move or resize to put the object back where it was. With an object selected, the arrow keys move it 0.2 mm and `Shift`+arrow keys resize it 1 mm. `Tab` and `Shift+Tab` select the next and previous object on the page, `Shift+PageUp` and `Shift+PageDown` bring the object to the front or send it to the back, and `Shift+Home` and `Shift+End` put the object in front of or behind the text. `G` and `U` group and ungroup, `L` and `C` open the line and fill tabs of the object properties, and `Ctrl+E` deletes the object. To select an object lying under another, hold `Alt` and click; each further click selects the next one down. Dragging a picture's corner with `Shift` held crops the picture at its scale, and dragging an object with `Ctrl` held leaves it in place and drops a copy where you let go.

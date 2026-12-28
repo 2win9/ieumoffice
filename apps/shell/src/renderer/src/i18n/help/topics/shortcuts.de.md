@@ -343,6 +343,7 @@ Diese Befehle wirken auf den Text einer ausgewählten Form oder auf den Absatz a
 | Fett                                                        | ⌘B    | Ctrl+B          |
 | Kursiv                                                      | ⌘I    | Ctrl+I          |
 | Unterstrichen                                               | ⌘U    | Ctrl+U          |
+| Dialog „Schriftart“ öffnen                                  | ⌘T    | Ctrl+T          |
 | Linksbündig                                                 | ⌘L    | Ctrl+L          |
 | Zentriert                                                   | ⌘E    | Ctrl+E          |
 | Rechtsbündig                                                | ⌘R    | Ctrl+R          |
@@ -362,6 +363,7 @@ Die Tasten der Größenliste verstehen auch die Tasten . und , mit gedrückter U
 | Ausschneiden                                               | ⌘X          | Ctrl+X             |
 | Einfügen                                                   | ⌘V          | Ctrl+V             |
 | Nur Formatierung einfügen                                  | ⇧⌘V         | Ctrl+Shift+V       |
+| Inhalte einfügen                                           | ⌃⌘V         | Ctrl+Alt+V         |
 | Nur Formatierung kopieren (mit ausgewählten Formen)        | ⇧⌘C         | Ctrl+Shift+C       |
 | An Ort und Stelle duplizieren (mit ausgewählten Formen)    | ⌘D          | Ctrl+D             |
 | Auswahl gruppieren (mit ausgewählten Formen)               | ⌘G          | Ctrl+G             |
@@ -410,8 +412,8 @@ Tab bedeutet zwei Dinge: die nächste Zelle in einer Tabelle und das Zurückstuf
 | ---------------------------------------- | -------------------- | ------------------------------------ |
 | Von vorne beginnen                       | F5                   | F5                                   |
 | Von der aktuellen Folie beginnen         | ⇧F5 oder ⌘⏎          | ⇧F5                                  |
-| Nächste Folie                            | → ↓ ␣ ⏎ Page Down    | Right, Down, Space, Enter, Page Down |
-| Vorherige Folie                          | ← ↑ Page Up          | Left, Up, Page Up                    |
+| Nächster Effekt oder nächste Folie       | → ↓ ␣ ⏎ Page Down    | Right, Down, Space, Enter, Page Down |
+| Vorheriger Effekt oder vorherige Folie   | ← ↑ Page Up          | Left, Up, Page Up                    |
 | Erste Folie                              | Home                 | Home                                 |
 | Letzte Folie                             | End                  | End                                  |
 | Zu Folie N springen                      | N eingeben, dann ⏎   | N eingeben, dann Enter               |
@@ -708,6 +710,7 @@ Diese Tasten gelten, solange der Tab HWP/HWPX im Vordergrund ist und das Dokumen
 | ---------------------------------------------------------------- | ------------------- | ----------------------- |
 | Zeile/Spalte hinzufügen                                          | ⌥⏎ / ⌥Insert        | Alt+Enter / Alt+Insert  |
 | Zeile/Spalte löschen                                             | ⌥⌫                  | Alt+Delete              |
+| Ganze Zeile / Spalte auswählen                                   | F5 → F8 / F7        | F5 → F8 / F7            |
 | Zelle teilen                                                     | F5 → S              | F5 → S                  |
 | Zellen verbinden                                                 | F5 → M              | F5 → M                  |
 | Tabellen-/Zelleigenschaften                                      | F5 → P              | F5 → P                  |
@@ -725,9 +728,12 @@ Diese Tasten gelten, solange der Tab HWP/HWPX im Vordergrund ist und das Dokumen
 | Blockprodukt                                                     | F5 → ⌃⇧P            | F5 → Ctrl+Shift+P       |
 | Tabelle teilen                                                   | ⌃N, A               | Ctrl+N, A               |
 | Tabelle verbinden                                                | ⌃N, Z               | Ctrl+N, Z               |
+| Tabelle spiegeln oder drehen                                     | Esc → T             | Esc → T                 |
 | Berechnungsformel                                                | ⌃N, F               | Ctrl+N, F               |
 
 Wenn mehrere Zellen als Zellblock ausgewählt sind, wirken die Tasten zur Größenänderung auf alle ausgewählten Zellen. Auf einer MacBook-Tastatur entspricht F5 der Kombination fn+F5. Sie können einen Zellblock auch durch Ziehen mit der Maus über Zellen auswählen. Ohne Zellblock erweitert Shift+Pfeiltaste in einer Zelle die Textauswahl und dehnt beim Überschreiten der Zellgrenze die Zellauswahl aus.
+
+Wenn Sie eine Linie der Tabelle mit der Maus ziehen, ändern sich nur die Zeilen oder Spalten auf beiden Seiten, und die Tabelle behält ihre Größe. Bei gedrückter Ctrl-Taste (⌘ unter macOS) ändert sich nur die Seite vor der Linie und mit ihr die Größe der Tabelle. Bei gedrückter Shift-Taste bewegt sich nur die Kante der Zelle unter dem Mauszeiger.
 
 ### Tabellenberechnung
 
@@ -769,4 +775,4 @@ Sie gelten nur, wenn der Cursor in einer leeren Tabellenzelle steht. Getrennte T
 
 Eine Taste wie `Ctrl+N,T` bedeutet: Ctrl+N drücken, loslassen und dann T drücken. `F5 → S` heißt: mit F5 einen Zellblock auswählen und dann S drücken. `Ctrl+1 … Ctrl+0` stehen für die erste bis zehnte Formatvorlage des Dokuments; `Ctrl+Alt+1 … Ctrl+Alt+0` wenden dieselben Formatvorlagen an. Ist ein Zellblock ausgewählt, ist `Ctrl+Shift+S` (unter macOS `⇧⌘S`) die Blocksumme; sonst speichert diese Taste unter einem neuen Namen.
 
-Mit der Maus gilt wie in Hangul: Ein Doppelklick markiert ein Wort, ein Dreifachklick den ganzen Absatz, und ein Doppelklick mit gedrückter Taste und Ziehen erweitert die Markierung wortweise. Das gilt auch beim Bearbeiten einer Kopf- oder Fußzeile oder einer Fußnote. Beim Kopieren eines Zellblocks (`Ctrl+C`) werden der Text der Zellen und die Tabelle selbst kopiert; im Fließtext eingefügt entsteht dieselbe Tabelle neu. Steht nur der Cursor in einer Zelle einer anderen Tabelle, öffnet das Einfügen den Dialog Paste Cells: ab dieser Zelle überschreiben (Zellen außerhalb der Tabelle entfallen) oder die Zellen oberhalb, unterhalb, links oder rechts einfügen. Zieht man an einer Ecke eines Bildes, bleibt sein Seitenverhältnis erhalten; Formen und Textfelder behalten es, wenn man dabei `Shift` gedrückt hält. Wer beim Verschieben eines Objekts `Shift` drückt, bewegt es nur waagerecht oder senkrecht, und `Esc` während des Verschiebens oder der Größenänderung setzt das Objekt zurück. Bei markiertem Objekt verschieben die Pfeiltasten es um 0,2 mm, `Shift`+Pfeiltasten ändern seine Größe um 1 mm. `Tab` und `Shift+Tab` markieren das nächste bzw. vorige Objekt der Seite, `Shift+PageUp` und `Shift+PageDown` bringen das Objekt ganz nach vorn bzw. hinten, `Shift+Home` und `Shift+End` legen das Objekt vor bzw. hinter den Text. `G` und `U` gruppieren und lösen Gruppen auf, `L` und `C` öffnen die Registerkarten Linie und Füllung der Objekteigenschaften, und `Ctrl+E` löscht das Objekt. Ein Objekt unter einem anderen markiert man mit gedrückter `Alt`-Taste per Klick; jeder weitere Klick wählt das nächste darunter. Zieht man eine Ecke eines Bildes mit gedrückter `Shift`-Taste, wird das Bild in seinem Maßstab zugeschnitten; zieht man ein Objekt mit gedrückter `Ctrl`-Taste, bleibt es an seinem Platz und eine Kopie entsteht dort, wo man loslässt.
+Mit der Maus gilt wie in Hangul: Ein Doppelklick markiert ein Wort, ein Dreifachklick den ganzen Absatz, und ein Doppelklick mit gedrückter Taste und Ziehen erweitert die Markierung wortweise. Das gilt auch beim Bearbeiten einer Kopf- oder Fußzeile oder einer Fußnote. Beim Kopieren eines Zellblocks (`Ctrl+C`) werden der Text der Zellen und die Tabelle selbst kopiert; im Fließtext eingefügt entsteht dieselbe Tabelle neu. Steht nur der Cursor in einer Zelle einer anderen Tabelle, öffnet das Einfügen den Dialog Paste Cells: ab dieser Zelle überschreiben (Zellen außerhalb der Tabelle entfallen) oder die Zellen oberhalb, unterhalb, links oder rechts einfügen. Overwrite ersetzt auch Linien und Füllung der Zellen, Overwrite the contents only lässt sie, wie sie sind. Zieht man an einer Ecke eines Bildes, bleibt sein Seitenverhältnis erhalten; Formen und Textfelder behalten es, wenn man dabei `Shift` gedrückt hält. Wer beim Verschieben eines Objekts `Shift` drückt, bewegt es nur waagerecht oder senkrecht, und `Esc` während des Verschiebens oder der Größenänderung setzt das Objekt zurück. Bei markiertem Objekt verschieben die Pfeiltasten es um 0,2 mm, `Shift`+Pfeiltasten ändern seine Größe um 1 mm. `Tab` und `Shift+Tab` markieren das nächste bzw. vorige Objekt der Seite, `Shift+PageUp` und `Shift+PageDown` bringen das Objekt ganz nach vorn bzw. hinten, `Shift+Home` und `Shift+End` legen das Objekt vor bzw. hinter den Text. `G` und `U` gruppieren und lösen Gruppen auf, `L` und `C` öffnen die Registerkarten Linie und Füllung der Objekteigenschaften, und `Ctrl+E` löscht das Objekt. Ein Objekt unter einem anderen markiert man mit gedrückter `Alt`-Taste per Klick; jeder weitere Klick wählt das nächste darunter. Zieht man eine Ecke eines Bildes mit gedrückter `Shift`-Taste, wird das Bild in seinem Maßstab zugeschnitten; zieht man ein Objekt mit gedrückter `Ctrl`-Taste, bleibt es an seinem Platz und eine Kopie entsteht dort, wo man loslässt.

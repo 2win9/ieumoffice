@@ -61,6 +61,8 @@ export interface EditorOpenRequest {
   readonly recoveryBytesBase64?: string
   /** The same as `recoveryBytesBase64` without the encoding; only the PDF editor reads it. */
   readonly recoveryBytes?: Uint8Array
+  /** What was done to `recoveryBytes` and not saved, for a copy that keeps the two apart. */
+  readonly recoveryEdits?: Uint8Array
   readonly initialLocation?: DocumentJumpTarget
 }
 
@@ -198,6 +200,8 @@ export interface EditorHost {
   dismissToast?(id: string): void
   /** Content changed (every keystroke, AI edit, undo): App restarts the 2 s recovery timer. */
   contentChanged(): void
+  /** A recovery copy is due although the person has not paused. */
+  wantRecovery?(): void
   refreshHome(): Promise<void>
   openSession(session: MobileDocSession): Promise<void>
   /** Closes a lost document and opens it again; home when a copy there has to be decided on. */

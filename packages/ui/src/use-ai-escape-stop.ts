@@ -80,6 +80,8 @@ function isContentEditableElement(el: Element): boolean {
 function isEditableOutsideAiComposer(node: EventTarget | null | undefined): boolean {
   if (!isDomElement(node)) return false
   if (node.closest(AI_COMPOSER_SELECTOR) !== null) return false
+  // an editor of the slides that has the focus for an input method; no text is being edited
+  if (node.matches('[data-standby]')) return false
   const tag = node.tagName.toUpperCase()
   if (tag === 'TEXTAREA') return true
   if (tag === 'INPUT') {

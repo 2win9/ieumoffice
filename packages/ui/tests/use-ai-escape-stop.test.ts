@@ -230,6 +230,11 @@ describe('useAiEscapeStop', () => {
     document.body.append(editable)
     pressEscape(nested)
     expect(onStop).not.toHaveBeenCalled()
+    // one of the slides that only has the focus for typing to begin in
+    editable.dataset.standby = 'true'
+    pressEscape(editable)
+    expect(onStop).toHaveBeenCalledTimes(1)
+    onStop.mockClear()
     editable.remove()
 
     // Non-text input (checkbox) should allow stopping

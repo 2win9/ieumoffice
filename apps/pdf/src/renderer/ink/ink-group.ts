@@ -26,6 +26,9 @@ export function recordInkTiming(d: DrawingInput, startMs: number, endMs: number)
   timings.set(d, { startMs, endMs })
 }
 
+/** When a stroke was written; undefined for one this session did not write */
+export const inkTimingOf = (d: DrawingInput): Readonly<StrokeTiming> | undefined => timings.get(d)
+
 /** A drawing that stands for another (what an eraser left of it) keeps its writing time */
 export function copyInkTiming(from: DrawingInput, to: DrawingInput): void {
   const time = timings.get(from)

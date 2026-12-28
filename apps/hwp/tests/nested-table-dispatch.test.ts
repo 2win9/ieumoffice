@@ -18,7 +18,6 @@ import {
   HANCOM_KEYS_MODULE,
   NESTED_TABLE_EDITS,
   NESTED_TABLE_LATER,
-  NESTED_TABLE_NATIVE,
   hancomCommands,
   hancomTableObjectKey,
   innerTableBridge,
@@ -198,16 +197,6 @@ describe('a table command in a table inside a cell or a text box', () => {
     hancomCommands('en', { showToast: vi.fn() })
   })
 
-  it('leaves split and attach to the studio, which takes the inner table by its path', () => {
-    const showToast = vi.fn()
-    hancomCommands('en', { showToast })
-    for (const id of NESTED_TABLE_NATIVE) {
-      expect(nestedTableCommand(id, servicesAt({ path: NESTED })), id).toBeNull()
-      expect(nestedTableCommand(id, servicesAt({ path: IN_BOX, textBox: true })), id).toBeNull()
-    }
-    expect(showToast).not.toHaveBeenCalled()
-  })
-
   it('refuses them all on a table in a header or footer, whose text alone can be edited', () => {
     const showToast = vi.fn()
     hancomCommands('ko', { showToast })
@@ -216,7 +205,7 @@ describe('a table command in a table inside a cell or a text box', () => {
       getHeaderFooter: () => '{"exists":true,"paraIndex":4,"controlIndex":3}',
     }
     const path = [step(3), step(0)]
-    for (const id of [...REFUSED, ...NESTED_TABLE_NATIVE]) {
+    for (const id of REFUSED) {
       for (const where of [
         { path, object: id === 'format:object-properties' },
         { path, block: true },
@@ -271,8 +260,13 @@ describe('a table command in a table inside a cell or a text box', () => {
       'table:delete-row',
       'table:delete-col',
       'ieum:table-insert-row-below',
+      'ieum:table-append-row',
       'table:cell-merge',
       'table:cell-split',
+      'table:split',
+      'ieum:table-transpose',
+      'table:border-each',
+      'table:border-one',
       'ieum:cell-border-each',
       'ieum:cell-background-each',
       'ieum:cell-border-one',
@@ -287,6 +281,7 @@ describe('a table command in a table inside a cell or a text box', () => {
       'ieum:table-row-column-resize',
       'ieum:table-cell-resize',
       'ieum:table-resize',
+      'ieum:table-wrap',
     ]) {
       expect(NESTED_TABLE_EDITS, id).toContain(id)
     }
@@ -299,14 +294,11 @@ describe('a table command in a table inside a cell or a text box', () => {
       'table:decimal-remove',
       'table:transpose-copy',
       'table:transpose-paste',
-      'ieum:table-transpose',
       'ieum:table-order',
-      'ieum:table-wrap',
     ]) {
       expect(NESTED_TABLE_LATER, id).toContain(id)
     }
-    expect([...NESTED_TABLE_NATIVE]).toEqual(['table:split', 'table:attach'])
-    const all = [...NESTED_TABLE_EDITS, ...NESTED_TABLE_LATER, ...NESTED_TABLE_NATIVE]
+    const all = [...NESTED_TABLE_EDITS, ...NESTED_TABLE_LATER]
     expect(new Set(all).size).toBe(all.length)
   })
 

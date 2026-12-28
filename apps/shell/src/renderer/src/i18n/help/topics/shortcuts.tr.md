@@ -343,6 +343,7 @@ Bunlar seçili bir şeklin metnine ya da metin kutusunun içindeyken imlecin par
 | Kalın                                            | ⌘B    | Ctrl+B          |
 | Eğik                                             | ⌘I    | Ctrl+I          |
 | Altı Çizili                                      | ⌘U    | Ctrl+U          |
+| Yazı Tipi penceresini aç                         | ⌘T    | Ctrl+T          |
 | Sola hizala                                      | ⌘L    | Ctrl+L          |
 | Ortala                                           | ⌘E    | Ctrl+E          |
 | Sağa hizala                                      | ⌘R    | Ctrl+R          |
@@ -362,6 +363,7 @@ Yazı tipi basamağı tuşları, noktalama tuşları yerine bunları bildiren kl
 | Kes                                              | ⌘X          | Ctrl+X             |
 | Yapıştır                                         | ⌘V          | Ctrl+V             |
 | Yalnızca biçimi yapıştır                         | ⇧⌘V         | Ctrl+Shift+V       |
+| Özel Yapıştır                                    | ⌃⌘V         | Ctrl+Alt+V         |
 | Yalnızca biçimi kopyala (şekiller seçiliyken)    | ⇧⌘C         | Ctrl+Shift+C       |
 | Yerinde çoğalt (şekiller seçiliyken)             | ⌘D          | Ctrl+D             |
 | Seçimi grupla (şekiller seçiliyken)              | ⌘G          | Ctrl+G             |
@@ -410,8 +412,8 @@ Tab iki farklı anlama gelir: tablo içinde sonraki hücre, metin şeklinin içi
 | -------------------------- | ----------------- | ------------------------------------ |
 | Baştan başlat              | F5                | F5                                   |
 | Geçerli slayttan başlat    | ⇧F5 veya ⌘⏎       | ⇧F5                                  |
-| Sonraki slayt              | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
-| Önceki slayt               | ← ↑ Page Up       | Left, Up, Page Up                    |
+| Sonraki efekt veya slayt   | → ↓ ␣ ⏎ Page Down | Right, Down, Space, Enter, Page Down |
+| Önceki efekt veya slayt    | ← ↑ Page Up       | Left, Up, Page Up                    |
 | İlk slayt                  | Home              | Home                                 |
 | Son slayt                  | End               | End                                  |
 | N. slayta git              | N yazın, sonra ⏎  | N yazın, sonra Enter                 |
@@ -708,6 +710,7 @@ Bu tuşlar HWP/HWPX sekmesi öndeyken ve belge odaktayken çalışır. İki süt
 | ------------------------------------------------- | ------------ | ---------------------- |
 | Satır/sütun ekle                                  | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
 | Satır/sütun sil                                   | ⌥⌫           | Alt+Delete             |
+| Tüm satırı / sütunu seç                           | F5 → F8 / F7 | F5 → F8 / F7           |
 | Hücreyi böl                                       | F5 → S       | F5 → S                 |
 | Hücreleri birleştir                               | F5 → M       | F5 → M                 |
 | Tablo/hücre özellikleri                           | F5 → P       | F5 → P                 |
@@ -725,9 +728,12 @@ Bu tuşlar HWP/HWPX sekmesi öndeyken ve belge odaktayken çalışır. İki süt
 | Blok çarpımı                                      | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
 | Tabloyu böl                                       | ⌃N, A        | Ctrl+N, A              |
 | Tabloyu iliştir                                   | ⌃N, Z        | Ctrl+N, Z              |
+| Tabloyu çevir                                     | Esc → T      | Esc → T                |
 | Hesaplama formülü                                 | ⌃N, F        | Ctrl+N, F              |
 
 Bir hücre bloğunda birden fazla hücre seçildiğinde boyutlandırma tuşları seçilen tüm hücrelere uygulanır. MacBook klavyesinde F5, fn+F5 tuş birleşimidir. Hücreler üzerinde fareyi sürükleyerek de hücre bloğu seçebilirsiniz. Hücre bloğu olmadan bir hücrenin içinde Shift+ok tuşlarına basmak metin seçimini genişletir ve bitişik hücreye geçildiğinde hücre seçimini büyütür.
+
+Tablonun bir çizgisini fareyle sürüklediğinizde yalnızca çizginin iki yanındaki satırlar veya sütunlar değişir, tablonun boyutu aynı kalır. Ctrl (macOS’te ⌘) basılıyken yalnızca çizgiden önceki taraf değişir ve tablonun boyutu da onunla birlikte değişir. Shift basılıyken yalnızca işaretçinin altındaki hücrenin kenarı kayar.
 
 ### Tablo hesaplamaları
 
@@ -769,4 +775,4 @@ Bunlar yalnızca imleç boş bir tablo hücresindeyken çalışır. Ayrı tuşla
 
 `Ctrl+N,T` diye yazılan bir tuş, Ctrl+N'ye basıp bırakın, sonra T'ye basın demektir. `F5 → S`, F5 ile bir hücre bloğu seçin ve sonra S'ye basın demektir. `Ctrl+1 … Ctrl+0` belgenin birinciden onuncuya stillerini temsil eder; `Ctrl+Alt+1 … Ctrl+Alt+0` aynı stilleri uygular. Bir hücre bloğu seçiliyken `Ctrl+Shift+S` (macOS'ta `⇧⌘S`) blok toplamıdır; başka yerlerde bu tuş yeni bir adla kaydeder.
 
-Fareyle, Hangul’da olduğu gibi çift tıklama bir sözcüğü, üç kez tıklama paragrafın tamamını seçer; çift tıklayıp basılı tutarak sürüklemek seçimi sözcük sözcük genişletir. Bu, bir üst bilgi, alt bilgi veya dipnot düzenlerken de çalışır. Bir hücre bloğunu kopyalamak (`Ctrl+C`) hücrelerin metnini ve tablonun kendisini kopyalar; böylece onu gövdeye yapıştırmak aynı tabloyu yeniden oluşturur. İmleç yalnızca başka bir tablonun bir hücresindeyken yapıştırmak Hücreleri Yapıştır penceresini açar: o hücreden başlayarak üzerine yazın (tablonun dışına taşan hücreler atılır) ya da hücreleri yukarıya, aşağıya, sola veya sağa ekleyin. Bir resmin köşe tutamacını sürüklemek oranlarını korur; şekil veya metin kutusu ise köşeyi sürüklerken `Shift` basılı tutulduğunda oranlarını korur. Bir nesneyi taşırken `Shift` tuşuna basarsanız yalnızca yatay ya da dikey hareket eder; taşıma veya boyutlandırma sırasında `Esc` tuşuna basarsanız nesne eski yerine döner. Bir nesne seçiliyken ok tuşları onu 0,2 mm taşır, `Shift`+ok tuşları boyutunu 1 mm değiştirir. `Tab` ve `Shift+Tab` sayfadaki sonraki ve önceki nesneyi seçer, `Shift+PageUp` ve `Shift+PageDown` nesneyi en öne veya en arkaya getirir, `Shift+Home` ve `Shift+End` nesneyi metnin önüne veya arkasına yerleştirir. `G` ve `U` gruplar ve grubu çözer, `L` ve `C` nesne özelliklerinin Çizgi ve Dolgu sekmelerini açar, `Ctrl+E` ise nesneyi siler. Başka bir nesnenin altında kalan nesneyi seçmek için `Alt` tuşunu basılı tutup tıklayın; her yeni tıklama alttaki sonraki nesneyi seçer. Bir resmin köşesini `Shift` basılıyken sürüklemek resmi aynı ölçekte kırpar; bir nesneyi `Ctrl` basılıyken sürüklemek nesneyi yerinde bırakır ve bıraktığınız yere bir kopyasını koyar.
+Fareyle, Hangul’da olduğu gibi çift tıklama bir sözcüğü, üç kez tıklama paragrafın tamamını seçer; çift tıklayıp basılı tutarak sürüklemek seçimi sözcük sözcük genişletir. Bu, bir üst bilgi, alt bilgi veya dipnot düzenlerken de çalışır. Bir hücre bloğunu kopyalamak (`Ctrl+C`) hücrelerin metnini ve tablonun kendisini kopyalar; böylece onu gövdeye yapıştırmak aynı tabloyu yeniden oluşturur. İmleç yalnızca başka bir tablonun bir hücresindeyken yapıştırmak Paste Cells penceresini açar: o hücreden başlayarak üzerine yazın (tablonun dışına taşan hücreler atılır) ya da hücreleri yukarıya, aşağıya, sola veya sağa ekleyin. Overwrite hücrelerin çizgilerini ve dolgusunu da değiştirir; Overwrite the contents only bunları olduğu gibi bırakır. Bir resmin köşe tutamacını sürüklemek oranlarını korur; şekil veya metin kutusu ise köşeyi sürüklerken `Shift` basılı tutulduğunda oranlarını korur. Bir nesneyi taşırken `Shift` tuşuna basarsanız yalnızca yatay ya da dikey hareket eder; taşıma veya boyutlandırma sırasında `Esc` tuşuna basarsanız nesne eski yerine döner. Bir nesne seçiliyken ok tuşları onu 0,2 mm taşır, `Shift`+ok tuşları boyutunu 1 mm değiştirir. `Tab` ve `Shift+Tab` sayfadaki sonraki ve önceki nesneyi seçer, `Shift+PageUp` ve `Shift+PageDown` nesneyi en öne veya en arkaya getirir, `Shift+Home` ve `Shift+End` nesneyi metnin önüne veya arkasına yerleştirir. `G` ve `U` gruplar ve grubu çözer, `L` ve `C` nesne özelliklerinin Çizgi ve Dolgu sekmelerini açar, `Ctrl+E` ise nesneyi siler. Başka bir nesnenin altında kalan nesneyi seçmek için `Alt` tuşunu basılı tutup tıklayın; her yeni tıklama alttaki sonraki nesneyi seçer. Bir resmin köşesini `Shift` basılıyken sürüklemek resmi aynı ölçekte kırpar; bir nesneyi `Ctrl` basılıyken sürüklemek nesneyi yerinde bırakır ve bıraktığınız yere bir kopyasını koyar.

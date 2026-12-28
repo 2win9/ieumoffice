@@ -802,6 +802,12 @@ pub struct SharedFormulaGroup {
 pub struct HyperlinkRecord {
     pub row: usize,
     pub column: usize,
+    /// The last cell of a link that covers a range (`ref="A4:C4"`); absent on a
+    /// link of one cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_row: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_column: Option<usize>,
     pub target: String,
 }
 

@@ -16,12 +16,11 @@
  * (hancomHooks), and a release that renames one fails the build.
  */
 
+import { takeFromCell } from './cell-edits.mjs'
+import { dialogOpen, dialogTakesKey } from './dialog-form.mjs'
 import { openDocumentInfo } from './document-info.mjs'
 import { convertToHanja } from './hanja.mjs'
 import { leadsThroughHeaderFooter } from './header-footer-cells.mjs'
-import { autoFillBlock } from './table-auto-fill.mjs'
-import { isTableCellPosition } from './textbox-edit.mjs'
-import { WORKPANE_COMMAND_EVENT, MACRO_COMMAND_EVENT } from './workpane-menu.mjs'
 import {
   hasAssignedMacroSlot,
   isMacroRecordingActive,
@@ -29,20 +28,36 @@ import {
   slotFromAltKey,
 } from './macro-recorder.mjs'
 import { currentOutlineStyleMaps, planHeadLevelChange, planMappedLevelChange } from './outline.mjs'
+import { cellsIn, layCells, layCellsAt, withCells } from './carried-cells.mjs'
+import { autoFillBlock } from './table-auto-fill.mjs'
+import { createTableCommands } from './table-commands.mjs'
+import { createTableDialogs } from './table-dialogs.mjs'
+import { cellLines, holdsCell, isRectangle } from './table-grid.mjs'
 import {
-  HWPUNIT_PER_PX,
-  cellExtents,
-  columnDragBounds,
-  coveringRange,
-  equalExtents,
-  leastCellWidth,
-  moveBlockEdge,
-  moveBoundary,
-  resizeAll,
-  resizeLines,
-  textLeast,
-} from './table-sizes.mjs'
+  ARROW_STEPS,
+  BLOCK_STEPS,
+  createTableKeys,
+  ignoredInBlock,
+  typesText,
+} from './table-keys.mjs'
+import { tableMenu, tableMenuCommands } from './table-menus.mjs'
+import { PASTED_TABLE, writeText } from './table-paste.mjs'
+import {
+  NEAR,
+  emptyCells,
+  gridLines,
+  lowerRows,
+  measureAnew,
+  settleHeights,
+  totalHeight,
+} from './table-structure.mjs'
+import { INNER_TABLE, leastWidthOf, readCells, tablePropsAt } from './table-read.mjs'
+import { HWPUNIT_PER_PX, MIN_CELL_SIZE, lineDragBounds } from './table-sizes.mjs'
+import { isTableCellPosition } from './textbox-edit.mjs'
+import { WORKPANE_COMMAND_EVENT, MACRO_COMMAND_EVENT } from './workpane-menu.mjs'
 
+export { installCellAddress } from './cell-address.mjs'
+export { contextMenuKey, fillContextMenu } from './context-menu.mjs'
 export { installHanjaKey } from './hanja.mjs'
 export {
   hasAdjacentProtectedObject,
@@ -66,6 +81,8 @@ export {
   dragKeepsRatio,
   ratioResizedBox,
 } from './object-drag.mjs'
+export { blockRange } from './table-grid.mjs'
+export { rightClickInTable } from './table-menus.mjs'
 
 function isMacHostPlatform() {
   if (typeof navigator !== 'undefined') {
@@ -287,9 +304,14 @@ export const NESTED_TABLE_EDITS = Object.freeze([
   'table:delete-row',
   'table:delete-col',
   'ieum:table-insert-row-below',
+  'ieum:table-append-row',
   // merge (M) and split (S)
   'table:cell-merge',
   'table:cell-split',
+  // 표 나누기 (Ctrl+N,A), 표 붙이기 (Ctrl+N,Z) and 표 뒤집기 (T)
+  'table:split',
+  'table:attach',
+  'ieum:table-transpose',
   // a cell's border and fill: the studio's dialogs and a cell block's L/C/B/F
   'table:border-each',
   'table:border-one',
@@ -309,6 +331,8 @@ export const NESTED_TABLE_EDITS = Object.freeze([
   'ieum:table-row-column-resize',
   'ieum:table-cell-resize',
   'ieum:table-resize',
+  // a selected table's text wrapping (Shift+Home/End and the right-click menu)
+  'ieum:table-wrap',
 ])
 
 /** The table commands that stay refused in a table inside a cell or a text box. */
@@ -320,23 +344,14 @@ export const NESTED_TABLE_LATER = Object.freeze([
   'table:thousand-sep',
   'table:decimal-add',
   'table:decimal-remove',
-  // transposing
+  // transposing by the clipboard
   'table:transpose-copy',
   'table:transpose-paste',
-  'ieum:table-transpose',
-  // a selected table's order and text wrap (Shift+PageUp/Down, Shift+Home/End)
+  // a selected table's order (Shift+PageUp/Down)
   'ieum:table-order',
-  'ieum:table-wrap',
 ])
 
-/**
- * Split (Ctrl+N,A) and attach (Ctrl+N,Z): the studio's own commands take the inner table by its
- * path, so they run as they are, in a cell and in a text box. A header's table stays refused.
- */
-export const NESTED_TABLE_NATIVE = Object.freeze(['table:split', 'table:attach'])
-
 const NESTED_TABLE_EDIT_SET = new Set(NESTED_TABLE_EDITS)
-const NESTED_TABLE_NATIVE_SET = new Set(NESTED_TABLE_NATIVE)
 const NESTED_TABLE_LATER_SET = new Set(NESTED_TABLE_LATER)
 
 /** Commands that act on a table only with the table selected as an object (a picture's own otherwise). */
@@ -470,6 +485,26 @@ const cellJson = (t, cellIdx, cellParaIdx = 0) =>
   JSON.stringify(cellPathOf(t.path, cellIdx, cellParaIdx))
 
 /**
+ * The drawn boxes of an inner table's cells. The engine counts the cells of each page from 0, so on
+ * the pages after the first one they get their numbers from their places.
+ */
+function innerBoxes(bridge, t) {
+  const boxes = bridge.getTableCellBboxesByPath(t.sec, t.ppi, tableJson(t))
+  const first = boxes[0]?.pageIndex
+  if (boxes.every((box) => box.pageIndex === first)) return boxes
+  const { cellCount } = bridge.getTableDimensionsByPath(t.sec, t.ppi, tableJson(t))
+  const numbers = new Map()
+  for (let i = 0; i < cellCount; i += 1) {
+    const { row, col } = bridge.getCellInfoByPath(t.sec, t.ppi, cellJson(t, i))
+    numbers.set(`${row},${col}`, i)
+  }
+  return boxes.map((box) => ({
+    ...box,
+    cellIdx: numbers.get(`${box.row},${box.col}`) ?? box.cellIdx,
+  }))
+}
+
+/**
  * The studio's flat table calls (on the bridge) and the path calls that stand in for them on an
  * inner table: the studio's own, and the app's sizing calls (studio-nested-table-path-calls). Each
  * takes the bridge, the target and the flat call's arguments after (section, paragraph, control).
@@ -478,11 +513,9 @@ const cellJson = (t, cellIdx, cellParaIdx = 0) =>
 const PATH_CALLS = new Map(
   Object.entries({
     getTableDimensions: (b, t) => b.getTableDimensionsByPath(t.sec, t.ppi, tableJson(t)),
-    getTableCellBboxes: (b, t) => b.getTableCellBboxesByPath(t.sec, t.ppi, tableJson(t)),
+    getTableCellBboxes: (b, t) => innerBoxes(b, t),
     getTableCellBboxesAtPage: (b, t, page) =>
-      b
-        .getTableCellBboxesByPath(t.sec, t.ppi, tableJson(t))
-        .filter((box) => box.pageIndex === undefined || box.pageIndex === page),
+      innerBoxes(b, t).filter((box) => box.pageIndex === undefined || box.pageIndex === page),
     getCellInfo: (b, t, cellIdx) => b.getCellInfoByPath(t.sec, t.ppi, cellJson(t, cellIdx)),
     getCellProperties: (b, t, cellIdx) =>
       b.getCellPropertiesByPath(t.sec, t.ppi, tableJson(t), cellIdx),
@@ -492,6 +525,8 @@ const PATH_CALLS = new Map(
       b.getCellParagraphCountByPath(t.sec, t.ppi, cellJson(t, cellIdx)),
     getCellParagraphLength: (b, t, cellIdx, para) =>
       b.getCellParagraphLengthByPath(t.sec, t.ppi, cellJson(t, cellIdx, para)),
+    getCursorRectInCell: (b, t, cellIdx, para, offset) =>
+      b.getCursorRectByPath(t.sec, t.ppi, cellJson(t, cellIdx, para), offset),
     getTextInCell: (b, t, cellIdx, para, offset, count) =>
       b.getTextInCellByPath(t.sec, t.ppi, cellJson(t, cellIdx, para), offset, count),
     getTableProperties: (b, t) => b.getTablePropertiesByPath(t.sec, t.ppi, t.path),
@@ -557,8 +592,6 @@ const FLAT_ONLY_EDITS = new Set([
 
 /** What the engine says when it refuses an inner table: a wrong path, drawn borders, a caption. */
 const INNER_TABLE_REFUSAL = /경로\[|개체로 그린|캡션/
-
-const INNER_TABLE = Symbol('ieum inner table')
 
 /** The inner table a bridge from innerTableBridge stands for, or null. */
 export function innerTableOf(bridge) {
@@ -752,17 +785,91 @@ function settleCaret(view, target, returned, before, handedPath) {
 }
 
 /**
+ * An edit of an inner table: `act` gets its bridge and says where the caret goes, null when nothing
+ * changed. Where the table is not as tall as before, the ones around it are measured anew, and get
+ * as tall as that asks: the engine lets no row of theirs draw lower than before.
+ */
+function editInner(bridge, target, act) {
+  const view = innerTableBridge(bridge, target)
+  const before = totalHeight(view, target)
+  const pos = act(view)
+  // of a table whose rows cannot be told there is no height to compare
+  if (pos === null || Math.abs(totalHeight(view, target) - before) < NEAR) return pos
+  measureAnew(bridge, target)
+  settleTables(bridge, target, target.path.slice(0, -1))
+  return pos
+}
+
+/** settleHeights for the tables on the way to a cell, by its path, the inner ones first. */
+export function settleTables(bridge, { sec, ppi }, cellPath) {
+  for (let depth = cellPath.length; depth > 0; depth -= 1) {
+    const path = tablePathOf(cellPath.slice(0, depth))
+    const table = { sec, ppi, ci: path[0].controlIndex, path, told: true }
+    const wasm = depth > 1 ? innerTableBridge(bridge, table) : bridge
+    // none for a text box
+    if (tablePropsAt(wasm, table)) settleHeights(wasm, table)
+  }
+}
+
+/**
+ * Empties cells, by their numbers, of a table the studio names: its numbers, and the path to a cell
+ * of an inner one (studio-cell-block-empty). False when there was nothing in them.
+ */
+export function emptyBlockCells(bridge, { sec, ppi, ci, cellPath }, cellIdxs) {
+  const at = { sec, ppi, ci }
+  const empty = (wasm) => (emptyCells(wasm, at, cellIdxs) ? at : null)
+  if (depthOf(cellPath) < 2) return empty(bridge) !== null
+  return editInner(bridge, { ...at, path: tablePathOf(cellPath), told: true }, empty) !== null
+}
+
+/** The number of cells of a table, 0 of a text box, a header or a note at its place. */
+function cellCountOf(wasm, { sec, ppi, ci }) {
+  try {
+    return wasm.getTableDimensions(sec, ppi, ci).cellCount
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * Takes something out of a cell from the paragraph at the end of a path on, by the engine's call
+ * `take`, whose answer is handed on (studio-cell-edits). The row is lowered then; in a batch that is
+ * left to whoever began it.
+ */
+export function takeOutOfCell(bridge, sec, ppi, cellPath, take) {
+  const takeOut = () => takeFromCell(bridge, sec, ppi, cellPath, take)
+  const at = { sec, ppi, ci: cellPath[0].controlIndex }
+  const { cellIndex } = cellPath[cellPath.length - 1]
+  const target = { ...at, path: tablePathOf(cellPath), told: true }
+  const isInner = cellPath.length > 1
+  // a caption's number is past the cells
+  const count = bridge.isInBatch
+    ? 0
+    : cellCountOf(isInner ? innerTableBridge(bridge, target) : bridge, at)
+  if (cellIndex >= count) return takeOut()
+  let answer
+  const act = (wasm) => {
+    answer = takeOut()
+    lowerRows(wasm, at, [cellIndex])
+    return at
+  }
+  if (isInner) editInner(bridge, target, act)
+  else act(bridge)
+  return answer
+}
+
+/**
  * An edit operation of a command on an inner table, as one snapshot (one undo step): it gets the
  * inner table's bridge, and the caret it leaves is settled in the table. A command object (the
  * studio's border/fill command, which undoes by the flat calls) runs inside the snapshot.
  */
 function inTableOperation(target, desc, caret) {
-  const run = (bridge, act) => {
-    const view = innerTableBridge(bridge, target)
-    const before = placeOnTable(view, target, caret)
-    const pos = act(view)
-    return pos === null ? null : settleCaret(view, target, pos, before, caret?.cellPath)
-  }
+  const run = (bridge, act) =>
+    editInner(bridge, target, (view) => {
+      const before = placeOnTable(view, target, caret)
+      const pos = act(view)
+      return pos === null ? null : settleCaret(view, target, pos, before, caret?.cellPath)
+    })
   if (desc.kind === 'snapshot') {
     return { ...desc, operation: (bridge) => run(bridge, desc.operation) }
   }
@@ -823,8 +930,7 @@ export function innerTableServices(services, target) {
  */
 export function nestedTableCommand(commandId, services) {
   const edit = NESTED_TABLE_EDIT_SET.has(commandId)
-  const native = NESTED_TABLE_NATIVE_SET.has(commandId)
-  if (!edit && !native && !NESTED_TABLE_LATER_SET.has(commandId)) return null
+  if (!edit && !NESTED_TABLE_LATER_SET.has(commandId)) return null
   const ih = services?.getInputHandler?.()
   if (TABLE_OBJECT_ONLY.has(commandId) && !ih?.cursor?.isInTableObjectSelection?.()) return null
   const held = heldTable(ih)
@@ -832,7 +938,6 @@ export function nestedTableCommand(commandId, services) {
     tellUser(nestedTableNotice('headerFooter'))
     return false
   }
-  if (native) return null
   const target = innerTableTarget(ih)
   if (!target) return null
   if (!edit) {
@@ -1057,6 +1162,7 @@ export const LABELS = {
   'page:hide': 'Ctrl+N,S',
   'page:section-settings': 'Ctrl+N,G',
   'table:split': 'Ctrl+N,A',
+  'table:insert-row-col': 'Alt+Insert',
   'table:attach': 'Ctrl+N,Z',
   'table:formula': 'Ctrl+N,F',
   'field:edit': 'Ctrl+N,K',
@@ -1194,6 +1300,8 @@ const FOCUSED_FRAME_KEYS = new Set([
 /** Opens the window function the main process asks; see MAIN_PROCESS_KEYS. */
 export function installHancomMainKeys(win, getInputHandler, dispatcher) {
   win.__ieumHancomKey = (name) => {
+    // an open dialog has the keys: nothing happens to the cells behind it
+    if (dialogOpen(win.document)) return dialogTakesKey(name)
     const take = MAIN_PROCESS_KEYS[name]
     if (!take) return false
     // clipboard keys and Ctrl+(Shift+)Tab belong to the page when focus is outside the editor
@@ -1411,6 +1519,21 @@ const TABLE_OBJECT_KEYS = {
 /** Arrow keys as the directions the table commands take. */
 const ARROWS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 
+/**
+ * An arrow that sizes rows, columns or a table (the command `id`), one step for each press and
+ * more while it is held. One step in a long document can take longer than the keyboard waits
+ * between two repeats; the repeats that came meanwhile are let go, or the table would go on
+ * changing after the key is up.
+ */
+function sizeByKey(ih, e, id) {
+  e.preventDefault()
+  const waited = e.repeat === true && e.timeStamp < (ih._ieumSizedAt ?? 0)
+  if (waited || !ih.dispatcher?.isEnabled?.(id)) return true
+  ih.dispatcher.dispatch(id, { direction: ARROWS[e.key] })
+  ih._ieumSizedAt = performance.now()
+  return true
+}
+
 export function hancomTableObjectKey(ih, e) {
   const cursor = ih?.cursor
   if (!cursor?.isInTableObjectSelection?.()) return false
@@ -1431,17 +1554,15 @@ export function hancomTableObjectKey(ih, e) {
     tellUser(nestedTableNotice(where))
     return true
   }
+  if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault()
+    selectNextObject(ih, e.shiftKey ? -1 : 1)
+    return true
+  }
   // Shift+arrow resizes the table, Shift+PageUp/Down changes its order, Shift+Home/End
   // its text wrapping (Hancom's table-object shortcuts)
   if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    const direction = ARROWS[e.key]
-    if (direction) {
-      e.preventDefault()
-      if (dispatcher.isEnabled('ieum:table-resize')) {
-        dispatcher.dispatch('ieum:table-resize', { direction })
-      }
-      return true
-    }
+    if (ARROWS[e.key]) return sizeByKey(ih, e, 'ieum:table-resize')
     const order = e.key === 'PageUp' ? 'front' : e.key === 'PageDown' ? 'back' : null
     if (order) {
       e.preventDefault()
@@ -1461,9 +1582,25 @@ export function hancomTableObjectKey(ih, e) {
     return false
   }
   if (e.altKey) return false
-  const letter = letterOf(e)
-  if (!letter) return false
   const withCtrl = e.ctrlKey || e.metaKey
+  if (e.key === 'Enter' && !withCtrl) {
+    // Hangul goes into the table's first cell. After Esc in one of its cells, which selects the
+    // table here only, the caret is still in that cell, and the studio goes back there
+    if (caretInSelectedTable(ih)) return false
+    e.preventDefault()
+    enterSelectedTable(ih)
+    return true
+  }
+  const letter = letterOf(e)
+  const id = withCtrl ? undefined : TABLE_OBJECT_KEYS[letter]
+  if (!id && typesText(e)) {
+    // Hangul does nothing on a letter, and the table stays selected; the studio let go of it and
+    // typed into the text
+    e.preventDefault()
+    ih._cellBlockLetterImeGuard?.arm(e)
+    return true
+  }
+  if (!letter) return false
   if (withCtrl) {
     if (letter !== 'e') return false
     // Hangul deletes the selected object with Ctrl+E; the table's Delete path does it
@@ -1475,8 +1612,6 @@ export function hancomTableObjectKey(ih, e) {
     }
     return true
   }
-  const id = TABLE_OBJECT_KEYS[letter]
-  if (!id) return false
   // one of our keys: keep the letter out even when the command cannot run
   e.preventDefault()
   ih._cellBlockLetterImeGuard?.arm(e)
@@ -1488,8 +1623,8 @@ export function hancomTableObjectKey(ih, e) {
 export const OBJECT_MOVE_STEP_MM = 0.2
 export const OBJECT_SIZE_STEP_MM = 1
 
-/** The objects Tab goes through: what the studio selects as a picture-like object. */
-const CYCLED_OBJECT_TYPES = new Set(['image', 'shape', 'group', 'ole', 'equation'])
+/** The objects Tab goes through and Alt+click picks: the studio's picture-like ones and tables. */
+const CYCLED_OBJECT_TYPES = new Set(['image', 'shape', 'group', 'ole', 'equation', 'table'])
 
 /**
  * Hancom's keys with a picture or drawing object selected (단축키 일람, 개체를 선택한 상태에서):
@@ -1710,22 +1845,69 @@ export function sortObjectsForDelete(refs) {
   })
 }
 
-const sameObject = (control, ref) =>
-  control.secIdx === ref.sec &&
-  control.paraIdx === ref.ppi &&
-  control.controlIdx === ref.ci &&
-  JSON.stringify(control.cellPath ?? []) === JSON.stringify(ref.cellPath ?? [])
+/**
+ * A table's page layout entry as the studio names a selected table: one inside a cell by the
+ * numbers of the outermost table and the path that ends in the table itself.
+ */
+function tableRefOf(control) {
+  const { secIdx: sec, paraIdx, controlIdx, parentParaIdx, cellPath } = control
+  if (!cellPath?.length) return { sec, ppi: paraIdx, ci: controlIdx }
+  return {
+    sec,
+    ppi: parentParaIdx,
+    ci: cellPath[0].controlIndex,
+    cellPath: [...cellPath, { controlIndex: controlIdx, cellIndex: 0, cellParaIndex: 0 }],
+  }
+}
 
-/** Tab/Shift+Tab: the next/previous object on the selected object's page, round the end. */
-function selectNextObject(ih, direction) {
+const samePath = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
+
+/** Whether a page layout entry is the object `ref` names. */
+function sameObject(control, ref) {
+  if (control.type === 'table') {
+    const own = tableRefOf(control)
+    const names = own.sec === ref.sec && own.ppi === ref.ppi && own.ci === ref.ci
+    if (!names || depthOf(own.cellPath) !== depthOf(ref.cellPath)) return false
+    return depthOf(own.cellPath) < 2 || throughTable(ref.cellPath, own.cellPath)
+  }
+  return (
+    control.secIdx === ref.sec &&
+    control.paraIdx === ref.ppi &&
+    control.controlIdx === ref.ci &&
+    samePath(control.cellPath, ref.cellPath)
+  )
+}
+
+/** The object that is selected, as a table or as a picture, and the page it is on. */
+function selectedObject(ih) {
+  const table = ih.cursor.isInTableObjectSelection?.() ? ih.getSelectedTableRef?.() : null
+  if (table) {
+    const target = depthOf(table.cellPath) > 1 && { ...table, path: tablePathOf(table.cellPath) }
+    const wasm = target ? innerTableBridge(ih.wasm, target) : ih.wasm
+    return {
+      ref: table,
+      page: wasm.getTableCellBboxes(table.sec, table.ppi, table.ci)[0]?.pageIndex,
+    }
+  }
   const ref = ih.cursor.getSelectedPictureRef?.()
-  if (!ref) return false
-  const page = ih.findPictureBbox?.(ref)?.pageIndex ?? ref.pageIndex
-  if (page === undefined) return false
+  return ref ? { ref, page: ih.findPictureBbox?.(ref)?.pageIndex ?? ref.pageIndex } : null
+}
+
+/**
+ * Tab/Shift+Tab: the next/previous object on the selected object's page, round the end. Of the
+ * tables only those in the same text or cell, as in Hangul: not one inside another's cell.
+ */
+function selectNextObject(ih, direction) {
+  const { ref, page } = selectedObject(ih) ?? {}
+  if (!ref || page === undefined) return false
+  // the path to a selected table ends in the table itself, the one to a picture in its paragraph
+  const isTable = ih.cursor.isInTableObjectSelection?.() === true
+  const place = (ref.cellPath ?? []).slice(0, isTable ? -1 : undefined)
+  const isBeside = (c) => c.type !== 'table' || samePath(c.cellPath, place)
   let objects
   try {
-    objects = cycledObjects(ih.wasm.getPageControlLayout(page).controls ?? []).filter((c) =>
-      isResolvableBodyObject(ih, c),
+    objects = cycledObjects(ih.wasm.getPageControlLayout(page).controls ?? []).filter(
+      (c) => isBeside(c) && isResolvableBodyObject(ih, c),
     )
   } catch {
     return false
@@ -1750,6 +1932,19 @@ function selectObjectControl(ih, control, page) {
   }
   const hadTable = ih.cursor.isInTableObjectSelection?.() === true
   ih.exitPictureObjectSelectionIfNeeded?.()
+  if (control.type === 'table') {
+    const { sec, ppi, ci, cellPath } = tableRefOf(control)
+    ih.cursor.enterTableObjectSelectionDirect(sec, ppi, ci, cellPath)
+    ih.active = true
+    ih.caret?.hide?.()
+    ih.fieldMarker?.hide?.()
+    ih.selectionRenderer?.clear?.()
+    ih.renderTableObjectSelection()
+    ih.eventBus.emit('table-object-selection-changed', true)
+    ih.eventBus.emit('command-state-changed')
+    return
+  }
+  if (hadTable) ih.cursor.exitTableObjectSelection?.()
   ih.cursor.enterPictureObjectSelectionDirect(
     control.secIdx,
     control.paraIdx,
@@ -1874,9 +2069,41 @@ export function hancomAltClickObject(ih, e) {
   }
   if (hits.length === 0) return false
   e.preventDefault()
-  const ref = ih.cursor.isInPictureObjectSelection?.() ? ih.cursor.getSelectedPictureRef?.() : null
+  const { ref } = selectedObject(ih) ?? {}
   const at = ref ? hits.findIndex((c) => sameObject(c, ref)) : -1
   selectObjectControl(ih, hits[(at + 1) % hits.length], page)
+  ih.textarea?.focus?.()
+  return true
+}
+
+/**
+ * Shift+click in another cell of the caret's table: a block from the caret's cell to that one, as
+ * in Hangul; the studio selected the text in between, through the cells. Called from the studio's
+ * mousedown once it is on no table line (studio-hancom-table-shift-mouse); false leaves the click
+ * to it.
+ */
+export function hancomShiftClickCell(ih, e) {
+  if (!e?.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.button !== 0) return false
+  const { cursor } = ih
+  if (cursor.isInCellSelectionMode?.() || cursor.isInTableObjectSelection?.()) return false
+  if (cursor.isInPictureObjectSelection?.() || ih.isFormMode?.()) return false
+  const from = cursor.getSelection?.()?.anchor ?? ih.getCursorPosition?.()
+  if (from?.parentParaIndex === undefined || !isTableCellPosition(ih.wasm, from)) return false
+  const to = ih.hitTestFromEvent?.(e)
+  if (!to || !sameTableContainer(from, to)) return false
+  const [anchor, focus] = [cellInfoAt(ih.wasm, from), cellInfoAt(ih.wasm, to)]
+  if (!anchor || !focus) return false
+  e.preventDefault()
+  cursor.clearSelection?.()
+  ih.selectionRenderer?.clear?.()
+  if (!cursor.enterCellSelectionMode()) return false
+  cursor.setCellSelectionAnchor(anchor.row, anchor.col)
+  cursor.advanceCellSelectionPhase()
+  cursor.setCellSelectionFocus(focus.row, focus.col)
+  ih._ieumShiftCellSelection = false
+  ih.caret?.hide?.()
+  ih.updateCellSelection?.()
+  ih.eventBus?.emit?.('command-state-changed')
   ih.textarea?.focus?.()
   return true
 }
@@ -1949,146 +2176,73 @@ function openObjectTab(dispatcher, tab) {
 }
 
 /**
- * Hangul's F5 on a selected table: put the caret in the first cell and open a cell block
- * there. Works for a table in a cell too, through the cursor's path-aware cell move.
+ * The caret at the start of the selected table's first cell, and the table no longer selected. Works
+ * for a table in a cell too, through the cursor's path-aware cell move.
  */
-function firstCellOfSelectedTable(ih) {
+function enterSelectedTable(ih) {
   const ref = ih?.getSelectedTableRef?.()
   if (!ref) return false
-  const cursor = ih.cursor
+  const { cursor } = ih
   cursor.exitTableObjectSelection?.()
   try {
     cursor.moveToCellByIndex?.(ref.sec, ref.ppi, ref.ci, ref.cellPath, 0, 'start')
-    if (!cursor.enterCellSelectionMode?.()) return false
   } catch {
     return false
   }
-  ih.caret?.hide?.()
-  ih.updateCellSelection?.()
   ih.eventBus?.emit?.('table-object-selection-changed', false)
+  ih.updateCaret?.()
   return true
 }
 
-/** F7/F8: the whole column/row of the current cell (or of the block's focus cell). */
-function selectCellBand(ih, axis) {
-  const cursor = ih?.cursor
-  if (!cursor?.isInCell?.() || cursor.isInTextBox?.()) return false
-  if (!cursor.isInCellSelectionMode?.()) {
-    if (!cursor.enterCellSelectionMode?.()) return false
-  }
-  ih._ieumShiftCellSelection = false
-  if (cursor.getCellSelectionPhase?.() === 1) cursor.advanceCellSelectionPhase?.()
-  const focus = cursor.getCellSelectionFocus?.()
-  const context = cursor.getCellTableContext?.()
-  if (!focus || !context) return false
-  // the caret stays in the cell the block started from; F7/F8 follow that cell
-  let origin = focus
+/** Whether the caret is in a cell of the selected table, or deeper in one. */
+function caretInSelectedTable(ih) {
+  const ref = ih.getSelectedTableRef?.()
   const pos = ih.getCursorPosition?.()
-  if (pos?.cellIndex !== undefined && (pos.cellPath?.length ?? 0) <= 1) {
-    try {
-      const info = ih.wasm.getCellInfo(
-        pos.sectionIndex,
-        pos.parentParaIndex,
-        pos.controlIndex,
-        pos.cellIndex,
-      )
-      origin = { row: info.row, col: info.col }
-    } catch {
-      // a cell the flat engine call cannot name: the block focus is the best answer
-    }
-  }
-  if (axis === 'column') {
-    cursor.setCellSelectionAnchor?.(0, origin.col)
-    cursor.setCellSelectionFocus?.(context.rowCount - 1, origin.col)
-  } else {
-    cursor.setCellSelectionAnchor?.(origin.row, 0)
-    cursor.setCellSelectionFocus?.(origin.row, context.colCount - 1)
-  }
-  cursor.clearSelection?.()
+  if (!ref || pos?.sectionIndex !== ref.sec || pos.parentParaIndex !== ref.ppi) return false
+  if (depthOf(ref.cellPath) > 1) return throughTable(pos.cellPath, tablePathOf(ref.cellPath))
+  return (pos.cellPath?.[0]?.controlIndex ?? pos.controlIndex) === ref.ci
+}
+
+/** Hangul's F5 on a selected table: a cell block on its first cell. */
+function firstCellOfSelectedTable(ih) {
+  if (!enterSelectedTable(ih) || !ih.cursor.enterCellSelectionMode?.()) return false
   ih.caret?.hide?.()
   ih.updateCellSelection?.()
   return true
 }
 
-/** Shift+F5: the current cell, with the block ready to grow by the arrow keys. */
-function expandCellSelection(ih) {
-  const cursor = ih?.cursor
-  if (!cursor?.isInCell?.() || cursor.isInTextBox?.()) return false
-  if (!cursor.isInCellSelectionMode?.()) {
-    if (!cursor.enterCellSelectionMode?.()) return false
-    cursor.advanceCellSelectionPhase?.()
-  } else if (cursor.getCellSelectionPhase?.() === 1) {
-    cursor.advanceCellSelectionPhase?.()
-  }
+/** Shift+F5: the caret's cell, with the block ready to grow by the arrow keys. */
+function growCellSelection(ih) {
+  const { cursor } = ih
+  if (!cursor.enterCellSelectionMode()) return
+  cursor.advanceCellSelectionPhase()
   ih._ieumShiftCellSelection = false
+  cursor.clearSelection()
+  ih.selectionRenderer?.clear?.()
   ih.caret?.hide?.()
   ih.updateCellSelection?.()
-  return true
 }
 
 /**
- * Alt+arrow in a cell: the cell one row/column over. Merged cells resolve to the cell
- * that covers the target place. A table in a cell is left to Phase 2.
+ * The table the caret's cell is in with the services that reach it, a table inside a cell or a
+ * text box by its path, and the cell's number. Null outside a table.
  */
-function moveCellByArrow(ih, direction) {
-  const cursor = ih?.cursor
+function caretTable(ih) {
   const pos = ih?.getCursorPosition?.()
-  if (!cursor || !pos) return false
-  if ((pos.cellPath?.length ?? 0) > 1) {
-    tellUser(
-      koreanUi
-        ? '표 안의 표는 아직 셀 단위로 옮길 수 없습니다.'
-        : 'A table inside a cell cannot be moved by cell yet.',
-    )
-    return true
+  if (!pos || !isTableCellPosition(ih.wasm, pos)) return null
+  const { cellPath } = pos
+  const inner = innerTableTarget(ih)
+  if (!inner) {
+    const at = { sec: pos.sectionIndex, ppi: pos.parentParaIndex, ci: pos.controlIndex }
+    return { wasm: ih.wasm, at, cellPath, cellIdx: pos.cellIndex }
   }
-  const { parentParaIndex: ppi, controlIndex: ci, cellIndex } = pos
-  if (ppi === undefined || ci === undefined || cellIndex === undefined) return false
-  let dims
-  try {
-    dims = ih.wasm.getTableDimensions(pos.sectionIndex, ppi, ci)
-  } catch {
-    return false
-  }
-  let current = null
-  const info = []
-  for (let i = 0; i < dims.cellCount; i += 1) {
-    const cell = ih.wasm.getCellInfo(pos.sectionIndex, ppi, ci, i)
-    info.push({ ...cell, cellIdx: i })
-    if (i === cellIndex) current = cell
-  }
-  if (!current) return false
-  const row = Math.max(
-    0,
-    Math.min(
-      dims.rowCount - 1,
-      current.row + (direction === 'up' ? -1 : direction === 'down' ? 1 : 0),
-    ),
-  )
-  const col = Math.max(
-    0,
-    Math.min(
-      dims.colCount - 1,
-      current.col + (direction === 'left' ? -1 : direction === 'right' ? 1 : 0),
-    ),
-  )
-  if (row === current.row && col === current.col) return false
-  const target = info.find(
-    (cell) =>
-      row >= cell.row &&
-      row < cell.row + cell.rowSpan &&
-      col >= cell.col &&
-      col < cell.col + cell.colSpan,
-  )
-  if (!target || target.cellIdx === cellIndex) return false
-  try {
-    cursor.moveToCellByIndex?.(pos.sectionIndex, ppi, ci, pos.cellPath, target.cellIdx, 'start')
-    ih.updateCaret?.()
-  } catch {
-    return false
-  }
-  return true
+  const { sec, ppi, ci } = inner
+  const wasm = innerTableBridge(ih.wasm, inner)
+  return { wasm, at: { sec, ppi, ci }, cellPath, cellIdx: cellPath[cellPath.length - 1].cellIndex }
 }
+
+/** Going from cell to cell and picking cells by the keys (table-keys.mjs). */
+const tableKeys = createTableKeys({ caretTable })
 
 /**
  * Shift+Esc: leave the table. A table in a cell returns to the outer cell; a body table
@@ -2136,29 +2290,42 @@ function leaveTable(ih) {
   return true
 }
 
-/** F7/F8, Shift+F5, Alt+arrow and Shift+Esc while the caret is in a table cell. */
+/**
+ * Tab, Alt+arrow, Ctrl+Alt+arrow, Shift+F5 and Shift+Esc while the caret is in a table cell. F7
+ * and F8 pick a column or a row in a cell block only; here they are 편집 용지 and 맞춤법, as in
+ * Hangul.
+ */
 export function hancomCellKey(ih, e) {
   const cursor = ih?.cursor
-  if (!cursor?.isInCell?.() || cursor.isInTextBox?.()) return false
+  // a key that ends a composition comes once more when it has ended
+  if (!cursor || e.isComposing || e.keyCode === 229) return false
+  if (cursor.isInHeaderFooter?.() || cursor.isInFootnote?.()) return false
   if (cursor.isInTableObjectSelection?.() || ih.isFormMode?.()) return false
-  if (e.key === 'F7' || e.key === 'F8') {
+  if (!isTableCellPosition(ih.wasm, ih.getCursorPosition?.())) return false
+  const ctrl = e.ctrlKey || e.metaKey
+  if (e.key === 'Tab' && !ctrl && !e.altKey) {
+    const walked = tableKeys.walkCaret(ih, e.shiftKey ? 'prev' : 'next')
+    if (walked === undefined) return false
     e.preventDefault()
-    selectCellBand(ih, e.key === 'F7' ? 'column' : 'row')
+    // Tab in the last cell puts one more row below it; Shift+Tab in the first stays there
+    if (!walked && !e.shiftKey) ih.dispatcher?.dispatch?.('ieum:table-append-row')
     return true
   }
-  if (e.key === 'F5' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  const step = e.altKey && !e.shiftKey ? ARROW_STEPS[e.key] : undefined
+  if (step && ctrl) return sizeByKey(ih, e, 'ieum:table-row-column-resize')
+  if (step) {
+    if (tableKeys.walkCaret(ih, step) === undefined) return false
     e.preventDefault()
-    expandCellSelection(ih)
     return true
   }
-  if (e.key === 'Escape' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if (e.key === 'F5' && e.shiftKey && !ctrl && !e.altKey) {
+    e.preventDefault()
+    growCellSelection(ih)
+    return true
+  }
+  if (e.key === 'Escape' && e.shiftKey && !ctrl && !e.altKey) {
     e.preventDefault()
     leaveTable(ih)
-    return true
-  }
-  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && ARROWS[e.key]) {
-    e.preventDefault()
-    moveCellByArrow(ih, ARROWS[e.key])
     return true
   }
   return false
@@ -2549,6 +2716,22 @@ export function hancomCellBlockKey(ih, e, shortcutOf = () => null) {
   ) {
     ih._ieumShiftCellSelection = false
   }
+  const plain = noModifier(e)
+  const open = !cursor.isProtectedCellSelectionMode?.()
+  if (plain && open && (e.key === 'F5' || e.key === 'F3')) {
+    // one cell, a block the arrows grow, the whole table; F3 does the same as F5 here
+    e.preventDefault()
+    ih._ieumShiftCellSelection = false
+    tableKeys.nextBlock(ih)
+    return true
+  }
+  if (plain && open && (e.key === 'Escape' || e.key === 'Enter')) {
+    // back to the text of the cell the keys went to (Hangul: 편집 모드로 전환)
+    e.preventDefault()
+    ih._ieumShiftCellSelection = false
+    tableKeys.leaveBlock(ih)
+    return true
+  }
   if (e.key === 'F5' || e.key === 'Escape') {
     ih._ieumShiftCellSelection = false
     return false
@@ -2560,8 +2743,8 @@ export function hancomCellBlockKey(ih, e, shortcutOf = () => null) {
   // as Hangul does; the table keeps its size. When the block was entered by
   // extending a text selection with Shift+arrow, keep extending the block instead.
   if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && ARROWS[e.key]) {
-    e.preventDefault()
     if (ih._ieumShiftCellSelection) {
+      e.preventDefault()
       if (!cursor.isProtectedCellSelectionMode?.()) {
         const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
         const dc = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
@@ -2569,34 +2752,30 @@ export function hancomCellBlockKey(ih, e, shortcutOf = () => null) {
       }
       return true
     }
-    if (ih.dispatcher?.isEnabled?.('ieum:table-cell-resize')) {
-      ih.dispatcher.dispatch('ieum:table-cell-resize', { direction: ARROWS[e.key] })
-    }
-    return true
+    return sizeByKey(ih, e, 'ieum:table-cell-resize')
   }
-  // Ctrl+arrow changes the selected rows/columns and lets the table grow or shrink
-  // with them (Hangul's Ctrl+arrow). Alt+arrow keeps the table size instead.
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && ARROWS[e.key]) {
-    e.preventDefault()
-    if (ih.dispatcher?.isEnabled?.('ieum:table-row-column-resize')) {
-      ih.dispatcher.dispatch('ieum:table-row-column-resize', { direction: ARROWS[e.key] })
-    }
-    return true
+  // Ctrl+arrow, with Alt or without, changes the selected rows/columns and lets the table grow or
+  // shrink with them (Hangul's Ctrl+arrow). Alt+arrow keeps the table size instead.
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && ARROWS[e.key]) {
+    return sizeByKey(ih, e, 'ieum:table-row-column-resize')
   }
   // Alt+arrow resizes the selected rows/columns while the table keeps its size
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && ARROWS[e.key]) {
-    e.preventDefault()
-    if (ih.dispatcher?.isEnabled?.('ieum:table-block-resize')) {
-      ih.dispatcher.dispatch('ieum:table-block-resize', { direction: ARROWS[e.key] })
-    }
-    return true
+    return sizeByKey(ih, e, 'ieum:table-block-resize')
   }
   // Paste keeps the block: the browser's paste event reaches hancomPasteCells with the
   // cells still selected, where the studio would close the block and paste into one cell.
   // A protected form block stays the studio's: it takes no key at all.
-  if (isPasteKey(e)) return !cursor.isProtectedCellSelectionMode?.()
+  if (isPasteKey(e)) return open
+  if (e.key === 'Delete' && open && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // Shift+Delete is Hangul's other key for 오려 두기
+    e.preventDefault()
+    if (e.shiftKey) copyCellBlock(ih, true)
+    else clearCellBlock(ih)
+    return true
+  }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
-    const letter = letterOf(e)
+    const letter = e.key === 'Insert' ? 'c' : letterOf(e)
     if (letter === 'e' || letter === 'c' || letter === 'x') {
       e.preventDefault()
       if (letter === 'e') clearCellBlock(ih)
@@ -2607,27 +2786,30 @@ export function hancomCellBlockKey(ih, e, shortcutOf = () => null) {
     if (hancomChordStart(ih, e)) return true
   }
   // a protected form block takes no other key (the studio's rule)
-  if (cursor.isProtectedCellSelectionMode?.()) return false
-  if (noModifier(e)) {
+  if (!open) return false
+  if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault()
+    ih._ieumShiftCellSelection = false
+    tableKeys.moveBlock(ih, e.shiftKey ? 'prev' : 'next')
+    return true
+  }
+  if (plain) {
     // Plain arrow after a Shift+arrow-promoted cell block exits back to the focus cell.
     if (ih._ieumShiftCellSelection && ARROWS[e.key]) {
       e.preventDefault()
       exitShiftCellSelectionToFocusCell(ih, e.key)
       return true
     }
-    // Enter goes back to editing the cell, as Escape does (Hangul: 편집 모드로 전환)
-    if (e.key === 'Enter') {
+    if (BLOCK_STEPS[e.key]) {
       e.preventDefault()
       ih._ieumShiftCellSelection = false
-      cursor.exitCellSelectionMode?.()
-      ih.cellSelectionRenderer?.clear?.()
-      ih.updateCaret?.()
+      tableKeys.moveBlock(ih, BLOCK_STEPS[e.key])
       return true
     }
-    // F3 is Hangul's other key for growing the block with the arrows (F5 pressed again)
-    if (e.key === 'F3') {
+    if (e.key === 'F7' || e.key === 'F8') {
       e.preventDefault()
-      expandCellSelection(ih)
+      ih._ieumShiftCellSelection = false
+      tableKeys.pickBand(ih, e.key === 'F7' ? 'col' : 'row')
       return true
     }
     const id = CELL_BLOCK_KEYS[letterOf(e)]
@@ -2641,6 +2823,13 @@ export function hancomCellBlockKey(ih, e, shortcutOf = () => null) {
   // Ctrl+Backspace takes the block's rows, as it takes the caret's row outside a block
   const deletesRows = e.key === 'Backspace' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
   const id = deletesRows ? 'table:delete-row' : shortcutOf(e)
+  if (!deletesRows && !keepsCellBlock(id) && ignoredInBlock(e)) {
+    // the studio takes S and M itself, with Shift too
+    if (['s', 'm'].includes(letterOf(e))) return false
+    e.preventDefault()
+    ih._cellBlockLetterImeGuard?.arm(e)
+    return true
+  }
   if (!(deletesRows || keepsCellBlock(id)) || !ih.dispatcher) return false
   e.preventDefault()
   if (ih.dispatcher.isEnabled?.(id)) ih.dispatcher.dispatch(id)
@@ -2725,7 +2914,7 @@ export function fillCellBlock(ih) {
     kind: 'snapshot',
     operationType: 'ieumAutoFillCells',
     operation: (bridge) => {
-      for (const { cellIdx, value } of writes) writeCell(bridge, at, cellIdx, value)
+      for (const { cellIdx, value } of writes) writeText(bridge, at, cellIdx, value)
       // the caret's cell may now be shorter than its old offset
       const caretWritten =
         caret?.cellIndex !== undefined && writes.some((w) => w.cellIdx === caret.cellIndex)
@@ -2738,121 +2927,46 @@ export function fillCellBlock(ih) {
 }
 
 /**
- * L/C/B/F in a cell block: the studio's 셀 테두리/배경 dialog on its border or background tab,
- * for each cell on its own (each) or for the selected cells as one (asOne). A single cell has
- * no "as one", so it opens for that cell.
+ * L/C/B/F in a cell block: 셀 테두리/배경 on its border or background tab, for each cell on its own
+ * or for the block as one cell. A single cell has no "as one", so it opens for that cell.
  */
-function openCellBlockBorder(services, studio, applyMode, tab) {
+function openCellBlockBorder(services, one, tab) {
   const ih = services.getInputHandler()
-  if (!ih?.cursor?.isInCellSelectionMode?.() || !studio.CellBorderBgDialog) return false
-  const pos = ih.getCursorPosition()
-  if (pos.parentParaIndex === undefined || pos.controlIndex === undefined) return false
-  if (pos.cellIndex === undefined) return false
-  if (outsideScope(services.wasm, pos.cellPath)) return false
-  const mode = applyMode === 'asOne' && ih.hasMultiCellSelection?.() ? 'asOne' : 'each'
-  const dialog = new studio.CellBorderBgDialog(
-    services.wasm,
-    services.eventBus,
-    { sec: pos.sectionIndex, ppi: pos.parentParaIndex, ci: pos.controlIndex },
-    pos.cellIndex,
-    mode,
-    ih.getSelectedCellRange?.() ?? null,
-    services,
-  )
-  dialog.show()
-  if (tab === 'background') dialog.switchTab?.(1)
-  return true
+  if (!ih?.cursor?.isInCellSelectionMode?.()) return false
+  return tableDialogs.cellLook(services, { one: one && ih.hasMultiCellSelection?.() === true, tab })
 }
-
-/** The cell size the dialog writes only when the user ticked its box (unticked when it opens). */
-const CELL_PROPS_ALWAYS = ['width', 'height']
-
-/** The margins, whose box opens ticked when the cell has its own: shown in mm to one place. */
-const CELL_PADDINGS = ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom']
-const HWPUNIT_PER_MM = 7200 / 25.4
-const throughMm = (hu) => Math.round((Math.round((hu / HWPUNIT_PER_MM) * 10) / 10) * HWPUNIT_PER_MM)
-
-const sameProp = (key, value, shown) =>
-  JSON.stringify(value) === JSON.stringify(shown) ||
-  (CELL_PADDINGS.includes(key) && typeof shown === 'number' && value === throughMm(shown))
 
 /**
- * 표/셀 속성 opened on a cell block writes its cell tab into every selected cell, as Hangul
- * does; the studio wrote only the cell the caret is in. The other cells take what the user
- * changed from what the dialog showed (and the height when the size box is ticked), so
- * what differs from cell to cell and was left alone stays. Called from the dialog's apply, in
- * the same undo step (studio-hancom-cell-props-block).
+ * Whether the block is made of whole rows ('row') or whole columns ('col') of its table. Null for
+ * any other block, and for the whole table.
  */
-export function hancomBlockCellProps(dialog, props) {
-  if (dialog?.mode !== 'cell' || !props) return
-  const ih = dialog.services?.getInputHandler?.()
-  const block = ih?.getSelectedCellBlock?.()
-  const at = dialog.tableCtx
-  if (!block || !at) return
-  if (block.sec !== at.sec || block.ppi !== at.ppi || block.ci !== at.ci) return
-  // a block in a table inside a cell or a text box: the dialog's bridge must reach that table
-  const inner = innerTableOf(dialog.wasm)
-  if (block.cellPath ? !sameTable(block.cellPath, inner) : inner) return
-  const shown = dialog.cellProps ?? {}
-  const changed = {}
-  for (const [key, value] of Object.entries(props)) {
-    // the caret cell's width, left as it was, is not a width for the block's other columns
-    if (key === 'width' && roundedFrom(value, shown.width)) continue
-    if (CELL_PROPS_ALWAYS.includes(key) || !sameProp(key, value, shown[key])) changed[key] = value
-  }
-  if (Object.keys(changed).length === 0) return
-  for (const cellIdx of block.cellIndices) {
-    if (cellIdx === dialog.cellIdx) continue
-    const props = { ...changed }
-    // a size this cell already has, read back from the dialog's rounded mm, is not a new size
-    if (CELL_PROPS_ALWAYS.some((key) => key in props)) {
-      const own = dialog.wasm.getCellProperties?.(at.sec, at.ppi, at.ci, cellIdx) ?? {}
-      for (const key of CELL_PROPS_ALWAYS) if (roundedFrom(props[key], own[key])) delete props[key]
-    }
-    if (Object.keys(props).length > 0)
-      dialog.wasm.setCellProperties(at.sec, at.ppi, at.ci, cellIdx, props)
-  }
+function wholeLinesOf(ih) {
+  const { cursor } = ih
+  const { range, cells } = cursor.getResolvedCellSelection?.() ?? {}
+  if (!cells?.length || cursor.getExcludedCells?.()?.size > 0) return null
+  const last = (axis) => Math.max(...cells.map((cell) => cellLines(cell, axis)[1]))
+  const rows = range.startCol === 0 && range.endCol === last('col')
+  const cols = range.startRow === 0 && range.endRow === last('row')
+  if (rows === cols || !isRectangle(cells, range)) return null
+  return rows ? 'row' : 'col'
 }
-
-/** The lengths 표/셀 속성 shows in mm to one place and reads back whether or not they were touched. */
-const DIALOG_LENGTHS = [
-  ...CELL_PROPS_ALWAYS,
-  ...CELL_PADDINGS,
-  'cellSpacing',
-  'outerLeft',
-  'outerRight',
-  'outerTop',
-  'outerBottom',
-  'vertOffset',
-  'horzOffset',
-  'captionSpacing',
-  'captionWidth',
-]
-
-const roundedFrom = (value, own) =>
-  typeof value === 'number' && typeof own === 'number' && value === throughMm(own)
 
 /**
- * Takes out of `props` the lengths the user left as they were: the dialog shows 540 as 1.9 mm and
- * writes 539 back. Any change of a width or a margin makes the engine lay the cell's text out
- * again, so setting only the height also rewrote the rest of the table's geometry.
- * Called from the dialog's apply, for its cell tab and for the table (studio-hancom-cell-props-block).
+ * Delete, Ctrl+E and the second half of Ctrl+X: the contents of the block's cells, one undo step,
+ * keeping the block. Of whole rows or columns it is asked first, as in Hangul, whether they go
+ * themselves.
  */
-export function keepUntouchedLengths(props, shown) {
-  if (!props || !shown) return
-  // a cell that starts or stops having its own margins takes the ones the dialog shows
-  const marginsTaken = props.applyInnerMargin !== shown.applyInnerMargin
-  for (const key of DIALOG_LENGTHS) {
-    if (marginsTaken && CELL_PADDINGS.includes(key) && 'applyInnerMargin' in props) continue
-    if (roundedFrom(props[key], shown[key])) delete props[key]
-  }
-}
-
-/** Delete the selected cells' contents, one undo step, keeping the block. */
 function clearCellBlock(ih) {
-  const done = ih.clearSelectedCellBlock?.()
-  if (done) ih.updateCellSelection?.()
-  return done === true
+  const clear = () => {
+    const done = ih.clearSelectedCellBlock?.()
+    if (done) ih.updateCellSelection?.()
+    return done === true
+  }
+  const axis = ih.cursor?.isProtectedCellSelectionMode?.() ? null : wholeLinesOf(ih)
+  if (!axis) return clear()
+  return tableDialogs.clearLines(axis, clear, () =>
+    ih.dispatcher.dispatch(axis === 'row' ? 'table:delete-row' : 'table:delete-col'),
+  )
 }
 
 /** An engine answer the bridge hands back either parsed or as JSON. */
@@ -2880,6 +2994,29 @@ function cellTextOf(ih, context, cellIdx) {
 }
 
 /**
+ * The engine's HTML leaves the blank paragraphs of a cell out: they go back in between the others.
+ * A cell with a picture or a table stays as it is, since its HTML does not tell which paragraph
+ * they are in.
+ */
+function putBlankParagraphs(ih, { sec, ppi, ci }, cellIdx, td) {
+  const count = ih.wasm.getCellParagraphCount(sec, ppi, ci, cellIdx)
+  const written = [...td.children]
+  if (written.length >= count || written.some((el) => el.tagName !== 'P')) return
+  for (let p = 0; p < count; p += 1) {
+    if (ih.wasm.getCellParagraphLength(sec, ppi, ci, cellIdx, p) > 0) {
+      written.shift()
+      continue
+    }
+    const blank = td.ownerDocument.createElement('p')
+    const { alignment = 'justify' } = answerOf(
+      ih.wasm.getCellParaPropertiesAt?.(sec, ppi, ci, cellIdx, p) ?? {},
+    )
+    blank.setAttribute('style', `margin:0;text-align:${alignment};`)
+    td.insertBefore(blank, written[0] ?? null)
+  }
+}
+
+/**
  * The look (style attribute) and formatted content of every cell of a table, in cell order,
  * from the engine's HTML export. That export leaves out spans and widths, which the copy
  * puts back from the cells themselves. Null when it cannot be read cell for cell.
@@ -2890,8 +3027,12 @@ function exportedCellLooks(ih, context, cellCount) {
   try {
     const html = ih.wasm.exportControlHtml(context.sec, context.ppi, context.ci, '')
     const doc = new Parser().parseFromString(html, 'text/html')
-    const cells = [...doc.querySelectorAll('td, th')]
+    // not the cells of a table inside one of them
+    const cells = [...doc.querySelectorAll('td, th')].filter(
+      (td) => !td.parentElement.closest('td, th'),
+    )
     if (cells.length !== cellCount) return null
+    cells.forEach((td, cellIdx) => putBlankParagraphs(ih, context, cellIdx, td))
     // the export breaks lines between its tags; a paste would read each break as a paragraph
     return cells.map((td) => ({
       style: td.getAttribute('style') ?? '',
@@ -2908,7 +3049,7 @@ function exportedCellLooks(ih, context, cellCount) {
  * `html` is a table of the same cells with their spans, widths, lines and fills: pasted in
  * the body (here, in Hancom Hangul, in a word processor) it makes that table again, as
  * Hangul's own cell copy does. Null when the cells cannot be copied, and for a table inside a
- * cell or a text box, which the studio copies itself (`copyInnerCellBlock`).
+ * cell or a text box, which is read by path (`copyOfInnerBlock`).
  */
 export function cellBlockCopy(ih) {
   const cursor = ih?.cursor
@@ -2951,35 +3092,38 @@ export function cellBlockCopy(ih) {
   const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ''))
   for (const cell of picked) grid[cell.row][cell.col] = cell.text
   const text = grid.map((line) => line.map(tsvField).join('\t')).join('\n')
-  const htmlRows = []
-  for (let r = 0; r < rows; r += 1) {
-    const cells = picked
-      .filter((cell) => cell.row === r)
-      .sort((x, y) => x.col - y.col)
-      .map((cell) => {
-        const style = [
-          (cell.look ? cell.look.style : PLAIN_CELL_STYLE).replace(/;\s*$/, ''),
-          cell.width ? `width:${cell.width}pt` : '',
-          cell.height ? `height:${cell.height}pt` : '',
-        ]
-          .filter(Boolean)
-          .join(';')
-        const content = cell.look
-          ? cell.look.content
-          : cell.text
-              .split('\n')
-              .map((line) => `<p>${escapeHtml(line)}</p>`)
-              .join('')
-        const spans =
-          (cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : '') +
-          (cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : '')
-        // the cell's own lines and fill, which the HTML style can only approximate, for a
-        // paste here that rebuilds the cells as a table (셀 안에 표로 넣기)
-        const own = cell.own ? ` ${CELL_LOOK_ATTR}="${escapeHtml(JSON.stringify(cell.own))}"` : ''
-        return `<td${spans}${own} style="${escapeHtml(style)}">${content}</td>`
-      })
-    htmlRows.push(`<tr>${cells.join('')}</tr>`)
+  const tdOf = (cell) => {
+    const style = [
+      (cell.look ? cell.look.style : PLAIN_CELL_STYLE).replace(/;\s*$/, ''),
+      cell.width ? `width:${cell.width}pt` : '',
+      cell.height ? `height:${cell.height}pt` : '',
+    ]
+      .filter(Boolean)
+      .join(';')
+    const content = cell.look
+      ? cell.look.content
+      : cell.text
+          .split('\n')
+          .map((line) => `<p>${escapeHtml(line)}</p>`)
+          .join('')
+    const spans =
+      (cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : '') +
+      (cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : '')
+    // the cell's own lines and fill, which the HTML style can only approximate, for a
+    // paste here that rebuilds the cells as a table (셀 안에 표로 넣기)
+    const own = cell.own ? ` ${CELL_LOOK_ATTR}="${escapeHtml(JSON.stringify(cell.own))}"` : ''
+    return `<td${spans}${own} style="${escapeHtml(style)}">${content}</td>`
   }
+  // a place no copied cell covers, where a merged cell starting outside the block lies over it,
+  // gets an empty cell, so the ones after it stay in their columns
+  const places = grid.map((line) => line.map(() => '<td></td>'))
+  for (const cell of picked) {
+    for (let r = cell.row; r < cell.row + cell.rowSpan; r += 1) {
+      for (let c = cell.col; c < cell.col + cell.colSpan; c += 1) places[r][c] = ''
+    }
+    places[cell.row][cell.col] = tdOf(cell)
+  }
+  const htmlRows = places.map((line) => `<tr>${line.join('')}</tr>`)
   const html = `<table style="border-collapse:collapse;">${htmlRows.join('')}</table>`
   return { text, html }
 }
@@ -2999,6 +3143,7 @@ function writeClipboard({ text, html }) {
         event.preventDefault()
         event.stopImmediatePropagation()
       }
+      const editor = doc.activeElement
       const area = doc.createElement('textarea')
       area.value = text
       area.setAttribute('readonly', '')
@@ -3012,6 +3157,8 @@ function writeClipboard({ text, html }) {
       } finally {
         doc.removeEventListener('copy', fill, true)
         area.remove()
+        // the keys go on where they were: the block still takes arrows and Escape
+        editor?.focus?.({ preventScroll: true })
       }
       if (done) return true
     }
@@ -3038,13 +3185,77 @@ function writeClipboard({ text, html }) {
 }
 
 /**
+ * What the studio's module of the clipboard hands over (input-handler-keyboard.ts, a patch):
+ * `mark(ih, html, text)` writes into copied HTML that the engine's own clipboard holds the same,
+ * `isCurrent(ih, html)` tells whether it still does, `modelOf(html)` takes out the document Hancom's
+ * program leaves in its HTML, and `unknownIn(model)` names what of it the engine cannot read.
+ */
+let studioClipboard = null
+
+export function useStudioClipboard(functions) {
+  studioClipboard = functions
+}
+
+/**
+ * The cell block as copied (cellBlockCopy), on the engine's clipboard too: a paste into this
+ * document takes the cells from there, with all they hold, where HTML leaves out much, and one
+ * into the document of another tab takes them from the HTML's comment (carried-cells.mjs). The
+ * engine copies no block that cuts through a merged cell, and such a copy is its HTML alone.
+ */
+function copyOfBlock(ih) {
+  const copied = cellBlockCopy(ih)
+  if (!copied || !studioClipboard) return copied
+  const { sec, ppi, ci } = ih.cursor.getCellTableContext()
+  const { startRow, startCol, endRow, endCol } = ih.cursor.getSelectedCellRange()
+  const path = JSON.stringify([{ controlIndex: ci, cellIndex: 0, cellParaIndex: 0 }])
+  try {
+    const kept = answerOf(
+      ih.wasm.copyTableCellRangeByPath(sec, ppi, path, startRow, startCol, endRow, endCol),
+    )
+    if (kept?.ok !== true) return copied
+    const html = withCells(ih.wasm.doc, copied.html)
+    return { ...copied, html: studioClipboard.mark(ih, html, copied.text) }
+  } catch {
+    return copied
+  }
+}
+
+/** Whether the cell block is in a table inside a cell or a text box, which the engine reads by path. */
+const isInnerBlock = (ih) => (ih.cursor.getCellTableContext?.()?.cellPath?.length ?? 0) > 1
+
+/**
+ * The cell block of such a table as copied: what the studio's own copy writes (onCopy in
+ * input-handler-keyboard.ts), and the cells themselves for the document of another tab. Null when
+ * the engine does not copy it, and with cells taken out of the block, which the studio does not
+ * copy either.
+ */
+function copyOfInnerBlock(ih) {
+  const { sec, ppi, cellPath } = ih.cursor.getCellTableContext() ?? {}
+  const range = ih.cursor.getSelectedCellRange?.()
+  if (!studioClipboard || !cellPath || !range) return null
+  if (ih.cursor.getExcludedCells?.().size > 0) return null
+  try {
+    const { startRow, startCol, endRow, endCol } = range
+    const path = JSON.stringify(cellPath)
+    const copied = answerOf(
+      ih.wasm.copyTableCellRangeByPath(sec, ppi, path, startRow, startCol, endRow, endCol),
+    )
+    if (copied?.ok !== true) return null
+    const text = ih.wasm.getClipboardText()
+    const html = withCells(ih.wasm.doc, ih.wasm.getClipboardHtml())
+    return { text, html: studioClipboard.mark(ih, html, text) }
+  } catch {
+    return null
+  }
+}
+
+/**
  * The studio's copy event in a cell block, which the menu's Copy reaches too: the same text and
- * table Ctrl+C writes. False leaves the block to the studio, whose own copy takes a table
- * inside a cell or a text box.
+ * table Ctrl+C writes.
  */
 export function hancomCopyCells(ih, e) {
   if (ih?.cursor?.isInCellSelectionMode?.() !== true || !e?.clipboardData) return false
-  const copied = cellBlockCopy(ih)
+  const copied = isInnerBlock(ih) ? copyOfInnerBlock(ih) : copyOfBlock(ih)
   if (copied === null) return false
   e.preventDefault()
   e.clipboardData.setData('text/plain', copied.text)
@@ -3052,36 +3263,11 @@ export function hancomCopyCells(ih, e) {
   return true
 }
 
-/**
- * A cell block of a table inside a cell or a text box: the studio's own copy, by path. The
- * engine is asked first, since the copy event has no answer and a cut must not empty cells
- * that were not copied.
- */
-function copyInnerCellBlock(ih) {
-  const context = ih.cursor.getCellTableContext?.()
-  const range = ih.cursor.getSelectedCellRange?.()
-  if (!range || !ih.performCopy) return false
-  // the studio copies no block with cells taken out of it
-  if (ih.cursor.getExcludedCells?.().size > 0) return false
-  try {
-    const { startRow, startCol, endRow, endCol } = range
-    const path = JSON.stringify(context.cellPath)
-    const { sec, ppi } = context
-    const copied = answerOf(
-      ih.wasm.copyTableCellRangeByPath(sec, ppi, path, startRow, startCol, endRow, endCol),
-    )
-    if (copied?.ok !== true) return false
-    ih.performCopy()
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** Ctrl+C / Ctrl+X in a cell block: the cells as text and as a table; cut also empties them. */
 function copyCellBlock(ih, cut) {
-  if ((ih.cursor.getCellTableContext?.()?.cellPath?.length ?? 0) > 1) {
-    if (!copyInnerCellBlock(ih)) {
+  if (isInnerBlock(ih)) {
+    const copied = copyOfInnerBlock(ih)
+    if (copied === null) {
       const inTextBox = nestedTableAt(ih) === 'textBox'
       tellUser(
         koreanUi
@@ -3094,10 +3280,11 @@ function copyCellBlock(ih, cut) {
       )
       return false
     }
+    writeClipboard(copied)
     if (cut) clearCellBlock(ih)
     return true
   }
-  const copied = cellBlockCopy(ih)
+  const copied = copyOfBlock(ih)
   if (copied === null) return false
   writeClipboard(copied)
   // the async clipboard may still be writing; the cells are on their way, so a cut empties now
@@ -3307,21 +3494,24 @@ function cellExtent(td, name) {
 }
 
 /**
- * The cells of a pasted HTML table as a table to rebuild (셀 안에 표로 넣기): each cell's place
- * and spans, its contents as HTML, its look (lines, fill, vertical alignment, and margins when
- * this editor copied it), and each column's width and row's height in HWPUNIT (0 where no
- * single cell gives it). Null when the HTML is not a lone table, as for cellGridFromHtml.
+ * The cells of a pasted HTML table (셀 붙이기): each one's place and spans, its contents as HTML, its
+ * look (lines, fill, vertical alignment, and margins when this editor copied it) and its size in
+ * HWPUNIT, 0 where it is not given. `html` is the table alone, without the rows and columns that no
+ * cell starts or ends on: the engine would read it as another. Null when the HTML is not a lone
+ * table, as for cellGridFromHtml.
  */
 export function cellTableFromHtml(html) {
   const table = loneTableOf(html)
   if (!table) return null
   const taken = []
   const cells = []
+  const written = []
   const rows = [...table.querySelectorAll('tr')].filter((tr) => tr.closest('table') === table)
   rows.forEach((tr, r) => {
     taken[r] ??= []
     let c = 0
     for (const td of [...tr.children].filter((el) => /^(TD|TH)$/.test(el.tagName))) {
+      written.push(td)
       while (taken[r][c]) c += 1
       const rowSpan = Math.max(1, Number(td.getAttribute('rowspan')) || 1)
       const colSpan = Math.max(1, Number(td.getAttribute('colspan')) || 1)
@@ -3351,26 +3541,15 @@ export function cellTableFromHtml(html) {
       c += colSpan
     }
   })
-  const rowCount = taken.length
-  const colCount = Math.max(0, ...taken.map((row) => row.length))
-  if (rowCount === 0 || colCount === 0) return null
-  const colWidths = Array.from({ length: colCount }, () => 0)
-  const rowHeights = Array.from({ length: rowCount }, () => 0)
-  for (const cell of cells) {
-    if (cell.colSpan === 1) colWidths[cell.col] = Math.max(colWidths[cell.col], cell.width)
-    if (cell.rowSpan === 1) rowHeights[cell.row] = Math.max(rowHeights[cell.row], cell.height)
-  }
-  // a column only merged cells cover takes what is left of their width
-  for (const cell of cells.filter((x) => x.colSpan > 1 && x.width > 0)) {
-    const span = colWidths.slice(cell.col, cell.col + cell.colSpan)
-    const open = span.filter((w) => w === 0).length
-    const rest = cell.width - span.reduce((a, b) => a + b, 0)
-    if (open > 0 && rest > 0) {
-      for (let c = cell.col; c < cell.col + cell.colSpan; c += 1)
-        if (colWidths[c] === 0) colWidths[c] = Math.floor(rest / open)
-    }
-  }
-  return { rows: rowCount, cols: colCount, cells, colWidths, rowHeights }
+  if (cells.length === 0) return null
+  const lines = ['row', 'col'].map((axis) => gridLines(cells, axis).of)
+  written.forEach((td, i) => {
+    const [row, col] = lines.map((of) => of[i])
+    td.setAttribute('rowspan', String(row[1] - row[0]))
+    td.setAttribute('colspan', String(col[1] - col[0]))
+  })
+  for (const tr of rows) if (!written.some((td) => td.parentElement === tr)) tr.remove()
+  return { cells, html: table.outerHTML }
 }
 
 /**
@@ -3412,35 +3591,12 @@ export function cellGridFromText(text) {
   return rows.map((row) => Array.from({ length: width }, (_, c) => row[c] ?? ''))
 }
 
-/** Write a value into one cell: its old content goes, its lines become paragraphs. */
-function writeCell(bridge, at, cellIdx, value) {
-  const { sec, ppi, ci } = at
-  const count = bridge.getCellParagraphCount(sec, ppi, ci, cellIdx)
-  const last = Math.max(0, count - 1)
-  const lastLength = bridge.getCellParagraphLength(sec, ppi, ci, cellIdx, last)
-  if (count > 1 || lastLength > 0)
-    bridge.deleteRangeInCell(sec, ppi, ci, cellIdx, 0, 0, last, lastLength)
-  const lines = value.split('\n')
-  lines.forEach((line, i) => {
-    if (i > 0) bridge.splitParagraphInCell(sec, ppi, ci, cellIdx, i - 1, lines[i - 1].length)
-    if (line) bridge.insertTextInCell(sec, ppi, ci, cellIdx, i, 0, line)
-  })
-}
-
-/** The studio's dialog base (handed in with the commands), for the 셀 붙이기 dialog. */
+/** The studio's dialog base (handed in with the commands), which the dialogs here build on. */
 let modalDialog = null
 
-/** Where pasted cells can go, as Hangul's 셀 붙이기 dialog offers them. */
-export const CELL_PASTE_MODES = ['overwrite', 'up', 'down', 'left', 'right']
+/** The studio's grid of squares for a new table (TableCreateDialog), handed in the same way. */
+let tableGrid = null
 
-/**
- * Paste copied cells with the caret in one cell of a table (no block), as Hangul does: the
- * 셀 붙이기 dialog asks where they go, and they overwrite the table from the caret's cell,
- * come in as new rows or columns beside it, or go into the caret's cell as a table of their own
- * (pasteCellsAsTable). Only a clipboard that holds a table of more than
- * one cell (cells copied here or in Hangul, a spreadsheet range) is taken; anything else, a
- * selection, and places other than a cell of a body table keep the studio's paste.
- */
 /**
  * Whether the caret holds a selection that covers something. rhwp devel can leave the drag
  * anchor on the caret after a click in a cell (a double click in an empty cell), which
@@ -3464,352 +3620,148 @@ function selectsSomething(cursor) {
   )
 }
 
+/** A cell block copied in this editor, in whichever document. */
+const isBlockCopy = (html) => html.includes(CELL_LOOK_ATTR)
+
+/** Those and the studio's copies, of a selected table for one, which it marks. */
+const isOwnCopy = (html) => isBlockCopy(html) || /<!--\s*rhwp-studio-clipboard:/.test(html)
+
+/** All of them and what was copied in Hancom's program: cells that bring their contents and looks. */
+const isHangulCopy = (html) => isOwnCopy(html) || /hwpEditorBoardContent/.test(html)
+
+/**
+ * How a document takes copied cells of Hangul as a table, best first (table-paste.mjs layDown): off
+ * the engine's clipboard while it holds this copy, out of the small document a copy in another tab
+ * carries, out of the one Hancom's program leaves in its HTML, or from the HTML.
+ */
+function waysToPaste(ih, html, table) {
+  const ways = []
+  if (studioClipboard?.isCurrent(ih, html)) {
+    ways.push({ whole: true, paste: (wasm, sec, para) => wasm.pasteControl(sec, para, 0) })
+  }
+  const cells = cellsIn(html)
+  if (cells) {
+    ways.push({ whole: true, paste: (wasm, sec, para) => layCells(wasm.doc, sec, para, cells) })
+  }
+  const model = studioClipboard?.modelOf(html)
+  if (model && studioClipboard.unknownIn(model)?.length === 0) {
+    ways.push({ whole: true, paste: (wasm, sec, para) => wasm.pasteHwpJson(sec, para, 0, model) })
+  }
+  ways.push({ whole: false, paste: (wasm, sec, para) => wasm.pasteHtml(sec, para, 0, table.html) })
+  return ways
+}
+
+/** The cells of a lone table in pasted HTML as the table commands paste them, or null. */
+export function copiedCells(ih, html) {
+  const table = cellTableFromHtml(html)
+  if (!table) return null
+  // a place that was no cell, since a merged one from outside the block lay over it
+  const isHole = ({ content, look, width, height }) =>
+    content === '' && !width && !height && Object.keys(look).length === 0
+  return {
+    cells: table.cells.map((cell) => ({ ...cell, hole: isHole(cell) })),
+    ways: waysToPaste(ih, html, table),
+  }
+}
+
+/**
+ * Cells copied here or in another tab and pasted into the body: a table of their own at the caret,
+ * which stands as PASTED_TABLE tells.
+ */
+function pasteCellsInBody(ih, html) {
+  const here = isBlockCopy(html) && studioClipboard?.isCurrent(ih, html)
+  const carried = here ? null : cellsIn(html)
+  if (!here && !carried) return false
+  ih.executeOperation({
+    kind: 'snapshot',
+    operationType: 'ieumPasteCellsInBody',
+    operation: (wasm) => {
+      if (selectsSomething(ih.cursor)) ih.deleteSelection?.({ deferRecord: true })
+      const { sectionIndex: sec, paragraphIndex, charOffset } = ih.cursor.getPosition()
+      const made = here
+        ? answerOf(wasm.pasteControl(sec, paragraphIndex, charOffset))
+        : layCellsAt(wasm.doc, sec, paragraphIndex, charOffset, carried)
+      if (made?.ok !== true) throw new Error('the engine made no table')
+      const { paraIdx, controlIdx } = made
+      wasm.setTableProperties(sec, paraIdx, controlIdx, PASTED_TABLE)
+      // the empty paragraph the engine puts after a table is needed only where the text ends
+      const next = paraIdx + 1
+      if (next + 1 < wasm.getParagraphCount(sec)) wasm.doc?.deleteParagraph?.(sec, next)
+      return { sectionIndex: sec, paragraphIndex: next, charOffset: 0 }
+    },
+  })
+  ih.updateCaret?.()
+  return true
+}
+
+/**
+ * The services for a paste into the table the caret or the cell block is in: those of the table
+ * inside a cell or a text box when it is one. Null in a header or footer, which none reach.
+ */
+function pasteServices(ih) {
+  const services = { wasm: ih.wasm, getInputHandler: () => ih }
+  const held = heldTable(ih)
+  if (held && leadsThroughHeaderFooter(ih.wasm, held)) return null
+  const target = innerTableTarget(ih)
+  return target ? innerTableServices(services, target) : services
+}
+
+/**
+ * Paste copied cells with the caret in one cell of a table (no block), as Hangul does: the
+ * 셀 붙이기 dialog asks where they go (table-dialogs.mjs pasteCells), and they overwrite the table
+ * from the caret's cell, come in as rows or columns beside it, or go into the caret's cell as a
+ * table of their own (all in table-paste.mjs). Only a clipboard that holds cells is taken, copied
+ * here or a table of more than one from Hangul or a spreadsheet; anything else, a selection, and
+ * places other than a cell keep the studio's paste. In the body cells copied here become a table
+ * (pasteCellsInBody).
+ */
 function cellPasteAtCaret(ih, e) {
   const cursor = ih?.cursor
   if (!cursor?.getPosition || !ih.wasm || !ih.executeOperation) return false
   const elsewhere = [
     'isInHeaderFooter',
     'isInFootnote',
-    'isInTextBox',
     'isInPictureObjectSelection',
     'isInTableObjectSelection',
   ].some((mode) => typeof cursor[mode] === 'function' && cursor[mode]())
-  if (elsewhere || selectsSomething(cursor)) return false
-  const caret = cursor.getPosition()
-  if (caret?.parentParaIndex === undefined || caret.cellIndex === undefined) return false
-  if ((caret.cellPath?.length ?? 0) > 1) return false
+  if (elsewhere) return false
   const html = e?.clipboardData?.getData?.('text/html') ?? ''
-  const grid = cellGridFromHtml(html)
-  if (!grid || grid.length * grid[0].length < 2) return false
+  const pos = cursor.getPosition()
+  if (pos && pos.parentParaIndex === undefined) return pasteCellsInBody(ih, html)
+  // the text of a text box reads as a cell too
+  if (selectsSomething(cursor) || !isTableCellPosition(ih.wasm, pos)) return false
+  const values = cellGridFromHtml(html)
+  if (!values || values.length * values[0].length < (isOwnCopy(html) ? 1 : 2)) return false
+  const services = pasteServices(ih)
+  if (!services) return false
+  const caret = services.getInputHandler().getCursorPosition()
   const at = { sec: caret.sectionIndex, ppi: caret.parentParaIndex, ci: caret.controlIndex }
-  let cell
   try {
-    cell = ih.wasm.getCellInfo(at.sec, at.ppi, at.ci, caret.cellIndex)
-    const props = answerOf(ih.wasm.getCellProperties?.(at.sec, at.ppi, at.ci, caret.cellIndex))
+    const props = services.wasm.getCellProperties(at.sec, at.ppi, at.ci, caret.cellIndex)
     if (props?.cellProtect) return false
   } catch {
     return false
   }
+  const cells = { copied: copiedCells(ih, html), values, foreign: !isHangulCopy(html) }
   const paste = (mode) => {
-    if (mode !== 'nested') return pasteCellsAt(ih, at, cell, grid, mode, caret)
-    const table = cellTableFromHtml(html)
-    return table ? pasteCellsAsTable(ih, at, cell, table, caret) : false
+    tableCommands.pasteCells(services, cells, mode)
+    ih.updateCaret?.()
   }
   if (!modalDialog) {
     // a host without the dialog base (a test): Hangul's default, overwrite
     paste('overwrite')
     return true
   }
-  cellPasteDialog(modalDialog, koreanUi, paste).show()
-  return true
-}
-
-/**
- * Put copied cells into a table, one undo step. `cell` is the caret's cell (row, col and
- * spans). `overwrite` writes them from that cell over the table's own and drops what falls
- * outside it. `up`/`down` insert as many rows above/below the caret's row and fill them from
- * the first column; `left`/`right` insert columns beside the caret's column and fill them
- * from the first row. As Hangul does, when the pasted cells are narrower (shorter) than the
- * table, the last pasted column (row) is merged across the rest of each new row (column).
- * Only the cells' text changes; new cells take the look the engine gives a new row/column.
- */
-export function pasteCellsAt(ih, at, cell, grid, mode, caret) {
-  const { sec, ppi, ci } = at
-  const rows = grid.length
-  const cols = grid[0].length
-  let outside = 0
-  let first = null
-  ih.executeOperation({
-    kind: 'snapshot',
-    operationType: 'ieumPasteCellsAt',
-    operation: (bridge) => {
-      let r0 = cell.row
-      let c0 = cell.col
-      const lastRow = cell.row + Math.max(1, cell.rowSpan) - 1
-      const lastCol = cell.col + Math.max(1, cell.colSpan) - 1
-      if (mode === 'up' || mode === 'down') {
-        for (let i = 0; i < rows; i += 1) {
-          bridge.insertTableRow(sec, ppi, ci, mode === 'up' ? cell.row : lastRow, mode === 'down')
-        }
-        r0 = mode === 'up' ? cell.row : lastRow + 1
-        c0 = 0
-      } else if (mode === 'left' || mode === 'right') {
-        for (let i = 0; i < cols; i += 1) {
-          bridge.insertTableColumn(
-            sec,
-            ppi,
-            ci,
-            mode === 'left' ? cell.col : lastCol,
-            mode === 'right',
-          )
-        }
-        r0 = 0
-        c0 = mode === 'left' ? cell.col : lastCol + 1
-      }
-      const places = () => {
-        const dims = bridge.getTableDimensions(sec, ppi, ci)
-        const byPlace = new Map()
-        for (let i = 0; i < dims.cellCount; i += 1) {
-          const info = bridge.getCellInfo(sec, ppi, ci, i)
-          byPlace.set(`${info.row}:${info.col}`, i)
-        }
-        return { dims, byPlace }
-      }
-      let { dims, byPlace } = places()
-      const stretch = (r1, c1, r2, c2) => {
-        if (!byPlace.has(`${r1}:${c1}`) || !byPlace.has(`${r2}:${c2}`)) return
-        try {
-          bridge.mergeTableCells(sec, ppi, ci, r1, c1, r2, c2)
-        } catch {
-          // a merge the engine refuses leaves the new cells as they are
-        }
-      }
-      if ((mode === 'up' || mode === 'down') && cols < dims.colCount) {
-        for (let dr = 0; dr < rows; dr += 1) stretch(r0 + dr, cols - 1, r0 + dr, dims.colCount - 1)
-        ;({ dims, byPlace } = places())
-      }
-      if ((mode === 'left' || mode === 'right') && rows < dims.rowCount) {
-        for (let dc = 0; dc < cols; dc += 1) stretch(rows - 1, c0 + dc, dims.rowCount - 1, c0 + dc)
-        ;({ dims, byPlace } = places())
-      }
-      for (let dr = 0; dr < rows; dr += 1) {
-        for (let dc = 0; dc < cols; dc += 1) {
-          const value = grid[dr][dc]
-          if (value === null) continue
-          const row = r0 + dr
-          const col = c0 + dc
-          if (row >= dims.rowCount || col >= dims.colCount) {
-            outside += 1
-            continue
-          }
-          // a merged cell takes the value of its first slot; the slots it covers are skipped
-          const cellIdx = byPlace.get(`${row}:${col}`)
-          if (cellIdx === undefined) continue
-          writeCell(bridge, at, cellIdx, value)
-          if (first === null) first = cellIdx
-        }
-      }
-      const cellIndex = first ?? byPlace.get(`${r0}:${c0}`) ?? caret.cellIndex
-      const cellPath = Array.isArray(caret.cellPath)
-        ? caret.cellPath.map((entry, i, path) =>
-            i === path.length - 1 ? { ...entry, cellIndex, cellParaIndex: 0 } : entry,
-          )
-        : caret.cellPath
-      return { ...caret, cellIndex, cellParaIndex: 0, charOffset: 0, cellPath }
-    },
-  })
-  ih.updateCaret?.()
-  if (outside > 0) tellUser(outsideMessage(outside))
-  return true
-}
-
-/** Outer margin, every side, of the table 셀 안에 표로 넣기 makes (Hangul 2024, measured). */
-const NESTED_PASTE_MARGIN = 141
-
-/**
- * 셀 안에 표로 넣기: put copied cells into the caret's cell as a table of their own, one undo
- * step, as Hangul 2024 does (measured through its automation, 2026-11-17). The table goes in
- * at the caret inside the caret's paragraph, the text before and after it staying in that
- * paragraph; it is treat-as-char with a 0.5 mm outer margin. Its columns keep the copied
- * widths (not fitted to the cell) and its cells their text, paragraphs, character shapes,
- * lines and fill. The host table keeps its grid and its other cells; its row grows with the
- * new table. `table` is cellTableFromHtml's reading of the clipboard; `cell` the caret's cell.
- * The caret stays where it was in the caret's paragraph, at the table: a caret right after a
- * table in a cell has no place of its own in the editor.
- */
-export function pasteCellsAsTable(ih, at, cell, table, caret) {
-  const { sec, ppi } = at
-  const host = {
-    controlIndex: at.ci,
-    cellIndex: caret.cellIndex,
-    cellParaIndex: caret.cellParaIndex ?? 0,
-  }
-  const hostAt = (cellParaIndex) => JSON.stringify([{ ...host, cellParaIndex }])
-  ih.executeOperation({
-    kind: 'snapshot',
-    operationType: 'ieumPasteCellsAsTable',
-    operation: (bridge) => {
-      const known = (sizes) => (sizes.every((size) => size > 0) ? sizes : undefined)
-      let colWidths = known(table.colWidths)
-      if (!colWidths && table.colWidths.some((w) => w > 0)) {
-        // columns nobody gave a width share the cell, as the engine's HTML table import does
-        const props = answerOf(bridge.getCellProperties(sec, ppi, at.ci, host.cellIndex))
-        const inner =
-          Number(props?.width) - Number(props?.paddingLeft) - Number(props?.paddingRight)
-        const share = Math.max(100, Math.floor((inner - 2 * NESTED_PASTE_MARGIN) / table.cols) || 0)
-        colWidths = table.colWidths.map((w) => w || share)
-      }
-      const made = answerOf(
-        bridge.createTableInCellByPath(sec, ppi, [host], caret.charOffset ?? 0, {
-          rowCount: table.rows,
-          colCount: table.cols,
-          treatAsChar: true,
-          ...(colWidths ? { colWidths } : {}),
-          ...(known(table.rowHeights) ? { rowHeights: table.rowHeights } : {}),
-        }),
-      )
-      if (!made?.ok) throw new Error('the cell took no table')
-      const tablePara = made.cellParaIdx
-      const ctrl = made.cellPath[made.cellPath.length - 1].controlIndex
-      const steps = made.cellPath.slice(0, -1)
-      const cellAt = (cellIndex) =>
-        JSON.stringify([...steps, { controlIndex: ctrl, cellIndex, cellParaIndex: 0 }])
-      const tableAt = cellAt(0)
-      const tablePath = JSON.parse(tableAt)
-      for (const c of table.cells) {
-        if (c.rowSpan > 1 || c.colSpan > 1) {
-          bridge.mergeTableCellsByPath(
-            sec,
-            ppi,
-            tablePath,
-            c.row,
-            c.col,
-            Math.min(table.rows, c.row + c.rowSpan) - 1,
-            Math.min(table.cols, c.col + c.colSpan) - 1,
-          )
-        }
-      }
-      const dims = answerOf(bridge.getTableDimensionsByPath(sec, ppi, tableAt))
-      const byPlace = new Map()
-      for (let i = 0; i < dims.cellCount; i += 1) {
-        const info = answerOf(bridge.getCellInfoByPath(sec, ppi, cellAt(i)))
-        byPlace.set(`${info.row}:${info.col}`, i)
-      }
-      for (const c of table.cells) {
-        const index = byPlace.get(`${c.row}:${c.col}`)
-        if (index === undefined) continue
-        if (c.content.replace(/<[^>]*>/g, '').trim() !== '' || /<img\b/i.test(c.content))
-          bridge.pasteHtmlInCellByPath(sec, ppi, cellAt(index), 0, c.content)
-        if (Object.keys(c.look).length > 0)
-          bridge.setCellPropertiesByPath(sec, ppi, tablePath, index, c.look)
-      }
-      bridge.setTablePropertiesByPath(sec, ppi, tablePath, {
-        outerLeft: NESTED_PASTE_MARGIN,
-        outerRight: NESTED_PASTE_MARGIN,
-        outerTop: NESTED_PASTE_MARGIN,
-        outerBottom: NESTED_PASTE_MARGIN,
-      })
-      // the engine puts a new table in a paragraph of its own between the text before and
-      // after the caret; Hangul keeps the caret's paragraph whole around it
-      bridge.mergeParagraphInCellByPath(sec, ppi, hostAt(tablePara + 1))
-      if (tablePara > host.cellParaIndex)
-        bridge.mergeParagraphInCellByPath(sec, ppi, hostAt(tablePara))
-      const cellPath = [{ ...host }]
-      return {
-        ...caret,
-        cellParaIndex: host.cellParaIndex,
-        cellPath: Array.isArray(caret.cellPath) ? cellPath : caret.cellPath,
-      }
-    },
-  })
-  ih.updateCaret?.()
-  return true
-}
-
-/** Hangul's 셀 붙이기 dialog: where the copied cells go. Overwrite is the default. */
-function cellPasteDialog(ModalDialog, ko, onPaste) {
-  const choices = [
-    { mode: 'up', ko: '위쪽에 끼워 넣기', en: 'Insert above' },
-    { mode: 'down', ko: '아래쪽에 끼워 넣기', en: 'Insert below' },
-    { mode: 'left', ko: '왼쪽에 끼워 넣기', en: 'Insert to the left' },
-    { mode: 'right', ko: '오른쪽에 끼워 넣기', en: 'Insert to the right' },
-  ]
-  class CellPasteDialog extends ModalDialog {
-    constructor() {
-      super(ko ? '셀 붙이기' : 'Paste Cells', 340)
-      this.mode = 'overwrite'
-      this.enterKey = null
-    }
-
-    createBody() {
-      const doc = globalThis.document
-      const body = doc.createElement('div')
-      // The shared dialog skin owns the body padding (studio-plugin/dialog-theme.mjs).
-      const heading = (text) => {
-        const h = doc.createElement('div')
-        h.className = 'dialog-section-title'
-        h.textContent = text
-        return h
-      }
-      const option = (mode, text) => {
-        const label = doc.createElement('label')
-        label.style.cssText = 'display:flex;align-items:center;gap:6px;white-space:nowrap'
-        const input = doc.createElement('input')
-        input.type = 'radio'
-        input.name = 'ieum-cell-paste'
-        input.value = mode
-        input.checked = mode === this.mode
-        input.addEventListener('change', () => {
-          if (input.checked) this.mode = mode
-        })
-        label.append(input, text)
-        // a double click on a choice pastes at once
-        label.addEventListener('dblclick', () => {
-          this.mode = mode
-          this.confirm()
-        })
-        return label
-      }
-      body.appendChild(heading(ko ? '끼워 넣기' : 'Insert'))
-      const grid = doc.createElement('div')
-      grid.style.cssText =
-        'display:grid;grid-template-columns:repeat(2,auto);gap:6px 18px;margin:6px 0 12px'
-      for (const choice of choices)
-        grid.appendChild(option(choice.mode, ko ? choice.ko : choice.en))
-      body.appendChild(grid)
-      body.appendChild(heading(ko ? '칸에 넣기' : 'Into the cells'))
-      const over = doc.createElement('div')
-      over.style.cssText = 'display:grid;gap:6px;margin-top:6px'
-      over.append(
-        option('overwrite', ko ? '덮어쓰기' : 'Overwrite'),
-        option('nested', ko ? '셀 안에 표로 넣기' : 'Insert as a table in the cell'),
-      )
-      body.appendChild(over)
-      return body
-    }
-
-    confirm() {
-      const primary = this.dialog?.querySelector('.dialog-btn-primary')
-      primary?.click()
-    }
-
-    show() {
-      const doc = globalThis.document
-      // Enter on a choice pastes too: the base takes keys at the document before they reach
-      // a radio button and leaves Enter alone on one, so this listener goes first
-      this.enterKey = (event) => {
-        if (event.key !== 'Enter') return
-        const target = event.target
-        if (!target?.closest?.('.dialog-wrap') || target.type !== 'radio') return
-        event.preventDefault()
-        event.stopPropagation()
-        this.confirm()
-      }
-      doc.addEventListener('keydown', this.enterKey, true)
-      super.show()
-      const primary = this.dialog?.querySelector('.dialog-btn-primary')
-      if (primary) primary.textContent = ko ? '붙이기' : 'Paste'
-    }
-
-    hide() {
-      if (this.enterKey) globalThis.document.removeEventListener('keydown', this.enterKey, true)
-      this.enterKey = null
-      super.hide()
-    }
-
-    onConfirm() {
-      if (CELL_PASTE_MODES.includes(this.mode) || this.mode === 'nested') onPaste(this.mode)
-      return true
-    }
-  }
-  return new CellPasteDialog()
+  const sides = cells.foreign ? ['up', 'down', 'left', 'right'] : tableCommands.pasteSides(services)
+  return tableDialogs.pasteCells({ sides, content: !cells.foreign, paste })
 }
 
 /**
  * Paste onto a cell block, as Hangul does when cells are selected first: the copied cells
  * (a spreadsheet range, a table, tab-separated text) overwrite the table's cells from the
- * block's top-left cell, contents only, each cell keeping its own look. A single value fills
- * every selected cell. One undo step, which brings the old contents and the block back.
+ * block's top-left cell, contents only, each cell keeping its own look. Cells of Hangul bring all
+ * they hold (table-commands.mjs pasteOnBlock), others their text. A single one fills every selected
+ * cell. One undo step, which brings the old contents and the block back.
  * Without a block, copied cells pasted at a caret in a cell go through the 셀 붙이기 dialog
  * (cellPasteAtCaret); anything else the studio pastes as before. True when this took the paste.
  */
@@ -3832,25 +3784,21 @@ export function hancomPasteCells(ih, e) {
     ih.updateCaret?.()
     return false
   }
-  if ((context.cellPath?.length ?? 0) > 1) {
-    tellUser(
-      koreanUi
-        ? '표 안의 표에는 아직 칸으로 붙일 수 없습니다.'
-        : 'Cells cannot be pasted into a table inside a cell yet.',
-    )
-    return true
-  }
+  const services = pasteServices(ih)
+  if (!services) return false
+  const { wasm } = services
+  const view = services.getInputHandler()
   const at = { sec: context.sec, ppi: context.ppi, ci: context.ci }
   let byPlace
   let rowCount
   let colCount
   try {
-    const dims = ih.wasm.getTableDimensions(at.sec, at.ppi, at.ci)
+    const dims = wasm.getTableDimensions(at.sec, at.ppi, at.ci)
     rowCount = dims.rowCount
     colCount = dims.colCount
     byPlace = new Map()
     for (let i = 0; i < dims.cellCount; i += 1) {
-      const info = ih.wasm.getCellInfo(at.sec, at.ppi, at.ci, i)
+      const info = wasm.getCellInfo(at.sec, at.ppi, at.ci, i)
       byPlace.set(`${info.row}:${info.col}`, i)
     }
   } catch {
@@ -3861,6 +3809,21 @@ export function hancomPasteCells(ih, e) {
   const single = grid.length === 1 && grid[0].length === 1
   const spanRows = single ? range.endRow - range.startRow + 1 : grid.length
   const spanCols = single ? range.endCol - range.startCol + 1 : grid[0].length
+  /** The block covers what was pasted, as after a paste in Hangul. */
+  const coverPasted = () => {
+    if (!single) {
+      const lastRow = Math.min(rowCount, range.startRow + spanRows) - 1
+      const lastCol = Math.min(colCount, range.startCol + spanCols) - 1
+      cursor.setCellSelectionAnchor?.(range.startRow, range.startCol)
+      cursor.setCellSelectionFocus?.(lastRow, lastCol)
+    }
+    ih.updateCellSelection?.()
+  }
+  const copied = isHangulCopy(html) ? copiedCells(ih, html) : null
+  if (copied && tableCommands.pasteOnBlock(services, copied)) {
+    coverPasted()
+    return true
+  }
   const writes = []
   let outside = 0
   for (let dr = 0; dr < spanRows; dr += 1) {
@@ -3880,16 +3843,16 @@ export function hancomPasteCells(ih, e) {
     }
   }
   if (writes.length === 0) {
-    if (outside > 0) tellUser(outsideMessage(outside))
+    if (outside > 0) tableCommands.sayOutside(outside)
     return true
   }
   const selection = cursor.captureCellSelection?.() ?? null
-  const caret = cursor.getPosition?.()
-  ih.executeOperation({
+  const caret = view.getCursorPosition?.()
+  view.executeOperation({
     kind: 'snapshot',
     operationType: 'ieumPasteCells',
     operation: (bridge) => {
-      for (const { cellIdx, value } of writes) writeCell(bridge, at, cellIdx, value)
+      for (const { cellIdx, value } of writes) writeText(bridge, at, cellIdx, value)
       // the caret's cell may now be shorter than its old offset
       const caretWritten =
         caret?.cellIndex !== undefined && writes.some((w) => w.cellIdx === caret.cellIndex)
@@ -3897,265 +3860,94 @@ export function hancomPasteCells(ih, e) {
     },
     selectionBefore: selection ? { mode: 'cellBlock', state: selection } : null,
   })
-  // the block now covers what was pasted, as after a paste in Hangul
-  if (!single) {
-    const lastRow = Math.min(rowCount, range.startRow + spanRows) - 1
-    const lastCol = Math.min(colCount, range.startCol + spanCols) - 1
-    cursor.setCellSelectionAnchor?.(range.startRow, range.startCol)
-    cursor.setCellSelectionFocus?.(lastRow, lastCol)
-  }
-  ih.updateCellSelection?.()
-  if (outside > 0) tellUser(outsideMessage(outside))
+  coverPasted()
+  if (outside > 0) tableCommands.sayOutside(outside)
   return true
 }
 
-function outsideMessage(count) {
-  return koreanUi
-    ? `표 밖으로 넘친 ${count}칸은 붙이지 않았습니다.`
-    : `${count} cell(s) beyond the table were not pasted.`
-}
-
 /**
- * Ctrl+Enter's row insert, with the current cell read live. A merged cell puts the new
- * row after its last row, as Hangul does; the studio command's first read after a merge
- * can still see the pre-merge span, so the key uses this path instead of dispatching it.
+ * 줄/칸 추가하기 and 지우기, 셀 나누기 and 합치기, 표 나누기 and 붙이기 (table-commands.mjs), on the caret's
+ * table or the cell block's. The studio's commands of the same names, the keys and the mobile
+ * table sheet all come here.
  */
-export function insertRowBelow(services) {
-  const ih = services?.getInputHandler?.()
-  const pos = ih?.getCursorPosition?.()
-  if (!ih || !pos || pos.cellIndex === undefined) return false
-  if (outsideScope(services.wasm, pos.cellPath)) return false
-  let info
-  try {
-    info = services.wasm.getCellInfo(
-      pos.sectionIndex,
-      pos.parentParaIndex,
-      pos.controlIndex,
-      pos.cellIndex,
-    )
-  } catch {
-    return false
-  }
-  const row = info.row + Math.max(1, info.rowSpan || 1) - 1
-  const lastMergedColumn = info.col + Math.max(1, info.colSpan || 1) - 1
-  let result = null
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType: 'insertTableRowBelow',
-      operation: (bridge) => {
-        result = bridge.insertTableRow(
-          pos.sectionIndex,
-          pos.parentParaIndex,
-          pos.controlIndex,
-          row,
-          true,
-        )
-        if (!result?.ok) return null
-        // Hangul keeps the new row's matching columns as one cell under a wide merge.
-        if (lastMergedColumn > info.col) {
-          try {
-            bridge.mergeTableCells(
-              pos.sectionIndex,
-              pos.parentParaIndex,
-              pos.controlIndex,
-              row + 1,
-              info.col,
-              row + 1,
-              lastMergedColumn,
-            )
-          } catch {
-            // the row is still useful if the decorative merge cannot be made
+export const tableCommands = createTableCommands({
+  tellUser,
+  korean: () => koreanUi,
+  outsideScope,
+  /** What 표 나누기 and 표 붙이기 need of a table inside a cell or a text box; null for one in the body. */
+  innerTable(services) {
+    const target = innerTableOf(services?.wasm)
+    if (!target) return null
+    const { sec, ppi, ci, path } = target
+    /** The paragraph of that cell with this number, and the first cell of a table there. */
+    const inCell = (cellParaIndex) => [
+      ...path.slice(0, -2).map(stepOf),
+      { ...stepOf(path[path.length - 2]), cellParaIndex },
+    ]
+    const tableIn = (cellParaIndex) => [
+      ...inCell(cellParaIndex),
+      { controlIndex: 0, cellIndex: 0, cellParaIndex: 0 },
+    ]
+    return {
+      bridge: (view) => view,
+      /**
+       * Cuts the table through its path; the new one is two paragraphs on in the same cell.
+       * `closeUp` takes the blank one in between out and says where the new one's first cell is.
+       */
+      cut(view, row) {
+        const { backCellParaIdx } = view.splitTableByPath(sec, ppi, path, row)
+        const firstCellAt = (cellParaIndex) => {
+          const cellPath = tableIn(cellParaIndex)
+          const [{ cellIndex, cellParaIndex: outerPara }] = cellPath
+          return {
+            parentParaIndex: ppi,
+            controlIndex: ci,
+            cellIndex,
+            cellParaIndex: outerPara,
+            cellPath,
           }
         }
-        return ih.getCursorPosition()
+        return {
+          wasm: innerTableBridge(view, { ...target, path: tableIn(backCellParaIdx) }),
+          at: { sec, ppi, ci },
+          closeUp() {
+            view.mergeParagraphInCellByPath(sec, ppi, JSON.stringify(inCell(backCellParaIdx - 1)))
+            return firstCellAt(backCellParaIdx - 1)
+          },
+        }
       },
-    })
-  } catch {
-    return false
-  }
-  return result?.ok === true
-}
-
-/**
- * The rows (axis 'row') or columns ('col') a cell block takes, first to last: every line with a
- * cell the block holds (`excluded`, "row,col" keys, are the cells Ctrl+click took out of it), and
- * past the last one the lines that are nothing but the block's own merged cells there. A line
- * with a cell of its own beside a merged one is not selected, so it is not taken.
- */
-export function cellBlockLines(boxes, range, axis, excluded = new Set()) {
-  const rows = axis === 'row'
-  const [first, last] = rows ? [range.startRow, range.endRow] : [range.startCol, range.endCol]
-  const [from, to] = rows ? [range.startCol, range.endCol] : [range.startRow, range.endRow]
-  const at = (line, cross) => {
-    const [row, col] = rows ? [line, cross] : [cross, line]
-    return boxes.find(
-      (box) =>
-        row >= box.row &&
-        row < box.row + Math.max(1, box.rowSpan || 1) &&
-        col >= box.col &&
-        col < box.col + Math.max(1, box.colSpan || 1),
-    )
-  }
-  const crosses = Array.from({ length: to - from + 1 }, (_, i) => from + i)
-  const held = (box) => !excluded.has(`${box.row},${box.col}`)
-  const lines = []
-  for (let line = first; line <= last; line += 1) {
-    const cells = crosses.map((cross) => at(line, cross))
-    if (cells.some((box) => !box || held(box))) lines.push(line)
-  }
-  // one cell alone keeps what the command does at the caret: its first line
-  if (first === last && from === to) return lines
-  const startOf = (box) => (rows ? box.row : box.col)
-  for (let line = last + 1; ; line += 1) {
-    const cells = crosses.map((cross) => at(line, cross))
-    if (!cells.every((box) => box && startOf(box) <= last && held(box))) return lines
-    lines.push(line)
-  }
-}
-
-/** `pos` moved to the start of the cell at a row and column, or at the table's end before them. */
-function caretAtCell(wasm, at, pos, row, col) {
-  const dims = wasm.getTableDimensions(at.sec, at.ppi, at.ci)
-  const r = Math.min(row, dims.rowCount - 1)
-  const c = Math.min(col, dims.colCount - 1)
-  const hit = wasm
-    .getTableCellBboxes(at.sec, at.ppi, at.ci)
-    .find(
-      (box) =>
-        r >= box.row &&
-        r < box.row + Math.max(1, box.rowSpan || 1) &&
-        c >= box.col &&
-        c < box.col + Math.max(1, box.colSpan || 1),
-    )
-  const cellIndex = hit?.cellIdx ?? 0
-  const last = (pos.cellPath?.length ?? 0) - 1
-  return {
-    ...pos,
-    // the place on the page belongs to the cell the caret was in
-    cursorRect: undefined,
-    paragraphIndex: 0,
-    charOffset: 0,
-    cellIndex,
-    cellParaIndex: 0,
-    cellPath: pos.cellPath?.map((step, index) =>
-      index === last ? { ...step, cellIndex, cellParaIndex: 0 } : { ...step },
-    ),
-  }
-}
-
-/** Runs table edits with one page layout at the end instead of one for each. */
-const inBatch = (wasm, run) =>
-  typeof wasm.runInBatch === 'function' ? wasm.runInBatch(run) : run()
-
-/**
- * 줄/칸 지우기 with a cell block: every row (axis 'row') or column ('col') of the block goes, from
- * the last so the ones before keep their numbers, as one undo step that brings the block back.
- * The studio's commands looked at the caret alone and deleted one line (issue #1036). A block
- * over all of them is told and left alone: a table keeps its last line, and deleting the table
- * is a command of its own. False without a block, where the studio's command takes the caret's
- * line. A table inside a cell comes with the services that reach it (nestedTableCommand).
- */
-export function deleteCellBlockLines(services, axis) {
-  const ih = services?.getInputHandler?.()
-  const cursor = ih?.cursor
-  if (!cursor?.isInCellSelectionMode?.() || cursor.isProtectedCellSelectionMode?.()) return false
-  const context = cursor.getCellTableContext?.()
-  // the block as it was dragged: getSelectedCellRange grows it over the merged cells it touches,
-  // and with them would go lines that have a cell of their own beside the merged one
-  const range = cursor.getCellSelectionAnchorRange?.() ?? cursor.getSelectedCellRange?.()
-  if (!context || !range) return false
-  if (outsideScope(services.wasm, context.cellPath)) return true
-  const { sec, ppi, ci } = context
-  const rows = axis === 'row'
-  let lines
-  let total
-  try {
-    const dims = services.wasm.getTableDimensions(sec, ppi, ci)
-    total = rows ? dims.rowCount : dims.colCount
-    const boxes = services.wasm.getTableCellBboxes(sec, ppi, ci)
-    lines = cellBlockLines(boxes, range, axis, cursor.getExcludedCells?.())
-  } catch (err) {
-    console.warn('[hancom-keys] deleteCellBlockLines failed:', err)
-    return true
-  }
-  if (lines.length === 0) return true
-  if (lines.length >= total) {
-    tellUser(allLinesMessage(rows))
-    return true
-  }
-  const pos = ih.getCursorPosition()
-  const selection = cursor.captureCellSelection?.() ?? null
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType: rows ? 'deleteTableRow' : 'deleteTableColumn',
-      operation: (wasm) => {
-        inBatch(wasm, () => {
-          for (const line of [...lines].reverse()) {
-            const result = rows
-              ? wasm.deleteTableRow(sec, ppi, ci, line)
-              : wasm.deleteTableColumn(sec, ppi, ci, line)
-            if (!result?.ok) throw new Error(`failed to delete ${axis} ${line}`)
-          }
-        })
-        return caretAtCell(wasm, context, pos, range.startRow, range.startCol)
+      /** The paragraphs of the cell after the table (table-commands.mjs nextTable). */
+      below(view) {
+        const pathJson = (para) => JSON.stringify(inCell(para))
+        return {
+          from: path[path.length - 2].cellParaIndex + 1,
+          count: view.getCellParagraphCountByPath(sec, ppi, pathJson(0)),
+          isTable: (para) => view.getTableDimensionsByPath(sec, ppi, JSON.stringify(tableIn(para))),
+          textOf(para) {
+            const length = view.getCellParagraphLengthByPath(sec, ppi, pathJson(para))
+            return view.getTextInCellByPath(sec, ppi, pathJson(para), 0, length)
+          },
+          table: (para) => ({
+            wasm: innerTableBridge(view, { ...target, path: tableIn(para) }),
+            at: { sec, ppi, ci },
+          }),
+        }
       },
-      selectionBefore: selection ? { mode: 'cellBlock', state: selection } : null,
-    })
-  } catch (err) {
-    console.warn('[hancom-keys] deleteCellBlockLines failed:', err)
-    return true
-  }
-  ih.exitCellSelectionMode?.()
-  return true
-}
-
-function allLinesMessage(rows) {
-  if (koreanUi) {
-    return `표의 ${rows ? '줄' : '칸'}을 모두 골랐습니다. 표를 통째로 지우려면 "표 지우기"를 쓰세요.`
-  }
-  return `Every ${rows ? 'row' : 'column'} of the table is selected. To remove the table, use Delete Table.`
-}
-
-/**
- * 셀 나누기 of a cell block: each cell of `range` into `nRows` × `mCols`. The engine's
- * splitTableCellsInRange goes column by column from the right, and the first column it splits
- * into rows moves the rows below, so for the other columns it looked at the wrong rows and only
- * the rightmost one came out whole (issue #1036). Within one row nothing moves, so the columns
- * are split over the block first and then the rows one at a time, from the last.
- */
-export function splitCellBlock(wasm, at, range, nRows, mCols, equalHeight) {
-  const { sec, ppi, ci } = at
-  const split = (startRow, endRow, endCol, down, across) => {
-    const result = wasm.splitTableCellsInRange(
-      sec,
-      ppi,
-      ci,
-      startRow,
-      range.startCol,
-      endRow,
-      endCol,
-      down,
-      across,
-      equalHeight,
-    )
-    if (result?.ok === false) throw new Error('failed to split the cell block')
-  }
-  if (nRows === 1 || range.startRow === range.endRow) {
-    split(range.startRow, range.endRow, range.endCol, nRows, mCols)
-    return
-  }
-  inBatch(wasm, () => {
-    let { endCol } = range
-    if (mCols > 1) {
-      const before = wasm.getTableDimensions(sec, ppi, ci).colCount
-      split(range.startRow, range.endRow, endCol, 1, mCols)
-      endCol += wasm.getTableDimensions(sec, ppi, ci).colCount - before
+      join: (view) => view.mergeTableWithNextByPath(sec, ppi, path),
     }
-    for (let row = range.endRow; row >= range.startRow; row -= 1) split(row, row, endCol, nRows, 1)
-  })
-}
+  },
+})
+
+/** The dialogs of those commands (table-dialogs.mjs), on the studio's own dialog shell. */
+const tableDialogs = createTableDialogs({
+  korean: () => koreanUi,
+  modalDialog: () => modalDialog,
+  tableGrid: () => tableGrid,
+  commands: tableCommands,
+})
+
+/** The right-click menu of a table (table-menus.mjs) in the studio's language. */
+export const hancomTableMenu = (kind, own) => tableMenu(kind, own, koreanUi)
 
 /**
  * Ctrl+Enter adds a row below and Ctrl+Backspace deletes the row the caret is in, as
@@ -4201,638 +3993,168 @@ function hancomTableRowKey(ih, e) {
   return false
 }
 
-/** How tall each cell draws (HWPUNIT, cellIdx → height); a cell split over pages has a box on each. */
-function drawnHeights(wasm, at) {
-  const drawn = new Map()
-  for (const box of wasm.getTableCellBboxes(at.sec, at.ppi, at.ci)) {
-    drawn.set(box.cellIdx, (drawn.get(box.cellIdx) ?? 0) + box.h * HWPUNIT_PER_PX)
-  }
-  return drawn
+/** What a drag of a table line does by the keys held: Ctrl sizes the table too, Shift one cell. */
+const dragKeys = (e) => {
+  const grow = Boolean(e?.ctrlKey || e?.metaKey)
+  return { grow, alone: Boolean(e?.shiftKey) && !grow }
 }
+
+/** Where a drawn cell lies along an axis ('col' across the page) and across it: from, to. */
+const reach = (box, axis) => (axis === 'col' ? [box.x, box.x + box.w] : [box.y, box.y + box.h])
+const crossOf = (axis) => (axis === 'col' ? 'row' : 'col')
 
 /**
- * The least width of a cell (table-sizes.mjs), from the margins it uses: its own when it has them
- * (`applyInnerMargin`), the table's otherwise. Undefined when the table's margins cannot be read.
+ * The cell the pointer grabs a table line at: of the cells the line ends (`affected`), the one the
+ * pointer is beside. Its number, or undefined.
  */
-function leastWidthOf(props, table) {
-  const from = props?.applyInnerMargin ? props : table
-  if (!Number.isFinite(from?.paddingLeft) || !Number.isFinite(from?.paddingRight)) return undefined
-  return leastCellWidth(from.paddingLeft, from.paddingRight)
-}
-
-/** The table's own properties, or null where the engine does not give them. */
-function tablePropsAt(wasm, at) {
-  try {
-    return wasm.getTableProperties(at.sec, at.ppi, at.ci)
-  } catch {
-    return null
-  }
-}
-
-/** The table's cells with their stored sizes, least widths and how tall each draws (HWPUNIT). */
-function tableCells(wasm, at) {
-  const dims = wasm.getTableDimensions(at.sec, at.ppi, at.ci)
-  const table = tablePropsAt(wasm, at)
-  let drawn = new Map()
-  try {
-    drawn = drawnHeights(wasm, at)
-  } catch {
-    // an engine without the query: the stored heights still answer
-  }
-  const cells = []
-  for (let i = 0; i < dims.cellCount; i += 1) {
-    const info = wasm.getCellInfo(at.sec, at.ppi, at.ci, i)
-    const props = wasm.getCellProperties(at.sec, at.ppi, at.ci, i)
-    cells.push({
-      cellIdx: i,
-      row: info.row,
-      col: info.col,
-      rowSpan: info.rowSpan,
-      colSpan: info.colSpan,
-      width: props.width,
-      height: props.height,
-      leastWidth: leastWidthOf(props, table),
-      drawnHeight: drawn.has(i) ? Math.round(drawn.get(i)) : undefined,
-    })
-  }
-  return { dims, cells }
-}
-
-/**
- * After a row plan, the rows put where they were meant to draw. The engine grows the table's
- * height by what the stored heights grew (282 → 3533 for a row drawn at 1283 adds 3251, not
- * 2250) and spreads the difference over every row, and it shares a merged cell's text over the
- * rows it spans by its own rule, so a row asked to grow can come out short (2026-10-31). So every
- * cell is placed once more from the rows' heights (setTableCellExtents): a growing row at its
- * target (`targets`, row → HWPUNIT), a row the plan did not touch at the height it drew at before,
- * a shrunk row as the engine drew it. The rows' lines stay, so the cells keep their numbers.
- * `cells` is the table before the plan, with the heights it drew at. False when the engine
- * refused. Exported for the engine tests.
- */
-export function settleRows(bridge, at, cells, targets, updates) {
-  const rowHeights = (list) => {
-    const heights = []
-    for (const cell of list) {
-      if (cell.rowSpan !== 1 || cell.drawnHeight === undefined) continue
-      heights[cell.row] = Math.max(heights[cell.row] ?? 0, cell.drawnHeight)
-    }
-    return heights
-  }
-  const after = tableCells(bridge, at).cells
-  const before = rowHeights(cells)
-  const now = rowHeights(after)
-  const touched = new Set(
-    updates
-      .map((update) => cells.find((cell) => cell.cellIdx === update.cellIdx))
-      .filter((cell) => cell?.rowSpan === 1)
-      .map((cell) => cell.row),
-  )
-  const rowCount = Math.max(0, ...after.map((cell) => cell.row + cell.rowSpan))
-  const lines = [0]
-  let off = false
-  for (let row = 0; row < rowCount; row += 1) {
-    // a row only merged cells cover cannot be told; leave the table as the engine drew it
-    if (before[row] === undefined || now[row] === undefined) return true
-    const height = targets.has(row) ? targets.get(row) : touched.has(row) ? now[row] : before[row]
-    if (Math.abs(height - now[row]) >= HWPUNIT_PER_PX / 2) off = true
-    lines.push(lines[row] + Math.round(height))
-  }
-  if (!off) return true
-  const extents = after.map((cell) => ({
-    cellIdx: cell.cellIdx,
-    start: lines[cell.row],
-    end: lines[cell.row + cell.rowSpan],
-  }))
-  return bridge.setTableCellExtents(at.sec, at.ppi, at.ci, true, extents)?.ok === true
-}
-
-/** Thrown inside a snapshot operation so the studio puts the document back as it was. */
-class Undone extends Error {}
-
-/**
- * Write planned cell sizes in one snapshot (one undo step); true when the engine took them. A row
- * plan that grows rows is put right once drawn (settleRows, given the table's cells).
- */
-function applyCellSizes(ih, at, updates, operationType, cells) {
-  if (updates.length === 0) return false
-  let failed = false
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType,
-      operation: (bridge) => {
-        if (!bridge.resizeTableCells(at.sec, at.ppi, at.ci, updates)?.ok) {
-          failed = true
-          return null
-        }
-        if (
-          updates.rowTargets &&
-          cells &&
-          !settleRows(bridge, at, cells, updates.rowTargets, updates)
-        ) {
-          throw new Undone()
-        }
-        return ih.getCursorPosition()
-      },
-    })
-  } catch {
-    return false
-  }
-  return !failed
-}
-
-/**
- * The caret's cell after the engine placed the cells: the engine lists them again row by row, so
- * a cell's number can change. It is found by its place: its index across the axis stays, and it
- * starts where its extent says. Undefined when it cannot be told.
- */
-function placedCell(after, vertical, caret, extent) {
-  const places = cellExtents(after, vertical ? 'row' : 'col')
-  const cross = vertical ? 'col' : 'row'
-  if (!places || !caret || !extent) return undefined
-  return after.find(
-    (cell, i) =>
-      cell[cross] === caret[cross] && Math.abs(places[i][0] - extent.start) < HWPUNIT_PER_PX / 2,
-  )
-}
-
-/** How many times H may place the cells again to make room for text (applyCellExtents). */
-const REFIT_PASSES = 8
-
-/**
- * Place cells at new starts and ends along one axis (table-sizes.mjs) in one snapshot, the caret
- * staying in its cell. `refit`, given the cells as drawn, may place them again until it has
- * nothing more to do (H growing the table where a cell's text needs more than its share). With
- * `mustFit` every cell has to draw at the size it now stores, or the document is put back: its
- * text did not fit, which Hangul also refuses. `mustFit` may be a test of the placed cells that
- * names the ones that have to (a block's cells; the cells beside it may draw taller than they
- * store, held up by a row they share). 'done', 'no room' or 'failed'.
- */
-function applyCellExtents(
-  ih,
-  at,
-  cells,
-  extents,
-  vertical,
-  operationType,
-  { mustFit, refit, selectionBefore, onPlaced } = {},
-) {
-  const pos = ih.getCursorPosition?.()
-  let caret = cells.find((cell) => cell.cellIdx === pos?.cellIndex)
-  let status = 'failed'
-  let finalAfter = null
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType,
-      ...(selectionBefore ? { selectionBefore } : {}),
-      operation: (bridge) => {
-        const place = (plan) => {
-          if (!bridge.setTableCellExtents(at.sec, at.ppi, at.ci, vertical, plan)?.ok) return null
-          const placed = tableCells(bridge, at).cells
-          caret = placedCell(
-            placed,
-            vertical,
-            caret,
-            plan.find((e) => e.cellIdx === caret?.cellIdx),
-          )
-          return placed
-        }
-        let after = place(extents)
-        if (!after) return null
-        // where merged cells span split rows the engine shares their text over the rows by its
-        // own rule, so a pass can still leave a cell short; it settles in a few (five for a 2×2
-        // merge of four lines). The bound only stops a layout that would never settle.
-        for (let pass = 0; refit && pass < REFIT_PASSES; pass += 1) {
-          const again = refit(after)
-          if (!again?.length) break
-          after = place(again)
-          if (!after) throw new Undone()
-        }
-        const overflows = (cell) =>
-          cell.drawnHeight !== undefined && cell.drawnHeight - cell.height >= HWPUNIT_PER_PX / 2
-        const checked = typeof mustFit === 'function' ? after.filter(mustFit(after)) : after
-        if (mustFit && checked.some(overflows)) {
-          status = 'no room'
-          throw new Undone()
-        }
-        finalAfter = after
-        status = 'done'
-        const now = ih.getCursorPosition()
-        return caret && now ? { ...now, cellIndex: caret.cellIdx } : now
-      },
-    })
-  } catch {
-    return status === 'no room' ? status : 'failed'
-  }
-  if (status === 'done' && finalAfter) onPlaced?.(finalAfter)
-  return status
-}
-
-/**
- * Hangul's H/W (셀 높이를 같게, 셀 너비를 같게) over the whole table, as Hancom Hangul 2024 does
- * them: the cells in each column (H, from the heights they draw at, so every row takes the
- * average) or each row (W) come out equally sized, and where rows hold different numbers of cells
- * the grid splits (table-sizes.mjs equalExtents). One snapshot, one undo step. A block on part of
- * the table sizes only its own cells within its edges, as Hangul's help has it (issue #299); a
- * block that leaves cells out or cuts through a merged cell is left alone with the reason. A table
- * inside a cell or a text box is sized the same way, through its path (nestedTableCommand).
- */
-export function equalizeTableCells(services, axis, ko, onMessage = undefined) {
-  const notify = (code, message) => {
-    if (typeof onMessage === 'function') onMessage(code, message)
-    else tellUser(message)
-  }
-  const ih = services?.getInputHandler?.()
-  const cursor = ih?.cursor
-  if (!ih || !cursor) return false
-  const inBlock = cursor.isInCellSelectionMode?.() === true
-  const context = inBlock ? cursor.getCellTableContext?.() : null
-  const pos = ih.getCursorPosition?.()
-  const sec = context?.sec ?? pos?.sectionIndex
-  const ppi = context?.ppi ?? pos?.parentParaIndex
-  const ci = context?.ci ?? pos?.controlIndex
-  if (ppi === undefined || ci === undefined) return false
-  if (outsideScope(services.wasm, context?.cellPath ?? pos?.cellPath)) return false
-  // a text box is a one-cell table to the engine, but it is not a table to Hangul
-  if (pos?.isTextBox && (pos.cellPath?.length ?? 0) < 2) return false
-  const at = { sec, ppi, ci }
-  let table
-  try {
-    table = tableCells(services.wasm, at)
-  } catch {
-    return false
-  }
-  const { dims, cells } = table
-  const selected = inBlock ? cursor.getSelectedCellRange?.() : null
-  const range = selected ? coveringRange(cells, selected) : null
-  // Hangul's help: the block must be a rectangle; one with cells left out (Ctrl+click) is not.
-  // The studio keeps a Ctrl+clicked cell's key even where the block does not reach it (its
-  // ctrlToggleCell takes any cell), so only the keys of cells inside the block count
-  const leftOut = [...(selected ? (cursor.getExcludedCells?.() ?? []) : [])].some((key) => {
-    const [row, col] = String(key).split(',').map(Number)
-    return (
-      row >= range.startRow && row <= range.endRow && col >= range.startCol && col <= range.endCol
-    )
+export function hancomDragCell(ih, edge, affected, pageX, pageY) {
+  const boxes = (ih?.cachedCellBboxes ?? []).filter((box) => affected.includes(box.cellIdx))
+  const along = edge.type === 'col' ? pageY : pageX
+  const beside = boxes.find((box) => {
+    const [from, to] = reach(box, crossOf(edge.type))
+    return (box.pageIndex ?? edge.pageIndex) === edge.pageIndex && along >= from && along <= to
   })
-  if (leftOut) {
-    notify(
-      'non_rectangular',
-      ko
-        ? '빼낸 칸이 있는 블록은 크기를 같게 할 수 없습니다. 직사각형으로 골라 주세요.'
-        : 'Not changed: the block leaves cells out. Select a rectangle of cells.',
-    )
-    return false
-  }
-  const whole =
-    !range ||
-    (range.startRow === 0 &&
-      range.startCol === 0 &&
-      range.endRow === dims.rowCount - 1 &&
-      range.endCol === dims.colCount - 1)
-  // a part of the table: only the block's cells, as Hangul does. The studio grows a block to the
-  // merged cells it touches (v0.9.3), so the block is already the range its cells cover. Were a
-  // merged cell still to cut through it, that is no rectangle of cells, and what Hangul would
-  // size then is not known
-  const touches = (cell, area) =>
-    cell.row <= area.endRow &&
-    cell.row + cell.rowSpan - 1 >= area.startRow &&
-    cell.col <= area.endCol &&
-    cell.col + cell.colSpan - 1 >= area.startCol
-  if (!whole && cells.some((cell) => touches(cell, range) && !touches(cell, selected))) {
-    notify(
-      'merged_boundary',
-      ko
-        ? '합친 칸이 블록 경계에 걸쳐 있어 크기를 같게 하지 않았습니다. 합친 칸을 모두 넣어 골라 주세요.'
-        : 'Not changed: a merged cell crosses the block’s edge. Select it whole.',
-    )
-    return false
-  }
-  // A block on part of the table hands the engine its own cells only, so the others keep the
-  // sizes they store; the engine places those from their stored sizes. Widths draw as stored, but
-  // heights are planned from what the rows draw at, and a row held up by its text (or by a taller
-  // cell beside it) draws taller than its cells store. A block can be placed among cells the
-  // engine places by their stored heights only where its own top and bottom lie where they draw;
-  // elsewhere every cell around it would have to store a new height, which Hangul's help does
-  // not ask for, so that is told and left alone
-  let extents
-  let blockFits
-  if (axis === 'height' && !whole) {
-    const stored = cells.map((cell) => ({ ...cell, drawnHeight: undefined }))
-    const drawnAt = cellExtents(cells, 'row')
-    const storedAt = cellExtents(stored, 'row')
-    const edge = (at, i, end) => at?.[i]?.[end ? 1 : 0]
-    const blockCells = cells
-      .map((cell, i) => i)
-      .filter(
-        (i) =>
-          cells[i].row >= range.startRow &&
-          cells[i].row + cells[i].rowSpan - 1 <= range.endRow &&
-          cells[i].col >= range.startCol &&
-          cells[i].col + cells[i].colSpan - 1 <= range.endCol,
-      )
-    const top = Math.min(...blockCells.map((i) => edge(storedAt, i, false)))
-    const bottom = Math.max(...blockCells.map((i) => edge(storedAt, i, true)))
-    const topDrawn = Math.min(...blockCells.map((i) => edge(drawnAt, i, false)))
-    const bottomDrawn = Math.max(...blockCells.map((i) => edge(drawnAt, i, true)))
-    if (
-      !drawnAt ||
-      !storedAt ||
-      Math.abs(top - topDrawn) >= HWPUNIT_PER_PX / 2 ||
-      Math.abs(bottom - bottomDrawn) >= HWPUNIT_PER_PX / 2
-    ) {
-      notify(
-        'block_height_overflow',
-        ko
-          ? '블록 위나 블록 안의 줄이 저장된 높이보다 크게 그려져 있어 블록만 높이를 같게 할 수 없습니다. 표 전체를 골라 주세요.'
-          : 'Not changed: rows at or above the block draw taller than they store. Select the whole table.',
-      )
-      return false
-    }
-    extents = equalExtents(stored, 'row', 0, range)
-    // the block's cells as placed: within its columns and between its top and bottom
-    blockFits = (after) => {
-      const placed = cellExtents(
-        after.map((cell) => ({ ...cell, drawnHeight: undefined })),
-        'row',
-      )
-      return (cell, i) =>
-        cell.col >= range.startCol &&
-        cell.col + cell.colSpan - 1 <= range.endCol &&
-        placed !== null &&
-        placed[i][0] > top - HWPUNIT_PER_PX / 2 &&
-        placed[i][1] < bottom + HWPUNIT_PER_PX / 2
-    }
-  } else {
-    extents = equalExtents(cells, axis === 'height' ? 'row' : 'col', 0, whole ? null : range)
-  }
-  if (extents === null) {
-    notify(
-      'unknown_layout',
-      ko
-        ? '칸들의 자리를 알 수 없어 크기를 같게 하지 않았습니다.'
-        : 'Not changed: the places of the cells could not be told.',
-    )
-    return false
-  }
-  if (extents.length === 0) return false
-  const operationType = axis === 'height' ? 'equalizeRowHeights' : 'equalizeColumnWidths'
-  const status = applyCellExtents(ih, at, cells, extents, axis === 'height', operationType, {
-    // Hangul never leaves a cell shorter than its text: where one draws taller than its share,
-    // the table grows until every share holds it (2026-10-31, four lines in A1: every row
-    // takes their height)
-    refit:
-      axis === 'height' && whole
-        ? (after) => equalExtents(after, 'row', textLeast(after))
-        : undefined,
-    // a block keeps its edges, so a share too low for its text is put back rather than grown
-    // into the rows below it
-    mustFit: blockFits,
-  })
-  if (status === 'no room') {
-    notify(
-      'no_room',
-      ko
-        ? '칸의 글이 같은 높이에 들어가지 않아 높이를 같게 하지 않았습니다.'
-        : 'Not changed: a cell’s text does not fit in an equal share of the block.',
-    )
-  }
-  if (status !== 'done') return false
-  ih.updateCellSelection?.()
-  return true
+  return (beside ?? boxes[0])?.cellIdx
 }
 
 /**
- * A horizontal border dragged with the mouse, as Hangul's help has it (표 크기 조절: "아래쪽으로
- * 끌면 표의 크기가 늘어납니다"): the row above the border grows or shrinks from the height it draws
- * at, and the table with it; cells merged over that row take the change too. With Alt held the
- * row below gives way instead (Hangul's Alt+끌기), as Alt+arrow moves a boundary (moveBoundary);
- * at the table's bottom edge there is no row below, so the table grows. The studio worked both
- * from the stored heights (282 against about 1,280 drawn): the plain drag stopped after about
- * 1 mm, and the Alt drag grew every row a little instead of moving the boundary. The drag is
- * written here, in one snapshot, and [] tells the studio it is done; null leaves it to the
- * studio (studio-hancom-row-drag), as for column borders and tables inside a cell.
+ * The table a line is dragged on: its bridge, its numbers and its path when it is inside a cell or
+ * a text box, with the cell block when that is on this table.
  */
-export function hancomRowDragUpdates(ih, state, delta, alt) {
-  if (state?.edge?.type !== 'row' || !ih?.wasm) return null
-  const ref = state.tableRef
-  if (!ref || (ref.path?.length ?? 0) > 1) return null
-  let cells
-  try {
-    cells = tableCells(ih.wasm, ref).cells
-  } catch {
-    return null
-  }
-  const affected = cells.find((cell) => state.affectedCellIndices?.includes(cell.cellIdx))
-  if (!affected) return null
-  const row = affected.row + affected.rowSpan - 1
-  const last = Math.max(...cells.map((cell) => cell.row + cell.rowSpan)) - 1
-  const updates =
-    alt && row < last
-      ? moveBoundary(cells, 'row', row, delta)
-      : resizeLines(cells, 'row', row, row, delta)
-  if (applyCellSizes(ih, ref, updates, 'resizeTableCells', cells)) {
-    if (ih.cursor?.isInCellSelectionMode?.()) ih.updateCellSelection?.()
-  }
-  return []
-}
-
-/**
- * The bounds of a vertical border's drag, narrowed so that no cell gets thinner than Hangul lets
- * it (its left and right margins and 1 mm): the studio stopped at 0.7 mm, where the letters of a
- * cell run into the next one. With a cell block only its own rows move (studio-hancom-column-drag).
- */
-export function hancomColumnDragBounds(ih, edge, affectedCellIndices, pos, bounds) {
-  const ref = ih?.cachedTableRef
-  const boxes = ih?.cachedCellBboxes
-  if (edge?.type !== 'col' || !ref || !boxes || !ih.wasm) return bounds
-  const inner = (ref.path?.length ?? 0) > 1
-  const wasm = inner ? innerTableBridge(ih.wasm, { ...ref, path: ref.path, told: true }) : ih.wasm
-  const block = ih.cursor?.isInCellSelectionMode?.() ? ih.cursor.getSelectedCellRange?.() : null
-  const inBlock = (box) =>
-    !block ||
-    (box.row <= block.endRow &&
-      box.row + box.rowSpan > block.startRow &&
-      box.col <= block.endCol &&
-      box.col + box.colSpan > block.startCol)
-  const moving = boxes.filter((box) => affectedCellIndices.includes(box.cellIdx) && inBlock(box))
-  const beside = boxes.filter(
-    (box) =>
-      !affectedCellIndices.includes(box.cellIdx) &&
-      moving.some((m) => box.row < m.row + m.rowSpan && box.row + box.rowSpan > m.row),
-  )
-  const table = tablePropsAt(wasm, ref)
-  const leastPx = (box) => {
-    try {
-      const least = leastWidthOf(
-        wasm.getCellProperties(ref.sec, ref.ppi, ref.ci, box.cellIdx),
-        table,
-      )
-      return least === undefined ? Number.NaN : least / HWPUNIT_PER_PX
-    } catch {
-      return Number.NaN
-    }
-  }
-  return columnDragBounds([...moving, ...beside], pos, leastPx, bounds)
-}
-
-/**
- * The block's table, with its range grown over the merged cells it cuts through, or null. A table
- * inside a cell or a text box is reached through its path (nestedTableCommand).
- */
-function blockTable(services) {
-  const ih = services?.getInputHandler?.()
-  const cursor = ih?.cursor
-  const context = cursor?.getCellTableContext?.()
-  const range = cursor?.getSelectedCellRange?.()
-  if (!ih || !context || !range) return null
-  if (outsideScope(services.wasm, context.cellPath)) return null
-  let table
-  try {
-    table = tableCells(services.wasm, context)
-  } catch {
-    return null
-  }
-  return { ih, at: context, cells: table.cells, range: coveringRange(table.cells, range) }
-}
-
-/** One key press of the table size keys (HWPUNIT, about 1 mm). */
-const SIZE_STEP = 300
-
-/** The cell in `cells` that covers grid point `{ row, col }`, or undefined. */
-function cellAtPoint(cells, point) {
-  if (!point) return undefined
-  return cells.find(
-    (cell) =>
-      point.row >= cell.row &&
-      point.row < cell.row + cell.rowSpan &&
-      point.col >= cell.col &&
-      point.col < cell.col + cell.colSpan,
-  )
-}
-
-/**
- * Alt+arrow in a cell block: the boundary after the block's focus cell (end column/row for
- * forward selection) moves by one step and the column/row beyond it takes the opposite change,
- * so the table keeps its size, as Hangul does. A merged cell across that boundary stays as it is.
- */
-function resizeCellBlock(services, direction) {
-  const block = blockTable(services)
-  if (!block) return false
-  const horizontal = direction === 'left' || direction === 'right'
-  const step = direction === 'right' || direction === 'down' ? SIZE_STEP : -SIZE_STEP
-  const focusCell = cellAtPoint(block.cells, block.ih.cursor?.getCellSelectionFocus?.())
-  const boundary = focusCell
-    ? horizontal
-      ? focusCell.col + focusCell.colSpan - 1
-      : focusCell.row + focusCell.rowSpan - 1
-    : horizontal
-      ? block.range.endCol
-      : block.range.endRow
-  const updates = moveBoundary(block.cells, horizontal ? 'col' : 'row', boundary, step)
-  if (!applyCellSizes(block.ih, block.at, updates, 'resizeCellBlock', block.cells)) return false
-  block.ih.updateCellSelection?.()
-  return true
-}
-
-/**
- * Ctrl+arrow in a cell block: the selected rows or columns change size and the table grows or
- * shrinks with them, as Hangul does; a row from the height it draws at. Merged cells take the
- * step times the selected columns/rows they span. One snapshot, so one undo step.
- */
-export function resizeRowColumnBlock(services, direction) {
-  if (direction !== 'left' && direction !== 'right' && direction !== 'up' && direction !== 'down') {
-    return false
-  }
-  const block = blockTable(services)
-  if (!block) return false
-  const horizontal = direction === 'left' || direction === 'right'
-  const step = direction === 'right' || direction === 'down' ? SIZE_STEP : -SIZE_STEP
-  const updates = resizeLines(
-    block.cells,
-    horizontal ? 'col' : 'row',
-    horizontal ? block.range.startCol : block.range.startRow,
-    horizontal ? block.range.endCol : block.range.endRow,
-    step,
-  )
-  if (!applyCellSizes(block.ih, block.at, updates, 'resizeRowColumnBlock', block.cells))
-    return false
-  block.ih.updateCellSelection?.()
-  return true
-}
-
-/** Hangul's Shift+arrow step on one cell (HWPUNIT, 1 mm), the engine's resizeTableCell step. */
-const CELL_STEP = 283
-
-/**
- * Shift+arrow in a cell block: the right/bottom boundary of the block's focus cell moves across
- * every selected cell on that boundary and the adjacent neighbour cells on the far side move
- * oppositely, as Hancom Hangul 2024 does; the cells outside the block stay, so the grid splits or
- * re-aligns while the table keeps its outer size. One snapshot, so one undo step. Works on single
- * cells, multi-cell blocks, merged-cell tables, reopened files, and nested tables (via path).
- *
- * Both axes use table-sizes.mjs moveBlockEdge + setTableCellExtents (vendor/rhwp-core patch 0027)
- * so merged neighbours matched by a multi-cell block, split/collapsed grids, and drawn row heights
- * all follow Hangul's rules. For vertical moves where text no longer fits, the change is undone.
- * After a grid rebuild the cell selection's anchor, focus, and table dimensions are refreshed so
- * repeated Shift+arrow presses stay locked on the same cells.
- */
-export function resizeSelectedCell(services, direction) {
-  const ih = services?.getInputHandler?.()
-  const cursor = ih?.cursor
-  const context = cursor?.getCellTableContext?.()
-  const range = cursor?.getSelectedCellRange?.()
-  if (!ih || !context || !range) return false
-  if (direction !== 'left' && direction !== 'right' && direction !== 'up' && direction !== 'down') {
-    return false
-  }
-  if (outsideScope(services.wasm, context.cellPath)) return false
-  let cells
-  try {
-    cells = tableCells(services.wasm, context).cells
-  } catch {
-    return false
-  }
-  const vertical = direction === 'up' || direction === 'down'
-  const forward = direction === 'right' || direction === 'down'
-  const focus = cursor.getCellSelectionFocus?.() ?? null
-  const extents = moveBlockEdge(
-    cells,
-    vertical ? 'row' : 'col',
+function draggedTable(ih, { tableRef: ref, edge }) {
+  const { sec, ppi, ci } = ref
+  const inner = depthOf(ref.path) > 1
+  const target = inner && { sec, ppi, ci, path: tablePathOf(ref.path), where: 'cell', told: true }
+  const at = { sec, ppi, ci, page: edge.pageIndex }
+  const { cursor } = ih
+  const held = cursor.isInCellSelectionMode?.() ? cursor.getCellTableContext?.() : null
+  const isThis = (one) =>
+    one?.sec === sec &&
+    one.ppi === ppi &&
+    one.ci === ci &&
+    (inner ? sameTable(one.cellPath, target) : depthOf(one.cellPath) < 2)
+  const range =
+    isThis(held) && !cursor.isProtectedCellSelectionMode?.()
+      ? cursor.getSelectedCellRange?.()
+      : null
+  const block = range && {
     range,
-    forward ? CELL_STEP : -CELL_STEP,
-    focus,
-  )
-  if (!extents) return false
-  const captured = cursor.captureCellSelection?.() ?? null
-  const anchorCell = captured ? cellAtPoint(cells, captured.anchor) : null
-  const focusCell = captured ? cellAtPoint(cells, captured.focus) : null
-  const extentOf = (cell) => (cell ? extents.find((e) => e.cellIdx === cell.cellIdx) : null)
-  const status = applyCellExtents(ih, context, cells, extents, vertical, 'resizeTableCell', {
-    mustFit: vertical,
-    selectionBefore: captured ? { mode: 'cellBlock', state: captured } : null,
-    onPlaced: (after) => {
-      if (!captured || typeof cursor.restoreCellSelection !== 'function') return
-      const nextAnchor = placedCell(after, vertical, anchorCell, extentOf(anchorCell))
-      const nextFocus = placedCell(after, vertical, focusCell, extentOf(focusCell))
-      if (!nextAnchor || !nextFocus) return
-      const excluded = (captured.excluded ?? []).map((key) => {
-        const [r, c] = String(key).split(',').map(Number)
-        const cell = cellAtPoint(cells, { row: r, col: c })
-        const moved = placedCell(after, vertical, cell, extentOf(cell))
-        return moved ? `${moved.row},${moved.col}` : key
-      })
-      cursor.restoreCellSelection({
-        ...captured,
-        anchor: { row: nextAnchor.row, col: nextAnchor.col },
-        focus: { row: nextFocus.row, col: nextFocus.col },
-        excluded,
-      })
-    },
+    excluded: cursor.getExcludedCells?.() ?? new Set(),
+    state: cursor.captureCellSelection?.() ?? null,
+  }
+  return { target, at, wasm: target ? innerTableBridge(ih.wasm, target) : ih.wasm, block }
+}
+
+/**
+ * Where a dragged table line is, from where the pointer is (`wanted`, page px): it does not go
+ * further than the cells beside it can give way, which a column does down to its margins and 1 mm
+ * (the studio stopped at 0.7 mm, where the letters of a cell run into the next one). How low a row
+ * gets its text says when the drag ends. Called at every move of the mouse, so what the cells allow
+ * is kept with the drag for each way of dragging.
+ */
+export function hancomDragPosition(ih, state, wanted, e) {
+  const { grow, alone } = dragKeys(e)
+  const way = grow ? 'grow' : alone ? 'alone' : 'move'
+  const limits = (state.ieumLimits ??= {})
+  try {
+    limits[way] ??= dragLimits(ih, state, way)
+  } catch {
+    limits[way] = { min: state.minResizePos, max: state.maxResizePos }
+  }
+  return Math.min(Math.max(wanted, limits[way].min), limits[way].max)
+}
+
+function dragLimits(ih, state, way) {
+  const { edge, bboxes, affectedCellIndices, borderOriginalPos: pos, ieumCell } = state
+  const axis = edge.type
+  const { at, wasm, block } = draggedTable(ih, state)
+  const boxes = bboxes.filter((box) => (box.pageIndex ?? edge.pageIndex) === edge.pageIndex)
+  const cell = boxes.find((box) => box.cellIdx === ieumCell)
+  const inBlock = (box) => block !== null && holdsCell(block.range, box)
+  const ending = boxes.filter((box) => affectedCellIndices.includes(box.cellIdx))
+  const moving = ending.filter((box) => {
+    if (way === 'grow' || !cell) return true
+    return inBlock(cell) ? inBlock(box) : way === 'move' || box === cell
   })
-  if (status !== 'done') return false
-  ih.updateCellSelection?.()
-  return true
+  const overlaps = (a, b) => {
+    const [[from, to], [start, end]] = [reach(a, crossOf(axis)), reach(b, crossOf(axis))]
+    return from < end - 1 && to > start + 1
+  }
+  const beyond = boxes.filter(
+    (box) => Math.abs(reach(box, axis)[0] - pos) <= 1 && moving.some((own) => overlaps(own, box)),
+  )
+  const table = axis === 'col' ? tablePropsAt(wasm, at) : null
+  const leastPx = (box) => {
+    const least =
+      axis === 'col'
+        ? leastWidthOf(wasm.getCellProperties(at.sec, at.ppi, at.ci, box.cellIdx), table)
+        : MIN_CELL_SIZE
+    return (least ?? Number.NaN) / HWPUNIT_PER_PX
+  }
+  const lying = (box) => {
+    const [x, end] = reach(box, axis)
+    return { cellIdx: box.cellIdx, x, w: end - x }
+  }
+  const free = { min: -Infinity, max: Infinity }
+  return lineDragBounds(
+    (way === 'grow' ? moving : [...moving, ...beyond]).map(lying),
+    pos,
+    leastPx,
+    free,
+  )
+}
+
+/**
+ * The end of a drag of a table line, by `delta` (HWPUNIT): table-commands.mjs dragLine, one undo
+ * step. The studio sized the cells itself, by the heights they store (282 against about 1,280
+ * drawn), and knew one way of dragging (studio-hancom-line-drag). False leaves the drag to it, where
+ * the table cannot be read.
+ */
+export function hancomDragLine(ih, state, delta, e) {
+  try {
+    const { target, at, wasm, block } = draggedTable(ih, state)
+    const pos = ih.getCursorPosition()
+    const level = target ? target.path.length - 1 : 0
+    const own = target
+      ? throughTable(pos?.cellPath, target.path)
+      : pos?.sectionIndex === at.sec &&
+        pos.parentParaIndex === at.ppi &&
+        (pos.cellPath?.[0]?.controlIndex ?? pos.controlIndex) === at.ci
+    const cells = readCells(wasm, at)
+    const here = {
+      ih: {
+        wasm,
+        executeOperation: (desc) =>
+          ih.executeOperation({
+            ...desc,
+            operation: (bridge) =>
+              target ? editInner(bridge, target, desc.operation) : desc.operation(bridge),
+          }),
+        updateCellSelection: () => ih.updateCellSelection?.(),
+      },
+      cursor: ih.cursor,
+      pos,
+      at,
+      cells,
+      block,
+      caret: own ? cells[pos.cellPath?.[level]?.cellIndex ?? pos.cellIndex] : null,
+      caretTo: (cellIndex) => ({
+        ...pos,
+        ...(level === (pos.cellPath?.length ?? 1) - 1 ? { cellIndex } : {}),
+        cellPath: pos.cellPath?.map((step, i) => (i === level ? { ...step, cellIndex } : step)),
+      }),
+    }
+    tableCommands.dragLine(here, {
+      axis: state.edge.type,
+      cellIdx: state.ieumCell,
+      delta,
+      ...dragKeys(e),
+    })
+    return true
+  } catch (error) {
+    console.warn('[hancom-keys] a dragged table line could not be read:', error)
+    return false
+  }
 }
 
 /**
@@ -5110,82 +4432,6 @@ function selectedTableOf(ih, wasm) {
   }
 }
 
-/** Hangul's T in table-object selection: flips the table in place, one undo step. */
-function transposeSelectedTable(services, ko) {
-  const ih = services.getInputHandler()
-  const table = selectedTableOf(ih, services.wasm)
-  if (!ih || !table) return false
-  if ((table.ref.cellPath?.length ?? 0) > 1) {
-    tellUser(
-      ko ? '표 안의 표는 아직 뒤집을 수 없습니다.' : 'A table inside a cell cannot be flipped yet.',
-    )
-    return false
-  }
-  let flipped = false
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType: 'transposeTable',
-      operation: (wasm) => {
-        const done = wasm.transposeTableCellsInPlace(table.ref.sec, table.ref.ppi, table.ref.ci)
-        if (!done?.ok) return null
-        flipped = true
-        return ih.getCursorPosition()
-      },
-    })
-  } catch {
-    return false
-  }
-  if (flipped) services.eventBus.emit('table-object-selection-changed', true)
-  return flipped
-}
-
-/** L/C in table-object selection: the border or background dialog for the whole table. */
-function openSelectedTableBorder(services, studio, tab) {
-  const ih = services.getInputHandler()
-  const table = selectedTableOf(ih, services.wasm)
-  if (!ih || !table || !studio.TableCellPropsDialog) return false
-  if (outsideScope(services.wasm, table.ref.cellPath)) return false
-  // Hangul's L/C on a selected table: the table's own border and fill (개체 속성의 테두리·채우기)
-  const { ref } = table
-  const dialog = new studio.TableCellPropsDialog(
-    services.wasm,
-    services.eventBus,
-    { sec: ref.sec, ppi: ref.ppi, ci: ref.ci },
-    0,
-    'table',
-    services,
-  )
-  dialog.show()
-  const at = (dialog.tabs ?? []).findIndex((button) => button.dataset?.tab === tab)
-  if (at !== -1) dialog.switchTab?.(at)
-  return true
-}
-
-/**
- * Shift+arrow on a selected table: every column (row) grows or shrinks by one step, a row from
- * the height it draws at, and merged cells by the columns (rows) they span. One undo step.
- */
-function resizeSelectedTable(services, direction) {
-  const ih = services.getInputHandler()
-  const table = selectedTableOf(ih, services.wasm)
-  if (!ih || !table) return false
-  if (outsideScope(services.wasm, table.ref.cellPath)) return false
-  const at = { sec: table.ref.sec, ppi: table.ref.ppi, ci: table.ref.ci }
-  let cells
-  try {
-    cells = tableCells(services.wasm, at).cells
-  } catch {
-    return false
-  }
-  const horizontal = direction === 'left' || direction === 'right'
-  const step = direction === 'right' || direction === 'down' ? SIZE_STEP : -SIZE_STEP
-  const updates = resizeAll(cells, horizontal ? 'col' : 'row', step)
-  if (!applyCellSizes(ih, at, updates, 'resizeTableObject', cells)) return false
-  services.eventBus.emit('table-object-selection-changed', true)
-  return true
-}
-
 /** Shift+PageUp/Down: the selected table goes to the front/back of the objects. */
 function orderSelectedTable(services, mode) {
   const ih = services.getInputHandler()
@@ -5211,30 +4457,14 @@ function orderSelectedTable(services, mode) {
   return moved
 }
 
-/** Shift+Home/End: the table goes in front of or behind the text around it. */
-function wrapSelectedTable(services, mode) {
-  const ih = services.getInputHandler()
-  const table = selectedTableOf(ih, services.wasm)
-  if (!ih || !table) return false
-  if ((table.ref.cellPath?.length ?? 0) > 1) return false
-  const textWrap = mode === 'front' ? 'InFrontOfText' : 'BehindText'
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType: 'tableWrap',
-      operation: (bridge) => {
-        const done = bridge.setTableProperties(table.ref.sec, table.ref.ppi, table.ref.ci, {
-          textWrap,
-        })
-        return done?.ok ? ih.getCursorPosition() : null
-      },
-    })
-  } catch {
-    return false
-  }
-  services.eventBus.emit('table-object-selection-changed', true)
-  return true
-}
+/** How a selected table stands in the text, by the names the keys and the menu use. */
+const TABLE_WRAPS = Object.freeze({
+  inline: { treatAsChar: true },
+  square: { treatAsChar: false, textWrap: 'Square' },
+  top: { treatAsChar: false, textWrap: 'TopAndBottom' },
+  front: { treatAsChar: false, textWrap: 'InFrontOfText' },
+  back: { treatAsChar: false, textWrap: 'BehindText' },
+})
 
 /** The 쪽 번호 매기기 dialog, built on the studio's own dialog base (handed in, not imported). */
 function pageNumberDialog(ModalDialog, ko, start, onApply) {
@@ -5333,7 +4563,89 @@ export function hancomCommands(locale, studio = {}) {
   toastSink = studio.showToast ?? toastSink
   insertTabCommand = studio.InsertTabCommand ?? insertTabCommand
   modalDialog = studio.ModalDialog ?? modalDialog
+  tableGrid = studio.TableCreateDialog ?? tableGrid
+  /**
+   * One of the studio's commands with its work done here; its name and its place stay. `execute`
+   * is handed the studio's own command too.
+   */
+  const instead = (id, execute, more = {}) => {
+    const own = studio.commandOf?.(id)
+    return {
+      canExecute: (ctx) => ctx.inTable && !ctx.isFormMode,
+      label: id,
+      ...own,
+      id,
+      ...more,
+      execute(services, params) {
+        execute(services, params, own)
+        // a dialog keeps the focus; closing it gives it back to the page
+        if (!more.opensDialog) services.getInputHandler()?.focus?.()
+      },
+    }
+  }
+  const { insertLines, deleteLines, mergeSelected, cutAtCaret, joinNext, equalize } = tableCommands
+  const asks = { opensDialog: true }
+  const sizes = {
+    canExecute: (ctx) => (ctx.inTable || ctx.inCellSelectionMode) && !ctx.isFormMode,
+  }
   const commands = [
+    instead(
+      'table:create',
+      (services, params) => {
+        // the menu and the keys open the dialog, as in Hangul; the toolbar's button its grid. A
+        // finger has no other way to a size than typing, so there it is the grid too
+        const { anchorEl } = params ?? {}
+        const button = anchorEl?.closest?.('#menu-bar') ? undefined : anchorEl
+        const byFinger = globalThis.matchMedia?.('(pointer: coarse)').matches === true
+        if (button || byFinger) tableDialogs.tableGrid(services, button)
+        else tableDialogs.createTable(services)
+      },
+      asks,
+    ),
+    // in a cell block the menus copy, cut and delete the cells, as the keys do there
+    ...['edit:copy', 'edit:cut', 'edit:delete'].flatMap((id) => {
+      const own = studio.commandOf?.(id)
+      if (!own) return []
+      const inBlock = (ctx) =>
+        ctx.hasDocument && ctx.inCellSelectionMode && (id === 'edit:copy' || !ctx.isFormMode)
+      return {
+        ...own,
+        canExecute: (ctx) => own.canExecute?.(ctx) === true || inBlock(ctx),
+        execute(services, params) {
+          const ih = services.getInputHandler()
+          if (!ih?.cursor?.isInCellSelectionMode?.()) own.execute(services, params)
+          else if (id === 'edit:delete') clearCellBlock(ih)
+          else copyCellBlock(ih, id === 'edit:cut')
+        },
+      }
+    }),
+    instead('table:insert-row-above', (services) => insertLines(services, 'row', true)),
+    instead('table:insert-row-below', (services) => insertLines(services, 'row', false)),
+    instead('table:insert-col-left', (services) => insertLines(services, 'col', true)),
+    instead('table:insert-col-right', (services) => insertLines(services, 'col', false)),
+    instead('table:delete-row', (services) => deleteLines(services, 'row')),
+    instead('table:delete-col', (services) => deleteLines(services, 'col')),
+    instead('table:cell-merge', mergeSelected),
+    // the studio has these two turned off: it could not store such sizes
+    instead('table:cell-height-equal', (services) => equalize(services, 'row'), sizes),
+    instead('table:cell-width-equal', (services) => equalize(services, 'col'), sizes),
+    instead('table:split', cutAtCaret),
+    instead('table:attach', joinNext),
+    instead('table:cell-split', tableDialogs.splitCells, asks),
+    instead('table:insert-row-col', tableDialogs.insertLines, asks),
+    instead('table:delete-row-col', tableDialogs.deleteLines, asks),
+    instead('table:cell-props', (services) => tableDialogs.props(services), asks),
+    instead(
+      'format:object-properties',
+      // a selected table has the same dialog; other objects keep the studio's
+      (services, params, own) =>
+        services.getInputHandler()?.isInTableObjectSelection?.()
+          ? tableDialogs.props(services)
+          : own?.execute(services, params),
+      asks,
+    ),
+    instead('table:border-each', (services) => tableDialogs.cellLook(services), asks),
+    instead('table:border-one', (services) => tableDialogs.cellLook(services, { one: true }), asks),
     {
       id: 'ieum:delete-line',
       label: ko ? '한 줄 지우기' : 'Delete Line',
@@ -5442,11 +4754,12 @@ export function hancomCommands(locale, studio = {}) {
     },
     {
       id: 'ieum:table-transpose',
+      opensDialog: true,
       label: ko ? '표 뒤집기' : 'Flip Table',
       shortcutLabel: 'T',
-      canExecute: (ctx) => ctx.inTableObjectSelection && !ctx.isFormMode,
+      canExecute: (ctx) => (ctx.inTable || ctx.inTableObjectSelection) && !ctx.isFormMode,
       execute(services) {
-        transposeSelectedTable(services, ko)
+        tableDialogs.flipTable(services)
       },
     },
     {
@@ -5456,7 +4769,7 @@ export function hancomCommands(locale, studio = {}) {
       shortcutLabel: 'L',
       canExecute: (ctx) => ctx.inTableObjectSelection && !ctx.isFormMode,
       execute(services) {
-        openSelectedTableBorder(services, studio, 'border')
+        tableDialogs.props(services, { tab: 'border' })
       },
     },
     {
@@ -5466,7 +4779,7 @@ export function hancomCommands(locale, studio = {}) {
       shortcutLabel: 'C',
       canExecute: (ctx) => ctx.inTableObjectSelection && !ctx.isFormMode,
       execute(services) {
-        openSelectedTableBorder(services, studio, 'background')
+        tableDialogs.props(services, { tab: 'background' })
       },
     },
     ...[
@@ -5495,9 +4808,18 @@ export function hancomCommands(locale, studio = {}) {
       shortcutLabel: key,
       canExecute: (ctx) => ctx.inCellSelectionMode && !ctx.isFormMode,
       execute(services) {
-        openCellBlockBorder(services, studio, applyMode, tab)
+        openCellBlockBorder(services, applyMode === 'asOne', tab)
       },
     })),
+    {
+      id: 'ieum:table-clear-cells',
+      label: ko ? '셀 지우기' : 'Clear Cells',
+      shortcutLabel: 'Ctrl+E',
+      canExecute: (ctx) => ctx.inCellSelectionMode && !ctx.isFormMode,
+      execute(services) {
+        clearCellBlock(services.getInputHandler())
+      },
+    },
     {
       id: 'ieum:table-auto-fill',
       label: ko ? '표 자동 채우기' : 'Table Auto Fill',
@@ -5511,8 +4833,18 @@ export function hancomCommands(locale, studio = {}) {
       id: 'ieum:table-insert-row-below',
       label: ko ? '아래에 줄 추가' : 'Insert Row Below',
       canExecute: (ctx) => ctx.inTable && !ctx.isFormMode,
+      // Ctrl+Enter is Hangul's 줄 추가하기: the caret goes into the new row
       execute(services) {
-        insertRowBelow(services)
+        tableCommands.insertLines(services, 'row', false, 1, { follow: true })
+      },
+    },
+    {
+      id: 'ieum:table-append-row',
+      label: ko ? '끝에 줄 추가' : 'Append Row',
+      canExecute: (ctx) => ctx.inTable && !ctx.isFormMode,
+      // Tab in the last cell: the caret goes on into the new row's first cell
+      execute(services) {
+        tableCommands.insertLines(services, 'row', false, 1, { follow: true, fromStart: true })
       },
     },
     {
@@ -5520,7 +4852,7 @@ export function hancomCommands(locale, studio = {}) {
       label: ko ? '표 크기 조절' : 'Resize Table',
       canExecute: (ctx) => ctx.inTableObjectSelection && !ctx.isFormMode,
       execute(services, params) {
-        resizeSelectedTable(services, params?.direction)
+        tableCommands.resizeTable(services, params?.direction)
       },
     },
     {
@@ -5536,7 +4868,8 @@ export function hancomCommands(locale, studio = {}) {
       label: ko ? '표 글자 배치' : 'Table Text Wrap',
       canExecute: (ctx) => ctx.inTableObjectSelection && !ctx.isFormMode,
       execute(services, params) {
-        wrapSelectedTable(services, params?.mode === 'back' ? 'back' : 'front')
+        const table = TABLE_WRAPS[params?.mode] ?? TABLE_WRAPS.front
+        tableCommands.changeProps(services, { table })
       },
     },
     {
@@ -5544,15 +4877,16 @@ export function hancomCommands(locale, studio = {}) {
       label: ko ? '셀 블록 크기 조절' : 'Resize Cell Block',
       canExecute: (ctx) => ctx.inCellSelectionMode && !ctx.isFormMode,
       execute(services, params) {
-        resizeCellBlock(services, params?.direction)
+        tableCommands.moveLine(services, params?.direction)
       },
     },
     {
       id: 'ieum:table-row-column-resize',
       label: ko ? '줄/칸 전체 크기 조절' : 'Resize Row/Column',
-      canExecute: (ctx) => ctx.inCellSelectionMode && !ctx.isFormMode,
+      // with the caret in a cell (Ctrl+Alt+arrow) its own row or column
+      canExecute: (ctx) => ctx.inTable && !ctx.isFormMode,
       execute(services, params) {
-        resizeRowColumnBlock(services, params?.direction)
+        tableCommands.resizeSelected(services, params?.direction)
       },
     },
     {
@@ -5560,7 +4894,7 @@ export function hancomCommands(locale, studio = {}) {
       label: ko ? '셀 크기 조절' : 'Resize Cell',
       canExecute: (ctx) => ctx.inCellSelectionMode && !ctx.isFormMode,
       execute(services, params) {
-        resizeSelectedCell(services, params?.direction)
+        tableCommands.moveCellEdge(services, params?.direction)
       },
     },
   )
@@ -5738,7 +5072,10 @@ export function changeHeadLevel(services, delta) {
   }
 }
 
-/** Menu items for the new commands, each after a studio item: [command, after, Korean, English]. */
+/**
+ * Menu items for the new commands, each after a studio item, or before it with a ^: [command,
+ * after, Korean, English].
+ */
 export const MENU_ITEMS = [
   ['ieum:page-number', 'page:new-page-num', '쪽 번호 매기기', 'Page Numbering'],
   ['ieum:find-backward', 'edit:find-again', '거꾸로 찾기', 'Find Backward'],
@@ -5746,6 +5083,12 @@ export const MENU_ITEMS = [
   ['ieum:hanja', 'ieum:insert-date', '한자로 바꾸기', 'Convert to Hanja'],
   ['ieum:table-transpose', 'table:transpose-copy', '표 뒤집기', 'Flip Table'],
   ['ieum:table-auto-fill', 'table:cell-width-equal', '표 자동 채우기', 'Table Auto Fill'],
+  // Hangul has these in its table menus; the studio had them under the right button only
+  ['table:split', 'table:delete-row-col', '표 나누기', 'Split Table'],
+  ['table:attach', 'table:split', '표 붙이기', 'Join Tables'],
+  ['table:delete', 'table:attach', '표 지우기', 'Delete Table'],
+  ['table:caption-toggle', 'table:cell-props', '캡션 넣기', 'Caption'],
+  ['table:formula', '^table:block-formula', '계산식', 'Formula'],
   // Hangul keeps 문서 정보 at the end of its File menu, after printing
   ['ieum:document-info', 'file:print', '문서 정보', 'Document Information'],
 ]
@@ -5765,7 +5108,8 @@ export function installHancomMenuItems(doc, locale, mac = onMac()) {
     }
   }
   for (const [id, after, nameKo, nameEn] of MENU_ITEMS) {
-    const anchor = doc.querySelector(`.md-item[data-cmd="${after}"]`)
+    const before = after.startsWith('^')
+    const anchor = doc.querySelector(`.md-item[data-cmd="${before ? after.slice(1) : after}"]`)
     if (!anchor || doc.querySelector(`.md-item[data-cmd="${id}"]`)) continue
     const item = doc.createElement('div')
     item.className = 'md-item'
@@ -5776,7 +5120,8 @@ export function installHancomMenuItems(doc, locale, mac = onMac()) {
     label.className = 'md-label'
     label.textContent = ko ? nameKo : nameEn
     item.append(icon, label)
-    anchor.after(item)
+    if (before) anchor.before(item)
+    else anchor.after(item)
   }
 }
 
@@ -5789,6 +5134,7 @@ export function studioCommandIds() {
     }
   }
   for (const [, id] of ADDED_SHORTCUTS) ids.add(id)
-  for (const id of Object.keys(LABELS)) ids.add(id)
+  for (const [id] of MENU_ITEMS) ids.add(id)
+  for (const id of [...Object.keys(LABELS), ...tableMenuCommands()]) ids.add(id)
   return [...ids].filter((id) => !id.startsWith('ieum:')).sort()
 }

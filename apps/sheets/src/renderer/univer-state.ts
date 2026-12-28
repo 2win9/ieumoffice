@@ -54,6 +54,11 @@ export async function runAfterCellEditorCommit(
 /// Column intervals (inclusive) of one row whose cells fed a wrap measure.
 export type WrapMeasureCoverage = Array<readonly [number, number]>
 
+/// A link whose `ref` covers more than one cell.
+export interface HyperlinkArea extends IRange {
+  readonly target: string
+}
+
 export interface LazyWorkbookState {
   /// Mutable only in its `sessionId`: a sidecar crash drops the session
   /// server-side, and recovery re-opens the file to adopt a live one
@@ -113,7 +118,11 @@ export interface LazyWorkbookState {
   /// Defined names the Univer engine rejected at install — preserved verbatim
   /// by the declarative defined-names save.
   readonly uninstalledDefinedNames: Set<string>
+  /// The file's links by sheet, keyed by their first cell.
   readonly hyperlinkTargets: Map<string, Map<string, string>>
+  /// The file's links that cover more than one cell, keyed the same way. Read
+  /// both through `fileHyperlinkAt`.
+  readonly hyperlinkAreas: Map<string, Map<string, HyperlinkArea>>
   readonly frozenStripKeys: Map<string, string>
   /// Where each sheet's filter button came from: the worksheet's own
   /// autoFilter (saveable) or a table part (whose filter lives in the table
