@@ -63,6 +63,7 @@ The menu follows where you right-click:
 ## Content
 
 - Text boxes, shapes (fill/stroke/shadow), pictures (crop/replace), tables, charts (column/bar/line/pie..., editable data).
+- **Chart Design** tab: appears when a chart is selected. **Quick Layout** arranges the title, legend and labels in one go, and **Change Chart Type** switches to another kind. In a selected chart, click a bar or line to pick its series, and once more to pick that one alone and give it its own color.
 - Masters and layouts: unify fonts, placeholders and backgrounds; new slides inherit the chosen layout.
 - Theme colors and fonts follow the theme.
 

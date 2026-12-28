@@ -63,6 +63,7 @@ El menú depende de dónde haga clic derecho:
 ## Contenido
 
 - Cuadros de texto, formas (relleno/contorno/sombra), imágenes (recortar/reemplazar), tablas, gráficos (columnas/barras/líneas/circulos, …, con datos editables).
+- Pestaña **Diseño de gráfico**: aparece al seleccionar un gráfico. **Diseño rápido** coloca de una vez el título, la leyenda y las etiquetas, y **Cambiar tipo de gráfico** cambia el tipo. En el gráfico seleccionado, un clic en una barra o línea elige su serie y otro clic solo ese elemento, al que puede dar su propio color.
 - Patrones y diseños: unifican fuentes, marcadores de posición y fondos; las diapositivas nuevas heredan el diseño elegido.
 - Los colores y las fuentes del tema siguen al tema.
 
