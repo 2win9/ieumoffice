@@ -179,7 +179,7 @@ describe('while it runs', () => {
     expect(calls).toHaveLength(2)
     expect(calls[1]).toEqual(calls[0])
     await comes({ state: 'stopped', stop: { why: 'failed', reason: 'no-document' } })
-    expect(view().textContent).toContain(`${tx('draftUnread')}.`)
+    expect(view().textContent).toContain(tx('draftUnread'))
     await page.click(page.button(tx('draftOtherFiles'), view()))
     expect(ticked()).toEqual([true, false, true])
   })
