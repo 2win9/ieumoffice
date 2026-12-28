@@ -63,6 +63,7 @@ O menu depende de onde clicou com o botão direito:
 ## Conteúdo
 
 - Caixas de texto, formas (preenchimento/contorno/sombra), imagens (cortar/substituir), tabelas, gráficos (colunas/barras/linha/pizza, com dados editáveis).
+- Guia **Design do Gráfico**: aparece quando um gráfico está selecionado. **Layout Rápido** organiza de uma vez o título, a legenda e os rótulos, e **Alterar Tipo de Gráfico** troca o tipo. No gráfico selecionado, clique em uma barra ou linha para escolher a série e clique de novo para escolher só aquele item e dar a ele uma cor própria.
 - Mestres e layouts: unificam fontes, marcadores e planos de fundo; os slides novos herdam o layout escolhido.
 - As cores e fontes do tema seguem o tema.
 

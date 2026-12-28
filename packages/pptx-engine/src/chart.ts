@@ -181,6 +181,9 @@ export interface ChartAxisStyle {
   lineColor?: string
   /** <c:spPr><a:ln><a:noFill/>: the axis line is not drawn (labels/ticks unaffected) */
   lineHidden?: boolean
+  /** Value axis: it meets the categories at their ticks, not between them (c:crossBetween
+   *  midCat, which PowerPoint also takes an area chart that does not say to mean) */
+  onTicks?: boolean
   /** Major tick marks stand out from the axis line (c:majorTickMark out or cross) */
   majorTickOut?: boolean
   gridColor?: string
@@ -1422,7 +1425,11 @@ export function parseChartXml(
     // non-deleted one (c:delete≠1); the secondary system's hidden category axis is skipped
     const valAxNode = valAxes.find((a) => a?.['c:axPos']?.['@_val'] === 'l') ?? valAxes[0]
     const valAx = parseAxis(valAxNode, theme)
-    if (valAx) model.valAxis = valAx
+    if (valAx) {
+      const meets = valAxNode?.['c:crossBetween']?.['@_val']
+      if (meets === 'midCat' || (meets === undefined && kind === 'area')) valAx.onTicks = true
+      model.valAxis = valAx
+    }
     // Secondary value axis (combo dual axes): min/max/style handed to the render layer to draw the right-side ticks
     if (secValAxNode) {
       const valAx2 = parseAxis(secValAxNode, theme)

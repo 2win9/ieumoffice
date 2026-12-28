@@ -11,6 +11,11 @@ export const CANVAS_COLORS = {
   /** the outline of the selection handles, and the edge of a white selection frame: dark next to
    * white reads on any slide */
   selectionEdge: '#232425',
+  /** handles on the series or the data point picked inside a chart */
+  chartPick: {
+    fill: '#ffffff',
+    stroke: 'rgba(60,60,67,0.9)',
+  },
   /** the path a part eraser has swept and the loop Lasso Select is drawing; grey reads on any slide */
   inkGesture: {
     eraser: 'rgba(128,128,128,0.45)',

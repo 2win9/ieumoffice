@@ -63,6 +63,7 @@ Menu menyesuaikan tempat Anda klik:
 ## Isi
 
 - Kotak teks, bentuk (isian/goresan/bayang), gambar (pangkas/ganti), tabel, bagan (kolom/baris/garis/pie, data dapat diedit).
+- Tab **Desain Bagan**: muncul saat bagan dipilih. **Tata Letak Cepat** mengatur judul, legenda, dan label sekaligus, dan **Ubah Tipe Bagan** mengganti jenisnya. Pada bagan yang dipilih, klik batang atau garis untuk memilih serinya, lalu klik sekali lagi untuk memilih yang itu saja dan memberinya warna sendiri.
 - Master dan tata letak: menyatukan font, placeholder, dan latar; slide baru mewarisi tata letak yang dipilih.
 - Warna dan font tema mengikuti tema.
 
