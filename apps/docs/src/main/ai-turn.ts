@@ -20,7 +20,11 @@ import {
 import { sharedSubscriptionStatuses } from '@genoffice/ai-provider/subscription'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { withOffDocumentKinds } from '@genoffice/electron-utils/ai-create-guard'
-import { aiRunRefusal, type AiRunOwner } from '@genoffice/electron-utils/ai-run-guard'
+import {
+  aiRunRefusal,
+  checkedToolResult,
+  type AiRunOwner,
+} from '@genoffice/electron-utils/ai-run-guard'
 import {
   aiStreamErrorChunk,
   resolveAiRun,
@@ -150,10 +154,11 @@ export async function runAiTurn(request: AiStreamRequest, caller: AiTurnCaller):
         // only a turn of the person's conversation may run on an ACP agent (decision 0192)
         ...(request.interactive === true
           ? {
-              onAcpToolCall: (toolCall) => {
+              onAcpToolCall: async (toolCall) => {
                 answerStarted()
                 out.flush()
-                return caller.runAcpTool(toolCall, controller.signal)
+                const result = await caller.runAcpTool(toolCall, controller.signal)
+                return checkedToolResult({ ...owner, provider, model: config.model }, result)
               },
               onAcpNativeDone: () => {
                 acpNative = true

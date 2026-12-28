@@ -8188,7 +8188,8 @@ function registerHomeIpc(): void {
       readStarredFiles(),
       readStarredGroupMap,
     )
-    return listKnowledgeFiles(starred)
+    const files = listKnowledgeFiles(starred)
+    return driveService?.knowledge.list(files) ?? files
   })
 
   ipcMain.handle('kb:search', async (event, raw: unknown): Promise<unknown> => {
@@ -8204,6 +8205,8 @@ function registerHomeIpc(): void {
     const starred = store.pathsIndexedAsOnDisk(readStarredFiles())
     // a group-scoped ask searches its group only: a further filter on the set above, never a wider one
     const inScope = kbRunScopes.narrow(event.sender.id, raw, starred, readStarredGroupMap)
+    // copies of Drive files are not quoted to a free connection
+    const quotable = driveService?.knowledge.searchable(inScope) ?? inScope
     // a scope that also holds a project searches that folder's AI-visible files too
     const projectId = kbRunScopes.projectOf(event.sender.id, raw)
     const within = projectId ? await projectFolderServices().tools.visibleTest(projectId) : null
@@ -8218,10 +8221,14 @@ function registerHomeIpc(): void {
           snippetText: (h.snippet ?? []).map((part) => part.text).join(''),
         })),
       q,
-      inScope,
+      quotable,
       Math.min(limit, 20),
       within,
       (paths) => store.pathsIndexedAsOnDisk(paths),
+    )
+    driveService?.knowledge.noteRead(
+      event.sender,
+      hits.map((hit) => hit.path),
     )
     return hits
   })
@@ -8242,9 +8249,10 @@ function registerHomeIpc(): void {
     const starredAllowed =
       readStarredFiles().includes(path) &&
       kbRunScopes.narrow(owner, raw, [path], readStarredGroupMap).includes(path)
+    driveService?.knowledge.assertReadable(path)
     // anything else is read only as a file of the run's project: visibility,
     // unsaved changes, size and the "not on this PC" question all apply there
-    return readKnowledgeOrProjectPage(
+    const page = await readKnowledgeOrProjectPage(
       path,
       offset,
       starredAllowed,
@@ -8252,6 +8260,16 @@ function registerHomeIpc(): void {
         ? (target, at) => projectFolderServices().tools.readPath(owner, projectId, target, at)
         : null,
     )
+    driveService?.knowledge.noteRead(event.sender, [path])
+    return page
+  })
+
+  // The question panel begins an empty conversation: what the one before read
+  // from Drive is no longer in what it sends. An editor's tab keeps its mark until
+  // it closes, for the content may be in its document.
+  ipcMain.handle('kb:new-conversation', (event): void => {
+    const kind = projectWindowOf(event.sender.id)?.kind
+    if (kind === 'home' || kind === 'project') driveService?.forgetMaterials(event.sender.id)
   })
 
   ipcMain.handle('kb:create-document', async (event, raw: unknown): Promise<unknown> => {
@@ -11904,10 +11922,12 @@ const markdownImportDeps: MarkdownImportDeps = {
       ...(typeof reason === 'string' ? { reason } : {}),
     }
   },
-  openCopy: (path, title) => {
+  openCopy: (path, title, source) => {
     if (!tabManager) return null
     const tabId = tabManager.openHwpTab(path, { untitledCopy: { title } })
-    return tabManager.webContentsForTab(tabId) ?? null
+    const contents = tabManager.webContentsForTab(tabId) ?? null
+    if (contents) driveService?.trackMaterials(contents, [source])
+    return contents
   },
   queueHandoff: (contents, handoff) => queueSkillHandoffFor(contents, handoff),
   newId: () => randomUUID(),
