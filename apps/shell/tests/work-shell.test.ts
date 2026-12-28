@@ -1,5 +1,5 @@
 /** The work in the shell: what `ShellProjectWork` hears and tells, and the lines of index.ts */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PROJECT_WORK_CHANNELS, PROJECT_WORK_EVENTS } from '@genoffice/project-store/work-api'
@@ -167,6 +167,14 @@ describe('the shell', () => {
     open = []
     shell.detached = [{ path, id: 8 }]
     own.tabsChanged()
+    await app.until(() => app.documents().length === 0)
+  })
+
+  it('forgets a made document whose file is gone once the person is back in the app', async () => {
+    await request('A')
+    await app.until(() => standing()['A.md'] === 'done')
+    rmSync(join(app.root, 'A.md'))
+    own.looked()
     await app.until(() => app.documents().length === 0)
   })
 

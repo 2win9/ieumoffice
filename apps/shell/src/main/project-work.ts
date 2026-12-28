@@ -314,7 +314,14 @@ export class ShellProjectWork {
 
   /** Another tab is shown, or the shell window got the focus */
   looked(): void {
-    if (this.isStarted) this.attention.looked()
+    if (!this.isStarted) return
+    this.attention.looked()
+    this.filesChanged()
+  }
+
+  /** Files may be gone: the person deleted some, or comes back from another program */
+  filesChanged(): void {
+    if (this.isStarted && !this.isClosed) void this.work.filesChanged()
   }
 
   moved(oldPath: string, newPath: string): void {
@@ -327,8 +334,10 @@ export class ShellProjectWork {
     this.made?.runEnded()
   }
 
+  /** The documents of a project or its shared content were read anew */
   sharedChanged(projectId: ProjectId): void {
     this.made?.sharedChanged(projectId)
+    this.filesChanged()
   }
 
   projectRemoved(projectId: ProjectId): void {

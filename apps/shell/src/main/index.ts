@@ -8646,6 +8646,7 @@ function registerHomeIpc(): void {
     removeRecentFiles(list)
     // the files were deliberately destroyed — stars must not survive as ghosts
     removeStarredFiles(list)
+    projectWork.filesChanged()
   })
 
   ipcMain.handle(HOME_CHANNELS.openTrash, async () => {

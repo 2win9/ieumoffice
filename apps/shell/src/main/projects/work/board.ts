@@ -424,6 +424,20 @@ export class WorkBoard {
     await this.keep(projectId)
   }
 
+  /** The files of these made documents are not there any more: they leave the work for good */
+  async leave(projectId: ProjectId, ids: readonly string[]): Promise<void> {
+    const project = this.projects.get(projectId)
+    if (!project) return
+    const without = (order: StoredOrder): StoredOrder => ({
+      ...order,
+      jobs: order.jobs.filter((job) => !isMade(job) || !ids.includes(job.id)),
+    })
+    project.record = { ...project.record, orders: project.record.orders.map(without) }
+    project.dropped = project.dropped.map((one) => ({ ...one, order: without(one.order) }))
+    this.prune(project)
+    await this.keep(projectId)
+  }
+
   /** A document or a folder of the project has another name: made files and materials follow */
   async moved(projectId: ProjectId, from: string, to: string): Promise<void> {
     const project = this.projects.get(projectId)

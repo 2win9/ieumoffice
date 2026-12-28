@@ -21,6 +21,7 @@ import { createClosing } from './closing'
 import { WorkConversation } from './conversation'
 import { DriveMarks } from './drive-marks'
 import type { WorkEvent } from './events'
+import { GoneDocuments } from './gone'
 import { WorkHappenings } from './happenings'
 import { createLanding } from './landing'
 import { createOpenReading } from './open-reading'
@@ -99,6 +100,7 @@ export class ProjectWork {
   private readonly conversation: WorkConversation
   private readonly marks: DriveMarks
   private readonly tasks: WorkTasks
+  private readonly gone: GoneDocuments
   private loading: Promise<void> | null = null
 
   constructor(private readonly deps: ProjectWorkDeps) {
@@ -140,6 +142,10 @@ export class ProjectWork {
       },
     })
     this.tasks = new WorkTasks(this.board)
+    this.gone = new GoneDocuments({
+      ...{ board: this.board, guide, log },
+      after: (ms, call) => clock.after(ms, call),
+    })
 
     const ai: WorkAiDeps = {
       runTurn: deps.runTurn,
@@ -288,6 +294,12 @@ export class ProjectWork {
       )
       if (from && to) await this.board.moved(projectId, from, to)
     }
+  }
+
+  /** Files may have been deleted, renamed or moved outside the app */
+  async filesChanged(): Promise<void> {
+    await this.load()
+    this.gone.look()
   }
 
   /** An AI run in a window ended */
