@@ -104,6 +104,7 @@ let kbOpenScope: ReturnType<typeof vi.fn<(group: unknown) => Promise<string>>>
 let kbCloseScope: ReturnType<typeof vi.fn<(scope: string) => Promise<void>>>
 let kbList: ReturnType<typeof vi.fn<(scope?: string) => Promise<(typeof LEASE)[]>>>
 let starred: (typeof LEASE)[]
+let kbNewConversation: ReturnType<typeof vi.fn<() => Promise<void>>>
 let groups: string[]
 /** the order the bridge and the provider were called in */
 let calls: string[]
@@ -154,12 +155,14 @@ beforeEach(() => {
   })
   kbCloseScope = vi.fn(async () => undefined)
   kbList = vi.fn(async () => starred)
+  kbNewConversation = vi.fn(async () => undefined)
   window.aiOffice = {
     kbList,
     kbSearch: vi.fn(async () => []),
     kbRead: vi.fn(async () => ({ text: '', totalChars: 0, offset: 0 })),
     kbOpenScope,
     kbCloseScope,
+    kbNewConversation,
     starredGroups: async () => groups,
     starred: async () => ({ totalAll: 1 }),
     aiGetSettings: async () => stored,
@@ -395,6 +398,16 @@ describe('on home', () => {
   beforeEach(() => {
     // main never gives home a project
     selection = { projectId: null, initialChatId: null }
+  })
+
+  it('tells main that a conversation begins when the panel comes and ends when it goes', async () => {
+    await home()
+    expect(kbNewConversation).toHaveBeenCalledTimes(1)
+    await ask('What about pets?')
+    await answer([{ type: 'delta', text: 'Allowed.' }, { type: 'done' }])
+    expect(kbNewConversation).toHaveBeenCalledTimes(1)
+    act(() => root.render(null))
+    expect(kbNewConversation).toHaveBeenCalledTimes(2)
   })
 
   it('has no project to choose and no chats of one', async () => {
@@ -645,14 +658,18 @@ describe('in the tab of a project', () => {
     await ask('Summarise the plan')
     await answer([{ type: 'delta', text: 'It has three parts.' }, { type: 'done' }])
     expect(texts()).toHaveLength(2)
+    kbNewConversation.mockClear()
     await click(host.querySelector('.ai-project-chat-button'))
     await click(host.querySelector('.ai-project-row-new'))
     expect(bridge.newChat).toHaveBeenCalledTimes(2)
     expect(texts()).toHaveLength(0)
+    // main may forget what the chat before had read
+    expect(kbNewConversation).toHaveBeenCalledTimes(1)
   })
 
   it('opens a chat the settings or an editor sent here, with other editors’ tools as one line', async () => {
     await renderPanel()
+    kbNewConversation.mockClear()
     await act(async () => {
       for (const listener of openChatListeners) listener({ projectId: 'p1', chatId: 'old-chat' })
       await settle()
@@ -663,6 +680,8 @@ describe('in the tab of a project', () => {
     expect(texts()[0]).toContain('What did we spend on paper?')
     expect(texts()[1]).toContain('About 120,000 won.')
     expect(host.querySelector('.ai-project-tool-summary')!.textContent).toContain('plan.docx')
+    // a saved chat is no new conversation: what was read in this tab still counts
+    expect(kbNewConversation).not.toHaveBeenCalled()
     // the reopened chat is the model's history for the next question
     await ask('And on ink?')
     expect(JSON.stringify(lastRequest().messages)).toContain('About 120,000 won.')

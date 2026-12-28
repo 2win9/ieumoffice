@@ -246,6 +246,8 @@ export interface HomeApi {
   kbSearch(query: { q: string; limit?: number }, scope?: string): Promise<KbSearchHit[]>
   /** one page of a corpus file's parsed text (path must be in kbList; with `scope`, in the run's group) */
   kbRead(path: string, offset: number, scope?: string): Promise<KbReadPage>
+  /** the panel holds an empty conversation from here on (not when a saved chat is opened) */
+  kbNewConversation(): Promise<void>
   /** open a run narrowed to one starred group; main mints the scope and keeps the narrowing.
    *  Rejects when the group has no starred files (the run must not widen to all).
    *  With a project chosen in the home ask: `{ group, projectId }`, the project folder

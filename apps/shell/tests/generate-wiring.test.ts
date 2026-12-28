@@ -68,7 +68,11 @@ describe('the shell wiring', () => {
       /openConversionResult\(doc\)[\s\S]*?driveService\?\.trackMaterials\(contents, doc\.sources\)/,
     )
     const drive = src('../src/main/drive/drive-ipc.ts')
-    expect(drive).toContain('isDrivePath: (path) => files.inCache(path)')
+    // the copies of opened Drive files, and the downloads the attach button made
+    expect(drive).toContain(
+      'files.inCache(path) || isInsideFolder(path, attachDir, process.platform)',
+    )
+    expect(drive).toContain('isDrivePath: isDriveCopy')
     expect(drive).toContain("setAiRunGuard('drive', runGuard.check)")
   })
 
