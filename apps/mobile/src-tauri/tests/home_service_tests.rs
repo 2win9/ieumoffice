@@ -316,6 +316,67 @@ fn linked_folders_report_lost_grants_and_relink_in_place() {
 }
 
 #[test]
+fn a_linked_folder_takes_another_name_in_the_app_only() {
+    let e = env();
+    let folder = e.link(TREE, "com~apple~CloudDocs");
+    e.bridge
+        .add_tree_file(TREE, "a.md", b"# a", "text/markdown", 100);
+    e.files.set_openable_formats(&["md".into()]);
+
+    let renamed = e.home.rename_folder(&folder.id, "  수업 자료 ").unwrap();
+    assert_eq!(renamed.id, folder.id);
+    assert_eq!(renamed.name, "수업 자료");
+    assert_eq!(renamed.original_name.as_deref(), Some("com~apple~CloudDocs"));
+    let json = serde_json::to_value(&renamed).unwrap();
+    assert_eq!(json["originalName"], "com~apple~CloudDocs");
+
+    // The folder still opens, and the recent row of its file names it the same way.
+    let entries = e.home.list_folder(&folder.id, &[]).unwrap();
+    e.home
+        .open_folder_entry(&folder.id, &entries[0].id)
+        .unwrap();
+    assert_eq!(
+        e.home.recent_meta().unwrap()[0].folder_name.as_deref(),
+        Some("수업 자료")
+    );
+
+    // Kept over a restart, and over linking the same folder again.
+    assert_eq!(e.restart().list_folders().unwrap()[0].name, "수업 자료");
+    e.bridge.set_next_pick_folder(TREE);
+    let relinked = e.home.link_folder(Some(&folder.id)).unwrap();
+    assert_eq!(relinked.name, "수업 자료");
+
+    // Another folder in its place goes by its own name.
+    let other = "content://tree/other";
+    e.bridge.add_tree(other, "Other");
+    e.bridge.set_next_pick_folder(other);
+    let replaced = e.home.link_folder(Some(&folder.id)).unwrap();
+    assert_eq!(replaced.name, "Other");
+    assert_eq!(replaced.original_name, None);
+
+    // Its own name is no given name.
+    e.home.rename_folder(&folder.id, "Mine").unwrap();
+    let back = e.home.rename_folder(&folder.id, "Other").unwrap();
+    assert_eq!(back.name, "Other");
+    assert_eq!(back.original_name, None);
+}
+
+#[test]
+fn a_folder_name_must_be_a_name() {
+    let e = env();
+    let folder = e.link(TREE, "Docs");
+    for bad in ["", "  ", "a/b", "a\\b"] {
+        assert_err(
+            e.home.rename_folder(&folder.id, bad).unwrap_err(),
+            MobileErrorCode::InvalidArgument,
+            "mobile.home.nameInvalid",
+        );
+    }
+    assert!(e.home.rename_folder("nope", "x").is_err());
+    assert_eq!(e.home.list_folders().unwrap()[0].name, "Docs");
+}
+
+#[test]
 fn folder_listing_shows_folders_then_openable_files_and_pictures_newest_first() {
     let e = env();
     let folder = e.link(TREE, "Docs");

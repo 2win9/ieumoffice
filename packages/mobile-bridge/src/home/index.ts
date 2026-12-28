@@ -87,6 +87,15 @@ export function linkFolder(client: MobileClient, replaceId?: string): Promise<Li
   return call(client, 'mobile_home_link_folder', withoutUndefined({ replaceId }))
 }
 
+/** Another name in the app only; the folder on the device keeps its own. */
+export function renameFolder(
+  client: MobileClient,
+  id: string,
+  name: string,
+): Promise<LinkedFolder> {
+  return call(client, 'mobile_home_rename_folder', { id, name })
+}
+
 export function unlinkFolder(client: MobileClient, id: string): Promise<UnlinkFolderResult> {
   return call(client, 'mobile_home_unlink_folder', { id })
 }

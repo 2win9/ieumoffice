@@ -14,6 +14,8 @@ export const fr = {
     "Ce dossier est introuvable. Si vous l'avez déplacé ou supprimé, liez-le à nouveau.",
   homeFolderLost: 'Le dossier est inaccessible. Liez-le à nouveau.',
   homeFolderMenu: 'Menu de {name}',
+  homeFolderRenameHint:
+    'Seul le nom affiché dans l’application change. Le dossier sur votre appareil s’appelle toujours « {name} ».',
   homeFolderRemove: 'Retirer',
   homeFolderRemoveTitle: 'Retirer le dossier « {name} » ?',
   homeFolderRemoveBody:

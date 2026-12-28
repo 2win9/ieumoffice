@@ -13,6 +13,8 @@ export const th = {
   homeFolderLostMissing: 'หาโฟลเดอร์นี้ไม่พบ ถ้าย้ายหรือลบไปแล้ว ให้เชื่อมอีกครั้ง',
   homeFolderLost: 'เข้าถึงโฟลเดอร์ไม่ได้ โปรดเชื่อมโฟลเดอร์อีกครั้ง',
   homeFolderMenu: 'เมนูของ {name}',
+  homeFolderRenameHint:
+    'เปลี่ยนเฉพาะชื่อที่แสดงในแอปเท่านั้น โฟลเดอร์ในอุปกรณ์ยังชื่อ “{name}” เหมือนเดิม',
   homeFolderRemove: 'นำออก',
   homeFolderRemoveTitle: 'นำโฟลเดอร์ "{name}" ออกไหม',
   homeFolderRemoveBody:
