@@ -9,7 +9,7 @@ import { AlignView } from './AlignView'
 import { ChangesView } from './ChangesView'
 import { DocumentsView } from './DocumentsView'
 import { FirstPick } from './FirstPick'
-import { focusSpot, spotOf, useKeptFocus, type FocusSpot } from './focus'
+import { focusSpot, spotOf, useKeptFocus } from './focus'
 import { ProjectAiProvider } from './project-ai'
 import { ProjectAiPanel } from './ProjectAiPanel'
 import { ProjectHead } from './ProjectHead'
@@ -17,6 +17,9 @@ import { ProjectSettings } from './ProjectSettings'
 import { SuggestionsView } from './SuggestionsView'
 import { useBundle } from './use-bundle'
 import type { ProjectView } from './views'
+import { PlanView } from './work/PlanView'
+import { QuestionView } from './work/QuestionView'
+import { useWork } from './work/use-work'
 import './project.css'
 
 /**
@@ -87,6 +90,7 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
   const tx = useProjectTabText('shell')
   const aiOn = useAiFeaturesOn()
   const { snapshot, state, reload } = useBundle(project.id)
+  const work = useWork(project.id)
   const [view, setView] = useState<ProjectView>({ kind: 'documents' })
   /** the settings as last asked for: once opened they stay, with what was typed in them */
   const [settings, setSettings] = useState<Extract<ProjectView, { kind: 'settings' }> | null>(null)
@@ -99,11 +103,19 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
 
   const missing = project.missing || state === 'missing'
   const mayPick = !!snapshot && !snapshot.newer && !snapshot.unwritable
-  const firstPick = view.kind === 'documents' && !!snapshot?.firstTime && !skipped && mayPick
-  const shown = firstPick ? 'pick' : view.kind
+  const plan = work.snapshot?.plan ?? null
+  // there is something to look at before any document was picked
+  const hasWork = !!plan || (work.snapshot?.documents.length ?? 0) > 0
+  const firstPick =
+    view.kind === 'documents' && !!snapshot?.firstTime && !skipped && mayPick && !hasWork
+  // the plan was started or thrown away, or AI was turned off
+  const isOver =
+    (view.kind === 'plan' && work.isRead && !plan) ||
+    ((view.kind === 'plan' || view.kind === 'question') && !aiOn)
+  const shown = firstPick ? 'pick' : isOver ? 'documents' : view.kind
 
   /** where the person was in the documents when another view opened */
-  const left = useRef<{ spot: FocusSpot | null; scroll: number } | null>(null)
+  const left = useRef<{ spot: Parameters<typeof focusSpot>[1]; scroll: number } | null>(null)
   const covered = useRef(false)
   covered.current = view.kind !== 'documents'
   const show = useCallback((next: ProjectView): void => {
@@ -123,6 +135,27 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
     if (shown === 'pick') setSkipped(true)
     setView({ kind: 'documents' })
   }, [shown])
+
+  const lastPlan = useRef(plan)
+  useLayoutEffect(() => {
+    if (!isOver) return
+    setView({ kind: 'documents' })
+    const node = main.current
+    const active = document.activeElement
+    // it closed without the person, who is typing beside it
+    if (active !== document.body && !node?.contains(active)) {
+      left.current = { spot: { element: active as HTMLElement, row: undefined }, scroll: 0 }
+      return
+    }
+    // where the documents of the plan stand now that it was started
+    const begun = lastPlan.current?.documents.find(({ id }) =>
+      work.snapshot?.documents.some((each) => each.id === id),
+    )
+    if (begun) left.current = { spot: { row: `work:${begun.id}` }, scroll: 0 }
+  }, [isOver, work.snapshot])
+  useLayoutEffect(() => {
+    if (plan) lastPlan.current = plan
+  }, [plan])
 
   const before = useRef(shown)
   useLayoutEffect(() => {
@@ -148,6 +181,36 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
     [project.id, show],
   )
 
+  // a plan the AI just made opens by itself over the documents, and nowhere else
+  const knownPlan = useRef<string | null | undefined>(undefined)
+  /** undefined until it was read whether there is one */
+  const planId = work.snapshot ? (plan?.id ?? null) : undefined
+  const watches = useRef(false)
+  watches.current = view.kind === 'documents' && aiOn
+  useEffect(() => {
+    if (planId === undefined) return
+    const isNew = !!planId && knownPlan.current !== undefined && knownPlan.current !== planId
+    knownPlan.current = planId
+    if (!isNew || !watches.current || document.visibilityState !== 'visible') return
+    const active = document.activeElement
+    const isInside = !!main.current?.contains(active)
+    if (isInside && active?.matches('input, select, textarea')) return
+    show({ kind: 'plan', quiet: !isInside && active !== document.body })
+  }, [planId, show])
+
+  const { reload: reloadWork } = work
+  useEffect(
+    () =>
+      window.projectWorkApi?.onShowWork(({ projectId, view: wanted, id }) => {
+        if (projectId !== project.id) return
+        if (wanted === 'question' && id !== undefined) show({ kind: 'question', id })
+        // the plan may be newer than what was read last
+        else if (wanted === 'plan') void reloadWork().then(() => show({ kind: 'plan' }))
+        else show({ kind: 'documents' })
+      }),
+    [project.id, show, reloadWork],
+  )
+
   // an editor's "[View]" or its picker: a section of the settings, else the documents
   useEffect(
     () =>
@@ -171,7 +234,9 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [shown, back])
 
-  const viewProps = snapshot && { projectId: project.id, snapshot, onBack: back, onShow: show }
+  // both are waited for: a project with work does not begin with the first picking
+  const viewProps = snapshot &&
+    work.isRead && { projectId: project.id, snapshot, onBack: back, onShow: show }
   return (
     <div className="project-tab">
       {aiOn && <ProjectAiPanel project={project} onShow={show} />}
@@ -222,10 +287,31 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
                 <ChangesView key={view.path} {...viewProps} path={view.path} />
               )}
               {view.kind === 'suggest' && <SuggestionsView {...viewProps} />}
+              {shown === 'plan' && plan && (
+                <PlanView
+                  key={plan.id}
+                  projectId={project.id}
+                  plan={plan}
+                  work={work}
+                  shared={viewProps.snapshot.shared}
+                  quiet={view.kind === 'plan' && !!view.quiet}
+                  onBack={back}
+                />
+              )}
+              {shown === 'question' && view.kind === 'question' && (
+                <QuestionView
+                  key={view.id}
+                  projectId={project.id}
+                  id={view.id}
+                  work={work}
+                  onBack={back}
+                />
+              )}
               <div hidden={shown !== 'documents'}>
                 <DocumentsView
                   projectId={project.id}
                   snapshot={viewProps.snapshot}
+                  work={work}
                   active={shown === 'documents'}
                   aiOn={aiOn}
                   reload={reload}

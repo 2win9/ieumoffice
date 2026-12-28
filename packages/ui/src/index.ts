@@ -773,6 +773,7 @@ export {
   type QuestionCardStatus,
   type QuestionCardSubmission,
 } from './AiQuestionCard'
+export { QuestionFields, useQuestionForm, type QuestionForm } from './question-form'
 export {
   AiQuestionReceipt,
   isQuestionToolActivity,

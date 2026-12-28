@@ -4,12 +4,15 @@ import { IconPlus } from '@genoffice/ui/icons'
 import { useProjectTabText } from '../i18n/project-tab'
 import { DocumentRows, type DocumentRowsProps } from './document-rows'
 import { sectionDrop, type DraggedDocument } from './section-drop'
+import type { RowItem } from './work/made-items'
 
 export interface DocumentSectionProps extends Pick<
   DocumentRowsProps,
-  'actions' | 'sharedNames' | 'trace' | 'onDrag'
+  'actions' | 'work' | 'sharedNames' | 'trace' | 'onDrag'
 > {
   rows: readonly DocumentRow[]
+  /** the same documents with those the AI is asked for, as the list shows them */
+  items: readonly RowItem[]
   dragged: DraggedDocument | null
   /** the section is on screen, not under another view */
   active: boolean
@@ -19,7 +22,7 @@ export interface DocumentSectionProps extends Pick<
 
 /** The documents the person makes: the ones aligning may change */
 export function DocumentSection(props: DocumentSectionProps): ReactElement {
-  const { rows, actions, active, onSeenMove } = props
+  const { rows, items, actions, active, onSeenMove } = props
   const tx = useProjectTabText('documents')
   const drop = sectionDrop('made', props.dragged, actions.setRole)
   const toConfirm = rows.filter((row) => row.changed > 0).length
@@ -59,8 +62,8 @@ export function DocumentSection(props: DocumentSectionProps): ReactElement {
           </button>
         )}
       </div>
-      <DocumentRows {...props} role="made" labelledBy="project-made" moved={moved}>
-        {rows.length === 0 && <p className="project-empty">{tx('madeEmpty')}</p>}
+      <DocumentRows {...props} rows={items} role="made" labelledBy="project-made" moved={moved}>
+        {items.length === 0 && <p className="project-empty">{tx('madeEmpty')}</p>}
       </DocumentRows>
     </section>
   )

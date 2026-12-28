@@ -45,15 +45,12 @@ import { keepDrafts, readDrafts } from './settings-drafts'
 import type { ProjectSettingsSection, ShowView } from './views'
 import './project-settings.css'
 
-const SECTIONS: readonly ProjectSettingsSection[] = [
-  'general',
-  'instructions',
-  'memory',
-  'files',
-  'chats',
-]
+/** Handing documents over has no section here yet */
+type ShownSection = Exclude<ProjectSettingsSection, 'work'>
 
-const SECTION_KEY: Record<Exclude<ProjectSettingsSection, 'general'>, ProjectsStringKey> = {
+const SECTIONS: readonly ShownSection[] = ['general', 'instructions', 'memory', 'files', 'chats']
+
+const SECTION_KEY: Record<Exclude<ShownSection, 'general'>, ProjectsStringKey> = {
   instructions: 'tabInstructions',
   memory: 'tabMemory',
   files: 'tabFiles',
@@ -151,7 +148,7 @@ export function ProjectSettings({
   const [loadFailed, setLoadFailed] = useState(false)
   // no chats while AI is off: a request for them shows the first section
   const sections = projectTabsShown(SECTIONS, aiOn)
-  const section = projectTabShown(asked, SECTIONS, aiOn)
+  const section = projectTabShown(asked === 'work' ? 'general' : asked, SECTIONS, aiOn)
   const [headNote, setHeadNote] = useState<Note | null>(null)
   /** a folder picked for a missing one that did not fit, and why (spec 5.1) */
   const [problem, setProblem] = useState<ProjectProblem | null>(null)

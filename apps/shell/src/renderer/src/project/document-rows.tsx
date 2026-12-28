@@ -14,8 +14,11 @@ import { generateEntryLabel } from '../generate/home-entry'
 import { useProjectTabText } from '../i18n/project-tab'
 import { folderOf } from './document-path'
 import { REFUSALS } from './refusal'
-import { RowMenu, type MenuPoint, type RowMenuItem } from './row-menu'
+import { MoreButton, RowMenu, type MenuPoint, type RowMenuItem } from './row-menu'
 import type { ShowView } from './views'
+import { toldBy, type RowItem } from './work/made-items'
+import { fromText, useWorkText } from './work/work-text'
+import { NewDocument, WorkRowContent, type WorkActions } from './work/WorkRows'
 
 /** What a row can have done to its document */
 export interface DocumentActions {
@@ -41,11 +44,13 @@ export interface Trace {
 }
 
 export interface DocumentRowsProps {
-  rows: readonly DocumentRow[]
+  rows: readonly RowItem[]
   role: DocumentRole
   /** the id of the heading that names the list */
   labelledBy: string
   actions: DocumentActions
+  /** null while AI is off */
+  work?: WorkActions | null
   /** names of the shared items by their ids */
   sharedNames: ReadonlyMap<string, string>
   trace?: Trace | null
@@ -56,6 +61,14 @@ export interface DocumentRowsProps {
   /** a last line in the same frame */
   children?: ReactNode
 }
+
+/** What a line is about, the same before and after its document is there (see `FocusSpot`) */
+export const rowOf = ({ document, work }: RowItem): string => {
+  if (document) return `document:${document.path}`
+  return work.state.kind === 'done' ? `document:${work.state.path}` : `work:${work.id}`
+}
+
+const nameOfRow = ({ document, work }: RowItem): string => (document ?? work).name
 
 /** Files dragged inside this page; another page has no use for the type */
 const DRAG_TYPE = 'application/x-genoffice-project-document'
@@ -68,20 +81,27 @@ const isInRow = (event: { target: EventTarget; currentTarget: EventTarget }): bo
  * from the row on to its buttons.
  */
 export function DocumentRows(props: DocumentRowsProps): ReactElement {
-  const { rows, role, actions } = props
+  const { rows, role, actions, work = null } = props
   const tx = useProjectTabText('documents')
+  const workTx = useWorkText()
   const { lang } = useI18n()
   const list = useRef<HTMLUListElement>(null)
   const [current, setCurrent] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ row: DocumentRow; at: MenuPoint } | null>(null)
-  const tabStop = rows.some((row) => row.path === current) ? current : rows[0]?.path
+  const [menu, setMenu] = useState<{ row: RowItem; at: MenuPoint } | null>(null)
+  const tabStop = rows.some((row) => row.id === current) ? current : rows[0]?.id
 
-  const focusRow = (path: string | undefined): void => {
+  const focusRow = (id: string | undefined): void => {
     const nodes = [...(list.current?.querySelectorAll<HTMLElement>('[role="row"]') ?? [])]
-    nodes[rows.findIndex((row) => row.path === path)]?.focus()
+    nodes[rows.findIndex((row) => row.id === id)]?.focus()
   }
 
-  const rowKeys = (event: KeyboardEvent, row: DocumentRow): void => {
+  const openRow = ({ document, work: job }: RowItem): void => {
+    if (document) actions.open(document.path)
+    else if (job.state.kind === 'done') actions.open(job.state.path)
+    else if (job.state.kind === 'asking') work?.answer(job.id)
+  }
+
+  const rowKeys = (event: KeyboardEvent, row: RowItem): void => {
     if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
     const index = rows.indexOf(row)
     const steps: Record<string, number> = {
@@ -91,17 +111,18 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
       End: rows.length - 1,
     }
     const next = steps[event.key]
-    if (next !== undefined) focusRow(rows[next]?.path)
+    if (next !== undefined) focusRow(rows[next]?.id)
     // these belong to the button when one in the row has the focus
     else if (isInRow(event)) return
-    else if (event.key === 'Enter') actions.open(row.path)
-    else if (event.key === ' ') actions.preview(row.path)
+    else if (event.key === 'Enter') openRow(row)
+    else if (event.key === ' ' && row.document) actions.preview(row.document.path)
     else return
     event.preventDefault()
   }
 
-  const openMenu = (event: MouseEvent<HTMLElement>, row: DocumentRow): void => {
+  const openMenu = (event: MouseEvent<HTMLElement>, row: RowItem): void => {
     event.preventDefault()
+    if (menuItems(row).length === 0) return
     // the menu key has no place of its own to tell
     const byPointer = !!(event.nativeEvent as PointerEvent).pointerType || event.button === 2
     const box = event.currentTarget.getBoundingClientRect()
@@ -114,7 +135,13 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
     })
   }
 
-  const menuItems = ({ path }: DocumentRow): RowMenuItem[] => {
+  const menuItems = ({ document, work: job }: RowItem): RowMenuItem[] => {
+    if (!document) {
+      return work && job.state.kind === 'stopped'
+        ? [{ key: 'take-off', label: workTx('takeOff'), run: () => work.takeOff(job.id) }]
+        : []
+    }
+    const { path } = document
     const { setRole, hideFromAi } = actions
     const other: DocumentRole = role === 'made' ? 'reference' : 'made'
     return [
@@ -146,33 +173,47 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
         <ul ref={list} role="grid" aria-labelledby={props.labelledBy} className="project-rows">
           {rows.map((row) => (
             <li
-              key={row.path}
+              key={row.id}
               role="row"
               className="project-row"
-              data-row={`document:${row.path}`}
+              data-row={rowOf(row)}
               data-row-main=""
-              tabIndex={row.path === tabStop ? 0 : -1}
-              draggable={!!actions.setRole}
+              tabIndex={row.id === tabStop ? 0 : -1}
+              draggable={!!row.document && !!actions.setRole}
               onDragStart={(event) => {
-                event.dataTransfer.setData(DRAG_TYPE, row.path)
+                if (!row.document) return
+                event.dataTransfer.setData(DRAG_TYPE, row.document.path)
                 event.dataTransfer.effectAllowed = 'move'
-                props.onDrag({ path: row.path, role })
+                props.onDrag({ path: row.document.path, role })
               }}
               onDragEnd={() => props.onDrag(null)}
-              onFocus={() => setCurrent(row.path)}
+              onFocus={() => setCurrent(row.id)}
               onKeyDown={(event) => rowKeys(event, row)}
               onContextMenu={(event) => openMenu(event, row)}
               onDoubleClick={(event) => {
-                if (!(event.target as Element).closest('button')) actions.open(row.path)
+                if (!(event.target as Element).closest('button')) openRow(row)
               }}
             >
-              <RowContent
-                {...props}
-                row={row}
-                reachable={row.path === tabStop}
-                menuOpen={menu?.row.path === row.path}
-                onMenu={(at) => setMenu({ row, at })}
-              />
+              {row.document ? (
+                <RowContent
+                  {...props}
+                  row={row.document}
+                  madeFrom={toldBy(row) === 'new' ? (row.work?.from ?? []) : null}
+                  reachable={row.id === tabStop}
+                  menuOpen={menu?.row.id === row.id}
+                  onMenu={(at) => setMenu({ row, at })}
+                />
+              ) : (
+                <WorkRowContent
+                  work={row.work}
+                  actions={work}
+                  open={actions.open}
+                  reachable={row.id === tabStop}
+                  hasMenu={menuItems(row).length > 0}
+                  menuOpen={menu?.row.id === row.id}
+                  onMenu={(at) => setMenu({ row, at })}
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -181,11 +222,11 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
       {menu && (
         <RowMenu
           at={menu.at}
-          label={menu.row.name}
+          label={nameOfRow(menu.row)}
           items={menuItems(menu.row)}
           onClose={(refocus) => {
             setMenu(null)
-            if (refocus) focusRow(menu.row.path)
+            if (refocus) focusRow(menu.row.id)
           }}
         />
       )}
@@ -195,6 +236,8 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
 
 interface RowContentProps extends DocumentRowsProps {
   row: DocumentRow
+  /** the AI made it and nobody opened it yet: what it was made from; null for any other */
+  madeFrom: readonly string[] | null
   /** its buttons are in the tab order: the list has its tab stop on this row */
   reachable: boolean
   menuOpen: boolean
@@ -202,11 +245,15 @@ interface RowContentProps extends DocumentRowsProps {
 }
 
 function RowContent(props: RowContentProps): ReactElement {
-  const { row, role, actions, trace, sharedNames, reachable } = props
+  const { row, role, actions, trace, sharedNames, reachable, madeFrom } = props
   const { state } = row
   const tx = useProjectTabText('documents')
   const shell = useProjectTabText('shell')
   const { lang } = useI18n()
+  const workTx = useWorkText()
+  const from =
+    (madeFrom && fromText(workTx, 'made', madeFrom)) ??
+    (row.madeFrom.length > 0 ? madeFromText(tx, row.madeFrom) : null)
   const [deciding, setDeciding] = useState(false)
   const tabIndex = reachable ? 0 : -1
   const { setRole } = actions
@@ -245,9 +292,7 @@ function RowContent(props: RowContentProps): ReactElement {
               </span>
             )}
           </div>
-          {row.madeFrom.length > 0 && (
-            <div className="project-row-sub">{madeFromText(tx, row.madeFrom)}</div>
-          )}
+          {from && <div className="project-row-sub">{from}</div>}
           {refusal && <div className="project-row-sub">{tx(refusal.why)}</div>}
           {props.moved?.has(row.path) && (
             <div className="project-row-sub">
@@ -319,30 +364,20 @@ function RowContent(props: RowContentProps): ReactElement {
             {button(tx('confirm'), () => actions.onShow({ kind: 'changes', path: row.path }))}
           </>
         )}
-        {state.kind === 'idle' && (
+        {state.kind === 'idle' && madeFrom && (
+          <NewDocument name={row.name} tabIndex={tabIndex} onOpen={() => actions.open(row.path)} />
+        )}
+        {state.kind === 'idle' && !madeFrom && (
           <span title={projectFullTime(state.editedAt, lang)}>{editedText(tx, state, lang)}</span>
         )}
       </div>
       <div role="gridcell" className="project-row-more">
-        <button
-          type="button"
-          className="project-icon-button"
+        <MoreButton
+          name={row.name}
           tabIndex={tabIndex}
-          aria-label={tx('menu', { name: row.name })}
-          aria-haspopup="menu"
-          aria-expanded={props.menuOpen}
-          onClick={(event) => {
-            const box = event.currentTarget.getBoundingClientRect()
-            const rightToLeft = document.documentElement.dir === 'rtl'
-            props.onMenu({ x: rightToLeft ? box.right : box.left, y: box.bottom + 4 })
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
-            <circle cx="3.2" cy="8" r="1.35" />
-            <circle cx="8" cy="8" r="1.35" />
-            <circle cx="12.8" cy="8" r="1.35" />
-          </svg>
-        </button>
+          open={props.menuOpen}
+          onMenu={props.onMenu}
+        />
       </div>
     </>
   )
