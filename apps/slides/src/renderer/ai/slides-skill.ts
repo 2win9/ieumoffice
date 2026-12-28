@@ -28,6 +28,7 @@ import {
 } from '@genoffice/pipelines/slides/writer-prompt'
 import {
   REPLY_COMMENT_TOOL,
+  commentForModel,
   executeReplyCommentTool,
   type ReplyCommentDeps,
 } from './comment-reply-tool'
@@ -377,7 +378,7 @@ const TOOLS: AgentToolDef[] = [
   {
     name: 'read_comments',
     description:
-      'List the deck\'s review comments in page order: page number, hidden flag, id "authorId:idx", author, ISO time and text. The ids are what apply_ops deleteComment takes — delete a comment only when the user asks.',
+      'List the deck\'s review comments in page order: page number, hidden flag, id "authorId:idx", author, ISO time, the comment it replies to, whether it is resolved, and text. The ids are what apply_ops deleteComment takes — delete a comment only when the user asks.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
   REPLY_COMMENT_TOOL,
@@ -1708,7 +1709,11 @@ async function executeTool(
         for (const c of list) {
           const author = c.author?.trim() ? c.author : 'Unknown author'
           const when = c.dt ? ` · ${c.dt}` : ''
-          lines.push(`- ${c.authorId}:${c.idx} · ${author}${when} · ${c.text}`)
+          const to = c.parent ? ` · reply to ${c.parent.authorId}:${c.parent.idx}` : ''
+          const done = c.resolved ? ' · resolved' : ''
+          lines.push(
+            `- ${c.authorId}:${c.idx} · ${author}${when}${to}${done} · ${commentForModel(c)}`,
+          )
         }
       })
       return {

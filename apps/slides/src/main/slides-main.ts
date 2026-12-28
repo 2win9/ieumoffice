@@ -144,7 +144,6 @@ import {
   parseMasterPart,
   EMU_PER_PT,
   slideDurableId,
-  getSlideComments,
   getSlideNotes,
   getSlideTransition,
   getSlideAdvanceTime,
@@ -156,7 +155,7 @@ import {
   readSlideSoundBytes,
   readSlideTransitionSoundBytes,
   readSlideTransitionSoundXml,
-  elementAltText,
+  spokenAltText,
   findGroupMember,
   isSupportedImageExt,
   pageMasterPath,
@@ -270,6 +269,7 @@ import type {
   SetLinkOp,
   CopyElementsOp,
   DeleteCommentOp,
+  ResolveCommentOp,
   DeleteElementOp,
   DeleteElementsOp,
   EditBackgroundOp,
@@ -398,6 +398,7 @@ import { initTemplateFonts, registerTemplateFontsIpc } from './template-fonts'
 import { registerTemplateCoverIpc } from './template-cover'
 import { registerTableIpc } from './table-ipc'
 import { registerMasterIpc } from './master-ipc'
+import { paneComments, registerAccessibilityIpc } from './accessibility-ipc'
 import { registerObjectsIpc } from './objects-ipc'
 import { clipboardHtml, registerPasteIpc } from './paste-ipc'
 import { registerSmartArtIpc } from './smartart-ipc'
@@ -2025,6 +2026,7 @@ export function registerSlidesIpc(): void {
     fill: fillPatch,
   })
   registerObjectsIpc(sessionTxn)
+  registerAccessibilityIpc(sessionTxn)
   registerSmartArtIpc(sessionTxn)
   registerPasteIpc(sessionTxn, (session, req) => journaledTxn(session, 'edit', req))
   registerShowIpc(sessionTxn)
@@ -3286,14 +3288,15 @@ export function registerSlidesIpc(): void {
     const el = sessions
       .get(e.sender.id)
       ?.opened.deck.slides[op.slideIndex]?.elements.find((x) => x.id === op.sourceId)
-    return el ? elementAltText(el) : ''
+    return el ? spokenAltText(el) : ''
   })
 
   ipcMain.handle('slides:set-alt-text', (e, op: SetAltTextOp) =>
     reparsedEdit(e, op.slideIndex, {
       op: 'setElementAltText',
       target: { slide: op.slideIndex, el: op.sourceId },
-      text: op.text,
+      ...(op.decorative === undefined ? {} : { decorative: op.decorative }),
+      ...(op.decorative ? {} : { text: op.text }),
     }),
   )
   ipcMain.handle('slides:group-elements', (e, op: GroupElementsOp) => {
@@ -5313,8 +5316,7 @@ export function registerSlidesIpc(): void {
 
   ipcMain.handle('slides:get-comments', (e, slideIndex: number) => {
     const session = sessions.get(e.sender.id)
-    const slide = session?.opened.deck.slides[slideIndex]
-    return session && slide ? getSlideComments(session.opened.archive, slide.path) : []
+    return session ? paneComments(session, slideIndex) : []
   })
 
   // Read-only snapshot of every page's comments in deck order (one array per slide,
@@ -5322,9 +5324,7 @@ export function registerSlidesIpc(): void {
   ipcMain.handle('slides:get-all-comments', (e) => {
     const session = sessions.get(e.sender.id)
     if (!session) return []
-    return session.opened.deck.slides.map((slide) =>
-      getSlideComments(session.opened.archive, slide.path),
-    )
+    return session.opened.deck.slides.map((_slide, i) => paneComments(session, i))
   })
 
   ipcMain.handle('slides:add-comment', (e, op: AddCommentOp) => {
@@ -5338,12 +5338,13 @@ export function registerSlidesIpc(): void {
           target: { slide: op.slideIndex },
           author: commentAuthorName(),
           text: op.text,
+          ...(op.parent ? { parent: op.parent } : {}),
         },
       ],
     })
     if (!r) return null
     markMetaDirty(session)
-    return getSlideComments(session.opened.archive, slide.path)
+    return paneComments(session, op.slideIndex)
   })
 
   ipcMain.handle('slides:delete-comment', (e, op: DeleteCommentOp) => {
@@ -5362,7 +5363,19 @@ export function registerSlidesIpc(): void {
     })
     if (!r) return null
     markMetaDirty(session)
-    return getSlideComments(session.opened.archive, slide.path)
+    return paneComments(session, op.slideIndex)
+  })
+
+  ipcMain.handle('slides:resolve-comment', (e, op: ResolveCommentOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const { slideIndex, authorId, idx, resolved } = op
+    const r = sessionTxn(session, {
+      ops: [{ op: 'resolveComment', target: { slide: slideIndex }, authorId, idx, resolved }],
+    })
+    if (!r) return null
+    markMetaDirty(session)
+    return paneComments(session, slideIndex)
   })
 
   // System clipboard while text-editing (menu commands are echoed back by the renderer per context)

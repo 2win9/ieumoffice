@@ -395,10 +395,19 @@ the new one.
 
 ### setElementAltText (not-ai-callable)
 
-`{text} — the alt text of an object; empty removes it`
+`{text?, decorative?:true|false} — the alt text of an object; empty removes it`
 
-Sets `<p:cNvPr descr>`. The slide is reparsed, so element ids change; the
+Sets `<p:cNvPr descr>`, or marks the object as decorative, which takes its text
+away; a text takes the mark away. The slide is reparsed, so element ids change; the
 record's `after.elementId` is the new one.
+
+### addTitle (not-ai-callable)
+
+`{text, hidden?:true} — a title for a slide that has none`
+
+Puts a title placeholder where the layout (or the master) has one, or with
+`hidden` right above the slide, where only screen readers and the outline find
+it. It becomes the first object of the slide; `created` has its id.
 
 ### formatPicture (not-ai-callable)
 

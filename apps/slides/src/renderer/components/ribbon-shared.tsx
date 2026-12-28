@@ -685,6 +685,9 @@ export interface Props {
   onToggleComments: () => void
   /** New comment: open the comments pane and focus the input */
   onNewComment: () => void
+  /** Check Accessibility: its pane is open */
+  accessibilityOpen: boolean
+  onToggleAccessibility: () => void
   /** Current page's comment count (button badge) */
   commentCount: number
   // ── Insert tab extensions ────────────────────────────────────────────────

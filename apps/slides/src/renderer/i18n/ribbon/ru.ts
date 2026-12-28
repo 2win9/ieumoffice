@@ -385,6 +385,9 @@ export const ru = {
   ribbonZoomJumpTip: 'Вставить кнопку навигации для перехода к указанному слайду во время показа',
   ribbonCurrentSlideSuffix: ' (текущий)',
   ribbonGroupComments: 'Примечания',
+  ribbonGroupAccessibility: 'Доступность',
+  ribbonAccessibilityTip:
+    'Находит то, что не дойдёт до людей, которые не видят слайды или видят их плохо',
   ribbonComment: 'Примечание',
   ribbonNewCommentTip:
     'Новое примечание на текущем слайде (сохраняется в pptx, видно в PowerPoint)',

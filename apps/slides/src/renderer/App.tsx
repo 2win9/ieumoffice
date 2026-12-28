@@ -28,7 +28,7 @@ import type {
   PasteSlideMode,
   SectionInfo,
   SetEffectsPatch,
-  SlideComment,
+  PaneComment,
 } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
 import { mergeBroadcastUpdate, mergeSlideUpdate, setDeckRefresh } from '../shared/slide-update'
@@ -196,6 +196,7 @@ import type { AnimPainterState } from './action-context'
 import { rememberRepeat } from './repeat-action'
 import { batched } from './history-batch'
 import { SelectionPane } from './components/SelectionPane'
+import { useAccessibility } from './use-accessibility'
 import { OpenFailed } from './components/OpenFailed'
 import { mergeOutline } from './merge-shapes'
 import { isTextUndoTarget, shouldRouteHistoryToDeck } from './undo-routing'
@@ -688,9 +689,9 @@ export function App() {
     window.addEventListener('mouseup', onUp)
   }, [])
   // ── Review tab: comments ────────────────────────────────────────────────
-  const [comments, setComments] = useState<SlideComment[]>([])
+  const [comments, setComments] = useState<PaneComment[]>([])
   /** Deck-order lists for the all-pages view (empty pages and hidden slides included) */
-  const [allComments, setAllComments] = useState<SlideComment[][]>([])
+  const [allComments, setAllComments] = useState<PaneComment[][]>([])
   /** Live summary for the AI context hint: total + 1-based pages that have comments */
   const commentSummary = useMemo(() => {
     const pages: number[] = []
@@ -1638,6 +1639,7 @@ export function App() {
         bottom: Math.min(r.top + maxY * scale, view?.bottom ?? Infinity),
         viewTop: view?.top ?? 0,
         viewBottom: view?.bottom ?? window.innerHeight,
+        viewRight: view?.right ?? window.innerWidth,
       }
       return rect.right <= rect.left || rect.bottom <= rect.top ? null : rect
     },
@@ -2045,6 +2047,26 @@ export function App() {
     await edit(ctxRef.current)
     setAnimations(await window.slidesApi.getAnimations(page))
   }, [])
+  const [showA11y, setShowA11y] = useState(false)
+  const openSelectionPane = useCallback(() => setShowSelPane(true), [])
+  const accessibilityPane = useAccessibility({
+    ctxRef,
+    slides,
+    sections,
+    current,
+    open: showA11y && hasDoc,
+    setOpen: setShowA11y,
+    openOrder: openSelectionPane,
+  })
+  /** The other panes open over it, and it is there again when they close */
+  const toggleAccessibility = useCallback(() => {
+    setShowA11y((v) => !v)
+    setShowFormat(false)
+    setShowBgFormat(false)
+    setShowComments(false)
+    setShowAnimPane(false)
+    setShowSelPane(false)
+  }, [])
   const toggleSelectionPane = useCallback(() => {
     setShowSelPane((v) => {
       if (!v) {
@@ -2277,8 +2299,12 @@ export function App() {
   }, [])
 
   const addComment = useCallback(
-    async (text: string) => {
-      const r = await window.slidesApi.addComment({ slideIndex: current, text })
+    async (text: string, parent?: PaneComment) => {
+      const r = await window.slidesApi.addComment({
+        slideIndex: current,
+        text,
+        ...(parent ? { parent: { authorId: parent.authorId, idx: parent.idx } } : {}),
+      })
       if (r) {
         setComments(r)
         setDirty(true)
@@ -2290,7 +2316,7 @@ export function App() {
   )
 
   const deleteComment = useCallback(
-    async (c: SlideComment) => {
+    async (c: PaneComment) => {
       const r = await window.slidesApi.deleteComment({
         slideIndex: current,
         authorId: c.authorId,
@@ -2301,6 +2327,23 @@ export function App() {
         setDirty(true)
         refreshComments()
       }
+    },
+    [current, refreshComments],
+  )
+
+  const resolveComment = useCallback(
+    async (c: PaneComment, resolved: boolean) => {
+      const { authorId, idx } = c
+      const r = await window.slidesApi.resolveComment({
+        slideIndex: current,
+        authorId,
+        idx,
+        resolved,
+      })
+      if (!r) return
+      setComments(r)
+      setDirty(true)
+      refreshComments()
     },
     [current, refreshComments],
   )
@@ -3855,6 +3898,8 @@ export function App() {
         commentsOpen={showComments}
         onToggleComments={() => (showComments ? setShowComments(false) : openComments(false))}
         onNewComment={() => openComments(true)}
+        accessibilityOpen={showA11y}
+        onToggleAccessibility={toggleAccessibility}
         commentCount={comments.length}
         onInsertIcon={(def, color) => void insertIcon(def, color)}
         onInsertChart={(kind) => void insertChart(kind)}
@@ -4832,8 +4877,10 @@ export function App() {
                     mode={commentsMode}
                     onModeChange={setCommentsMode}
                     focusNonce={commentsFocusNonce}
-                    onAdd={(text) => void addComment(text)}
+                    onAdd={(text, parent) => void addComment(text, parent)}
                     onDelete={(c) => void deleteComment(c)}
+                    onResolve={(c, resolved) => void resolveComment(c, resolved)}
+                    onShowTarget={(id) => setSelectedIds([id])}
                     onGoToSlide={goToCommentSlide}
                     onCollapse={() => setShowComments(false)}
                   />
@@ -4890,7 +4937,9 @@ export function App() {
                     }}
                     onCollapse={() => setShowSelPane(false)}
                   />
-                ) : null}
+                ) : (
+                  accessibilityPane
+                )}
                 {tweaksOpen && (
                   <SlidesTweaksPanel
                     lang={lang}

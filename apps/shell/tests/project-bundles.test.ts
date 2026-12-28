@@ -91,7 +91,12 @@ const { ProjectBundles } = await import('../src/main/project-bundles')
 
 let base: string
 let path: string
-let tabs: { shown: Map<string, number[]>; unloaded: string[]; held: Set<string> }
+let tabs: {
+  shown: Map<string, number[]>
+  unloaded: string[]
+  held: Set<string>
+  projects: string[]
+}
 let bundles: InstanceType<typeof ProjectBundles>
 const given = () => shell.given as BundleServiceDeps & AlignerDeps
 
@@ -104,7 +109,7 @@ beforeEach(() => {
   shell.copies = []
   shell.links = []
   shell.calls = []
-  tabs = { shown: new Map(), unloaded: [], held: new Set() }
+  tabs = { shown: new Map(), unloaded: [], held: new Set(), projects: [] }
   const manager = {
     openFilePaths: () => [...tabs.shown.keys(), ...tabs.unloaded],
     list: () => [
@@ -117,6 +122,7 @@ beforeEach(() => {
     tabIdForWebContents: (id: number) => (id === 7 ? 't0' : undefined),
     webContentsIdsShowing: (each: string) => tabs.shown.get(each) ?? [],
     isFileHeld: (each: string) => tabs.held.has(each),
+    shownProjects: () => tabs.projects,
     reopenFile: async () => 'ok',
   }
   bundles = new ProjectBundles({
@@ -133,6 +139,28 @@ afterEach(() => {
   setOpenFilesSource(null)
   bundles.close()
   rmSync(base, { recursive: true, force: true })
+})
+
+describe("a project's page", () => {
+  it('reads its documents anew when it comes to the front, and when the window does', async () => {
+    const told: string[] = []
+    Object.assign(bundles, { ipc: { changed: (id: string) => told.push(id), forget: () => {} } })
+    bundles.start()
+    const change = async (projects: string[]) => {
+      tabs.projects = projects
+      bundles.tabsChanged()
+      await Promise.resolve()
+      return told.splice(0)
+    }
+    expect(await change(['p1'])).toEqual(['p1'])
+    // another tab got a title: nothing came to the front
+    expect(await change(['p1'])).toEqual([])
+    expect(await change([])).toEqual([])
+    expect(await change(['p1', 'p2'])).toEqual(['p1', 'p2'])
+    // the person comes back from another program, where files may have been deleted
+    bundles.looked()
+    expect(told).toEqual(['p1', 'p2'])
+  })
 })
 
 describe('writing a document', () => {
