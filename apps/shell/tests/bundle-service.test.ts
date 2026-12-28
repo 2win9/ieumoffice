@@ -1,5 +1,6 @@
 /** The linked documents of a project from its tab's first opening to a document taken back */
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readDocument } from '../src/main/projects/bundle/files'
@@ -564,6 +565,52 @@ describe('a project', () => {
     expect(await world.service.saveShared(world.id, save)).toEqual({ status: 'missing' })
     expect(await world.service.open('unknown')).toEqual({ status: 'missing' })
     expect(world.service.lastCounts()).toEqual({})
+  })
+
+  it('that left the list is forgotten at the next start, once no copy of it is left', async () => {
+    const remembered = () =>
+      Object.keys(
+        (JSON.parse(readFileSync(world.statePath, 'utf8')) as { projects: object }).projects,
+      )
+    const add = async (name: string) => {
+      const root = join(world.base, name)
+      mkdirSync(root)
+      const id = await world.add(root)
+      world.service.state.change(id, ({ moves }) => void moves.push('a.txt'))
+      return { id, root }
+    }
+    const [listed, left, copied] = [await add('listed'), await add('left'), await add('copied')]
+    await world.guide.removeFromList(left.id)
+    await world.guide.removeFromList(copied.id)
+    const hash = createHash('sha256').update('x').digest('hex')
+    const dir = join(world.userData, 'project-copies', copied.id)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'r.copy'), 'x')
+    const at = new Date(world.time).toISOString()
+    const run = { version: 1, id: 'r', path: 'a.txt', at, beforeHash: hash, afterHash: hash }
+    const record = { ...run, shared: [], places: [], moved: [], finished: true }
+    writeFileSync(join(dir, 'r.json'), JSON.stringify(record))
+    // the drive of this one is not there now, but the person did not take it off the list
+    rmSync(listed.root, { recursive: true })
+    world.start()
+    // nor does it leave the list when that cannot be read for once
+    const settings = readFileSync(world.settingsPath)
+    writeFileSync(world.settingsPath, '{')
+    await world.service.cleanUp()
+    writeFileSync(world.settingsPath, settings)
+    world.start()
+    expect(remembered().sort()).toEqual([listed.id, left.id, copied.id].sort())
+
+    await add('another')
+    await world.service.cleanUp()
+    world.start()
+    expect(remembered()).not.toContain(left.id)
+    expect(remembered()).toEqual(expect.arrayContaining([listed.id, copied.id]))
+    world.time += 31 * 86_400_000
+    await world.service.cleanUp()
+    world.start()
+    expect(remembered()).not.toContain(copied.id)
+    expect(remembered()).toContain(listed.id)
   })
 
   it('of a newer app is shown and never changed', async () => {

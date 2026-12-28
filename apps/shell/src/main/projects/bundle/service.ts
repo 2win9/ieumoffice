@@ -962,6 +962,21 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       await aligner.moved(oldPath, newPath)
     }, undefined)
 
+  /** What is remembered of projects that left the list, but for one whose copies still wait */
+  const forgetUnlisted = async (): Promise<void> => {
+    // an empty list may be one that could not be read
+    if (deps.projects().length === 0) return
+    for (const id of state.ids()) {
+      try {
+        // a project whose folder is not there now is still on the list
+        if (await guide.getProject(id)) continue
+        if ((await aligner.copied(id)).length === 0) state.forget(id)
+      } catch (error) {
+        log('[bundle] nobody can say whether a project is still used', error)
+      }
+    }
+  }
+
   return {
     open,
     saveShared,
@@ -1024,7 +1039,10 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       if (project?.tellTimer) clearTimeout(project.tellTimer)
       projects.delete(id)
     },
-    cleanUp: () => aligner.cleanUp(),
+    async cleanUp() {
+      await aligner.cleanUp()
+      await forgetUnlisted()
+    },
     close() {
       for (const id of [...projects.keys()]) this.left(id)
       state.close()

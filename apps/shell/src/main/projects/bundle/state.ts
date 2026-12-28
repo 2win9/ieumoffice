@@ -158,6 +158,19 @@ export class BundleState {
     projects.set(projectId, state)
     change(state)
     state.proposals.splice(0, state.proposals.length - PROPOSALS_KEPT)
+    this.writeSoon()
+  }
+
+  /** The projects something is remembered of */
+  ids(): ProjectId[] {
+    return [...this.projects().keys()]
+  }
+
+  forget(projectId: ProjectId): void {
+    if (this.projects().delete(projectId)) this.writeSoon()
+  }
+
+  private writeSoon(): void {
     if (this.timer || this.isClosed) return
     this.timer = setTimeout(() => this.flush(), WRITE_AFTER_MS)
     // waiting to write keeps no app open: it is written when that ends
