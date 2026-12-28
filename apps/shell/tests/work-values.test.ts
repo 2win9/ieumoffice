@@ -1,7 +1,7 @@
 /** The values of the work: shown to the person, written at the start, and told to an AI or not */
 import { readFileSync } from 'node:fs'
 import type { StoredSharedItem } from '@genoffice/project-store/bundle-api'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkRecord } from '../src/main/projects/work/records'
 import { WorkApp } from './helpers/work-app'
 
@@ -147,6 +147,27 @@ describe('the plan', () => {
 })
 
 describe('the start', () => {
+  it('does not wait until a plan has followed the changes under it', async () => {
+    await app.request(['A', 'B'])
+    let letGo!: () => void
+    const held = new Promise<void>((done) => (letGo = done))
+    const told = app.service.toldTo
+    const asked = vi.spyOn(app.service, 'toldTo').mockImplementation(async (id) => {
+      await held
+      return told(id)
+    })
+    try {
+      // the documents are read again and again while the plan is on the screen
+      for (let i = 0; i < 5; i++) app.work.sharedChanged(app.id)
+      await app.until(() => asked.mock.calls.length > 0)
+      expect(await app.startPlan()).toEqual({ status: 'ok' })
+      expect(asked).toHaveBeenCalledTimes(1)
+    } finally {
+      letGo()
+      asked.mockRestore()
+    }
+  }, 5_000)
+
   it('writes the values first, then tells the AI those it may know', async () => {
     await plan(DAY, FEE)
     expect(await app.startPlan()).toEqual({ status: 'ok' })

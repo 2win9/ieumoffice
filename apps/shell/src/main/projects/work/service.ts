@@ -72,6 +72,12 @@ export interface WorkRequest {
 export type PlanEdit =
   { remove: string } | { restore: true } | { value: string; raw: string; short?: string }
 
+interface Renewal {
+  /** Something changed since it began to look */
+  isAskedAgain: boolean
+  done: Promise<void>
+}
+
 /** Scopes whose one request was taken are remembered for so many runs */
 const SCOPES_KEPT = 200
 
@@ -82,6 +88,8 @@ export class WorkService {
   private readonly handedOver = new Set<string>()
   /** Requests, plans and starts of one project go one after another */
   private readonly turns = new Map<ProjectId, Promise<unknown>>()
+  /** Plans that are made to follow a change */
+  private readonly renewals = new Map<ProjectId, Renewal>()
   /** What a draft of the instructions was begun with */
   private readonly drafts = new Map<ProjectId, WorkAi>()
 
@@ -205,7 +213,7 @@ export class WorkService {
         const next = values.edited(value, edit.raw, edit.short)
         if (!next) return { plan: this.shownPlan(projectId), invalid: true }
         await board.setValue(projectId, planId, next)
-        if (next.to === undefined) await this.renew(projectId)
+        if (next.to === undefined) void this.renewPlan(projectId)
       }
       return { plan: this.shownPlan(projectId) }
     })
@@ -240,23 +248,39 @@ export class WorkService {
   }
 
   /** The shared content, the settings or the connections changed under a plan that waits */
-  async renewPlan(projectId: ProjectId): Promise<void> {
-    if (!this.deps.board.record(projectId).plan) return
-    try {
-      await this.inTurn(projectId, () => this.renew(projectId))
-    } catch (error) {
-      this.deps.log('[work] a plan could not follow a change', error)
+  renewPlan(projectId: ProjectId): Promise<void> {
+    const going = this.renewals.get(projectId)
+    if (going) {
+      going.isAskedAgain = true
+      return going.done
     }
+    const renewal: Renewal = { isAskedAgain: false, done: Promise.resolve() }
+    this.renewals.set(projectId, renewal)
+    renewal.done = this.renew(projectId, renewal)
+      .catch((error: unknown) => this.deps.log('[work] a plan could not follow a change', error))
+      .finally(() => this.renewals.delete(projectId))
+    return renewal.done
   }
 
-  private async renew(projectId: ProjectId): Promise<void> {
+  /**
+   * What an AI may know of the shared content can take seconds to say, so nobody's turn waits for
+   * it: a press on [Start] would. A plan that changed meanwhile is looked at anew
+   */
+  private async renew(projectId: ProjectId, renewal: Renewal): Promise<void> {
     const { board, values } = this.deps
-    const { plan } = board.record(projectId)
-    if (!plan) return
-    await board.renewPlan(projectId, plan.id, {
-      values: await values.renewed(projectId, plan.values),
-      ...this.planFlags(projectId),
-    })
+    do {
+      renewal.isAskedAgain = false
+      const { plan } = board.record(projectId)
+      if (!plan) return
+      const renewed = await values.renewed(projectId, plan.values)
+      await this.inTurn(projectId, async () => {
+        if (board.record(projectId).plan !== plan) renewal.isAskedAgain = true
+        else {
+          const change = { values: renewed, ...this.planFlags(projectId) }
+          await board.renewPlan(projectId, plan.id, change)
+        }
+      })
+    } while (renewal.isAskedAgain)
   }
 
   private planOf(projectId: ProjectId, planId: string): StoredPlan | null {
