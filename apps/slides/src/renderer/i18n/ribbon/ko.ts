@@ -34,6 +34,7 @@ export const ko = {
   ribbonFileSave: '저장',
   ribbonFileSaveAs: '다른 이름으로 저장…',
   ribbonFileExportPdf: 'PDF로 내보내기…',
+  ribbonFileExportVideo: '비디오로 내보내기 (MP4)…',
   ribbonFilePrint: '인쇄…',
   ribbonFileExportImages: 'PNG로 내보내기…',
   ribbonFileExportImagesJpg: 'JPG로 내보내기…',

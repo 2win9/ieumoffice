@@ -79,7 +79,10 @@ Menü sağ tıkladığınız yeri izler:
 
 - **PDF'e dışa aktar**: gizli bir pencerede sayfa sayfa rasterleştirme, ilerleme ve büyük sunular için zaman aşımı gözcüsüyle.
 - Resim dışa aktarma: sayfa başına PNG.
-- Sürümün sunduğu yerde tam ekran sunum.
+- **Video Olarak Dışa Aktar (MP4)** (Dosya menüsü): geçişleri, animasyonları, videoları ve sesleri içeren bir video oluşturur. Kaydettiğiniz anlatımı ve süreleri kullanabilir.
+- **Slayt Gösterisi**: tam ekran sunum yapın. Sağ tık menüsünden kalem veya vurgulayıcı seçin; sonunda çizdiklerinizin slaytlarda kalıp kalmayacağına karar verin. **Slayt Gösterisini Ayarla** içinde ayarladıklarınız (döngü, gösterilecek slaytlar, ilerleme) dosyaya kaydedilir.
+- **Kayıt** (**Slayt Gösterisi** sekmesi): sunarken sesinizi ve her slaydın süresini kaydedin. Saklamayı seçerseniz ses belgeye eklenir. Hiçbir yere gönderilmez.
+- **Kayıttan Yürütme** sekmesi: bir video veya ses seçildiğinde görünür. Kırpabilir, ses düzeyini, döngüyü ve başlangıcı ayarlayabilir ya da tüm slaytlarda oynatabilirsiniz.
 
 ## Kaydetme
 

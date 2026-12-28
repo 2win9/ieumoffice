@@ -79,7 +79,10 @@ O menu depende de onde clicou com o botão direito:
 
 - **Exportar como PDF**: rasterização página a página numa janela oculta, com progresso e um fiscalizador de tempo para apresentações grandes.
 - Exportação de imagens: PNG por página.
-- Apresentação em ecrã inteiro onde a versão a disponibilize.
+- **Exportar como vídeo (MP4)** (menu Arquivo): cria um vídeo com as transições, animações, vídeos e sons. Pode usar a narração e os intervalos gravados.
+- **Apresentação de Slides**: apresente em tela inteira. Escolha uma caneta ou marca-texto no menu de contexto e decida no fim se o que desenhou fica nos slides. O que você define em **Configurar Apresentação de Slides** (repetição, slides, avanço) é salvo no arquivo.
+- **Gravar** (guia **Apresentação de Slides**): grava sua voz e o tempo de cada slide enquanto você apresenta. Se escolher manter, o som vai para o documento. Ele não é enviado a lugar nenhum.
+- Guia **Reprodução**: aparece quando um vídeo ou som está selecionado. Permite cortar, ajustar volume, repetição e início, ou reproduzir em todos os slides.
 
 ## Salvar
 

@@ -919,6 +919,13 @@ export interface ShowTiming {
   hiddenMediaIds?: string[]
 }
 
+/** A piece of the video being exported; `position` is of the whole file. */
+export interface VideoFileWrite {
+  id: number
+  data: Uint8Array
+  position: number
+}
+
 /** What a recorded show leaves on each slide it was spoken on. */
 export interface SaveRecordingOp {
   slides: Array<{ slideIndex: number; wavBase64: string; durationMs: number; advanceMs: number }>
@@ -2010,6 +2017,7 @@ export type MenuCommand =
   | 'save'
   | 'save-as'
   | 'export-pdf'
+  | 'export-video'
   | 'export-images'
   | 'export-images-jpg'
   | 'print'
@@ -2459,6 +2467,11 @@ export interface SlidesApi {
   applyTransitionToAll: (slideIndex: number) => Promise<boolean>
   /** Every page's transition, sound and advance settings, for a show */
   getShowTimings: () => Promise<ShowTiming[]>
+  /** Export as Video: asks where, and opens the file; null when nothing was picked */
+  videoFileOpen: (defaultName: string) => Promise<{ id: number; path: string } | null>
+  videoFileWrite: (op: VideoFileWrite) => Promise<void>
+  /** `keep` gives the finished video the name picked; without it nothing is left of it */
+  videoFileClose: (id: number, keep: boolean) => Promise<void>
   /** Keeps a recorded show: each slide's narration and its time, in one undo step */
   saveRecording: (op: SaveRecordingOp) => Promise<RenderSlide[] | null>
   clearNarration: (slideIndexes: number[]) => Promise<RenderSlide[] | null>

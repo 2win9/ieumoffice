@@ -33,6 +33,7 @@ export const zh = {
   ribbonFileSave: '保存',
   ribbonFileSaveAs: '另存为…',
   ribbonFileExportPdf: '导出为 PDF…',
+  ribbonFileExportVideo: '导出为视频 (MP4)…',
   ribbonFilePrint: '打印…',
   ribbonFileExportImages: '导出为 PNG…',
   ribbonFileExportImagesJpg: '导出为 JPG…',

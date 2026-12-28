@@ -397,6 +397,7 @@ import { registerMasterIpc } from './master-ipc'
 import { registerObjectsIpc } from './objects-ipc'
 import { registerShowIpc } from './show-ipc'
 import { registerActionsIpc } from './actions-ipc'
+import { registerVideoExportIpc } from './video-export'
 import { AV_MIME, hiddenMediaIds, registerMediaIpc } from './media-ipc'
 import { registerThemeColorsIpc } from './theme-colors-ipc'
 import { registerViewIpc } from './view-ipc'
@@ -2006,10 +2007,12 @@ export function registerSlidesIpc(): void {
   })
   registerObjectsIpc(sessionTxn)
   registerShowIpc(sessionTxn)
-  registerMediaIpc(sessionTxn, async (options) => {
+  const pickSavePath = async (options: Electron.SaveDialogOptions): Promise<string | null> => {
     const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
     return r.canceled ? null : (r.filePath ?? null)
-  })
+  }
+  registerMediaIpc(sessionTxn, pickSavePath)
+  registerVideoExportIpc(pickSavePath)
   registerActionsIpc(sessionTxn, async (options) => {
     const r = await showOpenDialogWithMemory(dialog, dialogParent(), options)
     return r.canceled ? null : (r.filePaths[0] ?? null)
@@ -6126,6 +6129,7 @@ export function buildSlidesMenu(): Menu {
         // The ribbon's File tab is Windows-only, so without these macOS had no way
         // to export or print at all
         { label: tm('menuExportPdf'), click: () => send('export-pdf') },
+        { label: tm('menuExportVideo'), click: () => send('export-video') },
         { label: tm('menuExportImages'), click: () => send('export-images') },
         { label: tm('menuExportImagesJpg'), click: () => send('export-images-jpg') },
         { label: tm('menuPrint'), accelerator: 'CmdOrCtrl+P', click: () => send('print') },

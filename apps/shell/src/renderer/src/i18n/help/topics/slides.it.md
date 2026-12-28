@@ -79,7 +79,10 @@ Il menu cambia in base al punto in cui fai clic destro:
 
 - **Esporta in PDF**: rasterizzazione pagina per pagina in una finestra nascosta, con avanzamento e un controllo di timeout per presentazioni molto grandi.
 - Esportazione in immagini: PNG per ogni pagina.
-- Presentazione a schermo intero, dove la versione la fornisce.
+- **Esporta come video (MP4)** (menu File): crea un video con transizioni, animazioni, video e suoni. Può usare i commenti e gli intervalli registrati.
+- **Presentazione**: presenta a schermo intero. Scegli una penna o un evidenziatore dal menu contestuale e decidi alla fine se tenere i segni sulle diapositive. Le scelte in **Imposta Presentazione** (ripetizione, diapositive, avanzamento) sono salvate nel file.
+- **Registra** (scheda **Presentazione**): registra la voce e il tempo di ogni diapositiva mentre presenti. Se scegli di tenerla, l’audio entra nel documento. Non viene inviato da nessuna parte.
+- Scheda **Riproduzione**: compare quando è selezionato un video o un audio. Permette di tagliarlo, regolare volume, ripetizione e avvio, o riprodurlo in tutte le diapositive.
 
 ## Salvataggio
 

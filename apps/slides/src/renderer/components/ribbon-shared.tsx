@@ -526,6 +526,7 @@ export interface Props {
   onOpenLanguage: () => void
   /** Export as PDF (hidden slides skipped) */
   onExportPdf: () => void
+  onExportVideo: () => void
   onPrint: (initialDestination?: string) => void
   onQuickPrint?: (printerLabel: string) => void | Promise<void>
   listPrinters?: () => Promise<readonly import('@genoffice/ui').PrintPrinterInfo[]>

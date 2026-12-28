@@ -26,7 +26,10 @@ export interface MediaRibbon {
 const LENGTH_WAIT_MS = 3000
 
 /** How long the media is, in ms; undefined when a player cannot tell. */
-export async function mediaLength(media: MediaData | null): Promise<number | undefined> {
+export async function mediaLength(
+  media: MediaData | null,
+  waitMs = LENGTH_WAIT_MS,
+): Promise<number | undefined> {
   if (!media) return undefined
   const el = document.createElement(media.kind)
   return new Promise((resolve) => {
@@ -36,7 +39,7 @@ export async function mediaLength(media: MediaData | null): Promise<number | und
       el.removeAttribute('src')
       resolve(Number.isFinite(ms) && ms > 0 ? ms : undefined)
     }
-    const wait = window.setTimeout(done, LENGTH_WAIT_MS)
+    const wait = window.setTimeout(done, waitMs)
     el.onloadedmetadata = done
     el.onerror = done
     el.preload = 'metadata'
