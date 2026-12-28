@@ -186,6 +186,7 @@ import {
   type Paragraph,
   type Part,
   type Slide,
+  realDiagramLayout,
   type SlideElement,
   type TableElement,
   type TextElement,
@@ -398,6 +399,7 @@ import { registerTemplateCoverIpc } from './template-cover'
 import { registerTableIpc } from './table-ipc'
 import { registerMasterIpc } from './master-ipc'
 import { registerObjectsIpc } from './objects-ipc'
+import { registerSmartArtIpc } from './smartart-ipc'
 import { registerShowIpc } from './show-ipc'
 import { memberPlace, registerActionsIpc } from './actions-ipc'
 import { registerVideoExportIpc } from './video-export'
@@ -1648,7 +1650,7 @@ function journaledTxn(
 /** The objects a text pick of the ribbon reaches: those named, and members of the groups named. */
 type TextTargets = Pick<
   SetElementFontOp,
-  'slideIndex' | 'sourceIds' | 'members' | 'cells' | 'groupId'
+  'slideIndex' | 'sourceIds' | 'members' | 'cells' | 'groupId' | 'smartArtNode'
 >
 
 const textTargetOps = (at: TextTargets) => [
@@ -1656,6 +1658,7 @@ const textTargetOps = (at: TextTargets) => [
     target: { slide: at.slideIndex, el: id },
     ...(at.groupId ? { group: at.groupId } : {}),
     ...(at.cells ? { cells: at.cells } : {}),
+    ...(at.smartArtNode ? { node: at.smartArtNode } : {}),
   })),
   ...(at.members ?? []).map((m) => ({
     target: { slide: at.slideIndex, el: m.sourceId },
@@ -2020,6 +2023,7 @@ export function registerSlidesIpc(): void {
     fill: fillPatch,
   })
   registerObjectsIpc(sessionTxn)
+  registerSmartArtIpc(sessionTxn)
   registerShowIpc(sessionTxn)
   const pickSavePath = async (options: Electron.SaveDialogOptions): Promise<string | null> => {
     const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
@@ -3021,6 +3025,7 @@ export function registerSlidesIpc(): void {
           target: { slide: op.slideIndex, el: op.sourceId },
           stroke: strokePatch(op.stroke),
           ...(op.groupId ? { group: op.groupId } : {}),
+          ...(op.smartArtNode ? { node: op.smartArtNode } : {}),
         },
       ],
     })
@@ -3548,6 +3553,7 @@ export function registerSlidesIpc(): void {
           target: { slide: op.slideIndex, el: op.sourceId },
           fill,
           ...(op.groupId ? { group: op.groupId } : {}),
+          ...(op.smartArtNode ? { node: op.smartArtNode } : {}),
         },
       ],
     })
@@ -4532,6 +4538,8 @@ export function registerSlidesIpc(): void {
           op: 'addSmartArt',
           target: { slide: op.slideIndex },
           layout: op.layout,
+          // a layout with a real diagram behind it is written as one
+          ...(realDiagramLayout(op.layout) ? { real: true } : {}),
           items: op.items,
           offset: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
         },

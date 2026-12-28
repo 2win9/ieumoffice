@@ -60,6 +60,8 @@ export const ru = {
     'Диаграмма вставлена (образец данных; данные можно изменить в PowerPoint)',
   appStatusSmartArtInserted:
     'Вставлен рисунок SmartArt «{name}» (группа фигур; дважды щелкните, чтобы изменить текст)',
+  appStatusDiagramInserted: 'Вставлен SmartArt «{name}» (дважды щёлкните, чтобы изменить текст)',
+  appSmartArtTextTitle: 'Текст SmartArt',
   appWordArtPlaceholder: 'Поместите здесь ваш текст',
   appStatusWordArtInserted: 'Объект WordArt вставлен; дважды щелкните, чтобы изменить текст',
   appStatusDateInserted:

@@ -13,6 +13,8 @@ export const tr = {
   homeFolderLostMissing: 'Bu klasör bulunamadı. Taşıdıysanız veya sildiyseniz yeniden bağlayın.',
   homeFolderLost: 'Klasöre erişilemiyor. Klasörü yeniden bağlayın.',
   homeFolderMenu: '{name} menüsü',
+  homeFolderRenameHint:
+    'Yalnızca uygulamada görünen ad değişir. Cihazdaki klasörün adı “{name}” olarak kalır.',
   homeFolderRemove: 'Kaldır',
   homeFolderRemoveTitle: '"{name}" klasörü kaldırılsın mı?',
   homeFolderRemoveBody:

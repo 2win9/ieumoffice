@@ -14,6 +14,8 @@ export const hi = {
     'यह फ़ोल्डर नहीं मिला। अगर आपने इसे हटाया या कहीं और ले गए हैं, तो फिर से जोड़ें।',
   homeFolderLost: 'फ़ोल्डर तक पहुँच नहीं हो पा रही। फ़ोल्डर फिर से जोड़ें।',
   homeFolderMenu: '{name} का मेनू',
+  homeFolderRenameHint:
+    'केवल ऐप में दिखने वाला नाम बदलेगा। डिवाइस पर फ़ोल्डर का नाम “{name}” ही रहेगा।',
   homeFolderRemove: 'हटाएँ',
   homeFolderRemoveTitle: '"{name}" फ़ोल्डर हटाएँ?',
   homeFolderRemoveBody:

@@ -14,6 +14,8 @@ export const ms = {
     'Folder ini tidak ditemui. Jika anda telah memindahkan atau memadamnya, pautkan semula.',
   homeFolderLost: 'Folder tidak dapat dicapai. Pautkan semula.',
   homeFolderMenu: 'Menu untuk {name}',
+  homeFolderRenameHint:
+    'Hanya nama yang dipaparkan dalam aplikasi berubah. Folder pada peranti kekal bernama “{name}”.',
   homeFolderRemove: 'Alih keluar',
   homeFolderRemoveTitle: 'Alih keluar folder "{name}"?',
   homeFolderRemoveBody:

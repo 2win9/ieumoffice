@@ -59,6 +59,8 @@ export const cs = {
   appStatusImageUnsupported: 'Obrázky {ext} zatím nejsou podporovány',
   appStatusChartInserted: 'Graf vložen (ukázková data; data můžete upravit v PowerPointu)',
   appStatusSmartArtInserted: 'Vložen SmartArt „{name}“ (skupina obrazců; text upravíte dvojklikem)',
+  appStatusDiagramInserted: 'Vložen SmartArt „{name}“ (text upravíte poklepáním)',
+  appSmartArtTextTitle: 'Text SmartArt',
   appWordArtPlaceholder: 'Váš text zde',
   appStatusWordArtInserted: 'WordArt vložen; text upravíte dvojklikem',
   appStatusDateInserted:

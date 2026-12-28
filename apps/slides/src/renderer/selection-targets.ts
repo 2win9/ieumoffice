@@ -41,9 +41,12 @@ export const hasTextBody = (node: RenderNode): boolean =>
   (node.type === 'text' || node.type === 'shape') && !!node.text
 
 /** `selectionTargets` split the way setElementFont takes it */
-export function fontTargets(ctx: Pick<ActionCtx, 'selectedIds' | 'findNodeCtx'>): {
+export function fontTargets(
+  ctx: Pick<ActionCtx, 'selectedIds' | 'findNodeCtx'> & Partial<Pick<ActionCtx, 'smartArtPick'>>,
+): {
   sourceIds: string[]
   members?: Array<Required<ElementTarget>>
+  smartArtNode?: number[]
 } {
   const members = selectionTargets(
     { ...ctx, selectedIds: ctx.selectedIds.filter((id) => !ctx.findNodeCtx(id)?.groupId) },
@@ -61,7 +64,12 @@ export function fontTargets(ctx: Pick<ActionCtx, 'selectedIds' | 'findNodeCtx'>)
     (n) => n.type === 'shape' || n.type === 'text',
   ) as Array<Required<ElementTarget>>
   members.push(...inner)
-  if (!members.length) return { sourceIds: ctx.selectedIds }
+  if (!members.length) {
+    // a pick on one item of the selected diagram is for that item
+    const pick = ctx.smartArtPick
+    const one = pick && ctx.selectedIds.length === 1 && ctx.selectedIds[0] === pick.sourceId
+    return { sourceIds: ctx.selectedIds, ...(one ? { smartArtNode: pick.path } : {}) }
+  }
   return {
     sourceIds: ctx.selectedIds.filter((id) => ctx.findNodeCtx(id)?.node.type !== 'group'),
     members,

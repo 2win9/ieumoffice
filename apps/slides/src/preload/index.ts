@@ -443,6 +443,8 @@ const api: SlidesApi = {
   addInk: (op: AddInkOp) => ipcRenderer.invoke('slides:add-ink', op),
   addChart: (op: AddChartOp) => ipcRenderer.invoke('slides:add-chart', op),
   addSmartArt: (op: AddSmartArtOp) => ipcRenderer.invoke('slides:add-smartart', op),
+  convertToSmartArt: (op) => ipcRenderer.invoke('slides:convert-to-smartart', op),
+  smartArtEdit: (op) => ipcRenderer.invoke('slides:smartart-edit', op),
   addImageBytes: (op: AddImageBytesOp) => ipcRenderer.invoke('slides:add-image-bytes', op),
   replacePictureBytes: (op: ReplacePictureBytesOp) =>
     ipcRenderer.invoke('slides:replace-picture-bytes', op),

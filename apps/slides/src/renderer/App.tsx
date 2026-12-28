@@ -80,6 +80,7 @@ import type { SlideThemePreset } from './themes'
 import { Ribbon, type FormatCmd, type SlidesViewMode } from './components/Ribbon'
 import {
   contextElementTypeForNode,
+  isDiagramNode,
   type ContextElementType,
   type ContextTab,
   type ContextTabRequest,
@@ -134,7 +135,7 @@ import { ZoomDialog } from './components/ZoomDialog'
 import { SlideSizeDialog } from './components/SlideSizeDialog'
 import { LanguageDialog } from './components/LanguageDialog'
 import { applyTextLanguage, readScopeLanguages, type ScopeLanguages } from './text-language'
-import { flushActiveEdit, focusedElement, pageTextSelected } from './active-edit'
+import { flushActiveEdit, focusedElement, inSmartArtItem, pageTextSelected } from './active-edit'
 import { defaultNewSlideSize } from './slide-size'
 import { CutoutDialog } from './components/CutoutDialog'
 import {
@@ -267,6 +268,7 @@ import { MediaPreview } from './components/MediaPreview'
 import { defaultNewGrid } from './use-grid-guides'
 import { useViewTools } from './use-view-tools'
 import { useThemeColors } from './use-theme-colors'
+import { useSmartArtTools } from './use-smartart-tools'
 import { useTableTools } from './use-table-tools'
 import { useTextTools } from './use-text-tools'
 import type { ParaAlign } from './style-actions'
@@ -1201,7 +1203,7 @@ export function App() {
     if (!autoSave || !path) return
     let saving = false
     const tick = () => {
-      if (saving || editing || editingCell || mouseDownRef.current) return
+      if (saving || editing || editingCell || inSmartArtItem() || mouseDownRef.current) return
       void window.slidesApi.isDirty(true).then((d) => {
         // notes typed into the pane reach the deck only when flushed, which save() does first
         if ((!d && !notesDraftRef.current) || saving) return
@@ -3426,6 +3428,22 @@ export function App() {
   })
 
   const themeColors = useThemeColors({ ctxRef, slides, current })
+  const smartArt = useSmartArtTools({
+    ctxRef,
+    view: {
+      slide,
+      current,
+      selectedIds,
+      setSelectedIds,
+      selectedNode,
+      findNodeCtx,
+      editing,
+      masterItems,
+    },
+    theme: themeColors.ribbon.scheme?.colors,
+    pageRef: stageRelRef,
+    hidden: !!(slideShow || presenter || masterItems),
+  })
   const viewTools = useViewTools({
     slide,
     current,
@@ -3443,6 +3461,7 @@ export function App() {
 
   // Refresh the action-module context every render so extracted actions never see stale state
   ctxRef.current = {
+    latest: () => ctxRef.current,
     slides,
     setSlides,
     current,
@@ -3469,6 +3488,7 @@ export function App() {
     selectedNode,
     chartPick,
     setChartPick,
+    ...smartArt.ctx,
     ungroupedSets,
     setUngroupedSets,
     hasClipboard,
@@ -3869,7 +3889,8 @@ export function App() {
             for (const id of selectedIds) {
               const n = findNodeCtx(id)?.node
               if (!n) continue
-              if (n.type === 'picture' || n.type === 'shape') {
+              // a diagram takes the pick on its own parts
+              if (n.type === 'picture' || n.type === 'shape' || isDiagramNode(n)) {
                 await onStroke(id, stroke)
               } else if (n.type === 'group') {
                 for (const c of (n as GroupRenderNode).children) {
@@ -3932,6 +3953,10 @@ export function App() {
               const n = findNodeCtx(id)?.node
               if (n?.type === 'shape') {
                 await applyTo(n as ShapeRenderNode)
+              } else if (isDiagramNode(n)) {
+                const { hex: _shown, ...colorScheme } = s.stroke
+                await onFill(id, s.fill)
+                await onStroke(id, { colorScheme, dash: s.dash ?? 'solid' })
               } else if (n?.type === 'group') {
                 for (const c of (n as GroupRenderNode).children) {
                   if (c.type === 'shape') await applyTo(c as ShapeRenderNode, n.sourceId)
@@ -3950,7 +3975,7 @@ export function App() {
             }
             for (const id of selectedIds) {
               const n = findNodeCtx(id)?.node
-              if (n?.type === 'shape') {
+              if (n?.type === 'shape' || isDiagramNode(n)) {
                 await onFill(id, fill)
               } else if (n?.type === 'group') {
                 for (const c of (n as GroupRenderNode).children) {
@@ -3974,7 +3999,7 @@ export function App() {
               const n = findNodeCtx(id)?.node
               if (n?.type === 'shape') {
                 targets.push({ sourceId: id })
-              } else if (n?.type === 'group') {
+              } else if (n?.type === 'group' && !isDiagramNode(n)) {
                 for (const c of (n as GroupRenderNode).children) {
                   if (c.type === 'shape')
                     targets.push({ sourceId: c.sourceId, groupId: n.sourceId })
@@ -4008,6 +4033,7 @@ export function App() {
         onPictureReplace={() => void replacePicture()}
         onPictureRotate={(delta) => void rotateSelected(delta)}
         table={tableTools.ribbon}
+        smartArt={smartArt.ribbon}
         onEditChart={(op) => void onEditChart(op)}
         onOpenChartDataDialog={() => void openChartDataDialog()}
         onArrange={(op) => void alignSelected(op)}
@@ -4497,6 +4523,7 @@ export function App() {
                               tableSelection={tableSelection}
                               chartPick={chartPick}
                               onChartPick={setChartPick}
+                              smartArt={smartArt.canvas}
                               onSelectTableCells={handleSelectTableCells}
                               onTableColResize={onTableColResize}
                               onTableRowResize={(id, row, hPx) =>
@@ -4653,6 +4680,7 @@ export function App() {
                             )}
                             {motion.overlay}
                             {pictureTools.overlay}
+                            {smartArt.inline}
                             {cropTarget && (
                               <CropOverlay
                                 box={cropTarget.box}
@@ -5047,6 +5075,7 @@ export function App() {
       {viewTools.dialogs}
       {themeColors.dialogs}
       {tableTools.dialogs}
+      {smartArt.pane}
       {pictureTools.dialogs}
       {mediaTools.dialogs}
       {zoomDialog && (

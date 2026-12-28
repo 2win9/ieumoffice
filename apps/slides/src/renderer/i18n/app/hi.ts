@@ -61,6 +61,9 @@ export const hi = {
     'चार्ट सम्मिलित किया गया (नमूना डेटा; आप PowerPoint में डेटा संपादित कर सकते हैं)',
   appStatusSmartArtInserted:
     'SmartArt "{name}" सम्मिलित किया गया (आकृति समूह; टेक्स्ट संपादित करने के लिए डबल-क्लिक करें)',
+  appStatusDiagramInserted:
+    'SmartArt "{name}" सम्मिलित किया गया (पाठ संपादित करने के लिए डबल-क्लिक करें)',
+  appSmartArtTextTitle: 'SmartArt पाठ',
   appWordArtPlaceholder: 'आपका टेक्स्ट यहाँ',
   appStatusWordArtInserted: 'WordArt सम्मिलित किया गया; टेक्स्ट संपादित करने के लिए डबल-क्लिक करें',
   appStatusDateInserted:

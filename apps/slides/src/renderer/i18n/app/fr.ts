@@ -62,6 +62,8 @@ export const fr = {
     'Graphique inséré (données d’exemple ; vous pouvez modifier les données dans PowerPoint)',
   appStatusSmartArtInserted:
     'SmartArt « {name} » inséré (groupe de formes ; double-cliquez pour modifier le texte)',
+  appStatusDiagramInserted: 'SmartArt « {name} » inséré (double-cliquez pour modifier le texte)',
+  appSmartArtTextTitle: 'Texte SmartArt',
   appWordArtPlaceholder: 'Votre texte ici',
   appStatusWordArtInserted: 'WordArt inséré ; double-cliquez pour modifier le texte',
   appStatusDateInserted:

@@ -24,6 +24,7 @@ import type { EraserKind } from '../ink-erase'
 import type { ShowTab } from './RibbonShowTab'
 import type { ThemeColorPick, WordArtPreset } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
+import type { SmartArtRibbon } from '../use-smartart-tools'
 import type { ZoomMode } from '../zoom-actions'
 import type { SlideThemePreset } from '../themes'
 import type { ShapeStylePreset } from '../shape-styles'
@@ -91,6 +92,13 @@ export type InsertDropKey =
   | 'picCrop'
   | 'shapeEffects'
   | 'themeColors'
+  | 'convertSmartArt'
+  | 'saAddShape'
+  | 'saBranch'
+  | 'saLayouts'
+  | 'saColors'
+  | 'saStyles'
+  | 'saConvert'
 
 export const BIG = 28
 
@@ -444,6 +452,7 @@ export function GalleryStrip<K extends string>({
   moreLabel,
   dropKey,
   icon,
+  lead,
   disabled,
   items,
   current,
@@ -458,6 +467,8 @@ export function GalleryStrip<K extends string>({
   dropKey: InsertDropKey
   /** Stands for the gallery once it is folded */
   icon: ReactNode
+  /** A control of the group that goes before the gallery */
+  lead?: ReactNode
   disabled: boolean
   items: readonly K[]
   current: K | null
@@ -471,6 +482,7 @@ export function GalleryStrip<K extends string>({
   const fold = folding(rb, groupId, icon)
   return (
     <Group label={label} groupId={groupId} collapse={fold}>
+      {lead}
       {fold.collapsed ? (
         all
       ) : (
@@ -680,8 +692,10 @@ export interface Props {
   onInsertIcon: (def: IconDef, color: string) => void
   /** Insert a chart (sample data, writes a chart part) */
   onInsertChart: (kind: ChartPresetDef['kind']) => void
-  /** Insert SmartArt (simplified shape combination) */
+  /** Insert SmartArt */
   onInsertSmartArt: (def: SmartArtDef) => void
+  /** The tools of a real diagram, and what makes one out of text */
+  smartArt: SmartArtRibbon
   /** Insert WordArt (preset-styled text box) */
   onInsertWordArt: (preset: WordArtPreset) => void
   /** Insert date-time / slide number text boxes (dynamic fields) */
@@ -860,6 +874,7 @@ export interface RibbonTabCtx extends Pick<
   | 'onToggleScreenRecord'
   | 'recording'
   | 'slideCount'
+  | 'smartArt'
   | 'table'
   | 'text'
   | 'contextElementType'

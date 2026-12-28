@@ -13,6 +13,9 @@ describe('slides contextual ribbon tabs', () => {
     expect(contextTabsFor('textShape')).toEqual(['shapeFormat'])
     expect(contextTabsFor('table')).toEqual(['tableDesign', 'tableLayout'])
     expect(contextTabsFor('chart')).toEqual(['chartDesign'])
+    expect(contextTabsFor('picture', 'media')).toEqual(['pictureFormat', 'playback'])
+    // PowerPoint has SmartArt Design before Format
+    expect(contextTabsFor('textShape', 'diagram')).toEqual(['smartArtDesign', 'shapeFormat'])
   })
 
   it('keeps picture-format for mixed selections so outline stays available', () => {
@@ -37,6 +40,7 @@ describe('slides contextual ribbon tabs', () => {
     expect(contextTabsFor(null)).toEqual([])
     expect(contextTabsFor(null)).toBe(contextTabsFor(undefined))
     expect(contextTabsFor('table')).toBe(contextTabsFor('table'))
+    expect(contextTabsFor('shape', 'diagram')).toBe(contextTabsFor('textShape', 'diagram'))
   })
 
   it('maps a node straight to the tab a double-click opens', () => {

@@ -15,6 +15,8 @@ export const ja = {
     'このフォルダーが見つかりません。移動または削除した場合は、もう一度リンクしてください。',
   homeFolderLost: 'フォルダーにアクセスできません。もう一度リンクしてください。',
   homeFolderMenu: '{name}のメニュー',
+  homeFolderRenameHint:
+    'アプリに表示される名前だけが変わります。端末のフォルダー名は「{name}」のままです。',
   homeFolderRemove: '外す',
   homeFolderRemoveTitle: 'フォルダー「{name}」を外しますか？',
   homeFolderRemoveBody:

@@ -57,6 +57,8 @@ export const zhTW = {
   appStatusImageUnsupported: '暫不支援 {ext} 格式圖片',
   appStatusChartInserted: '已插入圖表（範例資料，可在 PowerPoint 中編輯資料）',
   appStatusSmartArtInserted: '已插入 SmartArt「{name}」（圖案群組，按兩下可改文字）',
+  appStatusDiagramInserted: '已插入 SmartArt「{name}」（按兩下可修改文字）',
+  appSmartArtTextTitle: 'SmartArt 文字',
   appWordArtPlaceholder: '請在此放置您的文字',
   appStatusWordArtInserted: '已插入文字藝術師，按兩下編輯文字',
   appStatusDateInserted: '已插入日期時間（在 PowerPoint 開啟時自動更新）',

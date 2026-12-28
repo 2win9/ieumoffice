@@ -63,6 +63,8 @@ export const nl = {
     'Grafiek ingevoegd (voorbeeldgegevens; u kunt de gegevens bewerken in PowerPoint)',
   appStatusSmartArtInserted:
     'SmartArt "{name}" ingevoegd (groep vormen; dubbelklik om de tekst te bewerken)',
+  appStatusDiagramInserted: 'SmartArt "{name}" ingevoegd (dubbelklik om de tekst te bewerken)',
+  appSmartArtTextTitle: 'SmartArt-tekst',
   appWordArtPlaceholder: 'Uw tekst hier',
   appStatusWordArtInserted: 'WordArt ingevoegd; dubbelklik om de tekst te bewerken',
   appStatusDateInserted:

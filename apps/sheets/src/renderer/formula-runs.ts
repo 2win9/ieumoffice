@@ -8,6 +8,7 @@
 import { columnIndex, columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   offsetFormulaRefs,
+  sortedFormulaRefs,
   splitFormulaForRewrite,
 } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import {
@@ -80,6 +81,10 @@ function filledInto(run: FormulaRun, first: number, last: number): FormulaRun[] 
     ...alone(Math.max(top, bottom + 1), last + 1),
   ]
 }
+
+/** It reads other rows of a named sheet from row to row: a sort does not leave it filled down. */
+const namesSheets = ({ text }: FormulaRun): boolean =>
+  text.includes('!') && sortedFormulaRefs(text, 1) !== offsetFormulaRefs(text, 1, 0)
 
 const goesOn = (last: FormulaRun, next: FormulaRun): boolean =>
   endOf(last) === next.row &&
@@ -202,15 +207,17 @@ export class FormulaRuns {
   /**
    * Follows a sort: `from` names, for each row of the range, the row its cells
    * came from. A formula goes along as when it is copied, so rows of the same
-   * stretch go on as one, whichever of its rows they were.
+   * stretch go on as one, whichever of its rows they were. A reference with a
+   * sheet name stays as it is (sortedFormulaRefs): such rows are each their own.
    */
   reorder(range: CellSpan, from: readonly number[]): void {
     for (const column of [...this.columns.keys()]) {
       if (column < range.startColumn || column > range.endColumn) continue
       const whole = this.runAt(range.startRow, column)
-      if (whole && endOf(whole) > range.endRow) continue
+      if (whole && endOf(whole) > range.endRow && !namesSheets(whole)) continue
       const moved: FormulaRun[] = []
       let run: FormulaRun | undefined
+      let isAlone = false
       let first = range.startRow
       const close = (end: number): void => {
         if (run) moved.push(...filledInto(run, first, end - 1))
@@ -218,10 +225,15 @@ export class FormulaRuns {
       for (let row = range.startRow; row <= range.endRow; row += 1) {
         const source = from[row - range.startRow] ?? row
         const isInside = run && source >= run.row && source < endOf(run)
-        if (isInside && !run!.spilled) continue
+        if (isInside && !run!.spilled && !isAlone) continue
         close(row)
         run = this.runAt(source, column)
         first = row
+        isAlone = run !== undefined && namesSheets(run)
+        if (run && isAlone) {
+          const text = sortedFormulaRefs(runTextAt(run, source), row - source)
+          run = { ...run, row, count: 1, text }
+        }
       }
       close(range.endRow + 1)
       this.cut(column, range.startRow, range.endRow)

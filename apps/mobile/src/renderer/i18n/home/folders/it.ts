@@ -14,6 +14,8 @@ export const it = {
     "Questa cartella non si trova. Se l'hai spostata o eliminata, ricollegala.",
   homeFolderLost: 'Impossibile accedere alla cartella. Collegala di nuovo.',
   homeFolderMenu: 'Menu di {name}',
+  homeFolderRenameHint:
+    'Cambia solo il nome mostrato nell’app. La cartella sul dispositivo si chiama ancora “{name}”.',
   homeFolderRemove: 'Rimuovi',
   homeFolderRemoveTitle: 'Rimuovere la cartella «{name}»?',
   homeFolderRemoveBody:

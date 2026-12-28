@@ -45,6 +45,7 @@ import { rememberRepeat } from './repeat-action'
 import { caseChangedParagraphs, changeCase, type CaseMode } from './text-case'
 import { pickedText, runsOf } from './picked-text'
 import { fontTargets } from './selection-targets'
+import { pickedSmartArtNode } from './smartart-design'
 import { facesOf } from './system-fonts'
 import * as tableActions from './table-actions'
 
@@ -330,6 +331,7 @@ export async function onFill(ctx: ActionCtx, sourceId: string, fill: FillSpec): 
     sourceId,
     fill,
     ...(groupId ? { groupId } : {}),
+    ...pickedSmartArtNode(ctx, [sourceId]),
   })
   if (updated) ctx.applySlide(ctx.current, updated)
 }
@@ -350,6 +352,7 @@ export async function onStroke(
     sourceId,
     stroke,
     ...(groupId ? { groupId } : {}),
+    ...pickedSmartArtNode(ctx, [sourceId]),
   })
   if (updated) ctx.applySlide(ctx.current, updated)
 }
