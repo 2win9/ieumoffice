@@ -6,8 +6,8 @@ import { createI18n, defineStrings, type Lang, type Params } from '@genoffice/i1
  * from @genoffice/ui. `zh` defines the key set.
  */
 const zh = {
-  askProjectPlaceholder: '就项目“{name}”中的文件提问…',
-  askProjectStarsPlaceholder: '就项目“{name}”中的文件和收藏的文件提问…',
+  askProjectPlaceholder: '写下要在项目“{name}”中做的事…',
+  askProjectStarsPlaceholder: '写下要在项目“{name}”中做的事，也会参考收藏的文件…',
   askProjectIntro: '会查找并阅读项目“{name}”文件夹中的文件来回答。',
 }
 
@@ -21,8 +21,9 @@ export const kbAskProjectStrings = defineStrings({
       'Answers come from the files in the “{name}” project folder, found and read as needed.',
   },
   ja: {
-    askProjectPlaceholder: 'プロジェクト「{name}」のファイルについて質問…',
-    askProjectStarsPlaceholder: 'プロジェクト「{name}」のファイルとスター付きファイルについて質問…',
+    askProjectPlaceholder: 'プロジェクト「{name}」でしたいことを入力…',
+    askProjectStarsPlaceholder:
+      'プロジェクト「{name}」でしたいことを入力（スター付きファイルも参照します）…',
     askProjectIntro: 'プロジェクト「{name}」のフォルダーにあるファイルを探して読み、回答します。',
   },
   ko: {
@@ -53,8 +54,8 @@ export const kbAskProjectStrings = defineStrings({
       'Responde buscando y leyendo los archivos de la carpeta del proyecto «{name}».',
   },
   th: {
-    askProjectPlaceholder: 'ถามเกี่ยวกับไฟล์ในโปรเจกต์ “{name}”…',
-    askProjectStarsPlaceholder: 'ถามเกี่ยวกับไฟล์ในโปรเจกต์ “{name}” และไฟล์ที่ติดดาว…',
+    askProjectPlaceholder: 'พิมพ์สิ่งที่ต้องการทำในโปรเจกต์ “{name}”…',
+    askProjectStarsPlaceholder: 'พิมพ์สิ่งที่ต้องการทำในโปรเจกต์ “{name}” โดยใช้ไฟล์ที่ติดดาวด้วย…',
     askProjectIntro: 'จะค้นหาและอ่านไฟล์ในโฟลเดอร์ของโปรเจกต์ “{name}” เพื่อตอบ',
   },
   id: {
@@ -128,13 +129,14 @@ export const kbAskProjectStrings = defineStrings({
       'जवाब “{name}” प्रोजेक्ट फ़ोल्डर की फ़ाइलों से आते हैं, जिन्हें ज़रूरत के अनुसार खोजा और पढ़ा जाता है।',
   },
   'zh-TW': {
-    askProjectPlaceholder: '就專案「{name}」中的檔案提問…',
-    askProjectStarsPlaceholder: '就專案「{name}」中的檔案和收藏的檔案提問…',
+    askProjectPlaceholder: '寫下要在專案「{name}」中做的事…',
+    askProjectStarsPlaceholder: '寫下要在專案「{name}」中做的事，也會參考收藏的檔案…',
     askProjectIntro: '會尋找並閱讀專案「{name}」資料夾中的檔案來回答。',
   },
   vi: {
-    askProjectPlaceholder: 'Hỏi về các tệp trong dự án “{name}”…',
-    askProjectStarsPlaceholder: 'Hỏi về các tệp trong dự án “{name}” và các tệp đã đánh dấu…',
+    askProjectPlaceholder: 'Viết việc cần làm trong dự án “{name}”…',
+    askProjectStarsPlaceholder:
+      'Viết việc cần làm trong dự án “{name}”, có dùng cả các tệp gắn sao…',
     askProjectIntro:
       'Câu trả lời lấy từ các tệp trong thư mục dự án “{name}”, được tìm và đọc khi cần.',
   },
