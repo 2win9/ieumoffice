@@ -195,6 +195,8 @@ export interface ProjectIpcController {
   isAnswering(ref: ProjectChatRef): boolean
   /** the app itself changed the list of chats */
   chatsChanged(projectId: ProjectId): void
+  /** the app itself added to the instructions, for the person */
+  instructionsChanged(projectId: ProjectId): void
   /** the aligned places of a document changed: its windows ask for them again */
   alignMarksChanged(docPath: string): void
 }
@@ -898,6 +900,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       return [...(watchers.get(keyOf(ref)) ?? [])].some((window) => running.has(window))
     },
     chatsChanged: (projectId) => announce(projectId, 'chats'),
+    instructionsChanged: (projectId) => announce(projectId, 'instructions'),
     alignMarksChanged(docPath) {
       const changed = canonicalPath(docPath)
       for (const [target, methods] of [...listening]) {

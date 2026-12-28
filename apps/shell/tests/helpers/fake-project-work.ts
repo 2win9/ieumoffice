@@ -1,7 +1,10 @@
 import { vi } from 'vitest'
 import type {
+  DraftFile,
   PlannedDocument,
   ProjectWorkApi,
+  RuleCard,
+  RulesDraft,
   WorkDocument,
   WorkPlan,
   WorkSnapshot,
@@ -80,6 +83,11 @@ export function fakeWorkBridge() {
   const fake = {
     /** what `open` answers next */
     snapshot: workOf([]) as WorkSnapshot | null,
+    /** what the draft of the instructions stands at, and what it may read */
+    drafted: { state: 'none' } as RulesDraft,
+    files: [] as DraftFile[],
+    /** the rules main keeps; it knows no other */
+    cards: [] as RuleCard[],
     changed: () => {
       for (const listener of changed) listener({ projectId: PROJECT.id })
     },
@@ -97,6 +105,47 @@ export function fakeWorkBridge() {
     stop: nothing(),
     remove: nothing(),
     undoRemove: nothing(),
+    setSettings: vi.fn<ProjectWorkApi['setSettings']>(async ({ settings }) => {
+      const { snapshot } = fake
+      if (!snapshot) throw new Error('no such project')
+      fake.snapshot = { ...snapshot, settings: { ...snapshot.settings, ...settings } }
+      return fake.snapshot.settings
+    }),
+    draftFiles: vi.fn(async () => fake.files),
+    draft: vi.fn(async () => structuredClone(fake.drafted)),
+    startDraft: vi.fn<ProjectWorkApi['startDraft']>(async (args) => {
+      fake.drafted = { state: 'running', files: 'paths' in args ? args.paths.length : 0 }
+      return { status: 'ok' }
+    }),
+    dropDraft: vi.fn(async () => {
+      fake.drafted = { state: 'none' }
+    }),
+    addRules: vi.fn<ProjectWorkApi['addRules']>(async () => {
+      fake.drafted = { state: 'none' }
+      return { status: 'ok' }
+    }),
+    rules: vi.fn<ProjectWorkApi['rules']>(async ({ ids }) =>
+      ids.map(
+        (id) =>
+          fake.cards.find((card) => card.id === id) ?? {
+            ...{ id, state: 'unknown', text: '', hasAddress: false },
+          },
+      ),
+    ),
+    settleRule: vi.fn<ProjectWorkApi['settleRule']>(async ({ id, take }) => {
+      fake.cards = fake.cards.map((card) =>
+        card.id === id ? { ...card, state: take ? 'taken' : 'dismissed' } : card,
+      )
+      return { status: 'ok' }
+    }),
+    request: vi.fn<ProjectWorkApi['request']>(async ({ documents }) => ({
+      status: 'planned',
+      count: documents.length,
+    })),
+    proposeRule: vi.fn<ProjectWorkApi['proposeRule']>(async () => ({
+      status: 'ok',
+      ruleId: 'rule-1',
+    })),
     question: vi.fn<ProjectWorkApi['question']>(async () => null),
     onChanged: (listener: Parameters<ProjectWorkApi['onChanged']>[0]) => {
       changed.add(listener)

@@ -192,6 +192,7 @@ export class ShellProjectWork {
       language: deps.language,
       isAnswering: (ref) => deps.projectIpc()?.isAnswering(ref) ?? false,
       chatsChanged: (projectId) => deps.projectIpc()?.chatsChanged(projectId),
+      instructionsChanged: (projectId) => deps.projectIpc()?.instructionsChanged(projectId),
       changed: (projectId) => {
         this.ipc?.changed(projectId)
         this.awake.check()

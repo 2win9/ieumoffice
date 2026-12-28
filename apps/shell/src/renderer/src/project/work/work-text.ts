@@ -7,15 +7,25 @@ import { nameOf } from '../document-path'
 import { withParticles } from '../particles'
 
 export type WorkText = ProjectTabTextOf<'work'>
+/** The same work in the AI panel, in the settings, and the draft of the instructions */
+export type PanelText = ProjectTabTextOf<'workPanel'>
 
-export function workText(lang: Lang, key: ProjectTabKeys['work'], params?: Params): string {
-  const text = projectTabText(lang, 'work', key, params)
-  return lang === 'ko' ? withParticles(text) : text
-}
+const spoken = (lang: Lang, text: string): string => (lang === 'ko' ? withParticles(text) : text)
+
+export const workText = (lang: Lang, key: ProjectTabKeys['work'], params?: Params): string =>
+  spoken(lang, projectTabText(lang, 'work', key, params))
+
+export const panelText = (lang: Lang, key: ProjectTabKeys['workPanel'], params?: Params): string =>
+  spoken(lang, projectTabText(lang, 'workPanel', key, params))
 
 export function useWorkText(): WorkText {
   const { lang } = useI18n()
   return useCallback((key, params) => workText(lang, key, params), [lang])
+}
+
+export function usePanelText(): PanelText {
+  const { lang } = useI18n()
+  return useCallback((key, params) => panelText(lang, key, params), [lang])
 }
 
 /** What a file is called in a sentence: its name without folder and extension */

@@ -2,7 +2,13 @@ import { vi } from 'vitest'
 import { defaultAiSettings } from '@genoffice/ai-provider'
 import type { AiSettings, AiStreamChunk, AiStreamRequest } from '@genoffice/ai-provider'
 import type { SubscriptionStatusMap } from '@genoffice/ai-provider/browser'
-import type { ProjectChatRef, ProjectNotice, ProjectScreenSection } from '@genoffice/project-store'
+import type {
+  ProjectChatAppendedEvent,
+  ProjectChatMessage,
+  ProjectChatRef,
+  ProjectNotice,
+  ProjectScreenSection,
+} from '@genoffice/project-store'
 import type { UiLanguage } from '../../src/shared/home-api'
 
 /** What the AI panel of a project's tab asks its page for, without a provider behind it */
@@ -69,11 +75,23 @@ export function fakeChatBridge(projectId: string) {
   const openScreen = new Set<
     (event: { projectId: string; section?: ProjectScreenSection }) => void
   >()
+  const appended = new Set<(event: ProjectChatAppendedEvent) => void>()
   let chats = 0
   let messages = 0
   const fake = {
     /** what the next requests bring up */
     notices: [] as ProjectNotice[],
+    /** what an opened chat holds */
+    kept: [
+      { seq: 1, ts: 't', role: 'user', text: 'An old question', editor: 'home', origin: 'me' },
+      { seq: 2, ts: 't', role: 'assistant', text: 'Its answer', editor: 'home', origin: 'me' },
+    ] as ProjectChatMessage[],
+    /** the app or another window writes into a chat */
+    write: (chatId: string, message: Pick<ProjectChatMessage, 'role' | 'text' | 'tools'>) => {
+      const written = { ...message, seq: 100 + ++messages, ts: 't', editor: 'home', origin: 'me' }
+      const event = { projectId, chatId, message: written as ProjectChatMessage }
+      for (const listener of appended) listener(event)
+    },
     /** what main was told of runs */
     runs: [] as boolean[],
     showChat: (chatId: string) => {
@@ -92,10 +110,7 @@ export function fakeChatBridge(projectId: string) {
       info: { title: 'Asked at home' },
       foreign: false,
       chatId,
-      messages: [
-        { seq: 1, ts: 't', role: 'user', text: 'An old question', editor: 'home', origin: 'me' },
-        { seq: 2, ts: 't', role: 'assistant', text: 'Its answer', editor: 'home', origin: 'me' },
-      ],
+      messages: fake.kept,
     })),
     appendChat: vi.fn(async (args: object) => ({
       status: 'saved' as const,
@@ -124,7 +139,10 @@ export function fakeChatBridge(projectId: string) {
     search: vi.fn(async () => ({ hits: [], total: 0 })),
     read: vi.fn(async () => ({ status: 'ok', text: '', offset: 0, totalChars: 0 })),
     remember: vi.fn(async () => ({ status: 'refused' })),
-    onChatMessageAppended: () => () => undefined,
+    onChatMessageAppended: (listener: (event: ProjectChatAppendedEvent) => void) => {
+      appended.add(listener)
+      return () => appended.delete(listener)
+    },
     onOpenChat: (listener: (ref: ProjectChatRef) => void) => {
       openChat.add(listener)
       return () => openChat.delete(listener)

@@ -24,7 +24,7 @@ import { ProjectGuide } from '../src/main/projects/project-guide'
 import { ProjectFolderTools } from '../src/main/projects/project-tools'
 import { DRAFT_READ_CHARS, type DraftRun } from '../src/main/projects/work/draft'
 import { createProjectRules, type ProjectRules } from '../src/main/projects/work/rules'
-import { hasAddress } from '../src/main/projects/work/rule-text'
+import { hasAddress } from '../src/shared/rule-address'
 
 /** One turn of the scripted model; a step that ends no turn leaves it open until it is cut off */
 type Step = (cb: AgentStreamCallbacks) => void | Promise<void>
@@ -45,6 +45,7 @@ const cloud = new Set<string>()
 const noted: string[] = []
 const noteRead = vi.fn()
 const changed = vi.fn()
+const instructionsChanged = vi.fn()
 
 function put(rel: string, text: string | Buffer, minutes = 0): string {
   const path = join(root, ...rel.split('/'))
@@ -101,6 +102,7 @@ function makeRules(): ProjectRules {
     },
     newId: () => `id${++ids}`,
     changed,
+    instructionsChanged,
   })
 }
 
@@ -523,6 +525,17 @@ describe('a rule said in the conversation', () => {
     expect(rules.rules(projectId, [id])).toEqual([{ ...card, state: 'taken' }])
     expect(await rules.settleRule(projectId, id, false)).toEqual({ status: 'invalid' })
     expect(await rules.settleRule('other', id, true)).toEqual({ status: 'invalid' })
+  })
+
+  it('tells the windows that show the instructions, and only when they were written', async () => {
+    instructionsChanged.mockClear()
+    const id = await propose('하나')
+    await rules.settleRule(projectId, id, false)
+    await rules.addRules(projectId, ['두\n줄'])
+    expect(instructionsChanged).not.toHaveBeenCalled()
+    await rules.settleRule(projectId, await propose('둘'), true)
+    await rules.addRules(projectId, ['셋'])
+    expect(instructionsChanged.mock.calls).toEqual([[projectId], [projectId]])
   })
 
   it('may be turned down, and stays open when it could not be written', async () => {

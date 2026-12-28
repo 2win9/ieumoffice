@@ -13,21 +13,32 @@ export function isAppLine(message: Pick<ChatMessage, 'tools'>): boolean {
   return message.tools?.some(isNote) ?? false
 }
 
-const STOPS: ReadonlySet<unknown> = new Set<WorkStop['why']>([
-  'person',
-  'app-closed',
-  'ai-off',
-  'folder',
-  'drive',
-  'limit',
-  'connection',
-  'failed',
-])
-
-const isStop = (value: unknown): boolean =>
-  !!value && typeof value === 'object' && STOPS.has((value as { why?: unknown }).why)
-
 const isText = (value: unknown): boolean => typeof value === 'string' && value !== ''
+
+/** The furthest moment a date can hold, in milliseconds */
+const LAST_MOMENT = 8.64e15
+
+/** A reason this app has words for */
+function isStop(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  const { reason, kind, provider, resetsAt } = value as Record<string, unknown>
+  const isRun = () =>
+    isText(kind) &&
+    (provider === undefined || isText(provider)) &&
+    (resetsAt === undefined || Math.abs(Number(resetsAt)) <= LAST_MOMENT)
+  const fits: Record<WorkStop['why'], () => boolean> = {
+    person: () => true,
+    'app-closed': () => true,
+    'ai-off': () => true,
+    folder: () => true,
+    drive: () => true,
+    limit: isRun,
+    connection: isRun,
+    failed: () => reason === 'no-document' || reason === 'build' || reason === 'model',
+  }
+  const { why } = value as { why?: unknown }
+  return typeof why === 'string' && Object.hasOwn(fits, why) && fits[why as WorkStop['why']]()
+}
 
 /** The chat file lies in the person's folder: another app, or a newer one, may have written it */
 function noteOf(raw: unknown): WorkNote | null {

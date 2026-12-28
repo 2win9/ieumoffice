@@ -36,20 +36,21 @@ const PROJECT: ProjectListItem = {
 let host: HTMLDivElement
 let root: Root
 let listed: ProjectListItem[]
-let changed: ((event: ProjectChangedEvent) => void) | null
+const listeners = new Set<(event: ProjectChangedEvent) => void>()
+const changed = (event: ProjectChangedEvent) => {
+  for (const listener of [...listeners]) listener(event)
+}
 const listProjects = vi.fn(async () => listed)
 
 beforeEach(() => {
   listed = [PROJECT]
-  changed = null
+  listeners.clear()
   listProjects.mockClear()
   window.projectFolderApi = {
     listProjects,
     onProjectChanged: (listener: (event: ProjectChangedEvent) => void) => {
-      changed = listener
-      return () => {
-        changed = null
-      }
+      listeners.add(listener)
+      return () => listeners.delete(listener)
     },
   } as unknown as ProjectFolderApi
   window.aiOffice = fakeAiOffice() as unknown as HomeApi
@@ -77,7 +78,7 @@ describe('a project’s tab', () => {
     expect(host.querySelector('h1')?.textContent).toBe('Sports day')
     expect(note()).toBeUndefined()
     listed = [{ ...PROJECT, name: 'Spring sports day' }]
-    await act(async () => changed?.({ projectId: 'p1', part: 'settings' }))
+    await act(async () => changed({ projectId: 'p1', part: 'settings' }))
     expect(host.querySelector('h1')?.textContent).toBe('Spring sports day')
   })
 
@@ -96,7 +97,7 @@ describe('a project’s tab', () => {
   it('says so when the project left the list', async () => {
     await show()
     listed = []
-    await act(async () => changed?.({ projectId: 'p1', part: 'settings' }))
+    await act(async () => changed({ projectId: 'p1', part: 'settings' }))
     expect(host.querySelector('h1')).toBeNull()
     expect(note()).toBe(projectTabText('en', 'settings', 'gone'))
   })
@@ -105,7 +106,7 @@ describe('a project’s tab', () => {
     const answers: Array<(projects: ProjectListItem[]) => void> = []
     listProjects.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
     await show()
-    await act(async () => changed?.({ projectId: 'p1', part: 'settings' }))
+    await act(async () => changed({ projectId: 'p1', part: 'settings' }))
     const [first, second] = answers.slice(-2)
     await act(async () => second!([{ ...PROJECT, name: 'New' }]))
     await act(async () => first!([PROJECT]))
@@ -116,6 +117,6 @@ describe('a project’s tab', () => {
   it('stops listening when it goes', async () => {
     await show()
     act(() => root.render(null))
-    expect(changed).toBeNull()
+    expect(listeners.size).toBe(0)
   })
 })

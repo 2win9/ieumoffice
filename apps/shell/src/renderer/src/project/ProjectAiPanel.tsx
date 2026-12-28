@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type PointerEvent,
@@ -21,15 +22,21 @@ import {
 } from '@genoffice/ui'
 import '@genoffice/ui/ai-panel.css'
 import '@genoffice/ui/ai-panel-prefs.css'
+import { settingsWith } from '../../../shared/project-ai-pick'
 import { useI18n } from '../locale'
 import { useProjectTabText } from '../i18n/project-tab'
 import { KbAskPanel } from '../KbAskPanel'
 import { useProjectAi } from './project-ai'
 import type { ShowView } from './views'
+import { useMayDraft } from './work/may-draft'
+import { pickOf } from './work/project-pick'
+import type { Work } from './work/use-work'
 import './project-ai.css'
 
 export interface ProjectAiPanelProps {
   project: ProjectListItem
+  /** the documents handed to its AI, and the AIs picked for this project */
+  work: Work
   /** opens a view in the middle: the places to align, a section of the settings */
   onShow: ShowView
 }
@@ -65,7 +72,7 @@ function storedWidth(): number {
  * folded, so an answer goes on, and is not there at all while AI is off. Width,
  * folding and side follow the same settings as the editors' AI panels.
  */
-export function ProjectAiPanel({ project, onShow }: ProjectAiPanelProps): ReactElement {
+export function ProjectAiPanel({ project, work, onShow }: ProjectAiPanelProps): ReactElement {
   const { lang } = useI18n()
   const tx = useProjectTabText('ai')
   const ai = useProjectAi()
@@ -78,11 +85,24 @@ export function ProjectAiPanel({ project, onShow }: ProjectAiPanelProps): ReactE
   const shown = effectiveAiPanelOpen(open, role)
   useEffect(() => rememberAiPanelOpen(OPEN_KEY, open), [open])
 
-  // a chat opened from elsewhere, or a notice to read, is of no use behind the rail
-  const { noticeAsked } = ai
+  // a chat opened from elsewhere, or what has to be done first, is of no use behind the rail
+  const { noticeAsked, connectAsked } = ai
   useEffect(() => {
-    if (noticeAsked > 0) setOpen(true)
-  }, [noticeAsked])
+    if (noticeAsked > 0 || connectAsked.count > 0) setOpen(true)
+  }, [noticeAsked, connectAsked])
+
+  const mayDraft = useMayDraft(project.id)
+  const talkAi = pickOf(work)
+  const { settings: appSettings } = ai
+  const settings = useMemo(
+    () => appSettings && talkAi !== undefined && settingsWith(appSettings, talkAi),
+    [appSettings, talkAi],
+  )
+  const writeAi = work.snapshot?.settings.writeAi ?? null
+  const writeSettings = useMemo(
+    () => (appSettings && writeAi ? settingsWith(appSettings, writeAi) : null),
+    [appSettings, writeAi],
+  )
   useEffect(() => window.projectFolderApi?.onOpenChat?.(() => setOpen(true)), [])
 
   const wanted = useRef(storedWidth())
@@ -145,7 +165,7 @@ export function ProjectAiPanel({ project, onShow }: ProjectAiPanelProps): ReactE
         />
         <KbAskPanel
           connection={ai.connection}
-          aiSettings={ai.settings}
+          aiSettings={settings || null}
           noticeDue={ai.noticeDue}
           onOpenAiSettings={ai.openSettings}
           onOpenPath={(path) => void window.aiOffice.openPath(path)}
@@ -154,6 +174,13 @@ export function ProjectAiPanel({ project, onShow }: ProjectAiPanelProps): ReactE
             onView: (section) =>
               onShow(section ? { kind: 'settings', section } : { kind: 'documents' }),
             onNoticeAcknowledge: ai.acknowledgeNotice,
+            work,
+            appSettings,
+            talkAi: talkAi ?? null,
+            writeSettings,
+            connectAsked,
+            onShow,
+            offersDraft: mayDraft,
             // a new item is written nowhere yet: its row says what to do next
             onTaken: (shared) =>
               onShow(shared.length > 0 ? { kind: 'align', shared } : { kind: 'documents' }),
