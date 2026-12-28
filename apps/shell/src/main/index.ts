@@ -6564,6 +6564,7 @@ function createShellWindow(): void {
   win.on('focus', () => {
     tabManager?.refreshActiveTargets()
     tabManager?.focusActiveView()
+    projectBundles.looked()
     projectWork.looked()
   })
 

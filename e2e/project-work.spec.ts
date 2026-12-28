@@ -430,6 +430,10 @@ test.describe.serial('one app', () => {
     await handOver(world, [{ name: '지울 글', format: 'md', what: '글' }])
     await until(tab, name, 'done')
     await expect(row(tab, name)).toContainText('새 문서')
+    // the focus may stay on the tab strip, and a screen without a window manager gives none
+    await tab.evaluate(() =>
+      window.addEventListener('focus', (event) => event.stopImmediatePropagation(), true),
+    )
     await rm(join(dir, name))
     // the folder is not read again right after the app wrote into it: a later look finds out
     await expect(async () => {

@@ -98,6 +98,8 @@ export class ProjectBundles {
   private isClosed = false
   private onSave: OnSave | null = null
   private areTabsRead = false
+  /** Projects whose tab is in front, or in a pane */
+  private inFront: ReadonlySet<string> = new Set()
   private stopHearing = (): void => {}
   /** The lines above documents in which a shared value was changed by hand */
   readonly saveNotices: SaveNotices
@@ -251,11 +253,29 @@ export class ProjectBundles {
     // a document that is renamed has its new path in the tabs before `moved` is called
     queueMicrotask(() => {
       this.areTabsRead = false
+      if (!this.isClosed) this.projectsShown()
       const shown = this.shownDocuments()
       if (this.isClosed || (!this.made && shown.length === 0)) return
       void this.service
       this.onSave?.shown(shown)
     })
+  }
+
+  /**
+   * The shell window got the focus: files may have come or gone meanwhile. A project's page
+   * hears of a focus of its own only, and the focus may stay on the tab strip
+   */
+  looked(): void {
+    if (this.isStarted && !this.isClosed) this.projectsShown(true)
+  }
+
+  /** The pages of projects that came to the front, or of every one in front, ask again */
+  private projectsShown(isEvery = false): void {
+    const inFront = new Set(this.deps.tabs()?.shownProjects() ?? [])
+    for (const projectId of inFront) {
+      if (isEvery || !this.inFront.has(projectId)) this.ipc?.changed(projectId as ProjectId)
+    }
+    this.inFront = inFront
   }
 
   private shownDocuments(): ShownDocument[] {
