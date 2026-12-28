@@ -263,6 +263,7 @@ export {
   recordDiskState,
   setOpenPathProbe,
   shouldDeferAutoSave,
+  splitCopyGuard,
   type SaveConflictOptions,
   type SaveDiskState,
 } from './save-conflict'

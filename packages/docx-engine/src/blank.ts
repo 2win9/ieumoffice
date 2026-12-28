@@ -169,11 +169,15 @@ export const WORD_THEME_COLORS: Readonly<ThemeColors> = {
 
 export const WORD_THEME_FONTS: Readonly<ThemeFonts> = { major: 'Aptos Display', minor: 'Aptos' }
 
+/** What Word's own new document gives Hebrew and Arabic (the theme's minorBidi face,
+    Word 16). Without a w:cs font Word falls back to Times New Roman for them. */
+const WORD_COMPLEX_SCRIPT_FONT = 'Arial'
+
 const stylesXml = (eastAsiaFont?: string, wordDefaults = false): string =>
   XML_DECL +
   '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
   '<w:docDefaults><w:rPrDefault><w:rPr>' +
-  `<w:rFonts w:ascii="Calibri"${eastAsiaFont ? ` w:eastAsia="${eastAsiaFont}"` : ''} w:hAnsi="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/>` +
+  `<w:rFonts w:ascii="Calibri"${eastAsiaFont ? ` w:eastAsia="${eastAsiaFont}"` : ''} w:hAnsi="Calibri"${wordDefaults ? ` w:cs="${WORD_COMPLEX_SCRIPT_FONT}"` : ''}/><w:sz w:val="22"/><w:szCs w:val="22"/>` +
   '</w:rPr></w:rPrDefault>' +
   '<w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
   '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
@@ -681,7 +685,8 @@ export interface BlankDocxOptions {
   /** docProps/app.xml Template; defaults to Word's "Normal.dotm". */
   template?: string
   /** start like a document Word creates: the current compatibility mode
-   *  (settings.xml), the Normal Table style and the current Office theme. Converters that write their own
+   *  (settings.xml), the Normal Table style, the current Office theme and a font for
+   *  complex scripts. Converters that write their own
    *  settings part, or keep an older mode, leave it off; defaults to false. */
   wordDefaults?: boolean
   /** drop the Application / AppVersion generator fields from docProps/app.xml

@@ -8265,6 +8265,80 @@ function markRects(doc, mark) {
     : []
 }
 
+/** The paragraph at a place, a cell's where it has a path; '' when there is none any more. */
+function textAt(doc, { sec, para, path }) {
+  try {
+    if (!path) {
+      const length = doc.getParagraphLength(sec, para)
+      return length > 0 ? doc.getTextRange(sec, para, 0, length) : ''
+    }
+    const json = JSON.stringify(path)
+    const length = doc.getCellParagraphLengthByPath(sec, para, json)
+    return length > 0 ? doc.getTextInCellByPath(sec, para, json, 0, length) : ''
+  } catch {
+    return ''
+  }
+}
+
+/** Every paragraph with text: the body's, and after each the ones of its tables and text boxes. */
+function textsOf(doc) {
+  const held = new Map()
+  const hold = ({ sec, para, path, cells }) => {
+    const key = `${sec}/${para}`
+    const own = held.get(key)
+    if (own) own.push({ path, cells })
+    else held.set(key, [{ path, cells }])
+  }
+  tablesOf(doc).tables.forEach(hold)
+  for (const { sec, para, control } of bodyTextBoxes(doc)) {
+    hold({ sec, para, path: [{ controlIndex: control, cellIndex: 0, cellParaIndex: 0 }], cells: 1 })
+  }
+  const texts = []
+  const add = (place) => {
+    const text = textAt(doc, place)
+    if (text) texts.push({ ...place, text })
+  }
+  for (let sec = 0; sec < doc.getSectionCount(); sec++) {
+    const paragraphs = doc.getParagraphCount(sec)
+    for (let para = 0; para < paragraphs; para++) {
+      add({ sec, para })
+      for (const { path, cells } of held.get(`${sec}/${para}`) ?? []) {
+        for (let cell = 0; cell < cells; cell++) {
+          const first = JSON.stringify(cellAt(path, cell, 0))
+          const count = doc.getCellParagraphCountByPath(sec, para, first)
+          for (let k = 0; k < count; k++) add({ sec, para, path: cellAt(path, cell, k) })
+        }
+      }
+    }
+  }
+  return texts
+}
+
+/**
+ * A marked text where it is after an edit, as a list of one or none: `delta` body paragraphs
+ * came to its section. Its paragraph, there or moved, still reads the same, or was changed
+ * before or after the text only.
+ */
+function textAgain(doc, mark, delta) {
+  const here = [mark.para, ...(delta === 0 ? [] : [mark.para + delta])].map((para) => ({
+    ...mark,
+    para,
+    paragraph: textAt(doc, { ...mark, para }),
+  }))
+  const same = here.find(({ paragraph }) => paragraph === mark.paragraph)
+  if (same) return [same]
+  const text = engineSlice(mark.paragraph, mark.offset, mark.offset + mark.length)
+  const length = engineLength(mark.paragraph)
+  for (const now of here) {
+    for (const offset of [mark.offset, mark.offset + engineLength(now.paragraph) - length]) {
+      if (offset >= 0 && engineSlice(now.paragraph, offset, offset + mark.length) === text) {
+        return [{ ...now, offset }]
+      }
+    }
+  }
+  return []
+}
+
 /**
  * The rectangles with those that overlap on a line made one: a place changed more than once
  * has a mark for each change, and fills drawn over each other would hide the text.
@@ -8766,6 +8840,41 @@ export const agentPlugin = {
       marks = next
       if (was !== marks.length > 0) announce(MARKS_EVENT, { shown: marks.length > 0 })
     }
+    // the texts the app had marked (markTexts), with their paragraphs as they read then, and
+    // the body paragraphs per section when they were last looked for
+    let texts = []
+    let textParagraphs = []
+    let textsTimer = null
+    const findTexts = (next) => {
+      host.read((doc) => {
+        const paragraphs = []
+        for (let sec = 0; sec < doc.getSectionCount(); sec++) {
+          paragraphs.push(doc.getParagraphCount(sec))
+        }
+        texts = next.flatMap((mark) =>
+          textAgain(
+            doc,
+            mark,
+            next === texts ? (paragraphs[mark.sec] ?? 0) - (textParagraphs[mark.sec] ?? 0) : 0,
+          ),
+        )
+        textParagraphs = paragraphs
+      })
+    }
+    /** After an edit, whoever made it: the marked texts are looked for once the typing stops. */
+    const followTexts = () => {
+      if (texts.length === 0) return
+      if (textsTimer) clearTimeout(textsTimer)
+      textsTimer = setTimeout(() => {
+        textsTimer = null
+        try {
+          findTexts(texts)
+          refreshMarks()
+        } catch {
+          // no document, or the editor is gone: nothing to mark
+        }
+      }, MARK_SETTLE_MS)
+    }
     const isMobileStudioHost = (() => {
       try {
         return new URLSearchParams(globalThis.location?.search ?? '').get('host') === 'ieum-mobile'
@@ -9197,6 +9306,7 @@ export const agentPlugin = {
       text = null
       captionedText = null
       pictures = null
+      followTexts()
       if (!own) {
         foreign += 1
         // an edit of the user's own moves text under the marks: they would point astray
@@ -9281,7 +9391,8 @@ export const agentPlugin = {
         }
       }
       layer.replaceChildren()
-      if (marks.length === 0) return
+      const places = [...marks, ...texts]
+      if (places.length === 0) return
       const input = services && services.getInputHandler ? services.getInputHandler() : null
       const scroll = input ? input.virtualScroll : null
       const viewport =
@@ -9290,7 +9401,7 @@ export const agentPlugin = {
       const zoom = viewport.getZoom()
       const width = content.clientWidth
       const rects = host.read((doc) =>
-        marks.flatMap((mark) => {
+        places.flatMap((mark) => {
           try {
             return markRects(doc, mark)
           } catch {
@@ -16897,6 +17008,26 @@ export const agentPlugin = {
           }
           throw thrown
         }
+      }),
+
+      /** The paragraphs with their places, for the app to find texts in (markTexts). Reads only. */
+      paragraphTexts: guarded(() => host.read(textsOf)),
+
+      /**
+       * Mark these texts on the pages like the changes, and no others marked this way: a run in
+       * a paragraph that reads `paragraph`. They stay on their text through edits, and are none
+       * of the changes clearMarks takes off and MARKS_EVENT tells of.
+       */
+      markTexts: guarded((places) => {
+        if (
+          !Array.isArray(places) ||
+          !places.every((place) => typeof place?.paragraph === 'string')
+        ) {
+          throw fail('BAD_ARGUMENT', 'places must be a list of marked texts')
+        }
+        findTexts(places.slice(0, MAX_MARKS))
+        refreshMarks()
+        return { ok: true, count: texts.length }
       }),
 
       /** Take the marks of the changes made so far off the pages. */

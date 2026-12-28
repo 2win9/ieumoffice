@@ -46,7 +46,11 @@ export function registerEpubImageIpc(options: EpubImageIpcOptions): void {
       }
       // the model the user named, as given: the shared tool decides whether the route offers it
       const model = typeof op?.model === 'string' ? op.model.trim() : ''
-      const done = registerAiJob({ kind: 'chat', stop: () => abortMediaCalls(sender.id) })
+      const done = registerAiJob({
+        kind: 'chat',
+        stop: () => abortMediaCalls(sender.id),
+        owner: sender.id,
+      })
       try {
         // ends with its tab, or when the tab's AI run is stopped
         return await withMediaCallSignal(sender, (signal) =>

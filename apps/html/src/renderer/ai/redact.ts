@@ -119,6 +119,14 @@ function stringLiteralAt(
 }
 
 /**
+ * Whether a source holds a mark at all. False proves `collectWithheld` finds nothing; a mark
+ * it cannot place (no element, no literal after it) still counts here.
+ */
+export function mayWithhold(source: string): boolean {
+  return source.includes(MARK_ATTR) || source.includes('gx:redact:')
+}
+
+/**
  * Find every withheld region in a source file.
  *
  * The parse map is what makes this reliable: it gives each element's start-tag
@@ -128,7 +136,7 @@ function stringLiteralAt(
  * `<script>` body counts.
  */
 export function collectWithheld(source: string, map: ParseMap): WithheldSpan[] {
-  if (!source.includes('data-gx-redact') && !source.includes('gx:redact:')) return []
+  if (!mayWithhold(source)) return []
   const out: WithheldSpan[] = []
   const scriptInner: Array<[number, number]> = []
   // Looked up once. Searching from each start tag for the next mark is a scan to that mark,
