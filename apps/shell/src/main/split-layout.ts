@@ -147,7 +147,7 @@ export type SplitActivationMode = 'normal' | 'pane' | 'replace-pane' | 'cover'
 /**
  * What activating a tab means while a split exists: pane tabs only move
  * focus; home/help/present cover the split for a visit; any other document
- * tab replaces the focused pane's document.
+ * or project tab replaces what the focused pane shows.
  */
 export function activationMode(
   split: Pick<SplitViewState, 'aTabId' | 'bTabId'> | null,

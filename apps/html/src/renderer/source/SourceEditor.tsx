@@ -12,7 +12,13 @@ import { EditorView } from '@codemirror/view'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { External, buildExtensions, setSourceVisible } from './cm-setup'
 import { base64Decorations, refreshBase64Decorations, startTagEnd } from './cm-perf'
-import { addAiRanges, aiHighlightField, clearAiRanges } from './cm-highlight'
+import {
+  addAiRanges,
+  aiHighlightField,
+  alignedField,
+  clearAiRanges,
+  setAlignedRanges,
+} from './cm-highlight'
 import { cmFindTarget } from './find-target'
 import { useI18n } from '../i18n/locale'
 import type { FindTarget } from '@genoffice/ui'
@@ -35,6 +41,10 @@ export interface SourceEditorHandle {
   clearHighlights(): void
   /** the source ranges the marks of the AI's changes cover now (mapped through later edits) */
   aiRanges(): Array<[number, number]>
+  /** mark these ranges as changed by an alignment, and no other */
+  markAligned(ranges: Array<[number, number]>): void
+  /** the ranges marked so, mapped through later edits */
+  alignedRanges(): Array<[number, number]>
   /** select and scroll a source range into view; focus only when the user asked for the editor */
   revealRange(from: number, to: number, focus?: boolean): void
   /** the main selection in source offsets; null until the editor is mounted */
@@ -46,6 +56,17 @@ export interface SourceEditorHandle {
   focus(): void
   /** adapter for the find/replace panel; null until the editor is mounted */
   findTarget(): FindTarget | null
+}
+
+function rangesOf(
+  view: EditorView | null,
+  field: typeof aiHighlightField,
+): Array<[number, number]> {
+  const ranges: Array<[number, number]> = []
+  view?.state.field(field).between(0, view.state.doc.length, (from, to) => {
+    ranges.push([from, to])
+  })
+  return ranges
 }
 
 export interface CursorInfo {
@@ -300,15 +321,11 @@ export const SourceEditor = memo(
           if (!field || field.size === 0) return
           view.dispatch({ effects: [clearAiRanges.of(null)] })
         },
-        aiRanges() {
-          const view = viewRef.current
-          if (!view) return []
-          const ranges: Array<[number, number]> = []
-          view.state.field(aiHighlightField).between(0, view.state.doc.length, (from, to) => {
-            ranges.push([from, to])
-          })
-          return ranges
+        aiRanges: () => rangesOf(viewRef.current, aiHighlightField),
+        markAligned(ranges) {
+          viewRef.current?.dispatch({ effects: [setAlignedRanges.of(ranges)] })
         },
+        alignedRanges: () => rangesOf(viewRef.current, alignedField),
         revealRange(from, to, focus = true) {
           const view = viewRef.current
           if (!view) return

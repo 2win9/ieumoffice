@@ -837,6 +837,123 @@ describe('files panel inset', () => {
   })
 })
 
+describe('a line above a document', () => {
+  const boundsOf = (view: FakeView) => view.setBounds.mock.calls.at(-1)![0]
+  const whole = {
+    x: 0,
+    y: TAB_STRIP_HEIGHT,
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT - TAB_STRIP_HEIGHT,
+  }
+  let told: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    told = vi.fn()
+    manager.setLinesListener(told)
+  })
+
+  it('has its place first, moves the document down by its height, and gives it back', () => {
+    const id = manager.openDocsTab()
+    const view = lastCreatedView(createDocsView)
+    expect(told).not.toHaveBeenCalled()
+    manager.setLineAbove(id, 0)
+    expect(boundsOf(view)).toEqual(whole)
+    expect(told).toHaveBeenCalledTimes(1)
+    expect([...manager.linePlaces()]).toEqual([
+      [id, { left: 0, top: TAB_STRIP_HEIGHT, width: WINDOW_WIDTH, maxHeight: 280 }],
+    ])
+    manager.setLineAbove(id, 41)
+    expect(boundsOf(view)).toEqual({ ...whole, y: whole.y + 41, height: whole.height - 41 })
+    // a document keeps half of its place whatever the line says
+    manager.setLineAbove(id, 5_000)
+    expect(boundsOf(view)).toEqual({ ...whole, y: whole.y + 280, height: 280 })
+    manager.setLineAbove(id, null)
+    expect(boundsOf(view)).toEqual(whole)
+    expect(manager.linePlaces().size).toBe(0)
+    told.mockClear()
+    manager.layout()
+    expect(told).not.toHaveBeenCalled()
+  })
+
+  it('belongs to its tab, and waits while another one is in front', () => {
+    const id = manager.openDocsTab()
+    const view = lastCreatedView(createDocsView)
+    manager.setLineAbove(id, 41)
+    manager.openMarkdownTab()
+    expect(boundsOf(lastCreatedView(createMarkdownView))).toEqual(whole)
+    expect(manager.linePlaces().size).toBe(0)
+    manager.openHomeTab()
+    expect(manager.linePlaces().size).toBe(0)
+    manager.activateTab(id)
+    expect(boundsOf(view).y).toBe(TAB_STRIP_HEIGHT + 41)
+    expect([...manager.linePlaces().keys()]).toEqual([id])
+  })
+
+  it('stands beside the file panel and below a strip of another size', () => {
+    manager = new TabManager(shellWindow as never, vi.fn(), vi.fn(), undefined, () => 1.5)
+    const id = manager.openDocsTab()
+    manager.setFilePanel({ open: true, width: 200 })
+    manager.setLineAbove(id, 60)
+    expect(boundsOf(lastCreatedView(createDocsView))).toEqual({
+      x: 300,
+      y: 120,
+      width: WINDOW_WIDTH - 300,
+      height: WINDOW_HEIGHT - 120,
+    })
+    expect(manager.linePlaces().get(id)).toMatchObject({ left: 300, top: 60, width: 500 })
+  })
+
+  it('stands above the pane of its document only', () => {
+    const a = manager.openDocsTab()
+    const left = lastCreatedView(createDocsView)
+    const b = manager.openMarkdownTab()
+    const right = lastCreatedView(createMarkdownView)
+    manager.beginSplit(a, b, 'side', 0.5, 'b')
+    manager.setLineAbove(b, 41)
+    expect(boundsOf(left)).toMatchObject({ y: TAB_STRIP_HEIGHT, height: whole.height })
+    expect(boundsOf(right)).toMatchObject({ y: TAB_STRIP_HEIGHT + 41, height: whole.height - 41 })
+    const { x, width } = boundsOf(right)
+    expect(manager.linePlaces().get(b)).toMatchObject({ left: x, width, top: TAB_STRIP_HEIGHT })
+    manager.setLineAbove(a, 61)
+    expect(manager.linePlaces().size).toBe(2)
+
+    manager.beginSplit(a, b, 'stack', 0.5, 'b')
+    const lower = manager.linePlaces().get(b)!
+    expect(lower.top).toBeGreaterThan(300)
+    expect(boundsOf(right).y).toBe(lower.top + 41)
+  })
+
+  it('is out of sight in full screen and during a slide show', () => {
+    const id = manager.openSlidesTab()
+    const view = lastCreatedView(createSlidesView)
+    manager.setLineAbove(id, 41)
+    told.mockClear()
+    view.webContents.listeners.get('enter-html-full-screen')!()
+    expect(boundsOf(view)).toEqual({ x: 0, y: 0, width: WINDOW_WIDTH, height: WINDOW_HEIGHT })
+    expect(manager.linePlaces().size).toBe(0)
+    expect(told).toHaveBeenCalledTimes(1)
+    view.webContents.listeners.get('leave-html-full-screen')!()
+    expect(boundsOf(view).y).toBe(TAB_STRIP_HEIGHT + 41)
+    manager.setContentBleed(view.webContents as never, true)
+    expect(boundsOf(view).y).toBe(0)
+    expect(manager.linePlaces().size).toBe(0)
+    manager.setContentBleed(view.webContents as never, false)
+    expect(manager.linePlaces().size).toBe(1)
+  })
+
+  it('goes with its tab, closed or detached', async () => {
+    const id = manager.openDocsTab()
+    const view = lastCreatedView(createDocsView)
+    manager.setLineAbove(id, 41)
+    const record = manager.detachTab(id)!
+    expect(manager.linePlaces().size).toBe(0)
+    const back = manager.attachTab(record)
+    expect(boundsOf(view)).toEqual(whole)
+    manager.setLineAbove(back, 41)
+    await manager.closeTab(back)
+    expect(manager.linePlaces().size).toBe(0)
+  })
+})
+
 describe('window resize layout', () => {
   function resizeHandler(): () => void {
     const call = shellWindow.on.mock.calls.find((c) => c[0] === 'resize')
@@ -1291,7 +1408,7 @@ describe('file path bookkeeping', () => {
     }
     // file-less tabs (the in-app manual, the video prototype) have no path to rename, so they are
     // opened by the enumeration but must not demand a RENAMABLE case
-    const fileless = new Set(['help', 'video'])
+    const fileless = new Set(['help', 'video', 'project'])
     expect([...new Set(opened.filter((k) => !fileless.has(k)))].sort()).toEqual(
       RENAMABLE.map((c) => c.kind).sort(),
     )

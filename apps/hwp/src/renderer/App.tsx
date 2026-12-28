@@ -15,6 +15,7 @@ import {
   rememberAiPanelOpen,
   skillTemplateText,
   templateDocumentOf,
+  useAlignMarks,
   useAppChoice,
   useAutoSavePref,
   useSplitPaneFocusPing,
@@ -26,6 +27,7 @@ import { DocCheckPanel } from './check/DocCheckPanel'
 import { createFormReviewSession } from './check/form-review-session'
 import { useMenuDock } from './menu-dock'
 import { createAgentBridge } from './ai/agent-bridge'
+import { alignMarksOn } from './align-marks'
 import { afterPrefillTaken, easyWordsRequest, type AiPrefill } from './ai/easy-words'
 import { placeBuiltDocument, type BuiltPlacement, type BuiltSpot } from './ai/gosu-build-tool'
 import {
@@ -1405,6 +1407,12 @@ export default function App() {
     frame.addEventListener(EASY_WORDS_EVENT, onEasyWords)
     return () => frame.removeEventListener(EASY_WORDS_EVENT, onEasyWords)
   }, [phase, pluginBridge, t, aiOn])
+
+  // the places an alignment changed are marked with AI on or off
+  const showAlignMarks = useMemo(() => alignMarksOn(pluginBridge), [pluginBridge])
+  useAlignMarks(phase === 'ready' ? phase : null, (marks) => {
+    void showAlignMarks(marks).catch(() => {})
+  })
 
   // the plugin tells when the pages come to carry marks of the AI's changes or lose them: the
   // AI panel's button to clear them is there only while they are

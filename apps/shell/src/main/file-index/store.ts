@@ -411,6 +411,17 @@ export class FileIndexStore {
     })
   }
 
+  /**
+   * The indexed body of this very version of a file, cut at `MAX_BODY_CHARS`; null when the
+   * index has another version, only the name, or nothing of it.
+   */
+  textAsOf(path: string, mtimeMs: number, sizeBytes: number): string | null {
+    const row = this.db
+      .prepare('SELECT body FROM files WHERE path = ? AND mtime_ms = ? AND size_bytes = ?')
+      .get(path, mtimeMs, sizeBytes) as { body: string | null } | undefined
+    return row?.body ?? null
+  }
+
   private matchScored(expr: string): Array<{ rowid: number; score: number }> {
     return this.db
       .prepare(

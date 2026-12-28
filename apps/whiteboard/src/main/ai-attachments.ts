@@ -262,7 +262,11 @@ export function registerWhiteboardAiIpc(options: WhiteboardAiIpcOptions = {}): v
           'AI features are turned off in Settings.',
       }
     }
-    const done = registerAiJob({ kind: 'chat', stop: () => abortMediaCalls(e.sender.id) })
+    const done = registerAiJob({
+      kind: 'chat',
+      stop: () => abortMediaCalls(e.sender.id),
+      owner: e.sender.id,
+    })
     return withMediaCallSignal(e.sender, () =>
       webSearchTool(SETTINGS_PATH(), String(query ?? '')),
     ).finally(done)
@@ -276,7 +280,11 @@ export function registerWhiteboardAiIpc(options: WhiteboardAiIpcOptions = {}): v
           'AI features are turned off in Settings.',
       }
     }
-    const done = registerAiJob({ kind: 'chat', stop: () => abortMediaCalls(e.sender.id) })
+    const done = registerAiJob({
+      kind: 'chat',
+      stop: () => abortMediaCalls(e.sender.id),
+      owner: e.sender.id,
+    })
     return withMediaCallSignal(e.sender, (signal) =>
       readUrlTool(SETTINGS_PATH(), String(url ?? ''), 0, { signal }),
     ).finally(done)

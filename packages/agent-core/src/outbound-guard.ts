@@ -69,6 +69,7 @@ export const UNVOUCHED_RESULT_TOOLS: ReadonlySet<string> = new Set([
   'project_search',
   'project_read',
   'project_remember',
+  'project_propose_shared',
 ])
 
 export interface AddressConversationOptions {

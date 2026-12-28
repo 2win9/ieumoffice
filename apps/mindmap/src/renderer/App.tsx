@@ -17,6 +17,7 @@ import {
   shortcutLetterOf,
   useAppChoice,
   useAutoSavePref,
+  useAlignMarks,
   useSplitPaneFocusPing,
   type TemplateDocument,
 } from '@genoffice/ui'
@@ -35,6 +36,7 @@ import { saveMapIntoProject } from './document/save-into-project'
 import { useMapExport } from './export/use-map-export'
 import { MapPrintDialog } from './export/PrintDialog'
 import { MapController, type MapHost, type TopicRequest } from './map/controller'
+import { alignedTopics } from './map/align-marks'
 import { usePictureDrop } from './map/use-picture-drop'
 import { applyLinkPreview, type LinkPreviewOutcome } from './map/link-preview'
 import { Toolbar } from './components/Toolbar'
@@ -125,6 +127,8 @@ export default function App() {
   const statusRef = useRef<LoadStatus>('loading')
   const controllers = useRef(new Map<string, MapController>())
   const hosts = useRef(new Map<string, HTMLDivElement>())
+  /** the topics an alignment changed, by sheet: a sheet not shown yet gets its marks when it is */
+  const alignedRef = useRef<ReadonlyMap<string, readonly string[]>>(new Map())
   const noteRef = useRef<NotePanelHandle | null>(null)
   const copyImageRef = useRef<() => void>(() => {})
   // the map keeps the host object it was made with; this reaches the newest handler
@@ -320,8 +324,15 @@ export default function App() {
       host,
     })
     controllers.current.set(activeKey, created)
+    created.setAiMarks(alignedRef.current.get(activeKey) ?? [])
     setMapTick((tick) => tick + 1)
   }, [session, activeKey, host, tabs])
+
+  useAlignMarks(status === 'ready' ? session : null, (marks) => {
+    if (!session) return
+    alignedRef.current = alignedTopics(session, marks)
+    controllers.current.forEach((each, key) => each.setAiMarks(alignedRef.current.get(key) ?? []))
+  })
 
   // a sheet that comes on screen catches up on what could not be measured while it was hidden
   useEffect(() => {

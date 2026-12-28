@@ -59,6 +59,7 @@ import {
   wordKerns,
 } from '../line-metrics'
 import { firstStrongDir } from './direction'
+import { pickedRtlFace } from './rtl-font'
 import { splitCellBoxGroup } from './protected-render'
 import { inlineMathML } from './equation'
 import { isStraightLineKind } from './shape-svg'
@@ -4055,6 +4056,10 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
         ...(mark.attrs?.old ? { old: mark.attrs.old as NonNullable<Run['rPrChange']>['old'] } : {}),
       }
     }
+  }
+  if (run.rtl || run.cs) {
+    const face = pickedRtlFace(run, run.themeRFonts?.fontAscii)
+    if (face) run.fontCs = face
   }
   return run
 }

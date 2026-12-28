@@ -5,6 +5,7 @@
 import { RANGE_TYPE } from '@univerjs/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { workbookHidesSomething } from '../src/renderer/ai/workbook-readers'
 import { carriableSuffix, undoStackItems, type CarriedUndoItem } from '../src/renderer/undo-carry'
 import { openBook, ROWS, span, usualSheet, type Book } from './live-workbook'
 
@@ -199,6 +200,26 @@ describe('wide edits', { timeout: 60_000 }, () => {
     expect([...book.state.hyperlinkTargets.get('s1')!.keys()]).toEqual([`${LAST - 2}:0`, '4:1'])
     await book.undo()
     expect([...book.state.hyperlinkTargets.get('s1')!.keys()]).toEqual(['2:0', '4:1'])
+  })
+
+  it('cells hidden from AIs are still known as such after wide edits and their undo', async () => {
+    book = await openBook({ sheets: [usualSheet()] })
+    const context = {
+      univerRef: { current: book.runtime },
+      lazyWorkbookRef: { current: book.state },
+    }
+    expect(workbookHidesSomething(context)).toBe(false)
+    book.runtime.univerAPI.getActiveWorkbook()!.insertDefinedName('IeumHide_phone', 'One!$B$2:$B$9')
+    expect(workbookHidesSomething(context)).toBe(true)
+    await book.run('sheet.command.sort-range', {
+      ...book.at(),
+      range: span(0, LAST, 0, 3),
+      orderRules: [{ type: 'desc', colIndex: 0 }],
+      hasTitle: false,
+    })
+    expect(workbookHidesSomething(context)).toBe(true)
+    await book.undo()
+    expect(workbookHidesSomething(context)).toBe(true)
   })
 
   it('move cells: formulas elsewhere follow, and links and merges go along', async () => {

@@ -4,8 +4,9 @@ import type { Transaction } from '@tiptap/pm/state'
 import type { Lang } from '@genoffice/i18n'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Mapping } from '@tiptap/pm/transform'
+import { AddMarkStep, Mapping } from '@tiptap/pm/transform'
 import { TRACK_IGNORE } from './revisions'
+import { pickedRtlFace } from './rtl-font'
 
 /** paragraph-like blocks that carry the bidi attribute */
 const DIR_BLOCKS = new Set(['docParagraph', 'docHeading', 'docListItem'])
@@ -189,6 +190,15 @@ function precedingLetterSides(chars: readonly string[]): Side[] {
   })
 }
 
+/** The font text was typed in, for the w:cs slot it is drawn from as an rtl run. */
+function typedFace(attrs: Record<string, unknown> | undefined): string | null {
+  if (!attrs) return null
+  const themed = attrs.themeRFonts
+    ? (JSON.parse(String(attrs.themeRFonts)) as { fontAscii?: string }).fontAscii
+    : undefined
+  return pickedRtlFace({ ...attrs, rtl: true } as Parameters<typeof pickedRtlFace>[0], themed)
+}
+
 /**
  * Marks text of an RTL paragraph as Word does when it is typed with an RTL
  * keyboard: w:rtl on the characters laid out right-to-left, none on the Latin
@@ -254,7 +264,12 @@ function tagRtlRuns(tr: Transaction, para: PmNode, paraPos: number, from: number
       pos,
       chars[i]!.pos + chars[i]!.ch.length,
       // with rtl the save compares sizes and bold with their complex-script twins
-      styleType.create({ ...mark?.attrs, rtl: rtl || null, cs: rtl || null }),
+      styleType.create({
+        ...mark?.attrs,
+        rtl: rtl || null,
+        cs: rtl || null,
+        csFont: rtl ? (mark?.attrs.csFont ?? typedFace(mark?.attrs)) : null,
+      }),
     )
   }
 }
@@ -363,6 +378,29 @@ export const AutoDirectionExtension = Extension.create({
   },
 })
 
+/**
+ * Rtl text whose font this transaction changed. Such text is drawn in its w:cs face,
+ * so the new font has to go there as well or the pick shows nothing.
+ */
+function repickedRtlSpans(tr: Transaction): { from: number; to: number; face: string | null }[] {
+  const spans: { from: number; to: number; face: string | null }[] = []
+  tr.steps.forEach((step, i) => {
+    if (!(step instanceof AddMarkStep) || step.mark.type.name !== 'docTextStyle') return
+    const { fontAscii, rtl, cs } = step.mark.attrs
+    if (!rtl && !cs) return
+    const rest = tr.mapping.slice(i + 1)
+    tr.docs[i]!.nodesBetween(step.from, step.to, (node, pos) => {
+      if (!node.isText) return
+      const old = node.marks.find((m) => m.type === step.mark.type)
+      if ((old?.attrs.fontAscii ?? null) === (fontAscii ?? null)) return
+      const from = rest.map(Math.max(pos, step.from), 1)
+      const to = rest.map(Math.min(pos + node.nodeSize, step.to), -1)
+      if (to > from) spans.push({ from, to, face: fontAscii ?? null })
+    })
+  })
+  return spans
+}
+
 /** Changed spans of a transaction that only inserts text (typing, text paste). */
 function insertedTextSpans(tr: Transaction): { from: number; to: number }[] {
   const spans: { from: number; to: number }[] = []
@@ -398,7 +436,13 @@ export const TypedRtlRunExtension = Extension.create({
       new Plugin({
         key: new PluginKey('typedRtlRun'),
         appendTransaction(transactions, _oldState, newState) {
+          const repicked: ReturnType<typeof repickedRtlSpans> = []
           for (const tr of transactions) {
+            for (const span of repicked) {
+              span.from = tr.mapping.map(span.from, 1)
+              span.to = tr.mapping.map(span.to, -1)
+            }
+            if (!tr.getMeta('history$')) repicked.push(...repickedRtlSpans(tr))
             pending = pending
               .map(({ from, to }) => ({
                 from: tr.mapping.map(from, -1),
@@ -408,13 +452,24 @@ export const TypedRtlRunExtension = Extension.create({
             // undo puts back what was there, untagged text of the file included
             if (tr.docChanged && !tr.getMeta('history$')) pending.push(...insertedTextSpans(tr))
           }
-          if (pending.length === 0) return null
-          if (editor.view?.composing || transactions.some((tr) => tr.getMeta('composition')))
-            return null
+          const waiting =
+            editor.view?.composing || transactions.some((tr) => tr.getMeta('composition'))
+          if (waiting || (pending.length === 0 && repicked.length === 0)) return null
 
           const spans = pending
           pending = []
           const tr = newState.tr
+          for (const { from, to, face } of repicked) {
+            newState.doc.nodesBetween(from, to, (node, pos) => {
+              const mark = node.marks.find((m) => m.type.name === 'docTextStyle')
+              if (!node.isText || !mark || mark.attrs.csFont === face) return
+              tr.addMark(
+                Math.max(pos, from),
+                Math.min(pos + node.nodeSize, to),
+                mark.type.create({ ...mark.attrs, csFont: face }),
+              )
+            })
+          }
           for (const { from, to } of spans) {
             newState.doc.nodesBetween(from, to, (node, pos) => {
               if (!DIR_BLOCKS.has(node.type.name)) return true

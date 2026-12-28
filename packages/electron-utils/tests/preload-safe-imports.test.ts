@@ -15,6 +15,7 @@ const PRELOAD_MODULES = [
   'outbound-bridge.ts',
   'outbound-channels.ts',
   'project-folder-bridge.ts',
+  'project-bundle-bridge.ts',
   'mcp-tools-bridge.ts',
   'mcp-tools-channels.ts',
   'print-layout-bridge.ts',
@@ -29,8 +30,9 @@ const NODE_FREE = new Set([
   './mcp-tools-channels',
   './print-layout-channels',
   './app-choice',
-  // types and constants only (folder-api.ts imports nothing at runtime)
+  // types and constants only (neither imports anything at runtime)
   '@genoffice/project-store/folder-api',
+  '@genoffice/project-store/bundle-api',
 ])
 
 function runtimeImports(file: string): string[] {
@@ -51,11 +53,13 @@ describe('preload-safe bridges', () => {
     }
   })
 
-  it('keeps the project folder contract free of runtime imports', () => {
-    const contract = join(__dirname, '..', '..', 'project-store', 'src', 'folder-api.ts')
-    const text = readFileSync(contract, 'utf8')
-    for (const match of text.matchAll(/^import\s+(type\s+)?[^'"]*from\s+['"]([^'"]+)['"]/gm)) {
-      expect(match[1], `folder-api.ts imports ${match[2]} at runtime`).toBeTruthy()
+  it('keeps the project folder contracts free of runtime imports', () => {
+    for (const file of ['folder-api.ts', 'bundle-api.ts']) {
+      const contract = join(__dirname, '..', '..', 'project-store', 'src', file)
+      const text = readFileSync(contract, 'utf8')
+      for (const match of text.matchAll(/^import\s+(type\s+)?[^'"]*from\s+['"]([^'"]+)['"]/gm)) {
+        expect(match[1], `${file} imports ${match[2]} at runtime`).toBeTruthy()
+      }
     }
   })
 })

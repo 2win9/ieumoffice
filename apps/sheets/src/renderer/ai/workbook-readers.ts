@@ -5,6 +5,7 @@
  * WorkbookReadContext closing over its refs.
  */
 import type { IRange } from '@univerjs/core'
+import { isHidingName } from '@genoffice/agent-core/hiding-name'
 import { columnLabel, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { MAX_PATCH_ENTRY_BYTES } from '../../shared/desktop-api'
 import type { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
@@ -18,7 +19,7 @@ import {
 } from '../interactive-bindings'
 import { rangeOpLimit } from '../load-budget'
 import { toSelectionFormat } from '../selection-format'
-import { lazyCellReader } from '../univer-sync'
+import { lazyCellReader, univerDefinedNames } from '../univer-sync'
 import {
   gridHasWorkbook,
   lazySheetScreenExtent,
@@ -32,6 +33,20 @@ export interface WorkbookReadContext {
   univerRef: { readonly current: UniverRuntime | null }
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null }
   adapterRef: { readonly current: InMemoryWorkbookAdapter }
+}
+
+/**
+ * Whether the open workbook, as edited now, has cells hidden from AIs. The mark is a defined
+ * name (@genoffice/agent-core/hiding-name); names the grid could not take in are still in the
+ * file and count too. True while there is no workbook to look at.
+ */
+export function workbookHidesSomething(
+  ctx: Pick<WorkbookReadContext, 'univerRef' | 'lazyWorkbookRef'>,
+): boolean {
+  if (!ctx.univerRef.current?.univerAPI.getActiveWorkbook()) return true
+  const names = univerDefinedNames(ctx.univerRef.current).map((name) => name.getName())
+  const fileOnly = ctx.lazyWorkbookRef.current?.uninstalledDefinedNames ?? []
+  return [...names, ...fileOnly].some(isHidingName)
 }
 
 /// Feature-state report for the AI: what already exists before it edits.

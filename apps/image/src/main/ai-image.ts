@@ -22,7 +22,11 @@ export function registerGenerateImageIpc(): void {
       if (!/^data:image\/(jpeg|png);base64,/.test(reference)) {
         return { ok: false, error: 'the picture to work from is missing' }
       }
-      const done = registerAiJob({ kind: 'chat', stop: () => abortMediaCalls(sender.id) })
+      const done = registerAiJob({
+        kind: 'chat',
+        stop: () => abortMediaCalls(sender.id),
+        owner: sender.id,
+      })
       try {
         const made = await withMediaCallSignal(sender, (signal) =>
           generateImageTool(
