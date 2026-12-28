@@ -387,6 +387,7 @@ export const he = {
   ribbonGroupComments: 'תגובות',
   ribbonGroupAccessibility: 'נגישות',
   ribbonAccessibilityTip: 'מאתר את מה שלא מגיע לאנשים שאינם רואים את השקופיות או מתקשים לראות אותן',
+  ribbonCompareTip: 'השוואה למצגת אחרת וקבלת ההבדלים הרצויים',
   ribbonComment: 'תגובה',
   ribbonNewCommentTip: 'תגובה חדשה בשקופית הנוכחית (נשמרת ב-pptx, גלויה ב-PowerPoint)',
   ribbonInsertTextBoxTip: 'הוספת תיבת טקסט',

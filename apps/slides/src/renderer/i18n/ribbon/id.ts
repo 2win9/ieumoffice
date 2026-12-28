@@ -400,6 +400,7 @@ export const id = {
   ribbonGroupAccessibility: 'Aksesibilitas',
   ribbonAccessibilityTip:
     'Menemukan hal yang tidak sampai kepada orang yang tidak dapat melihat slide atau sulit melihatnya',
+  ribbonCompareTip: 'Bandingkan dengan presentasi lain dan terima perbedaan yang Anda inginkan',
   ribbonComment: 'Komentar',
   ribbonNewCommentTip: 'Komentar baru di slide saat ini (disimpan ke pptx, terlihat di PowerPoint)',
   ribbonInsertTextBoxTip: 'Sisipkan kotak teks',

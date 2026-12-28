@@ -203,6 +203,7 @@ import {
   importSlideParts,
   importSourceLayout,
   materializeSlideBundle,
+  type SlideLink,
   type SlideBundle,
   type SlideBundleRel,
 } from './slide-transfer'
@@ -562,6 +563,24 @@ export {
   resolveSlideComment,
   type SlideComment,
 } from './comments'
+export {
+  compareDecks,
+  type AspectChange,
+  type ChangePart,
+  type ChangeWhat,
+  type DeckComparison,
+  type ObjectChange,
+  type ObjectPartChange,
+  type SlideAspect,
+  type SlideComparison,
+} from './deck-compare'
+export {
+  applySlideTake,
+  collectNewSlide,
+  collectSlideTake,
+  type SlidePicks,
+  type SlideTake,
+} from './deck-take'
 export {
   accessibilityFacts,
   addSlideTitle,
@@ -3443,11 +3462,15 @@ export function duplicateSlide(
  * Snapshot a slide for pasting into another deck (or back into this one),
  * including its unsaved edits and every part it references.
  */
-export function copySlide(opened: OpenedPptx, sourceIndex: number): SlideBundle | null {
+export function copySlide(
+  opened: OpenedPptx,
+  sourceIndex: number,
+  slideLink?: SlideLink,
+): SlideBundle | null {
   const slide = opened.deck.slides[sourceIndex]
   if (!slide) return null
   syncDiagramFrames(opened)
-  return collectSlideBundle(opened.archive, slide.path, patchSlideXml(slide))
+  return collectSlideBundle(opened.archive, slide.path, patchSlideXml(slide), slideLink)
 }
 
 /**
@@ -6553,7 +6576,7 @@ export interface ElementClipboardItem {
 // Quote-agnostic like the other relationship scanners: a slide written by a
 // producer that prefers single quotes still names its rIds.
 // dm / lo / qs / cs are the four parts a diagram frame names
-const RID_ATTR_RE = /\br:(?:embed|link|id|dm|lo|qs|cs)\s*=\s*(["'])(rId\d+)\1/g
+const RID_ATTR_RE = /\br:(?:embed|link|id|dm|lo|qs|cs)\s*=\s*(["'])([^"']+)\1/g
 
 /** Copy: grab the element's current XML and the relationships it references (part paths that pictures/charts etc. point at). */
 export function copyElementData(
@@ -6565,7 +6588,12 @@ export function copyElementData(
   return clipboardItemFor(opened, slide, patchedElementXml(el))
 }
 
-function clipboardItemFor(opened: OpenedPptx, slide: Slide, xml: string): ElementClipboardItem {
+/** A piece of a slide with the parts it refers to; what the landing half is `landSlidePieces`. */
+export function clipboardItemFor(
+  opened: OpenedPptx,
+  slide: Slide,
+  xml: string,
+): ElementClipboardItem {
   const slideRels = opened.archive.readRels(slide.path)
   const rels: ElementClipboardItem['rels'] = []
   const parts: Record<string, Part> = {}
@@ -6612,22 +6640,16 @@ function relTargetFromSlide(absTarget: string): string {
 }
 
 /**
- * Paste: land bundled dependency parts (byte-identical ones already in the
- * target are shared, so a same-deck paste copies no media), rels surgery
- * (reuse the rId when the target slide already has a relationship with the
- * same type+target), renumber cNvPr ids, offset the whole thing, append, and
- * reparse.
+ * Lands the parts that pieces of another slide refer to (byte-identical ones already in the
+ * target are shared, so a same-deck paste copies no media), relates the slide to them (an rId with
+ * the same type+target is reused) and returns the XML of each piece with the ids it has here.
  */
-export function pasteElements(
+export function landSlidePieces(
   opened: OpenedPptx,
-  slideIndex: number,
-  items: ElementClipboardItem[],
-  shiftEmu: { dx: number; dy: number },
-): { slide: Slide; elementIds: string[] } | null {
-  const { archive, deck } = opened
-  const slide = deck.slides[slideIndex]
-  if (!slide || !items.length) return null
-
+  slide: Slide,
+  items: readonly ElementClipboardItem[],
+): string[] {
+  const { archive } = opened
   const relsPath = relsPathFor(slide.path)
   let relsXml =
     archive.readText(relsPath) ??
@@ -6675,13 +6697,8 @@ export function pasteElements(
     return target
   }
 
-  let nextId = nextCNvPrId(slide)
-  const renumbered = new Map<string, number>()
-  const ownIds: Array<Map<string, number>> = []
   const xmls = items.map((item) => {
-    // a copy of a locked object is free, as in PowerPoint
-    let xml = isLockedXml(item.xml) ? patchLockTreeXml(item.xml, false) : item.xml
-    const own = new Map<string, number>()
+    let xml = item.xml
     // one item's diagram parts are its own: a second item copied from the same frame gets others
     diagramCopies.clear()
     const dataParts: string[] = []
@@ -6716,7 +6733,7 @@ export function pasteElements(
     // every id at once: one pass cannot turn a renamed id into another rel's old id
     if (renamed.size) {
       xml = xml.replace(
-        /\br:(embed|link|id|dm|lo|qs|cs)="(rId\d+)"/g,
+        /\br:(embed|link|id|dm|lo|qs|cs)="([^"]+)"/g,
         (all, attr: string, old: string) =>
           renamed.has(old) ? `r:${attr}="${renamed.get(old)}"` : all,
       )
@@ -6739,6 +6756,32 @@ export function pasteElements(
         }
       }
     }
+    return xml
+  })
+  if (relsDirty) archive.entries.set(relsPath, Buffer.from(relsXml, 'utf8'))
+  return xmls
+}
+
+/**
+ * Paste: land the bundled parts and relations (`landSlidePieces`), renumber cNvPr ids, offset the
+ * whole thing, append, and reparse.
+ */
+export function pasteElements(
+  opened: OpenedPptx,
+  slideIndex: number,
+  items: ElementClipboardItem[],
+  shiftEmu: { dx: number; dy: number },
+): { slide: Slide; elementIds: string[] } | null {
+  const slide = opened.deck.slides[slideIndex]
+  if (!slide || !items.length) return null
+
+  let nextId = nextCNvPrId(slide)
+  const renumbered = new Map<string, number>()
+  const ownIds: Array<Map<string, number>> = []
+  const xmls = landSlidePieces(opened, slide, items).map((landed) => {
+    // a copy of a locked object is free, as in PowerPoint
+    let xml = isLockedXml(landed) ? patchLockTreeXml(landed, false) : landed
+    const own = new Map<string, number>()
     xml = xml.replace(
       /(<p:cNvPr\s[^>]*\bid=["'])(\d+)(["'])/g,
       (_a, pre: string, old: string, post: string) => {
@@ -6771,7 +6814,6 @@ export function pasteElements(
     return xml
   })
 
-  if (relsDirty) archive.entries.set(relsPath, Buffer.from(relsXml, 'utf8'))
   // a copied connector is glued to the copy of its shape; with the shape left behind it is not glued
   // an id copied twice: the copy in the connector's own item is the one it is glued to
   const reglued = xmls.map((xml, i) =>

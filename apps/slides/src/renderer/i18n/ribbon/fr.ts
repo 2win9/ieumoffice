@@ -406,6 +406,7 @@ export const fr = {
   ribbonGroupAccessibility: 'Accessibilité',
   ribbonAccessibilityTip:
     'Repère ce qui n’atteint pas les personnes qui ne voient pas ou voient mal les diapositives',
+  ribbonCompareTip: 'Comparer avec une autre présentation et accepter les différences voulues',
   ribbonComment: 'Commentaire',
   ribbonNewCommentTip:
     'Nouveau commentaire sur la diapositive actuelle (enregistré dans le pptx, visible dans PowerPoint)',

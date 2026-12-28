@@ -399,6 +399,7 @@ export const pt = {
   ribbonGroupComments: 'Comentários',
   ribbonGroupAccessibility: 'Acessibilidade',
   ribbonAccessibilityTip: 'Encontra o que não chega a quem não vê os slides ou vê mal',
+  ribbonCompareTip: 'Comparar com outra apresentação e aceitar as diferenças que quiser',
   ribbonComment: 'Comentário',
   ribbonNewCommentTip: 'Novo comentário no slide atual (salvo no pptx, visível no PowerPoint)',
   ribbonInsertTextBoxTip: 'Inserir uma caixa de texto',

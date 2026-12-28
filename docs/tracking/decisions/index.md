@@ -295,3 +295,4 @@
 | [0302](0302-paste-from-other-programs.md)                     | 다른 프로그램에서 복사한 것은 글은 덱의 모양으로, 표는 제 모양으로 붙인다                                         | 2026-12-28 |
 | [0303](0303-accessibility-check-and-threaded-comments.md)     | 접근성 검사는 PowerPoint가 지적하는 것을 따르고, 메모는 덱에 있는 형식으로 적는다                                 | 2026-12-28 |
 | [0304](0304-table-pen-and-command-search.md)                  | 표의 펜과 지우개는 PowerPoint에서 잰 대로 나누고 합치고, 명령 찾기는 진짜 단추를 누른다                           | 2026-12-29 |
+| [0305](0305-compare-two-decks.md)                             | 두 덱의 비교는 지금도 다른 것만 보여 주고, 고른 것만 가져온다                                                     | 2026-12-29 |

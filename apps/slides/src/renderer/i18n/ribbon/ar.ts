@@ -391,6 +391,7 @@ export const ar = {
   ribbonGroupComments: 'تعليقات',
   ribbonGroupAccessibility: 'إمكانية الوصول',
   ribbonAccessibilityTip: 'يعثر على ما لا يصل إلى من لا يرون الشرائح أو يرونها بصعوبة',
+  ribbonCompareTip: 'قارن مع عرض تقديمي آخر واقبل الاختلافات التي تريدها',
   ribbonComment: 'تعليق',
   ribbonNewCommentTip: 'تعليق جديد على الشريحة الحالية (يُحفظ في pptx ويظهر في PowerPoint)',
   ribbonInsertTextBoxTip: 'إدراج مربع نص',

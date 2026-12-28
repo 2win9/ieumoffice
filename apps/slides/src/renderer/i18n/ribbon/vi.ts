@@ -398,6 +398,7 @@ export const vi = {
   ribbonGroupAccessibility: 'Trợ năng',
   ribbonAccessibilityTip:
     'Tìm những gì không đến được với người không nhìn thấy hoặc khó nhìn thấy trang chiếu',
+  ribbonCompareTip: 'So sánh với bản trình bày khác và chấp nhận những điểm khác bạn muốn',
   ribbonComment: 'Nhận xét',
   ribbonNewCommentTip:
     'Nhận xét mới trên trang chiếu hiện tại (lưu vào pptx, hiển thị trong PowerPoint)',
