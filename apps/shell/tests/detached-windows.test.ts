@@ -770,3 +770,84 @@ describe('dockBandFor', () => {
     expect(detached.dockBandFor(null)).toBeNull()
   })
 })
+
+describe('documents the AI still writes', () => {
+  const STOP = 0
+  const KEEP = 1
+  let left = 2
+  let shell: FakeWindow | null
+  const ask = vi.fn(async (_parent: unknown, _options: unknown) => STOP)
+  const stopForClosing = vi.fn(async () => void (left = 0))
+  let requestHtmlClose: ReturnType<typeof vi.fn>
+
+  beforeEach(async () => {
+    left = 2
+    shell = null
+    ask.mockClear()
+    stopForClosing.mockClear()
+    const { installWorkClosing } = await import('../src/main/projects/work/ask-before-closing')
+    installWorkClosing({
+      ...{ stopForClosing, ask },
+      remaining: () => left,
+      windows: () => [shell, ...detached.detachedWindows()] as never,
+      lang: () => 'en',
+      reveal: vi.fn(),
+      quit: vi.fn(),
+      quitIsOff: vi.fn(),
+    })
+    const html = await import('../../html/src/main/html-main')
+    vi.mocked(html.htmlIsDirty).mockReturnValue(true)
+    requestHtmlClose = vi.mocked(html.requestHtmlClose) as never
+    requestHtmlClose.mockReset().mockResolvedValue(true)
+  })
+
+  const open = (id: number): FakeWindow =>
+    detached.createDetachedEditorWindow({
+      view: fakeView(id) as never,
+      kind: 'html',
+      title: 'page.html',
+      applyMenuFor: () => {},
+    }) as never
+  const close = async (win: FakeWindow) => {
+    win.emit('close', { preventDefault: vi.fn() })
+    await flush()
+  }
+
+  it('are asked about by the last window, before its own document', async () => {
+    const win = open(41)
+    ask.mockResolvedValueOnce(KEEP)
+    await close(win)
+    expect(requestHtmlClose).not.toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+
+    requestHtmlClose.mockResolvedValueOnce(false)
+    await close(win)
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(false)
+    expect(stopForClosing).not.toHaveBeenCalled()
+
+    await close(win)
+    expect(ask).toHaveBeenCalledTimes(3)
+    expect(win.destroyed).toBe(true)
+    expect(stopForClosing).toHaveBeenCalledTimes(1)
+  })
+
+  it('go on while another window is there', async () => {
+    shell = new FakeWindow({})
+    const [first, second] = [open(42), open(43)]
+    await close(first)
+    expect(first.destroyed).toBe(true)
+    shell.destroyed = true
+    expect(ask).not.toHaveBeenCalled()
+    expect(stopForClosing).not.toHaveBeenCalled()
+    await close(second)
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(stopForClosing).toHaveBeenCalledTimes(1)
+  })
+
+  it('stop when a program closes the last window without a question', () => {
+    open(44)
+    detached.closeDetachedWithoutPrompt('detached:44')
+    expect(stopForClosing).toHaveBeenCalledTimes(1)
+  })
+})

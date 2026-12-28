@@ -246,7 +246,8 @@
 }
 
 .projects-row-count {
-  flex: none;
+  /* all of its numbers at once are longer than a narrow window: they wrap */
+  flex: 0 1 auto;
   font-size: 13px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
