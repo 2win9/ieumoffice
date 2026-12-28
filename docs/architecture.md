@@ -140,7 +140,7 @@ EPUB 편집기 화면 ── epub:read-chapter·apply-edits·save 등 ──→ 
 1. 사용자가 편집기의 AI 창에 요청을 적는다. 화면 쪽 문지기(`packages/ui`의 `aiSendGate`)가 설정과 구독 연결 상태를 보고 넷 중 하나로 정한다. 실행, 확인 중이라 보류, 첫 연결 안내 먼저, 연결 안내 표시.
 2. 실행이면 화면에서 AI 실행 반복(`agent-core`의 `AgentLoop`)이 시작된다. 반복은 화면 프로세스 안에 있다.
 3. 반복의 한 차례마다 화면이 전송 통로(`createIpcTransport`)로 뒷단에 "모델에게 물어 달라"고 보낸다. 실리는 것은 시스템 지시문, 지금까지의 대화, 앱 도구 목록이다.
-4. 뒷단은 저장된 설정을 정리하고(`normalizeAiSettings`), 연결 상태와 함께 제공자를 정한다(`selectAiProvider`). 쓸 제공자가 없으면 모델을 부르지 않고 오류 종류(`not-connected` 등)를 돌려준다.
+4. 뒷단의 `ai:stream`은 요청을 `runAiTurn`(`apps/docs/src/main/ai-turn.ts`)에 넘긴다. 화면 없이 뒷단이 돌리는 작업도 이 함수를 불러 같은 관문을 지나게 되어 있다(아직 부르는 작업은 없다). `runAiTurn`은 저장된 설정을 정리하고(`normalizeAiSettings`), 연결 상태와 함께 제공자를 정한다(`selectAiProvider`). 쓸 제공자가 없으면 모델을 부르지 않고 오류 종류(`not-connected` 등)를 돌려준다.
 5. 제공자가 정해지면 그 제공자의 연결부로 넘긴다.
    - Claude 구독: 차례마다 Claude Code 프로그램을 하나 새로 띄운다. 빈 임시 폴더에서, 내장 도구를 모두 끈 채로. 표준 입력으로 지시문과 대화를 넣고 표준 출력의 조각을 읽는다. 답이 끝나면 프로그램도 끝난다.
    - Codex 구독: Codex의 `app-server`를 띄워 두고 차례마다 임시 대화를 연다. 쓰지 않은 채 2분이 지나면 스스로 끝낸다. 이 앱에서 Codex를 끄면 바로 끝낸다(답하던 중이면 그 답 뒤에).

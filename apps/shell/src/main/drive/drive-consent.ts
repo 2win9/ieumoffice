@@ -71,6 +71,8 @@ export function createDriveRunGuard(deps: {
           ? 'solar-free'
           : null
       if (!kind) return null
+      // which files a task has read is not tracked, so it may hold Drive content
+      if (senderId === undefined) return deps.refusal(kind)
       const path = deps.documentOf(senderId)
       return tabsWithDriveMaterial.has(senderId) || (path && deps.isDrivePath(path))
         ? deps.refusal(kind)
