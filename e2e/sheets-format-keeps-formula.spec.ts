@@ -86,9 +86,6 @@ test('sheets: a formula cell goes on calculating after it was formatted', async 
     await sheets.locator('button[data-tip="Bold"]').first().click()
     await cells('select', 3)
     await cells('type over', 3)
-    // The indent button keeps the focus here (docs/tracking/findings.md), and
-    // Ctrl+Z is the grid's only while the grid has it.
-    await sheets.locator('#univer-container [contenteditable="true"]').first().focus()
     await sheets.keyboard.press('Control+z')
     await expect.poll(look, { timeout: 10_000 }).toEqual(formulas(1))
 
