@@ -10,7 +10,7 @@ import type {
 } from '@genoffice/project-store/bundle-api'
 import { samePath } from '../paths'
 import type { AlignerDeps } from './aligner'
-import type { CopyStore } from './copies'
+import type { AlignRun, CopyStore } from './copies'
 import type { DocumentWriter } from './document-write'
 import { bundlePath, type BundleChange } from './file'
 import type { AlignMarks } from './marks'
@@ -52,6 +52,7 @@ interface Press {
 }
 
 type Rewritten = Extract<RewriteResult, { status: 'ok' }>
+type Written = { made: Rewritten; run: AlignRun } | { why: DocumentRefusal }
 type Left = AlignedDocument['left']
 
 const NOTHING_LEFT: Left = { old: [], check: 0, manual: 0, near: 0 }
@@ -217,7 +218,7 @@ export class Alignment {
       kept: 0,
     })
 
-    let written: { made: Rewritten } | { why: DocumentRefusal }
+    let written: Written
     try {
       written = await this.parts.writer.locked(document.path, () =>
         this.writeDocument(press, remembered, ticked),
@@ -229,8 +230,10 @@ export class Alignment {
     }
     if ('why' in written) return refused(written.why)
 
-    const { made } = written
+    const { made, run } = written
     const shown = await this.parts.writer.showAnew(document.path, made.afterHash)
+    // the text of that save is from before: nothing of this run is in the document
+    if (shown.overwritten) await this.parts.copies.drop(press.projectId, run)
     this.parts.marks.changed(document.path)
     if (shown.overwritten) {
       return refused('changed-since', (await this.lookAgain(press, remembered)) ?? NOTHING_LEFT)
@@ -257,7 +260,7 @@ export class Alignment {
     { projectId, root, shared }: Press,
     { document, look }: RememberedDocument,
     ticked: ReadonlySet<LookPlace>,
-  ): Promise<{ made: Rewritten } | { why: DocumentRefusal }> {
+  ): Promise<Written> {
     const { copies, writer, marks } = this.parts
     const ask: StandingAsk = { projectId, root, document, needsRole: true }
     const why = await standing(this.deps, ask)
@@ -297,7 +300,7 @@ export class Alignment {
       return { why: replaced.why }
     }
     await copies.finish(projectId, run)
-    return { made }
+    return { made, run }
   }
 
   /**

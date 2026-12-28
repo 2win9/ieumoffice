@@ -397,9 +397,13 @@ describe('a document that is open', () => {
       left: { old: [{ was: '2027-03-13' }] },
     })
     expect(result.kept).toBe(0)
-    // the tab shows what is on disk, and the copy of before is still there
+    // the tab shows what is on disk, in which nothing was changed that could be taken back
     expect(world.reopened).toEqual([path, path])
-    expect(await runs('a.txt')).toMatchObject([{ changedSince: true }])
+    expect(await runs('a.txt')).toEqual([])
+    expect(world.copies()).toEqual([])
+    expect(await world.aligner.unconfirmed(PROJECT)).toEqual({})
+    expect(world.marksChanged).toEqual([path])
+    expect(await world.aligner.marksOf(path)).toEqual([])
   })
 
   it('waits for a save under the way a tab spells the path', async () => {
