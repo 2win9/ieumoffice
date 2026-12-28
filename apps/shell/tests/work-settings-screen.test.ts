@@ -3,12 +3,13 @@
  */
 import { act } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { AiSettings } from '@genoffice/ai-provider'
+import { defaultAiSettings, type AiSettings } from '@genoffice/ai-provider'
 import type { SubscriptionStatusMap } from '@genoffice/ai-provider/browser'
 import type { WorkSettings } from '@genoffice/project-store/work-api'
 import { READY } from './helpers/fake-project-ai'
 import { PLAN, workOf } from './helpers/fake-project-work'
 import { WorkPage } from './helpers/work-page'
+import { exactAi } from '../src/shared/project-ai-pick'
 import { panelText, workText } from '../src/renderer/src/project/work/work-text'
 
 /** "Handing over work" in the settings of a project: each change is written, and what is picked is exact */
@@ -56,6 +57,10 @@ const LOCAL = {
   kind: 'local' as const,
   modelProfiles: { small: { tools: false } },
 }
+const ON_PC = exactAi(
+  { ...defaultAiSettings(), customEndpoints: [LOCAL], customEndpoint: LOCAL.id },
+  'custom',
+)
 /** Claude and Codex signed in, an OpenAI key, a server on this PC whose model calls no tools */
 const connectAll = (): void => {
   page.subscription.statuses.mockResolvedValue({
@@ -177,7 +182,7 @@ describe('the two AIs', () => {
     expect(saved()).toEqual([
       { talkAi: { provider: 'openai', model: 'gpt-5' } },
       { writeAi: { provider: 'codex' } },
-      { talkAi: { provider: 'custom', model: 'small', endpointId: 'pc' } },
+      { talkAi: ON_PC },
       { writeAi: null },
     ])
   })
@@ -202,6 +207,17 @@ describe('the two AIs', () => {
     expect(page.office.openAiModelSettings).toHaveBeenCalledTimes(1)
   })
 
+  it('show a server whose address changed as one that cannot be used', async () => {
+    connectAll()
+    const { settings } = page.office
+    settings.customEndpoints = [{ ...LOCAL, baseUrl: 'https://paid.example/v1' }]
+    await open({ talkAi: ON_PC })
+    expect(page.dropdown(tx('talkAi')).textContent).toContain('cannot be used right now')
+    expect(set(tx('talkAi')).textContent).toContain(tx('aiUnusable'))
+    // the server as it is now is another entry, for the person to pick
+    expect((await options(tx('talkAi'))).map(({ label }) => label)).toContain('My PC · small')
+  })
+
   it('tell when the documents go to two companies, and only then', async () => {
     connectAll()
     await open({ writeAi: { provider: 'codex' } })
@@ -218,7 +234,7 @@ describe('the two AIs', () => {
     // what stays on this PC goes to no company
     await page.update(
       withSettings({
-        talkAi: { provider: 'custom', model: 'small', endpointId: 'pc' },
+        talkAi: ON_PC,
         writeAi: { provider: 'codex' },
       }),
     )
@@ -237,7 +253,7 @@ describe('the two AIs', () => {
 
   it('say when the model of the conversation cannot write documents either', async () => {
     connectAll()
-    await open({ talkAi: { provider: 'custom', model: 'small', endpointId: 'pc' } })
+    await open({ talkAi: ON_PC })
     expect(set(tx('writeAi')).textContent).toContain(tx('writeAiNoTools'))
   })
 })

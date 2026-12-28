@@ -777,8 +777,10 @@ metadata:
 | `cap`       | `"auto"` | `auto`, `2`, `3`                                                                                                             |
 | `stayAwake` | `true`   | 쓰는 동안 PC가 잠들지 않게 하기                                                                                              |
 | `notify`    | `true`   | 운영체제 알림                                                                                                                |
-| `talkAi`    | `null`   | 대화에 쓸 AI. `{ provider, model?, endpointId? }`. `null`은 설정에서 고른 AI                                                 |
+| `talkAi`    | `null`   | 대화에 쓸 AI. `{ provider, model?, endpointId?, server? }`. `null`은 설정에서 고른 AI                                        |
 | `writeAi`   | `null`   | 문서 쓰기에 쓸 AI. `null`은 대화와 같은 AI. 읽을 수 없는 값은 `null`이 아니라 쓸 수 없는 것으로 읽어 다른 AI로 바뀌지 않는다 |
+
+AI의 `server`는 고른 때의 서버 주소와 종류(`local`인지)의 해시다. 주소의 물음표 뒤에 키가 들 수 있어 주소는 적지 않는다. 회사의 원래 주소를 쓰면 없다. 지금 설정의 주소로 셈한 값과 다르면 그 AI는 연결되지 않은 것이다. `project-work`의 `jobs[].ai`도 같다.
 
 틀린 값은 처음 값으로 읽는다. 폴더에는 적지 않는다. 받은 폴더가 허락을 켜 두고 올 수 있기 때문이다.
 

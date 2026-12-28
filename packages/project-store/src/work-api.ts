@@ -136,6 +136,11 @@ export interface WorkAi {
   model?: string
   /** For a server of the person's own */
   endpointId?: string
+  /**
+   * Hash of the address the pick was made with; absent: the company's own. Another address is
+   * another server, although the entry of the settings has the same id
+   */
+  server?: string
 }
 
 export interface WorkSettings {

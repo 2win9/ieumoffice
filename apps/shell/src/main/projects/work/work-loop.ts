@@ -3,6 +3,7 @@ import type { AiSettings } from '@genoffice/ai-provider'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import type { WorkAi, WorkStop } from '@genoffice/project-store/work-api'
 import { failedStop } from './stops'
+import { exactAi } from '../../../shared/project-ai-pick'
 import { createWorkTransport } from './transport'
 import type { AiTurnCaller } from '../../../../../docs/src/main/ai-turn'
 import type { RunTurn } from './types'
@@ -21,17 +22,10 @@ export interface WorkAiDeps {
  * the rest of a document somewhere else.
  */
 export function settingsOfRun(deps: WorkAiDeps, ai: WorkAi | null): () => AiSettings {
-  let chosen: WorkAi | null = null
+  let chosen = ai
   return () => {
-    if (chosen) return deps.settings(chosen)
-    const settings = deps.settings(ai)
-    const { provider, customEndpoint } = settings
-    const model = provider === 'auto' ? undefined : settings.providers[provider]?.model
-    chosen = {
-      provider,
-      ...(model ? { model } : {}),
-      ...(provider === 'custom' && customEndpoint ? { endpointId: customEndpoint } : {}),
-    }
+    const settings = deps.settings(chosen)
+    chosen ??= exactAi(settings, settings.provider)
     return settings
   }
 }

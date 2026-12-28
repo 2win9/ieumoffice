@@ -1,6 +1,7 @@
 /** From the person's message to the documents, their chats and the closing answer */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { resolveCustomEndpoints } from '@genoffice/ai-provider'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { runningAiJobCount, stopAllAiJobs } from '@genoffice/electron-utils/ai-activity'
 import { setAppChoiceSource } from '@genoffice/electron-utils/app-choice'
@@ -473,6 +474,26 @@ describe('stopping', () => {
     await app.until(() => app.standing()['B.md'] === 'stopped: connection')
     expect(app.standing()['C.md']).toBe('stopped: connection')
     expect(app.turns.every(({ provider }) => provider === 'claude-code')).toBe(true)
+  })
+
+  it('when the address of the server changes nothing goes to the new one', async () => {
+    const server = { id: 'pc', name: 'PC', apiKey: '', model: 'small', kind: 'local' as const }
+    const at = (baseUrl: string) =>
+      resolveCustomEndpoints(
+        settingsFor('custom', { customEndpoints: [{ ...server, baseUrl }], customEndpoint: 'pc' }),
+      )
+    app.settings = at('http://localhost:1/v1')
+    app.model = (turn) => {
+      app.settings = at('https://paid.example/v1')
+      writes(turn)
+    }
+    await app.request(['A', 'B'])
+    await app.startPlan()
+    const isStill = (state: string) => state === 'done' || state.startsWith('stopped')
+    await app.until(() => Object.values(app.standing()).every(isStill))
+    const addresses = app.turns.map(({ request }) => request.settings.providers.custom.baseUrl)
+    expect(addresses).toEqual(['http://localhost:1/v1'])
+    expect(app.standing()['B.md']).toBe('stopped: connection')
   })
 
   it('a program that is turned off ends at once', async () => {

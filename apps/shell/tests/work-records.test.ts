@@ -41,7 +41,10 @@ const FULL = {
         }),
         job('b', { state: { kind: 'writing' }, begun: true, draft: { text: 'half' }, drive: true }),
         job('c', { state: { kind: 'asking' }, question: QUESTIONS, read: ['old.docx'] }),
-        job('d', { state: { kind: 'stopped', stop: LIMIT, at: 3 }, ai: { provider: 'codex' } }),
+        job('d', {
+          state: { kind: 'stopped', stop: LIMIT, at: 3 },
+          ai: { provider: 'custom', endpointId: 'pc', server: 'ab' },
+        }),
         job('e', { state: { kind: 'done', path: 'e.docx', seen: false } }),
         job('f', { landing: { name: 'f.docx', format: 'docx', hash: 'ab', said: 'ok' } }),
       ],

@@ -108,7 +108,12 @@ const hasItsQuestion: Fits = (job) =>
 const isJobShape = shape({
   ...asked,
   place: isNumber,
-  ai: orNull(shape({ provider: isText, model: maybe(isText), endpointId: maybe(isText) })),
+  ai: orNull(
+    shape({
+      ...{ provider: isText, model: maybe(isText) },
+      ...{ endpointId: maybe(isText), server: maybe(isText) },
+    }),
+  ),
   state: isState,
   begun: isFlag,
   answered: listOf(shape({ view: isQuestion, answer: isObject })),
