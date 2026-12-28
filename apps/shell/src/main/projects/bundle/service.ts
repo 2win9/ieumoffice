@@ -924,7 +924,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
   const hasPart = async (id: ProjectId, relPath: string): Promise<boolean> => {
     const bundle = await bundleOf(id)
     if (bundle && roles.roleOf(bundle, relPath) === 'made') return true
-    return Object.keys(await aligner.unconfirmed(id)).some((path) => keyOf(path) === keyOf(relPath))
+    return (await aligner.copied(id)).some((path) => keyOf(path) === keyOf(relPath))
   }
 
   /** What the document hides from AIs now, and whether it has a password */

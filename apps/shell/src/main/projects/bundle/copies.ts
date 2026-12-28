@@ -181,6 +181,12 @@ export class CopyStore {
     return counts
   }
 
+  /** Every document of which a copy from before some change is on this PC */
+  async copied(projectId: ProjectId): Promise<string[]> {
+    const { runs, takenBack } = await this.records(projectId)
+    return [...new Set([...runs, ...takenBack].map(({ path }) => path))]
+  }
+
   /** The document as it was before a run; null when the copy is not exactly that any more */
   async bytesOf(projectId: ProjectId, run: AlignRun): Promise<Uint8Array | null> {
     return this.copyOf(projectId, run.id, run.beforeHash)

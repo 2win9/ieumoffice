@@ -1,5 +1,6 @@
 /** The linked documents of a project from its tab's first opening to a document taken back */
-import { readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readDocument } from '../src/main/projects/bundle/files'
 import { ServiceWorld } from './helpers/bundle-service'
@@ -482,6 +483,71 @@ describe('the state of a document', () => {
     expect(reference).toMatchObject([{ path: 'b.txt', changed: 1, state: { kind: 'changed' } }])
     saved(await world.service.revert(world.id, 'b.txt', false))
     expect(world.read('b.txt')).toBe('2027-03-13')
+  })
+})
+
+describe('a password set on a document the app changed', () => {
+  const copies = () => {
+    const dir = join(world.userData, 'project-copies', world.id)
+    return existsSync(dir) ? readdirSync(dir) : []
+  }
+  /** a.txt is a reference document by now, with what came of the alignment still on this PC */
+  beforeEach(async () => {
+    world.write('a.txt', '2027-03-13')
+    world.write('b.txt', 'nothing')
+    world.writeBundle({
+      shared: [
+        { id: 'day', name: '', kind: 'date', value: '2027-03-21', was: [{ value: '2027-03-13' }] },
+      ],
+      documents: ['a.txt', 'b.txt'].map((path) => ({ path, role: 'made', by: 'person' })),
+    })
+    await world.add()
+    saved(await world.align())
+    saved(await world.service.setRoles(world.id, [{ path: 'a.txt', role: 'reference' }]))
+    expect(copies()).toHaveLength(2)
+  })
+  const protect = () => {
+    const { look } = world.reader
+    world.reader.look = async (document, what) =>
+      document.relPath === 'a.txt'
+        ? { status: 'refused', why: 'password', version: null }
+        : look(document, what)
+  }
+
+  it('takes the copies away while the tab of the project is open', async () => {
+    await world.snapshot()
+    protect()
+    await world.service.documentSaved(world.path('a.txt'))
+    const { reference } = await world.snapshot()
+    expect(copies()).toEqual([])
+    expect(reference).toMatchObject([{ path: 'a.txt', changed: 0 }])
+  })
+
+  it('is noticed when the tab opens, for a taking back too', async () => {
+    saved(await world.service.revert(world.id, 'a.txt', false))
+    expect(copies()).not.toEqual([])
+    protect()
+    await world.snapshot()
+    expect(copies()).toEqual([])
+  })
+
+  it('takes away the copy that a taking back left, with the tab closed', async () => {
+    saved(await world.service.revert(world.id, 'a.txt', false))
+    world.service.left(world.id)
+    protect()
+    await world.service.documentSaved(world.path('a.txt'))
+    expect(copies()).toEqual([])
+  })
+
+  it('opens no document that is not on this PC to find out', async () => {
+    world.cloudOnly.add(world.path('a.txt'))
+    // where it is was asked a moment ago
+    world.start()
+    world.thread.seen.length = 0
+    await world.snapshot()
+    const read = world.thread.seen.filter(({ kind }) => kind !== 'hashOf')
+    expect(read.map((work) => 'document' in work && work.document.relPath)).not.toContain('a.txt')
+    expect(copies()).toHaveLength(2)
   })
 })
 

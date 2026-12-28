@@ -17,6 +17,7 @@ import {
 import { itemsWrittenIn } from './for-ai'
 import { readLinks, withMovedCells, type LinkReading } from './links'
 import { lookForOf } from './preview'
+import { pathOnDisk } from './standing'
 import type { BundleState } from './state'
 import { amountsToConfirm, suggest, type Suggestion } from './suggest'
 import { tallyOf, type Tally } from './tally'
@@ -58,7 +59,7 @@ export interface ReadingDeps {
   state: BundleState
   cloud: CloudVerdicts
   guide: Pick<BundleGuide, 'updateBundle'>
-  aligner: Pick<Aligner, 'whyNot' | 'unconfirmed' | 'forgetProtected'>
+  aligner: Pick<Aligner, 'whyNot' | 'unconfirmed' | 'copied' | 'forgetProtected'>
   /** The folder and its made documents as they are now; null when the project is gone */
   documentsOf(projectId: ProjectId): Promise<{ folder: ProjectFolder; located: Located } | null>
   /** A document is another file now: everything that names it follows */
@@ -214,25 +215,51 @@ export class ProjectReading {
       if (why) found.blocked.set(document.relPath, why)
     }
     found.suggestions = await this.suggestions(found, away)
+    await this.lookAtCopied(located, folder.root)
     // a document that has a password now has no copies any more
     found.unconfirmed = await aligner.unconfirmed(id)
     this.remember(found)
   }
 
   private async look(document: BundleDocument, bundle: StoredBundle): Promise<LookResult> {
-    const { aligner, cloud, reader, state } = this.deps
+    const { cloud, reader, state } = this.deps
     const { path, relPath } = document
     const result = await reader.look(document, lookForOf(bundle, relPath))
     if (result.status === 'ok') {
       cloud.isHere(path)
       const { version, hash, hides } = result.look
       state.noteRead(this.id, relPath, { ...version, hash, hides })
-    } else if (result.why === 'password') {
-      const version = `${path} ${result.version?.mtimeMs} ${result.version?.size}`
-      if (!this.forgotten.has(version)) await aligner.forgetProtected(path)
-      this.forgotten.add(version)
-    }
+    } else await this.forgetProtected(path, result)
     return result
+  }
+
+  private async forgetProtected(path: string, result: LookResult): Promise<void> {
+    if (result.status === 'ok' || result.why !== 'password') return
+    const version = `${path} ${result.version?.mtimeMs} ${result.version?.size}`
+    if (!this.forgotten.has(version)) await this.deps.aligner.forgetProtected(path)
+    this.forgotten.add(version)
+  }
+
+  /**
+   * A document the app changed may be a reference one by now, which no reading opens. While a
+   * copy of it is kept, a password on it still has to be noticed.
+   */
+  private async lookAtCopied({ made }: Located, root: string): Promise<void> {
+    const { aligner, cloud, platform, reader } = this.deps
+    const keyOf = pathKeys(platform)
+    const wasRead = new Set(made.map(({ document }) => keyOf(document.relPath)))
+    const documents: BundleDocument[] = []
+    for (const relPath of await aligner.copied(this.id)) {
+      if (wasRead.has(keyOf(relPath))) continue
+      const path = await pathOnDisk(root, relPath)
+      if (path !== null) documents.push({ relPath, path, ext: extOf(relPath) })
+    }
+    const away = await cloud.among(documents.map(({ path }) => path))
+    await eachOf(documents, async (document) => {
+      if (away.has(document.path)) return
+      const result = await reader.look(document, { shared: [], kept: [], linked: [] })
+      await this.forgetProtected(document.path, result)
+    })
   }
 
   // ────────────────────────── linked cells ──────────────────────────
