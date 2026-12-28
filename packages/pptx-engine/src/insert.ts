@@ -413,7 +413,11 @@ export interface NewTableCellSpec {
   anchor?: 't' | 'ctr' | 'b'
   /** cell margins (EMU); absent keeps PowerPoint defaults */
   marginsEmu?: { l: number; t: number; r: number; b: number }
+  /** the line of each edge, null = none; takes the place of the table's `border` */
+  lines?: Record<TableEdge, { color: string; widthEmu: number } | null>
 }
+
+export type TableEdge = 'l' | 'r' | 't' | 'b'
 
 export interface NewTableGridOptions {
   offset: EmuRect
@@ -465,7 +469,19 @@ function tableCellXml(
 
   // CT_TableCellProperties child order: lnL lnR lnT lnB … fill
   let lines = ''
-  if (border) {
+  if (cell.lines) {
+    const own = cell.lines
+    lines = (['l', 'r', 't', 'b'] as const)
+      .map((edge) => {
+        const tag = `a:ln${edge.toUpperCase()}`
+        const line = own[edge]
+        return line
+          ? `<${tag} w="${Math.max(1, lineWidthEmu(line.widthEmu))}" cap="flat" cmpd="sng" algn="ctr">` +
+              `<a:solidFill><a:srgbClr val="${hex6(line.color)}"/></a:solidFill><a:prstDash val="solid"/></${tag}>`
+          : `<${tag} w="12700"><a:noFill/></${tag}>`
+      })
+      .join('')
+  } else if (border) {
     const color = hex6(border.color)
     const w = Math.max(1, lineWidthEmu(border.widthEmu))
     const ln = (tag: string) =>

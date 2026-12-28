@@ -399,6 +399,7 @@ import { registerTemplateCoverIpc } from './template-cover'
 import { registerTableIpc } from './table-ipc'
 import { registerMasterIpc } from './master-ipc'
 import { registerObjectsIpc } from './objects-ipc'
+import { clipboardHtml, registerPasteIpc } from './paste-ipc'
 import { registerSmartArtIpc } from './smartart-ipc'
 import { registerShowIpc } from './show-ipc'
 import { memberPlace, registerActionsIpc } from './actions-ipc'
@@ -2024,6 +2025,7 @@ export function registerSlidesIpc(): void {
   })
   registerObjectsIpc(sessionTxn)
   registerSmartArtIpc(sessionTxn)
+  registerPasteIpc(sessionTxn, (session, req) => journaledTxn(session, 'edit', req))
   registerShowIpc(sessionTxn)
   const pickSavePath = async (options: Electron.SaveDialogOptions): Promise<string | null> => {
     const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
@@ -4311,9 +4313,15 @@ export function registerSlidesIpc(): void {
   const ownElementCopy = () =>
     !!elementClipboard && elementClipboardMarkerMatches(elementClipboard.token)
 
-  ipcMain.handle('slides:clipboard-external', (_e, only?: 'image' | 'text') => {
+  ipcMain.handle('slides:clipboard-external', (_e, only?: 'image' | 'text' | 'html') => {
     if (!only && ownSlideCopy()) return { kind: 'slide' }
     if (!only && ownElementCopy()) return { kind: 'internal' }
+    // a spreadsheet puts a picture of the cells beside them: what can be read comes first
+    if (!only || only === 'html') {
+      const html = clipboardHtml()
+      if (html) return { kind: 'html', html }
+      if (only) return { kind: 'none' }
+    }
     if (only !== 'text') {
       const img = clipboard.readImage()
       if (!img.isEmpty())
@@ -4330,6 +4338,7 @@ export function registerSlidesIpc(): void {
     source: ownSlideCopy() ? 'slide' : ownElementCopy() ? 'elements' : 'external',
     image: !clipboard.readImage().isEmpty(),
     text: clipboard.readText().trim().length > 0,
+    html: !!clipboardHtml(),
   }))
 
   // Menu-enable probe: is there anything a paste would act on? (no image decode)

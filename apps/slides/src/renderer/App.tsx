@@ -4592,6 +4592,9 @@ export function App() {
                                 }
                                 onFollowLink={followRunLink}
                                 onEditEquation={textTools.editEquation}
+                                onPasteObjects={() =>
+                                  void clipboardActions.pasteBesideText(ctxRef.current)
+                                }
                                 frameColor={selectionChromeColor(slide, images, editNode.box)}
                                 zoom={zoom}
                                 onContextMenu={onTextContextMenu}
@@ -4665,6 +4668,9 @@ export function App() {
                                 }}
                                 onFollowLink={followRunLink}
                                 onEditEquation={textTools.editEquation}
+                                onPasteObjects={() =>
+                                  void clipboardActions.pasteBesideText(ctxRef.current)
+                                }
                                 frameColor={selectionChromeColor(slide, images, cellEditNode.box)}
                                 zoom={zoom}
                                 onContextMenu={onTextContextMenu}

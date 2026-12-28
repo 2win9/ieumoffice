@@ -24,6 +24,7 @@ import {
 import { flushActiveEdit } from './active-edit'
 import { SLIDE_PASTE_MODE, type PasteFormat } from './paste-special'
 import * as tableActions from './table-actions'
+import { readPastedHtml } from './paste-html'
 import { parseTsvGrid } from './table-selection'
 
 export async function deleteSelected(ctx: ActionCtx): Promise<void> {
@@ -201,21 +202,15 @@ async function pasteText(ctx: ActionCtx, text: string): Promise<void> {
     const grid = parseTsvGrid(text)
     if (await tableActions.pasteGridIntoTable(ctx, ctx.tableSelection.sourceId, start, grid)) return
   }
-  const w = 400
   const { paragraphs, truncated } = pasteParagraphs(text)
-  const r = await window.slidesApi.addElement({
+  const r = await window.slidesApi.pasteContent({
     slideIndex: ctx.current,
-    kind: 'textbox',
-    xPx: ((ctx.slide?.widthPx ?? FIT_WIDTH) - w) / 2,
-    yPx: (ctx.slide?.heightPx ?? FIT_WIDTH * 0.5625) / 2 - 40,
-    wPx: w,
-    hPx: 80,
-    fitWidthPx: FIT_WIDTH,
+    tables: [],
     paragraphs,
   })
   if (!r) return
   ctx.applySlide(ctx.current, r.slide)
-  ctx.setSelectedIds([r.sourceId])
+  ctx.setSelectedIds(r.sourceIds)
   if (truncated) ctx.setStatus(t('appStatusPasteTruncated'))
 }
 
@@ -240,9 +235,43 @@ export async function pasteClipboard(ctx: ActionCtx): Promise<void> {
   const external = await window.slidesApi.clipboardExternal()
   if (external.kind === 'slide')
     return pasteSlideAfter(ctx, Math.max(...ctx.selectedSlides, ctx.current))
+  if (external.kind === 'html') {
+    if (await pasteHtml(ctx, external.html)) return
+    // nothing in it to read, as with a picture copied from a page: what else there is
+    const image = await window.slidesApi.clipboardExternal('image')
+    if (image.kind === 'image') return insertExternalImage(ctx, image.base64, image.ext)
+    const plain = await window.slidesApi.clipboardExternal('text')
+    if (plain.kind === 'text') await pasteText(ctx, plain.text)
+    return
+  }
   if (external.kind === 'image') return insertExternalImage(ctx, external.base64, external.ext)
   if (external.kind === 'text') return pasteText(ctx, external.text)
   return pasteCopied(ctx)
+}
+
+/** Pasted in a text box, but nothing a text can hold: the box is left as it is, and it goes on the slide */
+export async function pasteBesideText(ctx: ActionCtx): Promise<void> {
+  await flushActiveEdit(ctx)
+  await pasteClipboard(ctx)
+}
+
+/** Copied HTML as its tables and a box of its text; false when there is neither in it. */
+async function pasteHtml(ctx: ActionCtx, html: string): Promise<boolean> {
+  const content = readPastedHtml(html)
+  if (!content) return false
+  if (ctx.tableSelection?.cells.length && content.tables.length) {
+    // over the cells picked in a table only the text of the cells goes
+    const text = await window.slidesApi.clipboardExternal('text')
+    if (text.kind === 'text') await pasteText(ctx, text.text)
+    return true
+  }
+  const { tables, paragraphs } = content
+  const r = await window.slidesApi.pasteContent({ slideIndex: ctx.current, tables, paragraphs })
+  if (!r) return false
+  ctx.applySlide(ctx.current, r.slide)
+  ctx.setSelectedIds(r.sourceIds)
+  ctx.setEditing(null)
+  return true
 }
 
 /** Paste Special…: the clipboard as the one format picked, by the ways a plain paste takes it in. */
@@ -259,6 +288,11 @@ export async function pasteAs(ctx: ActionCtx, format: PasteFormat): Promise<void
   const mode = SLIDE_PASTE_MODE[format]
   if (mode) return pasteSlideAfter(ctx, Math.max(...ctx.selectedSlides, ctx.current), mode)
   if (format === 'object') return pasteCopied(ctx)
+  if (format === 'html') {
+    const copied = await window.slidesApi.clipboardExternal('html')
+    if (copied.kind === 'html') await pasteHtml(ctx, copied.html)
+    return
+  }
   const clip = await window.slidesApi.clipboardExternal(format === 'picture' ? 'image' : 'text')
   if (clip.kind === 'image') await insertExternalImage(ctx, clip.base64, clip.ext)
   if (clip.kind === 'text') await pasteText(ctx, clip.text)

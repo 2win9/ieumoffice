@@ -1127,6 +1127,47 @@ export interface ClipboardContents {
   source: 'slide' | 'elements' | 'external'
   image: boolean
   text: boolean
+  html: boolean
+}
+
+/** One cell of a pasted table; those another cell covers are listed too */
+export interface PasteCell {
+  paragraphs: Array<{
+    runs: Array<{
+      text: string
+      bold?: boolean
+      italic?: boolean
+      underline?: boolean
+      strike?: boolean
+      baseline?: number
+      fontSize?: number
+      fontFamily?: string
+      color?: string
+    }>
+    align?: 'left' | 'center' | 'right' | 'justify'
+  }>
+  gridSpan?: number
+  rowSpan?: number
+  hMerge?: boolean
+  vMerge?: boolean
+  fillColor?: string
+  anchor?: 't' | 'ctr' | 'b'
+  marginsEmu?: { l: number; t: number; r: number; b: number }
+  lines: Record<'l' | 'r' | 't' | 'b', { color: string; widthEmu: number } | null>
+}
+
+export interface PasteTable {
+  /** points; a column that does not say takes a share of the usual width */
+  colWidthsPt: Array<number | null>
+  rowHeightsPt: Array<number | null>
+  cells: PasteCell[][]
+}
+
+/** What was copied elsewhere, as the objects it becomes: its tables, and its text in one box */
+export interface PasteContentOp {
+  slideIndex: number
+  tables: PasteTable[]
+  paragraphs: EditParagraph[]
 }
 
 /** Overwrite-set the whole page's animation list (add/remove/reorder/param changes all use this). */
@@ -2487,15 +2528,17 @@ export interface SlidesApi {
    * External clipboard content probe (internal/slide = last copy came from this app).
    * `only` reads that one kind whatever else is there, markers of this app included.
    */
-  clipboardExternal: (
-    only?: 'image' | 'text',
-  ) => Promise<
+  clipboardExternal: (only?: 'image' | 'text' | 'html') => Promise<
     | { kind: 'internal' }
     | { kind: 'slide' }
     | { kind: 'image'; base64: string; ext: string }
     | { kind: 'text'; text: string }
+    /** the whole of what was copied, its style sheet included */
+    | { kind: 'html'; html: string }
     | { kind: 'none' }
   >
+  /** Puts copied text and tables on the slide, each a new object, in one undo step */
+  pasteContent: (op: PasteContentOp) => Promise<{ slide: RenderSlide; sourceIds: string[] } | null>
   /** Group ≥2 editable elements; returns the updated page + new group id */
   groupElements: (op: GroupElementsOp) => Promise<{ slide: RenderSlide; groupId: string } | null>
   /** Ungroup; children promoted to top level (coordinates converted), returns the updated page */
