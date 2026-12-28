@@ -54,7 +54,10 @@ import {
   IconMergeShapes,
   IconUndo,
   IconSwitchRowCol,
+  IconAddChartElement,
+  IconChartColors,
   IconEditChartData,
+  IconQuickLayout,
   IconChangeChartType,
   IconPageBorders,
   IconShapes,
@@ -72,7 +75,9 @@ import texGranite from '../assets/textures/granite.png'
 import texDenim from '../assets/textures/denim.png'
 import texCork from '../assets/textures/cork.png'
 import texParchment from '../assets/textures/parchment.png'
-import { ChartTypeDialog, chartDialogKind } from './ChartTypeDialog'
+import { ChartTypeDialog, isSurfaceKind, readsColumnsByPosition } from './ChartTypeDialog'
+import { quickLayoutActive, quickLayoutOp, quickLayoutsFor } from '../chart-quick-layouts'
+import { isChartexKind } from '../insert-presets'
 import { ArrowStyles } from './LineEnds'
 import {
   BIG,
@@ -1075,7 +1080,15 @@ export function Ribbon({
   // Insert tab dropdown galleries (at most one open at a time)
   const [insertDrop, setInsertDrop] = useState<InsertDropKey | null>(null)
   // Chart design: dropdown panels (add chart element / change colors, at most one open at a time)
-  const [chartDrop, setChartDrop] = useState<'elements' | 'colors' | null>(null)
+  const [chartDrop, setChartDrop] = useState<'elements' | 'layouts' | 'colors' | null>(null)
+  const chartEx = isChartexKind(contextChartStyle?.kind)
+  const surfaceChart = isSurfaceKind(contextChartStyle?.presetKind)
+  // a stock chart's marks and a surface's bands are not coloured series by series
+  const noSeriesColors =
+    chartEx ||
+    surfaceChart ||
+    contextChartStyle?.presetKind === 'stockHLC' ||
+    contextChartStyle?.presetKind === 'stockOHLC'
   // Draw tab pen gallery: per-preset customisations live for the session;
   // clicking the already-selected pen opens its color/width flyout
   const [penPresets, setPenPresets] = useState<PenPreset[]>(DEFAULT_PEN_PRESETS)
@@ -2197,8 +2210,9 @@ export function Ribbon({
                   }}
                   onClick={() => setChartDrop((v) => (v === 'elements' ? null : 'elements'))}
                 >
-                  <span className="rb-big-icon" style={{ fontSize: 20 }}>
-                    ➕<RbCaret />
+                  <span className="rb-big-icon">
+                    <IconAddChartElement size={BIG} />
+                    <RbCaret />
                   </span>
                   <span>{t('ribbonAddChartElement')}</span>
                 </button>
@@ -2270,6 +2284,7 @@ export function Ribbon({
                         <button
                           key={pos}
                           className={`rb-icon ${(contextChartStyle?.legendPos ?? 'b') === pos ? 'active' : ''}`}
+                          disabled={chartEx}
                           onClick={() => onEditChart?.({ legendPos: pos })}
                         >
                           {label}
@@ -2280,6 +2295,7 @@ export function Ribbon({
                     <div className="rb-row">
                       <button
                         className={`rb-icon ${contextChartStyle?.dataLabels ? 'active' : ''}`}
+                        disabled={chartEx || surfaceChart}
                         onClick={() =>
                           onEditChart?.({ dataLabels: !contextChartStyle?.dataLabels })
                         }
@@ -2288,11 +2304,53 @@ export function Ribbon({
                       </button>
                       <button
                         className={`rb-icon ${contextChartStyle?.gridlines ? 'active' : ''}`}
+                        disabled={chartEx}
                         onClick={() => onEditChart?.({ gridlines: !contextChartStyle?.gridlines })}
                       >
                         {t('ribbonGridlines')}
                       </button>
                     </div>
+                  </div>
+                )}
+              </div>
+              <div className="rb-drop-wrap">
+                <button
+                  className={`rb-big ${chartDrop === 'layouts' ? 'active' : ''}`}
+                  disabled={!onEditChart || chartEx || surfaceChart}
+                  data-tip={t('ribbonQuickLayout')}
+                  onMouseDown={(e) => {
+                    e.stopPropagation()
+                    closeSiblingPanels(e, closePanels, 'chart')
+                  }}
+                  onClick={() => setChartDrop((v) => (v === 'layouts' ? null : 'layouts'))}
+                >
+                  <span className="rb-big-icon">
+                    <IconQuickLayout size={BIG} />
+                    <RbCaret />
+                  </span>
+                  <span>{t('ribbonQuickLayout')}</span>
+                </button>
+                {chartDrop === 'layouts' && (
+                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
+                    {quickLayoutsFor(contextChartStyle ?? null).map((layout) => (
+                      <button
+                        key={layout.n}
+                        className={
+                          quickLayoutActive(layout, contextChartStyle ?? null) ? 'active' : ''
+                        }
+                        onClick={() => {
+                          setChartDrop(null)
+                          onEditChart?.(
+                            quickLayoutOp(layout, contextChartStyle ?? null, {
+                              title: t('ribbonChartTitle'),
+                              axisTitle: t('ribbonAxisTitlePlaceholder'),
+                            }),
+                          )
+                        }}
+                      >
+                        {t('ribbonQuickLayoutN', { n: layout.n })}
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
@@ -2302,7 +2360,7 @@ export function Ribbon({
               <div className="rb-drop-wrap">
                 <button
                   className={`rb-big ${chartDrop === 'colors' ? 'active' : ''}`}
-                  disabled={!onEditChart}
+                  disabled={!onEditChart || noSeriesColors}
                   data-tip={t('ribbonChangeColorsTip')}
                   onMouseDown={(e) => {
                     e.stopPropagation()
@@ -2310,8 +2368,8 @@ export function Ribbon({
                   }}
                   onClick={() => setChartDrop((v) => (v === 'colors' ? null : 'colors'))}
                 >
-                  <span className="rb-big-icon" style={{ fontSize: 20 }}>
-                    🎨
+                  <span className="rb-big-icon">
+                    <IconChartColors size={BIG} />
                     <RbCaret />
                   </span>
                   <span>{t('ribbonChangeColors')}</span>
@@ -2355,7 +2413,7 @@ export function Ribbon({
                     key={p.key}
                     className={`rb-chart-style-card ${chartPresetActive(contextChartStyle, p) ? 'active' : ''}`}
                     data-tip={t(p.label)}
-                    disabled={!onEditChart}
+                    disabled={!onEditChart || chartEx || surfaceChart}
                     onClick={() => onEditChart?.({ ...p.style })}
                   >
                     <ChartStyleThumb kind={contextChartStyle?.kind} style={p.style} />
@@ -2369,7 +2427,9 @@ export function Ribbon({
               <button
                 className="rb-big"
                 data-tip={t('ribbonSwitchRowColTip')}
-                disabled={!onEditChart}
+                disabled={
+                  !onEditChart || chartEx || readsColumnsByPosition(contextChartStyle?.presetKind)
+                }
                 onClick={() => onEditChart?.({ switchRowCol: true })}
               >
                 <span className="rb-big-icon">
@@ -2405,7 +2465,7 @@ export function Ribbon({
             </Group>
             {chartTypeDlgOpen && (
               <ChartTypeDialog
-                current={chartDialogKind(contextChartStyle)}
+                info={contextChartStyle}
                 onClose={() => setChartTypeDlgOpen(false)}
                 onConfirm={(kind) => {
                   setChartTypeDlgOpen(false)

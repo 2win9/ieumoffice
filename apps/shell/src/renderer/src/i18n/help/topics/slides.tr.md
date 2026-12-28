@@ -63,6 +63,7 @@ Menü sağ tıkladığınız yeri izler:
 ## İçerik
 
 - Metin kutuları, şekiller (dolgu/çizgi/gölge), resimler (kırp/değiştir), tablolar, grafikler (sütun/çubuk/çizgi/pasta..., düzenlenebilir veri).
+- **Grafik Tasarımı** sekmesi: bir grafik seçildiğinde görünür. **Hızlı Düzen** başlığı, göstergeyi ve etiketleri tek seferde yerleştirir, **Grafik Türünü Değiştir** ise türü değiştirir. Seçili grafikte bir çubuğa veya çizgiye tıklayınca serisi, bir kez daha tıklayınca yalnızca o öğe seçilir ve ona ayrı bir renk verilebilir.
 - Ana slaytlar ve düzenler: yazı tiplerini, yer tutucuları ve arka planları birleştirin; yeni slaytlar seçilen düzeni devralır.
 - Tema renkleri ve yazı tipleri temayı izler.
 

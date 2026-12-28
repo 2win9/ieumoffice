@@ -1551,10 +1551,17 @@ function buildChartNodeInner(
   // ── Category labels (all shown: horizontal, wrapped horizontal, or rotated when crowded) ──
   const n = Math.max(model.categories.length, 1)
   const slotW = plot.w / n
+  // an area runs from edge to edge: its categories stand on the ticks, the first and the last at
+  // the ends of the axis (c:crossBetween midCat). Columns always stand between them.
+  const onTicks =
+    !!model.valAxis?.onTicks && n > 1 && !dt && !model.series.some((ser) => serKind(ser) === 'bar')
+  const catCentre = (i: number) =>
+    onTicks ? plot.x + (catSlot(i) * plot.w) / (n - 1) : plot.x + (catSlot(i) + 0.5) * slotW
+  const [catTicks, tickW] = onTicks ? [n - 1, plot.w / (n - 1)] : [n, slotW]
   // category tick marks stand at the slot boundaries, below the axis line
   if (model.catAxis?.majorTickOut && catLine)
-    for (let k = 0; k <= n; k++) {
-      const x = plot.x + k * slotW
+    for (let k = 0; k <= catTicks; k++) {
+      const x = plot.x + k * tickW
       node.axisLines.push({
         x1: x,
         y1: crossY,
@@ -1580,8 +1587,8 @@ function buildChartNodeInner(
     // c:tickMarkSkip: ticks (and their gridlines) land every Nth slot boundary only —
     // dense axes (1400+ samples) otherwise flood the plot with one hairline per category
     const markSkip = model.catAxis?.tickMarkSkip ?? 1
-    for (let i = 0; i <= n; i += markSkip) {
-      const gx = plot.x + depth3d * 0.5 + i * slotW
+    for (let i = 0; i <= catTicks; i += markSkip) {
+      const gx = plot.x + depth3d * 0.5 + i * tickW
       if (catGrid && i > 0) {
         node.gridLines.push({
           x1: gx,
@@ -1595,11 +1602,11 @@ function buildChartNodeInner(
           ...(catW ? { widthPx: catW } : {}),
         })
       }
-      if (catMinor && i < n) {
+      if (catMinor && i < catTicks) {
         node.gridLines.push({
-          x1: gx + slotW / 2,
+          x1: gx + tickW / 2,
           y1: gy,
-          x2: gx + slotW / 2,
+          x2: gx + tickW / 2,
           y2: gy + plot.h,
           color: catMinor,
           ...(catMinorW ? { widthPx: catMinorW } : {}),
@@ -1626,7 +1633,7 @@ function buildChartNodeInner(
   if (!catLabelsOff)
     cats.forEach((cat0, i) => {
       if (i % (drawMode?.skip ?? lblSkip)) return
-      const cx = plot.x + (catSlot(i) + 0.5) * slotW
+      const cx = catCentre(i)
       const catSpc = catSpcPx ? { letterSpacingPx: catSpcPx } : {}
       if (drawRotate) {
         // Rotation is about the text's origin (left end). Negative angles slant up-right:
@@ -1889,7 +1896,7 @@ function buildChartNodeInner(
         for (let i = 0; i < n; i++) {
           let v = ser.values[i] ?? 0
           if (areaGrouping === 'percentStacked') v = (v / (areaTotals[i] || 1)) * 100
-          const x = plot.x + (catSlot(i) + 0.5) * slotW
+          const x = catCentre(i)
           const y0 = yOf(areaCum[i]!)
           bottom.push(x, y0)
           areaCum[i]! += v
@@ -1930,7 +1937,7 @@ function buildChartNodeInner(
         (node.picks ??= []).push({ row: si, pt, fill: 'none', x, y: y - h / 2, w, h })
       ser.values.forEach((v, i) => {
         if (v == null || i >= n) return
-        const x = plot.x + (catSlot(i) + 0.5) * slotW
+        const x = catCentre(i)
         let vv = v
         if (lineStack) {
           vv = lineCum[i]! + (valueAt(si, i) ?? 0)
@@ -2011,7 +2018,7 @@ function buildChartNodeInner(
       const widthPx = Math.max(1, ptToPx(0.75, vp.scale))
       areaYs.forEach((ys, i) => {
         if (!ys?.length) return
-        const x = plot.x + (catSlot(i) + 0.5) * slotW
+        const x = catCentre(i)
         const top = Math.min(...ys)
         if (top !== crossY)
           node.polylines.push({
@@ -2025,7 +2032,7 @@ function buildChartNodeInner(
       const widthPx = Math.max(1, ptToPx(0.75, vp.scale))
       lineYs.forEach((ys, i) => {
         if (!ys?.length) return
-        const x = plot.x + (catSlot(i) + 0.5) * slotW
+        const x = catCentre(i)
         const top = Math.min(...ys)
         const to = model.dropLines ? crossY : Math.max(...ys)
         if (to !== top)
@@ -2057,7 +2064,7 @@ function buildChartNodeInner(
     for (let i = 0; i < n; i++) {
       const vals = stockSers.map((s) => s.values[i]).filter((v): v is number => v != null)
       if (vals.length < 2) continue
-      const x = plot.x + (catSlot(i) + 0.5) * slotW
+      const x = catCentre(i)
       if (model.stock.hiLowLines) {
         node.axisLines.push({
           x1: x,

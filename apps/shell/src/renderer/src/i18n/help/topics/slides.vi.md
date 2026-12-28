@@ -63,6 +63,7 @@ Menu đi theo chỗ bạn nhấp chuột phải:
 ## Nội dung
 
 - Hộp văn bản, hình dạng (tô/đường viền/đổ bóng), hình ảnh (cắt/thay thế), bảng, biểu đồ (cột/bar/đường/tròn..., dữ liệu sửa được).
+- Thẻ **Thiết kế biểu đồ**: xuất hiện khi chọn một biểu đồ. **Bố trí Nhanh** sắp xếp tiêu đề, chú giải và nhãn trong một lần, còn **Đổi loại biểu đồ** đổi loại. Trong biểu đồ đã chọn, bấm vào một cột hoặc đường để chọn chuỗi của nó, bấm lần nữa để chỉ chọn riêng phần đó và đặt màu riêng.
 - Bố cục chủ và bố cục: thống nhất phông chữ, vị trí và nền; trang chiếu mới kế thừa bố cục đã chọn.
 - Màu và phông chữ chủ đề đi theo chủ đề.
 

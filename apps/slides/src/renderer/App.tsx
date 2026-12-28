@@ -188,6 +188,8 @@ import {
 } from './ai/run-changes'
 import { useAiDock } from './ai/use-ai-dock'
 import { ChartDataDialog } from './components/ChartDataDialog'
+import { readsColumnsByPosition } from './components/ChartTypeDialog'
+import { pickTakesFill, recolorPickOp, type ChartSelection } from './chart-pick'
 import type { BrushFormat } from './format-brush'
 import type { AnimPainterState } from './action-context'
 import { rememberRepeat } from './repeat-action'
@@ -3139,6 +3141,20 @@ export function App() {
     [selectedIds, findNodeCtx],
   )
 
+  const [chartPickRaw, setChartPick] = useState<ChartSelection | null>(null)
+  // a pick inside a chart only counts while that chart is the one selected object
+  const chartPick =
+    chartPickRaw &&
+    selectedNode?.type === 'chart' &&
+    selectedNode.sourceId === chartPickRaw.sourceId
+      ? chartPickRaw
+      : null
+  useEffect(() => {
+    if (chartPickRaw && !chartPick) setChartPick(null)
+  }, [chartPickRaw, chartPick])
+  const chartPickFills =
+    !!chartPick && selectedNode?.type === 'chart' && pickTakesFill(selectedNode, chartPick)
+
   const [selectedChartData, setSelectedChartData] = useState<Awaited<
     ReturnType<typeof window.slidesApi.getChartData>
   > | null>(null)
@@ -3148,13 +3164,14 @@ export function App() {
       return
     }
     let alive = true
-    void window.slidesApi.getChartData(current, selectedNode.sourceId).then((d) => {
+    const { sourceId } = selectedNode
+    void window.slidesApi.getChartData(current, sourceId, groupIdOf(sourceId)).then((d) => {
       if (alive) setSelectedChartData(d)
     })
     return () => {
       alive = false
     }
-  }, [selectedNode, current, slides])
+  }, [selectedNode, current, slides, groupIdOf])
 
   // Contextual tabs: expose the element type to the Ribbon for single selection
   const contextElementType = useMemo((): ContextElementType => {
@@ -3239,6 +3256,12 @@ export function App() {
       styleActions.onEditChart(ctxRef.current, op),
     [],
   )
+  /** Fill the picked series or point; the chart is reparsed under a new id, which the pick follows */
+  const recolorChartPick = async (pick: ChartSelection, color: string) => {
+    if (!selectedChartData) return
+    const sourceId = await onEditChart(recolorPickOp(pick, selectedChartData, color))
+    if (sourceId) setChartPick({ ...pick, sourceId })
+  }
 
   /** Review › Language: text being typed is committed first, so the dialog and its edit see it */
   const openLanguageDialog = async () => {
@@ -3444,6 +3467,8 @@ export function App() {
     setEnteredGroupId,
     enteredGroupNode,
     selectedNode,
+    chartPick,
+    setChartPick,
     ungroupedSets,
     setUngroupedSets,
     hasClipboard,
@@ -3917,6 +3942,12 @@ export function App() {
         }}
         onShapeFill={(fill) => {
           void (async () => {
+            if (chartPick) {
+              const hex = typeof fill === 'object' && 'hex' in fill ? fill.hex : fill
+              if (chartPickFills && typeof hex === 'string' && hex !== 'none')
+                await recolorChartPick(chartPick, hex)
+              return
+            }
             for (const id of selectedIds) {
               const n = findNodeCtx(id)?.node
               if (n?.type === 'shape') {
@@ -4464,6 +4495,8 @@ export function App() {
                               onTransform={onTransform}
                               onEditTableCell={startEditCell}
                               tableSelection={tableSelection}
+                              chartPick={chartPick}
+                              onChartPick={setChartPick}
                               onSelectTableCells={handleSelectTableCells}
                               onTableColResize={onTableColResize}
                               onTableRowResize={(id, row, hPx) =>
@@ -4739,8 +4772,16 @@ export function App() {
                     onPictureCutout={startCutout}
                     pictureCanCutout={contextPictureCanCutout}
                     chartData={selectedChartData}
+                    chartPick={chartPick}
                     onChartPointColor={(si, pi, color) =>
-                      void onEditChart({ pointColors: { [si]: { [pi]: color } } })
+                      void (chartPick
+                        ? recolorChartPick(chartPick, color)
+                        : onEditChart({ pointColors: { [si]: { [pi]: color } } }))
+                    }
+                    onChartSeriesShape={(si, shape) =>
+                      void onEditChart({ seriesShapes: { [si]: shape } }).then((sourceId) => {
+                        if (sourceId && chartPick) setChartPick({ ...chartPick, sourceId })
+                      })
                     }
                   />
                 ) : showAnimPane ? (
@@ -4951,6 +4992,7 @@ export function App() {
       {chartDataDialogOpen && chartDataDialogInit && (
         <ChartDataDialog
           init={chartDataDialogInit}
+          fixedSeries={readsColumnsByPosition(contextChartStyle?.presetKind)}
           onClose={() => setChartDataDialogOpen(false)}
           onConfirm={(categories, series) => {
             setChartDataDialogOpen(false)

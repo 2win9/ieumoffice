@@ -431,8 +431,8 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:set-table-cell-anchor', op),
   editChart: (op: EditChartOp) => ipcRenderer.invoke('slides:edit-chart', op),
   getChartColorSchemes: () => ipcRenderer.invoke('slides:chart-color-schemes'),
-  getChartData: (slideIndex: number, sourceId: string) =>
-    ipcRenderer.invoke('slides:get-chart-data', slideIndex, sourceId),
+  getChartData: (slideIndex: number, sourceId: string, groupId?: string) =>
+    ipcRenderer.invoke('slides:get-chart-data', slideIndex, sourceId, groupId),
   copyElements: (op: CopyElementsOp) => ipcRenderer.invoke('slides:copy-elements', op),
   copyElementsImage: (clipboardToken: string, pngBase64: string) =>
     ipcRenderer.invoke('slides:copy-elements-image', clipboardToken, pngBase64),
