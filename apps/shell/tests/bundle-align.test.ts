@@ -235,6 +235,32 @@ describe('a document that cannot be written any more', () => {
     expect(world.copies()).toEqual([])
   })
 
+  it('keeps what another program saves while the write waits for it', async () => {
+    const path = world.write('a.txt', OLD)
+    let looks = 0
+    world.beforeReplace = (at) => {
+      if (at !== path) return
+      if (++looks === 1) throw failed('EPERM')
+      writeFileSync(path, 'two hours of work')
+    }
+    expect(ok(await world.align(['a.txt'])).documents[0]!.refused).toBe('changed-since')
+    expect(world.read('a.txt')).toBe('two hours of work')
+    expect(world.copies()).toEqual([])
+  })
+
+  it('waits a moment for a program that lets nobody read it', async () => {
+    const path = world.write('a.txt', OLD)
+    const { hashOf } = world.reader
+    let asked = 0
+    world.reader.hashOf = async (at) =>
+      at === path && ++asked === 1 ? null : hashOf.call(world.reader, at)
+    expect(ok(await world.align(['a.txt'])).documents[0]).toMatchObject({ changed: 1 })
+    world.write('a.txt', OLD)
+    world.reader.hashOf = async (at) => (at === path ? null : hashOf.call(world.reader, at))
+    expect(ok(await world.align(['a.txt'])).documents[0]!.refused).toBe('locked')
+    expect(world.read('a.txt')).toBe(OLD)
+  })
+
   it('counts as written when the write reports a failure after it was done', async () => {
     world.write('a.txt', OLD)
     const { writeFile } = world.deps

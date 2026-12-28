@@ -34,8 +34,12 @@ export interface ShownAnew {
 
 /** Thrown at the last look before the file is replaced */
 class NotNow extends Error {
+  /** Who holds the file may let go of it in a moment: the write tries once more */
+  readonly code: string | undefined
+
   constructor(readonly why: DocumentRefusal) {
     super(why)
+    this.code = why === 'locked' ? 'EBUSY' : undefined
   }
 }
 
@@ -108,6 +112,7 @@ export class DocumentWriter {
         const hash = await reader.hashOf(path)
         const why = await standing(this.deps, ask)
         if (why) throw new NotNow(why)
+        if (hash === null) throw new NotNow('locked')
         if (hash !== was || stampOf(path) !== stamp) throw new NotNow('changed-since')
       })
       return { written: true }

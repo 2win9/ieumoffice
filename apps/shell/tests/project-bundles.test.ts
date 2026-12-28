@@ -146,6 +146,14 @@ describe('writing a document', () => {
     await given().writeFile(path, bytes)
     expect(shell.calls).toEqual([['letGo', path]])
     expect(readFileSync(path, 'utf8')).toBe('new')
+    // an editor may have opened it again by the next try
+    let looks = 0
+    await given().writeFile(path, Buffer.from('newer'), async () => {
+      if (++looks === 1) throw Object.assign(new Error('held'), { code: 'EBUSY' })
+      shell.calls.push(['looked'])
+    })
+    expect(shell.calls.slice(1)).toEqual([['looked'], ['letGo', path]])
+    expect(readFileSync(path, 'utf8')).toBe('newer')
   })
 })
 
