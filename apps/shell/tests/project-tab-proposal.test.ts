@@ -108,7 +108,9 @@ async function click(target: HTMLElement | undefined): Promise<void> {
   })
   await settle()
 }
+let askedAfter = 0
 async function ask(text: string): Promise<void> {
+  askedAfter = office.aiStream.mock.calls.length
   const box = host.querySelector<HTMLTextAreaElement>('.project-ai textarea')!
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, text)
@@ -122,6 +124,8 @@ async function answerWith(
   tools: { name: string; input: Record<string, unknown> }[],
   words = 'See the card.',
 ): Promise<void> {
+  // the question is on its way to the AI for a while
+  await until(() => office.aiStream.mock.calls.length > askedAfter)
   const asked = office.aiStream.mock.calls.length
   await act(async () => {
     for (const each of tools) {
