@@ -161,13 +161,15 @@ and fonts stay.
 
 ### setShowSetup (not-ai-callable)
 
-`{setup:{loop,showNarration,showAnimation,useTimings,range?,customShow?,type?}} — whole deck`
+`{setup:{loop,showNarration,showAnimation,useTimings,range?,customShow?,type?,penColor?,laserColor?,mediaControls?}} — whole deck`
 
 Writes the Set Up Show dialog's choices into the deck's show properties:
 looping, playing narration and animations, advancing on saved timings, the
 slides to play — a 1-based `range:{start,end}`, or `customShow` (the id of a
 custom show), or neither for all — and the show `type` (`speaker`, `window` or
-`kiosk`; kept when omitted).
+`kiosk`; kept when omitted). `penColor` and `laserColor` (RRGGBB) are what the
+pen and the laser pointer start with, `mediaControls` whether a player's bar
+comes up over a video; each is kept when omitted.
 
 ### setProperties (not-ai-callable)
 

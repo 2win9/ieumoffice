@@ -20,6 +20,8 @@ import type {
 } from '../../shared/ipc'
 import type { ViewRibbon } from '../use-view-tools'
 import type { InkPenSettings, InkTool } from '../ink'
+import type { EraserKind } from '../ink-erase'
+import type { ShowTab } from './RibbonShowTab'
 import type { ThemeColorPick, WordArtPreset } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
 import type { ZoomMode } from '../zoom-actions'
@@ -43,6 +45,7 @@ import { layoutLabel } from '../layout-names'
 
 export type InsertDropKey =
   | 'shapes'
+  | 'eraser'
   | 'icons'
   | 'chart'
   | 'smartart'
@@ -630,25 +633,14 @@ export interface Props {
   transitions: TransitionsRibbon
   /** The Animations tab: the effects of what is picked and what can be done with them */
   animations: AnimationsRibbon
-  /** Start the show (fromStart=true from the beginning, false from the current page) */
-  onSlideShow: (fromStart: boolean) => void
-  /** Start presenter view (single-window version: current page + next-page preview + notes + timer) */
-  onPresenterView: (fromStart: boolean) => void
-  /** Open the custom show management dialog (create/edit/play page subsets) */
-  onCustomShow: () => void
-  /** Start rehearsal timing (plays the show recording each page's dwell time; can be saved as auto-advance times afterwards) */
-  onRehearse: () => void
-  /** Open Set Up Slide Show (auto-advance/loop for this session) */
-  onSetUpShow: () => void
-  /** Auto-advance or loop is on (Set Up Slide Show button shows as on) */
-  showSetupActive: boolean
-  /** Whether the current page is hidden (hide-slide button display) */
-  currentHidden: boolean
-  /** Hide/unhide the current page */
-  onToggleHidden: () => void
+  /** The Slide Show tab */
+  show: ShowTab
   /** Drawing tool (select = exit drawing) */
   inkTool: InkTool
   onInkTool: (tool: InkTool) => void
+  /** How much of a stroke the eraser takes; picking one takes the eraser up */
+  inkEraser: EraserKind
+  onInkEraser: (kind: EraserKind) => void
   inkPen: InkPenSettings
   onInkPen: (settings: InkPenSettings) => void
   inkHighlighter: InkPenSettings
@@ -691,6 +683,8 @@ export interface Props {
   onInsertField: (type: 'datetime' | 'slidenum') => void
   /** Open the hyperlink dialog (requires a selected element) */
   onOpenLink: () => void
+  /** Action Settings of the selected object */
+  onOpenAction: () => void
   /** Open the Summary / Section / Slide Zoom picker */
   onOpenZoom: (mode: ZoomMode) => void
   /** Section Zoom is only offered when the deck has sections */
@@ -843,12 +837,12 @@ export interface RibbonTabCtx extends Pick<
   | 'hasSections'
   | 'onNewComment'
   | 'onOpenHeaderFooter'
+  | 'onOpenAction'
   | 'onOpenLink'
   | 'onParagraphFormat'
   | 'onPaste'
   | 'onResetLayout'
   | 'onSetLayout'
-  | 'onSlideShow'
   | 'onTextColor'
   | 'onTextToggle'
   | 'onToggleAi'
@@ -861,6 +855,7 @@ export interface RibbonTabCtx extends Pick<
   | 'contextElementType'
   | 'zoom'
 > {
+  onSlideShow: ShowTab['onSlideShow']
   arrangeOpen: boolean
   caseOpen: boolean
   highlightOpen: boolean

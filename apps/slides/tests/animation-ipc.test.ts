@@ -171,12 +171,12 @@ describe('what a show is run by', () => {
   })
 
   it('the file says whether its timings are used and whether it starts over', () => {
-    expect(call('slides:get-show-setup')).toEqual({ useTimings: true, loop: false })
+    expect(call('slides:get-show-setup')).toMatchObject({ useTimings: true, loop: false })
     setShowSetup(session.opened, {
       ...readShowSetup(session.opened),
       useTimings: false,
       loop: true,
     })
-    expect(call('slides:get-show-setup')).toEqual({ useTimings: false, loop: true })
+    expect(call('slides:get-show-setup')).toMatchObject({ useTimings: false, loop: true })
   })
 })

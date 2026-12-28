@@ -73,7 +73,8 @@ import { runHeadlessPdfExport } from './headless-export'
 import { syncPrivateFonts } from './doc-fonts'
 import { toPickerHex } from './color-input'
 import { InkOverlay } from './InkOverlay'
-import { inkNodesOf, type InkPenSettings, type InkStroke, type InkTool } from './ink'
+import { inkNodesOf, type InkPenSettings, type InkPoint, type InkStroke, type InkTool } from './ink'
+import type { EraserKind } from './ink-erase'
 import type { SlideThemePreset } from './themes'
 import { Ribbon, type FormatCmd, type SlidesViewMode } from './components/Ribbon'
 import {
@@ -85,9 +86,11 @@ import {
 import { SlideShowView } from './components/SlideShowView'
 import { IconNotes, IconPlayBoxed } from './components/icons'
 import { PresenterView } from './components/PresenterView'
+import { ActionSettingsDialog } from './components/ActionSettingsDialog'
 import { CustomShowDialog } from './components/CustomShowDialog'
 import { SetUpShowDialog } from './components/SetUpShowDialog'
-import { DEFAULT_SHOW_SETUP, isSetUp, showSetupOf, type ShowSetup } from './show-auto-advance'
+import { DEFAULT_SHOW_SETUP, showSetupOf, type ShowSetup } from './show-auto-advance'
+import type { ShowInk } from './show-ink'
 import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import { renderSlidesToPngBase64 } from './export-render'
 import { PrintDialog } from './components/PrintDialog'
@@ -101,7 +104,7 @@ import type { DocumentPasswordStatus } from '@genoffice/electron-utils/document-
 import '@genoffice/ui/image-dialogs.css'
 import '@genoffice/ui/document-password.css'
 import { FindReplaceDialog } from './components/FindReplaceDialog'
-import { formatClock, type CustomShow } from './slideshow-utils'
+import { formatClock, fromStoredShows, type CustomShow } from './slideshow-utils'
 import { ContextMenu } from './components/ContextMenu'
 import { ShapeGalleryPopover } from './components/ShapeGalleryPopover'
 import { PasteOptionsFloater } from './components/PasteOptionsFloater'
@@ -201,8 +204,10 @@ import type {
   EditCaret,
   EditingState,
   HfDialogState,
+  ActionDialogState,
   LinkDialogState,
   RedactDialogState,
+  PresenterState,
   SlideShowState,
   EditPointsState,
   UngroupedSet,
@@ -584,6 +589,7 @@ export function App() {
   const [showAnimPane, setShowAnimPane] = useState(false)
   const [showSelPane, setShowSelPane] = useState(false)
   const [inkTool, setInkTool] = useState<InkTool>('select')
+  const [inkEraser, setInkEraser] = useState<EraserKind>('stroke')
   const [inkPen, setInkPen] = useState<InkPenSettings>({ color: 'C00000', width: 2 })
   const [inkHighlighter, setInkHighlighter] = useState<InkPenSettings>({
     color: 'FFFF00',
@@ -617,11 +623,11 @@ export function App() {
   //    customOrder = custom show playback sequence; rehearse = rehearsal timing mode) ────────
   const [slideShow, setSlideShow] = useState<SlideShowState | null>(null)
   /** Presenter view (single-window version; mutually exclusive with slideShow) */
-  const [presenter, setPresenter] = useState<{ startAt: number } | null>(null)
-  // ── Custom shows: document-level list (persisted to localStorage by file path) + management dialog ──
+  const [presenter, setPresenter] = useState<PresenterState | null>(null)
+  // ── Custom shows: the file's list + management dialog ──
   const [customShows, setCustomShows] = useState<CustomShow[]>([])
   const [customShowDlgOpen, setCustomShowDlgOpen] = useState(false)
-  // ── Set Up Slide Show: auto-advance/loop for this editor session only (never written to the file) ──
+  // ── Set Up Slide Show: the file's, and the one time for every slide chosen for this session ──
   const [showSetup, setShowSetup] = useState<ShowSetup>(DEFAULT_SHOW_SETUP)
   const [setUpShowDlgOpen, setSetUpShowDlgOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
@@ -695,6 +701,7 @@ export function App() {
   const [annotationsNonce, setAnnotationsNonce] = useState(0)
   // ── Insert tab extensions: dialogs + screen recording ──────────────────────
   const [linkDialog, setLinkDialog] = useState<LinkDialogState | null>(null)
+  const [actionDialog, setActionDialog] = useState<ActionDialogState | null>(null)
   const [redactDialog, setRedactDialog] = useState<RedactDialogState | null>(null)
   const [hfDialog, setHfDialog] = useState<HfDialogState | null>(null)
   const [zoomDialog, setZoomDialog] = useState<zoomActions.ZoomMode | null>(null)
@@ -2005,17 +2012,17 @@ export function App() {
   })
   const { setAnimations } = motion.ctx
 
-  // the show starts out as the file says it plays; what is chosen after that is for this session
+  // the show runs as the file says; read again when an undo may have changed it
   useEffect(() => {
     if (!hasDoc) return
     let stale = false
     void window.slidesApi.getShowSetup().then((file) => {
-      if (!stale) setShowSetup(showSetupOf(file))
+      if (!stale) setShowSetup((now) => showSetupOf(file, now.everySec))
     })
     return () => {
       stale = true
     }
-  }, [hasDoc, path])
+  }, [hasDoc, path, annotationsNonce, slides.length])
 
   /** An edit after which the slide was read anew: what plays on it is named by other ids */
   const objectsEdit = useCallback(async (edit: (ctx: ActionCtx) => Promise<void>) => {
@@ -2061,33 +2068,61 @@ export function App() {
     [],
   )
   const exitSlideShow = useCallback(
-    (lastIndex: number) => showActions.exitSlideShow(ctxRef.current, lastIndex),
+    (lastIndex: number, ink?: ShowInk) => showActions.exitSlideShow(ctxRef.current, lastIndex, ink),
+    [],
+  )
+  const switchShowToPresenter = useCallback(
+    (lastIndex: number, ink?: ShowInk) =>
+      showActions.switchShowToPresenter(ctxRef.current, lastIndex, ink),
     [],
   )
 
-  // ── Custom shows: load the document's list on document switch (no path = unsaved new document, memory-only) ──
+  // ── Custom shows: the file's list, read again when an undo or a deleted slide may have changed it ──
+  const fileCustomShows = useRef('[]')
+  const customShowsRef = useRef(customShows)
+  customShowsRef.current = customShows
   useEffect(() => {
     setCustomShowDlgOpen(false)
-    if (!path) {
+  }, [path, annotationsNonce, slides.length])
+  useEffect(() => {
+    if (!hasDoc) {
       setCustomShows([])
       return
     }
-    try {
-      const raw = localStorage.getItem(`ai-slides-custom-shows:${path}`)
-      const parsed: unknown = raw ? JSON.parse(raw) : []
-      setCustomShows(Array.isArray(parsed) ? (parsed as CustomShow[]) : [])
-    } catch {
-      setCustomShows([])
+    let stale = false
+    void window.slidesApi.getCustomShows().then((answer) => {
+      if (stale) return
+      const stored = answer ?? []
+      fileCustomShows.current = JSON.stringify(stored)
+      if (stored.length > 0 || !path) {
+        setCustomShows(fromStoredShows(stored))
+        return
+      }
+      // shows made before they were kept in the file: shown here, written at the next change
+      try {
+        const old: unknown = JSON.parse(
+          localStorage.getItem(`ai-slides-custom-shows:${path}`) ?? '[]',
+        )
+        setCustomShows(Array.isArray(old) ? (old as CustomShow[]) : [])
+      } catch {
+        setCustomShows([])
+      }
+    })
+    return () => {
+      stale = true
     }
-  }, [path])
+  }, [hasDoc, path, annotationsNonce, slides.length])
 
-  const updateCustomShows = useCallback(
-    (shows: CustomShow[]) => showActions.updateCustomShows(ctxRef.current, shows),
+  const commitCustomShows = useCallback(
+    () => showActions.commitCustomShows(ctxRef.current, customShowsRef.current, fileCustomShows),
     [],
   )
   const playCustomShow = useCallback(
-    (show: CustomShow) => showActions.playCustomShow(ctxRef.current, show),
-    [],
+    (show: CustomShow) => {
+      void commitCustomShows()
+      showActions.playCustomShow(ctxRef.current, show)
+    },
+    [commitCustomShows],
   )
   const startRehearseShow = useCallback(() => showActions.startRehearseShow(ctxRef.current), [])
   const onRehearseDone = useCallback(
@@ -2100,11 +2135,13 @@ export function App() {
     [],
   )
   const exitPresenterView = useCallback(
-    (lastIndex: number) => showActions.exitPresenterView(ctxRef.current, lastIndex),
+    (lastIndex: number, ink?: ShowInk) =>
+      showActions.exitPresenterView(ctxRef.current, lastIndex, ink),
     [],
   )
   const switchPresenterToShow = useCallback(
-    (lastIndex: number) => showActions.switchPresenterToShow(ctxRef.current, lastIndex),
+    (lastIndex: number, ink?: ShowInk) =>
+      showActions.switchPresenterToShow(ctxRef.current, lastIndex, ink),
     [],
   )
   const toggleHidden = useCallback(
@@ -3414,6 +3451,9 @@ export function App() {
     setSlideShow,
     presenter,
     setPresenter,
+    showSetup,
+    setShowSetup,
+    customShows,
     setCustomShows,
     setCustomShowDlgOpen,
     pendingRehearse,
@@ -3434,6 +3474,7 @@ export function App() {
     setEditPointsTarget,
     commitEditPoints,
     linkDialog,
+    setActionDialog,
     setLinkDialog,
     redactDialog,
     setRedactDialog,
@@ -3513,8 +3554,15 @@ export function App() {
     [],
   )
   const eraseInk = useCallback(
-    (sourceIds: string[]) => arrangeActions.eraseInk(ctxRef.current, sourceIds),
+    (sourceIds: string[], keep: InkStroke[]) =>
+      arrangeActions.eraseInk(ctxRef.current, sourceIds, keep),
     [],
+  )
+  const eraseInkPath = useCallback(
+    async (path: InkPoint[]) => {
+      if (inkEraser !== 'stroke') await arrangeActions.eraseInkPath(ctxRef.current, inkEraser, path)
+    },
+    [inkEraser],
   )
   const inkCount = useMemo(() => (slide ? inkNodesOf(slide).length : 0), [slide])
   const clearInk = useCallback(() => arrangeActions.clearInk(ctxRef.current), [])
@@ -3704,16 +3752,25 @@ export function App() {
         onChangeCase={(mode) => styleActions.onChangeCase(ctxRef.current, mode)}
         onHighlight={(hex) => styleActions.onHighlight(ctxRef.current, hex)}
         onLetterSpacing={(pt) => styleActions.onLetterSpacing(ctxRef.current, pt)}
-        onSlideShow={startSlideShow}
-        onPresenterView={startPresenterView}
-        onCustomShow={() => setCustomShowDlgOpen(true)}
-        onRehearse={startRehearseShow}
-        onSetUpShow={() => setSetUpShowDlgOpen(true)}
-        showSetupActive={isSetUp(showSetup)}
-        currentHidden={!!slide?.hidden}
-        onToggleHidden={() => void toggleHidden()}
+        show={{
+          setup: showSetup,
+          onSetup: (patch) =>
+            void showActions.applyShowSetup(ctxRef.current, { ...showSetup, ...patch }),
+          onSlideShow: startSlideShow,
+          onPresenterView: () => startPresenterView(true),
+          onCustomShow: () => setCustomShowDlgOpen(true),
+          onSetUpShow: () => setSetUpShowDlgOpen(true),
+          onRehearse: startRehearseShow,
+          currentHidden: !!slide?.hidden,
+          onToggleHidden: () => void toggleHidden(),
+        }}
         inkTool={inkTool}
         onInkTool={onInkTool}
+        inkEraser={inkEraser}
+        onInkEraser={(kind) => {
+          setInkEraser(kind)
+          if (inkTool !== 'eraser') onInkTool('eraser')
+        }}
         inkPen={inkPen}
         onInkPen={setInkPen}
         inkHighlighter={inkHighlighter}
@@ -3739,6 +3796,7 @@ export function App() {
         onInsertWordArt={(preset) => void insertWordArt(preset)}
         onInsertField={(type) => void insertField(type)}
         onOpenLink={() => void openLinkDialog()}
+        onOpenAction={() => void insertActions.openActionSettings(ctxRef.current)}
         onOpenZoom={setZoomDialog}
         hasSections={sections.length > 0}
         slideCount={slides.length}
@@ -4608,7 +4666,10 @@ export function App() {
                                   inkTool === 'highlighter' ? inkHighlighter.width : inkPen.width
                                 }
                                 onCommit={(stroke) => void commitInk(stroke)}
-                                onErase={(ids) => void eraseInk(ids)}
+                                onErase={(ids, keep) => void eraseInk(ids, keep)}
+                                eraser={inkEraser}
+                                onErasePath={(path) => void eraseInkPath(path)}
+                                onLasso={(loop) => arrangeActions.lassoInk(ctxRef.current, loop)}
                               />
                             )}
                           </div>
@@ -4888,6 +4949,8 @@ export function App() {
           images={images}
           startAt={slideShow.startAt}
           customOrder={slideShow.customOrder}
+          customShows={customShows}
+          onUsePresenterView={switchShowToPresenter}
           rehearseMode={slideShow.rehearse}
           onRehearseDone={onRehearseDone}
           onExit={exitSlideShow}
@@ -4900,6 +4963,8 @@ export function App() {
           slides={slides}
           images={images}
           startAt={presenter.startAt}
+          customOrder={presenter.customOrder}
+          customShows={customShows}
           onExit={exitPresenterView}
           onUseSlideShow={switchPresenterToShow}
           setup={showSetup}
@@ -4914,6 +4979,17 @@ export function App() {
             setChartDataDialogOpen(false)
             void onEditChart({ categories, series })
           }}
+        />
+      )}
+
+      {actionDialog && (
+        <ActionSettingsDialog
+          initial={actionDialog.initial}
+          slideCount={slides.length}
+          currentSlide={current}
+          customShows={customShows}
+          onApply={(op) => void insertActions.applyActions(ctxRef.current, actionDialog, op)}
+          onClose={() => setActionDialog(null)}
         />
       )}
 
@@ -5000,18 +5076,23 @@ export function App() {
         <CustomShowDialog
           shows={customShows}
           slideCount={slides.length}
-          onChange={updateCustomShows}
+          onChange={setCustomShows}
           onPlay={playCustomShow}
-          onClose={() => setCustomShowDlgOpen(false)}
+          onClose={() => {
+            setCustomShowDlgOpen(false)
+            void commitCustomShows()
+          }}
         />
       )}
 
       {setUpShowDlgOpen && (
         <SetUpShowDialog
           initial={showSetup}
+          slideCount={slides.length}
+          customShows={customShows}
           onApply={(next) => {
-            setShowSetup(next)
             setSetUpShowDlgOpen(false)
+            void showActions.applyShowSetup(ctxRef.current, next)
           }}
           onClose={() => setSetUpShowDlgOpen(false)}
         />

@@ -4104,6 +4104,8 @@ function charFormatKey(run: Run): unknown[] {
 function runStyleKey(run: Run): string {
   return JSON.stringify([
     run.rawRPr ?? null,
+    // typed text has no rawRPr to tell an rtl run from the Latin one next to it
+    !!run.rtl,
     run.styleId ?? null,
     !!run.bold,
     !!run.italic,

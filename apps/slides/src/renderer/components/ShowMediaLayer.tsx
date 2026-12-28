@@ -14,6 +14,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { MediaCommand, MediaCommandKind } from '../animation-play'
 import { mediaOnSlide } from '../group-members'
+import { ShowMediaBar } from './ShowMediaBar'
+
+/** How long the bar stays up after the mouse has left the object, and how tall it is */
+const BAR_LINGER_MS = 250
+const BAR_H = 34
 
 export function ShowMediaLayer({
   slide,
@@ -27,6 +32,7 @@ export function ShowMediaLayer({
   interactive = true,
   hiddenIds,
   calledIds,
+  controls = false,
 }: {
   slide: RenderSlide
   slideIndex: number
@@ -49,6 +55,8 @@ export function ShowMediaLayer({
    * a click, as in PowerPoint, where grouping a video takes its effects away.
    */
   calledIds?: ReadonlySet<string>
+  /** Show Media Controls: a player's bar comes up while the mouse is over a video or a sound */
+  controls?: boolean
 }) {
   const k = width / slide.widthPx
   const nodes = useMemo(() => mediaOnSlide(slide.nodes), [slide.nodes])
@@ -144,6 +152,16 @@ export function ShowMediaLayer({
     }
   }, [triggerSounds, muted, playSound])
 
+  // the mouse gets from the object to its bar across the edge between them
+  const [over, setOver] = useState<string | null>(null)
+  const leaving = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(leaving.current), [])
+  const hover = (id: string) => (on: boolean) => {
+    window.clearTimeout(leaving.current)
+    if (on) setOver(id)
+    else leaving.current = window.setTimeout(() => setOver(null), BAR_LINGER_MS)
+  }
+
   if (!nodes.length) return null
   const toggle = (el: HTMLMediaElement | null, grouped: boolean) => {
     if (!el) return
@@ -154,8 +172,19 @@ export function ShowMediaLayer({
     if (el) els.current.set(id, el)
     else els.current.delete(id)
   }
+  const barred = controls && over ? nodes.find((n) => n.sourceId === over) : undefined
+  const barredEl = barred && els.current.get(barred.sourceId)
   return (
     <>
+      {barred && barredEl && (
+        <ShowMediaBar
+          media={barredEl}
+          left={barred.box.x * k}
+          top={Math.min((barred.box.y + barred.box.h) * k, slide.heightPx * k - BAR_H)}
+          width={barred.box.w * k}
+          onOver={hover(barred.sourceId)}
+        />
+      )}
       {nodes.map((n) => {
         const media = urls[n.sourceId]
         if (!media) return null
@@ -176,6 +205,14 @@ export function ShowMediaLayer({
           pointerEvents: clickable ? undefined : 'none',
         }
         const isPlaying = !!playing[n.sourceId]
+        // media inside a group has no controls, as in PowerPoint
+        const mouse =
+          clickable && !grouped && controls
+            ? {
+                onMouseEnter: () => hover(n.sourceId)(true),
+                onMouseLeave: () => hover(n.sourceId)(false),
+              }
+            : {}
         const onPlay = () => setPlaying((p) => ({ ...p, [n.sourceId]: true }))
         const onPause = () => setPlaying((p) => ({ ...p, [n.sourceId]: false }))
         if (media.kind === 'video') {
@@ -186,6 +223,7 @@ export function ShowMediaLayer({
               src={media.dataUrl}
               style={{ ...style, transform: `${turn} ${flip}`.trim() || undefined }}
               playsInline
+              {...mouse}
               muted={muted}
               onClick={(e) => {
                 e.stopPropagation()
@@ -213,6 +251,7 @@ export function ShowMediaLayer({
           <div
             key={n.sourceId}
             style={{ ...style, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            {...mouse}
             onClick={(e) => {
               e.stopPropagation()
               toggle(els.current.get(n.sourceId) ?? null, grouped)

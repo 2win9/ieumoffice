@@ -15,12 +15,12 @@ import { TableInsertDialog } from './InsertDialogs'
 import { ShapePreview, SmartArtPreview } from './gallery-previews'
 import {
   Icon3d,
+  IconAction,
   IconAudio,
   IconChart,
   IconComment,
   IconDateTime,
   IconEquation,
-  IconSymbol,
   IconFooter,
   IconIconLib,
   IconLink,
@@ -30,6 +30,7 @@ import {
   IconScreenRec,
   IconShapes,
   IconSmartArt,
+  IconSymbol,
   IconTable,
   IconTextBox,
   IconVideo,
@@ -81,6 +82,7 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
     onNewComment,
     onOpenHeaderFooter,
     onOpenLink,
+    onOpenAction,
     onToggleScreenRecord,
     recording,
     dropBig,
@@ -387,6 +389,17 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
             <IconLink size={BIG} />
           </span>
           <span>{t('ribbonLink')}</span>
+        </button>
+        <button
+          className="rb-big"
+          disabled={!hasDoc || !hasSelection || editing}
+          data-tip={t('ribbonActionTip')}
+          onClick={onOpenAction}
+        >
+          <span className="rb-big-icon">
+            <IconAction size={BIG} />
+          </span>
+          <span>{t('ribbonAction')}</span>
         </button>
         {dropBig(
           'zoom',

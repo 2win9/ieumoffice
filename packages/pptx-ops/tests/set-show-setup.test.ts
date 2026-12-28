@@ -28,7 +28,11 @@ describe('setShowSetup', () => {
 
     expect(runTxn(opened, { ops: [{ op: 'setShowSetup', setup }] }).applied).toBe(true)
     const reopened = await openPptx(await savePptx(opened))
-    expect(readShowSetup(reopened)).toEqual({ ...setup, customShow: null, type: 'speaker' })
+    expect(readShowSetup(reopened)).toMatchObject({
+      ...setup,
+      customShow: null,
+      type: 'speaker',
+    })
   })
 
   it('refuses a setup that changes nothing, and a range that runs backwards', async () => {
@@ -56,7 +60,7 @@ describe('setShowSetup', () => {
     const named = { ...setup, range: null, customShow: 0, type: 'kiosk' as const }
     expect(runTxn(opened, { ops: [{ op: 'setShowSetup', setup: named }] }).applied).toBe(true)
     const reopened = await openPptx(await savePptx(opened))
-    expect(readShowSetup(reopened)).toEqual(named)
+    expect(readShowSetup(reopened)).toMatchObject(named)
 
     // a show without slides is not kept, and the setup that named it lets go
     const emptied = [{ id: 0, name: 'Intro', slideIndexes: [] }]

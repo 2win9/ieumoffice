@@ -19,14 +19,13 @@ import {
   SHOW_INTERVAL_MIN_SEC,
   SlideClock,
   armAutoAdvance,
-  isSetUp,
   parseIntervalSec,
   planAutoAdvance,
   showSetupOf,
   slideAutoMs,
   type ShowSetup,
 } from '../src/renderer/show-auto-advance'
-import { setupFromDialog } from '../src/renderer/components/SetUpShowDialog'
+import { setupFromDialog, type ShowSetupForm } from '../src/renderer/components/SetUpShowDialog'
 import { SlideShowView } from '../src/renderer/components/SlideShowView'
 import {
   blankSlides,
@@ -43,11 +42,11 @@ import {
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const interval = (sec: number, loop = false): ShowSetup => ({
-  advance: 'interval',
-  intervalSec: sec,
+  ...DEFAULT_SHOW_SETUP,
+  everySec: sec,
   loop,
 })
-const manual: ShowSetup = { ...DEFAULT_SHOW_SETUP, advance: 'manual' }
+const manual: ShowSetup = { ...DEFAULT_SHOW_SETUP, useTimings: false }
 
 describe('parseIntervalSec', () => {
   it('accepts whole seconds inside the range', () => {
@@ -62,17 +61,15 @@ describe('parseIntervalSec', () => {
   })
 })
 
-describe('the setup a show starts out with', () => {
+describe('the setup a show runs by', () => {
   it('is what the file says of it; a deck that says nothing plays by its timings', () => {
-    expect(showSetupOf(null)).toBe(DEFAULT_SHOW_SETUP)
-    expect(DEFAULT_SHOW_SETUP.advance).toBe('timings')
-    expect(showSetupOf({ useTimings: false, loop: true })).toMatchObject({
-      advance: 'manual',
-      loop: true,
-    })
-    expect(isSetUp(showSetupOf({ useTimings: true, loop: false }))).toBe(false)
-    expect(isSetUp(manual)).toBe(true)
-    expect(isSetUp(showSetupOf({ useTimings: true, loop: true }))).toBe(true)
+    expect(showSetupOf(null)).toEqual(DEFAULT_SHOW_SETUP)
+    expect(DEFAULT_SHOW_SETUP.useTimings).toBe(true)
+    const { everySec: _none, ...file } = manual
+    expect(showSetupOf(file)).toEqual(manual)
+  })
+  it('keeps the time chosen for this session over what the file says', () => {
+    expect(showSetupOf(null, 12).everySec).toBe(12)
   })
 })
 
@@ -85,6 +82,9 @@ describe('slideAutoMs', () => {
     expect(slideAutoMs(interval(20), 3000)).toBe(20_000)
     expect(slideAutoMs(interval(0), null)).toBe(SHOW_INTERVAL_MIN_SEC * 1000)
     expect(slideAutoMs(interval(99_999), null)).toBe(SHOW_INTERVAL_MAX_SEC * 1000)
+  })
+  it('a kiosk show has no one to press on: it goes by the timings', () => {
+    expect(slideAutoMs({ ...manual, type: 'kiosk' }, 5000)).toBe(5000)
   })
   it('timings play the saved time and wait on slides without one', () => {
     expect(slideAutoMs(DEFAULT_SHOW_SETUP, 4200)).toBe(4200)
@@ -179,23 +179,34 @@ describe('armAutoAdvance', () => {
 })
 
 describe('setupFromDialog', () => {
-  const prev: ShowSetup = interval(20)
+  const form: ShowSetupForm = {
+    setup: DEFAULT_SHOW_SETUP,
+    which: 'all',
+    from: '1',
+    to: '5',
+    show: '',
+    advance: 'timings',
+    seconds: '20',
+  }
+  const from = (over: Partial<ShowSetupForm>) => setupFromDialog({ ...form, ...over }, 5)
   it('builds the setup from the dialog fields', () => {
-    expect(setupFromDialog('interval', '30', true, prev)).toEqual(interval(30, true))
-    expect(setupFromDialog('manual', '30', false, prev)).toEqual({
-      advance: 'manual',
-      intervalSec: 30,
-      loop: false,
+    expect(from({})).toEqual(DEFAULT_SHOW_SETUP)
+    expect(from({ advance: 'manual' })).toEqual(manual)
+    expect(from({ which: 'range', from: '2', to: '4' })?.range).toEqual({ start: 2, end: 4 })
+    expect(from({ which: 'custom', show: '3' })?.customShow).toBe(3)
+  })
+  it("a time for every slide is this session's: what the file says of timings stays", () => {
+    expect(from({ advance: 'every', seconds: '30' })).toEqual(interval(30))
+    expect(from({ setup: manual, advance: 'every', seconds: '30' })).toEqual({
+      ...manual,
+      everySec: 30,
     })
   })
-  it('refuses an invalid seconds field only in the interval mode', () => {
-    expect(setupFromDialog('interval', '0', false, prev)).toBeNull()
-    expect(setupFromDialog('interval', '', false, prev)).toBeNull()
-    expect(setupFromDialog('timings', '', false, prev)).toEqual({
-      advance: 'timings',
-      intervalSec: 20,
-      loop: false,
-    })
+  it('refuses a field that is not valid only where it counts', () => {
+    expect(from({ advance: 'every', seconds: '0' })).toBeNull()
+    expect(from({ advance: 'timings', seconds: '' })).toEqual(DEFAULT_SHOW_SETUP)
+    expect(from({ which: 'range', from: '4', to: '2' })).toBeNull()
+    expect(from({ which: 'all', from: '4', to: '2' })).toEqual(DEFAULT_SHOW_SETUP)
   })
 })
 
