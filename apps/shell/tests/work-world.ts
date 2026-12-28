@@ -78,6 +78,8 @@ export class World {
   connections: Record<string, Connection | null> = {
     app: { key: 'app', single: false, estimateMB: 200 },
   }
+  /** Why nothing may go on with a connection, by the provider */
+  lost: Record<string, string> = {}
   settings: Record<string, Partial<WorkSettings>> = {}
   /** The files in the project's folder: path to hash */
   files = new Map<string, string>()
@@ -140,6 +142,7 @@ export class World {
       land: (job, file) => this.land(job, file),
       landed: (job, file) => this.landed(job, file),
       connectionOf: (ai: WorkAi | null) => this.connections[ai?.provider ?? 'app'] ?? null,
+      lostTo: (ai) => this.lost[ai?.provider ?? 'app'] ?? null,
       memory: () => this.memory,
       settings: (id) => ({ ...DEFAULT_WORK_SETTINGS, ...this.settings[id] }),
       clock: {

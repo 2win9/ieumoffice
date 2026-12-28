@@ -19,12 +19,23 @@ import { WorkRuns, type Connection, type RunsDeps, type Where } from './runs'
  * limit is over.
  */
 
+/** The program is gone for good: a run of it that waits for an answer ends too, the question stays */
+const PROGRAM_LOST: ReadonlySet<string> = new Set([
+  'off-in-app',
+  'signed-out',
+  'not-installed',
+  'not-connected',
+  'metered-not-accepted',
+])
+
 /** How long memory that is short is left alone before it is looked at again */
 export const MEMORY_LOOK_MS = 15_000
 
 export interface QueueDeps extends Omit<RunsDeps, 'now'> {
   /** null: it cannot be used, and what waits for it stops */
   connectionOf(ai: WorkAi | null): Connection | null
+  /** Why nothing may go on with it, as a run error's kind; null: it may, or nobody can say now */
+  lostTo(ai: WorkAi | null): string | null
   memory(): { freeMB: number; totalMB: number }
   settings(projectId: ProjectId): WorkSettings
   clock: {
@@ -69,6 +80,7 @@ export class WorkQueue {
     this.errands = new WorkErrands({
       ...{ runs: this.runs, now },
       connectionOf: (ai) => deps.connectionOf(ai),
+      isLost: (ai) => deps.lostTo(ai) !== null,
       look: () => this.look(),
     })
   }
@@ -107,8 +119,8 @@ export class WorkQueue {
   }
 
   /**
-   * Stops documents, at once for the screen. A limit or a lost connection leaves an open
-   * question open, and so does the end of the app.
+   * Stops documents, at once for the screen. A limit or a connection that stopped leaves an
+   * open question open, and so does the end of the app.
    */
   async stop(stop: WorkStop, where: Where = {}): Promise<void> {
     const keyOf = ({ job }: WorkEntry) =>
@@ -144,9 +156,16 @@ export class WorkQueue {
     return true
   }
 
-  /** Whether a run of the document goes on, or waits for the answer to its question */
-  hasRun(id: string): boolean {
-    return this.runs.of(id) !== undefined
+  /**
+   * Whether a run waits for the answer to its question and may have it. One whose connection
+   * cannot be used any more ends here: the answer begins another run
+   */
+  mayAnswer(id: string): boolean {
+    const live = this.runs.of(id)
+    const job = live && this.deps.board.find(live.projectId, id)?.job
+    if (job && this.deps.connectionOf(job.ai)) return true
+    this.runs.letGo(live)
+    return false
   }
 
   /**
@@ -276,21 +295,31 @@ export class WorkQueue {
     await kept
   }
 
-  /** A connection that cannot be used stops what waits for it: no other one is taken */
+  /**
+   * A connection that cannot be used stops what waits for it, and one that is lost what runs
+   * with it as well: no other one is taken
+   */
   private stopUnconnected(): void {
-    const isLost = ({ job, dropped }: WorkEntry) =>
-      !dropped &&
-      job.state.kind === 'waiting' &&
-      !this.runs.of(job.id) &&
-      !this.deps.connectionOf(job.ai)
-    const lost = this.deps.board.entries().filter(isLost)
-    for (const provider of new Set(lost.map(({ job }) => job.ai?.provider))) {
+    const { board, connectionOf, lostTo } = this.deps
+    const lost = new Map<string, { stop: WorkStop; ids: Set<string> }>()
+    for (const { job, dropped } of board.entries()) {
+      const { ai, id, state } = job
+      const hasRun = this.runs.of(id) !== undefined
+      if (!hasRun && (dropped || state.kind !== 'waiting')) continue
+      const kind = lostTo(ai) ?? (hasRun || connectionOf(ai) ? null : 'not-connected')
+      if (kind === null) continue
+      const key = JSON.stringify([ai?.provider, kind])
+      const provider = ai?.provider
       const stop: WorkStop = {
-        why: 'connection',
-        kind: 'not-connected',
+        ...{ why: 'connection', kind },
         ...(provider !== undefined && { provider }),
       }
-      void this.halt(stop, (entry) => isLost(entry) && entry.job.ai?.provider === provider)
+      const group = lost.get(key) ?? { stop, ids: new Set() }
+      group.ids.add(id)
+      lost.set(key, group)
+    }
+    for (const { stop, ids } of lost.values()) {
+      void this.halt(stop, ({ job }) => ids.has(job.id))
     }
   }
 
@@ -299,6 +328,7 @@ export class WorkQueue {
     const { board, clock } = this.deps
     const isClosing = stop.why === 'app-closed'
     const isQuestionLeft = isClosing || stop.why === 'limit' || stop.why === 'connection'
+    const isRunOver = isClosing || (stop.why === 'connection' && PROGRAM_LOST.has(stop.kind))
     const events = new Map<string, Extract<WorkEvent, { kind: 'stopped' }>>()
     for (const entry of board.entries().filter(isHit)) {
       const { projectId, order, job, dropped } = entry
@@ -308,7 +338,7 @@ export class WorkQueue {
         continue
       }
       if (job.state.kind === 'asking' && isQuestionLeft) {
-        if (isClosing) this.runs.letGo(live)
+        if (isRunOver) this.runs.letGo(live)
         continue
       }
       if (!board.advance(entry, { type: 'stop', stop, at: clock.now() })) continue

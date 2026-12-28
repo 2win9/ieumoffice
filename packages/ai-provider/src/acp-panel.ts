@@ -61,7 +61,7 @@ import {
   removeTrackedTempDir,
   type TRACKED_TEMP_PREFIXES,
 } from './subscription/temp-dirs'
-import type { AiProviderConfig, AiSubscriptionCliId } from './types'
+import type { AiProviderConfig, AiRunErrorKind, AiSubscriptionCliId } from './types'
 
 export const PANEL_MCP_SERVER_NAME = 'ieumoffice_panel'
 export const PANEL_CLIENT_NAME = PRODUCT_NAME.toLowerCase()
@@ -457,15 +457,21 @@ interface PooledPanelSession {
   lastUserMessages: number
   busy: boolean
   closed: boolean
+  /** why the app ended it: what its running turn fails with */
+  endedBy?: AiRunErrorKind | undefined
   idleTimer?: ReturnType<typeof setTimeout> | undefined
   activeTurn?: ActiveTurnHooks | undefined
 }
 
+/** the sessions the next message of their panel goes on with */
 const sessionPool = new Map<string, PooledPanelSession>()
+/** every session whose program runs, those of a single turn included */
+const openSessions = new Set<PooledPanelSession>()
 
 async function disposeSession(session: PooledPanelSession, forceKill = false): Promise<void> {
   if (session.closed) return
   session.closed = true
+  openSessions.delete(session)
   if (session.idleTimer) {
     clearTimeout(session.idleTimer)
     session.idleTimer = undefined
@@ -501,10 +507,16 @@ function armSessionIdle(session: PooledPanelSession, idleMs: number): void {
   session.idleTimer.unref?.()
 }
 
-/** End the pooled panel sessions of one program, or of all (login/logout, off-in-app, shutdown, tests) */
-export async function closeAcpPanelSessions(provider?: AiSubscriptionCliId): Promise<void> {
-  const all = [...sessionPool.values()].filter((s) => !provider || s.provider === provider)
-  for (const session of all) sessionPool.delete(session.key)
+/**
+ * End the sessions of one program, or of all, whatever they are doing (login/logout, off-in-app,
+ * shutdown, tests). A turn that is running fails with `why`.
+ */
+export async function closeAcpPanelSessions(
+  provider?: AiSubscriptionCliId,
+  why: AiRunErrorKind = 'not-connected',
+): Promise<void> {
+  const all = [...openSessions].filter((s) => !provider || s.provider === provider)
+  for (const session of all) session.endedBy = why
   await Promise.all(all.map((s) => disposeSession(s, true)))
 }
 
@@ -513,7 +525,7 @@ onSubscriptionLoginChange((provider) => {
 })
 
 onSubscriptionOffChange((change) => {
-  void closeAcpPanelSessions(change.provider)
+  void closeAcpPanelSessions(change.provider, change.off ? 'off-in-app' : 'not-connected')
 })
 
 export interface AcpPanelDeps {
@@ -638,6 +650,7 @@ async function createPanelSession(
         onClose() {
           if (sessionObjRef) {
             sessionObjRef.closed = true
+            openSessions.delete(sessionObjRef)
             if (sessionPool.get(key) === sessionObjRef) sessionPool.delete(key)
           }
         },
@@ -706,6 +719,7 @@ async function createPanelSession(
       closed: false,
     }
     sessionObjRef = pooled
+    openSessions.add(pooled)
     return pooled
   } catch (error) {
     client?.kill()
@@ -835,6 +849,11 @@ export async function streamAcpPanel(
   } catch (error) {
     if (unsafeError) throw unsafeError
     if (cb.signal.aborted) return
+    if (session.endedBy) {
+      throw new AiRunError(session.endedBy, `${driver.label} was ended by the app`, {
+        provider: driver.provider,
+      })
+    }
     await disposeSession(session, true)
     if (error instanceof AiRunError) throw error
     if (error instanceof AcpRpcRejection && isAcpAuthRequiredError(error.rpcError)) {

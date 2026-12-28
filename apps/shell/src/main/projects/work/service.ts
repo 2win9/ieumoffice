@@ -301,7 +301,7 @@ export class WorkService {
     if (job?.state.kind !== 'asking' || !job.question) return { status: 'gone' }
     const answer = answerOf(job.question, given)
     // a run that waited goes on as it is; one that is gone begins anew, with a gate of its own
-    const gate = queue.hasRun(id) ? null : await this.mayWrite(projectId)
+    const gate = queue.mayAnswer(id) ? null : await this.mayWrite(projectId)
     if (gate && gate.status !== 'ok') return gate
     const isTaken = await queue.answer(projectId, id, answer, gate?.ai)
     return { status: isTaken ? 'ok' : 'gone' }

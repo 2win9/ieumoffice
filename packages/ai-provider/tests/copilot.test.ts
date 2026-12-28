@@ -18,7 +18,11 @@ import { matchCopilotPanelTool, streamCopilotPanel } from '../src/copilot-panel'
 import { selectAiProvider } from '../src/provider-selection'
 import { AiRunError } from '../src/run-error'
 import { detectSubscriptionLogin } from '../src/subscription/status'
-import { subscriptionUpdatePlan } from '../src/subscription/launch'
+import {
+  notifySubscriptionLoginChange,
+  notifySubscriptionOffChange,
+  subscriptionUpdatePlan,
+} from '../src/subscription/launch'
 import type { SubscriptionProgram } from '../src/subscription/locate'
 import type { SubscriptionSpawn } from '../src/subscription/process'
 
@@ -205,6 +209,61 @@ describe('the AI panel on Copilot', () => {
     expect(matchCopilotPanelTool('ieumoffice_panel-insert_text', allowed)).toBe('insert_text')
     expect(matchCopilotPanelTool('insert_text', allowed)).toBeUndefined()
     expect(matchCopilotPanelTool('ieumoffice_panel-bash', allowed)).toBeUndefined()
+  })
+})
+
+describe('a turn without a session of its own that waits for a tool', () => {
+  const waiting = async () => {
+    const { deps } = await fakeCopilot('ok')
+    let asked = (): void => {}
+    const isAsked = new Promise<void>((resolve) => (asked = resolve))
+    let isOver = false
+    const end = streamCopilotPanel(
+      { apiKey: '', model: 'gpt-5.4' },
+      'RULES',
+      [{ role: 'user', text: 'write' }],
+      TOOLS,
+      {
+        signal: new AbortController().signal,
+        onDelta: () => undefined,
+        onToolCall: () => undefined,
+        onAcpToolCall: () => {
+          asked()
+          return new Promise(() => {})
+        },
+      },
+      deps,
+    ).then(
+      () => 'done',
+      (error: unknown) => error,
+    )
+    void end.then(() => (isOver = true))
+    await isAsked
+    return { end, isOver: () => isOver }
+  }
+
+  it.each([
+    [
+      'turned off',
+      () => notifySubscriptionOffChange({ provider: 'copilot', off: true }),
+      'off-in-app',
+    ],
+    ['signed out', () => notifySubscriptionLoginChange('copilot'), 'not-connected'],
+    ['ended with the app', () => void closeAcpPanelSessions(), 'not-connected'],
+  ])('ends when the program is %s, and says why', async (_what, act, kind) => {
+    const { end } = await waiting()
+    act()
+    expect(await end).toMatchObject({ name: 'AiRunError', kind, provider: 'copilot' })
+  })
+
+  it('goes on when another program is turned off', async () => {
+    const { end, isOver } = await waiting()
+    notifySubscriptionOffChange({ provider: 'antigravity', off: true })
+    await closeAcpPanelSessions('antigravity')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(isOver()).toBe(false)
+    await closeAcpPanelSessions('copilot')
+    await end
   })
 })
 

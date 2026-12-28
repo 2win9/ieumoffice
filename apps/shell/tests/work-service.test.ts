@@ -330,6 +330,55 @@ describe('a question', () => {
     expect(await app.work.service.answer(app.id, id, given)).toEqual({ status: 'gone' })
   })
 
+  it.each([
+    [
+      'turned off',
+      () => (app.settings = { ...app.settings, subscriptionOff: { copilot: true } }),
+      'off-in-app',
+    ],
+    [
+      'signed out',
+      () => (app.statuses = { copilot: { provider: 'copilot', state: 'signed-out' } as never }),
+      'signed-out',
+    ],
+    [
+      'gone from the PC',
+      () => (app.statuses = { copilot: { provider: 'copilot', state: 'not-installed' } as never }),
+      'not-installed',
+    ],
+  ])('outlives its program when that is %s, and nothing is written with it', async (...args) => {
+    const [, act, kind] = args
+    app.settings = settingsFor('copilot')
+    app.statuses = { copilot: { provider: 'copilot', state: 'ready' } as never }
+    app.model = (turn) => (turn.name === 'B.md' ? turn.hang() : asks(turn))
+    await app.request(['A', 'B'])
+    await app.startPlan()
+    await app.until(() => app.standing()['A.md'] === 'asking' && app.active === 1)
+    const [a, b] = app.documents()
+    const given = { kind: 'submit', answers: { q0: 'here' } }
+
+    act()
+    // the answer comes before anybody told the work of the change
+    expect(await app.work.service.answer(app.id, a!.id, given)).toEqual({ status: 'not-connected' })
+    app.work.connectionsChanged()
+    await app.until(() => app.active === 0)
+    expect(app.standing()).toEqual({ 'A.md': 'asking', 'B.md': 'stopped: connection' })
+    expect(app.documents()[1]!.state).toMatchObject({ stop: { kind, provider: 'copilot' } })
+    expect(app.work.service.question({ projectId: app.id, id: a!.id })).not.toBeNull()
+    expect(app.files()).not.toContain('A.md')
+
+    app.settings = settingsFor('anthropic')
+    app.model = writes
+    const turns = app.turns.length
+    expect(await app.work.service.answer(app.id, a!.id, given)).toEqual({ status: 'ok' })
+    await app.until(isDone(1))
+    expect(app.turns.slice(turns).map(({ provider }) => provider)).toEqual([
+      ...['anthropic', 'anthropic'],
+    ])
+    expect(app.sent()).toContain('Where?: here')
+    expect(app.documents().find(({ id }) => id === b!.id)!.state.kind).toBe('stopped')
+  })
+
   it('is still there after the app was closed, and its answer passes the gate', async () => {
     const id = await ask()
     await app.work.close()

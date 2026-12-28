@@ -14,6 +14,8 @@ export interface Errand {
 export interface ErrandsDeps {
   runs: Pick<WorkRuns, 'occupy' | 'placesTaken'>
   connectionOf(ai: WorkAi | null): Connection | null
+  /** Nothing may go on with it */
+  isLost(ai: WorkAi | null): boolean
   now(): number
   /** A place is free again */
   look(): void
@@ -39,10 +41,13 @@ export class WorkErrands {
     })
   }
 
-  /** Begins what may begin now */
+  /** Begins what may begin now, and ends what has lost its connection */
   begin(): void {
     for (const held of [...this.held]) {
-      if (held.live) continue
+      if (held.live) {
+        if (this.deps.isLost(held.errand.ai)) held.live.abort.abort()
+        continue
+      }
       const connection = this.deps.connectionOf(held.errand.ai)
       if (!connection) {
         this.held.delete(held)

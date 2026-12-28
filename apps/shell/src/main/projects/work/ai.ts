@@ -8,6 +8,7 @@ import {
   selectAiProvider,
   subscriptionOffIn,
   type AiProviderId,
+  type AiRunErrorKind,
   type AiSettings,
   type AiSubscriptionStatuses,
 } from '@genoffice/ai-provider'
@@ -107,6 +108,16 @@ export function connectionOf(now: AiNow, ai: WorkAi | null): Connection | null {
     single: isSingle(provider, settings),
     estimateMB: isProgram(provider) ? PROGRAM_MB : REQUEST_MB,
   }
+}
+
+/**
+ * Why nothing may go on with this AI, not even what runs: it was turned off, signed out or taken
+ * away. null: it may, or nobody can say now, and then a run that works is not cut off
+ */
+export function lostTo(now: AiNow, ai: WorkAi | null): AiRunErrorKind | null {
+  if (connectionOf(now, ai)) return null
+  const choice = selectAiProvider(settingsWith(now.settings, ai), now.statuses)
+  return choice.connected || choice.reason === 'error' ? null : choice.errorKind
 }
 
 /** The person turned the program of this AI off in the app (decision 0114) */
