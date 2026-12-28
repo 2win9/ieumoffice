@@ -1676,18 +1676,68 @@ export interface AddChartOp {
   kind:
     | 'bar'
     | 'bar3D'
+    | 'bar3DStacked'
+    | 'bar3DPercentStacked'
+    | 'bar3DStandard'
+    | 'barH3D'
+    | 'barH3DStacked'
+    | 'barH3DPercentStacked'
+    | 'line3D'
+    | 'area3D'
+    | 'area3DStacked'
+    | 'area3DPercentStacked'
     | 'barStacked'
     | 'barPercentStacked'
     | 'barH'
+    | 'barHStacked'
+    | 'barHPercentStacked'
     | 'line'
+    | 'lineStacked'
+    | 'linePercentStacked'
     | 'area'
+    | 'areaStacked'
+    | 'areaPercentStacked'
     | 'pie'
     | 'pie3D'
     | 'doughnut'
     | 'scatter'
+    | 'bubble'
+    | 'bubble3D'
+    | 'stockHLC'
+    | 'stockOHLC'
+    | 'surface3D'
+    | 'surfaceWireframe3D'
+    | 'contour'
+    | 'contourWireframe'
     | 'radar'
     | 'comboBarLine'
+    | 'lineNoMarkers'
+    | 'lineStackedNoMarkers'
+    | 'linePercentStackedNoMarkers'
+    | 'lineMarkers'
+    | 'lineStackedMarkers'
+    | 'linePercentStackedMarkers'
+    | 'scatterMarkers'
+    | 'scatterSmoothMarkers'
+    | 'scatterSmooth'
+    | 'scatterStraightMarkers'
+    | 'scatterStraight'
+    | 'comboBarLinePrimary'
+    | 'comboBarLineSecondary'
+    | 'comboAreaColumn'
+    | 'treemap'
+    | 'sunburst'
+    | 'histogram'
+    | 'pareto'
+    | 'boxWhisker'
+    | 'waterfall'
+    | 'funnel'
   title?: string
+  /** Major value gridlines and bar spacing, as PowerPoint gives a new chart of the kind */
+  gridlines?: boolean
+  gapWidthPct?: number
+  overlapPct?: number
+  catAxisTickOut?: boolean
   categories: string[]
   series: Array<{ name: string; values: number[] }>
   xPx: number
@@ -1818,21 +1868,67 @@ export interface HeaderFooterOp {
 export interface EditChartOp {
   slideIndex: number
   sourceId: string
+  groupId?: string
   /** Change chart type (rebuilds the chart part); undefined = unchanged; 'barH' = horizontal bar */
   kind?:
     | 'bar'
     | 'bar3D'
+    | 'bar3DStacked'
+    | 'bar3DPercentStacked'
+    | 'bar3DStandard'
+    | 'barH3D'
+    | 'barH3DStacked'
+    | 'barH3DPercentStacked'
+    | 'line3D'
+    | 'area3D'
+    | 'area3DStacked'
+    | 'area3DPercentStacked'
     | 'barStacked'
     | 'barPercentStacked'
     | 'barH'
+    | 'barHStacked'
+    | 'barHPercentStacked'
     | 'line'
+    | 'lineStacked'
+    | 'linePercentStacked'
     | 'area'
+    | 'areaStacked'
+    | 'areaPercentStacked'
     | 'pie'
     | 'pie3D'
     | 'doughnut'
     | 'scatter'
+    | 'bubble'
+    | 'bubble3D'
+    | 'stockHLC'
+    | 'stockOHLC'
+    | 'surface3D'
+    | 'surfaceWireframe3D'
+    | 'contour'
+    | 'contourWireframe'
     | 'radar'
     | 'comboBarLine'
+    | 'lineNoMarkers'
+    | 'lineStackedNoMarkers'
+    | 'linePercentStackedNoMarkers'
+    | 'lineMarkers'
+    | 'lineStackedMarkers'
+    | 'linePercentStackedMarkers'
+    | 'scatterMarkers'
+    | 'scatterSmoothMarkers'
+    | 'scatterSmooth'
+    | 'scatterStraightMarkers'
+    | 'scatterStraight'
+    | 'comboBarLinePrimary'
+    | 'comboBarLineSecondary'
+    | 'comboAreaColumn'
+    | 'treemap'
+    | 'sunburst'
+    | 'histogram'
+    | 'pareto'
+    | 'boxWhisker'
+    | 'waterfall'
+    | 'funnel'
   /** Replace data (rebuilds the chart part); undefined = unchanged */
   categories?: string[]
   series?: Array<{ name: string; values: number[] }>
@@ -1842,16 +1938,54 @@ export interface EditChartOp {
   /** Chart element toggles (undefined = unchanged; styles not specified during a rebuild keep the current state) */
   legendPos?: 'b' | 't' | 'r' | 'l' | 'none'
   dataLabels?: boolean
+  /** Which marks are labelled, with what and where; without it `dataLabels` are the values
+   *  of every series */
+  dataLabelSpec?: {
+    on: 'all' | 'lastSeries' | 'lastPoint'
+    value?: boolean
+    seriesName?: boolean
+    categoryName?: boolean
+    percent?: boolean
+    pos?: 'inEnd' | 'ctr' | 'r'
+  }
+  /** Major tick marks standing out from the value / category axis */
+  valAxisTickOut?: boolean
+  catAxisTickOut?: boolean
+  /** Delete the category axis, or draw it without its line */
+  catAxisHidden?: boolean
+  catAxisLineHidden?: boolean
+  /** Line charts: drop lines to the axis, lines from the highest to the lowest point */
+  dropLines?: boolean
+  hiLowLines?: boolean
   gridlines?: boolean
+  minorGridlines?: boolean
+  /** Gridlines standing on the category axis: the X axis of an X Y chart */
+  catGridlines?: boolean
+  catMinorGridlines?: boolean
+  /** A doughnut's hole, percent of its diameter */
+  holeSizePct?: number
+  /** The data table under the category axis */
+  dataTable?: boolean
   /** Axis title: '' = clear */
   catAxisTitle?: string
   valAxisTitle?: string
   /** Bar gap % (c:gapWidth) */
   gapWidthPct?: number
+  /** Overlap of the bars in a clustered category, % (c:overlap; 0 = none) */
+  overlapPct?: number
+  /** Hide the value axis (c:delete) */
+  valAxisHidden?: boolean
   /** Switch rows/columns: categories <-> series */
   switchRowCol?: boolean
-  /** Per-point fill overrides, seriesIdx → pointIdx → color (null clears back to the series color) */
+  /** Per-point fill overrides, data row → pointIdx → color (null clears back to the series color) */
   pointColors?: Record<number, Record<number, string | null>>
+  /** One series' color, by data row */
+  seriesColors?: Record<number, string>
+  /** 3-D columns and bars: the solid one series is drawn as, by data row (c:ser/c:shape) */
+  seriesShapes?: Record<
+    number,
+    'box' | 'cylinder' | 'cone' | 'coneToMax' | 'pyramid' | 'pyramidToMax'
+  >
 }
 
 // ── Export (PDF / images) ─────────────────────────────────────────────
@@ -2576,8 +2710,10 @@ export interface SlidesApi {
   // anchors) and all element ids update; the renderer must replace its RenderSlide with this,
   // or old sourceIds dangle and later edits silently fail
   /** Chart edit (charts created by this app, rebuilds the chart part); returns the updated page */
-  /** sourceId: the chart's new element id after reparse (the renderer uses it to keep the selection), null on error */
-  editChart: (op: EditChartOp) => Promise<{ slide: RenderSlide; sourceId: string | null } | null>
+  /** sourceId: the chart's new element id after reparse (the renderer uses it to keep the selection), null on error; groupId: its group's new id when it is a member */
+  editChart: (
+    op: EditChartOp,
+  ) => Promise<{ slide: RenderSlide; sourceId: string | null; groupId?: string } | null>
   /** Theme-derived chart color schemes (colorful + mono gradients; pass key to EditChartOp.colorScheme) */
   getChartColorSchemes: () => Promise<Array<{
     key: string
@@ -2588,6 +2724,7 @@ export interface SlidesApi {
   getChartData: (
     slideIndex: number,
     sourceId: string,
+    groupId?: string,
   ) => Promise<{
     kind: string
     title: string
@@ -2595,6 +2732,12 @@ export interface SlidesApi {
     series: Array<{ name: string; values: number[] }>
     seriesColors: Array<string | undefined>
     pointColors: Array<Array<string | undefined> | undefined>
+    /** Rows of `series` that hold a bubble series' sizes */
+    sizeRows: number[]
+    /** 3-D columns and bars: the solid each series is drawn as */
+    seriesShapes?: Array<
+      'box' | 'cylinder' | 'cone' | 'coneToMax' | 'pyramid' | 'pyramidToMax' | null
+    >
   } | null>
   /** Export as images: shows the directory picker dialog, cancel returns null */
   pickExportDir: () => Promise<string | null>

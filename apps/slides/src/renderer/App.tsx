@@ -188,6 +188,7 @@ import {
 } from './ai/run-changes'
 import { useAiDock } from './ai/use-ai-dock'
 import { ChartDataDialog } from './components/ChartDataDialog'
+import { readsColumnsByPosition } from './components/ChartTypeDialog'
 import type { BrushFormat } from './format-brush'
 import type { AnimPainterState } from './action-context'
 import { rememberRepeat } from './repeat-action'
@@ -3148,13 +3149,14 @@ export function App() {
       return
     }
     let alive = true
-    void window.slidesApi.getChartData(current, selectedNode.sourceId).then((d) => {
+    const { sourceId } = selectedNode
+    void window.slidesApi.getChartData(current, sourceId, groupIdOf(sourceId)).then((d) => {
       if (alive) setSelectedChartData(d)
     })
     return () => {
       alive = false
     }
-  }, [selectedNode, current, slides])
+  }, [selectedNode, current, slides, groupIdOf])
 
   // Contextual tabs: expose the element type to the Ribbon for single selection
   const contextElementType = useMemo((): ContextElementType => {
@@ -4951,6 +4953,7 @@ export function App() {
       {chartDataDialogOpen && chartDataDialogInit && (
         <ChartDataDialog
           init={chartDataDialogInit}
+          fixedSeries={readsColumnsByPosition(contextChartStyle?.presetKind)}
           onClose={() => setChartDataDialogOpen(false)}
           onConfirm={(categories, series) => {
             setChartDataDialogOpen(false)

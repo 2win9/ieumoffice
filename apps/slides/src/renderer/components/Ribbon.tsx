@@ -72,7 +72,7 @@ import texGranite from '../assets/textures/granite.png'
 import texDenim from '../assets/textures/denim.png'
 import texCork from '../assets/textures/cork.png'
 import texParchment from '../assets/textures/parchment.png'
-import { ChartTypeDialog, chartDialogKind } from './ChartTypeDialog'
+import { ChartTypeDialog, readsColumnsByPosition } from './ChartTypeDialog'
 import { ArrowStyles } from './LineEnds'
 import {
   BIG,
@@ -2369,7 +2369,7 @@ export function Ribbon({
               <button
                 className="rb-big"
                 data-tip={t('ribbonSwitchRowColTip')}
-                disabled={!onEditChart}
+                disabled={!onEditChart || readsColumnsByPosition(contextChartStyle?.presetKind)}
                 onClick={() => onEditChart?.({ switchRowCol: true })}
               >
                 <span className="rb-big-icon">
@@ -2405,7 +2405,7 @@ export function Ribbon({
             </Group>
             {chartTypeDlgOpen && (
               <ChartTypeDialog
-                current={chartDialogKind(contextChartStyle)}
+                info={contextChartStyle}
                 onClose={() => setChartTypeDlgOpen(false)}
                 onConfirm={(kind) => {
                   setChartTypeDlgOpen(false)

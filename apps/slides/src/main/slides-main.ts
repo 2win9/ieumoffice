@@ -186,6 +186,7 @@ import {
   type Paragraph,
   type Part,
   type Slide,
+  type SlideElement,
   type TableElement,
   type TextElement,
 } from '@genoffice/pptx-engine'
@@ -231,6 +232,7 @@ import { unplayableAudioCodec } from './mp4-audio-sniff'
 import { audioFrame, videoFrame, videoSize, type Point, type Size } from './video-size'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/media-kinds'
 import { baseName } from '../shared/base-name'
+import { engineChartKind, isHorizontalBarKind } from '../shared/chart-kinds'
 import type {
   AddChartOp,
   AddCommentOp,
@@ -397,7 +399,7 @@ import { registerTableIpc } from './table-ipc'
 import { registerMasterIpc } from './master-ipc'
 import { registerObjectsIpc } from './objects-ipc'
 import { registerShowIpc } from './show-ipc'
-import { registerActionsIpc } from './actions-ipc'
+import { memberPlace, registerActionsIpc } from './actions-ipc'
 import { registerVideoExportIpc } from './video-export'
 import { AV_MIME, hiddenMediaIds, registerMediaIpc } from './media-ipc'
 import { registerThemeColorsIpc } from './theme-colors-ipc'
@@ -4000,11 +4002,17 @@ export function registerSlidesIpc(): void {
     if (!session) return null
     const slide = session.opened.deck.slides[op.slideIndex]
     if (!slide) return null
-    // A reparse regenerates element ids: look up the new id by element index; the renderer uses it to keep the selection
-    const elIdx = slide.elements.findIndex((el) => matchesElementRef(el, op.sourceId))
+    // A reparse regenerates element ids: look up the new id by element index (a member by its
+    // place in its group); the renderer uses it to keep the selection
+    const elIdx = slide.elements.findIndex((el) => matchesElementRef(el, op.groupId ?? op.sourceId))
+    const top = slide.elements[elIdx]
+    const place = op.groupId && top ? memberPlace(top, op.sourceId) : []
+    if (!top || !place) return null
+    const at = (el: SlideElement | undefined): SlideElement | undefined =>
+      place.reduce((m, i) => (m as { children?: SlideElement[] } | undefined)?.children?.[i], el)
     // Confirm before the first edit of a chart from an imported file: editing rebuilds it from the template,
     // and unmodeled fine-grained formatting (number formats/trendlines/error bars/per-point styles) is lost
-    const chartEl = slide.elements[elIdx] as { type?: string; descr?: string } | undefined
+    const chartEl = at(top) as { type?: string; descr?: string } | undefined
     if (chartEl?.type === 'chart' && chartEl.descr !== 'aislides-chart') {
       const parent = dialogParent()
       const options = {
@@ -4021,8 +4029,8 @@ export function registerSlidesIpc(): void {
       if (r.response !== 0) return null
     }
     const patch: Parameters<typeof editChartElement>[3] = {
-      ...(op.kind ? { kind: op.kind === 'barH' ? 'bar' : op.kind } : {}),
-      ...(op.kind === 'barH' ? { barDir: 'bar' as const } : {}),
+      ...(op.kind ? { kind: engineChartKind(op.kind) } : {}),
+      ...(isHorizontalBarKind(op.kind) ? { barDir: 'bar' as const } : {}),
       ...(op.categories ? { categories: op.categories } : {}),
       ...(op.series ? { series: op.series } : {}),
       ...(op.title !== undefined ? { title: op.title } : {}),
@@ -4036,21 +4044,48 @@ export function registerSlidesIpc(): void {
       ...(op.legendPos ? { legendPos: op.legendPos } : {}),
       ...(op.dataLabels !== undefined ? { dataLabels: op.dataLabels } : {}),
       ...(op.gridlines !== undefined ? { gridlines: op.gridlines } : {}),
+      ...(op.minorGridlines !== undefined ? { minorGridlines: op.minorGridlines } : {}),
+      ...(op.catGridlines !== undefined ? { catGridlines: op.catGridlines } : {}),
+      ...(op.catMinorGridlines !== undefined ? { catMinorGridlines: op.catMinorGridlines } : {}),
+      ...(op.holeSizePct !== undefined ? { holeSizePct: op.holeSizePct } : {}),
+      ...(op.dataLabelSpec ? { dataLabelSpec: op.dataLabelSpec } : {}),
+      ...(op.valAxisTickOut !== undefined ? { valAxisTickOut: op.valAxisTickOut } : {}),
+      ...(op.catAxisTickOut !== undefined ? { catAxisTickOut: op.catAxisTickOut } : {}),
+      ...(op.catAxisHidden !== undefined ? { catAxisHidden: op.catAxisHidden } : {}),
+      ...(op.catAxisLineHidden !== undefined ? { catAxisLineHidden: op.catAxisLineHidden } : {}),
+      ...(op.dropLines !== undefined ? { dropLines: op.dropLines } : {}),
+      ...(op.hiLowLines !== undefined ? { hiLowLines: op.hiLowLines } : {}),
+      ...(op.dataTable !== undefined ? { dataTable: op.dataTable } : {}),
       ...(op.catAxisTitle !== undefined ? { catAxisTitle: op.catAxisTitle } : {}),
       ...(op.valAxisTitle !== undefined ? { valAxisTitle: op.valAxisTitle } : {}),
       ...(op.gapWidthPct !== undefined ? { gapWidthPct: op.gapWidthPct } : {}),
+      ...(op.overlapPct !== undefined ? { overlapPct: op.overlapPct } : {}),
+      ...(op.valAxisHidden !== undefined ? { valAxisHidden: op.valAxisHidden } : {}),
       ...(op.switchRowCol ? { switchRowCol: true } : {}),
       ...(op.pointColors ? { pointColors: op.pointColors } : {}),
+      ...(op.seriesColors ? { seriesColors: op.seriesColors } : {}),
+      ...(op.seriesShapes ? { seriesShapes: op.seriesShapes } : {}),
     }
     const r = sessionTxn(session, {
-      ops: [{ op: 'setChart', target: { slide: op.slideIndex, el: op.sourceId }, patch }],
+      ops: [
+        {
+          op: 'setChart',
+          target: { slide: op.slideIndex, el: op.sourceId },
+          ...(op.groupId ? { group: op.groupId } : {}),
+          patch,
+        },
+      ],
     })
     if (!r) return null
     // The chart part XML is updated; reparse the whole page to refresh the model
     const rebuilt = rebuildSlideWithReparse(session, op.slideIndex)
     if (!rebuilt) return null
-    const newId = session.opened.deck.slides[op.slideIndex]?.elements[elIdx]?.id ?? null
-    return { slide: rebuilt, sourceId: newId }
+    const topAfter = session.opened.deck.slides[op.slideIndex]?.elements[elIdx]
+    return {
+      slide: rebuilt,
+      sourceId: at(topAfter)?.id ?? null,
+      ...(op.groupId && topAfter ? { groupId: topAfter.id } : {}),
+    }
   })
 
   ipcMain.handle('slides:chart-color-schemes', (e) => {
@@ -4058,13 +4093,16 @@ export function registerSlidesIpc(): void {
     return session ? chartColorSchemes(session.opened) : null
   })
 
-  ipcMain.handle('slides:get-chart-data', (e, slideIndex: number, sourceId: string) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const slide = session.opened.deck.slides[slideIndex]
-    if (!slide) return null
-    return getChartElementData(slide, sourceId)
-  })
+  ipcMain.handle(
+    'slides:get-chart-data',
+    (e, slideIndex: number, sourceId: string, groupId?: string) => {
+      const session = sessions.get(e.sender.id)
+      if (!session) return null
+      const slide = session.opened.deck.slides[slideIndex]
+      if (!slide) return null
+      return getChartElementData(slide, sourceId, session.opened, groupId)
+    },
+  )
 
   // Selection Pane: rename (its other edits are in objects-ipc.ts)
   ipcMain.handle(
@@ -4460,9 +4498,13 @@ export function registerSlidesIpc(): void {
         {
           op: 'addChart',
           target: { slide: op.slideIndex },
-          kind: op.kind === 'barH' ? 'bar' : op.kind,
-          ...(op.kind === 'barH' ? { barDir: 'bar' as const } : {}),
+          kind: engineChartKind(op.kind),
+          ...(isHorizontalBarKind(op.kind) ? { barDir: 'bar' as const } : {}),
           ...(op.title ? { title: op.title } : {}),
+          ...(op.gridlines ? { gridlines: true } : {}),
+          ...(op.gapWidthPct !== undefined ? { gapWidthPct: op.gapWidthPct } : {}),
+          ...(op.overlapPct !== undefined ? { overlapPct: op.overlapPct } : {}),
+          ...(op.catAxisTickOut ? { catAxisTickOut: true } : {}),
           categories: op.categories,
           series: op.series,
           offset: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
