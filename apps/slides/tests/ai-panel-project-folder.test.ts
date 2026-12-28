@@ -459,7 +459,7 @@ describe('slides AI panel: whether the deck hides something', () => {
     Object.defineProperty(broken.text, 'lines', {
       get: () => {
         // the panel's own reading of the deck is left alone: only the check for marks fails
-        if (new Error().stack!.includes('withholdsSomething')) throw new Error('no slide')
+        if (new Error().stack!.includes('hidesSomething')) throw new Error('no slide')
         return lines
       },
     })
