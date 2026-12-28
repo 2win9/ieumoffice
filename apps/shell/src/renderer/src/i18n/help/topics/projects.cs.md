@@ -81,9 +81,24 @@ Nakonec aplikace dokumenty znovu přečte a řekne, co zbylo. Následující vě
 - Hodnota, která stojí i v dokumentu s částmi skrytými před AI, se neposílá. Když si aplikace nemůže být jistá, například proto, že jiný dokument má neuložené změny, odejde požadavek bez jakéhokoli společného obsahu.
 - Napište v konverzaci projektu, že se něco změnilo, třeba „akce se přesouvá na 21. března“, a AI to navrhne na kartičce **Změnit společný obsah**. Společný obsah se změní teprve po kliknutí na **Změnit a zobrazit místa ke sjednocení** a dokumenty teprve tehdy, když je sjednotíte.
 
+## Zadávání práce
+
+Napište v konverzaci projektu třeba „Připrav letošní dokumenty podle loňského jarního workshopu“. AI rozdělí práci na dokumenty a aplikace je napíše jako nové soubory. Dokumenty, které už máte, se nezmění. Najednou můžete zadat až osm dokumentů Hangul, Word, Excel, PowerPoint a Markdown.
+
+- Když jde o dva nebo více dokumentů nebo když jsou k dispozici hodnoty pro společný obsah, otevře se nejdřív **Před spuštěním zkontrolujte**. Dokument, který nechcete, odeberete tlačítkem **Vynechat**, datum nebo místo změníte tlačítkem **Upravit** a pak stisknete **Spustit**. Předtím se nic nepíše. Jediný dokument se začne psát hned.
+- **Postupně** dokončí jeden dokument, než začne další. **Současně** je hotovo dřív, ale rychleji se vyčerpá i limit předplatného. Když počítači dochází paměť, ostatní dokumenty počkají. Bezplatné AI, AI ve vašem počítači, Antigravity a GitHub Copilot píšou vždy jen jeden dokument.
+- Psaní pokračuje, i když otevřete jiné dokumenty nebo zavřete kartu projektu. Řádky v části **Dokumenty, které vytváříte** ukazují, jak daleko který je, a **Zastavit** ho zastaví.
+- Když něco není v žádném souboru, AI se u každého dokumentu jednou zeptá. Stiskněte v jeho řádku **Odpovědět**. Co necháte bez odpovědi, zůstane v dokumentu jako ○○○.
+- Když se vyčerpá limit nebo s připojením nelze pokračovat, dokumenty psané touto AI se zastaví. Žádná jiná AI je sama nepřevezme a nic se znovu nerozběhne, dokud nestisknete **Pokračovat**, ani když se limit obnoví.
+- Zavřením aplikace se práce zastaví. Pokud se dokumenty ještě píšou, aplikace se jednou zeptá. Při dalším otevření tu zastavené dokumenty pořád jsou a ty, které už vznikly, se nevytvářejí znovu.
+- Hotový dokument má označení **Nový dokument**, dokud ho neotevřete. Otevřete ho a zkontrolujte, že je to, co AI napsala, správně.
+- AI, která dokumenty píše, čte jen soubory tohoto projektu. Nemůže hledat na webu ani přidávat fotky a nepoužívá vaše servery MCP ani dovednosti.
+- Nové dokumenty se ukládají do horní úrovně složky projektu. Rozepsaný text a vaše odpovědi zůstávají jen v tomto počítači, dokud dokument nevznikne.
+
 ## Pokyny a paměť
 
 - **Pokyny** jsou pravidla tohoto projektu, třeba „Zprávy piš v odrážkách a název organizace nikdy nezkracuj“. Napište je v nastavení projektu a stiskněte **Uložit**. Pokud jsou v horní úrovni složky `AGENTS.md` nebo `CLAUDE.md`, načtou se také; v nastavení projektu je lze vypnout.
+- Dokud jsou pokyny prázdné, můžete použít **Navrhnout pomocí AI**. AI si přečte začátek dokumentů, které vyberete, a navrhne věty o tom, jak pracujete; vy je vyberete, upravíte a přidáte. V konverzaci projektu vyvolá požadavek jako „Odteď v pozvánkách vynechávej jméno kontaktní osoby“ kartičku **Přidat to do pokynů?** V obou případech se pokyny změní teprve po stisknutí tlačítka.
 - **Paměť** jsou poznámky, které si AI dělá během konverzací: fakta, preference a rozhodnutí, která se budou později hodit, každá na jednom řádku s datem. Pokaždé, když něco zapíše, ukáže panel AI „Zapamatováno: …“ s tlačítkem **Smazat**. Pokud už byla tato poznámka smazána, řádek zní „Smazáno z paměti: …“ a tlačítko **Smazat** nemá. Předem se neptá.
 - Když paměť naroste, panel AI ukáže „Paměť je už dlouhá“ s tlačítkem **Uklidit**. Stisknutím se sloučí poznámky, které se překrývají nebo jsou zastaralé. Předchozí verze se uchová a **Zpět** ji vrátí. Úklid proběhne jen po stisknutí tlačítka a odešle jeden požadavek na AI.
 - V nastavení projektu můžete mazat poznámky, upravit celou paměť a paměť vypnout. Když je vypnutá, nic nového se nezapisuje a stávající paměť se dál čte.
@@ -113,6 +128,7 @@ Nakonec aplikace dokumenty znovu přečte a řekne, co zbylo. Následující vě
 **Nastavení** nahoře na kartě projektu otevře následující části.
 
 - **Obecné**: název (přejmenováním se složka nepřejmenuje), cesta ke složce, **Otevřít v Průzkumníku souborů** (na Macu **Zobrazit ve Finderu**), stav a to, zda AI čte `AGENTS.md` a `CLAUDE.md` a vede paměť. Když se projekt používá bez pokynů, zobrazí se **Použít i pokyny**.
+- **Zadávání práce**: zda se má před spuštěním zobrazit plán, pořadí psaní a kolik dokumentů se píše současně, zda se počítač během psaní nemá uspávat, a upozornění. V části **Použitá AI** můžete vybrat jednu AI pro konverzaci v tomto projektu a jinou pro psaní dokumentů. Tato nastavení zůstávají jen v tomto počítači.
 - **Pokyny**: pole pro pokyny a k němu načítané `AGENTS.md` a `CLAUDE.md`.
 - **Paměť**: seznam poznámek, **Upravit vše** a **Uklidit**.
 - **Soubory**: soubory, které AI vidí, a ty, které jsou před ní skryté. Kliknutím na název souboru ho otevřete.

@@ -81,9 +81,24 @@ Zum Schluss liest die App die Dokumente noch einmal und nennt, was übrig ist. N
 - Ein Wert, der auch in einem Dokument mit vor der KI verborgenen Teilen steht, wird nicht gesendet. Kann die App das nicht sicher feststellen, etwa weil ein anderes Dokument nicht gespeicherte Änderungen hat, geht die Anfrage ganz ohne gemeinsame Inhalte hinaus.
 - Sagen Sie im Projektchat, dass sich etwas geändert hat, etwa „Die Veranstaltung ist jetzt am 21. März“, schlägt die KI das auf einer Karte **Gemeinsame Inhalte ändern** vor. Die gemeinsamen Inhalte ändern sich erst, wenn Sie auf **Ändern und Stellen zum Angleichen anzeigen** klicken, und die Dokumente erst, wenn Sie sie angleichen.
 
+## Aufgaben übergeben
+
+Schreiben Sie im Projektchat zum Beispiel „Bereite die Dokumente für dieses Jahr vor, nach dem Workshop vom letzten Frühjahr“. Die KI teilt die Arbeit in Dokumente auf, und die App schreibt sie als neue Dateien. Vorhandene Dokumente werden nicht geändert. Sie können bis zu acht Dokumente auf einmal übergeben: Hangul, Word, Excel, PowerPoint und Markdown.
+
+- Bei zwei oder mehr Dokumenten oder bei Werten für die gemeinsamen Inhalte öffnet sich zuerst **Vor dem Start bitte prüfen**. Mit **Weglassen** nehmen Sie ein Dokument heraus, mit **Bearbeiten** ändern Sie ein Datum oder einen Ort, dann klicken Sie auf **Starten**. Vorher wird nichts geschrieben. Ein einzelnes Dokument startet sofort.
+- **Nacheinander** stellt ein Dokument fertig, bevor das nächste beginnt. **Gleichzeitig** ist schneller fertig, verbraucht aber auch Ihr Abo-Limit schneller. Wird der Arbeitsspeicher des PCs knapp, warten die übrigen Dokumente. Kostenlose KIs, KIs auf dem eigenen PC, Antigravity und GitHub Copilot schreiben immer nur ein Dokument auf einmal.
+- Das Schreiben geht weiter, während Sie andere Dokumente öffnen oder den Tab des Projekts schließen. Die Zeilen unter **Dokumente, die Sie erstellen** zeigen, wie weit jedes ist, und **Anhalten** hält es an.
+- Steht etwas in keiner der Dateien, fragt die KI pro Dokument einmal nach. Klicken Sie in der Zeile auf **Antworten**. Was Sie offen lassen, bleibt im Dokument als ○○○ stehen.
+- Ist ein Limit erreicht oder geht es mit einer Verbindung nicht weiter, halten die Dokumente an, die mit dieser KI geschrieben werden. Keine andere KI springt von selbst ein, und auch wenn das Limit wieder frei ist, geht es erst weiter, wenn Sie auf **Fortsetzen** klicken.
+- Wenn Sie die App schließen, hält die Arbeit an. Werden gerade noch Dokumente geschrieben, fragt die App einmal nach. Beim nächsten Öffnen sind die angehaltenen Dokumente noch da, und bereits erstellte werden nicht noch einmal erstellt.
+- Ein fertiges Dokument trägt die Markierung **Neues Dokument**, bis Sie es öffnen. Öffnen Sie es und prüfen Sie, ob stimmt, was die KI geschrieben hat.
+- Die KI, die die Dokumente schreibt, liest nur die Dateien dieses Projekts. Sie kann nicht im Web suchen und keine Fotos einfügen, und sie nutzt weder Ihre MCP-Server noch Ihre Skills.
+- Neue Dokumente werden oben im Projektordner gespeichert. Was bisher geschrieben wurde und Ihre Antworten bleiben nur auf diesem PC, bis das Dokument erstellt ist.
+
 ## Anweisungen und Erinnerungen
 
 - **Anweisungen** sind die Regeln für dieses Projekt, etwa „Berichte in Stichpunkten schreiben und den Namen der Organisation nie abkürzen“. Schreiben Sie sie in den Projekteinstellungen und klicken Sie auf **Speichern**. Liegt oben im Ordner eine `AGENTS.md` oder `CLAUDE.md`, wird sie ebenfalls gelesen; in den Projekteinstellungen können Sie das abschalten.
+- Solange die Anweisungen leer sind, können Sie **Mit KI entwerfen** nutzen. Die KI liest den Anfang der Dokumente, die Sie wählen, und schlägt Sätze zu Ihrer Arbeitsweise vor; Sie wählen davon aus, ändern sie und nehmen sie auf. Eine Bitte im Projektchat wie „Lass in Einladungen künftig den Namen der Kontaktperson weg“ bringt die Karte **In die Anweisungen aufnehmen?**. In beiden Fällen ändern sich die Anweisungen erst, wenn Sie auf die Schaltfläche klicken.
 - **Erinnerungen** sind Notizen, die die KI während der Unterhaltungen anlegt: Fakten, Vorlieben und Entscheidungen, die später helfen, jeweils eine Zeile mit Datum. Jedes Mal, wenn sie eine schreibt, zeigt der KI-Bereich „Gemerkt: …“ mit der Schaltfläche **Löschen**. Wurde diese Notiz schon gelöscht, lautet die Zeile „Erinnerung gelöscht: …“ und hat keine Schaltfläche **Löschen**. Vorher fragt sie Sie nicht.
 - Werden die Erinnerungen lang, zeigt der KI-Bereich „Das Gedächtnis ist lang geworden“ mit **Aufräumen**. Ein Klick darauf fasst Notizen zusammen, die sich überschneiden oder veraltet sind. Der vorherige Stand bleibt erhalten, und **Rückgängig** stellt ihn wieder her. Aufgeräumt wird nur, wenn Sie die Schaltfläche drücken, und dabei geht eine Anfrage an die KI.
 - In den Projekteinstellungen können Sie Notizen löschen, die gesamten Erinnerungen bearbeiten und die Erinnerungen abschalten. Abgeschaltet kommt nichts Neues hinzu, die vorhandenen Erinnerungen werden aber weiter gelesen.
@@ -113,6 +128,7 @@ Zum Schluss liest die App die Dokumente noch einmal und nennt, was übrig ist. N
 **Einstellungen** oben im Tab des Projekts öffnet Folgendes.
 
 - **Allgemein**: der Name (eine Umbenennung ändert den Ordnernamen nicht), der Ordnerpfad, **Im Datei-Explorer öffnen** (auf dem Mac **Im Finder zeigen**), der Status und ob die KI `AGENTS.md` und `CLAUDE.md` liest und Erinnerungen anlegt. Wird das Projekt ohne Anweisungen verwendet, erscheint **Anweisungen auch verwenden**.
+- **Aufgaben übergeben**: ob vor dem Start der Plan erscheint, die Reihenfolge beim Schreiben und wie viele Dokumente gleichzeitig entstehen, ob der PC beim Schreiben wach bleibt, und Benachrichtigungen. Unter **Verwendete KI** können Sie für die Unterhaltung in diesem Projekt eine andere KI wählen als für das Schreiben von Dokumenten. Diese Einstellungen bleiben nur auf diesem PC.
 - **Anweisungen**: das Feld für die Anweisungen sowie die mitgelesenen `AGENTS.md` und `CLAUDE.md`.
 - **Erinnerungen**: die Liste der Notizen, **Alles bearbeiten** und **Aufräumen**.
 - **Dateien**: die Dateien, die die KI sieht, und die, die vor ihr verborgen sind. Ein Klick auf einen Dateinamen öffnet die Datei.
