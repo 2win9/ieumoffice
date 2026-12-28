@@ -19,8 +19,7 @@ export const pl = {
   madeEmpty: 'Nie wybrano jeszcze żadnego dokumentu.',
   madeDrop: 'Upuść tutaj, aby dokument był zgodny z pozostałymi',
   reference: 'Materiały źródłowe',
-  referenceLead: 'AI tylko je czyta, a ujednolicanie nigdy ich nie zmienia.',
-  referenceLeadNoAi: 'Ujednolicanie nigdy ich nie zmienia.',
+  referenceLead: 'Ujednolicanie nigdy ich nie zmienia.',
   referenceEmpty: 'Brak materiałów źródłowych.',
   referenceDrop: 'Upuść tutaj, aby dokument był materiałem źródłowym',
   otherFiles:

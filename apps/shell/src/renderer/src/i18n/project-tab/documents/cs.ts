@@ -18,8 +18,7 @@ export const cs = {
   madeEmpty: 'Zatím není vybrán žádný dokument.',
   madeDrop: 'Přetáhněte sem, aby se dokument shodoval s ostatními',
   reference: 'Referenční dokumenty',
-  referenceLead: 'AI je jen čte a sjednocení je nikdy nemění.',
-  referenceLeadNoAi: 'Sjednocení je nikdy nemění.',
+  referenceLead: 'Sjednocení je nikdy nemění.',
   referenceEmpty: 'Žádné referenční dokumenty.',
   referenceDrop: 'Přetáhněte sem, aby se z něj stal referenční dokument',
   otherFiles:

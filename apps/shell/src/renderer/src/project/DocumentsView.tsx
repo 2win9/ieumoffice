@@ -153,7 +153,6 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
         otherCount={snapshot.otherCount}
         actions={actions}
         sharedNames={sharedNames}
-        aiOn={aiOn}
         dragged={dragged}
         onDrag={setDragged}
       />

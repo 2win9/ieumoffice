@@ -20,8 +20,7 @@ export const ar = {
   madeEmpty: 'لم يُختر أي مستند بعد.',
   madeDrop: 'أفلته هنا ليبقى متطابقًا مع غيره',
   reference: 'المستندات المرجعية',
-  referenceLead: 'يقرؤها الذكاء الاصطناعي فقط، ولا يغيّرها التوحيد أبدًا.',
-  referenceLeadNoAi: 'لا يغيّرها التوحيد أبدًا.',
+  referenceLead: 'لا يغيّرها التوحيد أبدًا.',
   referenceEmpty: 'لا توجد مستندات مرجعية.',
   referenceDrop: 'أفلته هنا ليصبح مستندًا مرجعيًا',
   otherFiles:

@@ -70,6 +70,7 @@ afterEach(() => {
     delete page[name]
   }
   document.documentElement.style.removeProperty('--ui-scale')
+  document.documentElement.removeAttribute('dir')
 })
 
 const settle = () =>
@@ -288,6 +289,17 @@ describe('the panel’s place', () => {
     applyAiPanelPrefs({ ...DEFAULT_AI_PANEL_PREFS, side: 'right' })
     await drag(750)
     expect(width()).toBe('300px')
+  })
+
+  it('is on the other side in a right-to-left window', async () => {
+    window.innerWidth = 1200
+    document.documentElement.dir = 'rtl'
+    await show()
+    await drag(700)
+    expect(width()).toBe('500px')
+    applyAiPanelPrefs({ ...DEFAULT_AI_PANEL_PREFS, side: 'right' })
+    await drag(400)
+    expect(width()).toBe('400px')
   })
 
   it('folds while the other pane of a split is in use', async () => {

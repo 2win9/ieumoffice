@@ -101,7 +101,10 @@ export function ProjectAiPanel({ project, onShow }: ProjectAiPanelProps): ReactE
   }
   const resize = (event: PointerEvent<HTMLDivElement>): void => {
     if (!resizing) return
-    wanted.current = clampWidth(aiPanelWidthAtPointer(event.clientX) / interfaceScale())
+    // from the other edge in a right-to-left window, which has the panel there
+    const isMirrored = document.documentElement.dir === 'rtl'
+    const x = isMirrored ? window.innerWidth - event.clientX : event.clientX
+    wanted.current = clampWidth(aiPanelWidthAtPointer(x) / interfaceScale())
     setWidth(wanted.current)
   }
   const endResize = (): void => {

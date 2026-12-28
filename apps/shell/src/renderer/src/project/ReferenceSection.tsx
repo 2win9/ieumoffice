@@ -16,7 +16,6 @@ export interface ReferenceSectionProps extends Pick<
   rows: readonly DocumentRow[]
   /** files of the folder beside all documents main listed */
   otherCount: number
-  aiOn: boolean
   dragged: DraggedDocument | null
 }
 
@@ -38,11 +37,7 @@ export function ReferenceSection(props: ReferenceSectionProps): ReactElement {
     >
       <div className="project-section-head">
         <h2 id="project-reference">{tx('reference')}</h2>
-        <p>
-          {drop.waiting
-            ? tx('referenceDrop')
-            : tx(props.aiOn ? 'referenceLead' : 'referenceLeadNoAi')}
-        </p>
+        <p>{drop.waiting ? tx('referenceDrop') : tx('referenceLead')}</p>
       </div>
       <DocumentRows {...props} rows={rows} role="reference" labelledBy="project-reference">
         {rows.length === 0 && others === 0 && (
