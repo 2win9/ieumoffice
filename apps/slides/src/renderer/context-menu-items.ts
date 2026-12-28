@@ -20,6 +20,7 @@ import * as pictureEditActions from './picture-edit-actions'
 import * as redactActions from './redact-actions'
 import * as styleActions from './style-actions'
 import * as tableActions from './table-actions'
+import { chartTypeChoice } from './components/ChartTypeDialog'
 import { TABLE_SHADING_COLORS } from './components/table-shading-colors'
 import { layoutLabel } from './layout-names'
 import { t, type StringKey } from './i18n/locale'
@@ -333,6 +334,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
   }
   const node = slide?.nodes.find((n) => n.sourceId === ctxMenu.targetId)
   const single = selectedIds.length === 1
+  const chartType = chartTypeChoice(node?.type === 'chart' ? node.styleInfo : null)
   const pictureIds = selectedIds.length ? selectedIds : [ctxMenu.targetId]
   // Group: multi-select and all are text/shape/picture
   const canGroup =
@@ -487,6 +489,33 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
           {
             label: t('appCtxHyperlink'),
             onClick: () => void insertActions.openLinkDialog(ctx),
+          } as CtxItem,
+        ]
+      : []),
+    ...(node?.type === 'chart'
+      ? [
+          {
+            label: t('ribbonChangeChartType'),
+            disabled: !single,
+            // PowerPoint's categories, a rule between them
+            sub: chartType.categories.flatMap((category, i) => [
+              ...(i > 0 ? [null] : []),
+              ...category.groups.flatMap((group) =>
+                group.kinds.map((k) => ({
+                  label: t(k.label),
+                  checked: k.kind === chartType.current,
+                  onClick: () => {
+                    if (k.kind !== chartType.current)
+                      void styleActions.onEditChart(ctx, { kind: k.kind })
+                  },
+                })),
+              ),
+            ]),
+          } as CtxItem,
+          {
+            label: t('ribbonEditData'),
+            disabled: !single,
+            onClick: () => void styleActions.openChartDataDialog(ctx),
           } as CtxItem,
         ]
       : []),
