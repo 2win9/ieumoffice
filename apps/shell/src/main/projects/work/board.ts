@@ -119,6 +119,11 @@ export class WorkBoard {
     }
   }
 
+  /** What changed until now is on disk */
+  written(): Promise<void> {
+    return this.deps.records.idle()
+  }
+
   tell(projectId: ProjectId): void {
     this.guarded(() => this.deps.changed(projectId))
   }

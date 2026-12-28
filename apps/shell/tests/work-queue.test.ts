@@ -523,6 +523,26 @@ describe('stopping', () => {
     expect(world.began).toHaveLength(3)
   })
 
+  it('for closing waits for a question that is still being written down', async () => {
+    await world.start(['a'])
+    const write = world.writeFile
+    let letGo!: () => void
+    const held = new Promise<void>((done) => (letGo = done))
+    world.writeFile = async (...args) => {
+      await held
+      return write(...args)
+    }
+    void world.ask('a')
+    await pause()
+    let isClosed = false
+    const closed = world.queue.close().then(() => (isClosed = true))
+    await pause()
+    expect(isClosed).toBe(false)
+    letGo()
+    await closed
+    expect(world.onDisk('a').state.kind).toBe('asking')
+  })
+
   it('a project that left the list leaves nothing', async () => {
     await world.start(['a', 'b'])
     await world.queue.forget('p')

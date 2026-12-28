@@ -209,6 +209,8 @@ export class WorkQueue {
     const runs = this.runs.all()
     await this.stop({ why: 'app-closed' })
     await Promise.all(runs.map(({ ended }) => ended))
+    // a question asked a moment ago has to be there when the app starts again
+    await this.deps.board.written()
   }
 
   /** The app ends: nothing starts any more */

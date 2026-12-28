@@ -173,6 +173,11 @@ export class WorkRecords {
     return next
   }
 
+  /** Resolves when no write is under way or waits for its turn, whether it went well or not */
+  async idle(): Promise<void> {
+    await Promise.allSettled([...this.slots.values()].map(({ running, next }) => next ?? running))
+  }
+
   private async write(projectId: ProjectId, record: WorkRecord | null): Promise<void> {
     const path = this.pathOf(projectId)
     if (!record) {
