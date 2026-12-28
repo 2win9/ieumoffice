@@ -590,12 +590,13 @@ describe('settings: the first page', () => {
 
 describe('settings: which page shows', () => {
   it('steps back to the page that still exists', () => {
-    const on = { aiEnabled: true, freeSolarOn: true, hasClient: true }
+    const on = { aiEnabled: true, freeSolarOn: true, hasClient: true, hasDrive: true }
     expect(availablePage('solar', on)).toBe('solar')
     expect(availablePage('solar', { ...on, freeSolarOn: false })).toBe('ai')
     expect(availablePage('solar', { ...on, aiEnabled: false, freeSolarOn: false })).toBe('root')
     expect(availablePage('solar', { ...on, aiEnabled: false })).toBe('root')
     expect(availablePage('folders', { ...on, hasClient: false })).toBe('root')
+    expect(availablePage('drive', { ...on, hasDrive: false })).toBe('root')
     expect(parentPage('solar')).toBe('ai')
     expect(parentPage('about')).toBe('root')
   })

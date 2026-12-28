@@ -145,6 +145,8 @@ export function makeFakeAiRust(init: {
   snapshot?: MobileAiSettingsSnapshot
   toolSettings?: MobileAiToolSettings
   relay?: RelayScript
+  /** The open document came from Google Drive. */
+  fromDrive?: boolean
 }): FakeAiRust {
   let listener: ((payload: unknown) => void) | null = null
   const fake = {
@@ -197,6 +199,11 @@ export function makeFakeAiRust(init: {
           }
           return fake.snapshot as T
         }
+        // null: a build without Drive
+        case 'mobile_drive_state':
+          return (init.fromDrive ? { connected: true, trainingAck: true } : null) as T
+        case 'mobile_drive_is_document':
+          return (init.fromDrive === true) as T
         case 'mobile_chatgpt_status':
           return { state: 'hidden' } as T
         case 'mobile_ai_get_tool_settings':

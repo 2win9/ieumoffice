@@ -23,6 +23,8 @@ const bytesOf = (text: string): number => new TextEncoder().encode(text).length
 export function chatToText(
   messages: readonly AgentMessage[],
   turnOf: (index: number) => Pick<AiTurn, 'label' | 'scope' | 'steps'> | undefined,
+  /** the AI read a Google Drive file in it: its outbound tools stay off (ai/driveAi.ts) */
+  holdsDrive = false,
 ): string | null {
   const kept: KeptMessage[] = []
   messages.forEach((message, index) => {
@@ -40,7 +42,11 @@ export function chatToText(
     })
   })
   while (kept.length > 0) {
-    const text = JSON.stringify({ version: VERSION, messages: kept })
+    const text = JSON.stringify({
+      version: VERSION,
+      messages: kept,
+      ...(holdsDrive ? { holdsDrive } : {}),
+    })
     if (bytesOf(text) <= MAX_BYTES) return text
     // from the next question on, so that no answer is left without its question
     const next = kept.findIndex((message, index) => index > 0 && message.role === 'user')
@@ -64,6 +70,15 @@ function isKeptMessage(value: unknown): value is KeptMessage {
     (message.steps === undefined ||
       (Array.isArray(message.steps) && message.steps.every((step) => typeof step === 'string')))
   )
+}
+
+/** Whether the AI read a Google Drive file in a kept conversation. */
+export function chatHoldsDrive(text: string | null): boolean {
+  try {
+    return (JSON.parse(text ?? 'null') as { holdsDrive?: unknown } | null)?.holdsDrive === true
+  } catch {
+    return false
+  }
 }
 
 /** A kept conversation read back; empty when there is none or it is of another shape. */

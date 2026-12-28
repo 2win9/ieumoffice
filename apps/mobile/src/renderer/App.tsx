@@ -769,11 +769,14 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     [client, openLoadedSession],
   )
 
-  const openSettingsFromHome = useCallback(() => {
-    void refreshAiState()
-    void refreshHomeData()
-    openSettingsOver('root')
-  }, [openSettingsOver, refreshAiState, refreshHomeData])
+  const openSettingsFromHome = useCallback(
+    (page: SettingsPageId = 'root') => {
+      void refreshAiState()
+      void refreshHomeData()
+      openSettingsOver(page)
+    },
+    [openSettingsOver, refreshAiState, refreshHomeData],
+  )
 
   const openSettingsTab = useCallback(() => {
     void refreshAiState()
@@ -1232,6 +1235,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     prefs,
     ...ai.settingsProps,
     backups,
+    openSessionId: activeDoc?.session.sessionId,
     onUpdatePrefs: (patch: MobileAppPrefsPatch) => void handleUpdatePrefs(patch),
     onDeleteBackup: async (backupId: string) => {
       try {
@@ -1267,7 +1271,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
             onRemoveRecent={(id) => void handleRemoveRecent(id)}
             onRestoreRecovery={(entry) => void handleRestoreRecovery(entry)}
             onDiscardRecovery={(docKey) => void handleDiscardRecovery(docKey)}
-            onOpenSettings={openSettingsFromHome}
+            onOpenSettings={() => openSettingsFromHome()}
             settingsTab={{
               open: settingsTabOpen,
               onOpen: openSettingsTab,
