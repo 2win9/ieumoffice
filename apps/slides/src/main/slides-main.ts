@@ -362,7 +362,6 @@ import {
   makeMediaResolver,
   markMetaDirty,
   playedMedia,
-  playedMediaUrl,
   pushHistory,
   rebuildSlide,
   readSlideMedia,
@@ -398,6 +397,7 @@ import { registerMasterIpc } from './master-ipc'
 import { registerObjectsIpc } from './objects-ipc'
 import { registerShowIpc } from './show-ipc'
 import { registerActionsIpc } from './actions-ipc'
+import { AV_MIME, hiddenMediaIds, registerMediaIpc } from './media-ipc'
 import { registerThemeColorsIpc } from './theme-colors-ipc'
 import { registerViewIpc } from './view-ipc'
 
@@ -2006,6 +2006,10 @@ export function registerSlidesIpc(): void {
   })
   registerObjectsIpc(sessionTxn)
   registerShowIpc(sessionTxn)
+  registerMediaIpc(sessionTxn, async (options) => {
+    const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
+    return r.canceled ? null : (r.filePath ?? null)
+  })
   registerActionsIpc(sessionTxn, async (options) => {
     const r = await showOpenDialogWithMemory(dialog, dialogParent(), options)
     return r.canceled ? null : (r.filePaths[0] ?? null)
@@ -4656,38 +4660,6 @@ export function registerSlidesIpc(): void {
     },
   )
 
-  // Double-click playback: where the player finds an audio/video element (external links return as-is)
-  const AV_MIME: Record<string, string> = {
-    mp4: 'video/mp4',
-    m4v: 'video/mp4',
-    // Chromium refuses to even load video/quicktime, but demuxes QuickTime bytes
-    // fine through the ISO-BMFF path when served as video/mp4
-    mov: 'video/mp4',
-    webm: 'video/webm',
-    avi: 'video/x-msvideo',
-    mp3: 'audio/mpeg',
-    wav: 'audio/wav',
-    m4a: 'audio/mp4',
-    aac: 'audio/aac',
-    ogg: 'audio/ogg',
-  }
-  ipcMain.handle('slides:media-data', (e, slideIndex: number, sourceId: string) => {
-    const session = sessions.get(e.sender.id)
-    const slide = session?.opened.deck.slides[slideIndex]
-    if (!session || !slide) return null
-    const el = slide.elements.find((x) => x.id === sourceId)
-    if (!el || el.type !== 'picture') return null
-    const media = (
-      el as { media?: { kind: 'video' | 'audio'; target?: string; external?: boolean } }
-    ).media
-    if (!media?.target) return null
-    if (media.external) return { kind: media.kind, dataUrl: media.target }
-    const ext = media.target.split('.').pop()?.toLowerCase() ?? ''
-    const mime = AV_MIME[ext] ?? (media.kind === 'video' ? 'video/mp4' : 'audio/mpeg')
-    const url = playedMediaUrl(session.opened, media.target, mime)
-    return url && { kind: media.kind, dataUrl: url }
-  })
-
   // Media recorded by the renderer (screen-recording webm) or dropped on the canvas: placed like an inserted file
   ipcMain.handle('slides:add-media-bytes', async (event, op: AddMediaBytesOp) => {
     const session = sessions.get(event.sender.id)
@@ -4951,6 +4923,7 @@ export function registerSlidesIpc(): void {
       const called = mediaCallSpids(slide)
       const narration = new Set(narrationSpids(slide))
       const targets = called.length ? animTargets(slide) : null
+      const hidden = hiddenMediaIds(slide)
       return {
         advanceMs: getSlideAdvanceTime(slide),
         advanceOnClick,
@@ -4959,6 +4932,7 @@ export function registerSlidesIpc(): void {
         ...(targets
           ? { mediaCallIds: called.flatMap((spid) => targets.get(spid)?.el.id ?? []) }
           : {}),
+        ...(hidden.length ? { hiddenMediaIds: hidden } : {}),
         ...(narration.size
           ? {
               narrationIds: slide.elements

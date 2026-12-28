@@ -11,8 +11,12 @@ import { pageTextSelected, standbyEditor } from './active-edit'
 import { typeTarget, type TypeTarget } from './keyboard-actions'
 import { nextCellSession } from './table-actions'
 
-/** In PowerPoint these leave the keys to the slide once they are pressed; here they take the focus */
-const PRESSED = ':is(.ribbon, .status-bar) :is(button, [type="checkbox"], [type="range"])'
+/**
+ * In PowerPoint these leave the keys to the slide once they are pressed; here they take the focus.
+ * A list that is open has the keys, and closes when its button loses the focus.
+ */
+const PRESSED =
+  ':is(.ribbon, .status-bar) :is(button:not(.gs-dd-btn[aria-expanded="true"]), [type="checkbox"], [type="range"])'
 
 /** What was done last: whether it goes on, with what, and on what since the selection is this one */
 interface Press {

@@ -5818,6 +5818,170 @@ body.vib .slide-list {
   white-space: nowrap;
 }
 
+/* ── Videos and sounds: the Trim dialog, and the player over the slide ── */
+
+.rb-media-start .gs-dd {
+  width: 128px;
+}
+
+.modal.trim-dialog {
+  width: 480px;
+}
+
+.trim-dialog video {
+  display: block;
+  width: 100%;
+  height: 248px;
+  background: var(--slides-show-black);
+  border-radius: 4px;
+}
+
+.trim-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 10px;
+}
+
+.trim-dialog .trim-play {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.trim-bar {
+  position: relative;
+  flex: 1;
+  height: 28px;
+  margin-inline: 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  /* the bar is a time line: it runs left to right in every language */
+  direction: ltr;
+}
+
+.trim-kept {
+  position: absolute;
+  inset-block: 0;
+  background: var(--accent-soft);
+}
+
+.trim-at {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--text);
+}
+
+.trim-handle {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 8px;
+  margin-left: -4px;
+  border-radius: 3px;
+  background: var(--accent);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.trim-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.trim-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.trim-fields label {
+  width: 132px;
+}
+
+.trim-length {
+  margin-inline-start: auto;
+  line-height: 32px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.media-preview {
+  position: absolute;
+  z-index: 20;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.media-preview.video {
+  background: var(--slides-show-black);
+}
+
+.media-preview video,
+.media-preview audio {
+  width: 100%;
+}
+
+.media-preview video {
+  height: 100%;
+  object-fit: contain;
+}
+
+.media-preview button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--slides-show-pill-bg);
+  color: var(--slides-show-ink);
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.record-audio-dlg .record-audio-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+
+.record-audio-row button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.record-audio-row button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.record-audio-dlg .record-audio-time {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
 /* ── Animation pane (reuses the comments-pane skeleton) ───────────────── */
 
 .anim-pane .comments-list {
@@ -7874,6 +8038,65 @@ body.show-curtain::after {
   );
   box-shadow: var(--slides-laser-glow);
   pointer-events: none;
+}
+
+/* ── Recording bar (top of the show): what is recorded, the time on this slide and in all ── */
+
+.slideshow .ss-record {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--slides-show-pill-bg);
+  border: 1px solid var(--slides-show-line-15);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--slides-show-ink);
+  z-index: 2;
+}
+
+.slideshow .ss-record-failed {
+  pointer-events: none;
+}
+
+.slideshow .ss-record-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--slides-show-ink-60);
+}
+
+.slideshow .ss-record-dot.on {
+  background: var(--danger);
+}
+
+.slideshow .ss-record-state {
+  font-size: 13px;
+}
+
+.slideshow .ss-record-cur {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.slideshow .ss-record-total {
+  color: var(--slides-show-ink-60);
+  font-size: 12px;
+}
+
+.slideshow .ss-record-btn {
+  font: inherit;
+  font-size: 12px;
+  color: var(--slides-show-ink);
+  background: transparent;
+  border: 1px solid var(--slides-show-line-15);
+  border-radius: 4px;
+  padding: 2px 10px;
+  cursor: pointer;
 }
 
 /* ── Rehearsal timer bar (top of the show: current page dwell + total time) ── */

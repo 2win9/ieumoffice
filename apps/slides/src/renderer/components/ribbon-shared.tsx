@@ -32,6 +32,7 @@ import type { CaseMode } from '../text-case'
 import type { MergeMode } from '../merge-shapes'
 import type { ParaAlign, ParagraphFormatPatch } from '../style-actions'
 import type { PictureRibbon } from '../use-picture-tools'
+import type { MediaRibbon } from '../use-media-tools'
 import type { TableRibbon } from '../use-table-tools'
 import type { TextRibbon } from '../use-text-tools'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
@@ -84,6 +85,9 @@ export type InsertDropKey =
   | 'picStyles'
   | 'picBorder'
   | 'picEffects'
+  | 'mediaVolume'
+  | 'record'
+  | 'insertAudio'
   | 'picCrop'
   | 'shapeEffects'
   | 'themeColors'
@@ -696,6 +700,8 @@ export interface Props {
   onOpenHeaderFooter: () => void
   /** Open a dialog to insert video/audio */
   onInsertMedia: (kind: 'video' | 'audio') => void
+  /** Insert > Audio > Record Audio */
+  onRecordAudio: () => void
   /** Open a dialog to insert a 3D model (embedded glb + poster placeholder) */
   onInsertModel3d: () => void
   /** Screen recording state (true = recording, button shows stop) */
@@ -746,6 +752,8 @@ export interface Props {
   table: TableRibbon
   /** The Picture Format tab: the pictures picked and what can be done with them */
   pictures: PictureRibbon
+  /** The Playback tab, while videos or sounds alone are picked */
+  media: MediaRibbon | null
   /** Execute a chart edit operation */
   onEditChart?: (op: Omit<EditChartOp, 'slideIndex' | 'sourceId'>) => void
   /** Open the chart data edit dialog */
@@ -829,6 +837,7 @@ export interface RibbonTabCtx extends Pick<
   | 'onInsertIcon'
   | 'onInsertImage'
   | 'onInsertMedia'
+  | 'onRecordAudio'
   | 'onInsertModel3d'
   | 'onInsertSmartArt'
   | 'onInsertTable'

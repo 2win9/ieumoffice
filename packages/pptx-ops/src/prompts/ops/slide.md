@@ -306,6 +306,36 @@ Moves the item at `seq` to position `to` (both 0-based, inside the timeline).
 { "op": "reorderAnimation", "target": { "slide": 0 }, "seq": 2, "to": 0 }
 ```
 
+### setMediaPlayback
+
+`{start?:"click"|"auto"|"whenClicked",volume?:0..1,muted?,loop?,rewind?,hideWhenStopped?,fullScreen?,slides?:1..999,trimStartMs?,trimEndMs?,fadeInMs?,fadeOutMs?} — how a video or audio element plays in the show`
+
+Only the fields given change. The element must sit on the slide itself, not in a
+group.
+
+| Field                     | Meaning                                                                                                                 |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `start`                   | `click`: next in the click sequence; `auto`: by itself after the effect before it; `whenClicked`: a click on the object |
+| `loop`                    | plays again until stopped                                                                                               |
+| `rewind`                  | goes back to its first frame when it is over                                                                            |
+| `hideWhenStopped`         | a video is hidden while it is not playing; a sound's icon is hidden in the show                                         |
+| `fullScreen`              | videos only                                                                                                             |
+| `slides`                  | how many slides it goes on for, its own counted; 999 plays to the end                                                   |
+| `trimStartMs`/`trimEndMs` | milliseconds cut off the beginning / off the end                                                                        |
+
+Background music for the whole deck:
+
+```json
+{
+  "op": "setMediaPlayback",
+  "target": { "slide": 0, "el": "e_MEDIA" },
+  "start": "auto",
+  "loop": true,
+  "hideWhenStopped": true,
+  "slides": 999
+}
+```
+
 ### setNotes
 
 `{text} — speaker notes`

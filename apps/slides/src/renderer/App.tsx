@@ -22,6 +22,7 @@ import type {
   LinkTargetOp,
   MasterEnterResult,
   MasterViewKind,
+  MediaData,
   OpenFailure,
   OpenResult,
   PasteSlideMode,
@@ -249,6 +250,10 @@ import { fontStatusOf, pickedText, textOf, type FontStatus } from './picked-text
 import { useMotion } from './use-motion'
 import { useNewObjectLook } from './use-new-object-look'
 import { usePictureTools } from './use-picture-tools'
+import { useMediaTools } from './use-media-tools'
+import type { NarrationTake } from './narration/use-recording'
+import { RecordAudioDialog } from './components/RecordAudioDialog'
+import { MediaPreview } from './components/MediaPreview'
 import { defaultNewGrid } from './use-grid-guides'
 import { useViewTools } from './use-view-tools'
 import { useThemeColors } from './use-theme-colors'
@@ -623,6 +628,9 @@ export function App() {
   const [findOpen, setFindOpen] = useState(false)
   /** Per-page dwell seconds awaiting confirmation after rehearsal (non-null shows the "save?" confirmation dialog) */
   const [pendingRehearse, setPendingRehearse] = useState<number[] | null>(null)
+  /** A recorded show, waiting for the same */
+  const [pendingRecording, setPendingRecording] = useState<NarrationTake | null>(null)
+  const [recordAudioOpen, setRecordAudioOpen] = useState(false)
   const [showRuler, setShowRuler] = useState(false)
   const [formatRequest, setFormatRequest] = useState<'size' | 'textbox' | null>(null)
   // PowerPoint model: the notes pane is SHOWN by default (type in place); the
@@ -2116,6 +2124,10 @@ export function App() {
     [],
   )
   const saveRehearseTimings = useCallback(() => showActions.saveRehearseTimings(ctxRef.current), [])
+  const onRecordDone = useCallback(
+    (take: Promise<NarrationTake | null>) => showActions.onRecordDone(ctxRef.current, take),
+    [],
+  )
   const startPresenterView = useCallback(
     (fromStart: boolean) => showActions.startPresenterView(ctxRef.current, fromStart),
     [],
@@ -2691,16 +2703,12 @@ export function App() {
   )
 
   // Audio/video playback overlay: triggered by double-clicking a media element, closed on page switch/Escape
-  const [mediaPlay, setMediaPlay] = useState<{
-    sourceId: string
-    kind: 'video' | 'audio'
-    dataUrl: string
-  } | null>(null)
+  const [mediaPlay, setMediaPlay] = useState<{ sourceId: string; media: MediaData } | null>(null)
   useEffect(() => setMediaPlay(null), [current])
   const startMediaPlayback = useCallback(
     async (sourceId: string) => {
       const r = await window.slidesApi.getMediaData(current, sourceId)
-      if (r) setMediaPlay({ sourceId, ...r })
+      if (r) setMediaPlay({ sourceId, media: r })
     },
     [current],
   )
@@ -3365,6 +3373,11 @@ export function App() {
     view: { slide, current, selectedIds, tableSelection, editingCell },
   })
 
+  const mediaTools = useMediaTools({
+    ctxRef,
+    view: { slide, current, selectedIds },
+    onPlay: (sourceId) => void startMediaPlayback(sourceId),
+  })
   const pictureTools = usePictureTools({
     ctxRef,
     view: { slide, current, selectedIds, findNodeCtx, enteredGroupId, cropTarget },
@@ -3444,6 +3457,8 @@ export function App() {
     setCustomShowDlgOpen,
     pendingRehearse,
     setPendingRehearse,
+    pendingRecording,
+    setPendingRecording,
     sections,
     setSections,
     renamingSec,
@@ -3747,6 +3762,8 @@ export function App() {
           onCustomShow: () => setCustomShowDlgOpen(true),
           onSetUpShow: () => setSetUpShowDlgOpen(true),
           onRehearse: startRehearseShow,
+          onRecord: (fromStart) => showActions.startRecordShow(ctxRef.current, fromStart),
+          onClearNarration: (all) => void showActions.clearNarration(ctxRef.current, all),
           currentHidden: !!slide?.hidden,
           onToggleHidden: () => void toggleHidden(),
         }}
@@ -3789,6 +3806,7 @@ export function App() {
         currentSlide={current}
         onOpenHeaderFooter={() => void openHeaderFooter()}
         onInsertMedia={(kind) => void insertMediaFile(kind)}
+        onRecordAudio={() => setRecordAudioOpen(true)}
         onInsertModel3d={() => void insertModel3dFile()}
         recording={recording}
         onToggleScreenRecord={() => void toggleScreenRecord()}
@@ -3936,6 +3954,7 @@ export function App() {
             : null
         }
         pictures={pictureTools.ribbon}
+        media={mediaTools.ribbon}
         onPictureCutout={startCutout}
         onPictureReplace={() => void replacePicture()}
         onPictureRotate={(delta) => void rotateSelected(delta)}
@@ -4574,60 +4593,12 @@ export function App() {
                               />
                             )}
                             {mediaPlay && mediaPlayNode && (
-                              <div
-                                style={{
-                                  position: 'absolute',
-                                  left: mediaPlayNode.box.x,
-                                  top: mediaPlayNode.box.y,
-                                  width: mediaPlayNode.box.w,
-                                  height:
-                                    mediaPlay.kind === 'video'
-                                      ? mediaPlayNode.box.h
-                                      : Math.max(mediaPlayNode.box.h, 40),
-                                  zIndex: 20,
-                                  background: mediaPlay.kind === 'video' ? '#000' : 'transparent',
-                                  borderRadius: 4,
-                                  overflow: 'hidden',
-                                  boxShadow: '0 2px 12px rgba(0,0,0,.35)',
-                                }}
-                              >
-                                {mediaPlay.kind === 'video' ? (
-                                  <video
-                                    src={mediaPlay.dataUrl}
-                                    controls
-                                    autoPlay
-                                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                                  />
-                                ) : (
-                                  <audio
-                                    src={mediaPlay.dataUrl}
-                                    controls
-                                    autoPlay
-                                    style={{ width: '100%' }}
-                                  />
-                                )}
-                                <button
-                                  onClick={() => setMediaPlay(null)}
-                                  data-tip={t('appMediaCloseTitle')}
-                                  aria-label={t('appMediaCloseTitle')}
-                                  style={{
-                                    position: 'absolute',
-                                    top: 4,
-                                    right: 4,
-                                    width: 22,
-                                    height: 22,
-                                    lineHeight: '20px',
-                                    padding: 0,
-                                    border: 'none',
-                                    borderRadius: '50%',
-                                    background: 'rgba(0,0,0,.55)',
-                                    color: '#fff',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  ×
-                                </button>
-                              </div>
+                              <MediaPreview
+                                key={mediaPlay.sourceId}
+                                media={mediaPlay.media}
+                                box={mediaPlayNode.box}
+                                onClose={() => setMediaPlay(null)}
+                              />
                             )}
                             {motion.overlay}
                             {pictureTools.overlay}
@@ -4939,6 +4910,8 @@ export function App() {
           onUsePresenterView={switchShowToPresenter}
           rehearseMode={slideShow.rehearse}
           onRehearseDone={onRehearseDone}
+          recordMode={slideShow.record}
+          onRecordDone={onRecordDone}
           onExit={exitSlideShow}
           setup={showSetup}
         />
@@ -5015,6 +4988,7 @@ export function App() {
       {themeColors.dialogs}
       {tableTools.dialogs}
       {pictureTools.dialogs}
+      {mediaTools.dialogs}
       {zoomDialog && (
         <ZoomDialog
           mode={zoomDialog}
@@ -5128,6 +5102,37 @@ export function App() {
             setDirty(true)
           }}
           onClose={() => setFindOpen(false)}
+        />
+      )}
+
+      {pendingRecording && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <h2>{t('appRecordTitle')}</h2>
+            <p className="rehearse-summary">
+              {t('appRecordSummary', { duration: formatClock(pendingRecording.endMs) })}
+            </p>
+            <div className="modal-actions">
+              <button onClick={() => setPendingRecording(null)}>{t('appRecordDiscard')}</button>
+              <button
+                className="primary"
+                autoFocus
+                onClick={() => void showActions.saveRecording(ctxRef.current)}
+              >
+                {t('appRecordSave')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {recordAudioOpen && (
+        <RecordAudioDialog
+          onInsert={(name, wav) => {
+            setRecordAudioOpen(false)
+            void insertActions.insertRecordedAudio(ctxRef.current, name, wav)
+          }}
+          onClose={() => setRecordAudioOpen(false)}
         />
       )}
 

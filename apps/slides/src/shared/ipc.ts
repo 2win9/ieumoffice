@@ -20,6 +20,8 @@ import type {
   ArrowEnd,
   CustGeomPathCmd,
   HandoutSetup,
+  MediaPlayback,
+  MediaStart,
   NotesPageFrames,
   NotesPageText,
   PageHeaderFooter,
@@ -68,6 +70,8 @@ export type {
 
 export type {
   HandoutSetup,
+  MediaPlayback,
+  MediaStart,
   NotesPageFrames,
   NotesPageText,
   PageHeaderFooter,
@@ -911,6 +915,46 @@ export interface ShowTiming {
   mediaCallIds?: string[]
   /** Ids of the sounds recorded as the slide's narration, which play without their picture */
   narrationIds?: string[]
+  /** Ids of the media not on screen while they are not playing, the narration among them */
+  hiddenMediaIds?: string[]
+}
+
+/** What a recorded show leaves on each slide it was spoken on. */
+export interface SaveRecordingOp {
+  slides: Array<{ slideIndex: number; wavBase64: string; durationMs: number; advanceMs: number }>
+}
+
+/** A video or a sound as a player takes it. */
+export interface MediaData {
+  kind: 'video' | 'audio'
+  /** where the player finds it: an address of the app's own, or an external link as it is */
+  dataUrl: string
+  playback: MediaPlayback
+}
+
+/** What the Playback tab shows of a video or a sound. */
+export interface MediaPlaybackInfo {
+  kind: 'video' | 'audio'
+  playback: MediaPlayback
+  start: MediaStart
+  /** false inside a group, where the options stay as the file has them */
+  editable: boolean
+  /** false for a link to a file outside the deck */
+  embedded: boolean
+}
+
+export type SetMediaPlaybackOp = Partial<MediaPlayback> & {
+  slideIndex: number
+  sourceIds: string[]
+  start?: MediaStart
+  /** how long the media is, for the effect `start` writes */
+  lengthMs?: number
+}
+
+export interface SaveMediaResult {
+  ok: boolean
+  path?: string
+  error?: string
 }
 
 /** Set Up Show, as the file has it (<p:showPr>). */
@@ -2370,10 +2414,11 @@ export interface SlidesApi {
   /** Insert renderer-recorded or dropped media; placed centered on the slide or the drop point */
   addMediaBytes: (op: AddMediaBytesOp) => Promise<AddMediaResult | null>
   /** Read an audio/video element's media data (double-click playback); embedded media converts to dataUrl, external links return as-is */
-  getMediaData: (
-    slideIndex: number,
-    sourceId: string,
-  ) => Promise<{ kind: 'video' | 'audio'; dataUrl: string } | null>
+  getMediaData: (slideIndex: number, sourceId: string) => Promise<MediaData | null>
+  getMediaPlayback: (slideIndex: number, sourceId: string) => Promise<MediaPlaybackInfo | null>
+  setMediaPlayback: (op: SetMediaPlaybackOp) => Promise<boolean>
+  /** "Save Media as": asks where, and writes the file the deck holds */
+  saveMedia: (slideIndex: number, sourceId: string) => Promise<SaveMediaResult>
   /** Show a dialog to pick a 3D model (glb/gltf), embed + poster placeholder */
   insertModel3d: (
     slideIndex: number,
@@ -2414,6 +2459,12 @@ export interface SlidesApi {
   applyTransitionToAll: (slideIndex: number) => Promise<boolean>
   /** Every page's transition, sound and advance settings, for a show */
   getShowTimings: () => Promise<ShowTiming[]>
+  /** Keeps a recorded show: each slide's narration and its time, in one undo step */
+  saveRecording: (op: SaveRecordingOp) => Promise<RenderSlide[] | null>
+  clearNarration: (slideIndexes: number[]) => Promise<RenderSlide[] | null>
+  /** Whether this page may open the microphone; it may until `microphoneDone` */
+  microphoneAccess: () => Promise<boolean>
+  microphoneDone: () => void
   /** The file's own show settings; null without a document */
   getShowSetup: () => Promise<DeckShowSetup | null>
   /** False when the file already says this */

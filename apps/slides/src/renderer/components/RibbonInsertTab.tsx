@@ -1,5 +1,6 @@
 /** Insert tab of the slides ribbon. Extracted from Ribbon.tsx. */
 import type { InsertKind } from '../../shared/ipc'
+import { DropButton } from './RibbonPictureTab'
 import { platformShortcuts } from '@genoffice/i18n'
 import { WORDART_PRESETS, wordArtStrokePx } from '@genoffice/ui'
 import {
@@ -73,6 +74,7 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
     onInsertIcon,
     onInsertImage,
     onInsertMedia,
+    onRecordAudio,
     onInsertModel3d,
     onInsertSmartArt,
     onInsertTable,
@@ -565,17 +567,33 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
           </span>
           <span>{t('ribbonVideo')}</span>
         </button>
-        <button
-          className="rb-big"
+        <DropButton
+          rb={rb}
+          dropKey="insertAudio"
+          label={t('ribbonAudio')}
+          tip={t('ribbonAudioTip')}
+          icon={<IconAudio size={BIG} />}
           disabled={!hasDoc}
-          onClick={() => onInsertMedia('audio')}
-          data-tip={t('ribbonAudioTip')}
         >
-          <span className="rb-big-icon">
-            <IconAudio size={BIG} />
-          </span>
-          <span>{t('ribbonAudio')}</span>
-        </button>
+          <div className="rb-menu">
+            <button
+              onClick={() => {
+                setInsertDrop(null)
+                onInsertMedia('audio')
+              }}
+            >
+              {t('ribbonAudioFromFile')}
+            </button>
+            <button
+              onClick={() => {
+                setInsertDrop(null)
+                onRecordAudio()
+              }}
+            >
+              {t('ribbonRecordAudio')}
+            </button>
+          </div>
+        </DropButton>
         <button
           className={`rb-big ${recording ? 'active rb-recording' : ''}`}
           disabled={!hasDoc}

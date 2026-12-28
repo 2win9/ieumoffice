@@ -94,6 +94,7 @@ import { shapeEffectSections } from '../effect-presets'
 import { PictureIcon } from './picture-icons'
 import { EffectsMenu } from './RibbonPictureMenus'
 import { DropButton, RibbonPictureTab } from './RibbonPictureTab'
+import { RibbonPlaybackTab } from './RibbonPlaybackTab'
 import { RibbonTableDesignTab, RibbonTableLayoutTab } from './RibbonTableTabs'
 import { RibbonTransitionsTab } from './RibbonTransitionsTab'
 import { EraserButton } from './EraserButton'
@@ -155,6 +156,7 @@ const TAB_LABEL: Record<MainTab | ContextTab, StringKey> = {
   view: 'ribbonTabView',
   tableDesign: 'ribbonTabTableDesign',
   tableLayout: 'ribbonTabTableLayout',
+  playback: 'ribbonTabPlayback',
   chartDesign: 'ribbonTabChartDesign',
   pictureFormat: 'ribbonTabPictureFormat',
   shapeFormat: 'ribbonTabShapeFormat',
@@ -502,6 +504,7 @@ const COLLAPSE_ORDER: Record<string, string[]> = {
   tableLayout: ['tblSelect', 'tblSize', 'tblMerge', 'tblCellSize', 'tblAlign', 'tblRows'],
   view: ['viewMaster', 'viewZoom', 'viewShow'],
   pictureFormat: ['picArrange', 'picStyles', 'picAdjust'],
+  playback: ['pbStyles', 'pbEditing', 'pbOptions'],
 }
 
 /** Bundled seamless texture-fill presets (tiled at natural size when applied). */
@@ -909,6 +912,7 @@ export function Ribbon({
   curAlign,
   table,
   pictures,
+  media,
   text,
   curRtl,
   curFontFamily,
@@ -967,6 +971,7 @@ export function Ribbon({
   currentSlide,
   onOpenHeaderFooter,
   onInsertMedia,
+  onRecordAudio,
   onInsertModel3d,
   recording,
   onToggleScreenRecord,
@@ -1005,7 +1010,7 @@ export function Ribbon({
 }: Props) {
   const { t, lang } = useI18n()
   const themeGrid = useContext(ColorPickerThemeContext)
-  const contextTabs = contextTabsFor(contextElementType)
+  const contextTabs = contextTabsFor(contextElementType, !!media)
 
   const [tab, setTab] = useState<MainTab | ContextTab>('home')
   useEffect(() => onTab?.(tab), [tab, onTab])
@@ -1421,6 +1426,7 @@ export function Ribbon({
     onInsertIcon,
     onInsertImage,
     onInsertMedia,
+    onRecordAudio,
     onInsertModel3d,
     onInsertSmartArt,
     onInsertTable,
@@ -2024,7 +2030,7 @@ export function Ribbon({
         ) : tab === 'animations' ? (
           <RibbonAnimationsTab rb={tabCtx} tab={animations} />
         ) : tab === 'slideShow' ? (
-          <RibbonShowTab hasDoc={hasDoc} tab={show} />
+          <RibbonShowTab rb={tabCtx} tab={show} />
         ) : tab === 'review' ? (
           <>
             <Group label={documentPasswordText(lang).title}>
@@ -2413,6 +2419,8 @@ export function Ribbon({
               dropBorder: dropPictureBorder,
             }}
           />
+        ) : tab === 'playback' && media ? (
+          <RibbonPlaybackTab rb={tabCtx} tab={media} />
         ) : tab === 'shapeFormat' ? (
           <>
             <Group label={t('ribbonShapes')}>

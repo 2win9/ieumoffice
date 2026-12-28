@@ -32,6 +32,10 @@ import { useI18n } from '../i18n/locale'
 import { MorphStage, morphOption } from './MorphStage'
 import { needsParts, snapshotStage, TransitionCanvas } from './TransitionCanvas'
 import { useTransitionSound } from './use-transition-sound'
+import { useCarriedMedia } from '../show-carried-media'
+import { RecordingBar } from '../narration/RecordingBar'
+import { useNarrationRecording, type NarrationTake } from '../narration/use-recording'
+import { useMorphPages, useShownSlide } from '../shown-slide'
 import { usePageTurn } from '../show-turn'
 import {
   isFileLink,
@@ -102,6 +106,8 @@ export function SlideShowView({
   customShows,
   rehearseMode,
   onRehearseDone,
+  recordMode,
+  onRecordDone,
   setup = DEFAULT_SHOW_SETUP,
   onUsePresenterView,
 }: {
@@ -122,18 +128,24 @@ export function SlideShowView({
   rehearseMode?: boolean
   /** Rehearsal-end callback (called before onExit on exit); perPageSec is by original page index, unvisited pages are 0 */
   onRehearseDone?: (perPageSec: number[]) => void
+  /** Slide Show > Record: the microphone and the time of each slide */
+  recordMode?: boolean
+  /** Called before onExit with the recording, which resolves once the microphone stops */
+  onRecordDone?: (take: Promise<NarrationTake | null>) => void
   /** Set Up Slide Show choice for this document (ignored while rehearsing) */
   setup?: ShowSetup
   /** Hands the show over to Presenter View at the slide on screen */
   onUsePresenterView?: (lastIndex: number, ink?: ShowInk) => void
 }) {
   const { t } = useI18n()
+  /** Runs through once, for its times: by hand, whatever Set Up Show says, its ink not kept */
+  const timed = !!rehearseMode || !!recordMode
   /** Hidden slides H brought in */
   const [revealed, setRevealed] = useState<ReadonlySet<number>>(() => new Set())
   // Playback sequence (original indexes): hidden pages skipped (except the start page); custom shows use the given order
   const sequence = useShowSequence(slides, startAt, customOrder, revealed, customShows)
   const { order } = sequence
-  const { kiosk, windowed, loop } = showTypeRules(setup, !rehearseMode)
+  const { kiosk, windowed, loop } = showTypeRules(setup, !timed)
   const [pos, setPos] = useState(() => Math.max(0, order.indexOf(startAt)))
   const [ended, setEnded] = useState(false)
   /** The page turn under way: what plays over the page come to */
@@ -260,6 +272,8 @@ export function SlideShowView({
   }, [entering, player.epoch, player.begin]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useTransitionSound(open ? curIdx : undefined, timings, navModeRef, turn.nonce, ended)
+  const recording = useNarrationRecording(!!recordMode, curIdx, ended)
+  const carried = useCarriedMedia({ slideIndex: curIdx, turn: turn.nonce, timings, ended })
 
   const ink = useShowInk(
     curIdx,
@@ -283,6 +297,7 @@ export function SlideShowView({
       rehearseRef.current = null
       onRehearseDone(finishRehearse(t, Date.now()))
     }
+    if (recordMode) onRecordDone?.(recording.finish())
     if (keepFsRef.current && onUsePresenterView) onUsePresenterView(last, kept)
     else onExit(last, kept)
   }
@@ -290,7 +305,7 @@ export function SlideShowView({
   const exitRef = useRef(() => {})
   exitRef.current = () => {
     if (askRef.current) return
-    if (rehearseMode || !hasInk(ink.ink)) {
+    if (timed || !hasInk(ink.ink)) {
       leaveRef.current()
       return
     }
@@ -668,8 +683,7 @@ export function SlideShowView({
   // Set Up Slide Show auto-advance: plays the slide's click steps, then turns the page
   useAutoAdvance(
     {
-      slideMs:
-        rehearseMode || curIdx == null ? null : slideAutoMs(setup, timings?.[curIdx]?.advanceMs),
+      slideMs: timed || curIdx == null ? null : slideAutoMs(setup, timings?.[curIdx]?.advanceMs),
       held: !open || entering || menu != null || grid || askKeep || paused || blank !== 'none',
       ended,
       playing: player.playing,
@@ -700,17 +714,12 @@ export function SlideShowView({
     () => new Set(curIdx == null ? [] : timings?.[curIdx]?.mediaCallIds),
     [timings, curIdx],
   )
-  /** The slide as shown: a recorded narration plays without its picture */
-  const narrationIds = useMemo(
-    () => new Set(curIdx == null ? [] : timings?.[curIdx]?.narrationIds),
-    [timings, curIdx],
-  )
-  const shown = useMemo(
-    () =>
-      slide && narrationIds.size
-        ? { ...slide, nodes: slide.nodes.filter((n) => !narrationIds.has(n.sourceId)) }
-        : slide,
-    [slide, narrationIds],
+  const morph = useMorphPages(turn, slides, timings)
+  const { drawn, played, hiddenIds } = useShownSlide(
+    slide,
+    curIdx == null ? undefined : timings?.[curIdx],
+    // what is being recorded takes the place of what was
+    setup.showNarration && !recordMode,
   )
   const inkPoint = (e: React.PointerEvent): { x: number; y: number } => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -748,7 +757,7 @@ export function SlideShowView({
           inkOff,
           inkColor: ink.colors[pointer === 'highlighter' ? 'highlighter' : 'pen'],
           paused,
-          moves: slideAutoMs(setup, timings?.[curIdx ?? -1]?.advanceMs) != null && !rehearseMode,
+          moves: slideAutoMs(setup, timings?.[curIdx ?? -1]?.advanceMs) != null && !timed,
           windowed,
         },
         {
@@ -770,7 +779,7 @@ export function SlideShowView({
           toggleInk: () => setInkOff((off) => !off),
           togglePause: () => setPaused((on) => !on),
           end: () => exitRef.current(),
-          ...(onUsePresenterView && !windowed && !rehearseMode
+          ...(onUsePresenterView && !windowed && !timed
             ? {
                 usePresenterView: () => {
                   keepFsRef.current = true
@@ -809,17 +818,17 @@ export function SlideShowView({
         <div className="ss-end">{t('paneShowEndedClick')}</div>
       ) : (
         <>
-          {turn.play?.kind === 'morph' && turn.from != null && slides[turn.from] ? (
+          {morph ? (
             <div key={`morph-${turn.nonce}`} className="ss-frame">
               <MorphStage
-                from={slides[turn.from]!}
-                to={slides[turn.to]!}
-                fromKeys={keysRef.current[turn.from] ?? []}
+                from={morph.from}
+                to={morph.to}
+                fromKeys={keysRef.current[turn.from!] ?? []}
                 toKeys={keysRef.current[turn.to] ?? []}
                 images={images}
                 width={fitW}
-                durationMs={turn.play.durationMs}
-                option={morphOption(turn.play.variant)}
+                durationMs={turn.play!.durationMs}
+                option={morphOption(turn.play!.variant)}
                 onDone={() => finish()}
               />
             </div>
@@ -866,7 +875,7 @@ export function SlideShowView({
                 }}
               >
                 <AnimatedSlideStage
-                  slide={shown!}
+                  slide={drawn!}
                   images={images}
                   width={fitW}
                   states={player.states}
@@ -874,8 +883,9 @@ export function SlideShowView({
                 />
                 <ShowMediaLayer
                   key={order[pos]!}
-                  slide={setup.showNarration ? slide : shown!}
-                  hiddenIds={narrationIds}
+                  slide={played!}
+                  hiddenIds={hiddenIds}
+                  carried={carried}
                   controls={setup.mediaControls && !kiosk}
                   slideIndex={order[pos]!}
                   width={fitW}
@@ -940,6 +950,14 @@ export function SlideShowView({
                 {t('paneShowRehearseTotal', { time: formatClock(rehearseTotalMs) })}
               </span>
             </div>
+          )}
+          {recordMode && (
+            <RecordingBar
+              phase={recording.phase}
+              slideElapsedMs={recording.slideElapsedMs}
+              elapsedMs={recording.elapsedMs}
+              onTogglePause={recording.togglePause}
+            />
           )}
           <div className="ss-counter">
             {pos + 1} / {order.length}

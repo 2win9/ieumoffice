@@ -12,9 +12,11 @@
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RenderFill, RenderNode, RenderSlide } from '@genoffice/pptx-render'
-import type { AnimationItem, ShapeKey, ShowSyncState } from '../../shared/ipc'
+import type { AnimationItem, ShapeKey, ShowSyncState, ShowTiming } from '../../shared/ipc'
 import { AnimatedSlideStage, useAnimPlayer } from './AnimatedSlide'
 import { ShowMediaLayer } from './ShowMediaLayer'
+import { useCarriedMedia } from '../show-carried-media'
+import { useMorphPages, useShownSlide } from '../shown-slide'
 import { useI18n } from '../i18n/locale'
 import { MorphStage, morphOption } from './MorphStage'
 import { needsParts, snapshotStage, TransitionCanvas, type StageShot } from './TransitionCanvas'
@@ -86,6 +88,9 @@ export function AudienceView() {
   /** The last page turn of the presenter's taken up here */
   const turnRef = useRef(0)
   const [allAnims, setAllAnims] = useState<AnimationItem[][] | null>(null)
+  const [timings, setTimings] = useState<ShowTiming[] | null>(null)
+  /** Set Up Show: whether the narration recorded with the slides is played */
+  const [narrated, setNarrated] = useState(true)
   const keysRef = useRef<ShapeKey[][]>([])
   /** The page turn the presenter is on, as this window plays it */
   const { turn, entering, stageRef, leftRef, follow, finish } = usePageTurn(0)
@@ -147,6 +152,18 @@ export function AudienceView() {
     void Promise.all(slides.map((_, i) => window.slidesApi.getAnimations(i))).then((lists) => {
       if (!cancelled) setAllAnims(lists)
     })
+    void window.slidesApi.getShowTimings().then(
+      (list) => {
+        if (!cancelled) setTimings(list)
+      },
+      () => {},
+    )
+    void window.slidesApi.getShowSetup().then(
+      (setup) => {
+        if (!cancelled && setup) setNarrated(setup.showNarration)
+      },
+      () => {},
+    )
     void Promise.all(slides.map((_, i) => window.slidesApi.getShapeKeys(i))).then((keys) => {
       if (!cancelled) keysRef.current = keys
     })
@@ -229,6 +246,19 @@ export function AudienceView() {
 
   const slide = sync && slides ? slides[sync.idx] : null
   const player = useAnimPlayer()
+  const morph = useMorphPages(turn, slides, timings)
+  const { drawn, played, hiddenIds } = useShownSlide(
+    slide ?? undefined,
+    sync ? timings?.[sync.idx] : undefined,
+    narrated,
+  )
+  // the sounds of the show are heard from this window
+  const carried = useCarriedMedia({
+    slideIndex: sync?.idx,
+    turn: turn.nonce,
+    timings,
+    ended: !!sync?.ended,
+  })
 
   // Apply synced state before it is painted: animation cursor seek alignment, and the transition of a page turn
   const shownRef = useRef(-1)
@@ -304,20 +334,17 @@ export function AudienceView() {
         <div className="ss-end">{t('paneShowEnded')}</div>
       ) : (
         <div className="ss-stagebox" style={{ width: fitW, height: fitH }}>
-          {turn.play?.kind === 'morph' &&
-          turn.to === sync.idx &&
-          turn.from != null &&
-          slides![turn.from] ? (
+          {morph && turn.to === sync.idx ? (
             <div key={`morph-${turn.nonce}`} className="ss-frame">
               <MorphStage
-                from={slides![turn.from]!}
-                to={slide}
-                fromKeys={keysRef.current[turn.from] ?? []}
+                from={morph.from}
+                to={morph.to}
+                fromKeys={keysRef.current[turn.from!] ?? []}
                 toKeys={keysRef.current[turn.to] ?? []}
                 images={images}
                 width={fitW}
-                durationMs={turn.play.durationMs}
-                option={morphOption(turn.play.variant)}
+                durationMs={turn.play!.durationMs}
+                option={morphOption(turn.play!.variant)}
                 onDone={() => finish()}
               />
             </div>
@@ -325,7 +352,7 @@ export function AudienceView() {
             <div key={turn.nonce} className="ss-frame">
               <div style={{ position: 'relative', width: fitW, margin: '0 auto' }}>
                 <AnimatedSlideStage
-                  slide={slide}
+                  slide={drawn!}
                   images={images}
                   width={fitW}
                   states={player.states}
@@ -333,7 +360,9 @@ export function AudienceView() {
                 />
                 <ShowMediaLayer
                   key={sync.idx}
-                  slide={slide}
+                  slide={played!}
+                  hiddenIds={hiddenIds}
+                  carried={carried}
                   slideIndex={sync.idx}
                   width={fitW}
                   commands={player.mediaCmds}

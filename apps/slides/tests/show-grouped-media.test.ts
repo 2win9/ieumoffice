@@ -3,6 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MediaCommand } from '../src/renderer/animation-play'
+import { DEFAULT_PLAYBACK } from '../src/renderer/media-run'
 import { ShowMediaLayer } from '../src/renderer/components/ShowMediaLayer'
 import { mediaOnSlide } from '../src/renderer/group-members'
 
@@ -70,6 +71,7 @@ describe('the show playing a video and a sound inside a group', () => {
     this.dispatchEvent(new Event('pause'))
   })
   const asked: string[] = []
+  const playback = { ...DEFAULT_PLAYBACK }
 
   beforeEach(() => {
     play.mockClear()
@@ -80,7 +82,11 @@ describe('the show playing a video and a sound inside a group', () => {
     ;(window as unknown as { slidesApi: object }).slidesApi = {
       getMediaData: async (_slide: number, id: string) => {
         asked.push(id)
-        return { kind: id === 'sound' ? 'audio' : 'video', dataUrl: `data:,${id}` }
+        return {
+          kind: id === 'sound' ? 'audio' : 'video',
+          dataUrl: `data:,${id}`,
+          playback: { ...playback },
+        }
       },
     }
     host = document.createElement('div')
@@ -92,7 +98,12 @@ describe('the show playing a video and a sound inside a group', () => {
     host.remove()
   })
 
-  const show = async (commands: MediaCommand[], interactive = true, called = ['clip', 'sound']) => {
+  const show = async (
+    commands: MediaCommand[],
+    interactive = true,
+    called = ['clip', 'sound'],
+    hidden: string[] = [],
+  ) => {
     await act(async () => {
       root.render(
         createElement(ShowMediaLayer, {
@@ -104,6 +115,7 @@ describe('the show playing a video and a sound inside a group', () => {
           mediaBase: 0,
           interactive,
           calledIds: new Set(called),
+          hiddenIds: new Set(hidden),
         }),
       )
     })
@@ -167,6 +179,23 @@ describe('the show playing a video and a sound inside a group', () => {
     // an effect in the click sequence still starts it
     await show([{ sourceId: 'clip', effect: 'mediaPlay' }], true, [])
     expect(playedBy()).toEqual(['data:,clip'])
+  })
+
+  it('has the poster of the slide up until a video plays, and gives it the whole slide in full screen', async () => {
+    playback.fullScreen = true
+    await show([])
+    expect(videos()[0]!.style.opacity).toBe('0')
+    act(() => videos()[0]!.click())
+    expect(videos()[0]!.style).toMatchObject({ opacity: '', width: '480px', left: '0px' })
+    playback.fullScreen = false
+  })
+
+  it('shows a video hidden while not playing only as it plays, and takes no click before', async () => {
+    await show([], true, ['clip', 'sound'], ['own', 'sound'])
+    expect(videos()[0]!.style).toMatchObject({ opacity: '0', pointerEvents: 'none' })
+    expect(host.querySelector('audio')!.parentElement).toBe(host)
+    await show([{ sourceId: 'own', effect: 'mediaPlay' }], true, ['clip', 'sound'], ['own'])
+    expect(videos()[0]!.style).toMatchObject({ opacity: '', pointerEvents: '' })
   })
 
   it('lets the click through where the view does not take clicks on media', async () => {

@@ -8,17 +8,67 @@
  * - a click on the media itself toggles play/pause ("When Clicked On"); inside a group a
  *   click only ever starts it.
  * The sound an effect starts with arrives the same way, and has nothing on the slide.
- * Everything stops when the page turns (the layer remounts per slide).
+ * How each plays (its trim, its volume, over again) is media-run's, by its Playback options.
+ * Everything stops when the page turns (the layer remounts per slide), but for the sounds that
+ * play across slides, which the show itself holds.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { PictureRenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { MediaData } from '../../shared/ipc'
 import type { MediaCommand, MediaCommandKind } from '../animation-play'
 import { mediaOnSlide } from '../group-members'
+import { DEFAULT_PLAYBACK, runMedia, type MediaPhase, type MediaRun } from '../media-run'
+import type { CarriedMedia } from '../show-carried-media'
 import { ShowMediaBar } from './ShowMediaBar'
 
 /** How long the bar stays up after the mouse has left the object, and how tall it is */
 const BAR_LINGER_MS = 250
 const BAR_H = 34
+
+/** The part of the picture its crop leaves, which the film shows as well */
+const cropped = (srcRect: PictureRenderNode['srcRect']): React.CSSProperties =>
+  srcRect
+    ? ({
+        objectViewBox: `inset(${[srcRect.t, srcRect.r, srcRect.b, srcRect.l]
+          .map((side) => `${side * 100}%`)
+          .join(' ')})`,
+      } as React.CSSProperties)
+    : {}
+
+/** One player of the slide's own, handed up once its element is there. */
+function Player({
+  media,
+  silent,
+  onRun,
+  ...props
+}: {
+  media: MediaData
+  silent: boolean
+  onRun: (run: MediaRun | null) => void
+} & React.HTMLAttributes<HTMLMediaElement>) {
+  const ref = useRef<HTMLMediaElement | null>(null)
+  const hand = useRef(onRun)
+  hand.current = onRun
+  useLayoutEffect(() => {
+    const run = runMedia(ref.current!, media.playback ?? DEFAULT_PLAYBACK, { silent })
+    hand.current(run)
+    return () => {
+      hand.current(null)
+      run.dispose()
+    }
+  }, [media, silent])
+  return media.kind === 'video' ? (
+    <video
+      ref={(el) => void (ref.current = el)}
+      src={media.dataUrl}
+      playsInline
+      muted={silent}
+      {...props}
+    />
+  ) : (
+    <audio ref={(el) => void (ref.current = el)} src={media.dataUrl} muted={silent} />
+  )
+}
 
 export function ShowMediaLayer({
   slide,
@@ -33,6 +83,7 @@ export function ShowMediaLayer({
   hiddenIds,
   calledIds,
   controls = false,
+  carried,
 }: {
   slide: RenderSlide
   slideIndex: number
@@ -48,7 +99,7 @@ export function ShowMediaLayer({
   muted?: boolean
   /** false = clicks fall through (presenter stage keeps its ink tools) */
   interactive?: boolean
-  /** Media that play without anything on screen (a recorded narration) */
+  /** Media that are not on screen while they are not playing: a recorded narration never is */
   hiddenIds?: ReadonlySet<string>
   /**
    * Media the slide's timing has a Play, Pause or Stop for. Inside a group only these take
@@ -57,24 +108,53 @@ export function ShowMediaLayer({
   calledIds?: ReadonlySet<string>
   /** Show Media Controls: a player's bar comes up while the mouse is over a video or a sound */
   controls?: boolean
+  /** The show's own hold on the sounds that play across slides */
+  carried?: CarriedMedia
 }) {
   const k = width / slide.widthPx
   const nodes = useMemo(() => mediaOnSlide(slide.nodes), [slide.nodes])
   const topLevel = useMemo(() => new Set(slide.nodes.map((n) => n.sourceId)), [slide.nodes])
-  const [urls, setUrls] = useState<Record<string, { kind: 'video' | 'audio'; dataUrl: string }>>({})
-  const [playing, setPlaying] = useState<Record<string, boolean>>({})
-  const els = useRef(new Map<string, HTMLMediaElement>())
+  const [urls, setUrls] = useState<Record<string, MediaData>>({})
+  const [phases, setPhases] = useState<Record<string, MediaPhase>>({})
+  const runs = useRef(new Map<string, MediaRun>())
+  const keep = (id: string, run: MediaRun | null) => {
+    if (!run) {
+      runs.current.delete(id)
+      return
+    }
+    runs.current.set(id, run)
+    run.onPhase = (phase) => setPhases((p) => ({ ...p, [id]: phase }))
+  }
+  const carriedKey = (id: string) => `${slideIndex}:${id}`
+  /** A sound that goes on past this slide */
+  const isCarried = (media: MediaData): boolean =>
+    !!carried && media.kind === 'audio' && media.playback?.slides > 1
+  const play = (id: string, run: MediaRun) => {
+    const media = urls[id]
+    if (media && isCarried(media)) carried!.start(carriedKey(id), media.playback.slides)
+    else run.play()
+  }
   useEffect(() => {
     let cancelled = false
     setUrls({})
-    setPlaying({})
+    setPhases({})
     for (const n of nodes) {
       void window.slidesApi.getMediaData(slideIndex, n.sourceId).then((d) => {
-        if (!cancelled && d) setUrls((u) => ({ ...u, [n.sourceId]: d }))
+        if (cancelled || !d) return
+        if (isCarried(d)) {
+          const run = carried!.runOf(carriedKey(n.sourceId), d)
+          keep(n.sourceId, run)
+          setPhases((p) => ({ ...p, [n.sourceId]: run.phase }))
+        }
+        setUrls((u) => ({ ...u, [n.sourceId]: d }))
       })
     }
+    const live = runs.current
     return () => {
       cancelled = true
+      // the ones that go on are the show's from here: no one is left to tell
+      for (const run of live.values()) run.onPhase = null
+      live.clear()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slideIndex])
@@ -128,17 +208,19 @@ export function ShowMediaLayer({
         applied.current++
         continue
       }
-      const el = els.current.get(c.sourceId)
-      if (!el) {
+      const run = runs.current.get(c.sourceId)
+      if (!run) {
         if (!nodes.some((n) => n.sourceId === c.sourceId)) {
           applied.current++
           continue
         }
         return
       }
-      runMediaCommand(el, c.effect)
+      if (c.effect === 'mediaPlay') play(c.sourceId, run)
+      else runMediaCommand(run, c.effect)
       applied.current++
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commands, epoch, mediaBase, urls, nodes, muted, playSound])
 
   // what the list held before this slide's layer was there belongs to the slide before
@@ -163,34 +245,26 @@ export function ShowMediaLayer({
   }
 
   if (!nodes.length) return null
-  const toggle = (el: HTMLMediaElement | null, grouped: boolean) => {
-    if (!el) return
-    if (el.paused) void el.play()
-    else if (!grouped) el.pause()
-  }
-  const ref = (id: string) => (el: HTMLMediaElement | null) => {
-    if (el) els.current.set(id, el)
-    else els.current.delete(id)
+  const toggle = (id: string, grouped: boolean) => {
+    const run = runs.current.get(id)
+    if (!run || (grouped && run.phase === 'playing')) return
+    if (run.phase === 'ready' || run.phase === 'over') play(id, run)
+    else run.toggle()
   }
   const barred = controls && over ? nodes.find((n) => n.sourceId === over) : undefined
-  const barredEl = barred && els.current.get(barred.sourceId)
+  const barredRun = barred && runs.current.get(barred.sourceId)
   return (
     <>
-      {barred && barredEl && (
-        <ShowMediaBar
-          media={barredEl}
-          left={barred.box.x * k}
-          top={Math.min((barred.box.y + barred.box.h) * k, slide.heightPx * k - BAR_H)}
-          width={barred.box.w * k}
-          onOver={hover(barred.sourceId)}
-        />
-      )}
       {nodes.map((n) => {
-        const media = urls[n.sourceId]
+        const id = n.sourceId
+        const media = urls[id]
         if (!media) return null
         const { box } = n
-        const grouped = !topLevel.has(n.sourceId)
-        const clickable = interactive && (!grouped || !!calledIds?.has(n.sourceId))
+        const phase = phases[id] ?? 'ready'
+        const live = phase === 'playing' || phase === 'paused'
+        const grouped = !topLevel.has(id)
+        const gone = !!hiddenIds?.has(id) && !live
+        const clickable = interactive && !gone && (!grouped || !!calledIds?.has(id))
         const turn = box.rotationDeg ? `rotate(${box.rotationDeg}deg)` : ''
         const flip =
           box.flipH || box.flipV ? `scale(${box.flipH ? -1 : 1}, ${box.flipV ? -1 : 1})` : ''
@@ -204,66 +278,66 @@ export function ShowMediaLayer({
           cursor: clickable ? 'pointer' : undefined,
           pointerEvents: clickable ? undefined : 'none',
         }
-        const isPlaying = !!playing[n.sourceId]
         // media inside a group has no controls, as in PowerPoint
         const mouse =
           clickable && !grouped && controls
-            ? {
-                onMouseEnter: () => hover(n.sourceId)(true),
-                onMouseLeave: () => hover(n.sourceId)(false),
-              }
+            ? { onMouseEnter: () => hover(id)(true), onMouseLeave: () => hover(id)(false) }
             : {}
-        const onPlay = () => setPlaying((p) => ({ ...p, [n.sourceId]: true }))
-        const onPause = () => setPlaying((p) => ({ ...p, [n.sourceId]: false }))
+        const onRun = (run: MediaRun | null) => keep(id, run)
         if (media.kind === 'video') {
+          const full = live && !!media.playback?.fullScreen
           return (
-            <video
-              key={n.sourceId}
-              ref={ref(n.sourceId)}
-              src={media.dataUrl}
-              style={{ ...style, transform: `${turn} ${flip}`.trim() || undefined }}
-              playsInline
+            <Player
+              key={id}
+              media={media}
+              silent={muted}
+              onRun={onRun}
+              style={
+                full
+                  ? {
+                      ...style,
+                      left: 0,
+                      top: 0,
+                      width,
+                      height: slide.heightPx * k,
+                      transform: undefined,
+                      objectFit: 'contain',
+                      background: '#000',
+                      zIndex: 1,
+                    }
+                  : {
+                      ...style,
+                      ...cropped(n.srcRect),
+                      objectFit: 'fill',
+                      transform: `${turn} ${flip}`.trim() || undefined,
+                      // its poster is what the slide shows of it until it plays
+                      opacity: phase === 'ready' || gone ? 0 : undefined,
+                    }
+              }
               {...mouse}
-              muted={muted}
               onClick={(e) => {
                 e.stopPropagation()
-                toggle(e.currentTarget, grouped)
+                toggle(id, grouped)
               }}
-              onPlay={onPlay}
-              onPause={onPause}
             />
           )
         }
-        if (hiddenIds?.has(n.sourceId)) {
-          return (
-            <audio
-              key={n.sourceId}
-              ref={ref(n.sourceId)}
-              src={media.dataUrl}
-              muted={muted}
-              onPlay={onPlay}
-              onPause={onPause}
-            />
-          )
-        }
+        const player = isCarried(media) ? null : (
+          <Player media={media} silent={muted} onRun={onRun} />
+        )
+        if (hiddenIds?.has(id)) return <React.Fragment key={id}>{player}</React.Fragment>
         // Audio: the poster frame is drawn by the canvas; overlay a transparent click layer + play badge
         return (
           <div
-            key={n.sourceId}
+            key={id}
             style={{ ...style, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             {...mouse}
             onClick={(e) => {
               e.stopPropagation()
-              toggle(els.current.get(n.sourceId) ?? null, grouped)
+              toggle(id, grouped)
             }}
           >
-            <audio
-              ref={ref(n.sourceId)}
-              src={media.dataUrl}
-              muted={muted}
-              onPlay={onPlay}
-              onPause={onPause}
-            />
+            {player}
             {/* PowerPoint shows no playback control on media inside a group */}
             {!grouped && (
               <span
@@ -273,30 +347,28 @@ export function ShowMediaLayer({
                   opacity: 0.85,
                 }}
               >
-                {isPlaying ? '\u23F8' : '\u25B6'}
+                {phase === 'playing' ? '\u23F8' : '\u25B6'}
               </span>
             )}
           </div>
         )
       })}
+      {barred && barredRun && (
+        <ShowMediaBar
+          run={barredRun}
+          left={barred.box.x * k}
+          top={Math.min((barred.box.y + barred.box.h) * k, slide.heightPx * k - BAR_H)}
+          width={barred.box.w * k}
+          onOver={hover(barred.sourceId)}
+        />
+      )}
     </>
   )
 }
 
 /** OOXML media call semantics: playFrom(0.0) restarts, togglePause flips, stop rewinds. */
-export function runMediaCommand(el: HTMLMediaElement, effect: MediaCommandKind): void {
-  switch (effect) {
-    case 'mediaPlay':
-      el.currentTime = 0
-      void el.play().catch(() => {})
-      break
-    case 'mediaPause':
-      if (el.paused) void el.play().catch(() => {})
-      else el.pause()
-      break
-    case 'mediaStop':
-      el.pause()
-      el.currentTime = 0
-      break
-  }
+export function runMediaCommand(run: MediaRun, effect: MediaCommandKind): void {
+  if (effect === 'mediaPlay') run.play()
+  else if (effect === 'mediaPause') run.toggle()
+  else run.stop()
 }

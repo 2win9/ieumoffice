@@ -86,6 +86,8 @@ import type {
   SetAnimationsOp,
   SetSlideHiddenOp,
   SetTransitionOp,
+  SaveRecordingOp,
+  SetMediaPlaybackOp,
   SetTransitionOptionsOp,
   SetTransitionSoundOp,
   SectionInfo,
@@ -448,6 +450,11 @@ const api: SlidesApi = {
   addMediaBytes: (op: AddMediaBytesOp) => ipcRenderer.invoke('slides:add-media-bytes', op),
   getMediaData: (slideIndex: number, sourceId: string) =>
     ipcRenderer.invoke('slides:media-data', slideIndex, sourceId),
+  getMediaPlayback: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:get-media-playback', slideIndex, sourceId),
+  setMediaPlayback: (op: SetMediaPlaybackOp) => ipcRenderer.invoke('slides:set-media-playback', op),
+  saveMedia: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:save-media', slideIndex, sourceId),
   insertModel3d: (slideIndex: number, fitWidthPx: number) =>
     ipcRenderer.invoke('slides:insert-model3d', slideIndex, fitWidthPx),
   setLink: (op: SetLinkOp) => ipcRenderer.invoke('slides:set-link', op),
@@ -472,6 +479,11 @@ const api: SlidesApi = {
   applyTransitionToAll: (slideIndex: number) =>
     ipcRenderer.invoke('slides:apply-transition-to-all', slideIndex),
   getShowTimings: () => ipcRenderer.invoke('slides:get-show-timings'),
+  saveRecording: (op: SaveRecordingOp) => ipcRenderer.invoke('slides:save-recording', op),
+  clearNarration: (slideIndexes: number[]) =>
+    ipcRenderer.invoke('slides:clear-narration', slideIndexes),
+  microphoneAccess: () => ipcRenderer.invoke('slides:microphone-access'),
+  microphoneDone: () => ipcRenderer.send('slides:microphone-done'),
   getShowSetup: () => ipcRenderer.invoke('slides:get-show-setup'),
   setShowSetup: (setup: DeckShowSetup) => ipcRenderer.invoke('slides:set-show-setup', setup),
   getCustomShows: () => ipcRenderer.invoke('slides:get-custom-shows'),
