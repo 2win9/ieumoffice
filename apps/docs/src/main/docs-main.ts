@@ -3400,10 +3400,16 @@ const tMain = createI18n({
  * and the same message box as this editor's own export.
  */
 export const hwpCopy = {
-  convert: (docx: Uint8Array, format: HwpFormat, look: HwpLook): Promise<HwpConversion> =>
+  convert: (
+    docx: Uint8Array,
+    format: HwpFormat,
+    look: HwpLook,
+    signal?: AbortSignal,
+  ): Promise<HwpConversion> =>
     convertInWorker(
       { docx, format, wasmPath: rhwpWasmPath(), look },
       () => new Worker(hwpExportWorkerPath),
+      signal,
     ),
   /** asked only when something is lost; false = cancel */
   confirm: async (parent: BrowserWindow | undefined, losses: readonly Loss[]): Promise<boolean> => {

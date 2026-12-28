@@ -56,7 +56,7 @@ export interface ShellWorkDeps {
   files: CachedFileLister
   resolveCloudOnly: CloudOnlyResolver
   cli(): CliRunner
-  docxFromMarkdown(markdown: string): Promise<Uint8Array>
+  docxFromMarkdown(markdown: string, signal: AbortSignal): Promise<Uint8Array>
   /** a file is new in a project: the recent list and the search index follow */
   documentWritten(path: string): void
   drive(): DriveService | null
@@ -190,8 +190,8 @@ export class ShellProjectWork {
         cli: { run: (args, options) => deps.cli().run(args, options) },
         docxFromMarkdown: deps.docxFromMarkdown,
         // the Word bytes only carry what was written in Markdown
-        hangulFromDocx: async (docx, format) =>
-          (await hwpCopy.convert(docx, format, 'hangul')).bytes,
+        hangulFromDocx: async (docx, format, signal) =>
+          (await hwpCopy.convert(docx, format, 'hangul', signal)).bytes,
         withTempDir,
         alone: createAlone(),
       },

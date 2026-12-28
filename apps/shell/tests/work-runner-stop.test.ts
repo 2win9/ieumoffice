@@ -16,6 +16,7 @@ import {
   scripted,
   submit,
   textOf,
+  untilStopped,
   write,
   type Step,
 } from './helpers/work-fakes'
@@ -92,7 +93,7 @@ describe('stopping', () => {
       ready: (control: { stop: () => void }) => Parameters<typeof runnerOf>[1]
       report?: Parameters<typeof fakeReport>[0]
       how?: 'person' | 'ai-off'
-      format?: 'docx' | 'md'
+      format?: 'docx' | 'hwpx' | 'md'
     },
   ) {
     const controller = new AbortController()
@@ -186,6 +187,46 @@ describe('stopping', () => {
     })
     expect(stopOf(waiting.outcome)).toEqual({ why: 'person' })
     expect(docxFromMarkdown).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['person', 'docx'],
+    ['ai-off', 'docx'],
+    ['person', 'hwpx'],
+    ['ai-off', 'hwpx'],
+  ] as const)('reaches the converter (%s, %s)', async (how, format) => {
+    const { outcome } = await stopAt([write('text')], {
+      ...{ how, format },
+      ready: ({ stop }) => {
+        const hangs = (signal: AbortSignal) => {
+          queueMicrotask(stop)
+          return untilStopped(signal)
+        }
+        return {
+          make: fakeMake(
+            format === 'docx'
+              ? { docxFromMarkdown: (_markdown, signal) => hangs(signal) }
+              : { hangulFromDocx: (_docx, _format, signal) => hangs(signal) },
+          ),
+        }
+      },
+    })
+    expect(stopOf(outcome)).toEqual({ why: how })
+  })
+
+  it('does not wait for the conversion of another document', async () => {
+    const { outcome } = await stopAt([write('text')], {
+      format: 'docx',
+      ready: ({ stop }) => ({
+        make: fakeMake({
+          alone: () => {
+            queueMicrotask(stop)
+            return new Promise(() => undefined)
+          },
+        }),
+      }),
+    })
+    expect(stopOf(outcome)).toEqual({ why: 'person' })
   })
 
   it('is over only when the program that went silent has ended', async () => {

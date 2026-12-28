@@ -39,12 +39,12 @@ export interface DocumentWriter {
   draft(): unknown
 }
 
-/** Making files, off the main thread */
+/** Making files, off the main thread. An abort ends a converter at once, and its call rejects */
 export interface MakeDeps {
   cli: CliRunner
-  docxFromMarkdown(markdown: string): Promise<Uint8Array>
+  docxFromMarkdown(markdown: string, signal: AbortSignal): Promise<Uint8Array>
   /** Rejects when the engine refuses the document in this format */
-  hangulFromDocx(docx: Uint8Array, format: 'hwp' | 'hwpx'): Promise<Uint8Array>
+  hangulFromDocx(docx: Uint8Array, format: 'hwp' | 'hwpx', signal: AbortSignal): Promise<Uint8Array>
   /** A new empty folder for `make`, removed after it */
   withTempDir<T>(make: (dir: string) => Promise<T>): Promise<T>
   /** One conversion at a time in the whole app */

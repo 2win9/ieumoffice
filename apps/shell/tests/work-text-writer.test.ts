@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BuildFailed } from '../src/main/projects/work/writers/build-failed'
 import {
+  CONVERSION_LIMIT_MS,
   createTextWriter,
   TEXT_MAX_CHARS,
   type TextFormat,
 } from '../src/main/projects/work/writers/text'
-import { fakeMake, textOf } from './helpers/work-fakes'
+import { fakeMake, textOf, untilStopped } from './helpers/work-fakes'
 
 function open(format: TextFormat, make = fakeMake(), draft?: unknown) {
   const writer = createTextWriter(format)(make, draft)
@@ -120,6 +121,32 @@ describe('the file', () => {
     const { part } = open('docx', make)
     expect((await part('# A')).isError).toBe(true)
     await expect(part('# B')).rejects.toThrow(BuildFailed)
+  })
+
+  it.each(['docx', 'hwp'] as const)('gives up when a converter to %s never answers', async (by) => {
+    vi.useFakeTimers()
+    try {
+      const signals: AbortSignal[] = []
+      const hangs = (signal: AbortSignal) => {
+        signals.push(signal)
+        return untilStopped(signal)
+      }
+      const make = fakeMake(
+        by === 'docx'
+          ? { docxFromMarkdown: (_markdown, signal) => hangs(signal) }
+          : { hangulFromDocx: (_docx, _format, signal) => hangs(signal) },
+      )
+      const ending = expect(open(by, make).part('# A')).rejects.toThrow(BuildFailed)
+      await vi.advanceTimersByTimeAsync(CONVERSION_LIMIT_MS - 1)
+      expect(signals.map(({ aborted }) => aborted)).toEqual([false])
+      await vi.advanceTimersByTimeAsync(1)
+      await ending
+      // no second try, and none in the other format
+      expect(signals.map(({ aborted }) => aborted)).toEqual([true])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('does not count a stop as a failure', async () => {

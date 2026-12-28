@@ -19,13 +19,33 @@ export interface Command {
   run(args: string[]): Promise<CliJsonOk>
 }
 
+/**
+ * `make` when it is its turn in the app. A stop does not wait for the turn: another document
+ * may be converted for minutes
+ */
+export function inTurn<T>(
+  { alone }: Pick<MakeDeps, 'alone'>,
+  signal: AbortSignal | undefined,
+  make: () => Promise<T>,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal?.reason)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    alone(async () => {
+      signal?.removeEventListener('abort', onAbort)
+      signal?.throwIfAborted()
+      return make()
+    }).then(resolve, reject)
+  })
+}
+
 /** One conversion: its folder, its turn in the app and its command. An abort ends the command */
 export function withCommand<T>(
   deps: Pick<MakeDeps, 'cli' | 'withTempDir' | 'alone'>,
   signal: AbortSignal | undefined,
   make: (command: Command) => Promise<T>,
 ): Promise<T> {
-  return deps.alone(() =>
+  return inTurn(deps, signal, () =>
     deps.withTempDir((dir) =>
       make({
         path: (name) => `${dir}/${name}`,
