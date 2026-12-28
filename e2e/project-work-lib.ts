@@ -1,6 +1,6 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { expect, type ElectronApplication, type Page } from '@playwright/test'
 import type {
   ProjectWorkApi,
@@ -35,6 +35,15 @@ const aiSettings = (baseUrl: string) => ({
   ],
   customEndpoint: 'fake',
   subscriptionOff: Object.fromEntries(PROGRAMS.map((id) => [id, true])),
+})
+
+/** The only AI is the script of project-work-program.ts */
+const programSettings = () => ({
+  ...AI_SETTINGS_NOTICE_SEEN,
+  provider: 'copilot',
+  subscriptionOff: Object.fromEntries(
+    PROGRAMS.filter((id) => id !== 'copilot').map((id) => [id, true]),
+  ),
 })
 
 /** Memory enough to write side by side, whatever else this computer does */
@@ -84,14 +93,19 @@ export interface StartOptions {
   baseUrl: string
   lang?: string
   settings?: Record<string, unknown>
+  /** An agent program in the place of the server; it lies in this folder */
+  programDir?: string
 }
 
 export async function startApp(options: StartOptions): Promise<LaunchedApp> {
-  const { run, own, baseUrl, settings, lang = 'ko' } = options
+  const { run, own, baseUrl, programDir, settings, lang = 'ko' } = options
   const userDataDir = await scratch(run, own, 'userdata')
   const home = await scratch(run, own, 'home')
   const aiPath = join(userDataDir, 'ai-settings.json')
-  if (!existsSync(aiPath)) await writeFile(aiPath, JSON.stringify(aiSettings(baseUrl)))
+  if (!existsSync(aiPath)) {
+    const stored = programDir ? programSettings() : aiSettings(baseUrl)
+    await writeFile(aiPath, JSON.stringify(stored))
+  }
   const isAgain = existsSync(join(userDataDir, 'app-settings.json'))
   const launched = await launchShell({
     userDataDir,
@@ -102,7 +116,12 @@ export async function startApp(options: StartOptions): Promise<LaunchedApp> {
     }),
     videoDir: 'project-work',
     recordVideo: false,
-    env: { HOME: home, USERPROFILE: home, CODEX_HOME: join(home, 'codex') },
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      CODEX_HOME: join(home, 'codex'),
+      ...(programDir && { PATH: programDir + delimiter + process.env.PATH }),
+    },
   })
   await giveMemory(launched.app)
   await quietBoxes(launched.app)
@@ -281,6 +300,20 @@ export const turnAi = (shell: Page, aiFeatures: boolean): Promise<unknown> =>
         }
       ).aiOfficeEditorChoice.set({ aiFeatures: on }),
     aiFeatures,
+  )
+
+/** The switch of one program in the settings (decision 0114) */
+export const turnProgram = (shell: Page, isOff: boolean): Promise<unknown> =>
+  shell.evaluate(
+    (off) =>
+      (
+        window as unknown as {
+          aiOfficeSubscription: {
+            setSubscriptionOff(provider: string, off: boolean): Promise<unknown>
+          }
+        }
+      ).aiOfficeSubscription.setSubscriptionOff('copilot', off),
+    isOff,
   )
 
 /** What was on screen when a test failed: one picture for each page of the app */

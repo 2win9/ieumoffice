@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { QUESTION_CARD_CATALOG_ID } from '@genoffice/agent-core'
 import { hardKill, waitForPageWithUrl, type LaunchedApp } from './helpers'
-import { share, slidesIn, tabsOf, textOf } from './project-bundle-lib'
+import { ask, share, slidesIn, tabsOf, textOf } from './project-bundle-lib'
 import { PF_ROOT, projectTab, removeRun, scratch, showProjectTab } from './project-folder-user-lib'
 import { call, FakeAi, plainly } from './project-work-ai'
+import { FakeProgram } from './project-work-program'
 import {
   answerNextBox,
   boxesOf,
@@ -22,11 +23,14 @@ import {
   say,
   shellPage,
   shotFailure,
+  snapshot,
   startApp,
   stateOf,
   tabTo,
   turnAi,
+  turnProgram,
   until,
+  work,
   type StartOptions,
   type World,
 } from './project-work-lib'
@@ -362,6 +366,76 @@ test.describe.serial('one app', () => {
     for (const name of names) await until(tab, name, 'done')
   })
 
+  test('a value goes away while it is changed in the plan', async () => {
+    const { tab } = world
+    const place = await share(tab, { kind: 'text', name: '장소', raw: '시민회관' })
+    const phone = await share(tab, { kind: 'text', name: '문의처', raw: '운영팀' })
+    await handOver(
+      world,
+      ['하나 더', '둘 더'].map((name) => ({ name, format: 'md', what: '글' })),
+      { values: [{ name: '장소', kind: 'text', value: '구민회관' }] },
+    )
+    const plan = tab.locator('.work-plan')
+    await plan.getByRole('button', { name: '고치기: 문의처' }).click()
+    await plan.getByRole('textbox').first().fill('적던 글')
+    expect(await ask(tab, 'removeShared', { id: phone })).toEqual({ status: 'ok' })
+    // the field goes with its value, and the text into no other one
+    await expect(plan.getByRole('textbox')).toHaveCount(0)
+    await expect(plan).not.toContainText('운영팀')
+    await expect(plan).toContainText('구민회관')
+    const { plan: left } = await snapshot(tab)
+    expect(JSON.stringify(left!.values)).not.toContain('적던 글')
+    await work(tab, 'discardPlan', {})
+    await ask(tab, 'removeShared', { id: place })
+  })
+
+  test('a stop during a conversion is at once, and the next document goes on', async () => {
+    const { tab, dir } = world
+    const [slow, next] = ['긴 문서.hwpx', '다음 글.md'] as const
+    const long = Array.from(
+      { length: 450 },
+      (_, n) => `## ${n}\n\n| 가 | 나 |\n| --- | --- |\n| 하나 | ${n} |\n`,
+    )
+    let isLong = true
+    ai.writers.set(slow, ({ results }) =>
+      results.length > 0
+        ? '썼습니다.'
+        : call('write_document', { content: isLong ? long.join('\n') : '# 짧게', more: false }),
+    )
+    await handOver(world, [
+      { name: '긴 문서', format: 'hwpx', what: '길게' },
+      { name: '다음 글', format: 'md', what: '글' },
+    ])
+    await tab.getByRole('radio', { name: /^차례로/ }).check()
+    await press(tab, '시작')
+    await expect(row(tab, slow)).toContainText('파일로 만들고 있습니다')
+    const at = Date.now()
+    await tab.getByRole('button', { name: `멈추기: ${slow}` }).click()
+    await until(tab, slow, 'stopped')
+    await until(tab, next, 'done')
+    expect(Date.now() - at).toBeLessThan(10_000)
+    expect(await readdir(dir)).not.toContain(slow)
+    isLong = false
+    await tab.getByRole('button', { name: `이어서 하기: ${slow}` }).click()
+    await until(tab, slow, 'done')
+    expect(await textOf(join(dir, slow), WORK)).toContain('짧게')
+  })
+
+  test('a made document that is deleted outside the app is new no more', async () => {
+    const { page, tab, dir } = world
+    const name = '지울 글.md'
+    await handOver(world, [{ name: '지울 글', format: 'md', what: '글' }])
+    await until(tab, name, 'done')
+    await expect(row(tab, name)).toContainText('새 문서')
+    await rm(join(dir, name))
+    await page.locator('.tab-bar .tab-home').click()
+    await showProjectTab(page, NAME)
+    await expect.poll(() => stateOf(tab, name)).toBeNull()
+    // it is one of the project's documents still, whose file is missed
+    await expect(row(tab, name)).toContainText('파일을 찾을 수 없습니다.')
+    await expect(row(tab, name)).not.toContainText('새 문서')
+  })
+
   test('what a document tells the AI to do ends at the plan and the card', async () => {
     const { tab, dir } = world
     const before = (await readdir(dir)).sort()
@@ -539,6 +613,62 @@ test('the app ends in the middle, twice', async () => {
     }
   } catch (error) {
     await shotFailure(launched, 'ends')
+    throw error
+  } finally {
+    await finish(launched)
+  }
+})
+
+test('turning a program off ends what it runs, and the question stays', async () => {
+  // where an installed program lies on other systems is not laid out here
+  test.skip(process.platform !== 'win32')
+  test.setTimeout(150_000)
+  const program = new FakeProgram(await scratch(RUN, 'program'))
+  await program.install()
+  const options = { ...optionsOf('program'), programDir: program.dir }
+  const launched = await startApp(options)
+  try {
+    const { page } = launched
+    const { tab, dir } = await newProject(launched, ai, options, NAME, FILES)
+    const [asks, writes] = ['물음.md', '쓰기.md'] as const
+    await program.plays([{ name: '물음', format: 'md', what: '글' }], QUESTION)
+    await say(tab, '문서를 만들어 줘')
+    // a program of this kind shows the plan for one document too
+    await expect(tab.locator('.work-planned')).toHaveCount(1)
+    await press(tab, '시작')
+    await until(tab, asks, 'asking')
+    expect(program.writing()).toHaveLength(1)
+
+    await turnProgram(page, true)
+    await expect.poll(() => program.writing()).toEqual([])
+    expect((await stateOf(tab, asks))?.kind).toBe('asking')
+    const id = (await snapshot(tab)).documents[0]!.id
+    const answer = { kind: 'submit', answers: { place: '정문' }, decideForMe: [] }
+    expect(await work(tab, 'answer', { id, answer })).toEqual({ status: 'not-connected' })
+    expect(program.writing()).toEqual([])
+
+    await turnProgram(page, false)
+    await expect
+      .poll(async () => (await work(tab, 'answer', { id, answer })).status, { timeout: 30_000 })
+      .toBe('ok')
+    await until(tab, asks, 'done')
+    expect(await textOf(join(dir, asks), WORK)).toContain('정문')
+
+    await writeFile(program.hold, '')
+    await program.plays([{ name: '쓰기', format: 'md', what: '글' }])
+    await rm(join(program.root, 'question.json'))
+    await say(tab, '하나 더 만들어 줘')
+    await press(tab, '시작')
+    await expect.poll(() => program.writing(), { timeout: 30_000 }).toHaveLength(1)
+    await turnProgram(page, true)
+    await until(tab, writes, 'stopped')
+    await expect.poll(() => program.writing()).toEqual([])
+    expect(await stateOf(tab, writes)).toMatchObject({
+      stop: { why: 'connection', kind: 'off-in-app' },
+    })
+    await expect(notice(tab).getByRole('button', { name: '쓸 AI 바꾸기' })).toBeVisible()
+  } catch (error) {
+    await shotFailure(launched, 'program')
     throw error
   } finally {
     await finish(launched)
