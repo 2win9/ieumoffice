@@ -121,6 +121,8 @@ export interface Session {
   /** Monotonic count of metaDirty transitions, so a save can tell a notes/comments
       edit committed while its write was streaming from one the write carried. */
   metaRev?: number
+  /** How often the deck has become its file: a state in the history that is clean is so for one of these */
+  saveSeq?: number
   /** The last arrow-key nudge: what it was, when, and the undo step it is in */
   nudge?: { what: string; at: number; step: HistorySnapshot } | undefined
   /** Transform preview gesture in progress (the first preview already pushed an undo snapshot; later previews/final commit do not) */
@@ -161,6 +163,21 @@ export const sessions = new Map<number, Session>()
 export function markMetaDirty(session: Session): void {
   session.metaDirty = true
   session.metaRev = (session.metaRev ?? 0) + 1
+}
+
+export function sessionDirty(session: Session): boolean {
+  return (
+    !!session.metaDirty ||
+    session.opened.deck.slides.some(
+      (s) => s.structureDirty || s.elements.some((el) => el.dirty || el.dirtyTransform),
+    )
+  )
+}
+
+/** The deck is what its file says now; `metaRev` is what the write carried of the archive-only edits. */
+export function markSaved(session: Session, metaRev: number): void {
+  if ((session.metaRev ?? 0) === metaRev) session.metaDirty = false
+  session.saveSeq = (session.saveSeq ?? 0) + 1
 }
 
 // ── Op journal (collab groundwork) ──────────────────────────────────────
@@ -210,6 +227,8 @@ export interface HistorySnapshot {
   size: { cx: number; cy: number }
   /** archive-only edits (notes, theme) flag the session, so undo must restore that too */
   metaDirty: boolean
+  /** the save this state is the file of (Session.saveSeq); null when it was never saved */
+  savedAs: number | null
   /** what the edit between this state and its neighbor in the stack was made on */
   view?: DeckView | undefined
 }
@@ -225,6 +244,7 @@ export function takeSnapshot(session: Session): HistorySnapshot {
     entries: new Map(session.opened.archive.entries.parts()),
     size: { ...session.opened.deck.size },
     metaDirty: !!session.metaDirty,
+    savedAs: sessionDirty(session) ? null : (session.saveSeq ?? 0),
     view: session.view,
   }
 }
@@ -236,6 +256,7 @@ function cloneSnapshot(snap: HistorySnapshot): HistorySnapshot {
     entries: new Map(snap.entries),
     size: { ...snap.size },
     metaDirty: snap.metaDirty,
+    savedAs: snap.savedAs,
   }
 }
 
@@ -385,6 +406,8 @@ export function carryHistoryForReplacement(
   replacement.redoStack = previous.redoStack
   replacement.historyBatch = previous.historyBatch
   replacement.aiSnapshots = previous.aiSnapshots
+  // none of the states of the old deck is what the new one's file says
+  replacement.saveSeq = (previous.saveSeq ?? 0) + 1
   scheduleHistoryNotify(replacement)
 }
 
@@ -417,7 +440,9 @@ export function restoreSnapshot(session: Session, snap: HistorySnapshot): void {
   const fresh = cloneSnapshot(snap)
   session.opened.deck.slides = fresh.slides
   session.opened.deck.size = fresh.size
-  session.metaDirty = fresh.metaDirty
+  // a state that was the file before a later save is not what the file says any more
+  session.metaDirty =
+    fresh.metaDirty || (fresh.savedAs !== null && fresh.savedAs !== (session.saveSeq ?? 0))
   session.opened.archive.entries.restore(fresh.entries)
   if (session.deckView && setViewSettings(session.opened, session.deckView))
     session.metaDirty = true

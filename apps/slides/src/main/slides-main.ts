@@ -365,6 +365,7 @@ import {
   journalOps,
   makeMediaResolver,
   markMetaDirty,
+  markSaved,
   playedMedia,
   pushHistory,
   rebuildSlide,
@@ -380,6 +381,7 @@ import {
   scheduleHistoryNotify,
   sessionParts,
   setActiveSlidesWebContents,
+  sessionDirty,
   sessions,
   openPasswordOf,
   showChrome,
@@ -691,7 +693,7 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
   await pushRecent(filePath)
   syncAttachedPaths(session, filePath)
   commitSaved(session.opened)
-  if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+  markSaved(session, metaRevAtSave)
   // mirror slides:save-as: the saved deck's recovery copies are gone — only
   // now that the deck reads as saved, so a copy written during the steps
   // above (it still looked unsaved) goes too
@@ -787,15 +789,6 @@ export function slidesFileRenamed(wc: WebContents, oldPath: string, newPath: str
 // on Don't Save or an MCP close without saving ('dontSave'), and when a view
 // closes clean ('closedClean', which the store refuses while the app is ending).
 const recoveryStore = createRecoveryStore({ userDataDir: () => app.getPath('userData') })
-
-function sessionDirty(session: Session): boolean {
-  return (
-    !!session.metaDirty ||
-    session.opened.deck.slides.some(
-      (s) => s.structureDirty || s.elements.some((el) => el.dirty || el.dirtyTransform),
-    )
-  )
-}
 
 /** a deck file's recovery identity */
 const fileRecoveryId = (filePath: string): RecoveryIdentity => ({ kind: 'slides', filePath })
@@ -5427,6 +5420,7 @@ export function registerSlidesIpc(): void {
         entries: new Map(opened.archive.entries.parts()),
         size: { ...opened.deck.size },
         metaDirty: true,
+        savedAs: null,
       })
       scheduleHistoryNotify(session)
       scheduleDeckBroadcast(session)
@@ -5552,7 +5546,7 @@ export function registerSlidesIpc(): void {
       // whole package, doubling save latency on large decks. Element ids survive,
       // but the renderer still expects the render tree in the response.
       commitSaved(session.opened)
-      if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+      markSaved(session, metaRevAtSave)
       noteDocumentWritten({ path: session.path, webContentsId: e.sender.id, auto: auto === true })
       return {
         ok: true,
@@ -5597,7 +5591,7 @@ export function registerSlidesIpc(): void {
       session.diskState = (await deckDiskState(written)) ?? undefined
       recoveryCopiesSaved(session, '')
       commitSaved(session.opened)
-      if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+      markSaved(session, metaRevAtSave)
       noteDocumentWritten({ path: session.path, webContentsId: e.sender.id, auto: false })
       return {
         ok: true,
@@ -5644,7 +5638,7 @@ export function registerSlidesIpc(): void {
       await pushRecent(target)
       syncAttachedPaths(session, target)
       commitSaved(session.opened)
-      if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+      markSaved(session, metaRevAtSave)
       // after the deck reads as saved: a copy a pass wrote while the steps
       // above awaited (the deck still looked unsaved) is removed too
       recoveryCopiesSaved(session, previousPath)
