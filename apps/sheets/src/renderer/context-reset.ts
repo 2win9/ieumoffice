@@ -19,7 +19,6 @@ import type { UniverRuntime } from './univer-state'
 const SESSION_SCOPED_KEYS = [
   FOCUSING_FX_BAR_EDITOR,
   FOCUSING_COMMON_DRAWINGS,
-  FOCUSING_UNIVER_EDITOR,
   FOCUSING_EDITOR_BUT_HIDDEN,
 ]
 
@@ -28,4 +27,9 @@ export function resetStaleEditorContext(runtime: UniverRuntime): void {
   for (const key of SESSION_SCOPED_KEYS) {
     if (context.getContextValue(key)) context.setContextValue(key, false)
   }
+  // Univer goes by where the focus moves, and a rebuild leaves it in the hidden
+  // editor that takes the grid's keys. Cleared like the others, this one kept
+  // the arrow keys and Ctrl+Z dead after every save until the next click.
+  const focused = globalThis.document?.activeElement as HTMLElement | null | undefined
+  context.setContextValue(FOCUSING_UNIVER_EDITOR, focused?.dataset?.uComp === 'editor')
 }

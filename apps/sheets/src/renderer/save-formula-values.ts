@@ -16,9 +16,11 @@
  * for. A result where the engine differs from the program that wrote the file
  * must not replace a cache no edit made wrong.
  */
+import type { ICellData, Nullable } from '@univerjs/core'
 import { ERROR_TYPE_SET, type ErrorType } from '@univerjs/engine-formula'
 
-import type { WorkbookRecalcRequest } from '../shared/desktop-api'
+import { packCells } from '../shared/cell-list'
+import type { WorkbookRecalcRequest, WorkbookSaveRequest } from '../shared/desktop-api'
 import { isManualCalculation } from './calc-options'
 import { plainCellValue, toRecalcUserInput, type JournalEntry } from './edit-journal'
 import { cachedFallbackValue, COORDINATE_SHIFTING_OPS } from './formula-cached-fallback'
@@ -32,6 +34,7 @@ import {
 import { formulaEngineIdle } from './formula-stream-hold'
 import { isErrorResult, type CachedFormulaValue } from './formula-values'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
+import type { LiveFormulas } from './live-formulas'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import {
   formulaIndexTruncated,
@@ -54,12 +57,17 @@ const MAX_READ_CELLS = 20_000
 const MAX_READS = 200
 /** The save request's cap on one cached text (desktop-api.ts `formulaValues`). */
 const MAX_TEXT_LENGTH = 10_000
+/** A formula filled down over this many rows gives its results as one column. */
+const COLUMN_ROWS = 64
 
 const LAST_ROW = 1_048_575
 const LAST_COLUMN = 16_383
 
+type CachedFormulaColumn = NonNullable<WorkbookSaveRequest['formulaColumns']>[number]
+
 export interface SaveFormulaValues {
   readonly values: CachedFormulaValue[]
+  readonly columns?: CachedFormulaColumn[]
   /** false: some formula an edit reaches keeps the result the file had before */
   readonly complete: boolean
 }
@@ -90,7 +98,8 @@ export function editsReachFormulas(state: LazyWorkbookState): boolean {
   )
 }
 
-function changedAreas(state: LazyWorkbookState): ChangedArea[] {
+/** The cells the session gave other content. */
+export function contentAreas(state: LazyWorkbookState): ChangedArea[] {
   const journal = state.editJournal
   const areas: ChangedArea[] = []
   for (const [sheetId, entries] of journal.cells) {
@@ -110,7 +119,12 @@ function changedAreas(state: LazyWorkbookState): ChangedArea[] {
       areas.push({ sheetId, startRow, endRow, startColumn, endColumn })
     }
   }
-  for (const [sheetId, ops] of journal.structuralOps) {
+  return areas
+}
+
+function changedAreas(state: LazyWorkbookState): ChangedArea[] {
+  const areas = contentAreas(state)
+  for (const [sheetId, ops] of state.editJournal.structuralOps) {
     for (const op of ops) {
       if (!COORDINATE_SHIFTING_OPS.has(op.kind) || !('index' in op)) continue
       // From the line before the change on: a range that lost its last lines
@@ -186,14 +200,91 @@ export async function refreshedFormulaValues(
 ): Promise<SaveFormulaValues> {
   const deadline = Date.now() + timeoutMs
   try {
-    return await (state.formulaMode || state.closure.status === 'active'
+    if (state.live?.ready) return await liveValues(runtime, state.live, state, stillOpen, deadline)
+    const found = await (state.formulaMode || state.closure.status === 'active'
       ? gridValues(runtime, state, stillOpen, deadline)
       : sidecarValues(state, stillOpen, deadline))
+    return state.partial ? withResults(found, await state.partial.results(deadline)) : found
   } catch {
     // An engine that rejects the workbook or an edit, or anything else that
     // goes wrong here, must not cost the user the save: it goes without results.
     return NOT_CALCULATED
   }
+}
+
+/** `own` stand in for the results of the same cells: the grid shows them. */
+function withResults(found: SaveFormulaValues, own: CachedFormulaValue[]): SaveFormulaValues {
+  const at = ({ sheetId, row, column }: CachedFormulaValue): string => `${sheetId}!${row}:${column}`
+  const cells = new Set(own.map(at))
+  return { ...found, values: [...found.values.filter((value) => !cells.has(at(value))), ...own] }
+}
+
+/** The results the grid shows of the formulas the edits reach, once all of them are in. */
+async function liveValues(
+  runtime: UniverRuntime,
+  live: LiveFormulas,
+  state: LazyWorkbookState,
+  stillOpen: () => boolean,
+  deadline: number,
+): Promise<SaveFormulaValues> {
+  const engineDone = (): boolean => isManualCalculation(runtime) || formulaEngineIdle(runtime)
+  while (!live.idle || !engineDone()) {
+    if (!stillOpen()) return NOT_CALCULATED
+    // Late results are left out below: their cells are still reached.
+    if (Date.now() >= deadline) return NOT_CALCULATED
+    await sleep(POLL_MS)
+  }
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  if (!stillOpen() || !workbook) return NOT_CALCULATED
+  const values: CachedFormulaValue[] = []
+  const columns: CachedFormulaColumn[] = []
+  let complete = true
+  const resultOf = (cell: Nullable<ICellData>): CachedFormulaValue['value'] | undefined => {
+    const value = plainCellValue(cell?.v, cell?.t)
+    const usable = typeof value === 'number' ? Number.isFinite(value) : value !== undefined
+    if (!usable || value === null || !isCacheable(value as string | number | boolean)) {
+      complete = false
+      return undefined
+    }
+    const scalar = value as string | number | boolean
+    return toCachedValue(scalar, isErrorResult(scalar))
+  }
+  const include = (sheetId: string, row: number, column: number, cell: Nullable<ICellData>) => {
+    const value = resultOf(cell)
+    if (value !== undefined) values.push({ sheetId, row, column, value })
+  }
+  const cellsOf = (sheetId: string) =>
+    workbook.getSheetBySheetId(sheetId)?.getSheet().getCellMatrix()
+  // Formulas that lost or gained lines are known to `live` itself.
+  for (const { placed, by } of live.toSave(contentAreas(state))) {
+    if (by === 'kept') {
+      complete = false
+      continue
+    }
+    const { sheetId, run } = placed
+    const { row, column, count } = run
+    const cells = cellsOf(sheetId)
+    if (count < COLUMN_ROWS) {
+      for (let at = row; at < row + count; at += 1) {
+        include(sheetId, at, column, cells?.getValue(at, column))
+      }
+      continue
+    }
+    const results = Array.from({ length: count }, (_row, at) =>
+      resultOf(cells?.getValue(row + at, column)),
+    )
+    columns.push({ sheetId, column, row, count, values: packCells(results) })
+  }
+  // Formulas typed since the open are Univer's.
+  for (const [sheetId, entries] of state.editJournal.cells) {
+    const cells = cellsOf(sheetId)
+    if (!cells) continue
+    for (const { row, column, formula } of entries.values()) {
+      const cell = formula === undefined ? undefined : cells.getValue(row, column)
+      if (cell?.f || cell?.si) include(sheetId, row, column, cell)
+    }
+  }
+  return { values, columns, complete }
 }
 
 async function gridValues(
@@ -337,6 +428,8 @@ function sidecarEdits(
     const entries = journal.cells.get(sheetId)
     const filled = new Map<number, RecalcEdit>()
     for (const fill of fills) {
+      // Those come from live formulas, which are not calculated here.
+      if (fill.values || fill.formula !== undefined) return null
       for (let row = fill.startRow; row <= fill.endRow; row += 1) {
         for (let column = fill.startColumn; column <= fill.endColumn; column += 1) {
           const entry = entries?.get(`${row}:${column}`)

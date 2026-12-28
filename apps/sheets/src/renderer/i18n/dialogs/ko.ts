@@ -558,6 +558,7 @@ export const ko = {
   dlgFrReplaceAll: '모두 바꾸기',
   dlgFrMatches: '{count}개 중 {position}번째',
   dlgFrNoMatch: '일치하는 항목이 없습니다',
+  dlgFrSearching: '찾는 중…',
   dlgFrReplacedAll: '{count}개를 바꿨습니다',
   dlgFrReplaceFailed: '{count}개를 바꾸지 못했습니다',
   dlgFrResultSheet: '시트',

@@ -570,6 +570,7 @@ export const it = {
   dlgFrReplaceAll: 'Sostituisci tutto',
   dlgFrMatches: '{position} di {count}',
   dlgFrNoMatch: 'Nessuna corrispondenza trovata',
+  dlgFrSearching: 'Ricerca in corso…',
   dlgFrReplacedAll: '{count} occorrenze sostituite',
   dlgFrReplaceFailed: 'Impossibile sostituirne {count}',
   dlgFrResultSheet: 'Foglio',

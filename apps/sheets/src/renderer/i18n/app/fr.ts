@@ -138,7 +138,6 @@ export const fr = {
   appDeleteChart: 'Supprimer le graphique',
   appMoreSeries: '+{count} séries…',
   appMoreItems: '+{count} éléments…',
-  appTruncationNote: '{shown} premiers sur {total}',
   appGoToButtonTitle: 'Atteindre (⌘G)',
   appPivotChartHintIn:
     'Créer un graphique croisé dynamique à partir du tableau croisé dynamique actuel',
@@ -365,6 +364,8 @@ export const fr = {
   appSortRangeTooLarge:
     'Cette plage est trop grande pour être triée ou déplacée en une fois — sélectionnez moins de cellules.',
   appDialogCancel: 'Annuler',
+  appArrayFormulaStays:
+    'Les cellules appartenant à une formule matricielle ne peuvent être ni déplacées ni triées.',
   appPivotSheetNoMove:
     "Cette feuille contient un tableau croisé dynamique — le déplacement de plages n'est pas encore pris en charge.",
   appMergeOverTable:
@@ -437,18 +438,21 @@ export const fr = {
   appPivotSourceNeedsRows:
     "La source du tableau croisé dynamique nécessite une ligne d'en-tête plus des lignes de données.",
   appPivotSourceRowLimit:
-    'La source du tableau croisé dynamique est limitée à 10 000 lignes de données.',
+    'La source du tableau croisé dynamique est limitée à 1 048 575 lignes de données.',
+  appPivotNoRoom:
+    'Le tableau croisé dynamique ne tient pas à cet endroit de la feuille. Choisissez une cellule plus haut ou une autre feuille.',
   appPivotSourceColLimit: 'La source du tableau croisé dynamique est limitée à 200 colonnes.',
   appPivotHeaderBlank: "Chaque cellule d'en-tête source doit être non vide.",
   appPivotHeaderDuplicate: 'Les noms des en-têtes sources doivent être uniques.',
   appPivotFieldNotHeader: "Le champ « {label} » n'est pas un en-tête source.",
-  appPivotTooManyRowItems: 'Le tableau croisé dynamique compte plus de 10 000 éléments de ligne.',
+  appPivotTooManyRowItems:
+    'Le tableau croisé dynamique compte plus de 1 048 575 éléments de ligne.',
   appPivotTooManyColItems: 'Le tableau croisé dynamique compte plus de 1 000 éléments de colonne.',
   appPivotTooManyColLines:
     'Le tableau croisé dynamique compte plus de 1 000 lignes de disposition de colonnes.',
   appPivotNeedsValues: 'Le tableau croisé dynamique nécessite un champ de valeurs.',
   appPivotTooManyRowLines:
-    'Le tableau croisé dynamique compte plus de 20 000 lignes de disposition de lignes.',
+    'Le tableau croisé dynamique compte plus de 1 048 575 lignes de disposition de lignes.',
   appPivotOverlapSource:
     'La sortie du tableau croisé dynamique chevaucherait sa plage source — choisissez une autre cellule cible.',
   appPivotOverlapExisting:
@@ -553,6 +557,7 @@ export const fr = {
   appRowBelowStreaming:
     'La ligne du dessous est encore en cours de chargement en flux — réessayez dans un instant.',
   appAutofnInserted: '{fn} inséré sous la sélection.',
+  appAutofnNoRoom: 'Aucune ligne vide sous les données pour y placer le résultat.',
   appSortedCustom: 'Trié selon vos niveaux personnalisés.',
   appDedupeNeedsFullLoad:
     'La suppression des doublons nécessite le mode de chargement complet — ce classeur est trop volumineux et est chargé partiellement en flux.',
@@ -607,6 +612,7 @@ export const fr = {
   appPdfNeedsFullLoad:
     "L'export PDF nécessite un classeur entièrement chargé — attendez la fin du chargement.",
   appPdfRendering: 'Rendu du PDF en cours…',
+  appPdfPages: 'Création du PDF… {done} pages sur {total}',
   appPdfCanceled: 'Export PDF annulé.',
   appPdfExported: '{path} exporté.',
   appPdfExportFailed: "Impossible d'exporter le PDF.",
@@ -666,6 +672,10 @@ export const fr = {
     'Le fichier a été modifié sur le disque par un autre programme — enregistrement interrompu ; rouvrez le fichier puis réessayez.',
   appSaveErrTargetLocked:
     "Impossible de remplacer le fichier — il semble verrouillé par un autre programme (ouvert dans Excel, ou en cours d'analyse/synchronisation). Fermez-le puis réenregistrez.",
+  appSaveErrProcessEnded:
+    "Le programme qui écrit le classeur s'est arrêté avant la fin, peut-être par manque de mémoire. Le fichier n'a pas changé : fermez d'autres programmes et enregistrez à nouveau.",
+  appSheetTooLargeToSave:
+    'Une feuille de ce classeur dépasse {limit} Mo une fois décompressée. Les modifications faites dessus ne peuvent pas être enregistrées.',
   appSaveErrStylesheetLimited:
     'La feuille de styles de ce classeur manque de structure de base ; les modifications de style ne peuvent pas être enregistrées.',
   appSaveErrPackageGuard:
@@ -678,11 +688,13 @@ export const fr = {
     'Ce type de graphique ne prend pas en charge cette modification ; enregistrement interrompu — annulez la modification du graphique.',
   appSaveErrMoveOverlap:
     'Une formule, une plage mise en forme, une forme ou un tableau chevauche les lignes déplacées ; enregistrement interrompu — annulez le déplacement.',
+  appSaveErrPushedOff:
+    "Les lignes ou colonnes insérées repoussent des cellules utilisées au-delà de la fin de la feuille ; enregistrement interrompu — annulez l'insertion.",
   appFromTextCsvTitle: 'Importer un fichier CSV/texte dans la sélection actuelle',
   appCsvImported: '{rows} lignes × {columns} colonnes importées du fichier vers {cell}.',
   appCsvEmpty: 'Le fichier CSV ne contient aucune donnée.',
   appCsvTooLarge:
-    'CSV trop volumineux — au-delà de 50 000 cellules, utilisez « Ouvrir » pour créer un nouveau classeur.',
+    'Le fichier CSV ne tient pas dans cette feuille. Utilisez « Ouvrir » pour le charger comme nouveau classeur.',
   appCsvImportFailed: "Échec de l'importation du CSV.",
   appNoNotesOnSheet: 'Aucun commentaire dans la feuille actuelle.',
   appNotePrevTitle: 'Aller au commentaire précédent',
@@ -738,10 +750,12 @@ export const fr = {
   appCopyLoadingRange: 'Chargement de {range} pour la copie…',
   appCopyValuesOnly:
     '{range} copié en valeurs uniquement ({cells} cellules) : les styles ne sont conservés que jusqu’à {max} cellules.',
+  appCopyPlainElsewhere:
+    '{cells} cellules copiées : les autres programmes reçoivent les valeurs sans les formats. Dans ce classeur, les formats et les formules sont aussi collés.',
   appSheetStillIndexing: "La feuille est encore en cours d'indexation — réessayez dans un instant.",
   appPrintNothing: 'Cette feuille ne contient rien à imprimer.',
   appPrintTooLarge:
-    "La plage d'impression est trop grande — définissez une zone d'impression plus petite dans l'onglet Mise en page.",
+    'Il y a trop de pages pour une seule impression. Imprimez une plage de pages à la fois ou exportez en PDF.',
   appPrintBadArea: "Zone d'impression « {area} » non valide.",
   appPrintBadTitles: "Titres d'impression « {titles} » non valides.",
   appPrintTitlesLimit: "Les titres d'impression répètent au maximum 21 lignes.",
@@ -1248,6 +1262,11 @@ export const fr = {
   appCalcManualOn: 'Calcul manuel activé — utilisez Calculer maintenant.',
   appCalcAutoOn: 'Calcul automatique activé.',
   appRecalculated: 'Recalculé.',
+  appCalculating: 'Calcul en cours… {count} formules restantes.',
+  appWaitsForLoad: 'L’action se fera dès que tout le classeur sera chargé.',
+  appWaitsForResults: 'L’action se fera dès que le calcul sera terminé.',
+  appFormulaNotHere:
+    "Ce classeur est trop volumineux pour tenir entièrement en mémoire ; cette formule ne peut donc pas être calculée ici. Excel la calcule à l'ouverture du fichier.",
   appCalculateNowTitle: 'Recalculer tout le classeur',
   appCalculateSheetTitle: 'Recalculer uniquement la feuille active',
   appCalculateNow: 'Calculer maintenant',

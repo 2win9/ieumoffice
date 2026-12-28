@@ -568,6 +568,7 @@ export const pl = {
   dlgFrReplaceAll: 'Zamień wszystko',
   dlgFrMatches: '{position} z {count}',
   dlgFrNoMatch: 'Nie znaleziono dopasowań',
+  dlgFrSearching: 'Wyszukiwanie…',
   dlgFrReplacedAll: 'Zamieniono {count} wystąpień',
   dlgFrReplaceFailed: 'Nie udało się zamienić {count}',
   dlgFrResultSheet: 'Arkusz',

@@ -2,7 +2,7 @@
 // and, when it sets one, the number format.
 export interface TypedCase {
   readonly text: string
-  readonly value: string | number | null
+  readonly value: string | number | boolean | null
   readonly numberFormat?: string
   readonly formula?: string
 }
@@ -38,8 +38,8 @@ export const TYPED: readonly TypedCase[] = [
   { text: '123456789012345678', value: '123456789012345678' },
   { text: '12345678901234567890', value: '12345678901234567890' },
   // the desktop keeps these as text, too
-  { text: 'TRUE', value: 'TRUE' },
-  { text: 'false', value: 'FALSE' },
+  { text: 'TRUE', value: true },
+  { text: 'false', value: false },
   { text: '#N/A', value: '#N/A' },
   { text: '010-1234-5678', value: '010-1234-5678' },
   { text: '1.2.3', value: '1.2.3' },

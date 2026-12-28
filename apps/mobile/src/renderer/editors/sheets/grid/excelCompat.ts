@@ -23,6 +23,7 @@ import { installCachedValueFallbackInterceptor } from '../../../../../../sheets/
 import { installFormulaLexerFix } from '../../../../../../sheets/src/renderer/formula-lexer-fix'
 import { installFormulaNullResultFix } from '../../../../../../sheets/src/renderer/formula-null-result'
 import { installFormulaStreamHold } from '../../../../../../sheets/src/renderer/formula-stream-hold'
+import { installFoundReferenceSheet } from '../../../../../../sheets/src/renderer/found-reference-sheet'
 import {
   installFormulaTextInterceptor,
   installFormulaViewInterceptor,
@@ -164,6 +165,7 @@ export function installExcelCompat(
   add(installIfsEmptySetFix(runtime))
   add(installCriteriaCompareCacheFix())
   add(installFormulaLexerFix(runtime))
+  installFoundReferenceSheet()
   add(installSheetRenameFix())
   add(installCfFormulaFold(runtime))
   add(installCfDisplayKeyCompare(runtime))

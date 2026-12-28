@@ -13,7 +13,7 @@
  * Pure: the sheet comes in as a `SortSheet`.
  */
 import type { ICellData, IRange } from '@univerjs/core'
-import { excelCellHasValue } from '../../../../../../sheets/src/renderer/excel-jump-nav'
+import { excelCellHasValue } from '../../../../../../sheets/src/renderer/filled-cell'
 import { currentRegion } from '../../../../../../sheets/src/renderer/excel-shortcuts'
 
 export interface SortSheet {

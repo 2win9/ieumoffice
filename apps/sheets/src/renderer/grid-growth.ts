@@ -1,4 +1,5 @@
 import { IRenderManagerService } from '@univerjs/engine-render'
+import { SheetsSelectionsService } from '@univerjs/sheets'
 import { SheetSkeletonManagerService } from '@univerjs/sheets-ui'
 
 import type { UniverRuntime } from './univer-state'
@@ -73,6 +74,33 @@ export interface GridEdge {
  *  screen shows more lines than the lookahead and the grid must reach past its end */
 function lookaheadFrom(start: number, end: number | undefined, lookahead: number, margin: number) {
   return end === undefined ? start : Math.max(start, end + margin - lookahead)
+}
+
+/** Makes the grid of a sheet at least this many rows and columns; false: a sheet has no more. */
+export function growGridTo(
+  runtime: UniverRuntime,
+  sheetId: string,
+  rows: number,
+  columns: number,
+): boolean {
+  if (rows > LAST_ROW_INDEX + 1 || columns > LAST_COLUMN_INDEX + 1) return false
+  const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)
+  if (!worksheet) return false
+  const target = { unitId: worksheet.getSheet().getUnitId(), subUnitId: sheetId }
+  // As mutations, for the reason given at growIfNearEdge.
+  if (columns > worksheet.getMaxColumns()) {
+    runtime.univerAPI.syncExecuteCommand('sheet.mutation.set-worksheet-column-count', {
+      ...target,
+      columnCount: columns,
+    })
+  }
+  if (rows > worksheet.getMaxRows()) {
+    runtime.univerAPI.syncExecuteCommand('sheet.mutation.set-worksheet-row-count', {
+      ...target,
+      rowCount: rows,
+    })
+  }
+  return true
 }
 
 export interface GridGrowth {
@@ -186,6 +214,13 @@ interface InjectorLike {
 /** Univer's scroll command: the one carrying the viewport's first row/column. */
 const SET_SCROLL_COMMAND = 'sheet.operation.set-scroll'
 const SET_ACTIVE_SHEET_OPERATION = 'sheet.operation.set-worksheet-active'
+/** What can leave the selection past the end of the grid (`holdSelection`). */
+const SELECTION_PAST_GRID = new Set([
+  'sheet.mutation.remove-rows',
+  'sheet.mutation.remove-col',
+  'sheet.operation.set-selections',
+  SET_ACTIVE_SHEET_OPERATION,
+])
 
 /**
  * Grows the active sheet's grid as its viewport nears the edge.
@@ -292,6 +327,25 @@ export function installGridGrowth(runtime: UniverRuntime): () => void {
     return true
   }
 
+  /// Deleted lines leave the selection on the addresses it had, as in Excel,
+  /// but the grid can end before them now, and then every command that asks for
+  /// the active range throws.
+  const holdSelection = (): void => {
+    const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    if (!worksheet) return
+    const ranges = runtime.univer
+      .__getInjector()
+      .get(SheetsSelectionsService)
+      .getCurrentSelections()
+      .map(({ range }) => range)
+    const count = (ends: number[]) => Math.max(0, ...ends.filter(Number.isFinite)) + 1
+    const rows = count(ranges.map(({ endRow }) => endRow))
+    const columns = count(ranges.map(({ endColumn }) => endColumn))
+    if (rows <= worksheet.getMaxRows() && columns <= worksheet.getMaxColumns()) return
+    growGridTo(runtime, worksheet.getSheetId(), rows, columns)
+    currentSkeletonManager()?.reCalculate()
+  }
+
   let lastColumn = 0
   let lastRow = 0
   /// where the poll last found nothing to grow
@@ -313,6 +367,7 @@ export function installGridGrowth(runtime: UniverRuntime): () => void {
 
   const onCommand = runtime.univerAPI.onCommandExecuted(
     (command: { id?: string; params?: unknown }) => {
+      if (command?.id && SELECTION_PAST_GRID.has(command.id)) holdSelection()
       if (command?.id === SET_ACTIVE_SHEET_OPERATION) {
         // The viewport position belongs to the sheet it was scrolled on.
         lastColumn = 0

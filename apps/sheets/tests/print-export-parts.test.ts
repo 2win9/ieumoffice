@@ -8,9 +8,9 @@ import { describe, expect, it } from 'vitest'
 import type { EffectivePageSetup } from '../src/renderer/print-settings'
 import {
   layoutSheetPrint,
-  MAX_EXPORT_CELLS,
   printRequest,
   printRequestParts,
+  wholePrintRequest,
   type PrintWorksheet,
 } from '../src/renderer/print-html'
 
@@ -54,7 +54,7 @@ const setup: EffectivePageSetup = {
   headerFooterPictures: [],
 } as never
 
-const layout = (rows: number, columns: number, maxCells: number | undefined = MAX_EXPORT_CELLS) =>
+const layout = (rows: number, columns: number) =>
   layoutSheetPrint(
     worksheet(rows, columns),
     setup,
@@ -62,28 +62,37 @@ const layout = (rows: number, columns: number, maxCells: number | undefined = MA
     'S1',
     new Map(),
     { visuals: [], css: '' },
-    {
-      now: new Date(2026, 0, 2),
-      maxCells,
-    },
+    { now: new Date(2026, 0, 2) },
   )
+
+/** The requests of all parts, once every part knew whether it was the last. */
+async function partsOf(...job: Parameters<typeof printRequestParts>) {
+  const parts = []
+  for await (const part of printRequestParts(...job)) parts.push(part)
+  expect(parts.map((part) => part.last)).toEqual(parts.map((_part, at) => at === parts.length - 1))
+  expect(parts.at(-1)?.pagesDone).toBe(
+    parts.reduce((sum, { request }) => sum + pageCount(request.html), 0),
+  )
+  return parts.map((part) => part.request)
+}
 
 const pageCount = (html: string) => html.match(/class="page /g)?.length ?? 0
 
 describe('PDF export in parts', () => {
-  it('a job under the cap stays one request, the same as before', () => {
+  it('a job under the cap stays one request, the same as before', async () => {
     const document = layout(200, 6)
-    expect(printRequestParts([document], 'Book.pdf')).toEqual([
+    expect(await partsOf([document], 'Book.pdf')).toEqual([printRequest([document], 'Book.pdf')])
+    expect(await wholePrintRequest([document], 'Book.pdf')).toEqual(
       printRequest([document], 'Book.pdf'),
-    ])
+    )
   })
 
-  it('a job over the cap goes as runs of whole pages under it, in order, numbered over the job', () => {
+  it('a job over the cap goes as runs of whole pages under it, in order, numbered over the job', async () => {
     const document = layout(2000, 6)
     const total = document.pages.length
     const whole = printRequest([document], 'Book.pdf').html.length
     const cap = Math.ceil(whole / 4)
-    const parts = printRequestParts([document], 'Book.pdf', cap)
+    const parts = await partsOf([document], 'Book.pdf', cap)
     expect(parts.length).toBeGreaterThanOrEqual(4)
     expect(parts.reduce((sum, part) => sum + pageCount(part.html), 0)).toBe(total)
     for (const part of parts) expect(part.html.length).toBeLessThan(cap + 50_000)
@@ -99,18 +108,13 @@ describe('PDF export in parts', () => {
     )
   })
 
-  it('splits only the pages asked for, as the Print dialog exports a page range', () => {
+  it('splits only the pages asked for, as the Print dialog exports a page range', async () => {
     const document = layout(2000, 6)
     const total = document.pages.length
     const from = 3
     const to = total - 2
     const cap = Math.ceil(printRequest([document], 'Book.pdf').html.length / 4)
-    const parts = printRequestParts(
-      [document],
-      'Book.pdf',
-      cap,
-      (page) => page >= from && page <= to,
-    )
+    const parts = await partsOf([document], 'Book.pdf', cap, (page) => page >= from && page <= to)
     expect(parts.length).toBeGreaterThan(1)
     expect(parts.reduce((sum, part) => sum + pageCount(part.html), 0)).toBe(to - from + 1)
     // the first and last rows of the sheet lie on the pages left out
@@ -120,7 +124,7 @@ describe('PDF export in parts', () => {
     }
   })
 
-  it('counts the header picture every page carries, so no part outgrows the cap', () => {
+  it('counts the header picture every page carries, so no part outgrows the cap', async () => {
     const picture = {
       dataUrl: `data:image/png;base64,${'A'.repeat(50_000)}`,
       widthPt: 20,
@@ -136,7 +140,7 @@ describe('PDF export in parts', () => {
       { now: new Date(2026, 0, 2) },
     )
     const cap = 400_000
-    const parts = printRequestParts([document], 'Book.pdf', cap)
+    const parts = await partsOf([document], 'Book.pdf', cap)
     expect(parts.length).toBeGreaterThan(1)
     expect(parts.reduce((sum, part) => sum + pageCount(part.html), 0)).toBe(document.pages.length)
     // one page with its picture may run a part over; a part never holds a second one past the cap
@@ -147,12 +151,12 @@ describe('PDF export in parts', () => {
     expect(layout(3651, 21).pages.length).toBeGreaterThan(100)
   })
 
-  it('keeps the Print dialog, whose preview holds the whole job, under its own cap', () => {
-    expect(() =>
-      layoutSheetPrint(worksheet(3651, 21), setup, 'Book', 'S1', new Map(), {
-        visuals: [],
-        css: '',
-      }),
-    ).toThrow()
+  it('lays out the pages of 200,000 rows and builds one of them', () => {
+    const document = layout(200_000, 6)
+    const count = document.pages.length
+    expect(count).toBeGreaterThan(4_000)
+    const last = printRequest([document], 'Book.pdf', (page) => page === count)
+    expect(pageCount(last.html)).toBe(1)
+    expect(last.html).toContain('>R199999C5<')
   })
 })

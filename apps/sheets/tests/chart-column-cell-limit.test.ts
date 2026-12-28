@@ -1,7 +1,8 @@
 /**
- * add_chart's 2000-cell gate counts what the chart actually reads (genoffice#2835).
- * With `columns`, only the named columns are charted — the cells between them
- * never reach the visual — so a wide table with two named columns is cheap.
+ * add_chart's gate counts what the chart actually reads (genoffice#2835). With
+ * `columns`, only the named columns are charted — the cells between them never
+ * reach the visual — so a wide table with two named columns is cheap. The gate
+ * itself is as wide as Excel: a dozen series as long as the sheet.
  */
 import { describe, expect, it } from 'vitest'
 import { parseRange, columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
@@ -56,21 +57,19 @@ const chart = (columns?: readonly string[]) => ({
 })
 
 describe('chartCellLimitError', () => {
+  const sheet = parseRange('A1:Z1048576')
+
   it('counts only the named columns when they are given', () => {
-    expect(chartCellLimitError(parseRange(range), ['A', 'J'])).toBeNull()
-    expect(chartCellLimitError(parseRange(range))).toBe(
-      'add_chart dataRange covers more than 2000 cells.',
-    )
+    expect(chartCellLimitError(sheet, ['A', 'Z'])).toBeNull()
+    expect(chartCellLimitError(sheet)).toBe('add_chart dataRange covers more than 13631488 cells.')
   })
 
-  it('still refuses named columns that together exceed 2000 cells', () => {
-    const bounds = parseRange('A1:J1001')
-    // 2 * 1001 = 2002
-    expect(chartCellLimitError(bounds, ['A', 'J'])).toBe(
-      'add_chart columns cover more than 2000 cells.',
+  it('takes a dozen series and their labels down the whole sheet, and no more', () => {
+    const columns = 'ABCDEFGHIJKLMN'.split('')
+    expect(chartCellLimitError(sheet, columns.slice(0, 13))).toBeNull()
+    expect(chartCellLimitError(sheet, columns)).toBe(
+      'add_chart columns cover more than 13631488 cells.',
     )
-    // 2 * 1000 = 2000 is the boundary and stays allowed
-    expect(chartCellLimitError(parseRange('A1:J1000'), ['A', 'J'])).toBeNull()
   })
 })
 
@@ -83,8 +82,11 @@ describe('add_chart with named columns on a wide range', () => {
     expect(visual.chart.series[0]?.valuesRef).toBe(`'Sheet1'!$J$2:$J$${ROWS}`)
   })
 
-  it('keeps the rectangle gate when columns are absent', () => {
-    expect(() => buildChartVisual(chart())).toThrow(/dataRange covers more than 2000 cells/)
+  it('charts the whole range when columns are absent', () => {
+    const { series } = buildChartVisual(chart()).chart
+    expect(series).toHaveLength(1)
+    expect(series[0]).toMatchObject({ name: 'Revenue' })
+    expect(series[0]?.values).toHaveLength(ROWS - 1)
   })
 
   it('passes the sheets plan and apply', () => {
@@ -110,7 +112,7 @@ describe('add_chart with named columns on a wide range', () => {
     expect(applied?.chart.series[0]?.values).toHaveLength(ROWS - 1)
   })
 
-  it('refuses the same wide range without columns at plan time', () => {
+  it('refuses a range wider than any chart at plan time', () => {
     const adapter = new InMemoryWorkbookAdapter(wideSnapshot())
     expect(() =>
       adapter.plan({
@@ -123,10 +125,10 @@ describe('add_chart with named columns on a wide range', () => {
             op: 'add_chart',
             sheetId: 'sheet-1',
             chartType: 'line',
-            dataRange: range,
+            dataRange: 'A1:Z1048576',
           },
         ],
       }),
-    ).toThrow(/dataRange covers more than 2000 cells/)
+    ).toThrow(/dataRange covers more than 13631488 cells/)
   })
 })

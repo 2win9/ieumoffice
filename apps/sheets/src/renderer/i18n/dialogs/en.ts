@@ -566,6 +566,7 @@ export const en = {
   dlgFrReplaceAll: 'Replace All',
   dlgFrMatches: '{position} of {count}',
   dlgFrNoMatch: 'No matches found',
+  dlgFrSearching: 'Searching…',
   dlgFrReplacedAll: 'Replaced {count} occurrence(s)',
   dlgFrReplaceFailed: '{count} could not be replaced',
   dlgFrResultSheet: 'Sheet',

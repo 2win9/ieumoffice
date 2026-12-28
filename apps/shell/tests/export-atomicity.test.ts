@@ -78,7 +78,7 @@ describe('atomic export destinations', () => {
     // one request writes its PDF, a job sent in parts writes the joined one; both
     // through the temporary file, and nothing writes the destination directly
     expect(pdf).toContain('await atomicWriteFile(filePath, pdf)')
-    expect(pdf).toContain('await atomicWriteFile(filePath, await joinPdfs(job.parts))')
+    expect(pdf).toContain('await atomicWriteFile(filePath, await joinedPdf(job.parts))')
     expect(pdf).not.toMatch(/(?<!atomic)writeFile\((selection\.)?filePath/)
   })
 

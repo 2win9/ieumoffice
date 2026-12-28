@@ -122,16 +122,19 @@ export function installViewModeGuard(
     event.cancel = true
     options.onHeld?.()
   }
+  // Undo and redo themselves, which BeforeCommandExecute leaves out: cancelled
+  // before they move the stacks and put the journal back, unless the AI
+  // panel's undo sent them.
+  const refuseStep = (event: { cancel?: boolean }) => {
+    if (options.held?.()) refuse(event)
+    else if (viewMode && aiUndoRuns === 0) event.cancel = true
+  }
+  const steps = [api.Event.BeforeUndo, api.Event.BeforeRedo].map((event) =>
+    api.addEvent(event, refuseStep),
+  )
   const disposable = api.addEvent(api.Event.BeforeCommandExecute, (event) => {
     const held = options.held?.() ?? false
     if ((!viewMode && !held) || journalSuppression.active || ruleTakeBacks > 0) return
-    // Undo and redo themselves: cancelled before they move the stacks,
-    // unless the AI panel's undo sent them.
-    if (isUndoOrRedo(event.id)) {
-      if (held) refuse(event)
-      else if (aiUndoRuns === 0) event.cancel = true
-      return
-    }
     const executeOptions = event.options as { fromFormula?: boolean } | undefined
     if (executeOptions?.fromFormula) return
     if (held) {
@@ -152,6 +155,7 @@ export function installViewModeGuard(
     },
     dispose() {
       disposable.dispose()
+      for (const step of steps) step.dispose()
     },
   }
 }
