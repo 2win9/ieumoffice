@@ -234,6 +234,34 @@ describe('what cannot be right goes back with its place', () => {
   })
 })
 
+describe('a sum over one cell', () => {
+  const share = (formula: string) =>
+    sheet(
+      [
+        { title: '금액', kind: 'amount' },
+        { title: '비율', kind: 'percent', formula },
+      ],
+      [
+        [30, null],
+        [70, null],
+      ],
+    )
+
+  it('goes back: every share would read 100%', async () => {
+    const { write, calls } = setup()
+    const result = await write([share('=[금액]/SUM( [금액] )')])
+    expect(result.isError).toBe(true)
+    expect(result.output).toContain('write [표!Title]')
+    expect(calls).toHaveLength(0)
+  })
+
+  it('is fine over the column, over several cells and in a text', async () => {
+    const { write, writer } = setup()
+    await write([share('=IF([금액]>0,[금액]/SUM([표!금액]),MAX([금액],"SUM([금액])"))')])
+    expect(writer.made).not.toBeNull()
+  })
+})
+
 describe('formulas stay inside the workbook', () => {
   it.each([
     '=WEBSERVICE("https://example.com/?q="&A2)',

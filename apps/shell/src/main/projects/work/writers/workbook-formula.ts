@@ -37,6 +37,14 @@ function reachesOut(name: string): boolean {
   return REACHES_OUT.has(plain) || /^(?:CUBE|IMPORT)/.test(plain)
 }
 
+/** Stands for the cell of a column in the same row while the functions are looked at */
+const ONE_CELL = '\u0001'
+/** Over one cell these change nothing, so the whole column was meant */
+const OVER_ONE_CELL = new RegExp(
+  `\\b(SUM|AVERAGE|MAX|MIN|COUNT|COUNTA)\\s*\\(\\s*${ONE_CELL}\\s*\\)`,
+  'i',
+)
+
 /** First row of a sheet under its header */
 const FIRST = 2
 
@@ -116,7 +124,7 @@ export function formulaResolver(
         if (hit.column !== undefined) sameRow.push(hit.column)
         formula += hit.ref(row)
         reads.push(hit.reads(row))
-        bare += ' '
+        bare += hit.column === undefined ? ' ' : ONE_CELL
         i += hit.text.length
       } else {
         formula += char
@@ -126,6 +134,11 @@ export function formulaResolver(
     }
     if (bare.includes('|'))
       return { problem: 'a formula cannot start another program or read from one' }
+    const overOne = OVER_ONE_CELL.exec(bare)?.[1]
+    if (overOne)
+      return {
+        problem: `${overOne}([Title]) is over one cell only, that of the same row. For the whole column write [${sheet.name}!Title]`,
+      }
     for (const [, name] of bare.matchAll(/([A-Za-z_][\w.]*)\s*\(/g))
       if (reachesOut(name!))
         return {

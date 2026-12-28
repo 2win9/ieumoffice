@@ -99,6 +99,8 @@ export class FakeAi {
   isUsedUp = false
   /** ... but the conversation, as if it had another connection */
   talksDespiteLimit = false
+  /** An answer arrives in pieces of so many characters */
+  pieceChars = 400
   /** The most documents that were being written at one moment */
   most = 0
   private readonly open = new Map<ServerResponse, Turn>()
@@ -180,7 +182,7 @@ export class FakeAi {
         res.on('close', go)
       })
     }
-    if (!res.destroyed) send(res, this.replyTo(turn))
+    if (!res.destroyed) send(res, this.replyTo(turn), this.pieceChars)
   }
 
   private replyTo(turn: Turn): Reply {
@@ -228,16 +230,15 @@ function turnOf(body: string): Turn {
   }
 }
 
-const PIECE = 400
-const piecesOf = (whole: string): string[] =>
-  Array.from({ length: Math.ceil(whole.length / PIECE) }, (_, i) =>
-    whole.slice(i * PIECE, (i + 1) * PIECE),
+const piecesOf = (whole: string, chars: number): string[] =>
+  Array.from({ length: Math.ceil(whole.length / chars) }, (_, i) =>
+    whole.slice(i * chars, (i + 1) * chars),
   )
 
 let calls = 0
 
 /** The answer the way a model gives it, piece by piece */
-function send(res: ServerResponse, reply: Reply): void {
+function send(res: ServerResponse, reply: Reply, chars: number): void {
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
   const say = (delta: object, finish: string | null = null) =>
     res.write(
@@ -246,12 +247,12 @@ function send(res: ServerResponse, reply: Reply): void {
         choices: [{ index: 0, delta, finish_reason: finish }],
       })}\n\n`,
     )
-  if (typeof reply === 'string') for (const content of piecesOf(reply)) say({ content })
+  if (typeof reply === 'string') for (const content of piecesOf(reply, chars)) say({ content })
   else {
     for (const [index, { name, input }] of reply.entries()) {
       const head = { index, id: `call_${++calls}`, type: 'function' }
       say({ tool_calls: [{ ...head, function: { name, arguments: '' } }] })
-      for (const piece of piecesOf(JSON.stringify(input))) {
+      for (const piece of piecesOf(JSON.stringify(input), chars)) {
         say({ tool_calls: [{ index, function: { arguments: piece } }] })
       }
     }
