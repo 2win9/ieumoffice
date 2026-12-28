@@ -1,9 +1,8 @@
 /**
  * Set Up Slide Show: how the show advances on its own.
  *
- * The choice starts out as the file has it (<p:showPr>) and then lives in the editor for the
- * open document only. It is never written into the .pptx; the saved per-slide timings
- * (<p:transition advTm>, written by Rehearse Timings) are only read.
+ * What PowerPoint knows of is in the file (<p:showPr>). The same time for every slide is this
+ * app's own: it holds for the open document only and is never written into the .pptx.
  *
  * A slide stays up for its time as PowerPoint counts it: from the end of the transition into it,
  * its effects included. The click steps are played for the presenter, the time left over shared
@@ -12,39 +11,37 @@
  * slide's time stands still.
  */
 import { useEffect, useRef } from 'react'
+import type { DeckShowSetup } from '../shared/ipc'
 
-export type ShowAdvanceMode = 'manual' | 'timings' | 'interval'
-
-export interface ShowSetup {
-  /** manual = clicks/keys only; timings = each slide's saved advTm; interval = the same time for every slide */
-  advance: ShowAdvanceMode
-  /** Seconds per slide for the interval mode */
-  intervalSec: number
-  /** Wrap from the last slide back to the first instead of the end screen */
-  loop: boolean
+export interface ShowSetup extends DeckShowSetup {
+  /** Every slide for this many seconds, whatever its saved timing; null leaves it to `useTimings` */
+  everySec: number | null
 }
 
 export const SHOW_INTERVAL_MIN_SEC = 1
 export const SHOW_INTERVAL_MAX_SEC = 3600
 
 /** What a deck that says nothing about its show plays by: the timings its slides have. */
-export const DEFAULT_SHOW_SETUP: ShowSetup = { advance: 'timings', intervalSec: 20, loop: false }
-
-/** The setup a show starts out with: what the file says of it (<p:showPr>). */
-export function showSetupOf(
-  file: { useTimings: boolean; loop: boolean } | null | undefined,
-): ShowSetup {
-  if (!file) return DEFAULT_SHOW_SETUP
-  return {
-    ...DEFAULT_SHOW_SETUP,
-    advance: file.useTimings ? 'timings' : 'manual',
-    loop: file.loop,
-  }
+export const DEFAULT_SHOW_SETUP: ShowSetup = {
+  useTimings: true,
+  loop: false,
+  showNarration: true,
+  showAnimation: true,
+  range: null,
+  customShow: null,
+  type: 'speaker',
+  penColor: null,
+  laserColor: null,
+  mediaControls: true,
+  everySec: null,
 }
 
-/** Whether the show runs otherwise than a deck that says nothing about it. */
-export function isSetUp(setup: ShowSetup): boolean {
-  return setup.advance !== DEFAULT_SHOW_SETUP.advance || setup.loop !== DEFAULT_SHOW_SETUP.loop
+/** The setup a show runs by: what the file says of it, and the time chosen for this session. */
+export function showSetupOf(
+  file: DeckShowSetup | null | undefined,
+  everySec: number | null = null,
+): ShowSetup {
+  return { ...DEFAULT_SHOW_SETUP, ...file, everySec }
 }
 
 /** Floor for a slide on screen: a deck of zero timings in a loop must not spin the renderer */
@@ -60,17 +57,18 @@ export function parseIntervalSec(text: string): number | null {
 
 /**
  * How long a slide stays up before the show moves on by itself, or null when this slide
- * waits for the presenter (manual mode, or no saved timing on the slide).
+ * waits for the presenter (advancing by hand, or no saved timing on the slide). A kiosk show
+ * has no one to press on, so it goes by the timings whatever the file says of them.
  */
 export function slideAutoMs(setup: ShowSetup, savedMs: number | null | undefined): number | null {
-  if (setup.advance === 'interval') {
+  if (setup.everySec != null) {
     const sec = Math.min(
       SHOW_INTERVAL_MAX_SEC,
-      Math.max(SHOW_INTERVAL_MIN_SEC, Math.round(setup.intervalSec)),
+      Math.max(SHOW_INTERVAL_MIN_SEC, Math.round(setup.everySec)),
     )
     return Number.isFinite(sec) ? sec * 1000 : null
   }
-  if (setup.advance === 'timings') {
+  if (setup.useTimings || setup.type === 'kiosk') {
     return savedMs == null || !Number.isFinite(savedMs) || savedMs < 0 ? null : savedMs
   }
   return null

@@ -37,6 +37,9 @@ describe('Set Up Show', () => {
       range: { start: 2, end: 4 },
       customShow: null,
       type: 'speaker',
+      penColor: null,
+      laserColor: null,
+      mediaControls: true,
     })
   })
 
@@ -82,6 +85,41 @@ describe('Set Up Show', () => {
           '<p:penClr><a:srgbClr val="FF0000"/></p:penClr></p:showPr><p:clrMru/>',
       ),
     )
+  })
+
+  it('reads and writes the pen, the laser and the media controls where PowerPoint keeps them', () => {
+    const P14 = 'xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"'
+    // as PowerPoint 16 writes a show with a blue pen
+    const xml = wrap(
+      '<p:showPr showNarration="1"><p:present/><p:sldAll/><p:penClr><a:srgbClr val="0000FF"/></p:penClr>' +
+        '<p:extLst><p:ext uri="{EC167BDD-8182-4AB7-AECC-EB403E3ABB37}">' +
+        `<p14:laserClr ${P14}><a:srgbClr val="FF0000"/></p14:laserClr></p:ext>` +
+        '<p:ext uri="{2FDB2607-1784-4EEB-B798-7EB5836EED8A}">' +
+        `<p14:showMediaCtrls ${P14} val="1"/></p:ext></p:extLst></p:showPr>`,
+    )
+    const now = parseShowSetup(xml)
+    expect(now).toMatchObject({ penColor: '0000FF', laserColor: 'FF0000', mediaControls: true })
+    const next = { ...now, penColor: '00FF00', laserColor: '0000FF', mediaControls: false }
+    expect(writeShowSetupXml(xml, next)).toBe(
+      xml
+        .replace('0000FF', '00FF00')
+        .replace('FF0000', '0000FF')
+        .replace('val="1"', 'val="0"')
+        .replace(
+          '<p:showPr showNarration="1"',
+          '<p:showPr showNarration="1" loop="0" showAnimation="1" useTimings="1"',
+        ),
+    )
+    // none of them there yet
+    const bare = writeShowSetupXml(wrap('<p:showPr><p:present/></p:showPr>'), next)
+    expect(parseShowSetup(bare)).toEqual(next)
+    expect(bare.indexOf('<p:penClr>')).toBeLessThan(bare.indexOf('<p:extLst>'))
+    // a caller that says nothing of them leaves them
+    const { penColor: _p, laserColor: _l, mediaControls: _m, ...rest } = next
+    expect(parseShowSetup(writeShowSetupXml(bare, { ...rest, loop: true }))).toEqual({
+      ...next,
+      loop: true,
+    })
   })
 
   it('leaves a custom show reference alone while the range is not changed', () => {

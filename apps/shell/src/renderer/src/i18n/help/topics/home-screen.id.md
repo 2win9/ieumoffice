@@ -8,7 +8,7 @@ Beranda adalah halaman awal GenOffice: bilah navigasi di sebelah kiri; di sebela
 - **Berbintang**: file yang Anda beri bintang. Arahkan kursor ke baris file lalu klik bintang untuk menambah atau menghapusnya. **Pindahkan ke grup** di menu ⋯ menyortir berkas berbintang ke grup bernama; tampilan Berbintang menyaring menurutnya.
 - **Panduan Pengguna**: membuka panduan ini.
 - **Ask AI**: panel basis pengetahuan — ajukan pertanyaan dan dapatkan jawaban yang mengutip berkas berbintang Anda (lihat di bawah).
-- **Proyek**: folder (proyek) yang bisa dikerjakan AI. Buat proyek atau gunakan folder yang ada, lalu buka salah satunya untuk mengelola instruksi, memori, file, dan obrolannya. Lihat [Proyek](help://projects).
+- **Proyek**: daftar folder (proyek) tempat Anda bekerja. Buat proyek atau gunakan folder yang ada. Klik salah satu untuk membukanya di tab berisi dokumen, konten bersama, dan obrolannya. Tempat lama dan dokumen yang perlu diperiksa ditampilkan di samping namanya. Lihat [Proyek](help://projects).
 - **Folder**: direktori yang Anda tambahkan ke bilah sisi dengan **Tambah folder…**, atau Anda seret ke sana dari aplikasi file. Masing-masing menjadi akar yang bisa Anda buka, buat subfolder di dalamnya, ganti namanya, dan hapus; akar yang jadi luring ditampilkan sebagai tidak tersedia dan bisa dilepas dari daftar. **Folder baru** membuat folder lagi.
 - **Baris di bagian bawah**: menunjukkan apakah AI sudah terhubung — **Hubungkan AI**, atau nama langganan yang terhubung — dan membuka Pengaturan.
 
@@ -64,6 +64,6 @@ Di bawah ubin, tombol **Buka file** membuka pemilih file sistem untuk Word (.doc
 - Bintangi berkas dulu (jenis apa pun yang aplikasi baca); kepala panel menghitung korpus, dan basis kosong mengajak Anda membintangi sesuatu.
 - Jawaban mengutip berkas sumbernya; klik kutipan untuk membuka berkas di editornya.
 - Memerlukan AI yang terhubung; lihat [Koneksi langganan](help://subscription). Percakapan hanya hidup di memori — menutup aplikasi mengakhirinya.
-- Pilih proyek di bawah kotak masukan, maka file di folder itu ikut dicari dan dibaca, dan obrolannya disimpan di folder tersebut sehingga bisa dilanjutkan di editor lain. Tanpa proyek, obrolan hanya hidup di memori, seperti di atas.
+- Ask AI di Beranda tidak memiliki proyek. Untuk bertanya tentang folder sebuah proyek, buka proyek itu dari **Proyek** dan pakai obrolan proyek di tabnya. Obrolan itu disimpan di folder, sehingga bisa dilanjutkan di editor lain.
 - Pencarian berjalan di indeks berkas lokal, seperti pencarian Beranda; berkas yang hilang diam-diam keluar dari korpus.
 - Grup hanya merapikan daftar Berbintang — basis pengetahuan selalu mencakup semua berkas berbintang.

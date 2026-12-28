@@ -5818,6 +5818,170 @@ body.vib .slide-list {
   white-space: nowrap;
 }
 
+/* ── Videos and sounds: the Trim dialog, and the player over the slide ── */
+
+.rb-media-start .gs-dd {
+  width: 128px;
+}
+
+.modal.trim-dialog {
+  width: 480px;
+}
+
+.trim-dialog video {
+  display: block;
+  width: 100%;
+  height: 248px;
+  background: var(--slides-show-black);
+  border-radius: 4px;
+}
+
+.trim-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 10px;
+}
+
+.trim-dialog .trim-play {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.trim-bar {
+  position: relative;
+  flex: 1;
+  height: 28px;
+  margin-inline: 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  /* the bar is a time line: it runs left to right in every language */
+  direction: ltr;
+}
+
+.trim-kept {
+  position: absolute;
+  inset-block: 0;
+  background: var(--accent-soft);
+}
+
+.trim-at {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--text);
+}
+
+.trim-handle {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 8px;
+  margin-left: -4px;
+  border-radius: 3px;
+  background: var(--accent);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.trim-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.trim-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.trim-fields label {
+  width: 132px;
+}
+
+.trim-length {
+  margin-inline-start: auto;
+  line-height: 32px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.media-preview {
+  position: absolute;
+  z-index: 20;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.media-preview.video {
+  background: var(--slides-show-black);
+}
+
+.media-preview video,
+.media-preview audio {
+  width: 100%;
+}
+
+.media-preview video {
+  height: 100%;
+  object-fit: contain;
+}
+
+.media-preview button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--slides-show-pill-bg);
+  color: var(--slides-show-ink);
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.record-audio-dlg .record-audio-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+
+.record-audio-row button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.record-audio-row button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.record-audio-dlg .record-audio-time {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
 /* ── Animation pane (reuses the comments-pane skeleton) ───────────────── */
 
 .anim-pane .comments-list {
@@ -6224,6 +6388,11 @@ button.selection-pane-twisty.open {
 
 .ctx-swatch:hover {
   outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ctx-swatch.on {
+  outline: 2px solid var(--text-secondary);
   outline-offset: 1px;
 }
 
@@ -7627,8 +7796,132 @@ body.show-curtain::after {
   user-select: none;
 }
 
+.slideshow.ss-pointer-hidden {
+  cursor: none;
+}
+
+/* a link under the resting pointer sets its own cursor inline */
+.slideshow.ss-pointer-idle,
+.slideshow.ss-pointer-idle * {
+  cursor: none !important;
+}
+
+/* the pen, the eraser and the laser lie over the slide: with one in hand a press is theirs */
+.slideshow .ss-ink-input {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  touch-action: none;
+}
+
+.slideshow .ss-ink-pen,
+.slideshow .ss-ink-highlighter {
+  cursor: crosshair;
+}
+
+.slideshow .ss-ink-eraser {
+  cursor: cell;
+}
+
+.slideshow .ss-ink-laser {
+  cursor: none;
+}
+
+/* The show's own buttons, faint until the mouse is on them and gone with the resting pointer */
+.slideshow .ss-bar {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 7;
+  display: flex;
+  gap: 6px;
+  line-height: 0;
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+
+.slideshow .ss-bar:hover {
+  opacity: 1;
+}
+
+.slideshow .ss-bar.idle {
+  opacity: 0;
+}
+
+.slideshow .ss-bar-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--slides-show-line-25);
+  border-radius: 50%;
+  background: var(--slides-show-pill-bg);
+  color: var(--slides-show-ink);
+  cursor: pointer;
+}
+
+.slideshow .ss-bar-btn.on {
+  background: var(--slides-pv-accent);
+  border-color: var(--slides-pv-accent);
+}
+
+/* Show Media Controls */
+.slideshow .ss-media-bar {
+  position: absolute;
+  z-index: 6;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--slides-show-pill-bg);
+  color: var(--slides-show-ink);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.slideshow .ss-media-bar button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.slideshow .ss-media-bar input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  accent-color: var(--slides-show-ink);
+}
+
+.slideshow .ss-media-bar .ss-media-volume {
+  flex: 0 0 52px;
+}
+
+.slideshow .ss-media-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .slideshow .ss-frame {
   line-height: 0;
+}
+
+/* Highlight click: the object's box shown inverted for a moment, over the slide */
+.ss-action-flash {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  background: var(--slides-show-white);
+  mix-blend-mode: difference;
 }
 
 /* A page transition is composited on this canvas, laid over the stage of the page entered */
@@ -7745,6 +8038,65 @@ body.show-curtain::after {
   );
   box-shadow: var(--slides-laser-glow);
   pointer-events: none;
+}
+
+/* ── Recording bar (top of the show): what is recorded, the time on this slide and in all ── */
+
+.slideshow .ss-record {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--slides-show-pill-bg);
+  border: 1px solid var(--slides-show-line-15);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--slides-show-ink);
+  z-index: 2;
+}
+
+.slideshow .ss-record-failed {
+  pointer-events: none;
+}
+
+.slideshow .ss-record-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--slides-show-ink-60);
+}
+
+.slideshow .ss-record-dot.on {
+  background: var(--danger);
+}
+
+.slideshow .ss-record-state {
+  font-size: 13px;
+}
+
+.slideshow .ss-record-cur {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.slideshow .ss-record-total {
+  color: var(--slides-show-ink-60);
+  font-size: 12px;
+}
+
+.slideshow .ss-record-btn {
+  font: inherit;
+  font-size: 12px;
+  color: var(--slides-show-ink);
+  background: transparent;
+  border: 1px solid var(--slides-show-line-15);
+  border-radius: 4px;
+  padding: 2px 10px;
+  cursor: pointer;
 }
 
 /* ── Rehearsal timer bar (top of the show: current page dwell + total time) ── */
@@ -8075,8 +8427,13 @@ body.show-curtain::after {
   line-height: 0;
 }
 
-.presenter .pv-stagebox.pv-tool-pen {
+.presenter .pv-stagebox.pv-tool-pen,
+.presenter .pv-stagebox.pv-tool-highlighter {
   cursor: crosshair;
+}
+
+.presenter .pv-stagebox.pv-tool-eraser {
+  cursor: cell;
 }
 
 .presenter .pv-stagebox.pv-tool-laser {
@@ -8327,6 +8684,7 @@ body.show-curtain::after {
 .rb-shape-gallery {
   width: 264px;
   max-height: 320px;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
@@ -8859,38 +9217,143 @@ body.show-curtain::after {
   margin-top: 6px;
 }
 
-/* Set Up Slide Show: stacked advance choices, the seconds field indented under its radio */
-.sus-options {
+/* Action Settings */
+.modal.action-settings-dlg label.dlg-radio {
+  margin-top: 8px;
+}
+
+.action-settings-dlg .dlg-indent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.action-settings-dlg .action-sound-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.action-settings-dlg .action-sound-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.action-settings-dlg .action-show-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: 13px;
+}
+
+.action-settings-dlg .action-show-name {
+  overflow-wrap: anywhere;
+}
+
+.action-settings-dlg .action-show-return {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.action-show-dlg .action-slide-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.action-show-dlg .action-show-list {
+  min-width: 280px;
+  max-height: 220px;
+  margin-bottom: 10px;
+}
+
+/* Set Up Slide Show: how it is shown and with what on the left, which slides and how they move on the right */
+.modal.sus-dlg {
+  width: 640px;
+}
+
+.sus-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 28px;
+}
+
+.sus-dlg fieldset {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 12px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: none;
 }
 
-.sus-legend {
+.sus-dlg legend {
+  padding: 0;
+  margin-bottom: 8px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-dim);
 }
 
-.modal .sus-indent {
-  margin: 0 0 0 24px;
-}
-
-.modal label.sus-seconds {
+.modal.sus-dlg label.dlg-check {
   margin: 0;
 }
 
-.modal .sus-seconds input {
-  width: 96px;
+.sus-row,
+.sus-color {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
 }
 
+.sus-color span:first-child {
+  flex: 1;
+}
+
+.sus-color .fp-color-well-wrap {
+  flex: none;
+  width: 72px;
+}
+
+.sus-row .dlg-radio {
+  flex: none;
+  white-space: nowrap;
+}
+
+.modal .sus-row input[type='text'] {
+  width: 52px;
+  margin: 0;
+}
+
+.modal .sus-row input[aria-invalid='true'],
 .modal .sus-seconds input[aria-invalid='true'] {
   border-color: var(--danger);
 }
 
-.modal .sus-session {
-  margin: 12px 0 16px;
+.modal .sus-row select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.modal .sus-indent {
+  margin: 0 0 0 20px;
+}
+
+.modal label.sus-seconds {
+  margin: 0 0 6px;
+}
+
+.modal .sus-seconds input {
+  width: 96px;
 }
 
 .dlg-danger {

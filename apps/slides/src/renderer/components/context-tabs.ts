@@ -4,7 +4,7 @@ import type { RenderNode } from '@genoffice/pptx-render'
 export type ContextElementType =
   'table' | 'chart' | 'picture' | 'shape' | 'textShape' | 'mixed' | null
 export type ContextTab =
-  'tableDesign' | 'tableLayout' | 'chartDesign' | 'pictureFormat' | 'shapeFormat'
+  'tableDesign' | 'tableLayout' | 'chartDesign' | 'pictureFormat' | 'playback' | 'shapeFormat'
 /** Canvas request to activate a contextual tab (seq distinguishes repeated requests for the same tab) */
 export interface ContextTabRequest {
   tab: ContextTab
@@ -39,12 +39,17 @@ const TABS: Record<NonNullable<ContextElementType>, ContextTab[]> = {
   textShape: ['shapeFormat'],
 }
 
+/** a video or a sound is a picture that also plays */
+const MEDIA_TABS: ContextTab[] = ['pictureFormat', 'playback']
+
 /**
  * The tabs that come beside the others for what is selected. They are only shown: the tab that is up
  * stays, as in PowerPoint, until one of them is asked for.
  */
-export const contextTabsFor = (type: ContextElementType | undefined): ContextTab[] =>
-  type ? TABS[type] : NO_TABS
+export const contextTabsFor = (
+  type: ContextElementType | undefined,
+  media = false,
+): ContextTab[] => (media ? MEDIA_TABS : type ? TABS[type] : NO_TABS)
 
 /** Tab a double-click on a non-text object jumps to (PowerPoint opens the object's tools) */
 export function contextualTabFor(node: RenderNode): ContextTab | null {

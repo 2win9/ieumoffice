@@ -15,14 +15,22 @@ import {
   animDefaultDuration,
   animTargets,
   elementDurableId,
+  elementSpid,
+  getMediaStart,
   getSlideAnimations,
   groupChildDurableId,
   isMediaEffect,
+  setMediaPlayback,
+  setMediaStart,
   setSlideAnimations,
   type AnimClass,
   type AnimDirection,
   type AnimEffectKind,
   type AnimTrigger,
+  type MediaPlayback,
+  type MediaPlaybackPatch,
+  type MediaStart,
+  type PictureElement,
   type Slide,
   type SlideAnimation,
   type SlideElement,
@@ -464,5 +472,92 @@ register({
       setSlideAnimations(slide, anims)
     }
     return { op, after: { seq: to, count: anims.length } }
+  },
+})
+
+// ── setMediaPlayback (the Playback tab of a video or a sound) ──
+
+const PLAYBACK_FLAGS = ['muted', 'loop', 'rewind', 'hideWhenStopped', 'fullScreen'] as const
+const PLAYBACK_TIMES = ['trimStartMs', 'trimEndMs', 'fadeInMs', 'fadeOutMs'] as const
+const MEDIA_STARTS: readonly MediaStart[] = ['click', 'auto', 'whenClicked']
+
+function parsePlayback(op: Op): { patch: MediaPlaybackPatch; start?: MediaStart } {
+  const patch: Partial<Record<keyof MediaPlayback, number | boolean>> = {}
+  const bad = (field: string, what: string): never => {
+    throw new GuidedError(`op "${op.op}": "${field}" must be ${what}.`)
+  }
+  for (const field of PLAYBACK_FLAGS) {
+    const v = op[field]
+    if (v === undefined) continue
+    patch[field] = typeof v === 'boolean' ? v : bad(field, 'true or false')
+  }
+  for (const field of PLAYBACK_TIMES) {
+    const v = op[field]
+    if (v === undefined) continue
+    patch[field] =
+      typeof v === 'number' && Number.isFinite(v) && v >= 0
+        ? Math.round(v)
+        : bad(field, '0 or more milliseconds')
+  }
+  if (op.volume !== undefined) {
+    const v = op.volume
+    patch.volume =
+      typeof v === 'number' && v >= 0 && v <= 1 ? v : bad('volume', 'from 0 (silent) to 1 (full)')
+  }
+  if (op.slides !== undefined) {
+    const v = op.slides
+    patch.slides =
+      typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 999
+        ? v
+        : bad('slides', 'a count from 1 (its own slide alone) to 999 (to the end)')
+  }
+  const start = MEDIA_STARTS.find((s) => s === op.start)
+  if (op.start !== undefined && !start) bad('start', `one of [${MEDIA_STARTS.join(', ')}]`)
+  if (!start && Object.keys(patch).length === 0) {
+    throw new GuidedError(
+      `op "${op.op}" needs at least one of start, volume, slides, ${[...PLAYBACK_FLAGS, ...PLAYBACK_TIMES].join(', ')}.`,
+    )
+  }
+  return { patch: patch as MediaPlaybackPatch, ...(start ? { start } : {}) }
+}
+
+function resolveMedia(ctx: OpContext, op: Op): { slide: Slide; el: PictureElement } {
+  const { slide, el } = resolveElement(ctx, op)
+  if (el.type !== 'picture' || !el.media) {
+    throw new GuidedError(
+      `op "${op.op}" only applies to a video or audio element on the slide itself; "${el.id}" is a ${el.type}.`,
+    )
+  }
+  if (el.media.kind === 'audio' && op.fullScreen === true) {
+    throw new GuidedError(`op "${op.op}": a sound has no "fullScreen".`)
+  }
+  return { slide, el }
+}
+
+register({
+  name: 'setMediaPlayback',
+  validate(op, ctx) {
+    resolveMedia(ctx, op)
+    parsePlayback(op)
+  },
+  apply(op, ctx): OpRecord {
+    const { slide, el } = resolveMedia(ctx, op)
+    const { patch, start } = parsePlayback(op)
+    // first: how long the effect lasts goes by them
+    setMediaPlayback(ctx.opened, slide, el, patch)
+    const now = getMediaStart(slide, elementSpid(el)!)
+    const at = start ?? (patch.slides !== undefined && now !== 'whenClicked' ? now : undefined)
+    if (at) {
+      const length = op.lengthMs
+      setMediaStart(
+        slide,
+        el,
+        at,
+        typeof length === 'number' && Number.isFinite(length) && length > 0
+          ? Math.round(length)
+          : undefined,
+      )
+    }
+    return { op }
   },
 })

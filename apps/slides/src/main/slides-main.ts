@@ -151,7 +151,7 @@ import {
   getSlideTransitionOptions,
   animTargets,
   mediaCallSpids,
-  readShowSetup,
+  narrationSpids,
   setSlideAnimations,
   readSlideSoundBytes,
   readSlideTransitionSoundBytes,
@@ -216,6 +216,7 @@ import {
   atomicWriteVia,
   withDocumentWriteLock,
 } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import {
   decryptOfficeFile,
   encryptOoxml,
@@ -322,7 +323,6 @@ import type {
   SetTransitionOp,
   SetTransitionOptionsOp,
   SetTransitionSoundOp,
-  DeckShowSetup,
   ShowTiming,
   TransitionInfo,
   TransitionSound,
@@ -363,7 +363,6 @@ import {
   makeMediaResolver,
   markMetaDirty,
   playedMedia,
-  playedMediaUrl,
   pushHistory,
   rebuildSlide,
   readSlideMedia,
@@ -397,6 +396,9 @@ import { registerTemplateCoverIpc } from './template-cover'
 import { registerTableIpc } from './table-ipc'
 import { registerMasterIpc } from './master-ipc'
 import { registerObjectsIpc } from './objects-ipc'
+import { registerShowIpc } from './show-ipc'
+import { registerActionsIpc } from './actions-ipc'
+import { AV_MIME, hiddenMediaIds, registerMediaIpc } from './media-ipc'
 import { registerThemeColorsIpc } from './theme-colors-ipc'
 import { registerViewIpc } from './view-ipc'
 
@@ -601,6 +603,12 @@ function showDeck(wcId: number, session: Session | undefined): void {
   if (before && before !== session) closeFilesOf(sessionParts(before), keptParts())
 }
 
+/** Another part of the app is about to replace this file, which Windows refuses while a deck has
+ *  it open. The decks shown keep what they still need of it in memory. */
+export function letGoOfDeckFile(path: string): void {
+  keepInMemory(path, keptParts())
+}
+
 /** What was copied before may have been the last to need the file of a deck. */
 function copy(change: () => void): void {
   const before = copiedParts()
@@ -681,6 +689,11 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
   // now that the deck reads as saved, so a copy written during the steps
   // above (it still looked unsaved) goes too
   recoveryCopiesSaved(session, previousPath)
+  // every window of the deck shows the same document; one of them stands for it
+  const [webContentsId] = attachedIds(session)
+  if (webContentsId !== undefined) {
+    noteDocumentWritten({ path: session.path, webContentsId, auto: false })
+  }
 }
 
 const RECENT_PATH = () => join(app.getPath('userData'), 'slides-recent.json')
@@ -2004,6 +2017,15 @@ export function registerSlidesIpc(): void {
     fill: fillPatch,
   })
   registerObjectsIpc(sessionTxn)
+  registerShowIpc(sessionTxn)
+  registerMediaIpc(sessionTxn, async (options) => {
+    const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
+    return r.canceled ? null : (r.filePath ?? null)
+  })
+  registerActionsIpc(sessionTxn, async (options) => {
+    const r = await showOpenDialogWithMemory(dialog, dialogParent(), options)
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  })
   registerThemeColorsIpc({
     txn: sessionTxn,
     redraw: (session, fitWidthPx) => {
@@ -4650,38 +4672,6 @@ export function registerSlidesIpc(): void {
     },
   )
 
-  // Double-click playback: where the player finds an audio/video element (external links return as-is)
-  const AV_MIME: Record<string, string> = {
-    mp4: 'video/mp4',
-    m4v: 'video/mp4',
-    // Chromium refuses to even load video/quicktime, but demuxes QuickTime bytes
-    // fine through the ISO-BMFF path when served as video/mp4
-    mov: 'video/mp4',
-    webm: 'video/webm',
-    avi: 'video/x-msvideo',
-    mp3: 'audio/mpeg',
-    wav: 'audio/wav',
-    m4a: 'audio/mp4',
-    aac: 'audio/aac',
-    ogg: 'audio/ogg',
-  }
-  ipcMain.handle('slides:media-data', (e, slideIndex: number, sourceId: string) => {
-    const session = sessions.get(e.sender.id)
-    const slide = session?.opened.deck.slides[slideIndex]
-    if (!session || !slide) return null
-    const el = slide.elements.find((x) => x.id === sourceId)
-    if (!el || el.type !== 'picture') return null
-    const media = (
-      el as { media?: { kind: 'video' | 'audio'; target?: string; external?: boolean } }
-    ).media
-    if (!media?.target) return null
-    if (media.external) return { kind: media.kind, dataUrl: media.target }
-    const ext = media.target.split('.').pop()?.toLowerCase() ?? ''
-    const mime = AV_MIME[ext] ?? (media.kind === 'video' ? 'video/mp4' : 'audio/mpeg')
-    const url = playedMediaUrl(session.opened, media.target, mime)
-    return url && { kind: media.kind, dataUrl: url }
-  })
-
   // Media recorded by the renderer (screen-recording webm) or dropped on the canvas: placed like an inserted file
   ipcMain.handle('slides:add-media-bytes', async (event, op: AddMediaBytesOp) => {
     const session = sessions.get(event.sender.id)
@@ -4943,7 +4933,9 @@ export function registerSlidesIpc(): void {
     (sessions.get(e.sender.id)?.opened.deck.slides ?? []).map((slide) => {
       const { advanceOnClick, ...options } = getSlideTransitionOptions(slide)
       const called = mediaCallSpids(slide)
+      const narration = new Set(narrationSpids(slide))
       const targets = called.length ? animTargets(slide) : null
+      const hidden = hiddenMediaIds(slide)
       return {
         advanceMs: getSlideAdvanceTime(slide),
         advanceOnClick,
@@ -4952,16 +4944,17 @@ export function registerSlidesIpc(): void {
         ...(targets
           ? { mediaCallIds: called.flatMap((spid) => targets.get(spid)?.el.id ?? []) }
           : {}),
+        ...(hidden.length ? { hiddenMediaIds: hidden } : {}),
+        ...(narration.size
+          ? {
+              narrationIds: slide.elements
+                .filter((el) => narration.has(elementSpid(el) ?? -1))
+                .map((el) => el.id),
+            }
+          : {}),
       }
     }),
   )
-
-  ipcMain.handle('slides:get-show-setup', (e): DeckShowSetup | null => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const { useTimings, loop } = readShowSetup(session.opened)
-    return { useTimings, loop }
-  })
 
   ipcMain.handle('slides:set-transition-options', (e, op: SetTransitionOptionsOp) => {
     const session = sessions.get(e.sender.id)
@@ -5482,6 +5475,7 @@ export function registerSlidesIpc(): void {
       // but the renderer still expects the render tree in the response.
       commitSaved(session.opened)
       if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+      noteDocumentWritten({ path: session.path, webContentsId: e.sender.id, auto: auto === true })
       return {
         ok: true,
         path: session.path,
@@ -5526,6 +5520,7 @@ export function registerSlidesIpc(): void {
       recoveryCopiesSaved(session, '')
       commitSaved(session.opened)
       if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+      noteDocumentWritten({ path: session.path, webContentsId: e.sender.id, auto: false })
       return {
         ok: true,
         path: written,
@@ -5575,6 +5570,7 @@ export function registerSlidesIpc(): void {
       // after the deck reads as saved: a copy a pass wrote while the steps
       // above awaited (the deck still looked unsaved) is removed too
       recoveryCopiesSaved(session, previousPath)
+      noteDocumentWritten({ path: session.path, webContentsId: e.sender.id, auto: false })
       return {
         ok: true,
         path: target,

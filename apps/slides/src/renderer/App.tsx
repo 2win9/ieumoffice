@@ -22,6 +22,7 @@ import type {
   LinkTargetOp,
   MasterEnterResult,
   MasterViewKind,
+  MediaData,
   OpenFailure,
   OpenResult,
   PasteSlideMode,
@@ -73,7 +74,8 @@ import { runHeadlessPdfExport } from './headless-export'
 import { syncPrivateFonts } from './doc-fonts'
 import { toPickerHex } from './color-input'
 import { InkOverlay } from './InkOverlay'
-import { inkNodesOf, type InkPenSettings, type InkStroke, type InkTool } from './ink'
+import { inkNodesOf, type InkPenSettings, type InkPoint, type InkStroke, type InkTool } from './ink'
+import type { EraserKind } from './ink-erase'
 import type { SlideThemePreset } from './themes'
 import { Ribbon, type FormatCmd, type SlidesViewMode } from './components/Ribbon'
 import {
@@ -85,9 +87,11 @@ import {
 import { SlideShowView } from './components/SlideShowView'
 import { IconNotes, IconPlayBoxed } from './components/icons'
 import { PresenterView } from './components/PresenterView'
+import { ActionSettingsDialog } from './components/ActionSettingsDialog'
 import { CustomShowDialog } from './components/CustomShowDialog'
 import { SetUpShowDialog } from './components/SetUpShowDialog'
-import { DEFAULT_SHOW_SETUP, isSetUp, showSetupOf, type ShowSetup } from './show-auto-advance'
+import { DEFAULT_SHOW_SETUP, showSetupOf, type ShowSetup } from './show-auto-advance'
+import type { ShowInk } from './show-ink'
 import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import { renderSlidesToPngBase64 } from './export-render'
 import { PrintDialog } from './components/PrintDialog'
@@ -101,7 +105,7 @@ import type { DocumentPasswordStatus } from '@genoffice/electron-utils/document-
 import '@genoffice/ui/image-dialogs.css'
 import '@genoffice/ui/document-password.css'
 import { FindReplaceDialog } from './components/FindReplaceDialog'
-import { formatClock, type CustomShow } from './slideshow-utils'
+import { formatClock, fromStoredShows, type CustomShow } from './slideshow-utils'
 import { ContextMenu } from './components/ContextMenu'
 import { ShapeGalleryPopover } from './components/ShapeGalleryPopover'
 import { PasteOptionsFloater } from './components/PasteOptionsFloater'
@@ -137,6 +141,7 @@ import {
   createWheelPager,
   createZoomWheelClassifier,
   printLayoutText,
+  useAlignMarks,
   useAutoSavePref,
   useSplitPaneFocusPing,
   type AiScopeQuoteData,
@@ -174,7 +179,13 @@ import { ToastHost } from './components/toast'
 import { showToast } from './components/toast-bus'
 import { t, useI18n } from './i18n/locale'
 import { AiPanel } from './ai/AiPanel'
-import { markedNodeIds, slideKey, type DeckMarks } from './ai/run-changes'
+import {
+  alignedDeckMarks,
+  joinDeckMarks,
+  markedNodeIds,
+  slideKey,
+  type DeckMarks,
+} from './ai/run-changes'
 import { useAiDock } from './ai/use-ai-dock'
 import { ChartDataDialog } from './components/ChartDataDialog'
 import type { BrushFormat } from './format-brush'
@@ -194,8 +205,10 @@ import type {
   EditCaret,
   EditingState,
   HfDialogState,
+  ActionDialogState,
   LinkDialogState,
   RedactDialogState,
+  PresenterState,
   SlideShowState,
   EditPointsState,
   UngroupedSet,
@@ -244,6 +257,10 @@ import { fontStatusOf, pickedText, textOf, type FontStatus } from './picked-text
 import { useMotion } from './use-motion'
 import { useNewObjectLook } from './use-new-object-look'
 import { usePictureTools } from './use-picture-tools'
+import { useMediaTools } from './use-media-tools'
+import type { NarrationTake } from './narration/use-recording'
+import { RecordAudioDialog } from './components/RecordAudioDialog'
+import { MediaPreview } from './components/MediaPreview'
 import { defaultNewGrid } from './use-grid-guides'
 import { useViewTools } from './use-view-tools'
 import { useThemeColors } from './use-theme-colors'
@@ -443,6 +460,9 @@ export function App() {
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   /** What the AI panel's last run changed: marked on the canvas and the thumbnails, screen only */
   const [aiMarks, setAiMarks] = useState<DeckMarks | null>(null)
+  /** What an alignment changed: drawn the same, kept apart from what the AI panel marks and clears */
+  const [alignedMarks, setAlignedMarks] = useState<DeckMarks | null>(null)
+  const shownMarks = joinDeckMarks(aiMarks, alignedMarks)
   // Armed shape draw mode (ribbon gallery pick); null = normal selection behavior
   const [drawKind, setDrawKind] = useState<InsertKind | null>(null)
   const drawLook = useNewObjectLook(drawKind, current)
@@ -574,6 +594,7 @@ export function App() {
   const [showAnimPane, setShowAnimPane] = useState(false)
   const [showSelPane, setShowSelPane] = useState(false)
   const [inkTool, setInkTool] = useState<InkTool>('select')
+  const [inkEraser, setInkEraser] = useState<EraserKind>('stroke')
   const [inkPen, setInkPen] = useState<InkPenSettings>({ color: 'C00000', width: 2 })
   const [inkHighlighter, setInkHighlighter] = useState<InkPenSettings>({
     color: 'FFFF00',
@@ -607,16 +628,19 @@ export function App() {
   //    customOrder = custom show playback sequence; rehearse = rehearsal timing mode) ────────
   const [slideShow, setSlideShow] = useState<SlideShowState | null>(null)
   /** Presenter view (single-window version; mutually exclusive with slideShow) */
-  const [presenter, setPresenter] = useState<{ startAt: number } | null>(null)
-  // ── Custom shows: document-level list (persisted to localStorage by file path) + management dialog ──
+  const [presenter, setPresenter] = useState<PresenterState | null>(null)
+  // ── Custom shows: the file's list + management dialog ──
   const [customShows, setCustomShows] = useState<CustomShow[]>([])
   const [customShowDlgOpen, setCustomShowDlgOpen] = useState(false)
-  // ── Set Up Slide Show: auto-advance/loop for this editor session only (never written to the file) ──
+  // ── Set Up Slide Show: the file's, and the one time for every slide chosen for this session ──
   const [showSetup, setShowSetup] = useState<ShowSetup>(DEFAULT_SHOW_SETUP)
   const [setUpShowDlgOpen, setSetUpShowDlgOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   /** Per-page dwell seconds awaiting confirmation after rehearsal (non-null shows the "save?" confirmation dialog) */
   const [pendingRehearse, setPendingRehearse] = useState<number[] | null>(null)
+  /** A recorded show, waiting for the same */
+  const [pendingRecording, setPendingRecording] = useState<NarrationTake | null>(null)
+  const [recordAudioOpen, setRecordAudioOpen] = useState(false)
   const [showRuler, setShowRuler] = useState(false)
   const [formatRequest, setFormatRequest] = useState<'size' | 'textbox' | null>(null)
   // PowerPoint model: the notes pane is SHOWN by default (type in place); the
@@ -685,6 +709,7 @@ export function App() {
   const [annotationsNonce, setAnnotationsNonce] = useState(0)
   // ── Insert tab extensions: dialogs + screen recording ──────────────────────
   const [linkDialog, setLinkDialog] = useState<LinkDialogState | null>(null)
+  const [actionDialog, setActionDialog] = useState<ActionDialogState | null>(null)
   const [redactDialog, setRedactDialog] = useState<RedactDialogState | null>(null)
   const [hfDialog, setHfDialog] = useState<HfDialogState | null>(null)
   const [zoomDialog, setZoomDialog] = useState<zoomActions.ZoomMode | null>(null)
@@ -729,6 +754,10 @@ export function App() {
     if (!same) setSelectedSlides(selectedSlides)
   }, [selectedSlides, slideSelRaw])
   const hasDoc = !!slide
+  // aiPanelKey counts the decks this window opened
+  useAlignMarks(hasDoc ? aiPanelKey : null, (marks) =>
+    setAlignedMarks(alignedDeckMarks(slides, marks)),
+  )
 
   /// True when no slide carries real content (only master decorations and
   /// untouched empty placeholders) — the ribbon's one-click AI actions grey out.
@@ -1991,17 +2020,17 @@ export function App() {
   })
   const { setAnimations } = motion.ctx
 
-  // the show starts out as the file says it plays; what is chosen after that is for this session
+  // the show runs as the file says; read again when an undo may have changed it
   useEffect(() => {
     if (!hasDoc) return
     let stale = false
     void window.slidesApi.getShowSetup().then((file) => {
-      if (!stale) setShowSetup(showSetupOf(file))
+      if (!stale) setShowSetup((now) => showSetupOf(file, now.everySec))
     })
     return () => {
       stale = true
     }
-  }, [hasDoc, path])
+  }, [hasDoc, path, annotationsNonce, slides.length])
 
   /** An edit after which the slide was read anew: what plays on it is named by other ids */
   const objectsEdit = useCallback(async (edit: (ctx: ActionCtx) => Promise<void>) => {
@@ -2047,33 +2076,61 @@ export function App() {
     [],
   )
   const exitSlideShow = useCallback(
-    (lastIndex: number) => showActions.exitSlideShow(ctxRef.current, lastIndex),
+    (lastIndex: number, ink?: ShowInk) => showActions.exitSlideShow(ctxRef.current, lastIndex, ink),
+    [],
+  )
+  const switchShowToPresenter = useCallback(
+    (lastIndex: number, ink?: ShowInk) =>
+      showActions.switchShowToPresenter(ctxRef.current, lastIndex, ink),
     [],
   )
 
-  // ── Custom shows: load the document's list on document switch (no path = unsaved new document, memory-only) ──
+  // ── Custom shows: the file's list, read again when an undo or a deleted slide may have changed it ──
+  const fileCustomShows = useRef('[]')
+  const customShowsRef = useRef(customShows)
+  customShowsRef.current = customShows
   useEffect(() => {
     setCustomShowDlgOpen(false)
-    if (!path) {
+  }, [path, annotationsNonce, slides.length])
+  useEffect(() => {
+    if (!hasDoc) {
       setCustomShows([])
       return
     }
-    try {
-      const raw = localStorage.getItem(`ai-slides-custom-shows:${path}`)
-      const parsed: unknown = raw ? JSON.parse(raw) : []
-      setCustomShows(Array.isArray(parsed) ? (parsed as CustomShow[]) : [])
-    } catch {
-      setCustomShows([])
+    let stale = false
+    void window.slidesApi.getCustomShows().then((answer) => {
+      if (stale) return
+      const stored = answer ?? []
+      fileCustomShows.current = JSON.stringify(stored)
+      if (stored.length > 0 || !path) {
+        setCustomShows(fromStoredShows(stored))
+        return
+      }
+      // shows made before they were kept in the file: shown here, written at the next change
+      try {
+        const old: unknown = JSON.parse(
+          localStorage.getItem(`ai-slides-custom-shows:${path}`) ?? '[]',
+        )
+        setCustomShows(Array.isArray(old) ? (old as CustomShow[]) : [])
+      } catch {
+        setCustomShows([])
+      }
+    })
+    return () => {
+      stale = true
     }
-  }, [path])
+  }, [hasDoc, path, annotationsNonce, slides.length])
 
-  const updateCustomShows = useCallback(
-    (shows: CustomShow[]) => showActions.updateCustomShows(ctxRef.current, shows),
+  const commitCustomShows = useCallback(
+    () => showActions.commitCustomShows(ctxRef.current, customShowsRef.current, fileCustomShows),
     [],
   )
   const playCustomShow = useCallback(
-    (show: CustomShow) => showActions.playCustomShow(ctxRef.current, show),
-    [],
+    (show: CustomShow) => {
+      void commitCustomShows()
+      showActions.playCustomShow(ctxRef.current, show)
+    },
+    [commitCustomShows],
   )
   const startRehearseShow = useCallback(() => showActions.startRehearseShow(ctxRef.current), [])
   const onRehearseDone = useCallback(
@@ -2081,16 +2138,22 @@ export function App() {
     [],
   )
   const saveRehearseTimings = useCallback(() => showActions.saveRehearseTimings(ctxRef.current), [])
+  const onRecordDone = useCallback(
+    (take: Promise<NarrationTake | null>) => showActions.onRecordDone(ctxRef.current, take),
+    [],
+  )
   const startPresenterView = useCallback(
     (fromStart: boolean) => showActions.startPresenterView(ctxRef.current, fromStart),
     [],
   )
   const exitPresenterView = useCallback(
-    (lastIndex: number) => showActions.exitPresenterView(ctxRef.current, lastIndex),
+    (lastIndex: number, ink?: ShowInk) =>
+      showActions.exitPresenterView(ctxRef.current, lastIndex, ink),
     [],
   )
   const switchPresenterToShow = useCallback(
-    (lastIndex: number) => showActions.switchPresenterToShow(ctxRef.current, lastIndex),
+    (lastIndex: number, ink?: ShowInk) =>
+      showActions.switchPresenterToShow(ctxRef.current, lastIndex, ink),
     [],
   )
   const toggleHidden = useCallback(
@@ -2654,16 +2717,12 @@ export function App() {
   )
 
   // Audio/video playback overlay: triggered by double-clicking a media element, closed on page switch/Escape
-  const [mediaPlay, setMediaPlay] = useState<{
-    sourceId: string
-    kind: 'video' | 'audio'
-    dataUrl: string
-  } | null>(null)
+  const [mediaPlay, setMediaPlay] = useState<{ sourceId: string; media: MediaData } | null>(null)
   useEffect(() => setMediaPlay(null), [current])
   const startMediaPlayback = useCallback(
     async (sourceId: string) => {
       const r = await window.slidesApi.getMediaData(current, sourceId)
-      if (r) setMediaPlay({ sourceId, ...r })
+      if (r) setMediaPlay({ sourceId, media: r })
     },
     [current],
   )
@@ -3328,6 +3387,11 @@ export function App() {
     view: { slide, current, selectedIds, tableSelection, editingCell },
   })
 
+  const mediaTools = useMediaTools({
+    ctxRef,
+    view: { slide, current, selectedIds },
+    onPlay: (sourceId) => void startMediaPlayback(sourceId),
+  })
   const pictureTools = usePictureTools({
     ctxRef,
     view: { slide, current, selectedIds, findNodeCtx, enteredGroupId, cropTarget },
@@ -3400,10 +3464,15 @@ export function App() {
     setSlideShow,
     presenter,
     setPresenter,
+    showSetup,
+    setShowSetup,
+    customShows,
     setCustomShows,
     setCustomShowDlgOpen,
     pendingRehearse,
     setPendingRehearse,
+    pendingRecording,
+    setPendingRecording,
     sections,
     setSections,
     renamingSec,
@@ -3420,6 +3489,7 @@ export function App() {
     setEditPointsTarget,
     commitEditPoints,
     linkDialog,
+    setActionDialog,
     setLinkDialog,
     redactDialog,
     setRedactDialog,
@@ -3499,8 +3569,15 @@ export function App() {
     [],
   )
   const eraseInk = useCallback(
-    (sourceIds: string[]) => arrangeActions.eraseInk(ctxRef.current, sourceIds),
+    (sourceIds: string[], keep: InkStroke[]) =>
+      arrangeActions.eraseInk(ctxRef.current, sourceIds, keep),
     [],
+  )
+  const eraseInkPath = useCallback(
+    async (path: InkPoint[]) => {
+      if (inkEraser !== 'stroke') await arrangeActions.eraseInkPath(ctxRef.current, inkEraser, path)
+    },
+    [inkEraser],
   )
   const inkCount = useMemo(() => (slide ? inkNodesOf(slide).length : 0), [slide])
   const clearInk = useCallback(() => arrangeActions.clearInk(ctxRef.current), [])
@@ -3690,16 +3767,27 @@ export function App() {
         onChangeCase={(mode) => styleActions.onChangeCase(ctxRef.current, mode)}
         onHighlight={(hex) => styleActions.onHighlight(ctxRef.current, hex)}
         onLetterSpacing={(pt) => styleActions.onLetterSpacing(ctxRef.current, pt)}
-        onSlideShow={startSlideShow}
-        onPresenterView={startPresenterView}
-        onCustomShow={() => setCustomShowDlgOpen(true)}
-        onRehearse={startRehearseShow}
-        onSetUpShow={() => setSetUpShowDlgOpen(true)}
-        showSetupActive={isSetUp(showSetup)}
-        currentHidden={!!slide?.hidden}
-        onToggleHidden={() => void toggleHidden()}
+        show={{
+          setup: showSetup,
+          onSetup: (patch) =>
+            void showActions.applyShowSetup(ctxRef.current, { ...showSetup, ...patch }),
+          onSlideShow: startSlideShow,
+          onPresenterView: () => startPresenterView(true),
+          onCustomShow: () => setCustomShowDlgOpen(true),
+          onSetUpShow: () => setSetUpShowDlgOpen(true),
+          onRehearse: startRehearseShow,
+          onRecord: (fromStart) => showActions.startRecordShow(ctxRef.current, fromStart),
+          onClearNarration: (all) => void showActions.clearNarration(ctxRef.current, all),
+          currentHidden: !!slide?.hidden,
+          onToggleHidden: () => void toggleHidden(),
+        }}
         inkTool={inkTool}
         onInkTool={onInkTool}
+        inkEraser={inkEraser}
+        onInkEraser={(kind) => {
+          setInkEraser(kind)
+          if (inkTool !== 'eraser') onInkTool('eraser')
+        }}
         inkPen={inkPen}
         onInkPen={setInkPen}
         inkHighlighter={inkHighlighter}
@@ -3725,12 +3813,14 @@ export function App() {
         onInsertWordArt={(preset) => void insertWordArt(preset)}
         onInsertField={(type) => void insertField(type)}
         onOpenLink={() => void openLinkDialog()}
+        onOpenAction={() => void insertActions.openActionSettings(ctxRef.current)}
         onOpenZoom={setZoomDialog}
         hasSections={sections.length > 0}
         slideCount={slides.length}
         currentSlide={current}
         onOpenHeaderFooter={() => void openHeaderFooter()}
         onInsertMedia={(kind) => void insertMediaFile(kind)}
+        onRecordAudio={() => setRecordAudioOpen(true)}
         onInsertModel3d={() => void insertModel3dFile()}
         recording={recording}
         onToggleScreenRecord={() => void toggleScreenRecord()}
@@ -3878,6 +3968,7 @@ export function App() {
             : null
         }
         pictures={pictureTools.ribbon}
+        media={mediaTools.ribbon}
         onPictureCutout={startCutout}
         onPictureReplace={() => void replacePicture()}
         onPictureRotate={(delta) => void rotateSelected(delta)}
@@ -4118,7 +4209,7 @@ export function App() {
                               data-index={i}
                               role="option"
                               aria-selected={selectedSlides.includes(i)}
-                              className={`thumb ${i === current ? 'active' : selectedSlides.includes(i) ? 'selected' : ''} ${s.hidden ? 'thumb-hidden' : ''}${aiMarks?.has(slideKey(s, i)) ? ' thumb-ai-changed' : ''}${thumbDragCls(i)}`}
+                              className={`thumb ${i === current ? 'active' : selectedSlides.includes(i) ? 'selected' : ''} ${s.hidden ? 'thumb-hidden' : ''}${shownMarks?.has(slideKey(s, i)) ? ' thumb-ai-changed' : ''}${thumbDragCls(i)}`}
                               data-tip={s.hidden ? t('appThumbHiddenTitle') : undefined}
                               {...thumbDragProps(i)}
                               onClick={(e) => selectThumb(i, e)}
@@ -4363,7 +4454,7 @@ export function App() {
                               slide={slide}
                               snap={viewTools.snap}
                               selectedIds={selectedIds}
-                              aiMarkedIds={markedNodeIds(slide, current, aiMarks)}
+                              aiMarkedIds={markedNodeIds(slide, current, shownMarks)}
                               onSelect={handleCanvasSelect}
                               onEditText={startEdit}
                               onTransform={onTransform}
@@ -4516,60 +4607,12 @@ export function App() {
                               />
                             )}
                             {mediaPlay && mediaPlayNode && (
-                              <div
-                                style={{
-                                  position: 'absolute',
-                                  left: mediaPlayNode.box.x,
-                                  top: mediaPlayNode.box.y,
-                                  width: mediaPlayNode.box.w,
-                                  height:
-                                    mediaPlay.kind === 'video'
-                                      ? mediaPlayNode.box.h
-                                      : Math.max(mediaPlayNode.box.h, 40),
-                                  zIndex: 20,
-                                  background: mediaPlay.kind === 'video' ? '#000' : 'transparent',
-                                  borderRadius: 4,
-                                  overflow: 'hidden',
-                                  boxShadow: '0 2px 12px rgba(0,0,0,.35)',
-                                }}
-                              >
-                                {mediaPlay.kind === 'video' ? (
-                                  <video
-                                    src={mediaPlay.dataUrl}
-                                    controls
-                                    autoPlay
-                                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                                  />
-                                ) : (
-                                  <audio
-                                    src={mediaPlay.dataUrl}
-                                    controls
-                                    autoPlay
-                                    style={{ width: '100%' }}
-                                  />
-                                )}
-                                <button
-                                  onClick={() => setMediaPlay(null)}
-                                  data-tip={t('appMediaCloseTitle')}
-                                  aria-label={t('appMediaCloseTitle')}
-                                  style={{
-                                    position: 'absolute',
-                                    top: 4,
-                                    right: 4,
-                                    width: 22,
-                                    height: 22,
-                                    lineHeight: '20px',
-                                    padding: 0,
-                                    border: 'none',
-                                    borderRadius: '50%',
-                                    background: 'rgba(0,0,0,.55)',
-                                    color: '#fff',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  ×
-                                </button>
-                              </div>
+                              <MediaPreview
+                                key={mediaPlay.sourceId}
+                                media={mediaPlay.media}
+                                box={mediaPlayNode.box}
+                                onClose={() => setMediaPlay(null)}
+                              />
                             )}
                             {motion.overlay}
                             {pictureTools.overlay}
@@ -4594,7 +4637,10 @@ export function App() {
                                   inkTool === 'highlighter' ? inkHighlighter.width : inkPen.width
                                 }
                                 onCommit={(stroke) => void commitInk(stroke)}
-                                onErase={(ids) => void eraseInk(ids)}
+                                onErase={(ids, keep) => void eraseInk(ids, keep)}
+                                eraser={inkEraser}
+                                onErasePath={(path) => void eraseInkPath(path)}
+                                onLasso={(loop) => arrangeActions.lassoInk(ctxRef.current, loop)}
                               />
                             )}
                           </div>
@@ -4874,8 +4920,12 @@ export function App() {
           images={images}
           startAt={slideShow.startAt}
           customOrder={slideShow.customOrder}
+          customShows={customShows}
+          onUsePresenterView={switchShowToPresenter}
           rehearseMode={slideShow.rehearse}
           onRehearseDone={onRehearseDone}
+          recordMode={slideShow.record}
+          onRecordDone={onRecordDone}
           onExit={exitSlideShow}
           setup={showSetup}
         />
@@ -4886,6 +4936,8 @@ export function App() {
           slides={slides}
           images={images}
           startAt={presenter.startAt}
+          customOrder={presenter.customOrder}
+          customShows={customShows}
           onExit={exitPresenterView}
           onUseSlideShow={switchPresenterToShow}
           setup={showSetup}
@@ -4900,6 +4952,17 @@ export function App() {
             setChartDataDialogOpen(false)
             void onEditChart({ categories, series })
           }}
+        />
+      )}
+
+      {actionDialog && (
+        <ActionSettingsDialog
+          initial={actionDialog.initial}
+          slideCount={slides.length}
+          currentSlide={current}
+          customShows={customShows}
+          onApply={(op) => void insertActions.applyActions(ctxRef.current, actionDialog, op)}
+          onClose={() => setActionDialog(null)}
         />
       )}
 
@@ -4939,6 +5002,7 @@ export function App() {
       {themeColors.dialogs}
       {tableTools.dialogs}
       {pictureTools.dialogs}
+      {mediaTools.dialogs}
       {zoomDialog && (
         <ZoomDialog
           mode={zoomDialog}
@@ -4986,18 +5050,23 @@ export function App() {
         <CustomShowDialog
           shows={customShows}
           slideCount={slides.length}
-          onChange={updateCustomShows}
+          onChange={setCustomShows}
           onPlay={playCustomShow}
-          onClose={() => setCustomShowDlgOpen(false)}
+          onClose={() => {
+            setCustomShowDlgOpen(false)
+            void commitCustomShows()
+          }}
         />
       )}
 
       {setUpShowDlgOpen && (
         <SetUpShowDialog
           initial={showSetup}
+          slideCount={slides.length}
+          customShows={customShows}
           onApply={(next) => {
-            setShowSetup(next)
             setSetUpShowDlgOpen(false)
+            void showActions.applyShowSetup(ctxRef.current, next)
           }}
           onClose={() => setSetUpShowDlgOpen(false)}
         />
@@ -5047,6 +5116,37 @@ export function App() {
             setDirty(true)
           }}
           onClose={() => setFindOpen(false)}
+        />
+      )}
+
+      {pendingRecording && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <h2>{t('appRecordTitle')}</h2>
+            <p className="rehearse-summary">
+              {t('appRecordSummary', { duration: formatClock(pendingRecording.endMs) })}
+            </p>
+            <div className="modal-actions">
+              <button onClick={() => setPendingRecording(null)}>{t('appRecordDiscard')}</button>
+              <button
+                className="primary"
+                autoFocus
+                onClick={() => void showActions.saveRecording(ctxRef.current)}
+              >
+                {t('appRecordSave')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {recordAudioOpen && (
+        <RecordAudioDialog
+          onInsert={(name, wav) => {
+            setRecordAudioOpen(false)
+            void insertActions.insertRecordedAudio(ctxRef.current, name, wav)
+          }}
+          onClose={() => setRecordAudioOpen(false)}
         />
       )}
 

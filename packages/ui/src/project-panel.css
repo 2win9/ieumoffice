@@ -85,6 +85,31 @@
   cursor: default;
 }
 
+.ai-project-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.ai-project-open:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ai-project-open:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .ai-project-chat-button {
   max-width: min(240px, 100%);
   font-weight: 600;

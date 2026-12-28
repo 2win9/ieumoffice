@@ -22,6 +22,7 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import type { BrowserWindow } from 'electron'
+import type { OverwriteGuard } from './atomic-write'
 import { saveConflictLabels } from './save-conflict-labels'
 
 /** Tells the content of a file from any other */
@@ -136,6 +137,13 @@ export async function confirmOverwriteIfConflicted(
 ): Promise<'proceed' | 'cancel'> {
   if (!isPathOpenElsewhere(options.path)) return 'proceed'
   if (!(await isModifiedSince(options.recorded, options.path))) return 'proceed'
+  return (await askToOverwrite(options)) ? 'proceed' : 'cancel'
+}
+
+/** The question itself: true when the person overwrites what is on disk. */
+async function askToOverwrite(
+  options: Pick<SaveConflictOptions, 'parent' | 'lang'>,
+): Promise<boolean> {
   const labels = saveConflictLabels(options.lang)
   const { dialog } = await import('electron')
   const box = {
@@ -152,7 +160,28 @@ export async function confirmOverwriteIfConflicted(
     parent && !parent.isDestroyed()
       ? await dialog.showMessageBox(parent, box)
       : await dialog.showMessageBox(box)
-  return response === 0 ? 'proceed' : 'cancel'
+  return response === 0
+}
+
+/**
+ * The guard of a save onto the document's own path, for `overwriteDocument`:
+ * the split-copy rule above before the save starts, and for what another
+ * writer of this app leaves while the save waits for its turn, whether or not
+ * the path is open in a second pane. `recorded` is read each time, because an
+ * earlier save of the same copy may have been the one that wrote.
+ */
+export function splitCopyGuard(
+  options: Pick<SaveConflictOptions, 'parent' | 'path' | 'lang'> & {
+    recorded: () => SaveDiskState | undefined
+    auto: boolean
+  },
+): OverwriteGuard {
+  const { path, recorded } = options
+  return {
+    conflicted: async () => isPathOpenElsewhere(path) && (await isModifiedSince(recorded(), path)),
+    changed: () => isModifiedSince(recorded(), path),
+    ask: options.auto ? null : () => askToOverwrite(options),
+  }
 }
 
 /**

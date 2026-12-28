@@ -13,11 +13,13 @@ Cada editor tem as suas próprias combinações de teclas, e apenas algumas func
 | Faixa compacta — só Docs                                    | ⌥⌘K   | Ctrl+Alt+K      |
 | Abrir a folha de atalhos de teclado — apenas Word           | ⌘/    | Ctrl+/          |
 | Abrir as configurações — todos os separadores exceto o Word | ⌘,    | Ctrl+,          |
+| Ir para a linha acima do documento — em um documento        | ⌃F6   | Ctrl+F6         |
 
 - **F1 abre este manual**, não a folha de atalhos. A tecla pertence ao menu da aplicação, por isso funciona igualmente a partir de Word, Sheets, Slides, PDF ou do separador Home.
 - **O interruptor do friso é `Ctrl+F1`, ou `⌥⌘R` no macOS.** Premir `F1` sozinho não faz nada — F1 é o manual, e a tecla do friso deliberadamente não partilha essa combinação. `Ctrl+F1` também é aceite no macOS, mas `⌥⌘R` é a tecla que o Office para Mac usa.
 - **A folha de atalhos de teclado é só do Word** (`⌘/`). Lista exatamente a tabela do Word abaixo. Nenhum outro editor tem uma.
 - **`⌘,` abre as configurações** (`Ctrl+,` no Windows e no Linux), como na maioria das apps para Mac. Num separador do Word a combinação continua a ser subscrito; abra aí as configurações pelo menu da aplicação num Mac, ou por Menu (☰) ▸ Configurações… no Windows e no Linux.
+- **`Ctrl+F6` funciona enquanto há uma linha acima do documento**, como a que avisa que o conteúdo comum mudou. Vai para essa linha, e Esc volta ao documento. Sem linha, a tecla vai para o editor. Veja [Projetos](help://projects).
 
 ![A folha de atalhos de teclado do próprio Word: a ação à esquerda, o atalho à direita, agrupados por Ficheiro, Edição, Formatação de texto, Formatação de parágrafo, Inserir, Revisão e ferramentas, Vista](img/word-shortcuts.png)
 

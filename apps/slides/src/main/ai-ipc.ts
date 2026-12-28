@@ -253,6 +253,7 @@ export function registerAiIpc(): void {
         controller.abort()
         abortMediaCalls(senderId)
       },
+      owner: senderId,
     })
     try {
       await runAiStream({

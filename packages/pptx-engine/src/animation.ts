@@ -531,9 +531,10 @@ function effectBehaviorsXml(gen: IdGen, a: SlideAnimation): string {
       motionPathPresetFor(a),
       a.pathLocked,
     )
+  // a Play lasts as long as what it plays, where that is known: the effect after it waits for it
   return (
     `<p:cmd type="call" cmd="${MEDIA_CMD[a.effect as keyof typeof MEDIA_CMD]}"><p:cBhvr>` +
-    `<p:cTn id="${gen.next()}" dur="1" fill="hold"/>${target}</p:cBhvr></p:cmd>`
+    `<p:cTn id="${gen.next()}" dur="${a.effect === 'mediaPlay' ? dur : 1}" fill="hold"/>${target}</p:cBhvr></p:cmd>`
   )
 }
 
@@ -938,13 +939,17 @@ function bldPsXml(all: SlideAnimation[], orig?: OrigBuilds): string {
 /**
  * <p:video>/<p:audio> media timeline node PowerPoint keeps beside the main sequence for
  * every media shape driven by media commands (the cmd alone does not start playback).
+ * A sound stops when the next one starts; a video has no end but its own.
  */
 function mediaNodeXml(gen: IdGen, spid: number, kind: 'video' | 'audio'): string {
   const tag = kind === 'video' ? 'p:video' : 'p:audio'
+  const end =
+    kind === 'audio'
+      ? '<p:endCondLst><p:cond evt="onStopAudio" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:endCondLst>'
+      : ''
   return (
     `<${tag}><p:cMediaNode vol="80000">` +
-    `<p:cTn id="${gen.next()}" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst>` +
-    '<p:endCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:endCondLst></p:cTn>' +
+    `<p:cTn id="${gen.next()}" fill="hold" display="0"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst>${end}</p:cTn>` +
     `<p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl></p:cMediaNode></${tag}>`
   )
 }
@@ -956,8 +961,8 @@ function missingMediaNodesXml(gen: IdGen, anims: SlideAnimation[], existing: str
   for (const a of anims) {
     if (!isMediaEffect(a.effect) || !a.mediaKind || seen.has(a.spid)) continue
     seen.add(a.spid)
-    const has = [...existing.matchAll(/<p:(?:video|audio)>[\s\S]*?<\/p:(?:video|audio)>/g)].some(
-      (m) => new RegExp(`<p:spTgt spid="${a.spid}"`).test(m[0]),
+    const has = [...existing.matchAll(/<p:(video|audio)\b[^>]*>[\s\S]*?<\/p:\1>/g)].some((m) =>
+      new RegExp(`<p:spTgt spid="${a.spid}"`).test(m[0]),
     )
     if (!has) out += mediaNodeXml(gen, a.spid, a.mediaKind)
   }
@@ -1322,6 +1327,67 @@ function writeTriggerSeqs(
   const left = TIMING_RE.exec(body)
   if (left && rootChildTnLstEmpty(left[0])) body = body.replace(TIMING_RE, '')
   return body
+}
+
+/** The body with a media node for the shape, where it has none. */
+export function withMediaNode(bodySuffix: string, spid: number, kind: 'video' | 'audio'): string {
+  const body = TIMING_RE.test(bodySuffix) ? bodySuffix : insertTiming(bodySuffix, EMPTY_TIMING)
+  const media: SlideAnimation = {
+    spid,
+    effect: 'mediaPlay',
+    trigger: 'onClick',
+    durationMs: 1,
+    delayMs: 0,
+    mediaKind: kind,
+  }
+  return body.replace(TIMING_RE, (timing) =>
+    appendMissingMediaNodes(timing, [media], makeGenAfterMaxId(timing)),
+  )
+}
+
+/** The sequence a click on a video or a sound itself starts, holding nothing but its own command. */
+function ownClickSeqs(timing: string, spid: number): Array<{ start: number; end: number }> {
+  const out: Array<{ start: number; end: number }> = []
+  for (const m of timing.matchAll(/<p:cTn\b[^>]*\bnodeType="interactiveSeq"[^>]*>/g)) {
+    const start = timing.lastIndexOf('<p:seq', m.index)
+    const close = start >= 0 ? findBalancedClose(timing, start, 'p:seq') : -1
+    if (close < 0) continue
+    const seq = timing.slice(start, close)
+    const effects = [...seq.matchAll(/\bpresetClass="([^"]*)"/g)].map((c) => c[1])
+    const shapes = [...seq.matchAll(/<p:spTgt\b[^>]*\bspid="(\d+)"/g)].map((c) => Number(c[1]))
+    if (effects.length === 1 && effects[0] === 'mediacall' && shapes.every((id) => id === spid))
+      out.push({ start, end: close + '</p:seq>'.length })
+  }
+  return out
+}
+
+/** Sets what a click on the media itself does: the one command, or nothing (null). */
+export function withOwnClick(
+  bodySuffix: string,
+  spid: number,
+  kind: 'video' | 'audio',
+  effect: 'mediaPlay' | 'mediaPause' | null,
+): string {
+  const body = effect ? withMediaNode(bodySuffix, spid, kind) : bodySuffix
+  const timingM = TIMING_RE.exec(body)
+  if (!timingM) return body
+  let timing = timingM[0]
+  for (const seq of ownClickSeqs(timing, spid).reverse())
+    timing = timing.slice(0, seq.start) + timing.slice(seq.end)
+  if (effect) {
+    const step = placeAnims([
+      { spid, effect, trigger: 'onClick', durationMs: 1, delayMs: 0, mediaKind: kind },
+    ])
+    const seq = triggerSeqXml(makeGenAfterMaxId(timing), spid, step)
+    // after the sequences there are, ahead of the media nodes
+    const at = timing.search(/<p:(?:video|audio)\b/)
+    timing = timing.slice(0, at) + seq + timing.slice(at)
+  }
+  return (
+    body.slice(0, timingM.index) +
+    (rootChildTnLstEmpty(timing) ? '' : timing) +
+    body.slice(timingM.index + timingM[0].length)
+  )
 }
 
 /** Where the main sequence's <p:seq> ends; -1 without one. */

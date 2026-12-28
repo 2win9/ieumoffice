@@ -19,6 +19,7 @@ import {
   skillTemplateText,
   templateDocumentOf,
   useAiSidebarEnabled,
+  useAlignMarks,
   useSplitPaneFocusPing,
   useSplitPaneRole,
   LiveSplit,
@@ -57,6 +58,7 @@ import { renameAction } from '../shared/rename-mode'
 import { readSourceText, writeSourceText, type SourceTextFormat } from '../shared/source-text'
 import { startRecoveryCopies } from './recovery-copy'
 import { PlainTextEditor, type PlainTextEditorHandle } from './source/PlainTextEditor'
+import { showAlignMarks } from './editor/alignMarks'
 import { buildExtensions } from './editor/extensions'
 import { tiptapFindTarget } from './editor/findTarget'
 import { collectOutline, type OutlineItem } from './editor/outline'
@@ -499,6 +501,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('mdapp.showOutline', outlineOpen ? '1' : '0')
   }, [outlineOpen])
+  useAlignMarks(status === 'ready' ? textMode : null, (marks) => {
+    if (sourceMode) sourceRef.current?.showAlignMarks(marks)
+    else if (editor) showAlignMarks(editor, marks)
+  })
   const tiptapTarget = useMemo(() => (editor ? tiptapFindTarget(editor) : null), [editor])
   // source mode searches the buffer the user is actually looking at
   const findTarget = sourceMode ? (sourceRef.current?.findTarget() ?? null) : tiptapTarget

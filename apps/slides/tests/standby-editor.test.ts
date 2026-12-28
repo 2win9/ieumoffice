@@ -277,6 +277,23 @@ describe('the focus of the editor that stands by', () => {
     await settled()
     expect(document.activeElement).toBe(field)
   })
+
+  it('leaves the focus to a list of the ribbon while it is open', async () => {
+    show(a)
+    const list = add(
+      '<p class="ribbon"><button class="gs-dd-btn" aria-expanded="true">1</button></p>',
+    )
+    press('pointerdown')
+    list.focus()
+    press('pointerup')
+    await settled()
+    expect(document.activeElement).toBe(list)
+    list.setAttribute('aria-expanded', 'false')
+    press('pointerdown')
+    press('pointerup')
+    await settled()
+    expect(standing()).toBe(true)
+  })
 })
 
 describe('the editor that stands by', () => {

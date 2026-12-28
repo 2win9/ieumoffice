@@ -43,6 +43,7 @@ import {
   replacePictureBytes,
   setModel3dView,
   setDiagramItems,
+  setMediaStart,
   setObjectDefault,
   setShowNarration,
   smartArtItemsFromParagraphs,
@@ -703,6 +704,9 @@ register({
       ...(op.poster ? { poster: op.poster as { bytes: Uint8Array; ext: string } } : {}),
     })
     if (!added) throw new GuidedError('op "addMedia": the media could not be embedded.')
+    // without a timing of its own PowerPoint's show has nothing that plays it
+    const el = added.slide.elements.find((e) => e.id === added.elementId)
+    if (el?.type === 'picture') setMediaStart(added.slide, el, 'whenClicked')
     return { op, created: [added.elementId] }
   },
 })

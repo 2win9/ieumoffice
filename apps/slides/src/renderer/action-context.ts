@@ -5,6 +5,7 @@
  * exposes each extracted action as a stable `useCallback(() => impl(ctxRef.current, ...))`
  * wrapper, so module functions always see the latest state without stale closures.
  */
+import type { NarrationTake } from './narration/use-recording'
 import type { ViewRibbon } from './use-view-tools'
 import type { PathCmd } from './edit-points'
 import type React from 'react'
@@ -15,6 +16,7 @@ import type {
   GetLayoutsResult,
   LinkTargetOp,
   MasterPartItem,
+  ObjectActions,
   PasteSlideMode,
   SectionInfo,
 } from '../shared/ipc'
@@ -24,6 +26,7 @@ import type { PathPointMenuRow } from './motion-path-edit'
 import type { ContextTab } from './components/context-tabs'
 import type { SlidesViewMode } from './components/ribbon-shared'
 import type { CustomShow } from './slideshow-utils'
+import type { ShowSetup } from './show-auto-advance'
 import type { TableCellSelection } from './table-selection'
 import type { TableRibbon } from './use-table-tools'
 import type { TextRibbon } from './use-text-tools'
@@ -70,7 +73,12 @@ export interface SlideShowState {
   startAt: number
   customOrder?: number[]
   rehearse?: boolean
+  /** the microphone and the time of each slide are recorded */
+  record?: boolean
 }
+
+/** Presenter View: like a show, on two displays when there are two */
+export type PresenterState = Omit<SlideShowState, 'rehearse' | 'record'>
 
 export type CtxMenuState =
   | { kind: 'element'; x: number; y: number; targetId: string; cell?: { row: number; col: number } }
@@ -123,6 +131,13 @@ export interface AnimPainterState {
 export interface CutoutTargetState {
   sourceId: string
   dataUrl: string
+}
+
+/** Action Settings open on an object; `groupId` is the top-level group it is a member of */
+export interface ActionDialogState {
+  sourceId: string
+  groupId?: string
+  initial: ObjectActions
 }
 
 export interface LinkDialogState {
@@ -242,12 +257,19 @@ export interface ActionCtx {
   // Show / presenter / rehearse
   slideShow: SlideShowState | null
   setSlideShow: Set<SlideShowState | null>
-  presenter: { startAt: number } | null
-  setPresenter: Set<{ startAt: number } | null>
+  presenter: PresenterState | null
+  setPresenter: Set<PresenterState | null>
+  /** How the show runs: Set Up Show of the file, and what was chosen for this session */
+  showSetup: ShowSetup
+  setShowSetup: Set<ShowSetup>
+  customShows: CustomShow[]
   setCustomShows: Set<CustomShow[]>
   setCustomShowDlgOpen: Set<boolean>
   pendingRehearse: number[] | null
   setPendingRehearse: Set<number[] | null>
+  /** A recorded show awaiting "keep it?" */
+  pendingRecording: NarrationTake | null
+  setPendingRecording: Set<NarrationTake | null>
 
   // Sections
   sections: SectionInfo[]
@@ -276,6 +298,7 @@ export interface ActionCtx {
     preview: boolean,
   ) => void
   linkDialog: LinkDialogState | null
+  setActionDialog: Set<ActionDialogState | null>
   setLinkDialog: Set<LinkDialogState | null>
   redactDialog: RedactDialogState | null
   setRedactDialog: Set<RedactDialogState | null>

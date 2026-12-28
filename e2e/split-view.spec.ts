@@ -470,6 +470,11 @@ test.describe('split view', () => {
         })
         .toBe(true)
 
+      // until its file is read a pane shows the editor of a .md, which goes again
+      for (const pane of [focusPane!, otherPane!]) {
+        await expect(pane.locator('.cm-content')).toBeVisible()
+      }
+
       // first copy saves a marker: the disk now differs from the other copy's read
       await appendToMarkdown(focusPane, 'FIRST-COPY-MARKER')
       await focusPane.keyboard.press('ControlOrMeta+s')

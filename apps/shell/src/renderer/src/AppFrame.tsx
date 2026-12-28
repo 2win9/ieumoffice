@@ -7,7 +7,7 @@ import type { TabSummary } from '../../shared/tabs-api'
 import { FilePanel } from './file-panel/FilePanel'
 import { useFirstConnectionNotice } from './FirstConnectionNotice'
 import { Home } from './Home'
-import { subscribeProjectScreen, type ProjectScreenRequest } from './project-screen-events'
+import { SaveNoticeLines } from './project/SaveNotice'
 import {
   SPLIT_EVEN_RATIO,
   dividerRect,
@@ -212,9 +212,6 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
   const [homeMounted, setHomeMounted] = useState(!initialOnboardingSeen)
   const [showOnboarding, setShowOnboarding] = useState(!initialOnboardingSeen)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [pendingProjectRequest, setPendingProjectRequest] = useState<ProjectScreenRequest | null>(
-    null,
-  )
   const split = useSplitView()
   const viewport = useViewportSize()
   const filePanel = useFilePanelState()
@@ -241,17 +238,6 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
     void window.aiOfficeTabs.list().then(applyTabs)
     return window.aiOfficeTabs.onChanged(applyTabs)
   }, [])
-
-  // Buffer "open project screen" from an editor AI panel's "[view]" even before
-  // Home has mounted on a direct file launch so the request is never lost.
-  useEffect(
-    () =>
-      subscribeProjectScreen(window.projectFolderApi, (request) => {
-        setPendingProjectRequest(request)
-        setHomeMounted(true)
-      }),
-    [],
-  )
 
   const finishOnboarding = async (): Promise<boolean> => {
     try {
@@ -301,6 +287,7 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
           hidden={!filePanelShown}
         />
       )}
+      <SaveNoticeLines />
       {/* docs/sheets tabs render as WebContentsView children of this window, positioned
        * by the main process to cover this area — only Home paints its own content here. */}
       <div
@@ -316,7 +303,6 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
             onNoticeAcknowledge={notice.acknowledge}
             welcomeOpen={showOnboarding}
             onSettingsOpenChange={setSettingsOpen}
-            initialProjectRequest={pendingProjectRequest}
             active={isHomeVisible}
           />
         )}

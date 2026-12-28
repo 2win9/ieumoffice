@@ -3230,6 +3230,7 @@ function registerPdfIpc(): void {
           abortMediaCalls(senderId)
           return run.catch(() => undefined)
         },
+        owner: senderId,
       })
       try {
         return await run

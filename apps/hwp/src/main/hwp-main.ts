@@ -42,6 +42,7 @@ import {
 } from '../shared/gosu-build'
 import { atomicWriteFile, copyFileReplacing } from './atomic-write'
 import { atomicWriteVia, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 import { hwp5PasswordKind, transformHwp5Password } from './hwp5-password'
 import { hwpxPasswordKind, transformHwpxPassword } from './hwpx-password'
@@ -1366,6 +1367,9 @@ function registerHwpIpc(): void {
         }
         passwordUnsupportedByWc.delete(wcId)
         if (isNewPath) fileSavedHook?.(e.sender, target)
+        // the hook may have moved a new file into a folder: the path is the view's now
+        const savedPath = savePathByWc.get(wcId) ?? target
+        noteDocumentWritten({ path: savedPath, webContentsId: wcId, auto: saveOptions.auto })
         return done({
           ok: true,
           path: target,

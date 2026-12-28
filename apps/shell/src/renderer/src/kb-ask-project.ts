@@ -1,5 +1,5 @@
 /**
- * The home ask panel with a project folder chosen (spec 5.2, 5.3.8, 5.5),
+ * The question panel in a project's own tab (spec 5.3.8, 5.5),
  * kept free of React so the decisions can be tested on their own: how a run
  * opens its knowledge scope, how a failed open is worded, and what a stored
  * chat message shows and what a run records.
@@ -12,7 +12,7 @@ import {
   type ToolExecution,
 } from '@genoffice/agent-core'
 import type { ProjectId, ToolActivity } from '@genoffice/project-store'
-import { PROJECT_TOOLS } from '@genoffice/ui'
+import { PROJECT_TOOLS, proposalIdOf } from '@genoffice/ui'
 import type { HomeApi } from '../../shared/home-api'
 
 /** one tool a turn used, badge-shaped; the icon follows the kind */
@@ -69,18 +69,19 @@ export function askScopeFailure(
 
 const PROJECT_TOOL_NAMES = new Set<string>(Object.values(PROJECT_TOOLS))
 
-/** the project tools show their own line once they ran (the remember tool shows a memory line) */
+/** the project tools show their own line once they ran (a memory line, the card of a proposal) */
 export function isProjectTool(name: string): boolean {
   return PROJECT_TOOL_NAMES.has(name)
 }
 
 /**
  * The badge a finished project tool shows (its summary is already worded in
- * the UI language, failures included); null for a memory change that went
- * through, which shows as a memory line instead.
+ * the UI language, failures included); null for a memory change or a proposal
+ * that went through, which shows as a memory line or as a card instead.
  */
 export function projectToolNote(name: string, summary: string, isError?: boolean): ToolNote | null {
-  if (name === PROJECT_TOOLS.remember && !isError) return null
+  const showsItself = name === PROJECT_TOOLS.remember || name === PROJECT_TOOLS.proposeShared
+  if (showsItself && !isError) return null
   return { label: summary, kind: name === PROJECT_TOOLS.search ? 'search' : 'read' }
 }
 
@@ -119,20 +120,31 @@ export function storedToolNotes(
   return notes
 }
 
+/** the proposals a stored message shows a card for */
+export function storedProposals(tools: readonly ToolActivity[] | undefined): string[] {
+  return (tools ?? []).flatMap((tool) => proposalIdOf(tool) ?? [])
+}
+
 /**
- * One tool record of a run as the project chat keeps it. Only the remember
- * tool keeps its output (the memory line is rebuilt from it when the chat is
- * opened again); what the knowledge and project tools read stays out of the
- * chat file, which lives in the person's folder.
+ * What the project chat keeps of a tool's output: the memory change, from which
+ * its line is rebuilt when the chat is opened again, and the number of a
+ * proposal, whose values stay on this PC. What the knowledge and project tools
+ * read stays out of the chat file, which lives in the person's folder.
  */
+function keptOutput({ name }: AgentToolCall, { output, isError }: ToolExecution): string {
+  if (name === PROJECT_TOOLS.remember) return output
+  // the number is its first line
+  return proposalIdOf({ name, output, isError }) ? output.split('\n', 1)[0]! : ''
+}
+
+/** One tool record of a run as the project chat keeps it */
 export function toolRecordOf(call: AgentToolCall, execution: ToolExecution): ToolActivity {
+  const output = keptOutput(call, execution)
   return {
     name: call.name,
     summary: execution.summary,
     ...(execution.isError ? { isError: true } : {}),
-    ...(call.name === PROJECT_TOOLS.remember && execution.output
-      ? { output: execution.output }
-      : {}),
+    ...(output ? { output } : {}),
   }
 }
 

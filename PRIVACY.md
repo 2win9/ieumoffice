@@ -40,7 +40,7 @@ by that service's own terms and by your account settings there.
 | You send any request to AI from an AI panel while some skills are set to **AI decides** (Settings → Skills)                                                                                      | The list of those skills (in an editor, only the ones set for that editor), with every request: each one's identifier (where it is from and its name), title and description (up to 300 characters; past the first 100 skills, identifier and title only). Their text is not sent until it is used (next row)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | The AI provider that chat uses, as for chat                                                                                                                                                                                                                                                                                                                       |
 | You call a skill with `/` or `$` in an AI panel, or the AI uses a skill that is turned on                                                                                                        | The skill's text (its `SKILL.md` and the list of its files), and any text file of the skill the AI reads; script files are never run in the AI panel                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | The AI provider that chat uses, as for chat                                                                                                                                                                                                                                                                                                                       |
 | You attach files or documents in an AI panel (from this PC, Google Drive, **Attach from IeumOffice documents**, or by typing `@` in the input)                                                   | The attachment list with each attachment's file name, type and size, and an attachment's text when the AI reads it. When two attachments share a file name, the name of the folder each one sits in directly is added to its line (that one folder name only, never the full path; nothing for the app's own Drive copy folders)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | The AI provider that chat uses, as for chat                                                                                                                                                                                                                                                                                                                       |
-| You pick a **project** (a folder on your PC) under an AI panel's input, or in Home's Ask AI, and send a request                                                                                  | With every request: the project's name, its instructions and memory (unless you chose **Use without instructions**), the `AGENTS.md` and `CLAUDE.md` at the top of the folder as instructions too (on by default; turn off **Also read AGENTS.md and CLAUDE.md at the top of the folder as instructions** on the project's page), and a list of the folder's files (path inside the folder, type, date changed; up to 500). When the AI searches the folder (in Home's Ask AI as well), each file found with its path and a short excerpt of its text from the home search index (no excerpt from a document open with unsaved changes). When the AI reads a file of the folder, that file's text, read the same way as an attachment (parts hidden from AI stay hidden). Other file contents are not sent unless the AI searches or reads them | The AI provider that chat uses, as for chat                                                                                                                                                                                                                                                                                                                       |
+| You pick a **project** (a folder on your PC) under an AI panel's input, or ask in a project's own tab, and send a request                                                                        | With every request: the project's name, its instructions, memory and shared content (unless you chose **Use without instructions**), the `AGENTS.md` and `CLAUDE.md` at the top of the folder as instructions too (on by default; turn off **Also read AGENTS.md and CLAUDE.md at the top of the folder as instructions** in the project's settings), and a list of the folder's files (path inside the folder, type, date changed; up to 500). When the AI searches the folder, every file found with its path and a short excerpt of its text from the home search index (no excerpt of a document open with unsaved changes). When the AI reads a file of the folder, that file's text, read the same way as an attachment (parts hidden from AI stay hidden). The contents of other files are not sent unless the AI searches or reads them | The AI provider that chat uses, as for chat                                                                                                                                                                                                                                                                                                                       |
 | You add a skill from a GitHub link (Settings → Skills → Add), confirm an install the agent proposes, or press **Check for updates** on a skill installed from GitHub                             | Requests for the public repository's current commit and an archive of it; no cookies and no sign-in data                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | **GitHub** (`github.com`, `api.github.com` and `codeload.github.com` only)                                                                                                                                                                                                                                                                                        |
 | You press "Make" in the "Make a new document" window                                                                                                                                             | What you typed (or the default request) and the files listed as material                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | The AI provider in use, through the new document's AI panel like any request there. "Convert without AI" sends nothing                                                                                                                                                                                                                                            |
 | The AI, or the `ieumoffice search` command, searches the web or looks for images                                                                                                                 | The search query                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | By default **Parallel**'s free search and **DuckDuckGo**, no key needed. If you chose a key-based search provider under Advanced (Serper, Serply, Tavily, Parallel, Exa or Firecrawl), that provider instead                                                                                                                                                      |
@@ -435,16 +435,29 @@ project's files only inside that folder, never a file you listed in its
 `ignore` file, never hidden files, and never a document open with unsaved
 changes.
 
-What the app writes into the project folder, in a `.ieumoffice` folder inside
-it, and nowhere else in your folders:
+Of the shared content, the name, the current value and the short form of each
+item go with a request, up to 2,000 characters; old values never do. An item
+you switched off stays here. So does an item one of whose values is written in
+a document with parts hidden from AI, and all of it stays here while the app
+cannot tell what the project's documents hide.
 
-- `project.json` (the project's name and identifier), `instructions.md` (the
-  instructions you write), `memory.md` (the memory), up to three backups of
+What the app writes into the project folder, and nowhere else in your folders:
+
+- In a `.ieumoffice` folder inside it: `project.json` (the project's name and
+  identifier), `instructions.md` (the instructions you write), `memory.md` (the memory), up to three backups of
   the memory from before you pressed **Tidy up**, `ignore` (files the AI should
   not see), and `chats/` (the project's chats: what you typed, the AI's
-  answers, the tools used, and which editor and which PC wrote each one).
+  answers, the tools used, and which editor and which PC wrote each one), and
+  `bundle.json` (the shared content: dates, times, amounts and texts your
+  documents have in common, with up to ten old values each; which documents
+  are kept in line; and the places you left as they are, as fingerprints).
 - New documents the AI makes in a project are saved in that folder, without
   replacing any file.
+- Documents you align. When you press **Align**, **Take back** or **Undo taking
+  back** in the project's tab, the app changes those characters in the
+  documents you picked. Nothing else changes a document there: not opening the
+  project, not the AI, not a change of the shared content. Finding and changing
+  the places happens on your PC and uses no AI.
 - The `.ieumoffice` folder is created only when something has to be written,
   not when you merely pick the folder. Moving or copying the folder takes all
   of this with it. Anyone who can open the folder can read it.
@@ -454,23 +467,23 @@ Things to know:
 - **What you type can end up in the memory.** The AI writes facts, choices
   and decisions from the chat into `memory.md` on its own, without asking.
   Each time it does, the AI panel shows what it wrote with a **Remove**
-  button, and you can see and edit the whole memory in the project's page on
-  Home or in any text editor. Parts hidden from AI never reach the AI, so it
+  button, and you can see and edit the whole memory in the settings of the
+  project's tab or in any text editor. Parts hidden from AI never reach the AI, so it
   can only write their labels; text you typed into the chat yourself can be
   written down. You can turn memory off per project.
 - **Synced folders upload it.** If the project folder is inside OneDrive,
   Google Drive for desktop or a similar synced folder, that service uploads
-  the instructions, memory and chats along with your other files. The app
+  the instructions, memory, shared content and chats along with your other files. The app
   says so once, the first time you pick such a folder. Files that are only
   online are not downloaded by the app on its own: when the AI wants to read
   one, the app asks you first, and the download is done by that service.
 - **A folder from someone else is checked once.** When you add a folder that
-  already holds instructions, memory, `AGENTS.md` or `CLAUDE.md` this
-  installation did not write, or chats written on another PC, the app shows
+  already holds instructions, memory, shared content, `AGENTS.md` or
+  `CLAUDE.md` this installation did not write, or chats written on another PC, the app shows
   them and asks whether to use them. With **Use without instructions**, none
   of them is sent and chats from other PCs are not listed. After that it does
-  not ask again; when instructions or memory change outside the app, the AI
-  panel says so once.
+  not ask again; when instructions, memory or shared content change outside the
+  app, the AI panel says so once.
 - **A folder the app cannot write to** (read-only, removed drive, no
   permission) is still read, but its chats and memory are not saved, and the
   app does not save them anywhere else instead. The AI panel says so.
@@ -479,8 +492,23 @@ Things to know:
 
 What stays on this PC only, in `app-settings.json` in the data folder: the
 list of your projects (paths, pinned, last used), your answer to the check
-above with fingerprints of the instructions and memory the app last saw,
-which project each document uses, and the random installation value.
+above with fingerprints of the instructions, memory and shared content the app
+last saw, which project each document uses, and the random installation value.
+
+Also on this PC only, in the data folder, and never uploaded by the app:
+
+- **Copies of documents you aligned** (`project-copies`). Before the app changes
+  a document, and before it takes a change back, it keeps the whole file as it
+  was, with a record of what was changed (the text around each place included).
+  That is your document content, as plain files. **Done checking** deletes the
+  copies of that document; otherwise the app deletes them when it starts, once
+  they are 30 days old. If you put a password on the document afterwards, the
+  app deletes its copies when it notices. Removing a project from the list, or
+  moving a document to another project, does not delete them earlier.
+- **What the app counted** (`project-bundle-state.json`): numbers, versions and
+  fingerprints of the documents, whether a document hides something from AI,
+  values one document writes differently, and the last 200 proposals per project an AI
+  made. It holds no other text of your documents.
 
 ## Whether your content is used for AI training
 
@@ -519,6 +547,11 @@ Nothing in this list is uploaded by the app.
 
 - **Your documents**, wherever you save them, together with the helper files
   some editors keep next to a document.
+- **What you record in a slide deck** (Slide Show > Record, Insert > Audio >
+  Record Audio): the microphone is open only while you record, with "Recording"
+  and the time on screen. The sound goes **into the deck** when you choose to
+  keep it, so whoever you give the deck to gets the sound with it. A recording
+  you do not keep is not stored anywhere.
 - **Your Hangul References library** (`hwp-bibliography.json` in the data
   folder): bibliographic entries, tags, memos and verification flags you added,
   imported or saved as candidates. It is stored locally on your PC with no cloud
