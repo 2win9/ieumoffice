@@ -179,7 +179,8 @@ export function PptxInkLayer({
     const hitIds: string[] = []
     for (const entry of inkNodesOf(currentSlide)) {
       const id = entry.node.sourceId
-      if (!id || gesture.removed.has(id)) continue
+      // ink kept as InkML holds several strokes in one object, which would go as a whole
+      if (!id || entry.page || gesture.removed.has(id)) continue
       if (inkNodeHitTest(entry, pt, threshold)) {
         gesture.removed.add(id)
         hitIds.push(id)
