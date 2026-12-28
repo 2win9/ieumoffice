@@ -6,6 +6,7 @@ import { isSupportedTreeFile } from '../folder-tree'
 import { SCAN_MAX_DEPTH } from '../file-index/scan'
 import { resolveCloudOnly as detectCloudOnly } from './cloud-files'
 import { compileIgnore } from './ignore'
+import { shortList } from './overview'
 import type { ContextFiles, ContextFilesRequest, ProjectAiVisibility } from './project-guide'
 import { isAiVisiblePath } from './visibility'
 
@@ -221,7 +222,8 @@ export async function projectMentionFiles(
 
 /**
  * The guide's `contextFiles`: the newest `limit` visible files with their
- * "not on this PC" mark, and how many were left out.
+ * "not on this PC" mark, and how many were left out. With `isMade` the short
+ * list (`overview.ts`) instead.
  */
 export function createContextFiles(
   options: { resolveCloudOnly?: CloudOnlyResolver; limit?: number; list?: VisibleFileLister } = {},
@@ -229,9 +231,14 @@ export function createContextFiles(
   const resolve = options.resolveCloudOnly ?? ((paths) => detectCloudOnly(paths))
   const limit = options.limit ?? PROJECT_CONTEXT_FILES_LIMIT
   const list = options.list ?? listVisibleFiles
-  return async ({ visibility }) => {
+  return async ({ visibility, isMade }) => {
     const all = await list(visibility)
-    const shown = await withCloudFlags(all.slice(0, limit), resolve)
-    return { files: shown.map(toEntry), omitted: Math.max(0, all.length - shown.length) }
+    const short = isMade ? shortList(all, isMade) : null
+    const shown = await withCloudFlags(short?.files ?? all.slice(0, limit), resolve)
+    return {
+      files: shown.map(toEntry),
+      omitted: Math.max(0, all.length - shown.length),
+      ...(short ? { overview: short.overview } : {}),
+    }
   }
 }

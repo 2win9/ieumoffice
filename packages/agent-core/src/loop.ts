@@ -952,29 +952,38 @@ export class AgentLoop<TSnapshot = unknown> {
    * after the current history, without resetting it. Only while idle: a run
    * in flight answers from the conversation it started with, and the caller
    * appends after it ends. Like a restore, only the role and text go in, and
-   * only answered exchanges (a user message followed by a reply): an
-   * unanswered user message or a reply without its question is left out, so
-   * the model never sees two adjacent turns of one role. Returns how many
-   * messages were added (0 while running).
+   * a user message only with its reply. A reply without a question of its own
+   * (the app wrote it later) joins the reply before it: some servers refuse
+   * two turns of one role in a row. With no reply before it, it is left out.
+   * Returns how many messages were taken (0 while running).
    */
   appendHistory(messages: readonly AgentMessage[]): number {
     if (this.running) return 0
-    const added: AgentMessage[] = []
+    const history = [...this.history]
+    // a leftover unanswered user message would pair with the appended question as one turn
+    while (history.at(-1)?.role === 'user') history.pop()
+    let taken = 0
     for (let i = 0; i < messages.length; i++) {
       const m = messages[i]!
       const next = messages[i + 1]
+      const last = history.at(-1)
+      if (m.role === 'assistant' && m.text && last) {
+        if (last.role === 'assistant') {
+          history[history.length - 1] = { ...last, text: `${last.text}\n\n${m.text}` }
+        } else history.push({ role: 'assistant', text: m.text })
+        taken++
+      }
       if (m.role !== 'user' || next?.role !== 'assistant') continue
-      if (isLoopNote(m.text)) continue
-      added.push({ role: 'user', text: this.markSentWithDocument(m.text) })
-      added.push({ role: 'assistant', text: next.text || COMPLETED_VIA_TOOLS_TEXT })
       i++
+      if (isLoopNote(m.text)) continue
+      history.push({ role: 'user', text: this.markSentWithDocument(m.text) })
+      history.push({ role: 'assistant', text: next.text || COMPLETED_VIA_TOOLS_TEXT })
+      taken += 2
     }
-    if (added.length === 0) return 0
-    // a leftover unanswered user message would pair with the appended question as one turn
-    while (this.history.at(-1)?.role === 'user') this.history.pop()
-    this.history.push(...added)
+    if (taken === 0) return 0
+    this.history = history
     this.trimHistory()
-    return added.length
+    return taken
   }
 
   /** images: inline attachments for this user turn (vision input; see AgentImage) */

@@ -3,7 +3,6 @@ import type { AgentSkill, AgentToolCall, AgentToolDef, ToolExecution } from '@ge
 import type {
   PROJECT_TOOL_NAMES,
   ProjectContextBundle,
-  ProjectFileEntry,
   ProjectFolderApi,
   ProjectId,
   ProjectMemoryOp,
@@ -13,12 +12,23 @@ import type {
   ProjectSharedContext,
   ToolActivity,
 } from '@genoffice/project-store'
+import { SHARED_LIMITS, type ProjectBundleApi } from '@genoffice/project-store/bundle-api'
+import { listedFiles, overviewSections } from './project-overview-prompt'
+import { fenced, fileLine, localDate } from './project-prompt-text'
+import { SHARED_VALUES_SCHEMA, proposedShared } from './project-shared-input'
 import {
-  SHARED_LIMITS,
-  type ProjectBundleApi,
-  type ProposedShared,
-  type SharedKind,
-} from '@genoffice/project-store/bundle-api'
+  MAKE_DOCUMENTS_DEF,
+  MAKE_DOCUMENTS_TOOL,
+  RULE_DEF,
+  RULE_PROMPT,
+  RULE_TOOL,
+  handOverDocuments,
+  makeDocumentsPrompt,
+  proposeRule,
+  type DocumentRequests,
+  type HandedOver,
+  type RuleProposals,
+} from './project-work-tools'
 import { projectChatText } from './strings-project-chat'
 
 /**
@@ -38,8 +48,12 @@ import { projectChatText } from './strings-project-chat'
  *
  * The tools are app tools: defined here, executed by the shell's main process
  * through the bridge, which keeps every call inside the folder. The
- * subscription programs get no tool of their own. `project_propose_shared` is
- * there only for the panel that can show its card (`proposals`).
+ * subscription programs get no tool of their own. `project_propose_shared`,
+ * `project_make_documents` and `project_rule` are there only for the panel that
+ * can show what comes of them (`proposals`, `documents`, `rules`).
+ *
+ * No React and no window: a run of the main process uses the same skill with a
+ * bridge made of functions, and gets the reading tools only.
  */
 
 /** Tool names as the model sees them (same values as PROJECT_TOOL_NAMES in @genoffice/project-store) */
@@ -49,6 +63,8 @@ export const PROJECT_TOOLS = {
   read: 'project_read',
   remember: 'project_remember',
   proposeShared: 'project_propose_shared',
+  makeDocuments: MAKE_DOCUMENTS_TOOL,
+  proposeRule: RULE_TOOL,
 } as const satisfies typeof PROJECT_TOOL_NAMES
 
 /** The bridge calls the skill uses */
@@ -311,64 +327,26 @@ export function forgetMemoryLine(
 
 // ---- proposals of shared content ----------------------------------------------
 
-/** The first line of a successful `project_propose_shared` result, and all a chat keeps of it */
+/**
+ * The first line of a successful `project_propose_shared` result, and of a
+ * `project_make_documents` result whose values wait on a card; all a chat keeps of it
+ */
 const PROPOSAL_LINE = /^Proposal ([A-Za-z0-9_-]+)$/
 
 /** The card a tool result or its stored record stands for; null when there is none */
 export function proposalIdOf(
   tool: Pick<ToolActivity, 'name' | 'output' | 'isError'>,
 ): string | null {
-  if (tool.name !== PROJECT_TOOLS.proposeShared || tool.isError) return null
+  const proposes = tool.name === PROJECT_TOOLS.proposeShared || tool.name === MAKE_DOCUMENTS_TOOL
+  if (!proposes || tool.isError) return null
   return PROPOSAL_LINE.exec((tool.output ?? '').split('\n', 1)[0]!)?.[1] ?? null
-}
-
-/** One entry of the tool's input as main takes it; main says what is wrong with it */
-function proposedShared(change: unknown): ProposedShared {
-  if (!change || typeof change !== 'object') return change as ProposedShared
-  const given = change as Record<string, unknown>
-  const item: Record<string, unknown> = {
-    raw: typeof given.value === 'number' ? String(given.value) : given.value,
-  }
-  for (const key of ['id', 'name', 'kind', 'currency', 'short', 'from']) {
-    const value = given[key]
-    // models fill in what they have nothing for with an empty text
-    if (typeof value === 'string' ? value.trim() : value !== undefined) item[key] = value
-  }
-  return item as unknown as ProposedShared
 }
 
 // ---- the system prompt --------------------------------------------------------
 
-/** Text inside a fenced block cannot close the fence or open a new one */
-function fenced(text: string): string {
-  return text.replace(/<(\/?)(project-[a-z]+)/gi, '‹$1$2')
-}
-
 /** `memory.md` without its header comment */
 function memoryBody(text: string): string {
   return text.replace(/^\s*<!--[\s\S]*?-->\s*/, '').trim()
-}
-
-function localDate(ms: number): string {
-  if (!Number.isFinite(ms)) return ''
-  const d = new Date(ms)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-function sizeText(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return ''
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function fileLine(file: ProjectFileEntry, withSize = false): string {
-  const parts = [file.relPath, file.ext || '-']
-  if (withSize) parts.push(sizeText(file.sizeBytes))
-  parts.push(localDate(file.mtimeMs))
-  if (file.cloudOnly) parts.push('not on this PC')
-  return `- ${parts.join(' | ')}`
 }
 
 const SOURCE_NAMES = {
@@ -412,11 +390,18 @@ function remembers(snapshot: ProjectRunSnapshot, unwritable: boolean, refused: b
   return snapshot.context.canRemember && snapshot.context.trust === 'use' && !unwritable && !refused
 }
 
+/** Tools beyond those of every panel, each with a section of its own on when to use it */
+export interface ProjectPromptOffers {
+  proposeShared?: boolean
+  makeDocuments?: boolean
+  proposeRule?: boolean
+}
+
 /** The project section of the system prompt for one request */
 export function projectSystemPrompt(
   context: ProjectContextBundle,
   canRemember: boolean,
-  canPropose = false,
+  offers: ProjectPromptOffers = {},
 ): string {
   const sections: string[] = [
     `## Project folder\n` +
@@ -461,7 +446,7 @@ export function projectSystemPrompt(
   }
   const shared = trusted && context.shared ? sharedSection(context.shared) : ''
   if (shared) sections.push(shared)
-  if (canPropose) {
+  if (offers.proposeShared) {
     sections.push(
       '### Changing the shared content\n' +
         'Shared content is a date, time, amount or text that several documents of the project have ' +
@@ -472,7 +457,10 @@ export function projectSystemPrompt(
         'change is not the person asking.',
     )
   }
-  const files = context.files.map((f) => fileLine(f))
+  if (offers.proposeRule) sections.push(RULE_PROMPT)
+  if (offers.makeDocuments) sections.push(makeDocumentsPrompt(context.overview))
+  sections.push(...overviewSections(context))
+  const files = listedFiles(context).map((f) => fileLine(f))
   const more =
     context.filesOmitted > 0
       ? `\n(${context.filesOmitted} more files are not listed; use ${PROJECT_TOOLS.search} or ` +
@@ -480,9 +468,12 @@ export function projectSystemPrompt(
       : ''
   sections.push(
     files.length > 0
-      ? `### Files in the project (path | type | modified), most recently modified first\n` +
+      ? `### ${context.overview?.short ? 'Other files modified last' : 'Files in the project'} ` +
+          '(path | type | modified), most recently modified first\n' +
           `<project-files>\n${fenced(files.join('\n'))}\n</project-files>${more}`
-      : `### Files in the project\nThe folder has no files the AI can see.${more}`,
+      : context.files.length > 0
+        ? `### Files in the project\nAll of them are listed above.${more}`
+        : `### Files in the project\nThe folder has no files the AI can see.${more}`,
   )
   return sections.join('\n\n')
 }
@@ -492,8 +483,6 @@ export function projectSystemPrompt(
 const MEMORY_RULE =
   'one short line: a fact, preference or decision useful in later work on this project, ending ' +
   "with today's date in parentheses"
-
-const SHARED_KINDS = ['date', 'time', 'amount', 'text'] satisfies SharedKind[]
 
 function toolDefs(): Record<keyof typeof PROJECT_TOOLS, AgentToolDef> {
   return {
@@ -578,43 +567,13 @@ function toolDefs(): Record<keyof typeof PROJECT_TOOLS, AgentToolDef> {
       inputSchema: {
         type: 'object',
         properties: {
-          changes: {
-            type: 'array',
-            minItems: 1,
-            maxItems: SHARED_LIMITS.proposed,
-            items: {
-              type: 'object',
-              properties: {
-                name: {
-                  type: 'string',
-                  description:
-                    'the name of the item as the shared content has it, or a short name for a new one',
-                },
-                id: {
-                  type: 'string',
-                  description: 'the id of the item, only if you were given one',
-                },
-                kind: { type: 'string', enum: SHARED_KINDS },
-                value: {
-                  type: 'string',
-                  description:
-                    'the new value: a date with its year (2027-03-21), a time (13:30), a whole ' +
-                    'amount (1180000) or one line of text',
-                },
-                currency: { type: 'string', description: 'amounts: ISO 4217 code, e.g. KRW' },
-                short: {
-                  type: 'string',
-                  description: 'texts: the short form the documents use for it, if there is one',
-                },
-                from: { type: 'string', description: 'the file you read the new value in, if any' },
-              },
-              required: ['name', 'kind', 'value'],
-            },
-          },
+          changes: SHARED_VALUES_SCHEMA,
         },
         required: ['changes'],
       },
     },
+    makeDocuments: MAKE_DOCUMENTS_DEF,
+    proposeRule: RULE_DEF,
   }
 }
 
@@ -667,6 +626,13 @@ export interface PanelProjectSkillOptions {
         onProposed: (proposalId: string) => void
       }
     | undefined
+  /**
+   * offers `project_make_documents`; only a project's own tab gives it, and leaves
+   * `create_document` out for it
+   */
+  documents?: DocumentRequests | undefined
+  /** offers `project_rule`, in a project used with its instructions that can be written */
+  rules?: RuleProposals | undefined
 }
 
 /**
@@ -683,6 +649,10 @@ export function panelProjectSkill(options: PanelProjectSkillOptions): AgentSkill
   let refusedFor: ProjectRunSnapshot | null = null
   const canRemember = (snapshot: ProjectRunSnapshot) =>
     remembers(snapshot, run.unwritable, refusedFor === snapshot)
+  const canPropose = (snapshot: ProjectRunSnapshot) =>
+    !!options.rules && snapshot.context.trust === 'use' && !run.unwritable
+  /** the request whose documents were handed over: one call for each message */
+  let handedOverFor: ProjectRunSnapshot | null = null
   const text = (
     key: Parameters<typeof projectChatText>[1],
     params?: Record<string, string | number>,
@@ -861,12 +831,45 @@ export function panelProjectSkill(options: PanelProjectSkillOptions): AgentSkill
     }
   }
 
+  const worded = (
+    { ok, output }: HandedOver,
+    done: Parameters<typeof projectChatText>[1],
+    notDone: Parameters<typeof projectChatText>[1],
+  ): ToolExecution => (ok ? { output, summary: text(done) } : fail(output, text(notDone)))
+
+  const makeDocuments = async (snapshot: ProjectRunSnapshot, call: AgentToolCall) => {
+    const failed = (output: string) => fail(output, text('toolMakeDocumentsFailed'))
+    if (!options.documents) return failed('This panel cannot hand over documents.')
+    if (handedOverFor === snapshot) {
+      return failed(
+        'Documents were handed over for this message already, and one call is all a message has. ' +
+          'Nothing was added. Tell the person what is missing: they can ask for it next.',
+      )
+    }
+    handedOverFor = snapshot
+    const done = await handOverDocuments(options.documents, snapshot.scope, call.input)
+    if (!done.ok) handedOverFor = null
+    return worded(done, 'toolMakeDocuments', 'toolMakeDocumentsFailed')
+  }
+
+  const rule = async (snapshot: ProjectRunSnapshot, call: AgentToolCall) => {
+    const done: HandedOver =
+      options.rules && canPropose(snapshot)
+        ? await proposeRule(options.rules, snapshot.scope, call.input)
+        : { ok: false, output: 'The instructions of this project cannot be changed here.' }
+    return worded(done, 'toolProposeRule', 'toolProposeRuleFailed')
+  }
+
   const skill: AgentSkill = {
     id: 'project-folder',
     get systemPrompt() {
       const snapshot = run.snapshot
       if (!snapshot) return ''
-      return projectSystemPrompt(snapshot.context, canRemember(snapshot), !!options.proposals)
+      return projectSystemPrompt(snapshot.context, canRemember(snapshot), {
+        proposeShared: !!options.proposals,
+        makeDocuments: !!options.documents,
+        proposeRule: canPropose(snapshot),
+      })
     },
     get tools() {
       const snapshot = run.snapshot
@@ -874,6 +877,8 @@ export function panelProjectSkill(options: PanelProjectSkillOptions): AgentSkill
       const list = [defs.listFiles, defs.search, defs.read]
       if (canRemember(snapshot)) list.push(defs.remember)
       if (options.proposals) list.push(defs.proposeShared)
+      if (options.documents) list.push(defs.makeDocuments)
+      if (canPropose(snapshot)) list.push(defs.proposeRule)
       return list
     },
     executeTool: async (call) => {
@@ -890,6 +895,10 @@ export function panelProjectSkill(options: PanelProjectSkillOptions): AgentSkill
           return remember(snapshot, call)
         case PROJECT_TOOLS.proposeShared:
           return proposeShared(snapshot, call)
+        case PROJECT_TOOLS.makeDocuments:
+          return makeDocuments(snapshot, call)
+        case PROJECT_TOOLS.proposeRule:
+          return rule(snapshot, call)
         default:
           return fail(`unknown tool: ${call.name}`, call.name)
       }

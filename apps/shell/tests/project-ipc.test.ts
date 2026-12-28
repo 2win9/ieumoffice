@@ -1186,13 +1186,12 @@ describe('a project’s own tab', () => {
     expect(t.guide.setSelection).not.toHaveBeenCalled()
   })
 
-  it('asks as a window without a document, like home', async () => {
+  it('asks as a window without a document, like home, and alone gets the overview', async () => {
+    const asking = { kind: 'home', docPath: null, hiding: false }
     await t.call('readContext', PROJECT, { projectId: 'p1', hiding: true })
-    expect(t.guide.readContext).toHaveBeenCalledWith('p1', {
-      kind: 'home',
-      docPath: null,
-      hiding: false,
-    })
+    expect(t.guide.readContext).toHaveBeenLastCalledWith('p1', asking, { overview: true })
+    await t.call('readContext', HOME, { projectId: 'p1', overview: true })
+    expect(t.guide.readContext).toHaveBeenLastCalledWith('p1', asking)
     await t.call('appendChat', PROJECT, { projectId: 'p1', chatId: 'c1', role: 'user', text: 'hi' })
     expect(t.chats.append.mock.calls[0]?.[1]).toEqual({
       editor: 'home',
