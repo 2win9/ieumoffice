@@ -23,6 +23,7 @@ import {
 } from '../src/renderer/src/project/ProjectSettings'
 import type { ProjectView } from '../src/renderer/src/project/views'
 import { LocaleProvider } from '../src/renderer/src/locale'
+import { workOf } from './helpers/fake-project-work'
 
 /**
  * A project's settings in its own tab (spec 5.12) against a fake project folder
@@ -208,7 +209,15 @@ interface Shown extends Pick<
   bridge: ProjectFolderApi
   project?: ProjectListItem
   section?: ProjectSettingsProps['section']
+  work?: ProjectSettingsProps['work']
   ai?: Partial<ProjectAi>
+}
+
+const WORK: ProjectSettingsProps['work'] = {
+  snapshot: workOf([]),
+  isRead: true,
+  reload: async () => undefined,
+  changeSettings: async () => true,
 }
 
 /** main's "show this section" while the settings are open */
@@ -218,7 +227,14 @@ let cover: (covered: boolean) => Promise<void>
 let openPath: ReturnType<typeof vi.fn>
 const onBack = vi.fn()
 
-async function render({ bridge, project, section = 'instructions', ai: patch, ...seams }: Shown) {
+async function render({
+  bridge,
+  project,
+  section = 'instructions',
+  work = WORK,
+  ai: patch,
+  ...seams
+}: Shown) {
   window.projectFolderApi = bridge
   openPath = vi.fn(async () => undefined)
   window.aiOffice = { openPath } as unknown as typeof window.aiOffice
@@ -245,6 +261,7 @@ async function render({ bridge, project, section = 'instructions', ai: patch, ..
     return createElement(ProjectSettings, {
       ...seams,
       project: project ?? PROJECTS[2]!,
+      work,
       section: (view.kind === 'settings' && view.section) || 'general',
       active,
       request: view,
@@ -456,6 +473,41 @@ describe('memory', () => {
       backupName: 'memory.20261030-101500.bak.md',
     })
     expect(host.textContent).toContain('Back to how it was before tidying up.')
+  })
+
+  it.each([
+    ['the AI of the project', workOf([]), 'openai', 'run'],
+    ['nothing while nobody can say which AI that is', null, null, 'checking'],
+  ] as const)('asks %s', async (_name, snapshot, provider, expected) => {
+    const { api } = fakeBridge()
+    const settings = defaultAiSettings()
+    settings.providers.openai = { apiKey: 'sk-1', model: 'gpt-5' }
+    const talkAi = { provider: 'openai', model: 'gpt-5' }
+    const asked: { provider?: string; gate?: string } = {}
+    let current: () => AiSettings
+    window.projectWorkApi = {} as typeof window.projectWorkApi
+    await render({
+      bridge: api,
+      work: {
+        ...WORK,
+        snapshot: snapshot && { ...snapshot, settings: { ...snapshot.settings, talkAi } },
+      },
+      ai: { settings },
+      readSettings: async () => settings,
+      createTransport: (getSettings) => {
+        current = getSettings
+        return { stream: vi.fn() } as unknown as AgentTransport
+      },
+      consolidate: async ({ gate }) => {
+        asked.gate = gate!().kind
+        asked.provider = current()?.provider
+        return { status: 'nothing' }
+      },
+    })
+    await openTab('Memory')
+    await click(buttonNamed('Tidy up'))
+    delete window.projectWorkApi
+    expect(asked).toEqual({ gate: expected, provider: provider ?? undefined })
   })
 
   it('sends nothing while nothing is connected and points to the AI settings', async () => {
@@ -714,10 +766,11 @@ describe('moving between the sections', () => {
       })
     host.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')!.focus()
     await press('ArrowRight')
+    expect(selectedTab()).toBe('Handing over work')
+    await press('ArrowRight')
     expect(selectedTab()).toBe('Instructions')
     expect(document.activeElement?.textContent).toBe('Instructions')
-    await press('ArrowLeft')
-    await press('ArrowLeft')
+    for (let i = 0; i < 3; i++) await press('ArrowLeft')
     expect(selectedTab()).toBe('Chats')
   })
 

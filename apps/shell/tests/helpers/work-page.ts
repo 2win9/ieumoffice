@@ -2,12 +2,12 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { Lang } from '@genoffice/i18n'
-import type { ProjectFolderApi } from '@genoffice/project-store'
+import type { ProjectDetail, ProjectFolderApi } from '@genoffice/project-store'
 import type { ProjectBundleApi } from '@genoffice/project-store/bundle-api'
 import type { ProjectWorkApi, WorkSnapshot } from '@genoffice/project-store/work-api'
 import { LocaleProvider } from '../../src/renderer/src/locale'
 import { ProjectApp } from '../../src/renderer/src/project/ProjectApp'
-import { fakeAiOffice } from './fake-project-ai'
+import { fakeAiOffice, fakeChatBridge, fakeSubscription } from './fake-project-ai'
 import {
   fakeBundleBridge,
   fakeFolderBridge,
@@ -25,14 +25,23 @@ const visible = (node: Element) => !node.closest('[hidden]')
 export class WorkPage {
   work!: FakeWorkBridge
   bundle!: FakeBundleBridge
+  office!: ReturnType<typeof fakeAiOffice>
+  chat!: ReturnType<typeof fakeChatBridge>
+  subscription!: ReturnType<typeof fakeSubscription>
+  folder!: ReturnType<typeof fakeFolderBridge>
+  /** what the settings read of the project */
+  detail!: ProjectDetail
   root!: Root
   /** of the tab: behind another one it is `hidden` */
   visibility: DocumentVisibilityState = 'visible'
   private host!: HTMLDivElement
+  /** its AI panel has a conversation, and a connected AI behind it */
+  private hasChat = false
 
   /** Before and after every test of the file */
-  static use(): WorkPage {
+  static use({ hasChat = false } = {}): WorkPage {
     const page = new WorkPage()
+    page.hasChat = hasChat
     beforeEach(() => page.open())
     afterEach(() => page.close())
     return page
@@ -45,8 +54,29 @@ export class WorkPage {
     this.bundle = fakeBundleBridge()
     window.projectWorkApi = this.work as unknown as ProjectWorkApi
     window.projectBundleApi = this.bundle as unknown as ProjectBundleApi
-    window.projectFolderApi = fakeFolderBridge() as unknown as ProjectFolderApi
-    ;(window as unknown as Record<string, unknown>).aiOffice = fakeAiOffice()
+    this.office = fakeAiOffice()
+    this.chat = fakeChatBridge(PROJECT.id)
+    this.subscription = fakeSubscription()
+    this.detail = {
+      project: PROJECT,
+      trust: 'use',
+      settings: { memoryEnabled: true, readAgentsFiles: true },
+      instructions: '',
+      agents: null,
+      claude: null,
+      memory: '',
+      memoryEntries: [],
+      memoryChars: 0,
+      memoryConflictCopies: [],
+    }
+    this.folder = fakeFolderBridge()
+    window.projectFolderApi = Object.assign(
+      this.folder,
+      this.hasChat && { ...this.chat, getProjectDetail: async () => this.detail },
+    ) as unknown as ProjectFolderApi
+    const globals = window as unknown as Record<string, unknown>
+    globals.aiOffice = this.office
+    if (this.hasChat) globals.aiOfficeSubscription = this.subscription
     this.visibility = 'visible'
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => this.visibility)
     Element.prototype.scrollTo = () => undefined
@@ -65,11 +95,17 @@ export class WorkPage {
       'projectFolderApi',
       'aiOffice',
       'aiOfficeEditorChoice',
+      'aiOfficeSubscription',
     ]) {
       delete page[name]
     }
     vi.restoreAllMocks()
     vi.useRealTimers()
+  }
+
+  /** after the tab was unmounted: it opens anew */
+  remount(): void {
+    this.root = createRoot(this.host)
   }
 
   settle(ms = 100): Promise<void> {
@@ -100,14 +136,14 @@ export class WorkPage {
     }
   }
 
-  all(selector: string, within: ParentNode = document): HTMLElement[] {
-    return [...within.querySelectorAll<HTMLElement>(selector)].filter(visible)
+  all<T extends HTMLElement = HTMLElement>(selector: string, within: ParentNode = document): T[] {
+    return [...within.querySelectorAll<T>(selector)].filter(visible)
   }
 
   one<T extends HTMLElement = HTMLElement>(selector: string, within?: ParentNode): T {
-    const found = this.all(selector, within)
+    const found = this.all<T>(selector, within)
     if (found.length !== 1) throw new Error(`${found.length} of ${selector}`)
-    return found[0] as T
+    return found[0]!
   }
 
   row(key: string): HTMLElement {
@@ -160,8 +196,57 @@ export class WorkPage {
 
   async type(node: HTMLElement, value: string): Promise<void> {
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(node, value)
+      const { prototype } =
+        node instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement
+      Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(node, value)
       node.dispatchEvent(new Event('input', { bubbles: true }))
     })
+  }
+
+  // ---- the AI panel ----
+
+  panel(): HTMLElement {
+    return this.one('.project-ai')
+  }
+
+  /** the texts of the conversation, in their order */
+  talk(): string[] {
+    return this.all('.kb-ask-msg').map((node) => node.textContent ?? '')
+  }
+
+  async ask(text: string): Promise<void> {
+    await this.type(this.one('textarea', this.panel()), text)
+    await this.click(this.one('.ai-send-btn:not(.ai-stop-btn)', this.panel()))
+  }
+
+  async reply(
+    ...chunks: Parameters<ReturnType<typeof fakeAiOffice>['answer']>[0][]
+  ): Promise<void> {
+    for (const chunk of chunks) await act(async () => this.office.answer(chunk))
+    await this.settle()
+  }
+
+  /** the AI answers with a call of this tool and goes on when it has the result */
+  call(name: string, input: Record<string, unknown>): Promise<void> {
+    const toolCall = { id: `call-${name}`, name, input }
+    return this.reply({ type: 'tool-call', toolCall }, { type: 'done' })
+  }
+
+  /** the app writes into the chat that is open */
+  async write(message: Parameters<ReturnType<typeof fakeChatBridge>['write']>[1]): Promise<void> {
+    act(() => this.chat.write('chat-1', message))
+    await this.settle()
+  }
+
+  /** opens a list of the settings and picks what says this */
+  async pick(name: string, label: string): Promise<void> {
+    await this.click(this.dropdown(name))
+    const options = this.all('[role="option"]').filter((node) => node.textContent === label)
+    if (options.length !== 1) throw new Error(`${options.length} options "${label}"`)
+    await this.click(options[0]!)
+  }
+
+  dropdown(name: string): HTMLButtonElement {
+    return this.one(`.gs-dd-btn[aria-label^="${name}: "]`)
   }
 }

@@ -1,10 +1,11 @@
 import type { ReactElement } from 'react'
-import type { WorkDocument, WorkState, WorkStop } from '@genoffice/project-store/work-api'
+import type { WorkDocument, WorkState } from '@genoffice/project-store/work-api'
 import { FileBadge } from '../../Home'
 import { useProjectTabText } from '../../i18n/project-tab'
 import type { ProjectTabKeys } from '../../i18n/project-tab/types'
 import { nameOf } from '../document-path'
 import { MoreButton, type MenuPoint } from '../row-menu'
+import { stopText } from './stop-text'
 import { fromText, titleOf, useWorkText, type WorkText } from './work-text'
 import './work.css'
 
@@ -19,32 +20,6 @@ export interface WorkActions {
 }
 
 type WorkKey = ProjectTabKeys['work']
-type StopReason = Exclude<WorkStop['why'], 'failed'>
-
-const STOPS: Record<StopReason, WorkKey> = {
-  person: 'stopPerson',
-  'app-closed': 'stopClosed',
-  'ai-off': 'stopAiOff',
-  folder: 'stopFolder',
-  drive: 'stopDrive',
-  limit: 'stopLimit',
-  connection: 'stopConnection',
-}
-
-const FAILURES: Record<Extract<WorkStop, { why: 'failed' }>['reason'], WorkKey> = {
-  'no-document': 'stopNoDocument',
-  build: 'stopBuild',
-  model: 'stopModel',
-}
-
-/** Reasons that hold for the document itself, whether it was begun or not */
-const OF_THE_DOCUMENT: ReadonlySet<WorkStop['why']> = new Set(['failed', 'drive', 'folder'])
-
-function stopText(tx: WorkText, stop: WorkStop, started: boolean): string {
-  if (!started && !OF_THE_DOCUMENT.has(stop.why)) return tx('notStarted')
-  return tx(stop.why === 'failed' ? FAILURES[stop.reason] : STOPS[stop.why])
-}
-
 const STEPS = {
   thinking: 'stepThinking',
   reading: 'stepReadingAny',

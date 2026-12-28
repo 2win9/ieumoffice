@@ -11,10 +11,10 @@ import {
   alwaysAsks,
   chosenNow,
   connectionOf,
-  settingsWith,
   type AiNow,
 } from '../src/main/projects/work/ai'
 import { settingsPatch, WorkSettingsStore } from '../src/main/projects/work/settings'
+import { settingsWith } from '../src/shared/project-ai-pick'
 import { settingsFor } from './helpers/work-app'
 
 let dir: string

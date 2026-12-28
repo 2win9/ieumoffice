@@ -27,8 +27,6 @@ import { projectPanelText } from '@genoffice/ui'
 import type { HomeApi } from '../src/shared/home-api'
 import { KbAskPanel, type AskedProject } from '../src/renderer/src/KbAskPanel'
 import {
-  notesAfterCreate,
-  pathInsideFolder,
   askScopeFailure,
   openAskScope,
   storedProposals,
@@ -345,6 +343,13 @@ async function renderPanel({
                   onNoticeAcknowledge,
                   onTaken: vi.fn(),
                   headActions: null,
+                  work: { snapshot: null, isRead: true, reload: vi.fn(), changeSettings: vi.fn() },
+                  appSettings: stored,
+                  talkAi: null,
+                  writeSettings: null,
+                  connectAsked: { count: 0, ai: 'talk' },
+                  onShow: vi.fn(),
+                  offersDraft: false,
                 },
               }
             : { onGoToRecents: vi.fn() }),
@@ -414,6 +419,8 @@ describe('on home', () => {
     expect(bridge.readContext).not.toHaveBeenCalled()
     expect(bridge.openScope).not.toHaveBeenCalled()
     expect(toolNames().filter((name) => name.startsWith('project_'))).toEqual([])
+    // a project's tab hands documents over instead
+    expect(toolNames()).toContain('create_document')
     await answer([{ type: 'delta', text: 'Allowed.' }, { type: 'done' }])
     expect(bridge.appendChat).not.toHaveBeenCalled()
     expect(host.querySelector('.kb-ask-nosave')!.textContent).toBe(strings.en.askNoSave)
@@ -870,55 +877,6 @@ describe('the panel names its project (first-use fixes)', () => {
     expect(placeholder()).toBe(
       kbAskProjectText('en', 'askProjectPlaceholder', { name: PROJECT.name }),
     )
-  })
-
-  it('a document made into the project folder says where it went, opens, and needs no "save as"', async () => {
-    const created = '/work/annual-report/October minutes.md'
-    ;(window.aiOffice as unknown as Record<string, unknown>).kbCreateDocument = vi.fn(async () => ({
-      path: created,
-    }))
-    const onOpenPath = vi.fn()
-    await renderPanel({ onOpenPath })
-    await ask('Make the October minutes')
-    await answer([
-      {
-        type: 'tool-call',
-        toolCall: {
-          id: 'c1',
-          name: 'create_document',
-          input: { title: 'October minutes', format: 'md', content: '# Minutes\n' },
-        },
-      },
-      { type: 'done' },
-    ])
-    await answer([{ type: 'delta', text: 'Made it.' }, { type: 'done' }])
-    const note = host.querySelector('.kb-ask-tool-note.is-done')!
-    expect(note.textContent).toContain(
-      kbAskProjectText('en', 'askSavedToProject', { name: 'October minutes.md' }),
-    )
-    expect(host.textContent).not.toContain(strings.en.askToolCreate)
-    expect(host.querySelector('.kb-ask-actions')).toBeNull()
-    await click(note.querySelector('button'))
-    expect(onOpenPath).toHaveBeenCalledWith(created)
-  })
-})
-
-describe('a created document and the project folder', () => {
-  const labels = (name: string) => `saved: ${name}`
-
-  it('turns the "making" note into a done one only inside the project folder', () => {
-    const notes = [
-      { label: 'Searching', kind: 'search' as const },
-      { label: 'Making a document', kind: 'create' as const },
-    ]
-    expect(notesAfterCreate(notes, 'D:\\Work\\P\\a.md', 'd:\\work\\p', labels)).toEqual([
-      notes[0],
-      { label: 'saved: a.md', kind: 'created', path: 'D:\\Work\\P\\a.md' },
-    ])
-    expect(notesAfterCreate(notes, 'D:\\Work\\Other\\a.md', 'D:\\Work\\P', labels)).toBeNull()
-    expect(notesAfterCreate(notes, '/home/me/P/a.md', null, labels)).toBeNull()
-    expect(notesAfterCreate(notes, undefined, '/home/me/P', labels)).toBeNull()
-    expect(pathInsideFolder('/home/me/Project2/a.md', '/home/me/Project')).toBe(false)
   })
 })
 

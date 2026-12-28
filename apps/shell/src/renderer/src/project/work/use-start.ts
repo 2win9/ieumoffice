@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WorkStart } from '@genoffice/project-store/work-api'
 import type { ProjectTabTextOf } from '../../i18n/project-tab'
 import { doneText } from '../done-text'
-import { useProjectAi } from '../project-ai'
+import { useProjectAi, type ProjectAiUse } from '../project-ai'
 import { useShown } from '../use-answer'
 import type { Message } from '../view-message'
 import type { WorkText } from './work-text'
@@ -29,8 +29,11 @@ export interface Starter {
   ) => Promise<StartOutcome | null>
 }
 
-/** For [Start], [Go on] and [Answer and go on]: they pass the same gate */
-export function useStart(): Starter {
+/**
+ * For [Start], [Go on], [Answer and go on] and a draft: they pass the same gate. `ai`: which of
+ * the project's two is asked, so that this one is offered for connecting
+ */
+export function useStart(ai: ProjectAiUse = 'write'): Starter {
   const { connection, askConnect, askNotice } = useProjectAi()
   const [pressed, setPressed] = useState<string | null>(null)
   const [isChecking, setIsChecking] = useState(false)
@@ -78,11 +81,11 @@ export function useStart(): Starter {
       if (!isShown.current) return null
       setPressed(null)
       setIsChecking(false)
-      if (outcome.status === 'not-connected') askConnect()
+      if (outcome.status === 'not-connected') askConnect(ai)
       if (outcome.status === 'notice-due') askNotice()
       return outcome
     },
-    [askConnect, askNotice, isShown],
+    [ai, askConnect, askNotice, isShown],
   )
   return { pressed, isChecking, begin }
 }

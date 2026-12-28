@@ -17,6 +17,7 @@ import { ProjectSettings } from './ProjectSettings'
 import { SuggestionsView } from './SuggestionsView'
 import { useBundle } from './use-bundle'
 import type { ProjectView } from './views'
+import { DraftView } from './work/DraftView'
 import { PlanView } from './work/PlanView'
 import { QuestionView } from './work/QuestionView'
 import { useWork } from './work/use-work'
@@ -94,6 +95,8 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
   const [view, setView] = useState<ProjectView>({ kind: 'documents' })
   /** the settings as last asked for: once opened they stay, with what was typed in them */
   const [settings, setSettings] = useState<Extract<ProjectView, { kind: 'settings' }> | null>(null)
+  /** the draft of the instructions was opened: it stays, with what was ticked in it */
+  const [hasDraft, setHasDraft] = useState(false)
   /** a view asked for again starts anew: a result it still shows is about other places */
   const [asked, setAsked] = useState(0)
   /** the person left the first picking; it can be opened again */
@@ -111,7 +114,7 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
   // the plan was started or thrown away, or AI was turned off
   const isOver =
     (view.kind === 'plan' && work.isRead && !plan) ||
-    ((view.kind === 'plan' || view.kind === 'question') && !aiOn)
+    ((view.kind === 'plan' || view.kind === 'question' || view.kind === 'draft') && !aiOn)
   const shown = firstPick ? 'pick' : isOver ? 'documents' : view.kind
 
   /** where the person was in the documents when another view opened */
@@ -127,6 +130,7 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
     }
     setView(next)
     setAsked((count) => count + 1)
+    if (next.kind === 'draft') setHasDraft(true)
     if (next.kind === 'settings') {
       setSettings((last) => ({ ...next, section: next.section ?? last?.section }))
     }
@@ -239,16 +243,18 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
     work.isRead && { projectId: project.id, snapshot, onBack: back, onShow: show }
   return (
     <div className="project-tab">
-      {aiOn && <ProjectAiPanel project={project} onShow={show} />}
+      {aiOn && <ProjectAiPanel project={project} work={work} onShow={show} />}
       <main ref={main} className="project-main" tabIndex={-1} onFocus={onFocus}>
         <ProjectHead project={project} onShow={show} />
         <div className="project-column">
           {settings && (
             <ProjectSettings
               project={project}
+              work={work}
               section={settings.section ?? 'general'}
               active={view.kind === 'settings'}
               request={settings}
+              added={settings.added}
               onBack={back}
               onShow={show}
             />
@@ -265,6 +271,14 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
                 {tx('tryAgain')}
               </button>
             </p>
+          )}
+          {hasDraft && aiOn && !missing && (
+            <DraftView
+              projectId={project.id}
+              active={shown === 'draft'}
+              onBack={back}
+              onShow={show}
+            />
           )}
           {viewProps && !missing && (
             <>

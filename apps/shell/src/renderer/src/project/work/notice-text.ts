@@ -1,27 +1,9 @@
-import type { AiProviderId, AiRunErrorKind } from '@genoffice/ai-provider/browser'
-import type { WorkDocument, WorkSnapshot, WorkStop } from '@genoffice/project-store/work-api'
+import type { WorkDocument, WorkSnapshot } from '@genoffice/project-store/work-api'
 import type { Lang } from '@genoffice/i18n'
-import { aiRunErrorText } from '@genoffice/ui'
+import { blockedText, isBlocked } from './stop-text'
 import type { WorkText } from './work-text'
 
 type Stopped = Extract<WorkDocument['state'], { kind: 'stopped' }>
-type BlockedStop = Extract<WorkStop, { why: 'limit' | 'connection' }>
-
-const isBlocked = (stop: WorkStop): stop is BlockedStop =>
-  stop.why === 'limit' || stop.why === 'connection'
-
-/** Why the connection stopped, worded as in the AI panels */
-function blockedText(lang: Lang, tx: WorkText, stop: BlockedStop): string {
-  const { kind, provider, resetsAt, freeCode } = stop
-  const text = aiRunErrorText(lang, {
-    kind: kind as AiRunErrorKind,
-    provider: provider as AiProviderId | undefined,
-    // a time that has passed says nothing about now
-    resetsAt: resetsAt !== undefined && resetsAt > Date.now() ? resetsAt : undefined,
-    freeCode,
-  })
-  return text ?? tx(stop.why === 'limit' ? 'limitReached' : 'connectionBlocked')
-}
 
 export interface WorkSummary {
   sentences: string[]

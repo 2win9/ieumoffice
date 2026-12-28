@@ -4,6 +4,7 @@ import type { AiTurnCaller } from '../../../../../docs/src/main/ai-turn'
 import type { Lang } from '@genoffice/i18n'
 import type { ProjectChatRef, ProjectId } from '@genoffice/project-store'
 import type { WorkFormat } from '@genoffice/project-store/work-api'
+import { settingsWith } from '../../../shared/project-ai-pick'
 import { projectsSettingsReader } from '../../app-settings'
 import type { atomicWriteFile } from '../../atomic-write'
 import type { ScopeOwner } from '../../knowledge-base'
@@ -14,7 +15,7 @@ import type { CloudOnlyResolver, VisibleFileLister } from '../project-files'
 import type { ProjectGuide } from '../project-guide'
 import type { ProjectFolderTools } from '../project-tools'
 import type { NewDocumentPlacer } from '../new-documents'
-import { connectionOf, isTurnedOff, settingsWith, type AiNow } from './ai'
+import { connectionOf, isTurnedOff, type AiNow } from './ai'
 import { WorkBoard } from './board'
 import { createClosing } from './closing'
 import { WorkConversation } from './conversation'
@@ -62,6 +63,8 @@ export interface ProjectWorkDeps {
   isAnswering(ref: ProjectChatRef): boolean
   /** The list of a project's chats changed */
   chatsChanged(projectId: ProjectId): void
+  /** The person took sentences into the instructions of a project */
+  instructionsChanged(projectId: ProjectId): void
   /** What a screen shows of the work may be another than before */
   changed(projectId: ProjectId): void
   /** A file was written into a project: the recent files, the index and the lists follow */
@@ -183,6 +186,7 @@ export class ProjectWork {
         })
       },
       changed: deps.changed,
+      instructionsChanged: deps.instructionsChanged,
     })
     this.service = new WorkService({
       ...{ guide, settings },

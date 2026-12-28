@@ -171,3 +171,135 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* ---- the settings ---- */
+
+.work-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 16px;
+}
+
+label.work-set {
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+
+.work-set + .work-set {
+  border-top: 1px solid var(--border);
+}
+
+.work-set-text {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.work-set-name {
+  display: block;
+  font-size: 14px;
+}
+
+.work-set-line,
+.work-set-text p {
+  display: block;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.work-set > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.work-set-link {
+  margin-inline-start: -8px;
+}
+
+.work-set-pick {
+  flex: 0 1 auto;
+  max-width: 280px;
+}
+
+.work-set-pick .gs-dd-btn {
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.work-set-pick .gs-dd-pop {
+  max-width: min(480px, 90vw);
+}
+
+.work-set-pick .gs-dd-item {
+  min-height: 28px;
+  font-size: 13px;
+  text-align: start;
+}
+
+/* ---- the draft of the instructions ---- */
+
+.work-about {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.work-about label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.work-about .settings-text {
+  min-height: 96px;
+}
+
+.project-pick.is-out {
+  color: var(--text-tertiary);
+}
+
+.work-draft-said {
+  flex: 1 1 240px;
+}
+
+.work-rule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+}
+
+[dir='rtl'] .work-rule {
+  padding: 8px 16px 8px 8px;
+}
+
+.work-rule .work-choice {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.work-rule-text {
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.work-rule-text > span {
+  display: block;
+}
+
+.work-rule-note {
+  display: block;
+  font-size: 13px;
+}
+
+.settings-text.work-rule-field {
+  min-height: 56px;
+}
+
+:is(.work-draft, .work-set, .settings-pane):lang(ko) {
+  word-break: keep-all;
+}

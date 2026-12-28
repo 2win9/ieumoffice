@@ -554,6 +554,8 @@ describe('lines the app wrote about documents handed over', () => {
       '{"note":"made","id":"d1"}',
       '{"note":"asking","id":"d1","name":"x","count":"2"}',
       '{"note":"stopped","count":1,"stop":{"why":"later"}}',
+      '{"note":"stopped","count":1,"stop":{"why":"failed","reason":"tired"}}',
+      '{"note":"stopped","count":1,"stop":{"why":"limit","kind":"rate-limit","resetsAt":1e300}}',
     ]
     const { opened, comes, loop, controller } = await tab(unread.map((o, i) => line(i + 1, o)))
     const [chat] = opened as Extract<ProjectChatOpened, { kind: 'project' }>[]

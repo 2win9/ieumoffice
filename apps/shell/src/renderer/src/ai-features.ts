@@ -39,12 +39,15 @@ export function firstConnectionNoticeShown(input: FirstConnectionNoticeInput): b
 /** the section of a project's settings that holds its AI chats */
 export const PROJECT_CHATS_TAB = 'chats'
 
-/** The sections as shown: no chats while AI is off */
+/** Sections about the AI: there is nothing in them while it is off */
+const AI_TABS: ReadonlySet<string> = new Set([PROJECT_CHATS_TAB, 'work'])
+
+/** The sections as shown: none about the AI while it is off */
 export function projectTabsShown<T extends string>(tabs: readonly T[], aiOn: boolean): T[] {
-  return aiOn ? [...tabs] : tabs.filter((tab) => tab !== PROJECT_CHATS_TAB)
+  return aiOn ? [...tabs] : tabs.filter((tab) => !AI_TABS.has(tab))
 }
 
-/** The section shown for the one asked: the first one for chats while AI is off */
+/** The section shown for the one asked: the first one for one about the AI while it is off */
 export function projectTabShown<T extends string>(tab: T, tabs: readonly T[], aiOn: boolean): T {
   const shown = projectTabsShown(tabs, aiOn)
   return shown.includes(tab) ? tab : (shown[0] ?? tab)

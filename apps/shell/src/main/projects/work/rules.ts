@@ -23,6 +23,8 @@ export interface ProjectRulesDeps extends DraftDeps {
   guide: Pick<ProjectGuide, 'aiVisibility' | 'rulesRefusal' | 'changeInstructions'>
   /** The bundle service's: one file has one owner */
   state: Pick<BundleState, 'of' | 'change'>
+  /** Sentences were taken into the instructions: windows that show them read them again */
+  instructionsChanged(projectId: ProjectId): void
 }
 
 /** See `ProjectWorkApi`; the gate of the AI panels comes before `startDraft` */
@@ -49,6 +51,7 @@ export function createProjectRules(deps: ProjectRulesDeps): ProjectRules {
       return { status: 'invalid' }
     }
     const done = await deps.guide.changeInstructions(projectId, (text) => withRules(text, rules))
+    if (done === 'ok') deps.instructionsChanged(projectId)
     return { status: done === 'without' ? 'invalid' : done }
   }
   const drafts = new RulesDrafts(deps)

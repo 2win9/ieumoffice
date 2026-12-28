@@ -16,6 +16,7 @@ import {
   type WorkStart,
   type WorkStop,
 } from '@genoffice/project-store/work-api'
+import { hasAddress } from '../../../shared/rule-address'
 import { documentExtension } from '../../app-routing'
 import { kbReadMaxBytes } from '../../knowledge-base'
 import { cutAt } from '../context'
@@ -35,7 +36,7 @@ import {
   type DraftMaterial,
   type ReadDocument,
 } from './draft-prompt'
-import { cleanRule, hasAddress } from './rule-text'
+import { cleanRule } from './rule-text'
 
 /** The beginning of a document shows how it is written (tunable) */
 export const DRAFT_READ_CHARS = 8_000

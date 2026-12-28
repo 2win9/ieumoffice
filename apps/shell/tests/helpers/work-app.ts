@@ -136,6 +136,7 @@ export class WorkApp extends ServiceWorld {
       language: () => this.language,
       isAnswering: () => this.answering,
       chatsChanged: () => {},
+      instructionsChanged: () => {},
       changed: (id) => void this.shownChanged.push(id),
       happened: (event) => void this.events.push(event),
       documentWritten: (path) => void this.written.push(path),

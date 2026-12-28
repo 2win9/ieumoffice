@@ -1,21 +1,12 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactElement,
-  type ReactNode,
-  type RefObject,
-} from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import type { Lang } from '@genoffice/i18n'
 import type { ProjectId } from '@genoffice/project-store'
 import type { BundleDone, ProposalView } from '@genoffice/project-store/bundle-api'
 import { useProjectTabText } from '../i18n/project-tab'
 import { useI18n } from '../locale'
 import { doneText } from './done-text'
+import { ProposalFrame } from './ProposalFrame'
 import { useAnswer, useShown } from './use-answer'
-import './proposal.css'
 
 type ProposedItem = ProposalView['items'][number]
 
@@ -129,29 +120,29 @@ export function SharedProposalCard({
   if (!view) {
     if (!failed) return null
     return (
-      <Card title={tx('title')} state="failed" box={box}>
+      <ProposalFrame title={tx('title')} state="failed" box={box}>
         <p className="ai-qcard-desc">{shell('readFailed')}</p>
         <div className="ai-qcard-actions">
           <button type="button" className="ai-qcard-btn-secondary" onClick={() => void load()}>
             {shell('tryAgain')}
           </button>
         </div>
-      </Card>
+      </ProposalFrame>
     )
   }
 
   if (view.state === 'unknown') {
     return (
-      <Card title={tx('title')} state="unknown" box={box}>
+      <ProposalFrame title={tx('title')} state="unknown" box={box}>
         <p className="ai-qcard-desc">{tx('unknown')}</p>
-      </Card>
+      </ProposalFrame>
     )
   }
 
   if (view.state !== 'open') {
     const taken = view.state === 'applied' ? remembered.taken : undefined
     return (
-      <Card title={tx('title')} state={view.state} badge={tx(view.state)} box={box}>
+      <ProposalFrame title={tx('title')} state={view.state} badge={tx(view.state)} box={box}>
         {view.state === 'applied' && !taken && view.items.length > 1 && (
           <p className="ai-qcard-desc">{tx('tickedOnly')}</p>
         )}
@@ -166,7 +157,7 @@ export function SharedProposalCard({
             </li>
           ))}
         </ul>
-      </Card>
+      </ProposalFrame>
     )
   }
 
@@ -180,7 +171,7 @@ export function SharedProposalCard({
       return next
     })
   return (
-    <Card title={tx('title')} state="open" box={box}>
+    <ProposalFrame title={tx('title')} state="open" box={box}>
       <p className="ai-qcard-desc">{tx('lead')}</p>
       <ul className="proposal-items">
         {view.items.map((item, index) => (
@@ -215,40 +206,7 @@ export function SharedProposalCard({
           {tx('dismiss')}
         </button>
       </div>
-    </Card>
-  )
-}
-
-/** The frame of the cards in a conversation, as the question card has it */
-function Card({
-  title,
-  state,
-  badge,
-  box,
-  children,
-}: {
-  title: string
-  state: ProposalView['state'] | 'failed'
-  badge?: string
-  box: RefObject<HTMLElement | null>
-  children: ReactNode
-}): ReactElement {
-  const id = useId()
-  const isLocked = state === 'applied' || state === 'dismissed' || state === 'unknown'
-  return (
-    <section
-      ref={box}
-      className={`ai-qcard proposal-card${isLocked ? ' ai-qcard-locked' : ''}`}
-      data-state={state}
-      aria-labelledby={id}
-      tabIndex={-1}
-    >
-      <div className="ai-qcard-header" id={id}>
-        <span className="ai-qcard-title">{title}</span>
-        {badge && <span className="ai-qcard-badge">{badge}</span>}
-      </div>
-      {children}
-    </section>
+    </ProposalFrame>
   )
 }
 

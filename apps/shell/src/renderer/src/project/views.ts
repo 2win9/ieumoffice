@@ -20,7 +20,8 @@ export type ProjectView =
   | { kind: 'question'; id: string }
   /** a draft of the instructions */
   | { kind: 'draft' }
-  | { kind: 'settings'; section?: ProjectSettingsSection }
+  /** `added`: sentences that were just taken into the instructions */
+  | { kind: 'settings'; section?: ProjectSettingsSection; added?: number }
 
 export type ShowView = (view: ProjectView) => void
 

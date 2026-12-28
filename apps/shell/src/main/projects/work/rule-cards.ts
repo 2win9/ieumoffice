@@ -5,9 +5,10 @@ import {
   type ProposeRuleResult,
   type RuleCard,
 } from '@genoffice/project-store/work-api'
+import { hasAddress } from '../../../shared/rule-address'
 import type { BundleState, RuleState } from '../bundle/state'
 import type { ProjectGuide, RulesRefusal } from '../project-guide'
-import { cleanRule, hasAddress } from './rule-text'
+import { cleanRule } from './rule-text'
 
 export interface RuleCardsDeps {
   guide: Pick<ProjectGuide, 'rulesRefusal'>
