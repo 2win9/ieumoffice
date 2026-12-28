@@ -40,6 +40,7 @@ import {
   ensurePrintLayoutIpc,
   imageSaveDialogSpec,
 } from '@genoffice/electron-utils/print-arranged'
+import { isOnAnotherHost } from '@genoffice/electron-utils/network-path'
 import { askBeforeMakeAndOpen } from '@genoffice/electron-utils/editor-entrance'
 import { createI18n, getUiLang } from '@genoffice/i18n'
 import { sharedSubscriptionStatuses } from '@genoffice/ai-provider/subscription'
@@ -1145,11 +1146,15 @@ function registerImageProtocol(): void {
     }
     if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
     target = resolve(target)
+    const documents = new Set([...openPathByWc.values(), ...savePathByWc.values()])
+    if (isOnAnotherHost(target, [...documents, configuredDefaultSaveDir(app)])) {
+      return new Response(null, { status: 403 })
+    }
     if (!DISPLAY_IMAGE_EXTS.has(extname(target).toLowerCase()) || !existsSync(target)) {
       return new Response(null, { status: 404 })
     }
     let served: string | null = null
-    for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
+    for (const doc of documents) {
       const dir = resolve(dirname(doc))
       // isInDocDir handles filesystem-root docs ("/", "C:\") whose dir
       // already ends in a separator — dir + sep would 403 every sibling.
