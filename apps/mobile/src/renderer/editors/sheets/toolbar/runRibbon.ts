@@ -58,8 +58,8 @@ export interface ToolbarCommandDeps {
   readonly held?: () => boolean
   readonly onHeld?: () => void
   /**
-   * Puts what is being typed into its cell (the grid's `commitTyping`). The toolbar is there while a
-   * cell is typed in: the keyboard may be put away with the cell still open.
+   * Puts what is being typed into its cell (the grid's `commitTyping`). The toolbar hides while a
+   * cell is typed in, but a sheet of tools that was open before stays, and its buttons work.
    */
   readonly commitTyping?: () => Promise<boolean>
 }

@@ -1,4 +1,4 @@
-// A toolbar command while a cell is still open for typing (the keyboard put away): the text goes into
+// A toolbar command while a cell is open for typing (its sheet was open before): the text goes into
 // its cell first. Univer lays the stored cell over the open editor when the cell changes.
 import { afterEach, describe, expect, it } from 'vitest'
 import { createToolbarCommands } from '../src/renderer/editors/sheets/toolbar/runRibbon'
