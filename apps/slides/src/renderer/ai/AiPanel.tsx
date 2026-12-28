@@ -2405,6 +2405,8 @@ export function AiPanel({
     conversationRef.current++
     runStartingRef.current = false
     loopRef.current?.reset()
+    // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
+    windowMcpState()?.newConversation()
     projectPanelRef.current.finishSend()
     if (historyBatchActiveRef.current) {
       historyBatchActiveRef.current = false
@@ -2728,8 +2730,6 @@ export function AiPanel({
     inlineQuestions.resetConversation()
     qcAbortRef.current?.abort()
     leaveRun()
-    // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
-    windowMcpState()?.newConversation()
     setBusy(false)
     setChat([])
     setMarks(null)

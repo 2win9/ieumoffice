@@ -861,6 +861,8 @@ function AiPanelInner({
       if (pendingSendRef.current) pendingSendRef.current.aborted = true
       pendingSendRef.current = null
       loopRef.current?.reset()
+      // the next panel begins another chat (user MCP spec 7.6)
+      windowMcpState()?.newConversation()
     },
     [],
   )
