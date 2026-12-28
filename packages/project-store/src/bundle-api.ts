@@ -424,6 +424,8 @@ export interface ChangeList {
   path: string
   /** False when the file is gone or renamed: the copy can still be saved elsewhere */
   exists: boolean
+  /** Open in a tab: taking back opens it again and its undo history is gone */
+  open: boolean
   /** Newest first; only the newest can be taken back */
   runs: ChangeRun[]
   /** The last taking back can itself be undone */

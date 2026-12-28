@@ -64,6 +64,7 @@ export class ChangedDocuments {
     return {
       path: relPath,
       exists: records.path !== null,
+      open: records.path !== null && this.deps.isShown(records.path),
       runs: runs.map(({ id, at, shared, places, beforeHash, afterHash }) => {
         // once something was written in between, that is later than every earlier run too
         isEdited ||= next !== null && next !== afterHash

@@ -74,6 +74,7 @@ export interface BundleServiceDeps extends Pick<
   | 'projects'
   | 'openStateOf'
   | 'leftoverCopyOf'
+  | 'isShown'
   | 'openPathsOf'
   | 'reopenFile'
   | 'chooseExportPath'
@@ -97,8 +98,6 @@ export interface BundleServiceDeps extends Pick<
   /** What the app made a document from; [] for any other document */
   sourcesOf(path: string): readonly string[]
   recentFiles(): readonly string[]
-  /** An editor shows the document now */
-  isShown(path: string): boolean
   /** None of these files is open with unsaved changes; false too when nobody can say */
   areSaved(paths: readonly string[]): Promise<boolean>
   /** Opens a document in its editor; whether that worked */
@@ -255,6 +254,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     isCloudOnly: (path) => cloud.isCloudOnly(path),
     openStateOf: deps.openStateOf,
     leftoverCopyOf: deps.leftoverCopyOf,
+    isShown: deps.isShown,
     openPathsOf: deps.openPathsOf,
     reopenFile: deps.reopenFile,
     noteWritten: (path) => {

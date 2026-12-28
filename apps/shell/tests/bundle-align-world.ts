@@ -274,6 +274,7 @@ export class World {
     isCloudOnly: (path) => this.cloudOnly.has(path),
     openStateOf: (path) => this.states.get(path) ?? 'closed',
     leftoverCopyOf: (path) => this.leftovers.has(path),
+    isShown: (path) => this.states.has(path),
     openPathsOf: (path) => this.spellings.get(path) ?? [],
     reopenFile: async (path) => {
       this.reopened.push(path)

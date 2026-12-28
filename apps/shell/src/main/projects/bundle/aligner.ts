@@ -66,6 +66,8 @@ export interface AlignerDeps {
   openStateOf(path: string): OpenState | Promise<OpenState>
   /** Whether a crash-recovery copy of the document waits for the person's answer */
   leftoverCopyOf(path: string): boolean
+  /** An editor shows the document now */
+  isShown(path: string): boolean
   /** The spellings under which windows hold the file: each is what an editor's save locks */
   openPathsOf(path: string): readonly string[]
   reopenFile(path: string): Promise<'ok' | 'stuck' | 'none'>

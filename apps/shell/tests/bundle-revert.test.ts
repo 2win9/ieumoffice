@@ -50,6 +50,7 @@ describe('the changed places of a document', () => {
     expect(await changes()).toEqual({
       path: 'a.txt',
       exists: true,
+      open: false,
       runs: [
         {
           id: expect.any(String),
@@ -74,6 +75,14 @@ describe('the changed places of a document', () => {
       ],
     })
     expect(await world.aligner.unconfirmed(PROJECT)).toEqual({ 'a.txt': 2 })
+  })
+
+  it('say whether taking them back opens the document again', async () => {
+    await alignDate()
+    world.states.set(path, 'clean')
+    expect(await changes()).toMatchObject({ exists: true, open: true })
+    unlinkSync(path)
+    expect(await changes()).toMatchObject({ exists: false, open: false })
   })
 
   it('say from which run on the document was edited', async () => {
