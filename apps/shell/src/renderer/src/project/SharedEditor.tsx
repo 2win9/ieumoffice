@@ -46,7 +46,8 @@ export interface ValueFieldProps {
   raw: string
   onRaw: (raw: string) => void
   currency: string
-  onCurrency: (currency: string) => void
+  /** without it the currency is told beside the field and stays as it is */
+  onCurrency?: (currency: string) => void
   invalid: InvalidField | null
   /** the id of the sentence about what is wrong */
   describedBy: string
@@ -54,7 +55,7 @@ export interface ValueFieldProps {
 
 /** The field of one kind of value: a date, a time, an amount with its currency, or a line of text */
 export function ValueField(props: ValueFieldProps): ReactElement {
-  const { kind, currency, invalid } = props
+  const { kind, currency, invalid, onCurrency } = props
   const tx = useProjectTabText('shared')
   const { lang } = useI18n()
   const known = CURRENCIES.includes(currency) ? CURRENCIES : [currency, ...CURRENCIES]
@@ -76,7 +77,10 @@ export function ValueField(props: ValueFieldProps): ReactElement {
         aria-describedby={invalid === 'value' ? props.describedBy : undefined}
         onChange={(event) => props.onRaw(event.target.value)}
       />
-      {kind === 'amount' && (
+      {kind === 'amount' && !onCurrency && (
+        <span className="project-faint">{currencyLabel(currency, lang)}</span>
+      )}
+      {kind === 'amount' && onCurrency && (
         <select
           className="project-input project-currency"
           data-field="currency"
@@ -84,7 +88,7 @@ export function ValueField(props: ValueFieldProps): ReactElement {
           value={currency}
           aria-invalid={invalid === 'currency'}
           aria-describedby={invalid === 'currency' ? props.describedBy : undefined}
-          onChange={(event) => props.onCurrency(event.target.value)}
+          onChange={(event) => onCurrency(event.target.value)}
         >
           {known.map((code) => (
             <option key={code} value={code}>

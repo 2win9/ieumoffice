@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, type ReactElement } from 'react'
-import { adjustFollowingParticle } from '@genoffice/agent-core/pseudonym-vault'
 import type { Lang, Params } from '@genoffice/i18n'
 import type { SharedKind } from '@genoffice/project-store/bundle-api'
 import { IconClose } from '@genoffice/ui/icons'
@@ -14,6 +13,7 @@ import { projectTabText } from '../i18n/project-tab'
 import type { ProjectTabKeys } from '../i18n/project-tab/types'
 import { useI18n } from '../locale'
 import { formatValue } from './format-value'
+import { withParticles } from './particles'
 
 const KIND_NAMES = {
   date: 'kindDate',
@@ -21,14 +21,6 @@ const KIND_NAMES = {
   amount: 'kindAmount',
   text: 'kindText',
 } as const satisfies Record<SharedKind, string>
-
-const PARTICLES: Record<string, string> = { '을(를)': '을', '과(와)': '과', '(으)로': '으로' }
-
-/** The Korean particle that follows the sound of the word before it */
-const withParticles = (text: string): string =>
-  text.replace(/(\S+?)(을\(를\)|과\(와\)|\(으\)로)/g, (_all, word: string, both: string) => {
-    return word + adjustFollowingParticle(word, PARTICLES[both]!)
-  })
 
 function textOf(lang: Lang, key: ProjectTabKeys['notice'], params: Params = {}): string {
   const text = projectTabText(lang, 'notice', key, params)
