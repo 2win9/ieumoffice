@@ -81,9 +81,24 @@ Al terminar, la app vuelve a leer los documentos y te dice lo que queda. No busc
 - Un valor que también está escrito en un documento con partes ocultas a la IA no se envía. Si la app no puede estar segura, por ejemplo porque otro documento tiene cambios sin guardar, esa petición va sin ningún contenido común.
 - Di en el chat del proyecto que algo ha cambiado, como «el evento pasa al 21 de marzo», y la IA lo propone en una tarjeta **Cambiar el contenido común**. El contenido común solo cambia cuando pulsas **Cambiar y ver lugares por unificar**, y los documentos, solo cuando los unificas.
 
+## Encargar trabajo
+
+En el chat del proyecto, escribe algo como «Prepara los documentos de este año a partir del taller de primavera del año pasado». La IA reparte el trabajo en documentos y la app los escribe como archivos nuevos. Los documentos que ya tienes no se modifican. Puedes encargar hasta ocho documentos de Hangul, Word, Excel, PowerPoint y Markdown a la vez.
+
+- Si hay dos o más documentos, o valores para el contenido común, primero se abre **Revisa esto antes de empezar**. Usa **Quitar** con un documento que no quieras y **Editar** con una fecha o un lugar, y pulsa **Empezar**. Antes de eso no se escribe nada. Si es un solo documento, empieza enseguida.
+- **Uno tras otro** termina un documento antes de pasar al siguiente. **A la vez** termina antes, pero también gasta antes el límite de tu suscripción, y los demás documentos esperan si al PC le falta memoria. Las IA gratuitas, las IA de tu propio PC, Antigravity y GitHub Copilot escriben un solo documento a la vez.
+- La escritura continúa aunque abras otros documentos o cierres la pestaña del proyecto. Las filas de **Documentos que preparas** muestran por dónde va cada uno, y **Detener** lo detiene.
+- Cuando algo no está en ningún archivo, la IA pregunta una vez por documento. Pulsa **Responder** en su fila. Lo que dejes sin responder queda en el documento como ○○○.
+- Si se alcanza un límite o se bloquea una conexión, se detienen los documentos que se escribían con esa IA. Ninguna otra IA la sustituye por sí sola, y nada vuelve a empezar hasta que pulses **Reanudar**, aunque el límite ya se haya restablecido.
+- Al cerrar la app, el trabajo se detiene. Si todavía se están escribiendo documentos, la app pregunta una vez. Cuando la vuelvas a abrir, los documentos detenidos seguirán ahí, y los que ya se crearon no se crean de nuevo.
+- Un documento terminado lleva la marca **Documento nuevo** hasta que lo abres. Ábrelo y comprueba que lo que escribió la IA es correcto.
+- La IA que escribe los documentos solo lee los archivos de este proyecto. No puede buscar en la web ni añadir fotos, y no usa tus servidores MCP ni tus habilidades.
+- Los documentos nuevos se guardan en la raíz de la carpeta del proyecto. Lo que ya se ha escrito y tus respuestas se quedan solo en este PC hasta que se crea el documento.
+
 ## Instrucciones y memoria
 
 - Las **instrucciones** son las reglas de este proyecto, por ejemplo «Redacta los informes en viñetas y no abrevies nunca el nombre de la organización». Escríbelas en la configuración del proyecto y pulsa **Guardar**. Si en la raíz de la carpeta hay un `AGENTS.md` o un `CLAUDE.md`, también se leen, y puedes desactivarlos en la configuración del proyecto.
+- Mientras no haya instrucciones, puedes usar **Crear borrador con IA**. La IA lee el principio de los documentos que elijas y propone frases sobre cómo trabajas; tú las eliges, las cambias y las agregas. En el chat del proyecto, una petición como «A partir de ahora, no pongas el nombre de contacto en los avisos» muestra una tarjeta **¿Agregar esto a las instrucciones?** En ambos casos, las instrucciones solo cambian cuando pulsas el botón.
 - La **memoria** son notas que la IA escribe durante los chats: datos, preferencias y decisiones que servirán más adelante, una por línea y con fecha. Cada vez que escribe una, el panel de IA muestra «Recordado: …» con un botón **Borrar**. Si esa nota ya se eliminó, la línea dice «Memoria borrada: …» y no tiene botón **Borrar**. No te pide permiso antes.
 - Cuando la memoria se alarga, el panel de IA muestra «La memoria se ha vuelto larga» con **Ordenar**. Al pulsarlo se fusionan las notas que se solapan o han quedado anticuadas. La versión anterior se conserva y **Deshacer** la recupera. Solo se ordena cuando pulsas el botón, y eso envía una petición a la IA.
 - En la configuración del proyecto puedes borrar notas, editar la memoria entera y desactivarla. Desactivada, no se escribe nada nuevo y la memoria que ya existe se sigue leyendo.
@@ -113,6 +128,7 @@ Al terminar, la app vuelve a leer los documentos y te dice lo que queda. No busc
 **Configuración**, en la parte superior de la pestaña del proyecto, abre lo siguiente.
 
 - **General**: el nombre (cambiarlo no renombra la carpeta), la ruta de la carpeta, **Abrir en el Explorador de archivos** (en Mac, **Mostrar en el Finder**), el estado y si la IA lee `AGENTS.md` y `CLAUDE.md` y guarda memoria. Cuando el proyecto se usa sin instrucciones, aparece **Usar también las instrucciones**.
+- **Encargar trabajo**: si se muestra el plan antes de empezar, el orden de escritura y cuántos documentos a la vez, si se evita que el PC se suspenda mientras se escribe, y los avisos. En **IA que se usa** puedes elegir una IA para el chat de este proyecto y otra para escribir documentos. Estos ajustes se quedan solo en este PC.
 - **Instrucciones**: el cuadro de instrucciones, y los `AGENTS.md` y `CLAUDE.md` que se leen junto a él.
 - **Memoria**: la lista de notas, **Editar todo** y **Ordenar**.
 - **Archivos**: los archivos que ve la IA y los que se le ocultan. Haz clic en el nombre de un archivo para abrirlo.
