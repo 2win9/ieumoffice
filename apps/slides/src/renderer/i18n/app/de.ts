@@ -62,6 +62,8 @@ export const de = {
     'Diagramm eingefügt (Beispieldaten; die Daten können in PowerPoint bearbeitet werden)',
   appStatusSmartArtInserted:
     'SmartArt „{name}“ eingefügt (Formengruppe; Doppelklick zum Bearbeiten des Texts)',
+  appStatusDiagramInserted: 'SmartArt „{name}“ eingefügt (Doppelklick, um den Text zu bearbeiten)',
+  appSmartArtTextTitle: 'SmartArt-Text',
   appWordArtPlaceholder: 'Ihr Text hier',
   appStatusWordArtInserted: 'WordArt eingefügt; Doppelklick zum Bearbeiten des Texts',
   appStatusDateInserted:

@@ -9721,6 +9721,95 @@ body.show-curtain::after {
   height: 32px;
 }
 
+/* ── The Text Pane of a diagram, and an item typed in where it stands ───────── */
+
+/* at the root of the app, so the zoom of the slide never scales it */
+.smartart-pane {
+  position: fixed;
+  z-index: 58;
+  display: flex;
+  flex-direction: column;
+  max-height: min(60vh, 420px);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--slides-shadow-popup);
+  font-size: 13px;
+}
+
+.smartart-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.smartart-pane-close {
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.smartart-pane-close:hover {
+  background: var(--hover);
+}
+
+.smartart-pane-lines {
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.smartart-pane-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-end: 8px;
+}
+
+.smartart-pane-line.picked {
+  background: var(--accent-soft);
+}
+
+.smartart-pane-bullet {
+  color: var(--text-dim);
+}
+
+.smartart-pane-line input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.smartart-inline-edit {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  padding: 2px 4px;
+  outline: 2px solid var(--accent);
+  background: var(--slides-paper);
+  color: var(--slides-paper-ink);
+  font-family: inherit;
+  line-height: 1.2;
+  text-align: center;
+  resize: none;
+  overflow: hidden;
+}
+
 .rb-stack3 {
   align-self: stretch;
   align-items: stretch;

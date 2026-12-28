@@ -61,6 +61,8 @@ export const pt = {
     'Gráfico inserido (dados de exemplo; você pode editar os dados no PowerPoint)',
   appStatusSmartArtInserted:
     'SmartArt "{name}" inserido (grupo de formas; clique duas vezes para editar o texto)',
+  appStatusDiagramInserted: 'SmartArt "{name}" inserido (clique duas vezes para editar o texto)',
+  appSmartArtTextTitle: 'Texto do SmartArt',
   appWordArtPlaceholder: 'Seu texto aqui',
   appStatusWordArtInserted: 'WordArt inserido; clique duas vezes para editar o texto',
   appStatusDateInserted:

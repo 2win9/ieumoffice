@@ -59,6 +59,8 @@ export const th = {
   appStatusChartInserted: 'แทรกแผนภูมิแล้ว (ข้อมูลตัวอย่าง สามารถแก้ไขข้อมูลใน PowerPoint ได้)',
   appStatusSmartArtInserted:
     'แทรก SmartArt "{name}" แล้ว (กลุ่มรูปร่าง ดับเบิลคลิกเพื่อแก้ไขข้อความ)',
+  appStatusDiagramInserted: 'แทรก SmartArt "{name}" แล้ว (ดับเบิลคลิกเพื่อแก้ไขข้อความ)',
+  appSmartArtTextTitle: 'ข้อความ SmartArt',
   appWordArtPlaceholder: 'ใส่ข้อความของคุณที่นี่',
   appStatusWordArtInserted: 'แทรกอักษรศิลป์แล้ว ดับเบิลคลิกเพื่อแก้ไขข้อความ',
   appStatusDateInserted: 'แทรกวันที่และเวลาแล้ว (อัปเดตอัตโนมัติเมื่อเปิดใน PowerPoint)',

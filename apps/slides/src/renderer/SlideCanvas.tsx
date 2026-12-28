@@ -61,6 +61,10 @@ import {
   pickedMarks,
   type ChartSelection,
 } from './chart-pick'
+import { DiagramHints } from './DiagramHints'
+import { diagramOf, smartArtNodeAt } from './smartart-design'
+import { emptySlotAt } from './smartart-picture'
+import type { SmartArtCanvas } from './use-smartart-tools'
 import { tableCellAtPoint, tableCellOverlayBox, tableLocalPointFromStage } from './table-hit'
 import { blockSelection } from './table-target'
 import {
@@ -487,6 +491,8 @@ interface Props {
   /** The series or data point picked inside the selected chart */
   chartPick?: ChartSelection | null
   onChartPick?: (pick: ChartSelection | null) => void
+  /** the tools of a real diagram: the item picked in it and what a click there does */
+  smartArt?: SmartArtCanvas
   /** Update the multi-cell selection on a table (null clears) */
   onSelectTableCells?: (sel: TableCellSelection | null) => void
   /** Double-click an audio/video element: trigger the playback overlay */
@@ -947,6 +953,7 @@ export function SlideCanvas({
   tableSelection,
   chartPick,
   onChartPick,
+  smartArt,
   onSelectTableCells,
   onTableColResize,
   onTableRowResize,
@@ -1767,6 +1774,7 @@ export function SlideCanvas({
               tableSelection={tableSelection}
               chartPick={pickFor(n, chartPick)}
               onChartPick={onChartPick}
+              smartArt={smartArt}
               onSelectTableCells={onSelectTableCells}
               clientToTableCell={clientToTableCell}
               tableGridlines={tableGridlines}
@@ -2317,6 +2325,8 @@ interface NodeProps {
   /** The series or data point picked inside the selected chart */
   chartPick?: ChartSelection | null
   onChartPick?: (pick: ChartSelection | null) => void
+  /** the tools of a real diagram: the item picked in it and what a click there does */
+  smartArt?: SmartArtCanvas
   onSelectTableCells?: (sel: TableCellSelection | null) => void
   clientToTableCell?: (tbl: TableRenderNode, clientX: number, clientY: number) => CellCoord | null
   tableGridlines?: boolean
@@ -2371,6 +2381,7 @@ function NodeView({
   tableSelection,
   chartPick,
   onChartPick,
+  smartArt,
   onSelectTableCells,
   clientToTableCell,
   tableGridlines,
@@ -2491,6 +2502,10 @@ function NodeView({
   // An unselected full-page background rubber-bands on drag (Stage-level marquee); selecting it first
   // makes it movable, so a full-bleed picture can still be repositioned like in PowerPoint.
   const selected = !!selectedIds?.includes(node.sourceId)
+  // the hints of a diagram are for its editor only: a canvas without the tools draws none
+  const diagram = smartArt && !insideGroupId ? diagramOf(node) : null
+  const smartArtPick =
+    smartArt?.smartArtPick?.sourceId === node.sourceId ? smartArt.smartArtPick : null
   const draggable =
     node.type !== 'placeholder-chip' && (!node.background || selected) && !node.locked
   // Rotation/flip pivot on the box center (boxPivotProps): the Konva position IS the box
@@ -2636,6 +2651,16 @@ function NodeView({
         const hit = alone && local ? chartPickAt(node, local.x, local.y) : null
         const next = nextChartSelection(chartPick ?? null, node.sourceId, hit)
         if (next || chartPick) onChartPick(next)
+      }
+      if (diagram && !additive) {
+        // the first click selects the diagram; from then on a click on an item's shape picks it
+        const at = selected && selectedIds?.length === 1 ? pointInDiagram(e) : null
+        const path = at && smartArtNodeAt(diagram, at.x, at.y)
+        if (path || smartArtPick)
+          smartArt!.onSmartArtPick(path ? { sourceId: node.sourceId, path } : null)
+        // the icon of an empty picture place asks for a picture, as PowerPoint's does
+        const slot = at && emptySlotAt(diagram, at.x, at.y)
+        if (slot) smartArt!.onSmartArtPicture(node.sourceId, slot.path)
       }
       onSelect(node.sourceId, additive)
       // Single left click on the text itself starts editing with the caret at the click
@@ -2930,7 +2955,12 @@ function NodeView({
     const pos = e.target.getStage()?.getPointerPosition()
     return pos ? tableCellAtPoint(node, tableLocalPointFromStage(pos, box, CANVAS_BLEED)) : null
   }
-  // Text edit > enter group > edit cell > media playback > the object's contextual tab (PowerPoint)
+  // The same for a diagram, whose items are told apart by where they are drawn
+  const pointInDiagram = (e: Konva.KonvaEventObject<Event>) => {
+    const pos = e.target.getStage()?.getPointerPosition()
+    return pos ? tableLocalPointFromStage(pos, box, CANVAS_BLEED) : null
+  }
+  // Text edit > enter group > edit a diagram's text > edit cell > media playback > the object's contextual tab (PowerPoint)
   const onNodeDblClick = (e: Konva.KonvaEventObject<Event>, caret?: EditCaret) => {
     const cell = tableCellHit(e)
     const action = dblClickActionFor(node, {
@@ -2938,12 +2968,18 @@ function NodeView({
       insideGroup: !!insideGroupId,
       canEnterGroup: !!onEnterGroup,
       canPlayMedia: !!onPlayMedia,
+      canEditSmartArt: !!smartArt,
       hitCell: !!cell && !node.locked,
     })
     if (!action) return
     if (action.kind === 'editText') onEditText(node.sourceId, caret)
     else if (action.kind === 'enterGroup') onGroupDblClick(e)
-    else if (action.kind === 'editCell') onEditTableCell(node.sourceId, cell!.row, cell!.col, caret)
+    else if (action.kind === 'editSmartArt') {
+      const at = pointInDiagram(e)
+      const path = diagram && at && smartArtNodeAt(diagram, at.x, at.y)
+      smartArt!.onEditSmartArt(node.sourceId, path ?? undefined, at ?? undefined)
+    } else if (action.kind === 'editCell')
+      onEditTableCell(node.sourceId, cell!.row, cell!.col, caret)
     else if (action.kind === 'playMedia') onPlayMedia!(node.sourceId)
     else onOpenContextTab?.(action.tab)
   }
@@ -3010,6 +3046,14 @@ function NodeView({
               listening={false}
             />
           ))}
+        {diagram && (
+          <DiagramHints
+            node={diagram}
+            prompts={!hidePhPrompts}
+            pick={smartArtPick?.path ?? null}
+            zoom={zoom}
+          />
+        )}
         {node.type === 'chart' &&
           chartPick &&
           pickedMarks(node, chartPick)

@@ -59,6 +59,8 @@ export const ar = {
   appStatusChartInserted: 'تم إدراج المخطط (بيانات نموذجية؛ يمكنك تحرير البيانات في PowerPoint)',
   appStatusSmartArtInserted:
     'تم إدراج SmartArt «{name}» (مجموعة أشكال؛ انقر نقرًا مزدوجًا لتحرير النص)',
+  appStatusDiagramInserted: 'تم إدراج SmartArt "{name}" (انقر نقراً مزدوجاً لتحرير النص)',
+  appSmartArtTextTitle: 'نص SmartArt',
   appWordArtPlaceholder: 'اكتب النص هنا',
   appStatusWordArtInserted: 'تم إدراج WordArt؛ انقر نقرًا مزدوجًا لتحرير النص',
   appStatusDateInserted: 'تم إدراج التاريخ والوقت (يتم التحديث تلقائيًا عند الفتح في PowerPoint)',

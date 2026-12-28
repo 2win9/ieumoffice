@@ -356,6 +356,8 @@ export interface SetElementFontOp {
   cells?: Array<{ row: number; col: number }>
   /** In-group editing: all sourceIds are direct children of that group */
   groupId?: string
+  /** the one item of a real diagram the pick is for; every item when left out */
+  smartArtNode?: number[]
 }
 
 /** Review > Language: marks text as being in a language (a:rPr lang) */
@@ -419,6 +421,8 @@ export interface SetElementParagraphFormatOp {
   indentDelta?: 1 | -1
   /** In-group editing: all sourceIds are direct children of that group */
   groupId?: string
+  /** the one item of a real diagram the pick is for; every item when left out */
+  smartArtNode?: number[]
 }
 
 /** Home > Replace > Replace Fonts: one font of the deck swapped for another, everywhere */
@@ -653,6 +657,8 @@ export interface EditFillOp {
   fill: FillSpec
   /** In-group editing: sourceId is a direct child of that group */
   groupId?: string
+  /** the one item of a real diagram the pick is for; every item when left out */
+  smartArtNode?: number[]
 }
 
 /**
@@ -696,6 +702,8 @@ export interface EditStrokeOp {
   stroke: StrokeEdit | null
   /** In-group editing: sourceId is a direct child of that group */
   groupId?: string
+  /** the one item of a real diagram the pick is for; every item when left out */
+  smartArtNode?: number[]
 }
 
 /**
@@ -1750,16 +1758,85 @@ export interface AddChartOp {
   fitWidthPx: number
 }
 
-/** Insert SmartArt (simplified shape-group version). */
+/** Insert SmartArt: a real diagram where the layout has one, else a shape group. */
 export interface AddSmartArtOp {
   slideIndex: number
-  layout: 'list' | 'process' | 'cycle' | 'hierarchy' | 'pyramid' | 'matrix' | 'venn'
+  layout:
+    | 'list'
+    | 'process'
+    | 'cycle'
+    | 'hierarchy'
+    | 'pyramid'
+    | 'matrix'
+    | 'venn'
+    | 'verticalBlockList'
+    | 'horizontalBulletList'
+    | 'verticalChevronList'
+    | 'chevronList'
+    | 'continuousBlockProcess'
+    | 'pyramidList'
+    | 'basicTimeline'
+    | 'targetList'
+    | 'basicTarget'
+    | 'hierarchyList'
+    | 'radialList'
+    | 'verticalPictureAccentList'
+    | 'continuousPictureList'
+    | 'bendingPictureAccentList'
   items: string[]
   xPx: number
   yPx: number
   wPx: number
   hPx: number
   fitWidthPx: number
+}
+
+export type SmartArtNodeAction =
+  | 'addAfter'
+  | 'addBefore'
+  | 'addAbove'
+  | 'addBelow'
+  | 'addBullet'
+  | 'addAssistant'
+  | 'promote'
+  | 'demote'
+  | 'moveBefore'
+  | 'moveAfter'
+  | 'delete'
+  | 'setText'
+
+export const SMARTART_BRANCHES = ['standard', 'both', 'leftHanging', 'rightHanging'] as const
+export type SmartArtBranch = (typeof SMARTART_BRANCHES)[number]
+
+/** One of the SmartArt Design tab's edits of a real diagram */
+export type SmartArtEdit =
+  | {
+      kind: 'node'
+      action: SmartArtNodeAction
+      /** the item's place: its index among the top-level items, then under each parent */
+      node: number[]
+      /** the item's model id: when given it names the item, wherever it has moved to */
+      id?: string
+      text?: string
+      keepChildren?: boolean
+    }
+  | { kind: 'layout'; layout: AddSmartArtOp['layout'] }
+  /** a choice of Change Colors, and of SmartArt Styles, by its key */
+  | { kind: 'colors'; colors: string }
+  /** Recolor Pictures in SmartArt Graphic, on or off */
+  | { kind: 'recolorPictures'; on: boolean }
+  | { kind: 'style'; style: string }
+  | { kind: 'direction'; rtl: boolean }
+  /** Layout of an Organization Chart: how the items under the item at `node` are set */
+  | { kind: 'branch'; node: number[]; branch: SmartArtBranch }
+  | { kind: 'reset' }
+  | { kind: 'convert'; to: 'shapes' | 'text' }
+  /** a picture into a place of the diagram, or out of it; no `node` for the diagram's one place */
+  | { kind: 'picture'; node?: number[]; base64?: string; ext?: string; remove?: true }
+export interface SmartArtEditOp {
+  slideIndex: number
+  sourceId: string
+  edit: SmartArtEdit
 }
 
 /**
@@ -2538,8 +2615,17 @@ export interface SlidesApi {
   replaceInk: (op: ReplaceInkOp) => Promise<RenderSlide | null>
   /** Insert a chart (writes the chart part + graphicFrame); returns the updated page + new element id */
   addChart: (op: AddChartOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
-  /** Insert SmartArt (simplified shape-group version) */
   addSmartArt: (op: AddSmartArtOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  /** Convert to SmartArt: the text shape becomes a diagram of that layout, in its place */
+  convertToSmartArt: (op: {
+    slideIndex: number
+    sourceId: string
+    layout: AddSmartArtOp['layout']
+  }) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  /** the slide is reparsed: `sourceId` is the id of the diagram, or of what it was converted to; `node` is where the item acted on is */
+  smartArtEdit: (
+    op: SmartArtEditOp,
+  ) => Promise<{ slide: RenderSlide; sourceId: string; node?: number[] } | null>
   /** Insert a renderer-generated bitmap (rasterized icon library etc.) */
   addImageBytes: (
     op: AddImageBytesOp,

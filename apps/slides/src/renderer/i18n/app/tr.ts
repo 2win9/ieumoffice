@@ -61,6 +61,8 @@ export const tr = {
     "Grafik eklendi (örnek veriler; verileri PowerPoint'te düzenleyebilirsiniz)",
   appStatusSmartArtInserted:
     '"{name}" SmartArt eklendi (şekil grubu; metni düzenlemek için çift tıklayın)',
+  appStatusDiagramInserted: '"{name}" SmartArt eklendi (metni düzenlemek için çift tıklayın)',
+  appSmartArtTextTitle: 'SmartArt Metni',
   appWordArtPlaceholder: 'Metniniz buraya',
   appStatusWordArtInserted: 'WordArt eklendi; metni düzenlemek için çift tıklayın',
   appStatusDateInserted: "Tarih ve saat eklendi (PowerPoint'te açıldığında otomatik güncellenir)",

@@ -23,9 +23,32 @@ export function pageTextSelected(): boolean {
  */
 export async function flushActiveEdit(ctx: ActionCtx): Promise<void> {
   const active = focusedElement()
+  // A SmartArt item being edited in place keeps its text on blur. Its write is waited for
+  // whether the blur happens here or already happened (a click elsewhere): a save that
+  // starts before the write has landed would otherwise store the old text.
+  const inline = !!active?.matches?.(INLINE_EDITOR)
+  if (inline) active!.blur()
+  if (inlineCommit) await inlineCommit.catch(() => undefined)
+  if (inline) return
   if (!active?.isContentEditable) return
   active.blur()
   await editCommitted(ctx)
+}
+
+const INLINE_EDITOR = '.smartart-inline-edit'
+let inlineCommit: Promise<unknown> | null = null
+
+/** Focus is in a SmartArt item edited in place */
+export const inSmartArtItem = (): boolean => !!document.activeElement?.matches?.(INLINE_EDITOR)
+
+/** The write of an in-place SmartArt text edit, so a save started meanwhile waits for it */
+export function trackInlineCommit(write: Promise<unknown>): void {
+  inlineCommit = write
+  void write
+    .catch(() => undefined)
+    .then(() => {
+      if (inlineCommit === write) inlineCommit = null
+    })
 }
 
 /** Resolves once a text edit whose editor has already blurred has committed */

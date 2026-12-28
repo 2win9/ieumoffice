@@ -61,6 +61,8 @@ export const ja = {
     'グラフを挿入しました（サンプル データ。PowerPoint でデータを編集できます）',
   appStatusSmartArtInserted:
     'SmartArt「{name}」を挿入しました（図形の組み合わせ。ダブルクリックで文字を編集）',
+  appStatusDiagramInserted: 'SmartArt「{name}」を挿入しました（ダブルクリックで文字を編集）',
+  appSmartArtTextTitle: 'SmartArt テキスト',
   appWordArtPlaceholder: 'ここに文字を入力',
   appStatusWordArtInserted: 'ワードアートを挿入しました。ダブルクリックで文字を編集',
   appStatusDateInserted: '日付と時刻を挿入しました（PowerPoint で開くと自動的に更新）',

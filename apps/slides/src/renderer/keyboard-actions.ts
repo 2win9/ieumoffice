@@ -17,6 +17,7 @@ import * as slideActions from './slide-actions'
 import * as showActions from './show-actions'
 import * as styleActions from './style-actions'
 import { flushActiveEdit } from './file-actions'
+import { canSmartArtAction, diagramOf, smartArtNodeAction } from './smartart-design'
 import { shouldRouteHistoryToDeck } from './undo-routing'
 import { rangeSelection } from '../shared/slide-selection'
 import { nextPreset, prevPreset } from './zoom-steps'
@@ -349,6 +350,21 @@ export function handleGlobalKeydown(
     ctx.setChartPick(pt == null ? null : { sourceId, row })
     return
   }
+  // Esc leaves the item picked inside a diagram and keeps the diagram selected
+  if (e.key === 'Escape' && ctx.smartArtPick) {
+    e.preventDefault()
+    ctx.setSmartArtPick(null)
+    return
+  }
+  // Enter and F2 on a diagram edit the text of the item picked, or of the first one
+  if ((e.key === 'Enter' || e.key === 'F2') && !mod && !e.altKey && !e.shiftKey && onSlide()) {
+    const diagram = diagramOf(ctx.selectedNode)
+    if (diagram) {
+      e.preventDefault()
+      ctx.openSmartArtText(diagram.sourceId, ctx.smartArtPick?.path ?? [0])
+      return
+    }
+  }
   // Esc and F2 exit multi-cell table selection back to whole-table selection (PowerPoint)
   if ((e.key === 'Escape' || (e.key === 'F2' && !mod && !e.altKey)) && ctx.tableSelection) {
     e.preventDefault()
@@ -592,7 +608,10 @@ export function handleGlobalKeydown(
   }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault()
-    void clipboardActions.deleteSelected(ctx)
+    // an item picked inside a diagram goes alone; the last one goes with its diagram
+    if (canSmartArtAction(diagramOf(ctx.selectedNode), ctx.smartArtPick, 'delete'))
+      void smartArtNodeAction(ctx, 'delete')
+    else void clipboardActions.deleteSelected(ctx)
     return
   }
   const arrow = e.altKey ? null : nudgeOf(e, mod)

@@ -57,6 +57,8 @@ export const he = {
   appStatusImageUnsupported: 'תמונות {ext} עדיין אינן נתמכות',
   appStatusChartInserted: 'התרשים נוסף (נתונים לדוגמה; ניתן לערוך את הנתונים ב-PowerPoint)',
   appStatusSmartArtInserted: 'SmartArt "{name}" נוסף (קבוצת צורות; לחץ פעמיים לעריכת הטקסט)',
+  appStatusDiagramInserted: 'SmartArt "{name}" נוסף (לחץ פעמיים כדי לערוך את הטקסט)',
+  appSmartArtTextTitle: 'טקסט SmartArt',
   appWordArtPlaceholder: 'הטקסט שלך כאן',
   appStatusWordArtInserted: 'WordArt נוסף; לחץ פעמיים לעריכת הטקסט',
   appStatusDateInserted: 'התאריך והשעה נוספו (מתעדכנים אוטומטית בעת פתיחה ב-PowerPoint)',

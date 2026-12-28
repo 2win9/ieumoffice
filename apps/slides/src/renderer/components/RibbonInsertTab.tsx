@@ -328,7 +328,7 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
           <IconSmartArt size={BIG} />,
           'SmartArt',
           t('ribbonSmartArtTip'),
-          <div className="rb-menu rb-menu-wide">
+          <div className="rb-menu rb-menu-wide rb-menu-long">
             {SMARTART_GALLERY.map((def) => (
               <button
                 key={def.layout}
