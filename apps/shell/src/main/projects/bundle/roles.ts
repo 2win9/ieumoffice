@@ -45,7 +45,7 @@ export interface RolesDeps {
   recentFiles(): readonly string[]
 }
 
-export const canAlign = (relPath: string): boolean => ALIGNABLE_EXTS.has(extOf(relPath))
+const canAlign = (relPath: string): boolean => ALIGNABLE_EXTS.has(extOf(relPath))
 
 /** The person picked a document or a value: from then on documents join by themselves */
 const hasBegun = ({ documents, shared }: StoredBundle): boolean =>

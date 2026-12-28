@@ -41,7 +41,7 @@ import { linkView } from './links'
 import type { PreviewSource } from './preview'
 import { ProjectReading, tallyIn, type Found } from './project-reading'
 import { Proposals } from './proposals'
-import { canAlign, Roles } from './roles'
+import { Roles } from './roles'
 import {
   currencyFor,
   itemOf,
@@ -370,7 +370,6 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       value,
       ...(currency !== undefined && { currency }),
       ...(short !== undefined && { short }),
-      old: item.was.length,
       ai: item.ai !== false,
       ...(heldBack !== undefined && { heldBack: { path: heldBack } }),
       documents: tally?.documents ?? 0,
@@ -426,13 +425,11 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       path: relPath,
       name: nameIn(relPath),
       ext: file.ext,
-      canAlign: canAlign(relPath),
       madeFrom: roles.madeFromNames(folder.root, file.path, roles.entryOf(folder.bundle, relPath)),
       movedByApp: state.of(id).moves.some((path) => keyOf(path) === keyOf(relPath)),
       places: own?.places ?? {},
       state: stateOf(id, { ...found, tally }, { path: relPath, changed, mtimeMs: file.mtimeMs }),
       changed,
-      kept: own?.kept ?? 0,
     }
   }
 
@@ -441,13 +438,11 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     path: relPath,
     name: nameIn(relPath),
     ext: extOf(relPath),
-    canAlign: canAlign(relPath),
     madeFrom: [],
     movedByApp: false,
     places: {},
     state: { kind: 'blocked', why },
     changed,
-    kept: 0,
   })
 
   const snapshotOf = async (id: ProjectId, found: Found): Promise<BundleSnapshot | null> => {

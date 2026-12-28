@@ -24,7 +24,7 @@ beforeEach(() => {
 })
 afterEach(() => page.close())
 
-const run = (id: string, names: string[], count: number, changedSince = false): ChangeRun => ({
+const run = (id: string, names: string[], count: number): ChangeRun => ({
   id,
   at: '2026-12-20T05:00:00.000Z',
   shared: names.map((name) => ({ id: name, name })),
@@ -35,7 +35,6 @@ const run = (id: string, names: string[], count: number, changedSince = false): 
     now: 'March 21',
     after: '.',
   })),
-  changedSince,
 })
 const listOf = (runs: ChangeRun[], more: Partial<ChangeList> = {}): ChangeList => ({
   path: document_.path,

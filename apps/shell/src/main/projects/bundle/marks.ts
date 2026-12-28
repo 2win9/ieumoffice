@@ -18,8 +18,6 @@ export type MarksDeps = Pick<AlignerDeps, 'platform' | 'projects' | 'isCloudOnly
 export interface DocumentRecords {
   /** Where the document is; null when it is gone or was renamed outside the app */
   path: string | null
-  /** Of the document as it is now, when it could be read */
-  hash: string | null
   /** Newest first */
   runs: AlignRun[]
   takenBack: TakenBack | null
@@ -78,7 +76,6 @@ export class AlignMarks {
     await this.copies.settle(projectId, relPath, hash)
     return {
       path,
-      hash,
       runs: await this.copies.runsOf(projectId, relPath),
       takenBack: await this.copies.takenBackOf(projectId, relPath),
     }

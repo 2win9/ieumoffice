@@ -314,7 +314,7 @@ describe('the app ends in the middle', () => {
     await dieAt((at) => at === path, true)
     expect(world.read('a.txt')).toBe(NEW)
     expect(await world.aligner.marksOf(path)).toHaveLength(1)
-    expect(await runs('a.txt')).toMatchObject([{ changedSince: false }])
+    expect(await runs('a.txt')).toHaveLength(1)
     expect(await world.aligner.revert(PROJECT, 'a.txt', { force: false })).toEqual({ status: 'ok' })
     expect(world.read('a.txt')).toBe(OLD)
   })
@@ -324,7 +324,7 @@ describe('the app ends in the middle', () => {
     await dieAt((at) => at === path, true)
     writeFileSync(path, `${NEW} More.`)
     await world.aligner.cleanUp()
-    expect(await runs('a.txt')).toMatchObject([{ changedSince: true }])
+    expect(await runs('a.txt')).toHaveLength(1)
     expect(await world.aligner.revert(PROJECT, 'a.txt', { force: false })).toEqual({
       status: 'ask',
       reason: 'changed-since',

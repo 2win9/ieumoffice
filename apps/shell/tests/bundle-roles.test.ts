@@ -173,7 +173,7 @@ describe('a document with another name', () => {
     await world.snapshot()
   })
   const stands = async (path: string) => {
-    expect(await row(path)).toMatchObject({ changed: 1, kept: 1, state: { kind: 'changed' } })
+    expect(await row(path)).toMatchObject({ changed: 1, state: { kind: 'changed' } })
     expect((await row('b.md'))!.madeFrom).toEqual([path.split('/').at(-1)])
     const changes = await world.service.changes(world.id, path)
     expect(changes).toMatchObject({ exists: true, runs: [{ places: [{ was: '2027-03-13' }] }] })

@@ -122,7 +122,7 @@ describe('from picking documents to taking one back', () => {
     )
     expect(change).toEqual({ status: 'ok', id: day!.id, sameAs: [], nowhere: false, toAlign: 4 })
     const behind = await world.snapshot()
-    expect(behind.shared[0]).toMatchObject({ old: 1, oldPlaces: 4, checkPlaces: 0 })
+    expect(behind.shared[0]).toMatchObject({ oldPlaces: 4, checkPlaces: 0 })
     expect(behind.made.map(({ state }) => state)).toEqual(
       Array.from({ length: 4 }, () => ({ kind: 'old', count: 1 })),
     )
@@ -148,19 +148,20 @@ describe('from picking documents to taking one back', () => {
 
     // 4. what was changed, and taking one of them back
     const aligned = await world.snapshot()
-    expect(aligned.made.map(({ state, changed, kept }) => [state.kind, changed, kept])).toEqual([
-      ['changed', 1, 0],
-      ['changed', 1, 0],
-      ['changed', 1, 0],
-      ['idle', 0, 1],
+    expect(aligned.made.map(({ state, changed }) => [state.kind, changed])).toEqual([
+      ['changed', 1],
+      ['changed', 1],
+      ['changed', 1],
+      ['idle', 0],
     ])
+    expect(world.bundle().kept).toHaveLength(1)
     expect(world.service.lastCounts()).toEqual({ [world.id]: { old: 0, unconfirmed: 3 } })
     expect(textsIn('순서지.hwpx')).toEqual(['함께하는 순서', '일시: 2027. 3. 21.(일) 14:00'])
     // the app was closed in between
     world.start()
     expect(world.service.lastCounts()).toEqual({ [world.id]: { old: 0, unconfirmed: 3 } })
     const changes = await world.service.changes(world.id, '순서지.hwpx')
-    expect(changes?.runs).toMatchObject([{ shared: [{ name: '날짜' }], changedSince: false }])
+    expect(changes?.runs).toMatchObject([{ shared: [{ name: '날짜' }] }])
     saved(await world.service.revert(world.id, '순서지.hwpx', false))
     saved(await world.service.confirmChanges(world.id, '운영 계획서.hwp'))
     expect(textsIn('순서지.hwpx')).toEqual(['함께하는 순서', '일시: 2027. 3. 13.(토) 14:00'])
@@ -321,7 +322,7 @@ describe('changing a shared value', () => {
     const preview = await world.preview()
     const places = preview.documents[0]!.places.map((place) => place.id)
     saved(await world.service.keep(world.id, preview.previewId, places))
-    expect((await world.snapshot()).made[0]).toMatchObject({ kept: 2, state: { kind: 'idle' } })
+    expect((await world.snapshot()).made[0]).toMatchObject({ state: { kind: 'idle' } })
     expect(world.bundle().kept).toHaveLength(2)
     saved(await world.service.forgetKept(world.id, { shared: id }))
     expect((await world.snapshot()).made[0]!.state).toEqual({ kind: 'old', count: 2 })
@@ -549,8 +550,9 @@ describe('a password set on a document the app changed', () => {
   })
 
   it('opens no document that is not on this PC to find out', async () => {
+    // the reading that went on ends, and what it was told of the file ends with the app
+    await world.snapshot()
     world.cloudOnly.add(world.path('a.txt'))
-    // where it is was asked a moment ago
     world.start()
     world.thread.seen.length = 0
     await world.snapshot()

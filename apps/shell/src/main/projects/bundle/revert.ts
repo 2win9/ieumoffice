@@ -59,30 +59,22 @@ export class ChangedDocuments {
     const records = await this.parts.marks.recordsOf(projectId, root, relPath)
     const { runs, takenBack } = records
     if (runs.length === 0 && !takenBack) return null
-    let isEdited = false
-    let next = records.hash
     return {
       path: relPath,
       exists: records.path !== null,
       open: records.path !== null && this.deps.isShown(records.path),
-      runs: runs.map(({ id, at, shared, places, beforeHash, afterHash }) => {
-        // once something was written in between, that is later than every earlier run too
-        isEdited ||= next !== null && next !== afterHash
-        next = beforeHash
-        return {
-          id,
-          at,
-          shared,
-          places: places.map(({ where, before, was, now, after }) => ({
-            where,
-            before,
-            was,
-            now,
-            after,
-          })),
-          changedSince: isEdited,
-        }
-      }),
+      runs: runs.map(({ id, at, shared, places }) => ({
+        id,
+        at,
+        shared,
+        places: places.map(({ where, before, was, now, after }) => ({
+          where,
+          before,
+          was,
+          now,
+          after,
+        })),
+      })),
       ...(takenBack ? { undo: { at: takenBack.at } } : {}),
     }
   }

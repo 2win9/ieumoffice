@@ -185,7 +185,7 @@ describe('a value in a document that hides something', () => {
       preview.previewId,
       preview.documents[0]!.places.map(({ id }) => id),
     )
-    expect((await world.snapshot()).made[1]!.kept).toBe(1)
+    expect(world.bundle().kept).toHaveLength(1)
     expect(await names()).toEqual(['총예산'])
   })
 

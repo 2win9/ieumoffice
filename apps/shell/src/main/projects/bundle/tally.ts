@@ -19,7 +19,6 @@ export interface ItemTally {
 export interface DocumentTally {
   places: Record<string, number>
   oldPlaces: number
-  kept: number
 }
 
 export interface Tally {
@@ -34,11 +33,10 @@ export function tallyOf(looks: Iterable<readonly [path: string, look: DocumentLo
   const items = new Map<string, ItemTally>()
   const documents = new Map<string, DocumentTally>()
   for (const [path, { places }] of looks) {
-    const own: DocumentTally = { places: {}, oldPlaces: 0, kept: 0 }
+    const own: DocumentTally = { places: {}, oldPlaces: 0 }
     documents.set(path, own)
     for (const place of places) {
       const isSure = place.tier === 'sure'
-      if (place.kept) own.kept++
       if (isSure && isToAlign(place)) own.oldPlaces++
       for (const id of itemsOf(place)) {
         const item = items.get(id) ?? {

@@ -65,12 +65,10 @@ describe('the changed places of a document', () => {
               after: '\r',
             },
           ],
-          changedSince: false,
         },
         expect.objectContaining({
           at: '2027-03-01T09:00:00.000Z',
           shared: [{ id: 'date', name: 'Date' }],
-          changedSince: false,
         }),
       ],
     })
@@ -83,15 +81,6 @@ describe('the changed places of a document', () => {
     expect(await changes()).toMatchObject({ exists: true, open: true })
     unlinkSync(path)
     expect(await changes()).toMatchObject({ exists: false, open: false })
-  })
-
-  it('say from which run on the document was edited', async () => {
-    await alignDate()
-    writeFileSync(path, `${DATED}mine`)
-    await alignHall()
-    expect((await changes())!.runs.map((run) => run.changedSince)).toEqual([false, true])
-    writeFileSync(path, 'mine alone')
-    expect((await changes())!.runs.map((run) => run.changedSince)).toEqual([true, true])
   })
 
   it('go with every copy when they are confirmed', async () => {
@@ -150,7 +139,7 @@ describe('taking back', () => {
     expect(await undo()).toEqual(OK)
     expect(bytes()).toEqual(edited)
     // the record came back with the file, and can be used again
-    expect((await changes())!.runs.map((run) => run.changedSince)).toEqual([true, true])
+    expect((await changes())!.runs).toHaveLength(2)
     expect(await changes()).not.toHaveProperty('undo')
     expect(await revert(true)).toEqual(OK)
     expect(bytes()).toEqual(Buffer.from(DATED))
@@ -286,7 +275,7 @@ describe('a document that cannot be taken back now', () => {
     saveMeanwhile(`${DATED}typed`)
     expect(await revert()).toEqual({ status: 'refused', why: 'changed-since' })
     expect(bytes().toString()).toBe(`${DATED}typed`)
-    expect(await changes()).toMatchObject({ runs: [{ changedSince: true }] })
+    expect(await changes()).toMatchObject({ runs: [{}] })
     expect(await changes()).not.toHaveProperty('undo')
 
     world.beforeReplace = null
@@ -326,7 +315,7 @@ describe('the app ends while it takes back', () => {
     await alignDate()
     const before = world.copies()
     await dieAt(false, revert)
-    expect(await changes()).toMatchObject({ runs: [{ changedSince: false }] })
+    expect(await changes()).toMatchObject({ runs: [{}] })
     expect(await changes()).not.toHaveProperty('undo')
     expect(world.copies()).toEqual(before)
     expect(await revert()).toEqual(OK)
@@ -347,7 +336,7 @@ describe('the app ends while it takes back', () => {
     await dieAt(false, undo)
     expect(await changes()).toMatchObject({ runs: [], undo: {} })
     await dieAt(true, undo)
-    expect(await changes()).toMatchObject({ runs: [{ changedSince: false }] })
+    expect(await changes()).toMatchObject({ runs: [{}] })
     expect(await changes()).not.toHaveProperty('undo')
     expect(await revert()).toEqual(OK)
     expect(bytes()).toEqual(Buffer.from(OLD))

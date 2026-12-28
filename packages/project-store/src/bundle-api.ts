@@ -190,8 +190,6 @@ export interface SharedRow extends HeldValue {
   id: string
   kind: SharedKind
   name: string
-  /** How many old values are looked for */
-  old: number
   /** The person's choice: false keeps it from every AI request */
   ai: boolean
   /** Written in a document that hides something, so it never goes to an AI */
@@ -222,8 +220,6 @@ export interface DocumentRow {
   name: string
   /** Lowercase, without the dot */
   ext: string
-  /** Whether the app can change this format */
-  canAlign: boolean
   /** Names of what it was made from */
   madeFrom: string[]
   /** The app moved it here after the person edited it; shown once (see `seenMove`) */
@@ -233,7 +229,6 @@ export interface DocumentRow {
   state: DocumentState
   /** Unconfirmed changed places, also when another state is shown */
   changed: number
-  kept: number
 }
 
 export interface BundleSnapshot {
@@ -416,8 +411,6 @@ export interface ChangeRun {
   /** As they were named at that time; an item may be gone since */
   shared: { id: string; name: string }[]
   places: { where: PlaceWhere; before: string; was: string; now: string; after: string }[]
-  /** The document was edited after this run */
-  changedSince: boolean
 }
 
 export interface ChangeList {

@@ -32,7 +32,6 @@ export function sharedRow(patch: Partial<SharedRow> = {}): SharedRow {
     kind: 'date',
     name: 'Date',
     value: '2027-03-13',
-    old: 0,
     ai: true,
     documents: 2,
     places: 3,
@@ -49,13 +48,11 @@ export function documentRow(path: string, patch: Partial<DocumentRow> = {}): Doc
     path,
     name,
     ext: name.slice(name.lastIndexOf('.') + 1),
-    canAlign: true,
     madeFrom: [],
     movedByApp: false,
     places: {},
     state: { kind: 'idle', editedAt: new Date(Date.now() - 86_400_000).toISOString() },
     changed: 0,
-    kept: 0,
     ...patch,
   }
 }
