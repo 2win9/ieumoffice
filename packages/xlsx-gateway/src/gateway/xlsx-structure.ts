@@ -2308,9 +2308,11 @@ export function placeAfter(
 // Unicode letter — Excel allows unquoted non-ASCII sheet names (Arabic, CJK),
 // and an ASCII-only qualifier made such references invisible to every
 // consumer (the formula closure then never loaded their precedents).
+// The number of another workbook is part of the qualifier: [1]Sheet1!A1 is
+// not on the Sheet1 of this one, as '[1]Sheet 1'!A1 never was.
 export const FORMULA_REFERENCE_PATTERN = new RegExp(
   "(^|[^\\p{L}\\p{N}_.$'!:])" +
-    "(?:('(?:[^']|'')+'|[\\p{L}_][\\p{L}\\p{N}_.]*)!)?" +
+    "(?:('(?:[^']|'')+'|(?:\\[[^[\\]]+\\])?[\\p{L}_][\\p{L}\\p{N}_.]*)!)?" +
     '(\\$?[A-Z]{1,3}\\$?[0-9]+(?::\\$?[A-Z]{1,3}\\$?[0-9]+)?' +
     '|\\$?[A-Z]{1,3}:\\$?[A-Z]{1,3}' +
     '|\\$?[0-9]+:\\$?[0-9]+)' +

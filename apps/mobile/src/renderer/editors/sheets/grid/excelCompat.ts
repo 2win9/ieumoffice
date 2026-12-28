@@ -45,6 +45,7 @@ import { installRtlGridMirror } from '../../../../../../sheets/src/renderer/rtl-
 import { installRtlTextDirectionFix } from '../../../../../../sheets/src/renderer/rtl-text-fix'
 import { installSheetRenameFix } from '../../../../../../sheets/src/renderer/sheet-rename-fix'
 import { installRightToLeftCommand } from '../../../../../../sheets/src/renderer/sheet-rtl-view'
+import { installSortFormulaRefs } from '../../../../../../sheets/src/renderer/sort-formula-refs'
 import { installStylesCacheReuse } from '../../../../../../sheets/src/renderer/styles-cache-reuse'
 import { installThickBorderFix } from '../../../../../../sheets/src/renderer/thick-border-fix'
 import {
@@ -106,6 +107,7 @@ export const REUSED_PC_MODULES = [
   'rtl-text-fix.ts',
   'sheet-rename-fix.ts',
   'sheet-rtl-view.ts',
+  'sort-formula-refs.ts',
   'styles-cache-reuse.ts',
   'thick-border-fix.ts',
   'very-hidden-sheets.ts',
@@ -167,6 +169,7 @@ export function installExcelCompat(
   add(installFormulaLexerFix(runtime))
   installFoundReferenceSheet()
   add(installSheetRenameFix())
+  add(installSortFormulaRefs(runtime))
   add(installCfFormulaFold(runtime))
   add(installCfDisplayKeyCompare(runtime))
   add(installFormulaNullResultFix(runtime))

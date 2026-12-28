@@ -2,7 +2,7 @@
 /// row go to another row with their content and format; the rows themselves
 /// (height, visibility, the cells beside the range) stay where they are.
 
-import { offsetFormulaRefs } from '../domain/formula-shift'
+import { sortedFormulaRefs } from '../domain/formula-shift'
 import { MAX_GRID_ROWS } from '../shared/grid-bounds'
 import { decodeXmlText } from './xlsx-escapes'
 import { cellEnd, nextCell, rowSpans, sheetDataSpan, type RowSpan } from './xlsx-rows'
@@ -170,7 +170,7 @@ function movedCells(cells: string, from: number, to: number): string {
     }
     if (text === undefined) return `<f${kept}/>`
     const formula = decodeXmlText(text)
-    const moved = offsetFormulaRefs(formula, to - from, 0)
+    const moved = sortedFormulaRefs(formula, to - from)
     if (moved === formula) return kept === attributes ? full : `<f${kept}>${text}</f>`
     return `<f${kept}>${escapeXmlText(moved)}</f>`
   })
