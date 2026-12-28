@@ -510,6 +510,8 @@ import { installSupportedFunctionProbe } from './function-registry-probe'
 import { localTodayFunction, waitForOpeningToday } from './local-today'
 import { installCellFilenameFunction } from './cell-function'
 import { installCompatFunctions } from './compat-functions'
+import { installNumberString } from './number-string'
+import { queueKeptFormulaNotice } from './kept-formula-notice'
 import { installFormulaClipboard } from './formula-clipboard'
 import { installRightToLeftCommand, refreshSheetRender, sheetIsRightToLeft } from './sheet-rtl-view'
 import { installFormulaLexerFix } from './formula-lexer-fix'
@@ -3093,6 +3095,8 @@ export function App({
     const excel365Disposable = installExcel365Functions(runtime)
     // Excel 2013-365 and Google Sheets compatibility functions omitted by Univer.
     const compatFunctionsDisposable = installCompatFunctions(runtime)
+    // Amounts in words come out in Korean, not in the builtin's Chinese.
+    const numberStringDisposable = installNumberString(runtime)
     // Repeated *IF(S) '=' compares on text columns survive the inverted-
     // index cache when the criteria was number-coerced ("2026-06").
     const criteriaCompareCacheDisposable = installCriteriaCompareCacheFix()
@@ -4085,6 +4089,14 @@ export function App({
         ) {
           setMessage(t('appFormulaRecordedPartial'))
         }
+        // A streamed workbook without a live closure reports its own (appRecalcPartial).
+        if (contentEdited && (state.formulaMode || state.closure.status === 'active')) {
+          const edited = recorded.filter((entry) => entry.hasValue || entry.formula !== undefined)
+          queueKeptFormulaNotice(runtime, lazyWorkbookRef, params.subUnitId, edited, (message) => {
+            setMessage(message)
+            showToast(message, 'info')
+          })
+        }
       },
     )
     const structuralDisposable = runtime.univerAPI.addEvent(
@@ -4582,6 +4594,7 @@ export function App({
       excel365AggregatorsDisposable.dispose()
       excel365Disposable.dispose()
       compatFunctionsDisposable.dispose()
+      numberStringDisposable.dispose()
       criteriaCompareCacheDisposable.dispose()
       formulaLexerFixDisposable.dispose()
       sheetRenameFixDisposable.dispose()

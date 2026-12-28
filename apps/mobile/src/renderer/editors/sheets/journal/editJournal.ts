@@ -56,6 +56,7 @@ import {
   quadraticFormulaError,
 } from '../../../../../../sheets/src/renderer/formula-cost'
 import { t } from '../../../../../../sheets/src/renderer/i18n/locale'
+import { queueKeptFormulaNotice } from '../../../../../../sheets/src/renderer/kept-formula-notice'
 import { resetLargeFilter } from '../../../../../../sheets/src/renderer/large-filter-state'
 import {
   moveOutlineEntries,
@@ -621,6 +622,12 @@ function installJournalListener(
             )
     if (entries.length === 0) return
     setPendingEdits(journalSize(state.editJournal))
+    const edited = entries.filter((entry) => entry.hasValue || entry.formula !== undefined)
+    if (edited.length > 0 && (state.formulaMode || state.closure.status === 'active')) {
+      queueKeptFormulaNotice(runtime, lazyWorkbookRef, params.subUnitId, edited, (message) =>
+        options.onMessage?.(message),
+      )
+    }
   })
   return () => disposable.dispose()
 }

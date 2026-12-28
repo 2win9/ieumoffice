@@ -308,6 +308,8 @@ export const de = {
   appSaveSecondCanceled:
     'Die zweite Speicherphase wurde abgebrochen — die Struktur ist gespeichert; PivotTables/Tabellen/definierte Namen sind noch nicht geschrieben.',
   appSavedTwoPhase: 'Gespeichert.',
+  appFormulaKeptOldResult:
+    'Einige Formeln konnten nicht neu berechnet werden und zeigen noch ihre vorherigen Ergebnisse ({cells}). Prüfen Sie sie, bevor Sie die Datei drucken oder versenden.',
   appSavedFormulasStale:
     'Gespeichert. Einige Formeln konnten nicht neu berechnet werden und behalten ihre bisherigen Ergebnisse; Excel berechnet sie beim Öffnen der Datei neu.',
   appSaveSecondFailed:

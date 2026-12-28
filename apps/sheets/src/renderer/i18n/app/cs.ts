@@ -291,6 +291,8 @@ export const cs = {
   appSaveSecondCanceled:
     'Druhá fáze ukládání byla zrušena — struktura je uložena; kontingenční tabulky/tabulky/definované názvy ještě nejsou zapsány.',
   appSavedTwoPhase: 'Uloženo.',
+  appFormulaKeptOldResult:
+    'Některé vzorce se nepodařilo přepočítat a stále zobrazují předchozí výsledky ({cells}). Před tiskem nebo odesláním souboru je zkontrolujte.',
   appSavedFormulasStale:
     'Uloženo. Některé vzorce se nepodařilo přepočítat a ponechaly si předchozí výsledky; Excel je přepočítá při otevření souboru.',
   appSaveSecondFailed:

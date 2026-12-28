@@ -26,6 +26,7 @@ import { describe, expect, it } from 'vitest'
 import type { WorkbookFile, WorkbookSaveRequest } from '../../sheets/src/shared/desktop-api'
 import type { LazyWorkbookState, UniverRuntime } from '../../sheets/src/renderer/univer-state'
 import { journalSize } from '../../sheets/src/renderer/edit-journal'
+import { t } from '../../sheets/src/renderer/i18n/locale'
 import { installEditJournal } from '../src/renderer/editors/sheets/journal/editJournal'
 import { createLazyWorkbookState } from '../src/renderer/editors/sheets/grid/lazyWorkbook'
 import { pcUniverSync } from '../src/renderer/editors/sheets/grid/pcGridModules'
@@ -234,6 +235,18 @@ describe('the phone edit journal', () => {
     uninstall()
     sheet.getRange('A1').setValue(7)
     expect(state.editJournal.cells.size).toBe(0)
+  }, 180_000)
+
+  it('names the cell an edit leaves with the result the file had', async () => {
+    const { state, sheet, messages } = boot()
+    ;(state as { formulaMode: boolean }).formulaMode = true
+    // Shown from the file's result: the grid holds no formula there.
+    state.formulaText.set('sheet-1', new Map([['0:1', '=DOLLAR(A1)']]))
+    sheet.getRange('C5').setValue(1)
+    sheet.getRange('A1').setValue(2000000)
+    await expect
+      .poll(() => messages, { timeout: 10_000 })
+      .toEqual([t('appFormulaKeptOldResult', { cells: 'B1' })])
   }, 180_000)
 
   it('ignores edits to another unit than the open file', () => {

@@ -31,6 +31,7 @@ describe('the desktop code behind the phone edit journal', () => {
     // journal carries nothing over; the recording itself is unchanged.
     // 2026-12-23: a one-cell merge is not recorded, and undoing an auto-fit records the row's
     // own height (upstream #3192, #3253). Both are carried over.
+    // 2026-12-28: an edit names the formulas it leaves with an old result. Carried over.
     expect(
       blockDigest(
         'App.tsx',
@@ -38,7 +39,7 @@ describe('the desktop code behind the phone edit journal', () => {
         'const structuralDisposable =',
       ),
       'App.tsx journalDisposable',
-    ).toBe('782c42ced4511e315128ecb7a45cf9b0917ebc5d6f21cdc8d5ac72d9bd5497af')
+    ).toBe('d5a9a67ef710522180fdd5e2a2df0c62b62d5583303ba2217301fbb77d6a19c3')
     expect(
       blockDigest(
         'App.tsx',

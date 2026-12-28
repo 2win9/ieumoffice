@@ -308,6 +308,8 @@ export const es = {
   appSaveSecondCanceled:
     'La segunda fase de guardado se canceló — la estructura está guardada; las tablas dinámicas/tablas/nombres definidos aún no se escribieron.',
   appSavedTwoPhase: 'Guardado.',
+  appFormulaKeptOldResult:
+    'Algunas fórmulas no se pudieron recalcular y siguen mostrando sus resultados anteriores ({cells}). Revíselas antes de imprimir o enviar este archivo.',
   appSavedFormulasStale:
     'Guardado. Algunas fórmulas no se pudieron recalcular y conservan sus resultados anteriores; Excel las recalcula al abrir el archivo.',
   appSaveSecondFailed:

@@ -271,6 +271,8 @@ export async function openForSave(
     presets: [UniverSheetsCorePreset({ container: 'univer-container' })],
   }) as unknown as UniverRuntime
   installFormulaStreamHold(runtime)
+  const { installNumberString } = await import('../src/renderer/number-string')
+  const numberString = installNumberString(runtime)
   sync.loadWorkbookSkeleton(runtime, file)
 
   const state = {
@@ -409,6 +411,7 @@ export async function openForSave(
       journal.dispose()
       const { disposeFormulaStreamHold } = await import('../src/renderer/formula-stream-hold')
       disposeFormulaStreamHold(runtime)
+      numberString.dispose()
       runtime.univer.dispose()
       container.remove()
       rmSync(dir, { recursive: true, force: true })

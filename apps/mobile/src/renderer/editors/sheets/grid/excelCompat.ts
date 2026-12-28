@@ -37,6 +37,7 @@ import {
 } from '../../../../../../sheets/src/renderer/long-text-render'
 import { installMergeBorderFix } from '../../../../../../sheets/src/renderer/merge-border-fix'
 import { installNewSheetNaming } from '../../../../../../sheets/src/renderer/new-sheet-name'
+import { installNumberString } from '../../../../../../sheets/src/renderer/number-string'
 import { installRateFallback } from '../../../../../../sheets/src/renderer/rate-function'
 import { installRichTextBidiFix } from '../../../../../../sheets/src/renderer/rich-text-bidi-fix'
 import { installRtlGridMirror } from '../../../../../../sheets/src/renderer/rtl-grid-mirror'
@@ -96,6 +97,7 @@ export const REUSED_PC_MODULES = [
   'long-text-render.ts',
   'merge-border-fix.ts',
   'new-sheet-name.ts',
+  'number-string.ts',
   'numfmt-fix.ts',
   'rate-function.ts',
   'rich-text-bidi-fix.ts',
@@ -158,6 +160,7 @@ export function installExcelCompat(
   )
   add(installErrorValueAlignment(runtime))
   add(installRateFallback(runtime))
+  add(installNumberString(runtime))
   add(installIfsEmptySetFix(runtime))
   add(installCriteriaCompareCacheFix())
   add(installFormulaLexerFix(runtime))

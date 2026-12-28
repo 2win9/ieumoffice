@@ -302,6 +302,8 @@ export const pl = {
   appSaveSecondCanceled:
     'Druga faza zapisu została anulowana — struktura jest zapisana; tabele przestawne/tabele/zdefiniowane nazwy nie zostały jeszcze zapisane.',
   appSavedTwoPhase: 'Zapisano.',
+  appFormulaKeptOldResult:
+    'Niektórych formuł nie udało się przeliczyć i nadal pokazują poprzednie wyniki ({cells}). Sprawdź je przed wydrukowaniem lub wysłaniem pliku.',
   appSavedFormulasStale:
     'Zapisano. Niektórych formuł nie udało się przeliczyć i zachowują one poprzednie wyniki; Excel przeliczy je po otwarciu pliku.',
   appSaveSecondFailed:

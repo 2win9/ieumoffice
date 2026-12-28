@@ -197,6 +197,13 @@ import {
 } from './univer-state'
 import type { SheetOutlineState } from './outline-model'
 import { isManualCalculation } from './calc-options'
+import {
+  calculatesNumberString,
+  callsDollar,
+  callsNumberString,
+  forgetWorkbookNumerals,
+  noteWorkbookNumerals,
+} from './number-string'
 import { noteFormulaStreamChunk, requestFullRecalcAfterStream } from './formula-stream-hold'
 import { SharedFormulaLookup, indexedFormulas } from './shared-formula-index'
 import { threadStore } from './threaded-comments'
@@ -1395,6 +1402,7 @@ export function applyDefinedNames(
   state: LazyWorkbookState,
 ): void {
   setRecalculableNames(new Map())
+  forgetWorkbookNumerals()
   const sessionTables = state.editJournal?.tableAdds?.map((table) => table.name) ?? []
   const sheetsWithTables = (file.sheets ?? []).filter((sheet) => Array.isArray(sheet.tables))
   const registeredTables = new Set<string>(
@@ -5123,17 +5131,16 @@ export function cachedFormulaCellData(
 /// Functions whose result is minted in the author's locale — NUMBERSTRING's
 /// numeral script (ko/ja files cache hangul/kanji numerals, the engine emits
 /// zh), DOLLAR's currency symbol (₩/¥ vs the engine's $). Re-evaluation is
-/// always wrong for a file authored elsewhere, so the cached value stays.
-const LOCALE_DEPENDENT_FUNCTION = /(?:^|[^A-Z0-9_.])(?:NUMBERSTRING|DOLLAR)\s*\(/
+/// always wrong for a file authored elsewhere, so the cached value stays. The
+/// grid's engine is the exception for Korean numerals (see number-string.ts);
+/// the sidecar has no NUMBERSTRING at all.
 export function usesLocaleDependentFunction(formula: string): boolean {
-  const segments = formula.split('"')
-  for (let index = 0; index < segments.length; index += 2) {
-    if (LOCALE_DEPENDENT_FUNCTION.test((segments[index] ?? '').toUpperCase())) return true
-  }
-  return false
+  return callsDollar(formula) || callsNumberString(formula)
 }
 
 interface KeepsCacheVerdict {
+  /// Calls NUMBERSTRING: keep the cache unless the engine writes its numerals.
+  readonly numberString: boolean
   /// Keep the cache whether or not the file has one: the engine's result is
   /// wrong by construction (locale, Google-only, unresolvable names).
   readonly always: boolean
@@ -5218,7 +5225,7 @@ export function formulaKeepsCache(formula: string, hasCachedValue = true): boole
     // The cached <v> IS the computed value — keep it, like Excel does.
     const texts = withNameBodies(formula)
     const always =
-      texts.some((text) => text.includes('__xludf.') || usesLocaleDependentFunction(text)) ||
+      texts.some((text) => text.includes('__xludf.') || callsDollar(text)) ||
       containsUnresolvedNames(
         formula,
         recalculableNames,
@@ -5227,6 +5234,7 @@ export function formulaKeepsCache(formula: string, hasCachedValue = true): boole
     const probe = supportedFunctionProbe
     const registryReady = probe === null || probe.ready()
     verdict = {
+      numberString: texts.some((text) => callsNumberString(text)),
       always,
       unsupportedFunction:
         !always &&
@@ -5238,7 +5246,11 @@ export function formulaKeepsCache(formula: string, hasCachedValue = true): boole
     // every function for the rest of the session.
     if (registryReady) keepsCacheMemo.set(formula, verdict)
   }
-  return verdict.always || (hasCachedValue && verdict.unsupportedFunction)
+  return (
+    verdict.always ||
+    (verdict.numberString && !calculatesNumberString()) ||
+    (hasCachedValue && verdict.unsupportedFunction)
+  )
 }
 
 /// Per-cell verdict shared by the cell installer and collectArrayFollowers,
@@ -5256,6 +5268,7 @@ export function formulaCellKeepsCache(cell: {
   if (!cell.formula) return false
   const usable = hasUsableCachedValue(cell.value)
   if (cell.arrayRef && usable) return true
+  noteWorkbookNumerals(cell.formula, cell.value)
   return formulaKeepsCache(cell.formula, usable)
 }
 
