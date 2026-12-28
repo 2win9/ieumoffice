@@ -98,7 +98,7 @@ describe('the strings of the project tab', () => {
   it('has a form for every count of the language', () => {
     for (const { lang, text, at } of all) {
       // English stands in for these until they are translated
-      if (/ work(Panel)?\b/.test(at) && lang !== 'ko') continue
+      if (/ work(Panel|Signs)?\b/.test(at) && lang !== 'ko') continue
       const rules = new Intl.PluralRules(htmlLang(lang))
       const needed = new Set(Array.from({ length: 201 }, (_, count) => rules.select(count)))
       for (const [, , forms] of text.matchAll(/\{(\w+), plural,((?:\s*\w+\s*\{[^{}]*\})+)\s*\}/g)) {

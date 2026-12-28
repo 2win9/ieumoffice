@@ -7,7 +7,6 @@ import type {
   ProjectId,
   ProjectListItem,
 } from '@genoffice/project-store'
-import type { BundleCounts } from '@genoffice/project-store/bundle-api'
 import {
   ProjectProblemLine,
   projectAddProblem,
@@ -17,9 +16,9 @@ import {
   type ProjectProblem,
 } from '@genoffice/ui'
 import { useI18n } from './locale'
-import { useProjectTabText } from './i18n/project-tab'
 import { projectsText, type ProjectsStringKey } from './i18n/strings-projects'
 import { NoteLine, type Note } from './project/note-line'
+import { useProjectCounts } from './project-counts'
 import './projects-panel.css'
 
 /**
@@ -52,10 +51,9 @@ export interface ProjectsPanelProps {
 
 export function ProjectsPanel({ active = true, ...props }: ProjectsPanelProps) {
   const { lang } = useI18n()
-  const tx = useProjectTabText('settings')
+  const countOf = useProjectCounts(active)
   const bridge = props.bridge !== undefined ? props.bridge : (window.projectFolderApi ?? null)
   const [projects, setProjects] = useState<ProjectListItem[] | null>(null)
-  const [counts, setCounts] = useState<BundleCounts>({})
   const [note, setNote] = useState<Note | null>(null)
   /** a folder refused or a project not made, and why (spec 5.1) */
   const [problem, setProblem] = useState<ProjectProblem | null>(null)
@@ -90,28 +88,6 @@ export function ProjectsPanel({ active = true, ...props }: ProjectsPanelProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one subscription per mount
     [],
   )
-
-  // as last counted by the projects' own tabs: no document is read for it
-  useEffect(() => {
-    if (!active) return
-    let alive = true
-    const read = (): void => {
-      void window.projectBundleApi?.lastCounts().then(
-        (next) => {
-          if (alive) setCounts(next)
-        },
-        () => undefined,
-      )
-    }
-    read()
-    const stop = window.projectBundleApi?.onChanged(read)
-    window.addEventListener('focus', read)
-    return () => {
-      alive = false
-      stop?.()
-      window.removeEventListener('focus', read)
-    }
-  }, [active])
 
   const openProject = async (id: ProjectId): Promise<void> => {
     let status
@@ -228,16 +204,6 @@ export function ProjectsPanel({ active = true, ...props }: ProjectsPanelProps) {
   const pinnedRows = rows.filter((row) => row.group === 'pinned')
   const recentRows = rows.filter((row) => row.group === 'recent')
   const location = createLocation(parentFolder, newName)
-
-  const countOf = (id: ProjectId): string => {
-    const { old = 0, unconfirmed = 0 } = counts[id] ?? {}
-    return [
-      old > 0 ? tx('homeOld', { count: old }) : '',
-      unconfirmed > 0 ? tx('homeToConfirm', { count: unconfirmed }) : '',
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  }
 
   const renderRow = (project: ProjectListItem) => (
     <li key={project.id} className="projects-row" data-project-id={project.id}>

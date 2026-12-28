@@ -11,6 +11,7 @@ import type { en as shell } from './shell/en'
 import type { en as suggest } from './suggest/en'
 import type { en as work } from './work/en'
 import type { en as workPanel } from './workPanel/en'
+import type { en as workSigns } from './workSigns/en'
 
 /** The keys of each part of the project tab, as its English file has them */
 export interface ProjectTabKeys {
@@ -37,6 +38,8 @@ export interface ProjectTabKeys {
   work: keyof typeof work
   /** the same in the AI panel and the settings; drafting the instructions */
   workPanel: keyof typeof workPanel
+  /** its signs outside the project's tab: on the tab strip and in home's list */
+  workSigns: keyof typeof workSigns
 }
 
 export type ProjectTabGroup = keyof ProjectTabKeys

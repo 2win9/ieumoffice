@@ -11,6 +11,7 @@ import type {
   ProjectListItem,
 } from '@genoffice/project-store'
 import type { ProjectBundleApi } from '@genoffice/project-store/bundle-api'
+import type { ProjectWorkApi, WorkCounts } from '@genoffice/project-store/work-api'
 import { ProjectsPanel, type ProjectsPanelProps } from '../src/renderer/src/ProjectsPanel'
 import { LocaleProvider } from '../src/renderer/src/locale'
 
@@ -45,6 +46,7 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   delete window.projectBundleApi
+  delete window.projectWorkApi
 })
 
 function item(patch: Partial<ProjectListItem> & Pick<ProjectListItem, 'id' | 'name'>) {
@@ -298,5 +300,55 @@ describe('what the last alignments left', () => {
     expect(count('new')).toBeUndefined()
     await render({ bridge: api, active: true })
     expect(count('new')).toBe('1 old place')
+  })
+})
+
+describe('the work handed to the AI', () => {
+  const count = (id: string) =>
+    rowOf('data-project-id', id).querySelector('.projects-row-count')?.textContent
+  const none: WorkCounts = { asking: 0, stopped: 0, writing: 0, made: 0 }
+  let work: Record<string, WorkCounts>
+  let changed: () => void
+
+  beforeEach(() => {
+    lastCounts.mockResolvedValue({ new: { old: 5, unconfirmed: 3 } })
+    work = {
+      new: { asking: 1, stopped: 2, made: 3, writing: 2 },
+      old: { ...none, writing: 1 },
+      'pin-a': none,
+    }
+    window.projectWorkApi = {
+      counts: vi.fn(async () => work),
+      onChanged: (listener: () => void) => {
+        changed = listener
+        return () => undefined
+      },
+    } as unknown as ProjectWorkApi
+  })
+
+  it('stands before what the documents left, without what is 0', async () => {
+    await render({ bridge: fakeBridge().api })
+    expect(count('new')).toBe(
+      '1 question · 2 stopped · 3 new documents · 5 old places · 3 documents to check · Writing 2',
+    )
+    expect(count('old')).toBe('Writing 1')
+    expect(count('pin-a')).toBeUndefined()
+  })
+
+  it('follows the work while home is in front', async () => {
+    await render({ bridge: fakeBridge().api })
+    work = { old: { ...none, asking: 2 } }
+    await act(async () => changed())
+    await flush()
+    expect(count('old')).toBe('2 questions')
+    expect(count('new')).toBe('5 old places · 3 documents to check')
+  })
+
+  it('leaves the line as it was when main does not answer', async () => {
+    window.projectWorkApi!.counts = vi.fn(async () => {
+      throw new Error('no handler')
+    })
+    await render({ bridge: fakeBridge().api })
+    expect(count('new')).toBe('5 old places · 3 documents to check')
   })
 })
