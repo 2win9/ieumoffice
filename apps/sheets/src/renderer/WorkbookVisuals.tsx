@@ -852,6 +852,29 @@ export function subscribeVisualSelection(notify: () => void): () => void {
   return () => selectionSubscribers.delete(notify)
 }
 
+/// A command on the selected object may draw it anew a moment later: the new
+/// node takes over the focus the old one had, or Delete would go to the cells.
+const REDRAW_MS = 3_000
+let focusKept: { readonly id: string; readonly until: number } | null = null
+
+/// Gives the keyboard to the selected chart, picture or shape; false: none is selected.
+export function focusSelectedVisual(): boolean {
+  const node = document.querySelector<HTMLElement>('.shape-editable.selected')
+  if (!node || selectedVisualId === null) return false
+  focusKept = { id: selectedVisualId, until: Date.now() + REDRAW_MS }
+  node.focus({ preventScroll: true })
+  return true
+}
+
+function takesKeptFocus(id: string): boolean {
+  return (
+    focusKept?.id === id &&
+    selectedVisualId === id &&
+    Date.now() < focusKept.until &&
+    document.activeElement === document.body
+  )
+}
+
 /// Clears the selection; with `onlyId`, only when that visual is selected
 /// (deleting one visual must not deselect another).
 export function clearVisualSelection(onlyId?: string): void {
@@ -1253,7 +1276,7 @@ function EditableShapeVisual({
       tabIndex={0}
       ref={(node) => {
         hostNodeRef.current = node
-        if (!node || pendingFocusId !== visual.id) return
+        if (!node || (pendingFocusId !== visual.id && !takesKeptFocus(visual.id))) return
         pendingFocusId = null
         // The float container may not be attached/laid out yet; retry until
         // focus actually lands. preventScroll: a scroll-into-view here would
@@ -1322,6 +1345,8 @@ function EditableShapeVisual({
         if (event.key === 'Delete' || event.key === 'Backspace') {
           event.preventDefault()
           event.stopPropagation()
+          // Its node goes a moment later: let go of the focus for the grid to take.
+          event.currentTarget.blur()
           if (selectedVisualIds().length > 1 && selectedVisualIds().includes(visual.id)) {
             visualCommandListener?.('visual:delete', visual.id)
           } else {
