@@ -12,6 +12,7 @@ import type { SlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
  * them to the model and rebuilds the RenderSlide.
  */
 import type { RenderSlide, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
+import type { InkPartOp, InkStrokeOp } from './ink-ops'
 import type { PrintLayout } from './print-html'
 import type { SlideTemplatePreviewRole } from '@genoffice/pipelines/slides/templates'
 import type {
@@ -52,6 +53,8 @@ import type {
 } from '@genoffice/pptx-ops'
 
 // edit payload types moved to the op package; re-exported so IPC consumers keep one import site
+export type { InkPartOp, InkStrokeOp }
+
 export type {
   EditRun,
   EditParagraph,
@@ -810,27 +813,6 @@ export interface SetActionsOp {
 /** The actions of one object of a slide, for the show */
 export interface SlideActions extends ObjectActions {
   sourceId: string
-}
-
-/** One stroke written as PowerPoint stores ink: an InkML part, with `base64` as its fallback picture. */
-export interface InkStrokeOp {
-  /** base64 of the transparent PNG (without the data: prefix) */
-  base64: string
-  /** fitWidth viewport px, alternating x, y */
-  points: number[]
-  /** hex without '#' */
-  color: string
-  tool: 'pen' | 'highlighter'
-  /** EMU; the tool's own brush when omitted */
-  brush?: { width: number; height: number }
-  /** ms after the first stroke of its ink object began */
-  timeOffset?: number
-}
-
-/** Strokes written as one ink object: one InkML part with a trace each, `base64` the picture of them all. */
-export interface InkPartOp {
-  base64: string
-  strokes: Array<Omit<InkStrokeOp, 'base64'>>
 }
 
 /** Ink kept from a slide show; the ink objects of one slide go on in the order listed. */
