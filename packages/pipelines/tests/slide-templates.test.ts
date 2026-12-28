@@ -159,26 +159,39 @@ function moduleFile(from: string, specifier: string): string {
   return hit
 }
 
-describe('the renderer-safe templates entry', () => {
-  it('reaches only files of its own folder and no package at all', () => {
-    const folder = dirname(ENTRY)
-    const seen = new Set<string>()
-    const packages: string[] = []
-    const queue = [ENTRY]
-    while (queue.length > 0) {
-      const file = queue.pop()!
-      if (seen.has(file)) continue
-      seen.add(file)
-      for (const specifier of valueImports(readFileSync(file, 'utf8'))) {
-        if (specifier.startsWith('.')) queue.push(moduleFile(file, specifier))
-        else packages.push(`${specifier} (from ${file})`)
-      }
+/** What a module loads at run time: every file it reaches, the packages, and the files outside the templates folder */
+function reachedFrom(entry: string) {
+  const seen = new Set<string>()
+  const packages: string[] = []
+  const queue = [entry]
+  while (queue.length > 0) {
+    const file = queue.pop()!
+    if (seen.has(file)) continue
+    seen.add(file)
+    for (const specifier of valueImports(readFileSync(file, 'utf8'))) {
+      if (specifier.startsWith('.')) queue.push(moduleFile(file, specifier))
+      else packages.push(`${specifier} (from ${file})`)
     }
+  }
+  const outside = [...seen].filter((file) => {
+    const path = relative(dirname(ENTRY), file)
+    return path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)
+  })
+  return { seen, packages, outside }
+}
+
+describe('the renderer-safe entries', () => {
+  it('the writer texts load nothing but the templates folder', () => {
+    const entry = resolve(here, '../src/slides/writer-prompt.ts')
+    const { packages, outside } = reachedFrom(entry)
     expect(packages).toEqual([])
-    const outside = [...seen].filter((file) => {
-      const path = relative(folder, file)
-      return path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)
-    })
+    expect(outside).toEqual([entry])
+  })
+
+  it('the templates reach only files of their own folder and no package at all', () => {
+    const folder = dirname(ENTRY)
+    const { seen, packages, outside } = reachedFrom(ENTRY)
+    expect(packages).toEqual([])
     expect(outside).toEqual([])
     // the walk really followed the catalog down to a template file
     expect([...seen].some((file) => file.endsWith('coral.ts'))).toBe(true)

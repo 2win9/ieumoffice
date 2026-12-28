@@ -14,7 +14,7 @@ import {
   buildPageSystemPrompt,
   TEMPLATE_DEVICES_EXEMPTION,
   TEMPLATE_TABLE_FORMAT,
-} from '../src/renderer/ai/page-system-prompt'
+} from '@genoffice/pipelines/slides/writer-prompt'
 
 const baseline = JSON.parse(
   readFileSync(join(__dirname, 'fixtures/page-system-prompt.baseline.json'), 'utf8'),
