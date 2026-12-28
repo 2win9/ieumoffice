@@ -10,8 +10,8 @@ beforeEach(() => void (world = new World()))
 afterEach(() => world.clear())
 
 const VALUES = [
-  { name: 'Day', kind: 'date' as const, to: '1 May', raw: '2027-05-01' },
-  { name: 'Fee', kind: 'amount' as const, now: '5 won' },
+  { id: 'day', name: 'Day', kind: 'date' as const, to: '1 May', raw: '2027-05-01' },
+  { id: 'fee', name: 'Fee', kind: 'amount' as const, now: '5 won' },
 ]
 const propose = (names: string[], more = {}) =>
   world.board.propose('p', {
@@ -88,8 +88,8 @@ describe('the plan', () => {
       ],
       left: [],
       values: [
-        { name: 'Day', kind: 'date', to: '1 May' },
-        { name: 'Fee', kind: 'amount', now: '5 won' },
+        { id: 'day', name: 'Day', kind: 'date', to: '1 May' },
+        { id: 'fee', name: 'Fee', kind: 'amount', now: '5 won' },
       ],
       ...{ answersAfter: true, alwaysAsks: false, oneAtATime: false },
     })
@@ -145,8 +145,8 @@ describe('the plan', () => {
 
   it('takes another value, is there after a restart, and can be thrown away', async () => {
     const id = await propose(['a'])
-    expect(await world.board.setValue('p', id, 1, { ...VALUES[1]!, to: '7 won' })).toBe(true)
-    expect(await world.board.setValue('p', id, 2, VALUES[1]!)).toBe(false)
+    expect(await world.board.setValue('p', id, { ...VALUES[1]!, to: '7 won' })).toBe(true)
+    expect(await world.board.setValue('p', id, { ...VALUES[1]!, id: 'gone' })).toBe(false)
     world.startApp()
     await world.queue.load()
     const { plan, progress } = world.queue.snapshot('p')

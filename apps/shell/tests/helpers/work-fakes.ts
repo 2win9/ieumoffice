@@ -157,6 +157,12 @@ export const keySettings = () => ({
 
 export const texts = { noApiKey: () => 'no key', noModel: () => 'no model' }
 
+/** A converter that answers only to a stop */
+export const untilStopped = (signal: AbortSignal): Promise<never> =>
+  new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true })
+  })
+
 export function fakeMake(extra: Partial<MakeDeps> = {}) {
   const bytes = (text: string) => new TextEncoder().encode(text)
   const make = {

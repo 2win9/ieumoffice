@@ -1,10 +1,11 @@
 /** The work in the shell: what `ShellProjectWork` hears and tells, and the lines of index.ts */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PROJECT_WORK_CHANNELS, PROJECT_WORK_EVENTS } from '@genoffice/project-store/work-api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settingsFor, WorkApp, writes } from './helpers/work-app'
+import { untilStopped } from './helpers/work-fakes'
 
 const shell = vi.hoisted(() => ({
   userData: '',
@@ -15,6 +16,7 @@ const shell = vi.hoisted(() => ({
   detached: [] as { path: string; id: number }[],
   turn: null as unknown,
   focused: false,
+  convert: (..._args: unknown[]): unknown => undefined,
 }))
 vi.mock('electron', () => ({
   app: { getPath: () => shell.userData, quit: () => {} },
@@ -27,7 +29,7 @@ vi.mock('../../docs/src/main/ai-turn', () => ({
 }))
 vi.mock('../../docs/src/main/docs-main', () => ({
   AI_RUN_TEXTS: { noApiKey: () => 'no key', noModel: () => 'no model' },
-  hwpCopy: {},
+  hwpCopy: { convert: (...args: unknown[]) => shell.convert(...args) },
 }))
 vi.mock('../src/main/detached-windows', () => ({
   detachedWindows: () => [],
@@ -167,6 +169,29 @@ describe('the shell', () => {
     open = []
     shell.detached = [{ path, id: 8 }]
     own.tabsChanged()
+    await app.until(() => app.documents().length === 0)
+  })
+
+  it('ends a converter that never answers when the app closes', async () => {
+    let hangs: AbortSignal | undefined
+    shell.convert = (_docx, _format, _look, signal) => {
+      hangs = signal as AbortSignal
+      return untilStopped(hangs)
+    }
+    const { scope, chatId, said } = await app.say()
+    const documents = [{ name: 'A', format: 'hwpx', what: 'write it' }]
+    await ask('request', { scope, chatId, said, documents })
+    await app.until(() => hangs)
+    await shell.closing!.stopForClosing()
+    expect(hangs!.aborted).toBe(true)
+    expect(standing()).toEqual({ 'A.hwpx': 'stopped: app-closed' })
+  })
+
+  it('forgets a made document whose file is gone once the person is back in the app', async () => {
+    await request('A')
+    await app.until(() => standing()['A.md'] === 'done')
+    rmSync(join(app.root, 'A.md'))
+    own.looked()
     await app.until(() => app.documents().length === 0)
   })
 

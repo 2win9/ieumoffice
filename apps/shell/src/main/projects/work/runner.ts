@@ -83,8 +83,8 @@ function openWriting(
   const writer = writers[job.format](
     {
       cli: make.cli,
-      docxFromMarkdown: (markdown) => make.docxFromMarkdown(markdown),
-      hangulFromDocx: (docx, format) => make.hangulFromDocx(docx, format),
+      docxFromMarkdown: (...args) => make.docxFromMarkdown(...args),
+      hangulFromDocx: (...args) => make.hangulFromDocx(...args),
       withTempDir: (use) => make.withTempDir(use),
       alone: async (build) => {
         await keep()

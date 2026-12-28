@@ -75,9 +75,16 @@ describe('the plan', () => {
 
   it('shows what stays, what is added and what changes, and what no AI is told', async () => {
     await open(
-      withPlan({ values: [...PLAN.values, { ...PLAN.values[0]!, name: 'Fee', keptFromAi: true }] }),
+      withPlan({
+        values: [
+          ...PLAN.values,
+          { ...PLAN.values[0]!, id: 'v-fee', name: 'Fee', keptFromAi: true },
+        ],
+      }),
     )
-    const values = [0, 1, 2, 3].map((place) => page.row(`value:${place}`).textContent)
+    const values = ['day', 'start', 'place', 'fee'].map(
+      (name) => page.row(`value:v-${name}`).textContent,
+    )
     expect(values[0]).toBe('DateSat, March 13, 2027Edit')
     expect(values[1]).toContain('To add: 2:00 PM')
     expect(values[2]).toMatch(/Room 1.*→.*City hall, room 2/)
@@ -156,24 +163,46 @@ describe('the plan', () => {
 
   it('changes a value in its own field, and stays there when main cannot read it', async () => {
     await open()
-    await page.click(page.button('Edit', page.row('value:1')))
+    await page.click(page.button('Edit', page.row('value:v-start')))
     const field = document.activeElement as HTMLInputElement
     expect([field.type, field.value]).toEqual(['time', '14:00'])
     page.work.editPlan.mockResolvedValueOnce({ plan: PLAN, invalid: true })
     await page.type(field, '15:30')
     await page.click(page.button('Change'))
     expect(page.work.editPlan).toHaveBeenLastCalledWith(
-      expect.objectContaining({ edit: { value: 1, raw: '15:30' } }),
+      expect.objectContaining({ edit: { value: 'v-start', raw: '15:30' } }),
     )
     expect(page.one('[role="alert"]').textContent).toBe('Pick a time.')
     await page.click(page.button('Change'))
     expect(page.all('form', page.one('.project-main'))).toHaveLength(0)
-    expect(document.activeElement).toBe(page.button('Edit', page.row('value:1')))
+    expect(document.activeElement).toBe(page.button('Edit', page.row('value:v-start')))
+  })
+
+  it('keeps what is typed with its value when others go, and lets go of it with the value', async () => {
+    await open()
+    await page.click(page.button('Edit', page.row('value:v-start')))
+    await page.type(document.activeElement as HTMLInputElement, '15:30')
+    await page.update(withPlan({ values: PLAN.values.slice(1) }))
+    const field = document.activeElement as HTMLInputElement
+    expect(field.value).toBe('15:30')
+    expect(page.row('value:v-start').contains(field)).toBe(true)
+
+    // its own item is taken off the shared content somewhere else
+    await page.update(withPlan({ values: PLAN.values.slice(2) }))
+    expect(page.all('.project-main form')).toHaveLength(0)
+    expect(page.one('.project-messages .project-notice').textContent).toBe(
+      "Couldn't do that: it is not there any more.",
+    )
+    expect(document.activeElement).toBe(page.button('Edit', page.row('value:v-place')))
+    expect(page.work.editPlan).not.toHaveBeenCalled()
+    // nothing is in the way of the start any more
+    await page.click(page.button(tx('start')))
+    expect(page.work.start).toHaveBeenCalled()
   })
 
   it('leaves the value editor alone by Escape', async () => {
     await open()
-    await page.click(page.button('Edit', page.row('value:0')))
+    await page.click(page.button('Edit', page.row('value:v-day')))
     await page.key('Escape')
     expect(page.title()).toBe(planTitle)
     expect(page.all('.project-main form')).toHaveLength(0)
@@ -206,7 +235,7 @@ describe('the plan', () => {
 
   it('does not start over a value that is being typed', async () => {
     await open()
-    await page.click(page.button('Edit', page.row('value:1')))
+    await page.click(page.button('Edit', page.row('value:v-start')))
     await page.click(page.button(tx('start')))
     expect(page.work.start).not.toHaveBeenCalled()
     expect(page.one('.project-messages').textContent).toBe(tx('valueOpen'))
@@ -268,9 +297,9 @@ describe('the plan', () => {
 
   it('opens the value main could not read', async () => {
     await open()
-    page.work.start.mockResolvedValue({ status: 'invalid', value: 1 })
+    page.work.start.mockResolvedValue({ status: 'invalid', value: 'v-start' })
     await page.click(page.button(tx('start')))
-    const field = page.one<HTMLInputElement>('[data-field="value"]', page.row('value:1'))
+    const field = page.one<HTMLInputElement>('[data-field="value"]', page.row('value:v-start'))
     expect(field.getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(field)
   })
@@ -292,7 +321,7 @@ describe('the plan', () => {
 
   it('has one filled button', async () => {
     await open()
-    await page.click(page.button('Edit', page.row('value:1')))
+    await page.click(page.button('Edit', page.row('value:v-start')))
     expect(page.all('.project-main .is-primary')).toHaveLength(1)
   })
 })
@@ -305,6 +334,13 @@ describe('a project whose documents were not picked yet', () => {
     await page.update(workOf([documentAt('plan', { kind: 'waiting' })]))
     expect(page.title()).toBeUndefined()
     expect(page.rows()).toEqual(['work:plan'])
+  })
+
+  it('stays there while what was given up can be taken back', async () => {
+    page.bundle.snapshot = snapshotOf({ firstTime: true, made: [] })
+    await page.show(workOf([], { dropped: 2 }))
+    expect(page.title()).toBeUndefined()
+    expect(page.button(tx('undo'))).toBeTruthy()
   })
 
   it('does not show the picking before it knows', async () => {

@@ -236,15 +236,11 @@ export class WorkBoard {
     return this.editPlan(projectId, planId, (plan) => ({ ...plan, off: [] }))
   }
 
-  setValue(
-    projectId: ProjectId,
-    planId: string,
-    place: number,
-    value: StoredValue,
-  ): Promise<boolean> {
+  /** `value` takes the place of the one with its id */
+  setValue(projectId: ProjectId, planId: string, value: StoredValue): Promise<boolean> {
     return this.editPlan(projectId, planId, (plan) =>
-      plan.values[place]
-        ? { ...plan, values: plan.values.map((old, at) => (at === place ? value : old)) }
+      plan.values.some(({ id }) => id === value.id)
+        ? { ...plan, values: plan.values.map((old) => (old.id === value.id ? value : old)) }
         : null,
     )
   }
@@ -431,6 +427,20 @@ export class WorkBoard {
     const orders = project.record.orders.map((order) => ({ ...order, jobs: order.jobs.map(look) }))
     if (!isHit) return
     project.record = { ...project.record, orders }
+    this.prune(project)
+    await this.keep(projectId)
+  }
+
+  /** The files of these made documents are not there any more: they leave the work for good */
+  async leave(projectId: ProjectId, ids: readonly string[]): Promise<void> {
+    const project = this.projects.get(projectId)
+    if (!project) return
+    const without = (order: StoredOrder): StoredOrder => ({
+      ...order,
+      jobs: order.jobs.filter((job) => !isMade(job) || !ids.includes(job.id)),
+    })
+    project.record = { ...project.record, orders: project.record.orders.map(without) }
+    project.dropped = project.dropped.map((one) => ({ ...one, order: without(one.order) }))
     this.prune(project)
     await this.keep(projectId)
   }

@@ -70,7 +70,7 @@ export interface WorkRequest {
 }
 
 export type PlanEdit =
-  { remove: string } | { restore: true } | { value: number; raw: string; short?: string }
+  { remove: string } | { restore: true } | { value: string; raw: string; short?: string }
 
 /** Scopes whose one request was taken are remembered for so many runs */
 const SCOPES_KEPT = 200
@@ -192,7 +192,7 @@ export class WorkService {
     projectId: ProjectId,
     planId: string,
     edit: PlanEdit,
-  ): Promise<{ plan: WorkPlan | null; invalid?: true }> {
+  ): Promise<{ plan: WorkPlan | null; invalid?: true; gone?: true }> {
     return this.inTurn(projectId, async () => {
       const { board, values } = this.deps
       const plan = this.planOf(projectId, planId)
@@ -200,10 +200,11 @@ export class WorkService {
       if ('restore' in edit) await board.putBack(projectId, planId)
       else if ('remove' in edit) await board.takeOff(projectId, planId, edit.remove)
       else {
-        const value = plan.values[edit.value]
-        const next = value && values.edited(value, edit.raw, edit.short)
+        const value = plan.values.find(({ id }) => id === edit.value)
+        if (!value) return { plan: this.shownPlan(projectId), gone: true }
+        const next = values.edited(value, edit.raw, edit.short)
         if (!next) return { plan: this.shownPlan(projectId), invalid: true }
-        await board.setValue(projectId, planId, edit.value, next)
+        await board.setValue(projectId, planId, next)
         if (next.to === undefined) await this.renew(projectId)
       }
       return { plan: this.shownPlan(projectId) }

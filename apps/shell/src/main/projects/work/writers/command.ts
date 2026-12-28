@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import type { AgentToolCall, ToolExecution } from '@genoffice/agent-core'
 import { cliErrorMessage, type CliJsonOk } from '../../../mcp/cli-runner'
 import type { MakeDeps } from '../types'
+import { reachesOutside } from './finished-file'
 
 /** What the writers that build with the bundled command share. */
 
@@ -18,13 +19,33 @@ export interface Command {
   run(args: string[]): Promise<CliJsonOk>
 }
 
+/**
+ * `make` when it is its turn in the app. A stop does not wait for the turn: another document
+ * may be converted for minutes
+ */
+export function inTurn<T>(
+  { alone }: Pick<MakeDeps, 'alone'>,
+  signal: AbortSignal | undefined,
+  make: () => Promise<T>,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal?.reason)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    alone(async () => {
+      signal?.removeEventListener('abort', onAbort)
+      signal?.throwIfAborted()
+      return make()
+    }).then(resolve, reject)
+  })
+}
+
 /** One conversion: its folder, its turn in the app and its command. An abort ends the command */
 export function withCommand<T>(
   deps: Pick<MakeDeps, 'cli' | 'withTempDir' | 'alone'>,
   signal: AbortSignal | undefined,
   make: (command: Command) => Promise<T>,
 ): Promise<T> {
-  return deps.alone(() =>
+  return inTurn(deps, signal, () =>
     deps.withTempDir((dir) =>
       make({
         path: (name) => `${dir}/${name}`,
@@ -48,9 +69,12 @@ export function withCommand<T>(
   )
 }
 
-export async function madeBytes(command: Command, name: string): Promise<Uint8Array> {
+/** The finished file, once nothing in it acts by itself */
+export async function safeBytes(command: Command, name: string): Promise<Uint8Array> {
   const bytes = await readFile(command.path(name)).catch(() => null)
   if (!bytes?.length) throw new CommandFailed('the conversion gave no file')
+  const outside = await reachesOutside(bytes)
+  if (outside) throw new CommandFailed(`the file would hold ${outside}`)
   return new Uint8Array(bytes)
 }
 

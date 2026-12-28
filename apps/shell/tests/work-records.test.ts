@@ -29,7 +29,9 @@ const FULL = {
   plan: {
     ...asked(['x', 'y<x'], { answer: 'sum it up', drive: true }),
     ...{ id: 'plan', at: 1, off: ['y'], alwaysAsks: true, oneAtATime: true },
-    values: [{ name: 'Day', kind: 'date', to: '1 May', raw: '2027-05-01', keptFromAi: true }],
+    values: [
+      { id: 'v', name: 'Day', kind: 'date', to: '1 May', raw: '2027-05-01', keptFromAi: true },
+    ],
   },
   orders: [
     {

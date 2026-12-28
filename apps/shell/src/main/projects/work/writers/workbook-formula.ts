@@ -32,10 +32,53 @@ const REACHES_OUT = new Set([
   'WEBSERVICE',
 ])
 
-function reachesOut(name: string): boolean {
-  const plain = name.toUpperCase().replace(/^(?:_XLFN\.|_XLWS\.|_XLL\.|COM\.\w+\.)+/, '')
-  return REACHES_OUT.has(plain) || /^(?:CUBE|IMPORT)/.test(plain)
+const NAME = /[\p{L}_][\p{L}\p{N}_.]*/gu
+
+/**
+ * What of a formula without its texts and quoted sheet names reaches outside the workbook.
+ * A name counts without a call too: `MAP(A2:A9, WEBSERVICE)` calls it for every cell.
+ */
+function outsideOf(bare: string): string | null {
+  if (bare.includes('|')) return 'a formula cannot start another program or read from one'
+  const plain = bare.normalize('NFKC')
+  for (const match of plain.matchAll(NAME)) {
+    const next = plain.slice(match.index + match[0].length).trimStart()[0]
+    const name = match[0].toUpperCase().replace(/^(?:_XL[A-Z]+\.|COM\.\w+\.)+/, '')
+    const isCube = next === '(' && /^(?:CUBE|IMPORT)/.test(name)
+    if (isCube || (next !== '!' && REACHES_OUT.has(name)))
+      return `${match[0]} is not available: a formula works with the cells of this workbook only`
+  }
+  return null
 }
+
+/** `'C:\folder\[Book.xlsx]Sheet'` and its kin */
+const NAMES_A_FILE = /[[\]:/\\]/
+
+/** The same question for a formula as a finished file holds it: in A1 addresses */
+export function reachesOutOfWorkbook(formula: string): boolean {
+  let bare = ''
+  for (let i = 0; i < formula.length; i++) {
+    const char = formula[i]!
+    if (char !== '"' && char !== "'") {
+      bare += char
+      continue
+    }
+    const end = closingQuote(formula, i)
+    if (end < 0) return true
+    if (char === "'" && NAMES_A_FILE.test(formula.slice(i, end))) return true
+    bare += ' '
+    i = end
+  }
+  return bare.includes('[') || outsideOf(bare) !== null
+}
+
+/** Stands for the cell of a column in the same row while the functions are looked at */
+const ONE_CELL = '\u0001'
+/** Over one cell these change nothing, so the whole column was meant */
+const OVER_ONE_CELL = new RegExp(
+  `\\b(SUM|AVERAGE|MAX|MIN|COUNT|COUNTA)\\s*\\(\\s*${ONE_CELL}\\s*\\)`,
+  'i',
+)
 
 /** First row of a sheet under its header */
 const FIRST = 2
@@ -99,8 +142,7 @@ export function formulaResolver(
         const end = closingQuote(source, i)
         if (end < 0) return { problem: `a ${char} is never closed` }
         const quoted = source.slice(i, end + 1)
-        // 'C:\folder\[Book.xlsx]Sheet'!A1 and its kin
-        if (char === "'" && /[[\]:/\\|]/.test(quoted))
+        if (char === "'" && (NAMES_A_FILE.test(quoted) || quoted.includes('|')))
           return { problem: `${quoted} is outside this workbook; formulas use its own sheets only` }
         formula += quoted
         bare += ' '
@@ -116,7 +158,7 @@ export function formulaResolver(
         if (hit.column !== undefined) sameRow.push(hit.column)
         formula += hit.ref(row)
         reads.push(hit.reads(row))
-        bare += ' '
+        bare += hit.column === undefined ? ' ' : ONE_CELL
         i += hit.text.length
       } else {
         formula += char
@@ -124,13 +166,13 @@ export function formulaResolver(
         i++
       }
     }
-    if (bare.includes('|'))
-      return { problem: 'a formula cannot start another program or read from one' }
-    for (const [, name] of bare.matchAll(/([A-Za-z_][\w.]*)\s*\(/g))
-      if (reachesOut(name!))
-        return {
-          problem: `${name} is not available: a formula works with the cells of this workbook only`,
-        }
+    const problem = outsideOf(bare)
+    if (problem) return { problem }
+    const overOne = OVER_ONE_CELL.exec(bare)?.[1]
+    if (overOne)
+      return {
+        problem: `${overOne}([Title]) is over one cell only, that of the same row. For the whole column write [${sheet.name}!Title]`,
+      }
     return { formula, sameRow, reads }
   }
 }

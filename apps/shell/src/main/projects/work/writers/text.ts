@@ -8,6 +8,9 @@ import {
 import type { WorkFormat } from '@genoffice/project-store/work-api'
 import type { CreateWriter, DocumentWriter, MadeFile, MakeDeps } from '../types'
 import { BuildFailed } from './build-failed'
+import { inTurn } from './command'
+import { reachesOutside } from './finished-file'
+import { loadsByItself } from './markdown-loads'
 
 export type TextFormat = Extract<WorkFormat, 'md' | 'docx' | 'hwpx' | 'hwp'>
 
@@ -68,6 +71,37 @@ function joined(before: string, part: string): string {
   return before + (before.endsWith('\n') ? '\n' : '\n\n') + part
 }
 
+/**
+ * How long one conversion may take before its converter is taken for hung (tunable). An
+ * ordinary document takes seconds; the longest one on a small PC takes minutes
+ */
+export const CONVERSION_LIMIT_MS = 5 * 60_000
+
+/** Runs a converter until it answers, the run is stopped or the time is over */
+async function converted(
+  signal: AbortSignal | undefined,
+  convert: (signal: AbortSignal) => Promise<Uint8Array>,
+): Promise<Uint8Array> {
+  signal?.throwIfAborted()
+  const control = new AbortController()
+  const onAbort = () => control.abort(signal?.reason)
+  signal?.addEventListener('abort', onAbort, { once: true })
+  let isLate = false
+  const timer = setTimeout(() => {
+    isLate = true
+    control.abort()
+  }, CONVERSION_LIMIT_MS)
+  try {
+    return await convert(control.signal)
+  } catch (error) {
+    // another try would take as long
+    throw isLate ? new BuildFailed('the conversion took too long') : error
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
+}
+
 async function build(
   format: TextFormat,
   content: string,
@@ -75,21 +109,22 @@ async function build(
   signal: AbortSignal | undefined,
 ): Promise<MadeFile> {
   if (format === 'md') return { format, bytes: new TextEncoder().encode(`${content.trimEnd()}\n`) }
-  return deps.alone(async () => {
-    // it may have waited behind other conversions
-    signal?.throwIfAborted()
-    const docx = await deps.docxFromMarkdown(content)
+  const hangul = (docx: Uint8Array, as: 'hwp' | 'hwpx') =>
+    converted(signal, (until) => deps.hangulFromDocx(docx, as, until))
+  return inTurn(deps, signal, async () => {
+    const docx = await converted(signal, (until) => deps.docxFromMarkdown(content, until))
+    const outside = await reachesOutside(docx)
+    if (outside) throw new Error(`the file would hold ${outside}`)
     if (format === 'docx') return { format, bytes: docx }
-    signal?.throwIfAborted()
     if (format === 'hwp') {
       try {
-        return { format, bytes: await deps.hangulFromDocx(docx, 'hwp') }
-      } catch {
+        return { format, bytes: await hangul(docx, 'hwp') }
+      } catch (error) {
+        if (error instanceof BuildFailed) throw error
         // the engine cannot write everything into the older format
-        signal?.throwIfAborted()
       }
     }
-    return { format: 'hwpx', bytes: await deps.hangulFromDocx(docx, 'hwpx') }
+    return { format: 'hwpx', bytes: await hangul(docx, 'hwpx') }
   })
 }
 
@@ -114,6 +149,8 @@ export function createTextWriter(format: TextFormat): CreateWriter {
         return failed(
           `This part was not taken: the document would be ${next.length} characters long, the limit is ${TEXT_MAX_CHARS}. Finish with a shorter last part.`,
         )
+      const loads = loadsByItself(next)
+      if (loads) return failed(`This part was not taken: ${loads}. Send the part again.`)
       content = next
       startOver = false
       if (more)
@@ -125,6 +162,7 @@ export function createTextWriter(format: TextFormat): CreateWriter {
         made = await build(format, content, deps, signal)
       } catch (error) {
         if (signal?.aborted) return failed('stopped')
+        if (error instanceof BuildFailed) throw error
         if (++buildFailures > 1) throw new BuildFailed(reasonOf(error))
         startOver = true
         return failed(

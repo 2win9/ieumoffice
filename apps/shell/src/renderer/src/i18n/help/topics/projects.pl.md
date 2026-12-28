@@ -81,9 +81,24 @@ Na koniec aplikacja czyta dokumenty jeszcze raz i podaje, co zostało. Poniższy
 - Wartość zapisana też w dokumencie z częściami ukrytymi przed AI nie jest wysyłana. Gdy aplikacja nie ma pewności, na przykład dlatego, że inny dokument ma niezapisane zmiany, prośba idzie bez żadnych wspólnych treści.
 - Napisz w czacie projektu, że coś się zmieniło, na przykład „wydarzenie przeniesiono na 21 marca”, a AI zaproponuje to na karcie **Zmień wspólne treści**. Wspólne treści zmienią się dopiero po naciśnięciu **Zmień i pokaż miejsca do ujednolicenia**, a dokumenty dopiero wtedy, gdy je ujednolicisz.
 
+## Zlecanie pracy
+
+Napisz w czacie projektu na przykład: „Przygotuj tegoroczne dokumenty na podstawie zeszłorocznych warsztatów wiosennych”. AI podzieli pracę na dokumenty, a aplikacja napisze je jako nowe pliki. Dokumenty, które już masz, pozostaną bez zmian. Jednorazowo można zlecić do ośmiu dokumentów Hangul, Word, Excel, PowerPoint i Markdown.
+
+- Gdy dokumentów jest co najmniej dwa albo są wartości do wspólnych treści, najpierw otwiera się **Sprawdź przed rozpoczęciem**. Przyciskiem **Pomiń** usuniesz z planu niepotrzebny dokument, a przyciskiem **Edytuj** zmienisz datę lub miejsce. Potem naciśnij **Rozpocznij**. Wcześniej nic nie jest pisane. Pojedynczy dokument zaczyna się od razu.
+- **Po kolei** kończy jeden dokument, zanim zacznie następny. **Jednocześnie** kończy się szybciej, ale szybciej zużywa też limit subskrypcji. Gdy na komputerze zabraknie pamięci, pozostałe dokumenty czekają. Darmowe AI, AI na własnym komputerze, Antigravity i GitHub Copilot piszą po jednym dokumencie.
+- Pisanie trwa, także gdy otwierasz inne dokumenty lub zamkniesz kartę projektu. Wiersze w części **Dokumenty, które tworzysz** pokazują, na jakim etapie jest każdy z nich, a **Zatrzymaj** go zatrzymuje.
+- Gdy czegoś nie ma w żadnym z plików, AI pyta raz dla każdego dokumentu. Naciśnij **Odpowiedz** w jego wierszu. To, co zostawisz bez odpowiedzi, zostaje w dokumencie jako ○○○.
+- Gdy limit się wyczerpie albo połączenie nie może dalej działać, dokumenty pisane z tym AI się zatrzymują. Aplikacja sama nie przełącza się na inne AI i niczego nie wznawia, dopóki nie naciśniesz **Wznów**, nawet gdy limit się odnowi.
+- Zamknięcie aplikacji zatrzymuje pracę. Jeśli dokumenty są jeszcze pisane, aplikacja raz o to zapyta. Po ponownym otwarciu zatrzymane dokumenty nadal tam są, a te, które już powstały, nie są tworzone drugi raz.
+- Gotowy dokument ma oznaczenie **Nowy dokument**, dopóki go nie otworzysz. Otwórz go i sprawdź, czy to, co napisało AI, się zgadza.
+- AI, które pisze dokumenty, czyta tylko pliki tego projektu. Nie może szukać w internecie ani dodawać zdjęć i nie używa Twoich serwerów MCP ani umiejętności.
+- Nowe dokumenty są zapisywane na górze folderu projektu. To, co już napisano, i Twoje odpowiedzi zostają tylko na tym komputerze, dopóki dokument nie powstanie.
+
 ## Instrukcje i pamięć
 
 - **Instrukcje** to zasady tego projektu, na przykład „Pisz raporty w punktach i nigdy nie skracaj nazwy instytucji”. Wpisz je w ustawieniach projektu i naciśnij **Zapisz**. Jeśli na górze folderu jest `AGENTS.md` lub `CLAUDE.md`, one też są czytane; możesz je wyłączyć w ustawieniach projektu.
+- Dopóki instrukcje są puste, możesz użyć przycisku **Przygotuj szkic z AI**. AI czyta początek wybranych dokumentów i proponuje zdania o tym, jak pracujesz; wybierasz je, poprawiasz i dodajesz. Prośba w czacie projektu, na przykład „Od teraz pomijaj w ogłoszeniach nazwisko osoby do kontaktu”, wywołuje kartę **Dodać to do instrukcji?** W obu przypadkach instrukcje zmienią się dopiero po naciśnięciu przycisku.
 - **Pamięć** to notatki, które AI robi w trakcie rozmów: fakty, upodobania i decyzje przydatne później, każda w osobnym wierszu z datą. Za każdym razem, gdy AI coś zapisze, panel AI pokazuje „Zapamiętano: …” z przyciskiem **Usuń**. Jeśli ta notatka została już usunięta, wiersz brzmi „Usunięto z pamięci: …” i nie ma przycisku **Usuń**. AI nie pyta wcześniej o zgodę.
 - Gdy pamięć się rozrośnie, panel AI pokazuje „Pamięć zrobiła się długa” z przyciskiem **Uporządkuj**. Naciśnięcie go łączy notatki, które się powtarzają lub są nieaktualne. Poprzednia wersja jest zachowana, a **Cofnij** ją przywraca. Porządkowanie odbywa się tylko po naciśnięciu przycisku i wysyła jedno zapytanie do AI.
 - W ustawieniach projektu możesz usuwać notatki, edytować całą pamięć i ją wyłączyć. Wyłączona pamięć nie zbiera nic nowego, a istniejąca jest dalej czytana.
@@ -113,6 +128,7 @@ Na koniec aplikacja czyta dokumenty jeszcze raz i podaje, co zostało. Poniższy
 **Ustawienia** u góry karty projektu otwierają następujące części.
 
 - **Ogólne**: nazwa (jej zmiana nie zmienia nazwy folderu), ścieżka folderu, **Otwórz w Eksploratorze plików** (na Macu **Pokaż w Finderze**), stan oraz to, czy AI czyta `AGENTS.md` i `CLAUDE.md` i prowadzi pamięć. Gdy projekt jest używany bez instrukcji, widać przycisk **Użyj też instrukcji**.
+- **Zlecanie pracy**: czy pokazywać plan przed rozpoczęciem, kolejność pisania i liczba dokumentów pisanych jednocześnie, czy nie usypiać komputera podczas pisania, oraz powiadomienia. W części **Wybór AI** możesz wybrać jedno AI do rozmowy w tym projekcie, a inne do pisania dokumentów. Te ustawienia zostają tylko na tym komputerze.
 - **Instrukcje**: pole instrukcji oraz `AGENTS.md` i `CLAUDE.md` czytane razem z nim.
 - **Pamięć**: lista notatek, **Edytuj całość** i **Uporządkuj**.
 - **Pliki**: pliki widoczne dla AI i te przed nim ukryte. Kliknij nazwę pliku, aby go otworzyć.

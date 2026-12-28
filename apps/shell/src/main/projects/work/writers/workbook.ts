@@ -5,7 +5,7 @@ import {
   answers,
   CommandFailed,
   listOf,
-  madeBytes,
+  safeBytes,
   recordOf,
   withCommand,
   type Command,
@@ -97,8 +97,9 @@ const PROMPT = `Write the workbook with write_workbook. You give the content, th
 - One table per sheet. Its columns come first; every row has one cell per column. No title lines, notes or empty columns inside the table.
 - Numbers are plain JSON numbers without units or separators: 1200000. A percent is a text: "25%". A date is a text: "2026-03-02".
 - Let the app calculate. Whatever follows from other cells is a formula, never a number you worked out yourself.
-- In a formula, [Title] is the cell of that column in the same row and [Sheet!Title] is the whole column of a sheet without its total row. "=[Price]*[Count]" as the formula of a column fills it. "=SUM([Food!Amount])" on another sheet adds up a column. Addresses such as B2 work too: the header is row 1, the first row is row 2.
+- In a formula, [Title] is the cell of that column in the same row and [Sheet!Title] is the whole column of a sheet, the same one included, without its total row. "=[Price]*[Count]" as the formula of a column fills it. "=SUM([Food!Amount])" on another sheet adds up a column. Addresses such as B2 work too: the header is row 1, the first row is row 2.
 - A row that sums up another sheet can mix kinds: {"value": "=SUM([Food!Amount])", "kind": "amount"}.
+- Only a cell and the "formula" of a column start with "=". A title, a label or a text never does.
 - Formulas use the cells of this workbook only: no links, no other files, no web functions.
 - What nobody told you stays ○○○ in its cell, also in a number or date column.
 Example: {"sheets": [{"name": "Food", "columns": [{"title": "Item", "kind": "text"}, {"title": "Price", "kind": "amount"}, {"title": "Count", "kind": "integer"}, {"title": "Amount", "kind": "amount", "formula": "=[Price]*[Count]"}], "rows": [["Water", 500, 120, null], ["Snacks", 3000, 120, null]], "total": {"label": "Total", "columns": ["Amount"]}}]}`
@@ -219,7 +220,7 @@ function build(deps: MakeDeps, layout: WorkbookLayout, signal?: AbortSignal): Pr
     }
     await writeFile(looks!, JSON.stringify(layout.looks), 'utf8')
     await command.run(['sheet', 'apply', book!, '--ops', looks!])
-    return { bytes: await madeBytes(command, 'book.xlsx') }
+    return { bytes: await safeBytes(command, 'book.xlsx') }
   })
 }
 

@@ -56,7 +56,7 @@ export interface ShellWorkDeps {
   files: CachedFileLister
   resolveCloudOnly: CloudOnlyResolver
   cli(): CliRunner
-  docxFromMarkdown(markdown: string): Promise<Uint8Array>
+  docxFromMarkdown(markdown: string, signal: AbortSignal): Promise<Uint8Array>
   /** a file is new in a project: the recent list and the search index follow */
   documentWritten(path: string): void
   drive(): DriveService | null
@@ -190,8 +190,8 @@ export class ShellProjectWork {
         cli: { run: (args, options) => deps.cli().run(args, options) },
         docxFromMarkdown: deps.docxFromMarkdown,
         // the Word bytes only carry what was written in Markdown
-        hangulFromDocx: async (docx, format) =>
-          (await hwpCopy.convert(docx, format, 'hangul')).bytes,
+        hangulFromDocx: async (docx, format, signal) =>
+          (await hwpCopy.convert(docx, format, 'hangul', signal)).bytes,
         withTempDir,
         alone: createAlone(),
       },
@@ -314,7 +314,14 @@ export class ShellProjectWork {
 
   /** Another tab is shown, or the shell window got the focus */
   looked(): void {
-    if (this.isStarted) this.attention.looked()
+    if (!this.isStarted) return
+    this.attention.looked()
+    this.filesChanged()
+  }
+
+  /** Files may be gone: the person deleted some, or comes back from another program */
+  filesChanged(): void {
+    if (this.isStarted && !this.isClosed) void this.work.filesChanged()
   }
 
   moved(oldPath: string, newPath: string): void {
@@ -327,8 +334,10 @@ export class ShellProjectWork {
     this.made?.runEnded()
   }
 
+  /** The documents of a project or its shared content were read anew */
   sharedChanged(projectId: ProjectId): void {
     this.made?.sharedChanged(projectId)
+    this.filesChanged()
   }
 
   projectRemoved(projectId: ProjectId): void {

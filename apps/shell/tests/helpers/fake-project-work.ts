@@ -34,9 +34,12 @@ export const PLAN: WorkPlan = {
   documents: PLANNED,
   left: [],
   values: [
-    { sharedId: 'day', name: 'Date', kind: 'date', now: 'Sat, March 13, 2027' },
-    { name: 'Start', kind: 'time', to: '2:00 PM' },
-    { sharedId: 'place', name: 'Place', kind: 'text', now: 'Room 1', to: 'City hall, room 2' },
+    { id: 'v-day', sharedId: 'day', name: 'Date', kind: 'date', now: 'Sat, March 13, 2027' },
+    { id: 'v-start', name: 'Start', kind: 'time', to: '2:00 PM' },
+    {
+      ...{ id: 'v-place', sharedId: 'place', name: 'Place', kind: 'text' },
+      ...{ now: 'Room 1', to: 'City hall, room 2' },
+    },
   ],
   answersAfter: false,
   alwaysAsks: false,

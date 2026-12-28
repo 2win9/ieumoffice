@@ -81,9 +81,24 @@ Na afloop leest de app de documenten opnieuw en zegt ze wat er over is. Naar het
 - Een waarde die ook in een document staat met delen die voor de AI verborgen zijn, wordt niet verstuurd. Kan de app het niet zeker weten, bijvoorbeeld omdat een ander document wijzigingen heeft die niet zijn opgeslagen, dan gaat die vraag zonder enige gemeenschappelijke inhoud weg.
 - Zeg in de projectchat dat er iets is veranderd, zoals 'het evenement is verplaatst naar 21 maart', en de AI stelt het voor op een kaart **Gemeenschappelijke inhoud wijzigen**. De gemeenschappelijke inhoud wijzigt pas als je op **Wijzigen en plekken om gelijk te trekken bekijken** klikt, en de documenten pas als je ze gelijktrekt.
 
+## Werk overdragen
+
+Zeg in de projectchat bijvoorbeeld 'Maak de documenten voor dit jaar op basis van de voorjaarsworkshop van vorig jaar'. De AI verdeelt het werk over documenten en de app schrijft die als nieuwe bestanden. Documenten die je al hebt, worden niet gewijzigd. Je kunt tot acht Hangul-, Word-, Excel-, PowerPoint- en Markdown-documenten tegelijk overdragen.
+
+- Bij twee of meer documenten, of als er waarden voor de gemeenschappelijke inhoud zijn, opent eerst **Controleer dit voordat het begint**. Gebruik **Weghalen** voor een document dat je niet wilt en **Bewerken** voor een datum of een plaats, en klik dan op **Beginnen**. Daarvoor wordt er niets geschreven. Eén document begint meteen.
+- **Na elkaar** maakt een document af voordat het volgende begint. **Tegelijk** is sneller klaar, maar dan is de limiet van je abonnement ook sneller bereikt, en de andere documenten wachten als de pc weinig geheugen over heeft. Gratis AI's, AI's op je eigen pc, Antigravity en GitHub Copilot schrijven één document tegelijk.
+- Het schrijven gaat door terwijl je andere documenten opent of het tabblad van het project sluit. De rijen onder **Documenten die je maakt** laten zien hoe ver elk document is, en met **Stoppen** stop je het.
+- Staat iets in geen enkel bestand, dan vraagt de AI er één keer per document naar. Klik op **Antwoorden** in de rij van het document. Wat je openlaat, blijft in het document staan als ○○○.
+- Is een limiet bereikt of is een verbinding geblokkeerd, dan stoppen de documenten die met die AI worden geschreven. Geen andere AI neemt het vanzelf over, en er begint niets opnieuw tot je op **Hervatten** klikt, ook niet als de limiet weer is hersteld.
+- Als je de app sluit, stopt het werk. Worden er nog documenten geschreven, dan vraagt de app het één keer. De volgende keer dat je haar opent, zijn de gestopte documenten er nog, en wat al is gemaakt wordt niet opnieuw gemaakt.
+- Een document dat klaar is, heeft het label **Nieuw document** tot je het opent. Open het en controleer of klopt wat de AI heeft geschreven.
+- De AI die de documenten schrijft, leest alleen de bestanden van dit project. Ze kan niet op het web zoeken of foto's toevoegen, en ze gebruikt geen van je MCP-servers of vaardigheden.
+- Nieuwe documenten worden bovenin de projectmap opgeslagen. Wat er tot dan toe is geschreven en je antwoorden blijven alleen op deze pc, tot het document is gemaakt.
+
 ## Instructies en geheugen
 
 - **Instructies** zijn de regels voor dit project, zoals 'Schrijf verslagen in opsommingstekens en kort de naam van de organisatie nooit af'. Schrijf ze in de projectinstellingen en druk op **Opslaan**. Staat er bovenin de map een `AGENTS.md` of `CLAUDE.md`, dan worden die ook gelezen; je kunt ze uitzetten in de projectinstellingen.
+- Zolang er geen instructies zijn, kun je **Concept maken met AI** gebruiken. De AI leest het begin van de documenten die je kiest en stelt zinnen voor over hoe je werkt; jij kiest ze, past ze aan en voegt ze toe. In de projectchat roept een verzoek als 'Laat voortaan de naam van de contactpersoon weg uit aankondigingen' een kaart op: **Dit aan de instructies toevoegen?** In beide gevallen veranderen de instructies pas als je op de knop klikt.
 - **Geheugen** zijn notities die de AI tijdens chats maakt: feiten, voorkeuren en beslissingen die later van pas komen, elk op één regel met de datum. Telkens als de AI er een schrijft, toont het AI-paneel 'Onthouden: …' met een knop **Wissen**. Is die notitie al verwijderd, dan staat er 'Geheugen gewist: …' zonder knop **Wissen**. Er wordt niet eerst om toestemming gevraagd.
 - Wordt het geheugen lang, dan toont het AI-paneel 'Het geheugen is lang geworden' met **Opruimen**. Daarop drukken voegt notities samen die elkaar overlappen of verouderd zijn. De vorige versie blijft bewaard en **Ongedaan maken** zet die terug. Opruimen gebeurt alleen als je op de knop drukt, en het stuurt één AI-verzoek.
 - In de projectinstellingen kun je notities verwijderen, het hele geheugen bewerken en het geheugen uitzetten. Staat het uit, dan wordt er niets nieuws geschreven en wordt het bestaande geheugen nog wel gelezen.
@@ -113,6 +128,7 @@ Na afloop leest de app de documenten opnieuw en zegt ze wat er over is. Naar het
 **Instellingen**, bovenin het tabblad van het project, opent het volgende.
 
 - **Algemeen**: de naam (die wijzigen hernoemt de map niet), het pad van de map, **Openen in Verkenner** (op een Mac **Tonen in Finder**), de status, en of de AI `AGENTS.md` en `CLAUDE.md` leest en geheugen bijhoudt. Wordt het project zonder instructies gebruikt, dan staat er **Instructies ook gebruiken**.
+- **Werk overdragen**: of het plan wordt getoond voordat het begint, de volgorde van schrijven en hoeveel documenten tegelijk, of de pc wakker blijft tijdens het schrijven, en meldingen. Onder **AI om te gebruiken** kun je voor de chat van dit project een andere AI kiezen dan voor het schrijven van documenten. Deze instellingen blijven alleen op deze pc.
 - **Instructies**: het vak voor instructies, en de `AGENTS.md` en `CLAUDE.md` die erbij worden gelezen.
 - **Geheugen**: de lijst met notities, **Alles bewerken** en **Opruimen**.
 - **Bestanden**: de bestanden die de AI ziet en die welke ervoor verborgen zijn. Klik op een bestandsnaam om het bestand te openen.

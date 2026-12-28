@@ -1,5 +1,5 @@
 /** From the person's message to the documents, their chats and the closing answer */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveCustomEndpoints } from '@genoffice/ai-provider'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
@@ -663,6 +663,65 @@ describe('made and opened', () => {
     expect(app.documents()).toHaveLength(1)
     await app.work.shown([join(app.root, 'sub', 'B.md')])
     expect(app.documents()).toEqual([])
+  })
+
+  /** Looks twice, as the app does, without the time between */
+  const lookForFiles = async () => {
+    await app.work.filesChanged()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+  const soon = {
+    clock: {
+      now: Date.now,
+      after: (ms: number, call: () => void) => {
+        const timer = setTimeout(call, Math.min(ms, 40))
+        return () => clearTimeout(timer)
+      },
+    },
+  }
+
+  it('leaves everything when its file is deleted or renamed outside the app', async () => {
+    await app.launch(soon)
+    await app.request(['A', 'B', 'C'])
+    app.model = (turn) => (turn.name === 'C.md' ? turn.hang() : writes(turn))
+    await app.startPlan()
+    await app.until(isDone(2))
+    rmSync(join(app.root, 'A.md'))
+    await lookForFiles()
+    expect(app.standing()).toEqual({ 'B.md': 'done', 'C.md': 'writing' })
+    expect(app.work.service.open(app.id)!.progress).toMatchObject({ total: 2, done: 1 })
+    expect(app.work.service.counts()[app.id]).toMatchObject({ made: 1 })
+    expect((await app.work.now(app.id)).map(({ name }) => name)).toEqual(['B.md', 'C.md'])
+    await app.work.service.stop(app.id)
+    await app.work.service.remove(app.id)
+    app.rename('B.md', 'elsewhere.md')
+    await lookForFiles()
+    expect(app.documents()).toEqual([])
+    expect(await app.work.service.firstChat(app.id)).toBeNull()
+    // what comes back is what was taken off, not the document that is gone
+    await app.work.service.undoRemove(app.id)
+    expect(app.standing()).toEqual({ 'C.md': 'stopped: person' })
+  })
+
+  it('stays while the folder is away, and when a file is away for a moment', async () => {
+    await app.launch(soon)
+    await app.request(['A'])
+    await app.until(isDone(1))
+    const away = `${app.root}-away`
+    renameSync(app.root, away)
+    await lookForFiles()
+    // where a drive was mounted, an empty folder is left
+    mkdirSync(app.root)
+    await lookForFiles()
+    rmSync(app.root, { recursive: true })
+    renameSync(away, app.root)
+    expect(app.standing()).toEqual({ 'A.md': 'done' })
+
+    app.rename('A.md', 'B.md')
+    await app.work.filesChanged()
+    await app.work.moved(join(app.root, 'A.md'), join(app.root, 'B.md'))
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(app.documents()[0]!.state).toMatchObject({ path: 'B.md', seen: false })
   })
 
   it('the tab opens with the chat of the latest work that is not over, else with a new one', async () => {

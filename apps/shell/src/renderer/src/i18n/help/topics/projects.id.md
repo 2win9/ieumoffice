@@ -81,9 +81,24 @@ Setelah selesai, aplikasi membaca ulang dokumen dan menyebutkan yang tersisa. Ha
 - Nilai yang juga tertulis di dokumen dengan bagian yang disembunyikan dari AI tidak dikirim. Jika aplikasi tidak bisa memastikan, misalnya karena dokumen lain punya perubahan yang belum disimpan, permintaan itu dikirim tanpa konten bersama sama sekali.
 - Beri tahu obrolan proyek bahwa ada yang berubah, seperti "acaranya pindah ke 21 Maret", dan AI mengusulkannya di kartu **Ubah konten bersama**. Konten bersama baru berubah setelah Anda menekan **Ubah dan lihat tempat yang perlu diselaraskan**, dan dokumen baru berubah setelah Anda menyelaraskannya.
 
+## Menyerahkan pekerjaan
+
+Di obrolan proyek, tulis misalnya "Siapkan dokumen tahun ini berdasarkan lokakarya musim semi tahun lalu". AI membagi pekerjaan itu menjadi beberapa dokumen, dan aplikasi menulisnya sebagai file baru. Dokumen yang sudah ada tidak diubah. Anda bisa menyerahkan hingga delapan dokumen Hangul, Word, Excel, PowerPoint, dan Markdown sekaligus.
+
+- Jika ada dua dokumen atau lebih, atau ada nilai untuk konten bersama, layar **Periksa ini sebelum dimulai** terbuka lebih dulu. Tekan **Keluarkan** pada dokumen yang tidak Anda inginkan dan **Edit** untuk mengubah tanggal atau tempat, lalu tekan **Mulai**. Sebelum itu tidak ada yang ditulis. Jika hanya satu dokumen, penulisannya langsung dimulai.
+- **Satu per satu** menyelesaikan satu dokumen sebelum dokumen berikutnya. **Bersamaan** lebih cepat selesai, tetapi batas langganan Anda juga lebih cepat habis, dan dokumen lainnya menunggu jika memori PC tidak cukup. AI gratis, AI di PC Anda sendiri, Antigravity, dan GitHub Copilot menulis satu dokumen dalam satu waktu.
+- Penulisan tetap berjalan saat Anda membuka dokumen lain atau menutup tab proyek. Baris di bawah **Dokumen yang Anda buat** menunjukkan sejauh mana setiap dokumen, dan **Hentikan** menghentikannya.
+- Jika ada hal yang tidak tercantum di file mana pun, AI bertanya satu kali untuk setiap dokumen. Tekan **Jawab** di barisnya. Yang tidak Anda jawab tertulis sebagai ○○○ di dokumen.
+- Jika batas tercapai atau koneksi tidak dapat dilanjutkan, dokumen yang ditulis dengan AI itu terhenti. Tidak ada AI lain yang menggantikannya dengan sendirinya, dan penulisan tidak dimulai lagi sampai Anda menekan **Lanjutkan**, meskipun batasnya sudah pulih.
+- Menutup aplikasi menghentikan pekerjaan. Aplikasi bertanya satu kali jika masih ada dokumen yang sedang ditulis. Saat aplikasi dibuka lagi, dokumen yang terhenti masih ada, dan yang sudah jadi tidak dibuat ulang.
+- Dokumen yang selesai ditandai **Dokumen baru** sampai Anda membukanya. Buka dan periksa apakah yang ditulis AI sudah benar.
+- AI yang menulis dokumen hanya membaca file proyek ini. AI itu tidak bisa mencari di web atau menambahkan foto, dan tidak memakai server MCP maupun skill Anda.
+- Dokumen baru disimpan di bagian teratas folder proyek. Bagian yang sudah ditulis dan jawaban Anda hanya tersimpan di PC ini sampai dokumennya jadi.
+
 ## Instruksi dan memori
 
 - **Instruksi** adalah aturan untuk proyek ini, misalnya "Tulis laporan dalam bentuk butir, dan jangan pernah menyingkat nama instansi". Tulis di pengaturan proyek lalu tekan **Simpan**. Jika bagian teratas folder berisi `AGENTS.md` atau `CLAUDE.md`, file itu ikut dibaca, dan Anda bisa menonaktifkannya di pengaturan proyek.
+- Selama instruksi masih kosong, Anda bisa memakai **Buat draf dengan AI**. AI membaca bagian awal dokumen yang Anda pilih dan mengusulkan kalimat tentang cara kerja Anda; Anda memilih, mengubah, lalu menambahkannya. Di obrolan proyek, permintaan seperti "Mulai sekarang, jangan cantumkan nama narahubung di pengumuman" memunculkan kartu **Tambahkan ini ke instruksi?**. Dengan cara mana pun, instruksi baru berubah setelah Anda menekan tombolnya.
 - **Memori** adalah catatan yang ditulis AI selama obrolan: fakta, preferensi, dan keputusan yang berguna nanti, masing-masing satu baris dengan tanggalnya. Setiap kali AI menulis catatan, panel AI menampilkan "Diingat: …" dengan tombol **Hapus**. Jika catatan itu sudah dihapus, baris itu berbunyi "Memori dihapus: …" dan tidak punya tombol **Hapus**. AI tidak meminta izin Anda lebih dulu.
 - Saat memori makin panjang, panel AI menampilkan "Memori sudah panjang" dengan tombol **Rapikan**. Menekannya menggabungkan catatan yang tumpang tindih atau sudah usang. Versi sebelumnya tetap disimpan, dan **Urungkan** mengembalikannya. Perapian hanya terjadi saat Anda menekan tombol itu, dan memakai satu permintaan AI.
 - Di pengaturan proyek Anda bisa menghapus catatan, menyunting seluruh memori, dan menonaktifkan memori. Jika dinonaktifkan, tidak ada catatan baru yang ditulis, tetapi memori yang sudah ada tetap dibaca.
@@ -113,6 +128,7 @@ Setelah selesai, aplikasi membaca ulang dokumen dan menyebutkan yang tersisa. Ha
 **Pengaturan** di bagian atas tab proyek membuka hal-hal berikut.
 
 - **Umum**: nama (mengganti nama proyek tidak mengganti nama folder), jalur folder, **Buka di File Explorer** (di Mac **Tampilkan di Finder**), statusnya, serta apakah AI membaca `AGENTS.md` dan `CLAUDE.md` dan menyimpan memori. Jika proyek dipakai tanpa instruksi, muncul **Gunakan instruksi juga**.
+- **Menyerahkan pekerjaan**: apakah rencana ditampilkan sebelum mulai, urutan penulisan dan berapa dokumen yang ditulis bersamaan, apakah PC dijaga tetap menyala saat menulis, serta pemberitahuan. Di **AI yang digunakan**, Anda bisa memilih satu AI untuk obrolan proyek ini dan AI lain untuk menulis dokumen. Pengaturan ini hanya tersimpan di PC ini.
 - **Instruksi**: kotak instruksi, serta `AGENTS.md` dan `CLAUDE.md` yang ikut dibaca.
 - **Memori**: daftar catatan, **Sunting semua** dan **Rapikan**.
 - **File**: file yang dilihat AI dan file yang disembunyikan darinya. Klik nama file untuk membukanya.

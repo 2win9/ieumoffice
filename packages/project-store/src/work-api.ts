@@ -97,6 +97,8 @@ export interface WorkDocument extends PlannedDocument {
 
 /** A shared value as the plan shows it */
 export interface WorkValue {
+  /** The same as long as the plan is there, whatever comes or goes around it */
+  id: string
   /** The item of the shared content; absent for a new one */
   sharedId?: string
   name: string
@@ -209,8 +211,8 @@ export type WorkStart =
         /** The plan or the document is not there any more */
         | 'gone'
     }
-  /** The value at this place of the plan cannot be read */
-  | { status: 'invalid'; value: number }
+  /** The value of the plan with this id cannot be read */
+  | { status: 'invalid'; value: string }
 
 /** One document as the AI asks for it; main checks everything */
 export interface RequestedDocument {
@@ -312,9 +314,11 @@ export interface ProjectWorkApi {
   editPlan(
     args: ProjectIdArgs & {
       planId: string
-      edit: { remove: string } | { restore: true } | { value: number; raw: string; short?: string }
+      /** `value`: the id of a value of the plan */
+      edit: { remove: string } | { restore: true } | { value: string; raw: string; short?: string }
     },
-  ): Promise<{ plan: WorkPlan | null; invalid?: true }>
+    /** `invalid`: it cannot be read; `gone`: the plan has no such value any more */
+  ): Promise<{ plan: WorkPlan | null; invalid?: true; gone?: true }>
   /** The person pressed [Start] */
   start(args: ProjectIdArgs & { planId: string; mode: WorkMode; ask: boolean }): Promise<WorkStart>
   discardPlan(args: ProjectIdArgs): Promise<void>

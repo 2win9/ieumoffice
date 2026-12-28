@@ -81,9 +81,24 @@ Projeyi Giriş ekranındaki **Projeler** bölümünden veya bir AI panelindeki *
 - AI’dan gizlenmiş bölümleri olan bir belgede de yazan değer gönderilmez. Uygulama emin olamazsa, örneğin başka bir belgede kaydedilmemiş değişiklik varsa, o istek hiç ortak içerik olmadan gider.
 - Proje sohbetine "etkinlik 21 Mart’a alındı" gibi bir değişikliği yazın; AI bunu **Ortak içeriği değiştir** kartıyla önerir. Ortak içerik yalnızca **Değiştir ve güncellenecek yerleri görüntüle** düğmesine basınca, belgeler ise yalnızca siz güncelleyince değişir.
 
+## Görev verme
+
+Proje sohbetine örneğin "Geçen yılki bahar atölyesine bakarak bu yılın belgelerini hazırla" yazın. AI işi belgelere böler, uygulama da bunları yeni dosyalar olarak yazar. Var olan belgeleriniz değiştirilmez. Bir kerede en çok sekiz Hangul, Word, Excel, PowerPoint ve Markdown belgesi verebilirsiniz.
+
+- İki veya daha çok belge ya da ortak içeriğe girecek değerler varsa önce **Başlamadan önce kontrol edin** açılır. İstemediğiniz belge için **Çıkar**, bir tarih veya yer için **Düzenle** düğmesini kullanın, sonra **Başlat** düğmesine basın. Ondan önce hiçbir şey yazılmaz. Tek bir belge hemen başlar.
+- **Sırayla**, bir belgeyi bitirmeden ötekine geçmez. **Aynı anda** daha erken biter, ama abonelik sınırınız da daha çabuk tükenir. Bilgisayarın belleği azalırsa kalan belgeler bekler. Ücretsiz AI’lar, kendi bilgisayarınızdaki AI’lar, Antigravity ve GitHub Copilot belgeleri tek tek yazar.
+- Siz başka belgeler açsanız da projenin sekmesini kapatsanız da yazma sürer. **Hazırladığınız belgeler** altındaki satırlar her birinin ne durumda olduğunu gösterir, **Durdur** da o belgeyi durdurur.
+- Hiçbir dosyada olmayan bir bilgi gerekirse AI her belge için bir kez sorar. Belgenin satırındaki **Yanıtla** düğmesine basın. Yanıtlamadıklarınız belgede ○○○ olarak kalır.
+- Bir sınır dolduğunda veya bir bağlantıyla devam edilemediğinde o AI ile yazılan belgeler durur. Başka bir AI kendiliğinden devralmaz; sınır sıfırlansa bile siz **Devam et** düğmesine basmadan hiçbir şey yeniden başlamaz.
+- Uygulamayı kapatmak işi durdurur. Belgeler hâlâ yazılıyorsa uygulama bir kez sorar. Bir sonraki açışınızda duran belgeler yerinde olur, oluşturulmuş olanlar yeniden oluşturulmaz.
+- Biten belgede, siz açana kadar **Yeni belge** işareti durur. Belgeyi açıp AI’ın yazdıklarının doğru olduğunu kontrol edin.
+- Belgeleri yazan AI yalnızca bu projenin dosyalarını okur. Web’de arama yapamaz, fotoğraf ekleyemez; MCP sunucularınızı ve becerilerinizi de kullanmaz.
+- Yeni belgeler proje klasörünün en üstüne kaydedilir. O ana kadar yazılanlar ve yanıtlarınız, belge oluşturulana kadar yalnızca bu bilgisayarda kalır.
+
 ## Yönergeler ve bellek
 
 - **Yönergeler** bu projenin kurallarıdır; örneğin "Raporları madde işaretleriyle yaz ve kurumun adını asla kısaltma". Bunları projenin ayarlarına yazın ve **Kaydet**’e basın. Klasörün en üstünde `AGENTS.md` veya `CLAUDE.md` varsa onlar da okunur ve projenin ayarlarından kapatabilirsiniz.
+- Yönergeler boşken **AI ile taslak hazırla** düğmesini kullanabilirsiniz. AI seçtiğiniz belgelerin baş kısmını okur ve nasıl çalıştığınıza dair cümleler önerir; siz bunları seçer, değiştirir ve eklersiniz. Proje sohbetinde "Bundan sonra duyurularda ilgili kişinin adını yazma" gibi bir istek **Yönergelere eklensin mi?** kartını getirir. Her iki durumda da yönergeler yalnızca siz düğmeye basınca değişir.
 - **Bellek**, AI’ın sohbetler sırasında yazdığı notlardır: daha sonra işe yarayacak gerçekler, tercihler ve kararlar, her biri tarihiyle tek satır. AI her not yazdığında AI paneli **Kaldır** düğmesiyle birlikte "Hatırlandı: …" gösterir. O not zaten silinmişse satırda "Bellekten kaldırıldı: …" yazar ve **Kaldır** düğmesi olmaz. Önce size sormaz.
 - Bellek uzadığında AI paneli **Toparla** ile birlikte "Bellek uzadı" gösterir. Ona basmak çakışan veya güncelliğini yitirmiş notları birleştirir. Önceki sürüm saklanır ve **Geri al** onu geri getirir. Toparlama yalnızca düğmeye bastığınızda olur ve bir AI isteği gönderir.
 - Projenin ayarlarında notları silebilir, belleğin tamamını düzenleyebilir ve belleği kapatabilirsiniz. Kapalıyken yeni bir şey yazılmaz ve var olan bellek okunmaya devam eder.
@@ -113,6 +128,7 @@ Projeyi Giriş ekranındaki **Projeler** bölümünden veya bir AI panelindeki *
 Projenin sekmesinin üstündeki **Ayarlar** şunları açar.
 
 - **Genel**: ad (yeniden adlandırmak klasörü yeniden adlandırmaz), klasör yolu, **Dosya Gezgini’nde aç** (Mac’te **Finder’da göster**), durum ve AI’ın `AGENTS.md` ile `CLAUDE.md` dosyalarını okuyup okumayacağı, bellek tutup tutmayacağı. Proje yönergeler olmadan kullanılıyorsa **Yönergeleri de kullan** belirir.
+- **Görev verme**: başlamadan önce planın gösterilip gösterilmeyeceği, yazma sırası ve aynı anda kaç belge yazılacağı, yazarken bilgisayarın uyanık tutulup tutulmayacağı ve bildirimler. **Kullanılacak AI** altında bu projenin sohbeti için bir AI, belge yazmak için başka bir AI seçebilirsiniz. Bu ayarlar yalnızca bu bilgisayarda kalır.
 - **Yönergeler**: yönerge kutusu ve onunla birlikte okunan `AGENTS.md` ve `CLAUDE.md`.
 - **Bellek**: not listesi, **Tümünü düzenle** ve **Toparla**.
 - **Dosyalar**: AI’ın gördüğü dosyalar ve ondan uzak tutulanlar. Dosyayı açmak için bir dosya adına tıklayın.
