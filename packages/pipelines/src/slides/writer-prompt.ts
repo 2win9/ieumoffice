@@ -1,18 +1,40 @@
 /**
- * The system prompt of the page writer: the one model call that turns a page
- * brief into a slide spec (generatePageLocal in AiPanel.tsx).
+ * The texts for a model that writes slide pages: the structure of a deck style, the page
+ * format with its layout rules, and the design sheet that joins them. The slides editor and
+ * the shell's document writer send the same ones.
  *
- * A request that no built-in design template applies to must get exactly the
- * text it always got, so the exemption below is appended after that text and
- * only on request. tests/page-system-prompt.test.ts pins both.
+ * Renderer-safe entry (`@genoffice/pipelines/slides/writer-prompt`): text only, nothing
+ * but the templates folder is loaded.
  */
-
 import {
   PRESENTATION_MIN_BODY_PT,
   PRESENTATION_MIN_TEXT_PT,
   PRESENTATION_TYPE_SCALE,
   type SlideTemplateEffect,
-} from '@genoffice/pipelines/slides/templates'
+} from './templates/index'
+
+/** Structure of a deck style, for a deck no design template applies to */
+export const STYLE_SKILL_STRUCTURE =
+  'Color rules (must use concrete hex values)\n' +
+  '  Main background: #hex\n' +
+  '  Per-page-type backgrounds:\n    cover: #hex\n    content: #hex\n    data: #hex\n    closing: #hex\n' +
+  '  (Background selection principles, highest priority first):\n' +
+  '   1) Style preference first: when a tone is explicit (dark theme, a brand color family, a certain texture), the background must honor it — do not fall back to a safe light color.\n' +
+  "   2) Then topic mood: serve the content's emotion and tone (serious/playful/artistic/tech/traditional); different topics should have clearly different backgrounds. Dark colors, brand colors, and saturated light colors are all legitimate choices.\n" +
+  '   3) Light neutral backgrounds are only a fallback: use only when the topic is neutral and the style expresses no clear preference.\n' +
+  '   Constraints: content pages share one background within a deck; the main background and main text color must have sufficient contrast (light text on dark, dark text on light).\n' +
+  '  Main text color: #hex\n  Primary accent: #hex\n  Secondary accent: #hex\n' +
+  '  (Iron rule: one accent color system across the whole deck — even when comparing multiple companies/products/options, do not assign each entity a different color; distinguish entities by name and typography. Never exceed the primary + secondary accents)\n' +
+  '  Card background: #hex\n  Border color: #hex\n\n' +
+  'Fonts\n  CJK title font: [font name]\n  Latin title font: [font name]\n  Body font: [font name]\n  Title size: [range]px\n  Body size: [range]px\n\n' +
+  'Layout variants per page type (list at least 2 variants each, format: variant name: description)\n' +
+  '  cover variants:\n    cover_full_image_overlay: full-bleed photo background + dark overlay, centered white title, bottom metadata bar\n    cover_split_color: two color blocks side by side (60/40)\n    cover_typography_hero: pure typography, no photo, huge title (100px+)\n    cover_dark_minimal: dark background, centered large title + a little accent color\n    cover_magazine: magazine-style title taking 60% + partial imagery\n    cover_split_image: title on the left half + hero image on the right half\n' +
+  '  content variants:\n    left_text_right_image | three_column_cards | hero_big_number | two_column_comparison | timeline_horizontal | full_image_text_overlay (give each a one-line description)\n' +
+  '  data variants:\n    kpi_cards_row: horizontal KPI cards\n    chart_with_insight: chart left + insight right\n    two_by_two_grid: 2x2 quadrants\n' +
+  '  closing variants:\n    closing_cta: centered title + contact info\n    closing_thank_you: full-bleed thank-you page\n\n' +
+  'Overall style: [one sentence describing the overall design language]'
+
+// ── The page request ──
 
 /** "big titles 40-56, subtitles 24-32, …" from the shared presentation scale */
 function typeScaleLine(): string {
@@ -85,6 +107,10 @@ function effectFormat(effects: readonly SlideTemplateEffect[]): string {
   ].join('\n')
 }
 
+/**
+ * A request no built-in design template applies to gets exactly the text it always got: what a
+ * template adds comes after that text (apps/slides/tests/page-system-prompt.test.ts pins both).
+ */
 export function buildPageSystemPrompt({
   canvasW: W,
   canvasH: H,
@@ -131,4 +157,41 @@ export function buildPageSystemPrompt({
     ? `${sys}\n${TEMPLATE_DEVICES_EXEMPTION}\n${TEMPLATE_TABLE_FORMAT}`
     : sys
   return templateEffects?.length ? `${prompt}\n\n${effectFormat(templateEffects)}` : prompt
+}
+
+// ── The design sheet ──
+
+export const ADDED_REQUESTS_HEADING =
+  '## Requests the user added to this style (oldest first)\n' +
+  'Where a request conflicts with the style above, the request wins; where two requests conflict, the later one wins. Everything the requests do not mention stays as the style sets it: keep its fonts and its layouts unless a request says to change them.'
+
+/** The style text the planner and the page writer read: the template's text, then the added requests as a block of their own */
+export function styleWithRequests(styleText: string, requests: readonly string[]): string {
+  if (requests.length === 0) return styleText
+  const list = requests.map((request, i) => `${i + 1}. ${request}`).join('\n')
+  return `${styleText}\n\n${ADDED_REQUESTS_HEADING}\n${list}`
+}
+
+export interface DesignSheet {
+  /** The deck style, with whatever belongs right after it */
+  style: string
+  /** Blocks between the style and the page format: exact boxes, a saved layout */
+  blocks: readonly string[]
+  page: PageSystemPromptOptions
+  /** What the "available images" of the page format are */
+  images: string
+  /** Rules for the whole deck, last on the sheet */
+  rules: string
+}
+
+/** What a model that writes the pages itself reads once per deck */
+export function buildDesignSheet({ style, blocks, page, images, rules }: DesignSheet): string {
+  return [
+    '# Design sheet',
+    `Every page you pass to write_slides follows this sheet. Where it says to output one JSON object, pass that object as the page spec instead of writing it in your reply. ${images}`,
+    `## Deck style (the same on every page)\n${style}`,
+    ...blocks,
+    `## Page spec\n${buildPageSystemPrompt(page)}`,
+    rules,
+  ].join('\n\n')
 }

@@ -10,6 +10,7 @@
     "./slides": "./src/slides/index.ts",
     "./slides/layout-audit": "./src/slides/layout-audit.ts",
     "./slides/templates": "./src/slides/templates/index.ts",
+    "./slides/writer-prompt": "./src/slides/writer-prompt.ts",
     "./infographics": "./src/infographics/index.ts"
   },
   "scripts": {
