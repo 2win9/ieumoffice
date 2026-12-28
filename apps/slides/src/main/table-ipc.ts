@@ -115,6 +115,16 @@ export function registerTableIpc(
     return slide && id ? { slide, sourceId: id } : null
   })
 
+  ipcMain.handle('slides:draw-table', (e, op: Args<'drawTable'>[0]) => {
+    const session = sessions.get(e.sender.id)
+    const { slideIndex, offset, pen } = op
+    if (!session?.opened.deck.slides[slideIndex]) return null
+    const target = { slide: slideIndex }
+    const done = sessionTxn(session, { ops: [{ op: 'drawTable', target, offset, ...pen }] })
+    const slide = done && rebuildSlide(session, slideIndex)
+    return slide ? { slide, sourceId: done.records![0]!.created![0]! } : null
+  })
+
   ipcMain.handle('slides:fit-table-column', (e, op: Args<'fitTableColumn'>[0]) => {
     const session = sessions.get(e.sender.id)
     const { slideIndex, sourceId, col } = op

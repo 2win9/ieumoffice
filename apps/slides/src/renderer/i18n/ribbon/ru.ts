@@ -307,6 +307,18 @@ export const ru = {
   ribbonTablePickerHint: 'Выберите строки и столбцы',
   ribbonTableSize: 'Таблица {r} × {c}',
   ribbonTableInsertDialog: 'Вставить таблицу…',
+  ribbonSearch: 'Найти команду',
+  ribbonSearchHint: 'Что нужно сделать? Например: обрезать, номер',
+  ribbonSearchRecent: 'Недавние',
+  ribbonSearchNone: 'Команда не найдена',
+  ribbonSearchNeedsTab: 'Когда видна вкладка «{tab}»',
+  ribbonSearchOff: 'Сейчас недоступно: {name}',
+  ribbonSearchAskAi: 'Попросить ИИ: {text}',
+  ribbonTableDraw: 'Нарисовать таблицу',
+  ribbonTableDrawTip:
+    'Протяните по таблице, чтобы провести линию, или по пустому месту, чтобы создать таблицу. Esc — закончить',
+  ribbonTableEraserTip:
+    'Щёлкните линию таблицы или протяните вдоль неё, чтобы объединить ячейки по обе стороны. Esc — закончить',
   ribbonTableColsLabel: 'Число столбцов',
   ribbonTableRowsLabel: 'Число строк',
   ribbonGroupImages: 'Изображения',

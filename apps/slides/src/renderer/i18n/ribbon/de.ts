@@ -308,6 +308,18 @@ export const de = {
   ribbonTablePickerHint: 'Zeilen und Spalten wählen',
   ribbonTableSize: '{r} × {c}-Tabelle',
   ribbonTableInsertDialog: 'Tabelle einfügen…',
+  ribbonSearch: 'Befehl suchen',
+  ribbonSearchHint: 'Was möchten Sie tun? Zum Beispiel: zuschneiden, Foliennummer',
+  ribbonSearchRecent: 'Zuletzt verwendet',
+  ribbonSearchNone: 'Kein Befehl gefunden',
+  ribbonSearchNeedsTab: 'Wenn der Tab „{tab}“ sichtbar ist',
+  ribbonSearchOff: 'Zurzeit nicht verfügbar: {name}',
+  ribbonSearchAskAi: 'Die KI fragen: {text}',
+  ribbonTableDraw: 'Tabelle zeichnen',
+  ribbonTableDrawTip:
+    'Über einer Tabelle ziehen, um eine Linie zu zeichnen, oder an einer leeren Stelle für eine neue Tabelle. Esc beendet',
+  ribbonTableEraserTip:
+    'Auf eine Tabellenlinie klicken oder an ihr entlang ziehen, um die Zellen auf beiden Seiten zu verbinden. Esc beendet',
   ribbonTableColsLabel: 'Spaltenanzahl',
   ribbonTableRowsLabel: 'Zeilenanzahl',
   ribbonGroupImages: 'Bilder',

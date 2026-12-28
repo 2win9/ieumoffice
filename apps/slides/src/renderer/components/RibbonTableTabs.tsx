@@ -72,6 +72,10 @@ const PEN_DASHES = [
   ['dashDot', '6 5 1.5 5'],
   ['lgDashDot', '12 5 1.5 5'],
 ] as const
+const TOOLS = [
+  ['pen', 'draw', 'ribbonTableDraw', 'ribbonTableDrawTip'],
+  ['eraser', 'eraser', 'ribbonEraser', 'ribbonTableEraserTip'],
+] as const
 const PEN_WIDTHS = [0.25, 0.5, 0.75, 1, 1.5, 2.25, 3, 4.5, 6]
 const TEXT_ALIGNS = [
   ['left', IconAlignLeft, 'ribbonAlignLeft'],
@@ -97,6 +101,7 @@ function Big({
   tip = label,
   icon,
   disabled = false,
+  on,
   dropKey,
   onMain,
   children,
@@ -106,6 +111,8 @@ function Big({
   tip?: string
   icon: ReactNode
   disabled?: boolean
+  /** for a tool: whether it is in hand */
+  on?: boolean
   dropKey?: InsertDropKey
   /** what the button does; with a panel as well only its caret opens that */
   onMain?: () => void
@@ -123,8 +130,9 @@ function Big({
   const split = !!onMain && !!dropKey
   const button = (
     <button
-      className={`rb-big${split ? ' rb-split' : ''}${open && !split ? ' active' : ''}`}
+      className={`rb-big${split ? ' rb-split' : ''}${on || (open && !split) ? ' active' : ''}`}
       disabled={disabled}
+      aria-pressed={on}
       data-tip={tip}
       onMouseDown={keep}
       onClick={onMain ?? toggle}
@@ -436,6 +444,17 @@ export function RibbonTableDesignTab({ rb }: { rb: RibbonTabCtx }) {
             </div>
           </div>
         </div>
+        {TOOLS.map(([tool, glyph, label, tip]) => (
+          <Big
+            key={tool}
+            rb={rb}
+            label={t(label)}
+            tip={t(tip)}
+            icon={<TableIcon name={glyph} size={BIG} />}
+            on={tools.tool === tool}
+            onMain={() => tools.pickTool(tool)}
+          />
+        ))}
       </Group>
     </>
   )

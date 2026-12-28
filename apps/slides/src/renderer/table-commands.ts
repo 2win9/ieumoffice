@@ -3,13 +3,14 @@
  * one undo step, and leaves picked what PowerPoint leaves picked (measured there).
  */
 import type { TableRenderNode } from '@genoffice/pptx-render'
-import type { TableOp, TableStylePatch } from '../shared/ipc'
+import type { TableOp, TablePenPatch, TableStylePatch } from '../shared/ipc'
 import type { ActionCtx } from './action-context'
 import { caretOffset, editCommitted, flushActiveEdit, restoreCaret } from './active-edit'
 import { restoreEditSelection } from './TextEditOverlay'
 import { FIT_WIDTH } from './app-constants'
 import { t, type StringKey } from './i18n/locale'
 import { nextCellSession } from './table-actions'
+import { NEAR_PX, tableGesture, type Point, type TableTool } from './table-draw'
 import type { TableCellSelection } from './table-selection'
 import {
   blockSelection,
@@ -246,6 +247,69 @@ export const setTableStyle = (getCtx: GetCtx, patch: TableStylePatch): Promise<v
 /** Shading and borders: for the cells picked */
 export const formatCells = (getCtx: GetCtx, patch: TableStylePatch): Promise<void> =>
   run(getCtx, ({ cells }) => [{ op: 'setTableStyle', ...patch, ...(cells ? { cells } : {}) }])
+
+/**
+ * A drag of the table pen or the eraser, from one point of the slide to another (px). The table it was
+ * on is selected then, a new one too. Nothing happens where it means nothing.
+ */
+export async function drawInTable(
+  getCtx: GetCtx,
+  tool: TableTool,
+  from: Point,
+  to: Point,
+  pen: TablePenPatch,
+): Promise<void> {
+  const ctx = getCtx()
+  const { slide, current } = ctx
+  const gesture = slide && tableGesture(slide, tool, from, to, ctx.zoom)
+  if (!gesture) return
+  const emu = (px: number) => Math.round(emuOf(ctx, px))
+  let r
+  if (gesture.kind === 'table') {
+    const { x, y, w, h } = gesture
+    const offset = { x: emu(x), y: emu(y), cx: emu(w), cy: emu(h) }
+    r = await window.slidesApi.drawTable({ slideIndex: current, offset, pen })
+  } else {
+    const { table } = gesture
+    const op: TableOp =
+      gesture.kind === 'diagonal'
+        ? {
+            op: 'setTableStyle',
+            cells: [{ row: gesture.cell.row, col: gesture.cell.col }],
+            borderPreset: gesture.preset,
+            ...pen,
+          }
+        : lineOp(gesture)
+    function lineOp({ axis, ...line }: Extract<typeof gesture, { kind: 'line' }>): TableOp {
+      // the engine counts from the first column of the file
+      const wide = table.gridX[table.gridX.length - 1] ?? 0
+      const col = (x: number) => emu(table.rtl ? wide - x : x)
+      const [across, along] = axis === 'cols' ? [col, emu] : [emu, col]
+      return {
+        op: 'drawTableLine',
+        tool,
+        axis,
+        at: across(line.at),
+        from: along(line.from),
+        to: along(line.to),
+        near: emu(NEAR_PX / ctx.zoom),
+        rowHeights: table.gridY.slice(1).map((y, i) => emu(y - table.gridY[i]!)),
+        ...pen,
+      }
+    }
+    r = await window.slidesApi.editTable({
+      slideIndex: current,
+      sourceId: table.sourceId,
+      ops: [op],
+    })
+  }
+  if (!r) return
+  const now = getCtx()
+  now.applySlide(current, r.slide)
+  now.setTableSelection(null)
+  now.setSelectedIds([r.sourceId])
+  now.openContextTab('tableDesign')
+}
 
 /** Select: the table, or all of the rows or columns the cells picked are in */
 export async function selectLines(getCtx: GetCtx, what: Axis | 'table'): Promise<void> {

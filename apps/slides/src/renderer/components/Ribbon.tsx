@@ -109,6 +109,9 @@ import { RibbonViewTab } from './RibbonViewTab'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
 import { fitGallery } from './gallery-fit'
 import { contextTabsFor, type ContextTab } from './context-tabs'
+import { CommandSearch } from './CommandSearch'
+import { TAB_LABEL, type Command, type MainTab } from '../command-catalog'
+import { pressCommand, shortName } from '../command-search'
 import { RibbonSmartArtTab } from './RibbonSmartArtTab'
 import {
   defaultNewSlideSize,
@@ -121,18 +124,6 @@ import {
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
 /** shell tab mode: the tab strip above owns traffic lights / caption buttons */
 const IN_TAB = new URLSearchParams(window.location.search).get('mode') === 'tab'
-
-type MainTab =
-  | 'file'
-  | 'home'
-  | 'insert'
-  | 'draw'
-  | 'design'
-  | 'transitions'
-  | 'animations'
-  | 'slideShow'
-  | 'review'
-  | 'view'
 
 // Mac has no "File" tab (file operations go through the native menu), Windows does
 const TABS: readonly MainTab[] = IS_MAC
@@ -149,26 +140,6 @@ const TABS: readonly MainTab[] = IS_MAC
       'review',
       'view',
     ]
-
-const TAB_LABEL: Record<MainTab | ContextTab, StringKey> = {
-  file: 'ribbonTabFile',
-  home: 'ribbonTabHome',
-  insert: 'ribbonTabInsert',
-  draw: 'ribbonTabDraw',
-  design: 'ribbonTabDesign',
-  transitions: 'ribbonTabTransitions',
-  animations: 'ribbonTabAnimations',
-  slideShow: 'ribbonTabSlideShow',
-  review: 'ribbonTabReview',
-  view: 'ribbonTabView',
-  tableDesign: 'ribbonTabTableDesign',
-  tableLayout: 'ribbonTabTableLayout',
-  playback: 'ribbonTabPlayback',
-  chartDesign: 'ribbonTabChartDesign',
-  pictureFormat: 'ribbonTabPictureFormat',
-  smartArtDesign: 'ribbonTabSmartArtDesign',
-  shapeFormat: 'ribbonTabShapeFormat',
-}
 
 // display names only — tp.name stays as written into theme*.xml
 const THEME_NAME: Record<string, StringKey> = {
@@ -1020,6 +991,8 @@ export function Ribbon({
   onLetterSpacing,
   selectionPaneOpen,
   onToggleSelectionPane,
+  onAskAi,
+  onStatus,
 }: Props) {
   const { t, lang } = useI18n()
   const themeGrid = useContext(ColorPickerThemeContext)
@@ -1089,6 +1062,7 @@ export function Ribbon({
   const [slideShowFromStart, setSlideShowFromStart] = useState(false)
   // Insert tab dropdown galleries (at most one open at a time)
   const [insertDrop, setInsertDrop] = useState<InsertDropKey | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
   // Chart design: dropdown panels (add chart element / change colors, at most one open at a time)
   const [chartDrop, setChartDrop] = useState<'elements' | 'layouts' | 'colors' | null>(null)
   const chartEx = isChartexKind(contextChartStyle?.kind)
@@ -1139,12 +1113,14 @@ export function Ribbon({
     if (!keep.includes('collapse')) setCollapseOpen(null)
     if (!keep.includes('pen')) setPenFlyout(null)
     if (!keep.includes('slideShow')) setSlideShowOpen(false)
+    setSearchOpen(false)
   }, [])
 
   // Any ribbon popup open? Drives outside-press dismissal AND suspends the
   // ribbon-tabs window drag region (drag regions swallow mousedown, so a
   // press there could never dismiss otherwise)
   const anyPanelOpen =
+    searchOpen ||
     tableOpen ||
     colorOpen ||
     translateOpen ||
@@ -1173,7 +1149,8 @@ export function Ribbon({
   // the shell app:chrome-pressed relay; panels survive via stopPropagation.
   useDismissablePopover(anyPanelOpen, closePanels)
   // Escape closes the popup and leaves the selection on the slide, and the text being edited, alone
-  useEscOverlay(anyPanelOpen || fileOpen, closePanels, true)
+  // (the search does so itself: the key is pressed in its field, which gets it first)
+  useEscOverlay((anyPanelOpen && !searchOpen) || fileOpen, closePanels, true)
 
   // ── Responsive collapse (PowerPoint model): the collapsed set is a pure
   // function of the current width, never of resize history — a gallery shows
@@ -1530,6 +1507,22 @@ export function Ribbon({
     tableOpen,
   }
 
+  /** From the search: goes to the tab of the command and presses its button there */
+  const runCommand = async (command: Command) => {
+    const inFile = command.tab === 'file'
+    if (inFile) setFileOpen(true)
+    else {
+      collapse.onTabPress(tab === command.tab)
+      setTab(command.tab)
+    }
+    const root = () =>
+      inFile
+        ? (collapse.rootRef.current?.querySelector<HTMLElement>('.file-menu') ?? null)
+        : bodyRef.current
+    const done = await pressCommand(command, root, lang)
+    if (done !== 'done') onStatus(t('ribbonSearchOff', { name: shortName(lang, command.name) }))
+  }
+
   return (
     <div className={`ribbon ${collapse.rootClass}`} ref={collapse.rootRef}>
       <div
@@ -1724,6 +1717,17 @@ export function Ribbon({
           </button>
         ))}
         <span className="ribbon-tabs-spacer" />
+        <CommandSearch
+          open={searchOpen}
+          setOpen={(open) => {
+            if (open) closePanels()
+            setSearchOpen(open)
+          }}
+          tabs={hasDoc ? [...TABS, ...contextTabs] : ['file']}
+          aiOn={aiOn}
+          onRun={(command) => void runCommand(command)}
+          onAskAi={onAskAi}
+        />
       </div>
 
       <div className="ribbon-body" data-ribbon-body="" ref={bodyRef}>

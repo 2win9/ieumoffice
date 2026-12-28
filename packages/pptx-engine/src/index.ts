@@ -157,6 +157,8 @@ import type {
 import { patchTableStyleXml, ensureTableStyleXml, type TableStyleEdit } from './table-edit'
 import { builtinTableStyleDefinition } from './table-style'
 import { splitTableCellsXml } from './table-split'
+import { tableLineXml, type TableLineOp } from './table-draw'
+import { tableBordersXml, type TableBorderPen } from './table-borders'
 import { clearTcText, tableStructureXml, type TableStructureOp } from './table-structure'
 import type { ChartBarShape } from './chart'
 import {
@@ -437,7 +439,8 @@ export {
   resolveBuiltinTableStyleId,
   type BuiltinTableStyle,
 } from './table-style'
-export { isTableBorderPreset, type TableBorderPreset } from './table-borders'
+export { isTableBorderPreset, type TableBorderPen, type TableBorderPreset } from './table-borders'
+export type { TableLineOp } from './table-draw'
 export {
   canGroupElement,
   elementCNvPrId,
@@ -5957,6 +5960,45 @@ export function mergeTableCells(
 
   const next = editedTableXml(patchedElementXml(el), (table) => mergedCellsXml(table, op))
   return next === null ? null : reparseTable(opened, slideIndex, elIndex, next)
+}
+
+/** A line drawn in a table, or erased from it: see table-draw.ts. Null when there is nothing to do. */
+export function drawTableLine(
+  opened: OpenedPptx,
+  slideIndex: number,
+  elementId: string,
+  op: TableLineOp,
+): { slide: Slide; elementId: string } | null {
+  const slide = opened.deck.slides[slideIndex]
+  if (!slide) return null
+  const elIndex = slide.elements.findIndex((e) => e.id === elementId)
+  const el = slide.elements[elIndex]
+  if (!el || el.type !== 'table') return null
+  const next = editedTableXml(patchedElementXml(el), (table) =>
+    tableLineXml(table, op, mergeTableRangeXml),
+  )
+  return next === null ? null : reparseTable(opened, slideIndex, elIndex, next)
+}
+
+/** A table drawn as a frame: one cell without a style, in the lines of the pen, as PowerPoint makes it */
+export function drawTable(
+  opened: OpenedPptx,
+  slideIndex: number,
+  offset: EmuRect,
+  pen: TableBorderPen = {},
+): { slide: Slide; elementId: string } | null {
+  const slide = opened.deck.slides[slideIndex]
+  if (!slide) return null
+  const xml = buildTableGridXml(slide, {
+    offset,
+    colWidthsEmu: [offset.cx],
+    rowHeightsEmu: [offset.cy],
+    cells: [[{}]],
+  })
+  const r = appendRawElements(opened, slideIndex, [
+    editedTableXml(xml, (table) => tableBordersXml(table, 'all', pen)) ?? xml,
+  ])
+  return r ? { slide: r.slide, elementId: r.elementIds.at(-1)! } : null
 }
 
 function mergedCellsXml(xml: string, op: TableMergeOp): string | null {

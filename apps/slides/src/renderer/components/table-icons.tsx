@@ -57,6 +57,12 @@ const GLYPHS = {
     '<path d="M 19.3 14.6 c 0.9 1.3 1.3 2 1.3 2.6 a 1.3 1.3 0 0 1 -2.6 0 c 0 -0.6 0.4 -1.3 1.3 -2.6 z"/>',
   gridlines: `<rect ${FRAME} ${DASHED}/><path d="${CROSS}" ${DASHED}/>`,
   none: border(''),
+  draw:
+    '<path d="M 10 18.84 H 5.53 a 1 1 0 0 1 -1 -1 V 6.15 a 1 1 0 0 1 1 -1 H 18.47 a 1 1 0 0 1 1 1 V 8.4 M 4.53 9.76 H 14.2 M 9.51 5.15 V 15"/>' +
+    '<path d="m 12.2 20.2 0.8 -3 6.1 -6.1 a 1.35 1.35 0 0 1 1.9 0 l 0.3 0.3 a 1.35 1.35 0 0 1 0 1.9 L 15.2 19.4 Z"/>',
+  eraser:
+    '<path d="M 9.6 18.84 H 5.53 a 1 1 0 0 1 -1 -1 V 6.15 a 1 1 0 0 1 1 -1 H 18.47 a 1 1 0 0 1 1 1 V 8.6 M 4.53 9.76 H 14.6 M 9.51 5.15 V 14.4"/>' +
+    '<path d="m 12.3 16.1 4.6 -4.6 a 1.3 1.3 0 0 1 1.85 0 l 2.1 2.1 a 1.3 1.3 0 0 1 0 1.85 L 16.4 19.9 h -2.2 l -1.9 -1.95 a 1.3 1.3 0 0 1 0 -1.85 Z M 14.7 13.7 l 3.95 3.95"/>',
   all: `<rect ${FRAME}/><path d="${CROSS}"/>`,
   outside: `<rect ${FRAME}/><path d="${CROSS}" ${DASHED}/>`,
   inside: `<rect ${FRAME} ${DASHED}/><path d="${CROSS}"/>`,

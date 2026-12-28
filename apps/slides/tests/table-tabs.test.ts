@@ -68,6 +68,8 @@ function tools(over: Partial<TableRibbon> = {}): TableRibbon {
     slideIndex: 2,
     sizes: { row: CM, col: null, w: 9 * CM, h: 3 * CM },
     margins: 'normal',
+    tool: null,
+    pickTool: command(),
     canMerge: false,
     gridlines: true,
     lockRatio: false,
@@ -181,9 +183,17 @@ describe('Table Design', () => {
     expect(ctx.table.drawBorders).toHaveBeenLastCalledWith('outside')
   })
 
-  it('is greyed without a table', async () => {
-    const { container } = await show({ table: tools({ target: null, sizes: null }) })
-    expect([...container.querySelectorAll('button')].filter((b) => !b.disabled)).toHaveLength(0)
+  it('is greyed without a table, but for the pen and the eraser', async () => {
+    const { container, ctx } = await show({
+      table: tools({ target: null, sizes: null, tool: 'pen' }),
+    })
+    const live = [...container.querySelectorAll('button')].filter((b) => !b.disabled)
+    expect(live.map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['표 그리기', 'true'],
+      ['지우개', 'false'],
+    ])
+    await act(async () => live[1]!.click())
+    expect(ctx.table.pickTool).toHaveBeenCalledWith('eraser')
   })
 })
 

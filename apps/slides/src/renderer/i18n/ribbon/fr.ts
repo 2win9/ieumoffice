@@ -311,6 +311,18 @@ export const fr = {
   ribbonTablePickerHint: 'Choisir les lignes et colonnes',
   ribbonTableSize: 'Tableau {r} × {c}',
   ribbonTableInsertDialog: 'Insérer un tableau…',
+  ribbonSearch: 'Rechercher une commande',
+  ribbonSearchHint: 'Que voulez-vous faire ? Par exemple : rogner, numéro',
+  ribbonSearchRecent: 'Utilisées récemment',
+  ribbonSearchNone: 'Aucune commande trouvée',
+  ribbonSearchNeedsTab: 'Quand l’onglet « {tab} » est affiché',
+  ribbonSearchOff: 'Pas disponible pour le moment : {name}',
+  ribbonSearchAskAi: 'Demander à l’IA : {text}',
+  ribbonTableDraw: 'Dessiner un tableau',
+  ribbonTableDrawTip:
+    'Faites glisser sur un tableau pour tracer une ligne, ou dans un espace vide pour créer un tableau. Échap pour arrêter',
+  ribbonTableEraserTip:
+    'Cliquez sur une ligne du tableau ou faites glisser le long de celle-ci pour fusionner les cellules des deux côtés. Échap pour arrêter',
   ribbonTableColsLabel: 'Nombre de colonnes',
   ribbonTableRowsLabel: 'Nombre de lignes',
   ribbonGroupImages: 'Images',

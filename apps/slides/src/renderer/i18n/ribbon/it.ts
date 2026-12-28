@@ -309,6 +309,18 @@ export const it = {
   ribbonTablePickerHint: 'Scegli righe e colonne',
   ribbonTableSize: 'Tabella {r} × {c}',
   ribbonTableInsertDialog: 'Inserisci tabella…',
+  ribbonSearch: 'Cerca un comando',
+  ribbonSearchHint: 'Che cosa vuoi fare? Per esempio: ritaglia, numero',
+  ribbonSearchRecent: 'Usati di recente',
+  ribbonSearchNone: 'Nessun comando trovato',
+  ribbonSearchNeedsTab: 'Quando è visibile la scheda “{tab}”',
+  ribbonSearchOff: 'Non disponibile ora: {name}',
+  ribbonSearchAskAi: 'Chiedi all’IA: {text}',
+  ribbonTableDraw: 'Disegna tabella',
+  ribbonTableDrawTip:
+    'Trascina su una tabella per tracciare una linea, o in uno spazio vuoto per creare una nuova tabella. Esc per terminare',
+  ribbonTableEraserTip:
+    'Fai clic su una linea della tabella o trascina lungo di essa per unire le celle ai due lati. Esc per terminare',
   ribbonTableColsLabel: 'Numero di colonne',
   ribbonTableRowsLabel: 'Numero di righe',
   ribbonGroupImages: 'Immagini',

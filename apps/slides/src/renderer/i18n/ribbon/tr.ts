@@ -303,6 +303,18 @@ export const tr = {
   ribbonTablePickerHint: 'Satır ve sütun seçin',
   ribbonTableSize: '{r} × {c} Tablo',
   ribbonTableInsertDialog: 'Tablo Ekle…',
+  ribbonSearch: 'Komut bul',
+  ribbonSearchHint: 'Ne yapmak istiyorsunuz? Örneğin: kırp, slayt numarası',
+  ribbonSearchRecent: 'Son kullanılanlar',
+  ribbonSearchNone: 'Komut bulunamadı',
+  ribbonSearchNeedsTab: '{tab} sekmesi göründüğünde',
+  ribbonSearchOff: 'Şu anda kullanılamıyor: {name}',
+  ribbonSearchAskAi: 'Yapay zekâya sor: {text}',
+  ribbonTableDraw: 'Tablo Çiz',
+  ribbonTableDrawTip:
+    'Çizgi çizmek için tablonun üzerinde, yeni tablo oluşturmak için boş bir yerde sürükleyin. Bitirmek için Esc',
+  ribbonTableEraserTip:
+    'İki yandaki hücreleri birleştirmek için tablo çizgisine tıklayın veya çizgi boyunca sürükleyin. Bitirmek için Esc',
   ribbonTableColsLabel: 'Sütun sayısı',
   ribbonTableRowsLabel: 'Satır sayısı',
   ribbonGroupImages: 'Resimler',

@@ -309,6 +309,18 @@ export const ja = {
   ribbonTablePickerHint: '行数と列数を選択',
   ribbonTableSize: '{r} × {c} の表',
   ribbonTableInsertDialog: '表の挿入…',
+  ribbonSearch: 'コマンドを探す',
+  ribbonSearchHint: 'したいことを入力してください。例: トリミング、スライド番号',
+  ribbonSearchRecent: '最近使ったコマンド',
+  ribbonSearchNone: '該当するコマンドがありません',
+  ribbonSearchNeedsTab: '「{tab}」タブが表示されているとき',
+  ribbonSearchOff: '今は使えないコマンドです: {name}',
+  ribbonSearchAskAi: 'AI に頼む: {text}',
+  ribbonTableDraw: '罫線を引く',
+  ribbonTableDrawTip:
+    '表の上をドラッグすると線を引き、空いた場所をドラッグすると新しい表を作ります。Esc で終了します',
+  ribbonTableEraserTip:
+    '表の線をクリックするか線に沿ってドラッグすると、両側のセルが結合されます。Esc で終了します',
   ribbonTableColsLabel: '列数',
   ribbonTableRowsLabel: '行数',
   ribbonGroupImages: '画像',

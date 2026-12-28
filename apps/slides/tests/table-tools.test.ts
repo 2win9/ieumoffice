@@ -10,6 +10,7 @@ import {
   canMerge,
   deleteLines,
   distributeLines,
+  drawInTable,
   fitColumn,
   formatCells,
   insertLines,
@@ -384,6 +385,67 @@ describe('keys on the cells picked', () => {
     expect(ctx.setTableSelection).toHaveBeenCalledWith(null)
     expect(ctx.setEditingCell).not.toHaveBeenCalled()
     expect(ctx.setSelectedIds).not.toHaveBeenCalled()
+  })
+})
+
+describe('the pen and the eraser', () => {
+  const PX = 9525
+  const pen = { borderWidthPt: 1, borderDash: 'solid' }
+  const point = (table: TableRenderNode, x: number, y: number) => ({
+    x: table.box.x + x,
+    y: table.box.y + y,
+  })
+  const drawing = (table: TableRenderNode) => {
+    const all = makeCtx(table)
+    const more = { zoom: 1, openContextTab: vi.fn() }
+    Object.assign(all.ctx, more)
+    const drawTable = vi.fn(async () => ({ slide: { nodes: [] }, sourceId: 'new' }))
+    Object.assign(all.api, { drawTable })
+    return { ...all, ...more, drawTable }
+  }
+
+  it('asks for the line in EMU, with the rows as they are drawn', async () => {
+    const table = makeTable(2, 2)
+    const { ctx, ops } = drawing(table)
+    await drawInTable(get(ctx), 'pen', point(table, 30, 3), point(table, 32, 36), pen)
+    expect(ops()).toEqual([
+      {
+        op: 'drawTableLine',
+        tool: 'pen',
+        axis: 'cols',
+        at: 30 * PX,
+        from: 3 * PX,
+        to: 36 * PX,
+        near: 8 * PX,
+        rowHeights: [40 * PX, 40 * PX],
+        ...pen,
+      },
+    ])
+    expect(ctx.setSelectedIds).toHaveBeenCalledWith(['tbl'])
+  })
+
+  it('counts from the first column of the file in a table from right to left', async () => {
+    const table = makeTable(2, 2, { rtl: true })
+    const { ctx, ops } = drawing(table)
+    await drawInTable(get(ctx), 'pen', point(table, 30, 3), point(table, 32, 36), pen)
+    expect(ops()).toMatchObject([{ axis: 'cols', at: 170 * PX, from: 3 * PX }])
+  })
+
+  it('gives a cell its diagonal, and an empty place a table', async () => {
+    const table = makeTable(2, 2)
+    const { ctx, ops, drawTable, openContextTab } = drawing(table)
+    await drawInTable(get(ctx), 'pen', point(table, 110, 35), point(table, 190, 5), pen)
+    expect(ops()).toEqual([
+      { op: 'setTableStyle', cells: [at(0, 1)], borderPreset: 'diagonalUp', ...pen },
+    ])
+    await drawInTable(get(ctx), 'pen', { x: 400, y: 300 }, { x: 500, y: 350 }, pen)
+    expect(drawTable).toHaveBeenCalledWith({
+      slideIndex: 0,
+      offset: { x: 400 * PX, y: 300 * PX, cx: 100 * PX, cy: 50 * PX },
+      pen,
+    })
+    expect(ctx.setSelectedIds).toHaveBeenLastCalledWith(['new'])
+    expect(openContextTab).toHaveBeenLastCalledWith('tableDesign')
   })
 })
 

@@ -306,6 +306,18 @@ export const nl = {
   ribbonTablePickerHint: 'Kies rijen en kolommen',
   ribbonTableSize: 'Tabel {r} × {c}',
   ribbonTableInsertDialog: 'Tabel invoegen…',
+  ribbonSearch: 'Opdracht zoeken',
+  ribbonSearchHint: 'Wat wil je doen? Bijvoorbeeld: bijsnijden, dianummer',
+  ribbonSearchRecent: 'Onlangs gebruikt',
+  ribbonSearchNone: 'Geen opdracht gevonden',
+  ribbonSearchNeedsTab: 'Als het tabblad {tab} zichtbaar is',
+  ribbonSearchOff: 'Nu niet beschikbaar: {name}',
+  ribbonSearchAskAi: 'Vraag het de AI: {text}',
+  ribbonTableDraw: 'Tabel tekenen',
+  ribbonTableDrawTip:
+    'Sleep over een tabel om een lijn te tekenen, of op een lege plek voor een nieuwe tabel. Esc om te stoppen',
+  ribbonTableEraserTip:
+    'Klik op een tabellijn of sleep erlangs om de cellen aan beide kanten samen te voegen. Esc om te stoppen',
   ribbonTableColsLabel: 'Aantal kolommen',
   ribbonTableRowsLabel: 'Aantal rijen',
   ribbonGroupImages: 'Afbeeldingen',

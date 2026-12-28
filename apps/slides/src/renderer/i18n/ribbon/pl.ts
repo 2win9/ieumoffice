@@ -307,6 +307,18 @@ export const pl = {
   ribbonTablePickerHint: 'Wybierz wiersze i kolumny',
   ribbonTableSize: 'Tabela {r} × {c}',
   ribbonTableInsertDialog: 'Wstaw tabelę…',
+  ribbonSearch: 'Znajdź polecenie',
+  ribbonSearchHint: 'Co chcesz zrobić? Na przykład: przytnij, numer',
+  ribbonSearchRecent: 'Ostatnio używane',
+  ribbonSearchNone: 'Nie znaleziono polecenia',
+  ribbonSearchNeedsTab: 'Gdy widoczna jest karta „{tab}”',
+  ribbonSearchOff: 'Teraz niedostępne: {name}',
+  ribbonSearchAskAi: 'Poproś AI: {text}',
+  ribbonTableDraw: 'Rysuj tabelę',
+  ribbonTableDrawTip:
+    'Przeciągnij po tabeli, aby narysować linię, lub w pustym miejscu, aby utworzyć nową tabelę. Esc kończy',
+  ribbonTableEraserTip:
+    'Kliknij linię tabeli lub przeciągnij wzdłuż niej, aby scalić komórki po obu stronach. Esc kończy',
   ribbonTableColsLabel: 'Liczba kolumn',
   ribbonTableRowsLabel: 'Liczba wierszy',
   ribbonGroupImages: 'Obrazy',
