@@ -236,6 +236,9 @@ interface DataWriter {
 
 export type BundleUpdateResult = { status: 'ok'; bundle: StoredBundle } | { status: BundleFailure }
 
+/** Why the app adds nothing to a project's instructions; `without`: it is used without them */
+export type RulesRefusal = 'missing' | 'without' | 'unwritable'
+
 export type DataUpdateOutcome =
   { status: 'ok'; written: boolean; text: string | null } | { status: 'unwritable' }
 
@@ -1207,6 +1210,52 @@ export class ProjectGuide {
     return result
   }
 
+  /** Why nothing can be added to the instructions now; null when it can */
+  async rulesRefusal(id: ProjectId): Promise<RulesRefusal | null> {
+    if ((await this.folderOf(id)) === null) return 'missing'
+    if (this.trustState(id) !== 'use') return 'without'
+    return this.unwritable.has(id) ? 'unwritable' : null
+  }
+
+  /**
+   * Change `instructions.md` from its text right before the write ('' when there is none).
+   * `change` gives the new text, or null to leave the file alone.
+   */
+  async changeInstructions(
+    id: ProjectId,
+    change: (text: string) => string | null,
+  ): Promise<'ok' | RulesRefusal> {
+    const refusal = await this.rulesRefusal(id)
+    if (refusal) return refusal
+    const { instructionsFile } = PROJECT_FOLDER_NAMES
+    let done: 'ok' | RulesRefusal = 'ok'
+    const changeHeld = async (file: HeldDataFile): Promise<void> => {
+      const info = await file.stat()
+      const before = info ? await file.read() : ''
+      // Reading takes a file with a second name for absent, and one that is not UTF-8 would
+      // lose what it says: neither is written over.
+      if ((info && info.nlink > 1) || /[\0\uFFFD]/.test(before)) {
+        done = 'unwritable'
+        return
+      }
+      const after = change(before)
+      if (after === null) return
+      await file.write(after)
+      // As in `recordOwnBundle`: a change from outside not yet told is still told.
+      const hash = hashText(withoutBom(before))
+      const isTold = this.read().trust[id]?.hashes.instructions === hash
+      if (before.trim() === '' || isTold) {
+        this.recordHashes(id, { instructions: hashText(withoutBom(after)) })
+      }
+    }
+    // `contextOf` compares the hashes while it holds bundle.json, and must not see the new text
+    // with the old hash
+    const written = await this.writeWithIdentity(id, (data) =>
+      data.hold(BUNDLE_FILE, () => data.hold(instructionsFile, changeHeld)),
+    )
+    return written.status === 'ok' ? done : 'unwritable'
+  }
+
   async addIgnore(id: ProjectId, relPath: string): Promise<ProjectWriteResult> {
     assertFolderRelative(relPath)
     return this.writeWithIdentity(id, async (data) => {
@@ -1425,6 +1474,11 @@ export class ProjectGuide {
 
 /** Memory backups kept after a consolidation (spec 3) */
 export const MEMORY_BACKUPS_KEPT = 3
+
+/** As `readDataText` gives a text, which is what the trust record hashes */
+function withoutBom(text: string): string {
+  return text.startsWith('\uFEFF') ? text.slice(1) : text
+}
 
 function parseCreatedAt(text: string): string | null {
   try {
