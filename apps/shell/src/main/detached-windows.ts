@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import { BrowserWindow, screen } from 'electron'
+import { app, BrowserWindow, screen } from 'electron'
 import type { Rectangle, WebContents, WebContentsView } from 'electron'
 import { resumeDiscardedCopies } from '@genoffice/electron-utils'
 
@@ -451,13 +451,25 @@ function dockDetachedWindow(rec: DetachedRecord): void {
 }
 
 /**
+ * Native Wayland tells a client neither where its windows are on screen nor
+ * where the pointer is: the cursor reads (0, 0) and a window the compositor
+ * tiles or maximizes reports its origin as (0, 0), inside the dock band. The
+ * switch holds the backend in use, also when Chromium picked it by itself.
+ */
+function hasScreenPositions(): boolean {
+  return (
+    process.platform !== 'linux' || app.commandLine.getSwitchValue('ozone-platform') !== 'wayland'
+  )
+}
+
+/**
  * Native title-bar drag: sample the cursor against the shell strip's dock
  * band. Inside → indicator + dwell timer (the OS gives no release event on
  * every platform, so resting over the strip is the commit, Chrome-style);
  * outside → clear both.
  */
 function trackDockHover(rec: DetachedRecord): void {
-  if (rec.released || !dockHost) return
+  if (rec.released || !dockHost || !hasScreenPositions()) return
   const band = dockHost.band()
   const cursor = screen.getCursorScreenPoint()
   if (!band || !pointInRect(cursor.x, cursor.y, band)) {
