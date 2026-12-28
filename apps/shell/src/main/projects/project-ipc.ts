@@ -160,6 +160,14 @@ export interface ProjectIpcDeps {
   presetProjectOf?: (sender: number) => Promise<ProjectId | null> | ProjectId | null
   /** an AI run started or ended in a window; also told when the window goes with its run on */
   noteRun?: (sender: number, active: boolean) => void
+  /** the chat a project's own tab opens with; null for a new one */
+  firstChatOf?: (projectId: ProjectId) => Promise<ProjectId | null>
+  /** the person took the project off the list */
+  projectRemoved?: (projectId: ProjectId) => void
+  /** a window is about to add a message to a chat; the message waits until this is settled */
+  chatWritten?: (sender: number, ref: ProjectChatRef) => void | Promise<void>
+  /** a window shows what a chat holds: it opened the chat, or gets a message of it */
+  chatShown?: (window: number, ref: ProjectChatRef) => void
   /** the places the app aligned in a document and the person has not confirmed */
   alignMarks?: (docPath: string) => Promise<AlignMark[]> | AlignMark[]
   platform?: NodeJS.Platform
@@ -183,6 +191,10 @@ export interface ProjectIpcController {
    * Null for "no project" and for anything that is not an AI window.
    */
   windowProject(sender: number): Promise<ProjectId | null>
+  /** an AI is answering in a window that shows the chat */
+  isAnswering(ref: ProjectChatRef): boolean
+  /** the app itself changed the list of chats */
+  chatsChanged(projectId: ProjectId): void
   /** the aligned places of a document changed: its windows ask for them again */
   alignMarksChanged(docPath: string): void
 }
@@ -341,6 +353,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     if (!set) return
     for (const target of [...set]) {
       if (target === from) continue
+      deps.chatShown?.(target, event)
       if (!deps.send(target, PROJECT_FOLDER_EVENTS.onChatMessageAppended, event)) forget(target)
     }
   }
@@ -470,6 +483,9 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     selection: ProjectSelection,
   ): Promise<ProjectSelection> => {
     const docPath = docPathOf(win)
+    if (win.kind === 'project') {
+      return { ...selection, initialChatId: (await deps.firstChatOf?.(win.projectId)) ?? null }
+    }
     if (!selection.projectId || !docPath) return { ...selection, initialChatId: null }
     const initialChatId = await svc().chats.chatForDocument(selection.projectId, docPath)
     return { ...selection, initialChatId }
@@ -524,6 +540,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     removeFromList: async (_sender, raw) => {
       const projectId = projectIdOf(raw)
       await svc().guide.removeFromList(projectId)
+      deps.projectRemoved?.(projectId)
       deps.projectsChanged()
       announce(projectId, 'settings')
     },
@@ -686,7 +703,10 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
         ...ref,
         ...(typeof limit === 'number' ? { limit } : {}),
       })
-      if (opened.status === 'ok') watch(sender, ref)
+      if (opened.status === 'ok') {
+        deps.chatShown?.(sender, ref)
+        watch(sender, ref)
+      }
       return opened
     },
 
@@ -694,6 +714,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       const ref = chatRefOf(raw)
       const win = windowOf(sender)
       const args = { ...record(raw), ...ref } as unknown as AppendProjectChatArgs
+      await deps.chatWritten?.(sender, ref)
       const result = await svc().chats.append(args, {
         editor: win.kind === 'editor' ? win.editor : 'home',
         docPath: docPathOf(win),
@@ -873,6 +894,10 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
         return null
       }
     },
+    isAnswering(ref) {
+      return [...(watchers.get(keyOf(ref)) ?? [])].some((window) => running.has(window))
+    },
+    chatsChanged: (projectId) => announce(projectId, 'chats'),
     alignMarksChanged(docPath) {
       const changed = canonicalPath(docPath)
       for (const [target, methods] of [...listening]) {

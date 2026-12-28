@@ -40,7 +40,7 @@ import { ForAi } from './for-ai'
 import { linkView } from './links'
 import type { PreviewSource } from './preview'
 import { ProjectReading, tallyIn, type Found } from './project-reading'
-import { Proposals } from './proposals'
+import { Proposals, type ReadProposals } from './proposals'
 import { Roles } from './roles'
 import {
   currencyFor,
@@ -156,8 +156,11 @@ export interface BundleService {
   onMarksChanged(listener: (path: string) => void): () => void
   /** An editor wrote the document to its file */
   documentSaved(path: string): Promise<void>
-  /** The app made a document from these files (none: from nothing it can name) */
-  documentMade(path: string, sources: readonly string[]): Promise<void>
+  /**
+   * The app made a document from these files (none: from nothing it can name). `isAsked`: the
+   * person asked for it by name
+   */
+  documentMade(path: string, sources: readonly string[], isAsked?: boolean): Promise<void>
   /** A document or a folder was renamed or moved inside the app: once for a folder */
   moved(oldPath: string, newPath: string): Promise<void>
   /** The project's name, its rules or its place in the list changed */
@@ -184,6 +187,12 @@ export interface BundleService {
     entries: readonly DiffersState[],
     answer: 'align' | 'keep',
   ): Promise<BundleDone>
+  /** Values an AI gives, checked as `propose` checks them; nothing is kept */
+  readProposed(id: ProjectId, items: readonly ProposedShared[]): Promise<ReadProposals>
+  /** The ids of the shared items an AI of the project's tab is told about now */
+  toldTo(id: ProjectId): Promise<ReadonlySet<string>>
+  /** The shared content as it is stored now; null when the project is gone */
+  sharedItems(id: ProjectId): Promise<readonly StoredSharedItem[] | null>
   /** The shared values the person's own change gives these items, all in one write */
   takeValues(id: ProjectId, items: readonly ProposedItem[]): Promise<BundleDone>
 }
@@ -871,13 +880,16 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     return takeValues(id, [...items.values()])
   }
 
+  // used without its instructions, a project tells an AI nothing of its shared content
+  const toldTo = async (id: ProjectId): Promise<ReadonlySet<string>> =>
+    guide.trustState(id) === 'use' ? forAi.toldTo(id) : new Set<string>()
+
   const proposals = new Proposals({
     state,
     newId: deps.newId,
     language: deps.language,
     bundleOf,
-    // used without its instructions, a project tells an AI nothing of its shared content
-    toldTo: async (id) => (guide.trustState(id) === 'use' ? forAi.toldTo(id) : new Set<string>()),
+    toldTo,
     currencyOf: (id) =>
       currencyFor(projects.get(id)?.reading.found?.values.values() ?? [], deps.language()),
     take: takeValues,
@@ -937,10 +949,10 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     state.noteRead(id, entry.path, { ...version, hash, hides })
   }
 
-  const documentMade: BundleService['documentMade'] = (path, sources) =>
+  const documentMade: BundleService['documentMade'] = (path, sources, isAsked) =>
     inTurn(async () => {
       deps.filesChanged()
-      const id = await roles.made(path, sources)
+      const id = await roles.made(path, sources, isAsked)
       if (id) refresh(id)
     }, undefined)
 
@@ -1050,6 +1062,9 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     roles,
     state,
     settleDiffers,
+    readProposed: (id, items) => proposals.read(id, items),
+    toldTo,
+    sharedItems: async (id) => (await bundleOf(id))?.shared ?? null,
     takeValues,
   }
 }

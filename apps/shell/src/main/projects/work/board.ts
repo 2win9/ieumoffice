@@ -1,6 +1,7 @@
 import type { ProjectId } from '@genoffice/project-store'
 import type { WorkAi, WorkCounts, WorkSnapshot } from '@genoffice/project-store/work-api'
 import type { WorkEvent } from './events'
+import { pathKeys, rebased } from '../bundle/documents'
 import { advance, type JobEvent } from './job-state'
 import type {
   AskedWork,
@@ -25,6 +26,7 @@ export const STOPPED_KEPT_MS = 60 * DAY_MS
 
 export interface BoardDeps {
   records: WorkRecords
+  platform?: NodeJS.Platform
   now(): number
   /** An id no other plan, order or document has */
   newId(): string
@@ -231,6 +233,18 @@ export class WorkBoard {
     )
   }
 
+  /** The project or the connection is another one than when the plan was made */
+  renewPlan(
+    projectId: ProjectId,
+    planId: string,
+    change: Partial<Pick<StoredPlan, 'values' | 'alwaysAsks' | 'oneAtATime'>>,
+  ): Promise<boolean> {
+    return this.editPlan(projectId, planId, (plan) => {
+      const next = { ...plan, ...change }
+      return JSON.stringify(next) === JSON.stringify(plan) ? null : next
+    })
+  }
+
   async discardPlan(projectId: ProjectId): Promise<void> {
     const { plan } = this.record(projectId)
     if (plan) await this.editPlan(projectId, plan.id, () => 'gone')
@@ -323,6 +337,7 @@ export class WorkBoard {
         ...{ projectId, chatId, said },
         made: order.jobs.flatMap(({ state }) => (state.kind === 'done' ? [state.path] : [])),
         drive: !!order.drive || order.jobs.some(({ drive }) => drive),
+        ai: order.jobs.at(-1)?.ai ?? null,
         ...(answer !== undefined && !closed && mayAnswer && { answer }),
       },
     ]
@@ -401,6 +416,36 @@ export class WorkBoard {
     if (!isHit) return
     project.record = { ...project.record, orders }
     this.prune(project)
+    await this.keep(projectId)
+  }
+
+  /** A document or a folder of the project has another name: made files and materials follow */
+  async moved(projectId: ProjectId, from: string, to: string): Promise<void> {
+    const project = this.projects.get(projectId)
+    if (!project) return
+    const keyOf = pathKeys(this.deps.platform ?? process.platform)
+    const now = (path: string) => rebased(path, from, to, keyOf) ?? path
+    const follow = (job: StoredJob): StoredJob => ({
+      ...job,
+      from: job.from.map(now),
+      read: job.read.map(now),
+      state: job.state.kind === 'done' ? { ...job.state, path: now(job.state.path) } : job.state,
+    })
+    const inside = <T extends { jobs: StoredJob[] }>(owner: T): T => ({
+      ...owner,
+      jobs: owner.jobs.map(follow),
+    })
+    const { plan, orders } = project.record
+    const next: WorkRecord = {
+      plan: plan && {
+        ...plan,
+        documents: plan.documents.map((one) => ({ ...one, from: one.from.map(now) })),
+      },
+      orders: orders.map(inside),
+    }
+    if (JSON.stringify(next) === JSON.stringify(project.record)) return
+    project.record = next
+    project.dropped = project.dropped.map((one) => ({ ...inside(one), order: inside(one.order) }))
     await this.keep(projectId)
   }
 

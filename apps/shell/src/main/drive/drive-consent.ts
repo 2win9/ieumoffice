@@ -55,15 +55,42 @@ export function createDriveRunGuard(deps: {
   refusal(kind: 'free-ai' | 'solar-free'): string
   /** Solar Free's consents as they are at this send (`solarFreeTrains` on the stored settings) */
   solarFreeTrains?: (() => boolean) | undefined
+  /** whether work without a window holds Drive content; without this it may */
+  taskHoldsDrive?: ((taskId: string) => boolean) | undefined
 }): {
   check: AiRunGuard
+  /** the window was given these files: a Drive one marks it until it closes */
   trackMaterials(contents: HandoffWebContents, paths: readonly string[]): void
+  /** the window was given Drive content */
+  mark(contents: HandoffWebContents): void
+  /** the conversation that held the content is over */
+  forgetMaterials(id: number): void
+  /** the window has Drive content: its document, or what it was given */
+  holdsMaterials(id: number): boolean
 } {
   // The handoff is consumed before the first send, and its contents can remain
   // in the draft, conversation, or document when the provider changes later.
   const tabsWithDriveMaterial = new Set<number>()
+  // a window forgotten and marked again is still followed by its first listener
+  const followed = new Set<number>()
+  const mark = (contents: HandoffWebContents): void => {
+    const id = contents.id
+    if (contents.isDestroyed()) return
+    tabsWithDriveMaterial.add(id)
+    if (followed.has(id)) return
+    followed.add(id)
+    contents.once('destroyed', () => {
+      tabsWithDriveMaterial.delete(id)
+      followed.delete(id)
+    })
+  }
+  const holdsMaterials = (id: number): boolean => {
+    if (tabsWithDriveMaterial.has(id)) return true
+    const path = deps.documentOf(id)
+    return path !== null && deps.isDrivePath(path)
+  }
   return {
-    check({ senderId, provider, model }) {
+    check({ senderId, taskId, provider, model }) {
       // read at every send: turning the consents off lets the next one through
       const kind = isFreeAi(provider, model)
         ? 'free-ai'
@@ -71,24 +98,17 @@ export function createDriveRunGuard(deps: {
           ? 'solar-free'
           : null
       if (!kind) return null
-      // which files a task has read is not tracked, so it may hold Drive content
-      if (senderId === undefined) return deps.refusal(kind)
-      const path = deps.documentOf(senderId)
-      return tabsWithDriveMaterial.has(senderId) || (path && deps.isDrivePath(path))
-        ? deps.refusal(kind)
-        : null
+      const holds =
+        senderId === undefined ? (deps.taskHoldsDrive?.(taskId) ?? true) : holdsMaterials(senderId)
+      return holds ? deps.refusal(kind) : null
     },
     trackMaterials(contents, paths) {
-      const id = contents.id
-      if (
-        contents.isDestroyed() ||
-        tabsWithDriveMaterial.has(id) ||
-        !paths.some(deps.isDrivePath)
-      ) {
-        return
-      }
-      tabsWithDriveMaterial.add(id)
-      contents.once('destroyed', () => tabsWithDriveMaterial.delete(id))
+      if (paths.some(deps.isDrivePath)) mark(contents)
     },
+    mark,
+    forgetMaterials(id) {
+      tabsWithDriveMaterial.delete(id)
+    },
+    holdsMaterials,
   }
 }

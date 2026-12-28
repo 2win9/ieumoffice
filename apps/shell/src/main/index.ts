@@ -7899,13 +7899,19 @@ async function projectMessageBox(owner: number, options: MessageBoxOptions): Pro
   return result.response
 }
 
-/** "'<file>' is not on this PC; download it?" over the asking window (spec 5.8) */
-async function askProjectDownload(ask: DownloadAsk): Promise<boolean> {
-  const response = await projectMessageBox(
-    ask.owner,
-    downloadPromptOptions(currentLang(), ask.fileName),
-  )
-  return response === 0
+/**
+ * "'<file>' is not on this PC; download it?" over the asking window (spec 5.8). Work without a
+ * window asks over the app's, and nobody agreed when there is none.
+ */
+async function askProjectDownload({ owner, fileName }: DownloadAsk): Promise<boolean> {
+  const window =
+    typeof owner === 'number'
+      ? owner
+      : shellWindow && !shellWindow.isDestroyed()
+        ? shellWindow.webContents.id
+        : null
+  if (window === null) return false
+  return (await projectMessageBox(window, downloadPromptOptions(currentLang(), fileName))) === 0
 }
 
 const PROJECT_EDITOR_KINDS = new Set<string>(PROJECT_EDITORS.filter((kind) => kind !== 'home'))
