@@ -280,9 +280,7 @@ export class ProjectWork {
   async moved(oldPath: string, newPath: string): Promise<void> {
     await this.load()
     const { guide } = this.deps
-    await this.marks.moved(oldPath, newPath).catch((error: unknown) => {
-      this.deps.log('[work] the Drive marks could not follow a rename', error)
-    })
+    await this.marks.moved(oldPath, newPath)
     for (const projectId of this.board.ids()) {
       const [from, to] = [oldPath, newPath].map((path) =>
         guide.documentRelativePath(projectId, path),
@@ -364,9 +362,7 @@ export class ProjectWork {
     const { deps } = this
     const entry = this.board.find(job.projectId, job.id)
     if (entry && this.board.holdsDrive(entry)) {
-      await this.marks.markDocument(path).catch((error: unknown) => {
-        deps.log('[work] the Drive mark of a document could not be written', error)
-      })
+      await this.marks.markDocument(path)
     }
     try {
       deps.documentWritten(path)
