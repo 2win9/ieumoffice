@@ -46,6 +46,17 @@ const WHAT: Record<SharedKind, string> = {
   text: `one line of at most ${SHARED_LIMITS.textChars} characters`,
 }
 
+/** What an AI gave, as it would be taken over */
+export type ReadProposals =
+  | {
+      status: 'ok'
+      /** `isHeldBack`: it changes an item the AI was not told about, which only the person may know */
+      items: { item: ProposedItem; isHeldBack: boolean }[]
+      /** As it goes back to the AI */
+      answers: { name: string; kind: SharedKind; to: string }[]
+    }
+  | { status: 'invalid'; why: string }
+
 const invalid = (why: string) => ({ status: 'invalid', why }) as const
 
 const same = (a: string, b: string) =>
@@ -73,7 +84,18 @@ export class Proposals {
 
   constructor(private readonly deps: ProposalsDeps) {}
 
-  async propose(projectId: ProjectId, items: readonly ProposedShared[]): Promise<ProposeResult> {
+  async propose(projectId: ProjectId, given: readonly ProposedShared[]): Promise<ProposeResult> {
+    const read = await this.read(projectId, given)
+    if (read.status !== 'ok') return read
+    const proposalId = this.deps.newId()
+    const items = read.items.map(({ item }) => item)
+    this.deps.state.change(projectId, ({ proposals }) => {
+      proposals.push({ id: proposalId, state: 'open', items })
+    })
+    return { status: 'ok', proposalId, items: read.answers }
+  }
+
+  async read(projectId: ProjectId, items: readonly ProposedShared[]): Promise<ReadProposals> {
     if (items.length === 0) return invalid('No change was given.')
     if (items.length > SHARED_LIMITS.proposed) {
       return invalid(`At most ${SHARED_LIMITS.proposed} changes can be proposed at once.`)
@@ -82,13 +104,13 @@ export class Proposals {
     if (!bundle) return invalid('The project is not there any more.')
     const told = await this.deps.toldTo(projectId)
 
-    const proposed: ProposedItem[] = []
+    const proposed: { item: ProposedItem; isHeldBack: boolean }[] = []
     const answers: { name: string; kind: SharedKind; to: string }[] = []
     for (const item of items) {
       const target = this.targetOf(item, bundle, told)
       if ('why' in target) return target
       const { known, name } = target
-      const isAgain = (other: ProposedItem) =>
+      const isAgain = ({ item: other }: { item: ProposedItem }) =>
         item.id === undefined
           ? same(other.name, name) && other.kind === item.kind
           : other.id === known?.id
@@ -106,21 +128,19 @@ export class Proposals {
       }
       const from = item.from?.replace(/\s+/g, ' ').trim().slice(0, FROM_CHARS)
       proposed.push({
-        ...(known && { id: known.id }),
-        name,
-        kind: item.kind,
-        ...read.held,
-        ...(short && { short }),
-        ...(from && { from }),
+        item: {
+          ...(known && { id: known.id }),
+          name,
+          kind: item.kind,
+          ...read.held,
+          ...(short && { short }),
+          ...(from && { from }),
+        },
+        isHeldBack: known !== undefined && !told.has(known.id),
       })
       answers.push({ name, kind: item.kind, to: read.said })
     }
-
-    const proposalId = this.deps.newId()
-    this.deps.state.change(projectId, ({ proposals }) => {
-      proposals.push({ id: proposalId, state: 'open', items: proposed })
-    })
-    return { status: 'ok', proposalId, items: answers }
+    return { status: 'ok', items: proposed, answers }
   }
 
   /**

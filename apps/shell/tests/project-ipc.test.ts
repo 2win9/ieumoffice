@@ -313,6 +313,50 @@ describe('the asking window decides the document', () => {
     expect(selection).toEqual({ projectId: null, initialChatId: null })
   })
 
+  it('opens a project’s own tab with the chat of its work, and other windows as before', async () => {
+    t = setup({ firstChatOf: async (id) => (id === 'p1' ? 'work' : null) })
+    expect(await t.call('getSelection', PROJECT)).toMatchObject({ initialChatId: 'work' })
+    expect(await t.call('getSelection', OTHER_PROJECT)).toMatchObject({ initialChatId: null })
+    expect(await t.call('getSelection', HOME)).toMatchObject({ initialChatId: null })
+  })
+
+  it('tells who writes into a chat before it is written, and who is shown one', async () => {
+    const told: unknown[] = []
+    t = setup({
+      chatWritten: async (sender, { chatId }) => {
+        await Promise.resolve()
+        told.push(['written', sender, chatId, t.chats.append.mock.calls.length])
+      },
+      chatShown: (window, { chatId }) => void told.push(['shown', window, chatId, t.sent.length]),
+    })
+    const ref = { projectId: 'p1', chatId: 'c1' }
+    await t.call('openChat', PROJECT, ref)
+    await t.call('appendChat', DOCS, { ...ref, role: 'user', text: 'x' })
+    t.emitAppended({ ...ref, message: {} } as never, DOCS)
+    // the window is known to show it before it gets the message
+    expect(told).toEqual([
+      ['shown', PROJECT, 'c1', 0],
+      ['written', DOCS, 'c1', 0],
+      ['shown', PROJECT, 'c1', 0],
+    ])
+    expect(t.sent.filter(({ target }) => target === PROJECT)).toHaveLength(1)
+  })
+
+  it('knows in which chats an AI is answering, and tells of a project that left the list', async () => {
+    const removed = vi.fn()
+    t = setup({ projectRemoved: removed })
+    const ref = { projectId: 'p1', chatId: 'c1' }
+    await t.call('openChat', PROJECT, ref)
+    expect(t.controller.isAnswering(ref)).toBe(false)
+    await t.call('noteRun', PROJECT, { active: true })
+    expect(t.controller.isAnswering(ref)).toBe(true)
+    expect(t.controller.isAnswering({ ...ref, chatId: 'c2' })).toBe(false)
+    t.controller.forget(PROJECT)
+    expect(t.controller.isAnswering(ref)).toBe(false)
+    await t.call('removeFromList', HOME, { projectId: 'p1' })
+    expect(removed).toHaveBeenCalledWith('p1')
+  })
+
   it('keeps an untitled document’s choice with its window', async () => {
     expect(await t.call('getSelection', UNTITLED)).toEqual({ projectId: null, initialChatId: null })
     await t.call('setSelection', UNTITLED, { projectId: 'p1' })

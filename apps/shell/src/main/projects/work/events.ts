@@ -1,5 +1,5 @@
 import type { ProjectId } from '@genoffice/project-store'
-import type { WorkStop } from '@genoffice/project-store/work-api'
+import type { WorkAi, WorkStop } from '@genoffice/project-store/work-api'
 import type { DocumentJob } from './types'
 
 interface FromChat {
@@ -36,6 +36,8 @@ export type WorkEvent = FromChat &
         /** Folder-relative */
         made: string[]
         drive: boolean
+        /** What the last of them was written with */
+        ai: WorkAi | null
         /** What to answer now, once: absent when no answer was asked for or it was due before */
         answer?: string
       }

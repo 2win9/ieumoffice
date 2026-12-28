@@ -42,11 +42,14 @@ export function createWorkTransport(options: WorkTransportOptions): WorkTranspor
   let failure: WorkStop | null = null
   let agentSince: number | null = null
 
-  /** Nobody is there to say yes to a request close to the model's window, so it is not sent */
+  /**
+   * Nobody is there to say yes to a request close to the model's window, so it is not sent. A
+   * window nobody knows is no limit: the assumed one is smaller than any prompt of a project
+   */
   const tooLarge = (request: AgentStreamRequest, settings: AiSettings): boolean => {
     const limit = request.skipContextGate ? undefined : localContextLimit(settings)
     return (
-      !!limit &&
+      !!limit?.known &&
       !!contextWarningFor(request.system, request.messages, request.tools, limit.limit, limit.known)
     )
   }

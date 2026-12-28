@@ -75,7 +75,7 @@ describe('the File menus', () => {
 
   it('refreshes the menu when the tabs or the records change', () => {
     expect(index).toContain(
-      'publishOpenDocumentsIfOwner([...manager.openFilePaths(), ...detachedFilePaths()])\n      projectBundles.tabsChanged()\n      refreshDocumentLinkMenu()',
+      'publishOpenDocumentsIfOwner([...manager.openFilePaths(), ...detachedFilePaths()])\n      projectBundles.tabsChanged()\n      projectWork.tabsChanged()\n      refreshDocumentLinkMenu()',
     )
     expect(src('../src/main/document-links-shell.ts')).toContain(
       'links.onChange(() => refreshDocumentLinkMenu())',

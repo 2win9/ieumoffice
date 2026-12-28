@@ -7,6 +7,7 @@ import type {
   WorkStop,
 } from '@genoffice/project-store/work-api'
 import type { WorkEntry } from './board'
+import { WorkErrands, type Errand } from './errands'
 import type { WorkEvent } from './events'
 import { WorkPlaces, type HoldReason } from './places'
 import type { AskedWork, StoredJob } from './records'
@@ -44,6 +45,7 @@ const isAlive = ({ state }: StoredJob) => state.kind === 'writing' || state.kind
 export class WorkQueue {
   private readonly runs: WorkRuns
   private readonly places: WorkPlaces
+  private readonly errands: WorkErrands
   private held: ReadonlyMap<string, HoldReason> = new Map()
   private turn = 0
   private callOff: (() => void) | null = null
@@ -63,6 +65,11 @@ export class WorkQueue {
     this.places = new WorkPlaces({
       ...{ board, runs: this.runs, memory, settings, now },
       connectionOf: ({ ai }) => deps.connectionOf(ai),
+    })
+    this.errands = new WorkErrands({
+      ...{ runs: this.runs, now },
+      connectionOf: (ai) => deps.connectionOf(ai),
+      look: () => this.look(),
     })
   }
 
@@ -106,6 +113,7 @@ export class WorkQueue {
   async stop(stop: WorkStop, where: Where = {}): Promise<void> {
     const keyOf = ({ job }: WorkEntry) =>
       (this.runs.of(job.id)?.connection ?? this.deps.connectionOf(job.ai))?.key
+    if (where.id === undefined) this.errands.stop(stop, where)
     const stopped = this.halt(
       stop,
       (entry) =>
@@ -134,6 +142,21 @@ export class WorkQueue {
     }
     await this.keepAndLook(projectId)
     return true
+  }
+
+  /** Whether a run of the document goes on, or waits for the answer to its question */
+  hasRun(id: string): boolean {
+    return this.runs.of(id) !== undefined
+  }
+
+  /**
+   * Something that is no document but is asked of the same connections: it waits for a place
+   * with one that takes a single request, and ends with the work of its project. false when it
+   * could not begin
+   */
+  beside(errand: Errand): Promise<boolean> {
+    if (this.isClosed) return Promise.resolve(false)
+    return this.errands.add(errand)
   }
 
   /** `ai` counts when a new run has to begin; one that waited for the answer goes on as it is */
@@ -175,6 +198,7 @@ export class WorkQueue {
   async forget(projectId: ProjectId): Promise<void> {
     const runs = this.runs.all().filter((live) => live.projectId === projectId)
     for (const live of runs) this.runs.letGo(live)
+    this.errands.stop({ why: 'person' }, { projectId })
     const forgotten = this.deps.board.forget(projectId)
     this.look()
     await Promise.all([forgotten, ...runs.map(({ ended }) => ended)])
@@ -219,6 +243,7 @@ export class WorkQueue {
   look(): void {
     if (this.isClosed) return
     this.stopUnconnected()
+    this.errands.begin()
     const before = this.held
     this.held = this.places.fill((entry, connection) => this.runs.begin(entry, connection))
     this.tellHeld(before)

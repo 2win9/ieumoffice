@@ -105,6 +105,12 @@ export class WorkRuns {
     return [...[...this.lives.values()].filter(isWriting), ...this.ending]
   }
 
+  /** Something else is done with the connection; it holds a place until `live.ended` */
+  occupy(live: Live): void {
+    this.ending.add(live)
+    void live.ended.then(() => this.ending.delete(live))
+  }
+
   /** The document got a place: its run begins, or goes on with the answer it waited for */
   begin(entry: WorkEntry, connection: Connection): void {
     const { projectId, job } = entry

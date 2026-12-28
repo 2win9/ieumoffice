@@ -74,12 +74,21 @@ export interface DriveIpcDeps {
   solarFreeTrains?: (() => boolean) | undefined
   /** the file of the document tab a webContents shows, if any */
   documentOf: (webContentsId: number) => string | null
+  /** the app wrote this document from Drive content */
+  madeFromDrive?: ((path: string) => boolean) | undefined
+  /** whether work without a window holds Drive content (see `createDriveRunGuard`) */
+  taskHoldsDrive?: ((taskId: string) => boolean) | undefined
 }
 
 export interface DriveService {
   /** a local path is a copy of a Drive file: reopen through Drive so a stale copy is refreshed */
   reopen(path: string): Promise<boolean> | null
   trackMaterials: ReturnType<typeof createDriveRunGuard>['trackMaterials']
+  /** the window was given Drive content */
+  mark: ReturnType<typeof createDriveRunGuard>['mark']
+  holdsMaterials: ReturnType<typeof createDriveRunGuard>['holdsMaterials']
+  /** a file that holds Drive content: a local copy of one, or a document made from one */
+  isDriveCopy(path: string): boolean
   stop(): void
 }
 
@@ -215,11 +224,14 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
   })
   const ai = new DriveAi({ api: () => connection.api, parse: deps.parse })
 
+  const isDriveCopy = (path: string) => files.inCache(path) || deps.madeFromDrive?.(path) === true
+
   const runGuard = createDriveRunGuard({
     documentOf: deps.documentOf,
-    isDrivePath: (path) => files.inCache(path),
+    isDrivePath: isDriveCopy,
     refusal: (kind) => t(kind === 'solar-free' ? 'solarFreeDocRefusal' : 'freeAiDocRefusal'),
     solarFreeTrains: () => deps.solarFreeTrains?.() === true,
+    taskHoldsDrive: deps.taskHoldsDrive,
   })
   setAiRunGuard('drive', runGuard.check)
 
@@ -439,6 +451,9 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
 
   return {
     trackMaterials: runGuard.trackMaterials,
+    mark: runGuard.mark,
+    holdsMaterials: runGuard.holdsMaterials,
+    isDriveCopy,
     reopen(path) {
       const entry = files.entryFor(path)
       if (!entry) return null

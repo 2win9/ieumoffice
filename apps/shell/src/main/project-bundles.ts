@@ -69,6 +69,8 @@ export interface ProjectBundlesDeps {
   track(contents: WebContents): void
   send(target: number, channel: string, payload: unknown): boolean
   alignMarksChanged(path: string): void
+  /** something shown of the project, its shared content among it, may be another thing now */
+  projectShownAnew?(projectId: ProjectId): void
   /** an editor that has the file open all the time closes it, for another to take its place */
   letGoOfFile(path: string): void
 }
@@ -155,6 +157,7 @@ export class ProjectBundles {
       changed: (projectId) => {
         this.ipc?.changed(projectId)
         void this.onSave?.projectChanged(projectId)
+        deps.projectShownAnew?.(projectId)
       },
       log,
       writeFile: (path, bytes, beforeReplace) =>

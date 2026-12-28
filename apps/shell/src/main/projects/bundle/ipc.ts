@@ -105,7 +105,7 @@ function sharedInput(value: unknown): SharedInput {
 }
 
 /** Goes back to the AI: what is wrong with its request, in words it can use */
-function proposedItems(value: unknown): ProposedShared[] | string {
+export function proposedItems(value: unknown): ProposedShared[] | string {
   if (!Array.isArray(value)) return 'The changes must be a list.'
   // one too many is enough to say so
   const items = value.slice(0, SHARED_LIMITS.proposed + 1)
