@@ -834,6 +834,20 @@ export const it = {
   ribbonRehearseTip:
     "Prova intervalli: avvia la presentazione dall'inizio e registra il tempo per diapositiva; salva come intervalli di avanzamento automatico (salvato nel pptx)",
   ribbonRecord: 'Registra',
+  ribbonRecordTip:
+    'Registra commento: avvia la presentazione e registra la tua voce e la durata di ogni diapositiva',
+  ribbonRecordFromBeginning: 'Registra dall’inizio',
+  ribbonRecordFromCurrent: 'Registra dalla diapositiva corrente',
+  ribbonClearNarrationCurrent: 'Cancella il commento nella diapositiva corrente',
+  ribbonClearNarrationAll: 'Cancella il commento in tutte le diapositive',
+  ribbonRecordAudio: 'Registra audio…',
+  ribbonRecordAudioTitle: 'Registra audio',
+  ribbonAudioFromFile: 'Audio da file…',
+  ribbonRecordAudioName: 'Nome:',
+  ribbonRecordedSound: 'Suono registrato',
+  ribbonRecordAudioDenied:
+    'Il microfono non è disponibile. Consenti l’accesso al microfono per questa app nelle impostazioni sulla privacy del sistema.',
+  ribbonRecordAudioFailed: 'Impossibile effettuare la registrazione. Riprova.',
   ribbonGroupProofing: 'Strumenti di Correzione',
   ribbonSpellCheck: 'Controllo Ortografia',
   ribbonSpellCheckTip:

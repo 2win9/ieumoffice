@@ -821,6 +821,20 @@ export const hi = {
   ribbonRehearseTip:
     'समय का पूर्वाभ्यास: शो को शुरुआत से चलाएँ और प्रत्येक स्लाइड का समय रिकॉर्ड करें; स्वचालित अग्रगमन समय के रूप में सहेजें (pptx में सहेजा गया)',
   ribbonRecord: 'रिकॉर्ड करें',
+  ribbonRecordTip:
+    'कथन रिकॉर्ड करें: स्लाइड शो चलाएँ और अपनी आवाज़ तथा हर स्लाइड का समय रिकॉर्ड करें',
+  ribbonRecordFromBeginning: 'शुरुआत से रिकॉर्ड करें',
+  ribbonRecordFromCurrent: 'वर्तमान स्लाइड से रिकॉर्ड करें',
+  ribbonClearNarrationCurrent: 'वर्तमान स्लाइड का कथन साफ़ करें',
+  ribbonClearNarrationAll: 'सभी स्लाइडों का कथन साफ़ करें',
+  ribbonRecordAudio: 'ऑडियो रिकॉर्ड करें…',
+  ribbonRecordAudioTitle: 'ऑडियो रिकॉर्ड करें',
+  ribbonAudioFromFile: 'फ़ाइल से ऑडियो…',
+  ribbonRecordAudioName: 'नाम:',
+  ribbonRecordedSound: 'रिकॉर्ड की गई ध्वनि',
+  ribbonRecordAudioDenied:
+    'माइक्रोफ़ोन उपलब्ध नहीं है। सिस्टम की गोपनीयता सेटिंग्स में इस ऐप को माइक्रोफ़ोन की अनुमति दें।',
+  ribbonRecordAudioFailed: 'रिकॉर्डिंग नहीं हो सकी। पुनः प्रयास करें।',
   ribbonGroupProofing: 'प्रूफ़िंग',
   ribbonSpellCheck: 'वर्तनी',
   ribbonSpellCheckTip:

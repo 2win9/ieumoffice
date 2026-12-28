@@ -2,13 +2,15 @@
 import type { ReactNode } from 'react'
 import { useI18n, type StringKey } from '../i18n/locale'
 import type { ShowSetup } from '../show-auto-advance'
-import { BIG, Group, RbCheck } from './ribbon-shared'
+import { BIG, Group, RbCheck, type RibbonTabCtx } from './ribbon-shared'
+import { DropButton } from './RibbonPictureTab'
 import {
   IconCustomShow,
   IconHideSlide,
   IconPlayCurrent,
   IconPlayFromStart,
   IconPresenterView,
+  IconRecord,
   IconRehearse,
   IconSetupShow,
 } from './icons'
@@ -21,12 +23,26 @@ export interface ShowTab {
   onCustomShow: () => void
   onSetUpShow: () => void
   onRehearse: () => void
+  /** plays the show with the microphone open */
+  onRecord: (fromStart: boolean) => void
+  onClearNarration: (all: boolean) => void
   currentHidden: boolean
   onToggleHidden: () => void
 }
 
-export function RibbonShowTab({ hasDoc, tab }: { hasDoc: boolean; tab: ShowTab }) {
+export function RibbonShowTab({ rb, tab }: { rb: RibbonTabCtx; tab: ShowTab }) {
   const { t } = useI18n()
+  const { hasDoc, setInsertDrop } = rb
+  const pick = (label: StringKey, work: () => void) => (
+    <button
+      onClick={() => {
+        setInsertDrop(null)
+        work()
+      }}
+    >
+      {t(label)}
+    </button>
+  )
   const big = (
     label: StringKey,
     icon: ReactNode,
@@ -101,6 +117,22 @@ export function RibbonShowTab({ hasDoc, tab }: { hasDoc: boolean; tab: ShowTab }
           tab.currentHidden,
         )}
         {big('ribbonRehearse', <IconRehearse size={BIG} />, tab.onRehearse, 'ribbonRehearseTip')}
+        <DropButton
+          rb={rb}
+          dropKey="record"
+          label={t('ribbonRecord')}
+          tip={t('ribbonRecordTip')}
+          icon={<IconRecord size={BIG} />}
+          disabled={!hasDoc}
+        >
+          <div className="rb-menu">
+            {pick('ribbonRecordFromBeginning', () => tab.onRecord(true))}
+            {pick('ribbonRecordFromCurrent', () => tab.onRecord(false))}
+            <div className="rb-menu-sep" />
+            {pick('ribbonClearNarrationCurrent', () => tab.onClearNarration(false))}
+            {pick('ribbonClearNarrationAll', () => tab.onClearNarration(true))}
+          </div>
+        </DropButton>
         <div className="rb-col">
           {check('ribbonPlayNarration', 'ribbonPlayNarrationTip', 'showNarration')}
           {check('ribbonUseTimings', 'ribbonUseTimingsTip', 'useTimings')}

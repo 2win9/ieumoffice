@@ -835,6 +835,20 @@ export const fr = {
   ribbonRehearseTip:
     'Vérification du minutage : lancer le diaporama depuis le début et enregistrer le temps par diapositive ; enregistrer ensuite comme minutage de défilement automatique (enregistré dans le pptx)',
   ribbonRecord: 'Enregistrer',
+  ribbonRecordTip:
+    'Enregistrer la narration : lancer le diaporama et enregistrer votre voix et le minutage de chaque diapositive',
+  ribbonRecordFromBeginning: 'Enregistrer à partir du début',
+  ribbonRecordFromCurrent: 'Enregistrer à partir de la diapositive actuelle',
+  ribbonClearNarrationCurrent: 'Effacer la narration de la diapositive actuelle',
+  ribbonClearNarrationAll: 'Effacer la narration de toutes les diapositives',
+  ribbonRecordAudio: 'Enregistrer l’audio…',
+  ribbonRecordAudioTitle: 'Enregistrer l’audio',
+  ribbonAudioFromFile: 'Audio à partir d’un fichier…',
+  ribbonRecordAudioName: 'Nom :',
+  ribbonRecordedSound: 'Son enregistré',
+  ribbonRecordAudioDenied:
+    'Le micro n’est pas disponible. Autorisez l’accès au micro pour cette app dans les réglages de confidentialité du système.',
+  ribbonRecordAudioFailed: 'L’enregistrement n’a pas pu être réalisé. Réessayez.',
   ribbonGroupProofing: 'Vérification',
   ribbonSpellCheck: 'Orthographe',
   ribbonSpellCheckTip:

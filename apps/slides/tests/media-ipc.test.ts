@@ -60,8 +60,10 @@ import {
 } from '@genoffice/pptx-engine'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
+import type { RenderSlide } from '@genoffice/pptx-render'
 import type {
   AnimationItem,
+  DeckShowSetup,
   MediaData,
   MediaPlaybackInfo,
   SaveMediaResult,
@@ -171,5 +173,31 @@ describe('what the show is told', () => {
     expect(timing().hiddenMediaIds).toEqual([hidden])
     expect(call<MediaData>('slides:media-data', 0, hidden).playback.slides).toBe(999)
     expect(call<MediaData>('slides:media-data', 0, seen).playback.slides).toBe(1)
+  })
+})
+
+describe('a recorded show', () => {
+  const wavBase64 = Buffer.from('RIFF----WAVE').toString('base64')
+  it('leaves each slide its narration and its time in one step, and clearing takes the sound alone', () => {
+    const slides = [{ slideIndex: 0, wavBase64, durationMs: 1200, advanceMs: 1300 }]
+    expect(call<RenderSlide[]>('slides:save-recording', { slides })).toHaveLength(1)
+    expect(session.undoStack).toHaveLength(1)
+    const [id] = timing().narrationIds!
+    expect(timing()).toMatchObject({ advanceMs: 1300, hiddenMediaIds: [id] })
+    expect(call<DeckShowSetup>('slides:get-show-setup')).toMatchObject({
+      showNarration: true,
+      useTimings: true,
+    })
+    expect(call('slides:clear-narration', [0])).toHaveLength(1)
+    expect(timing().narrationIds).toBeUndefined()
+    expect(timing().advanceMs).toBe(1300)
+    // nothing is left to clear: no step of its own
+    expect(call('slides:clear-narration', [0])).toBeNull()
+    expect(session.undoStack).toHaveLength(2)
+  })
+
+  it('of slides that are gone leaves nothing', () => {
+    const slides = [{ slideIndex: 9, wavBase64, durationMs: 1, advanceMs: 1 }]
+    expect(call('slides:save-recording', { slides })).toBeNull()
   })
 })

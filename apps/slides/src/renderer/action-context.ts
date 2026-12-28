@@ -5,6 +5,7 @@
  * exposes each extracted action as a stable `useCallback(() => impl(ctxRef.current, ...))`
  * wrapper, so module functions always see the latest state without stale closures.
  */
+import type { NarrationTake } from './narration/use-recording'
 import type { ViewRibbon } from './use-view-tools'
 import type { PathCmd } from './edit-points'
 import type React from 'react'
@@ -72,10 +73,12 @@ export interface SlideShowState {
   startAt: number
   customOrder?: number[]
   rehearse?: boolean
+  /** the microphone and the time of each slide are recorded */
+  record?: boolean
 }
 
 /** Presenter View: like a show, on two displays when there are two */
-export type PresenterState = Omit<SlideShowState, 'rehearse'>
+export type PresenterState = Omit<SlideShowState, 'rehearse' | 'record'>
 
 export type CtxMenuState =
   | { kind: 'element'; x: number; y: number; targetId: string; cell?: { row: number; col: number } }
@@ -264,6 +267,9 @@ export interface ActionCtx {
   setCustomShowDlgOpen: Set<boolean>
   pendingRehearse: number[] | null
   setPendingRehearse: Set<number[] | null>
+  /** A recorded show awaiting "keep it?" */
+  pendingRecording: NarrationTake | null
+  setPendingRecording: Set<NarrationTake | null>
 
   // Sections
   sections: SectionInfo[]

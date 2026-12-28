@@ -251,6 +251,8 @@ import { useMotion } from './use-motion'
 import { useNewObjectLook } from './use-new-object-look'
 import { usePictureTools } from './use-picture-tools'
 import { useMediaTools } from './use-media-tools'
+import type { NarrationTake } from './narration/use-recording'
+import { RecordAudioDialog } from './components/RecordAudioDialog'
 import { MediaPreview } from './components/MediaPreview'
 import { defaultNewGrid } from './use-grid-guides'
 import { useViewTools } from './use-view-tools'
@@ -626,6 +628,9 @@ export function App() {
   const [findOpen, setFindOpen] = useState(false)
   /** Per-page dwell seconds awaiting confirmation after rehearsal (non-null shows the "save?" confirmation dialog) */
   const [pendingRehearse, setPendingRehearse] = useState<number[] | null>(null)
+  /** A recorded show, waiting for the same */
+  const [pendingRecording, setPendingRecording] = useState<NarrationTake | null>(null)
+  const [recordAudioOpen, setRecordAudioOpen] = useState(false)
   const [showRuler, setShowRuler] = useState(false)
   const [formatRequest, setFormatRequest] = useState<'size' | 'textbox' | null>(null)
   // PowerPoint model: the notes pane is SHOWN by default (type in place); the
@@ -2119,6 +2124,10 @@ export function App() {
     [],
   )
   const saveRehearseTimings = useCallback(() => showActions.saveRehearseTimings(ctxRef.current), [])
+  const onRecordDone = useCallback(
+    (take: Promise<NarrationTake | null>) => showActions.onRecordDone(ctxRef.current, take),
+    [],
+  )
   const startPresenterView = useCallback(
     (fromStart: boolean) => showActions.startPresenterView(ctxRef.current, fromStart),
     [],
@@ -3448,6 +3457,8 @@ export function App() {
     setCustomShowDlgOpen,
     pendingRehearse,
     setPendingRehearse,
+    pendingRecording,
+    setPendingRecording,
     sections,
     setSections,
     renamingSec,
@@ -3751,6 +3762,8 @@ export function App() {
           onCustomShow: () => setCustomShowDlgOpen(true),
           onSetUpShow: () => setSetUpShowDlgOpen(true),
           onRehearse: startRehearseShow,
+          onRecord: (fromStart) => showActions.startRecordShow(ctxRef.current, fromStart),
+          onClearNarration: (all) => void showActions.clearNarration(ctxRef.current, all),
           currentHidden: !!slide?.hidden,
           onToggleHidden: () => void toggleHidden(),
         }}
@@ -3793,6 +3806,7 @@ export function App() {
         currentSlide={current}
         onOpenHeaderFooter={() => void openHeaderFooter()}
         onInsertMedia={(kind) => void insertMediaFile(kind)}
+        onRecordAudio={() => setRecordAudioOpen(true)}
         onInsertModel3d={() => void insertModel3dFile()}
         recording={recording}
         onToggleScreenRecord={() => void toggleScreenRecord()}
@@ -4896,6 +4910,8 @@ export function App() {
           onUsePresenterView={switchShowToPresenter}
           rehearseMode={slideShow.rehearse}
           onRehearseDone={onRehearseDone}
+          recordMode={slideShow.record}
+          onRecordDone={onRecordDone}
           onExit={exitSlideShow}
           setup={showSetup}
         />
@@ -5086,6 +5102,37 @@ export function App() {
             setDirty(true)
           }}
           onClose={() => setFindOpen(false)}
+        />
+      )}
+
+      {pendingRecording && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <h2>{t('appRecordTitle')}</h2>
+            <p className="rehearse-summary">
+              {t('appRecordSummary', { duration: formatClock(pendingRecording.endMs) })}
+            </p>
+            <div className="modal-actions">
+              <button onClick={() => setPendingRecording(null)}>{t('appRecordDiscard')}</button>
+              <button
+                className="primary"
+                autoFocus
+                onClick={() => void showActions.saveRecording(ctxRef.current)}
+              >
+                {t('appRecordSave')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {recordAudioOpen && (
+        <RecordAudioDialog
+          onInsert={(name, wav) => {
+            setRecordAudioOpen(false)
+            void insertActions.insertRecordedAudio(ctxRef.current, name, wav)
+          }}
+          onClose={() => setRecordAudioOpen(false)}
         />
       )}
 

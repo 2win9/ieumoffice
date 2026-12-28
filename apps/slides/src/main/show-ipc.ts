@@ -1,6 +1,7 @@
-/** The show's own settings in the file (Set Up Show, custom shows), and the ink a show leaves on its slides. */
-import { ipcMain } from 'electron'
-import { readCustomShows, readShowSetup } from '@genoffice/pptx-engine'
+/** The show's own settings in the file (Set Up Show, custom shows), and what a show leaves on its slides: ink, a recorded narration. */
+import { ipcMain, systemPreferences } from 'electron'
+import { grantMicrophone, returnMicrophone } from '@genoffice/electron-utils/microphone-grant'
+import { narrationSpids, readCustomShows, readShowSetup } from '@genoffice/pptx-engine'
 import type { TxnRequest, TxnResult } from '@genoffice/pptx-ops'
 import { EMU_PER_PX_96 } from '@genoffice/pptx-render'
 import type {
@@ -10,6 +11,7 @@ import type {
   InkPartOp,
   InkStrokeOp,
   ReplaceInkOp,
+  SaveRecordingOp,
   StoredCustomShow,
 } from '../shared/ipc'
 import { markMetaDirty, rebuildSlide, sessions, type Session } from './session-state'
@@ -137,4 +139,51 @@ export function registerShowIpc(sessionTxn: Txn): void {
     session.fitWidthPx = fitWidthPx
     return rebuildSlide(session, slideIndex)
   })
+
+  // ── Slide Show > Record: narration per slide plus its advance time, one undo step ──
+  ipcMain.handle('slides:save-recording', (e, op: SaveRecordingOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const { slides } = session.opened.deck
+    const recorded = op.slides.filter((s) => slides[s.slideIndex])
+    if (recorded.length === 0) return null
+    const done = sessionTxn(session, {
+      ops: recorded.flatMap((s) => [
+        {
+          op: 'addNarration',
+          target: { slide: s.slideIndex },
+          bytes: s.wavBase64,
+          ext: 'wav',
+          durationMs: s.durationMs,
+        },
+        { op: 'setAdvanceTime', target: { slide: s.slideIndex }, ms: s.advanceMs },
+      ]),
+    })
+    return done && slides.map((_, i) => rebuildSlide(session, i))
+  })
+
+  ipcMain.handle('slides:clear-narration', (e, slideIndexes: number[]) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const { slides } = session.opened.deck
+    const targets = slideIndexes.filter((i) => slides[i] && narrationSpids(slides[i]).length > 0)
+    if (targets.length === 0) return null
+    const done = sessionTxn(session, {
+      ops: targets.map((i) => ({ op: 'clearNarration', target: { slide: i } })),
+    })
+    return done && slides.map((_, i) => rebuildSlide(session, i))
+  })
+
+  // The page may open the microphone from here until it says it is done with it
+  ipcMain.handle('slides:microphone-access', async (e): Promise<boolean> => {
+    // on a Mac the person is asked, the first time
+    const allowed =
+      process.platform === 'darwin'
+        ? await systemPreferences.askForMediaAccess('microphone')
+        : process.platform !== 'win32' ||
+          !['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus('microphone'))
+    if (allowed) grantMicrophone(e.sender)
+    return allowed
+  })
+  ipcMain.on('slides:microphone-done', (e) => returnMicrophone(e.sender))
 }

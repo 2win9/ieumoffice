@@ -937,6 +937,11 @@ export interface ShowTiming {
   hiddenMediaIds?: string[]
 }
 
+/** What a recorded show leaves on each slide it was spoken on. */
+export interface SaveRecordingOp {
+  slides: Array<{ slideIndex: number; wavBase64: string; durationMs: number; advanceMs: number }>
+}
+
 /** A video or a sound as a player takes it. */
 export interface MediaData {
   kind: 'video' | 'audio'
@@ -2472,6 +2477,12 @@ export interface SlidesApi {
   applyTransitionToAll: (slideIndex: number) => Promise<boolean>
   /** Every page's transition, sound and advance settings, for a show */
   getShowTimings: () => Promise<ShowTiming[]>
+  /** Keeps a recorded show: each slide's narration and its time, in one undo step */
+  saveRecording: (op: SaveRecordingOp) => Promise<RenderSlide[] | null>
+  clearNarration: (slideIndexes: number[]) => Promise<RenderSlide[] | null>
+  /** Whether this page may open the microphone; it may until `microphoneDone` */
+  microphoneAccess: () => Promise<boolean>
+  microphoneDone: () => void
   /** The file's own show settings; null without a document */
   getShowSetup: () => Promise<DeckShowSetup | null>
   /** False when the file already says this */

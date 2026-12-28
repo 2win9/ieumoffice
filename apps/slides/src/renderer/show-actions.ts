@@ -1,3 +1,5 @@
+import { recordedSlides } from './narration/encode'
+import type { NarrationTake } from './narration/use-recording'
 import { mergeSlideUpdate } from '../shared/slide-update'
 /**
  * Slide-show tab actions extracted from App.tsx: starting shows,
@@ -136,6 +138,47 @@ export async function saveRehearseTimings(ctx: ActionCtx): Promise<void> {
     ctx.setDirty(true)
     ctx.setStatus(t('appStatusRehearseSaved', { count: times.length }))
   }
+}
+
+/** Slide Show > Record: the show, with what is said over each slide and how long it stays up */
+export function startRecordShow(ctx: ActionCtx, fromStart: boolean): void {
+  if (readyForShow(ctx)) ctx.setSlideShow({ ...showPlan(ctx, fromStart), record: true })
+}
+
+/** Recording ended: once the microphone stops, prompt "keep the recording?" */
+export function onRecordDone(ctx: ActionCtx, take: Promise<NarrationTake | null>): void {
+  void take.then((recorded) => {
+    if (recorded && recorded.endMs > 0) ctx.setPendingRecording(recorded)
+  })
+}
+
+/** Keep the recording: each recorded slide gets its narration and its time as advance time */
+export async function saveRecording(ctx: ActionCtx): Promise<void> {
+  const take = ctx.pendingRecording
+  if (!take) return
+  ctx.setPendingRecording(null)
+  try {
+    const slides = await recordedSlides(take.audio, take.marks, take.endMs)
+    const all = slides.length > 0 ? await window.slidesApi.saveRecording({ slides }) : null
+    if (!all) throw new Error('the recording was not saved')
+    ctx.setSlides(all)
+    ctx.setDirty(true)
+    ctx.setStatus(t('appStatusRecordSaved', { count: slides.length }))
+    // keeping a recording turns narration and timings on in the deck's show setup
+    const file = await window.slidesApi.getShowSetup()
+    ctx.setShowSetup((now) => showSetupOf(file, now.everySec))
+  } catch {
+    ctx.setStatus(t('appStatusRecordFailed'))
+  }
+}
+
+export async function clearNarration(ctx: ActionCtx, all: boolean): Promise<void> {
+  const indexes = all ? ctx.slides.map((_, i) => i) : [ctx.current]
+  const updated = await window.slidesApi.clearNarration(indexes)
+  if (!updated) return
+  ctx.setSlides(updated)
+  ctx.setDirty(true)
+  ctx.setStatus(t('appStatusNarrationCleared'))
 }
 
 /** Presenter view, entry aligned with the show */

@@ -822,6 +822,20 @@ export const id = {
   ribbonRehearseTip:
     'Latih pengaturan waktu: putar peragaan dari awal dan catat waktu tiap slide; dapat disimpan sebagai waktu peralihan otomatis (disimpan ke pptx)',
   ribbonRecord: 'Rekam',
+  ribbonRecordTip:
+    'Rekam narasi: putar tayangan slide dan rekam suara Anda serta waktu setiap slide',
+  ribbonRecordFromBeginning: 'Rekam dari Awal',
+  ribbonRecordFromCurrent: 'Rekam dari Slide Saat Ini',
+  ribbonClearNarrationCurrent: 'Hapus Narasi di Slide Saat Ini',
+  ribbonClearNarrationAll: 'Hapus Narasi di Semua Slide',
+  ribbonRecordAudio: 'Rekam Audio…',
+  ribbonRecordAudioTitle: 'Rekam Audio',
+  ribbonAudioFromFile: 'Audio dari File…',
+  ribbonRecordAudioName: 'Nama:',
+  ribbonRecordedSound: 'Suara Rekaman',
+  ribbonRecordAudioDenied:
+    'Mikrofon tidak tersedia. Izinkan akses mikrofon untuk aplikasi ini di pengaturan privasi sistem.',
+  ribbonRecordAudioFailed: 'Rekaman tidak dapat dibuat. Coba lagi.',
   ribbonGroupProofing: 'Pemeriksaan',
   ribbonSpellCheck: 'Ejaan',
   ribbonSpellCheckTip:

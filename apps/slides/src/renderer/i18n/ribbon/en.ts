@@ -813,6 +813,19 @@ export const en = {
   ribbonRehearseTip:
     'Rehearse timings: run the show from the start and record time per slide; save as auto-advance timings (saved to pptx)',
   ribbonRecord: 'Record',
+  ribbonRecordTip: "Record narration: play the show and record your voice and each slide's timing",
+  ribbonRecordFromBeginning: 'Record from Beginning',
+  ribbonRecordFromCurrent: 'Record from Current Slide',
+  ribbonClearNarrationCurrent: 'Clear Narration on Current Slide',
+  ribbonClearNarrationAll: 'Clear Narration on All Slides',
+  ribbonRecordAudio: 'Record Audio…',
+  ribbonRecordAudioTitle: 'Record Audio',
+  ribbonAudioFromFile: 'Audio from File…',
+  ribbonRecordAudioName: 'Name:',
+  ribbonRecordedSound: 'Recorded Sound',
+  ribbonRecordAudioDenied:
+    'The microphone is not available. Allow microphone access for this app in the system privacy settings.',
+  ribbonRecordAudioFailed: 'The recording could not be made. Try again.',
   ribbonGroupProofing: 'Proofing',
   ribbonSpellCheck: 'Spelling',
   ribbonSpellCheckTip:

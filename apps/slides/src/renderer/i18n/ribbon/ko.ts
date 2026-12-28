@@ -821,7 +821,20 @@ export const ko = {
   ribbonRehearse: '예행 연습',
   ribbonRehearseTip:
     '예행 연습: 처음부터 진행하며 슬라이드별 시간을 기록하고, 종료 후 자동 전환 시간으로 저장 가능(pptx에 저장)',
-  ribbonRecord: '녹화',
+  ribbonRecord: '녹음',
+  ribbonRecordTip: '슬라이드 쇼를 하면서 말한 설명과 각 슬라이드의 시간을 함께 녹음합니다',
+  ribbonRecordFromBeginning: '처음부터 녹음',
+  ribbonRecordFromCurrent: '현재 슬라이드부터 녹음',
+  ribbonClearNarrationCurrent: '현재 슬라이드의 설명 지우기',
+  ribbonClearNarrationAll: '모든 슬라이드의 설명 지우기',
+  ribbonRecordAudio: '오디오 녹음…',
+  ribbonRecordAudioTitle: '오디오 녹음',
+  ribbonAudioFromFile: '내 PC의 오디오…',
+  ribbonRecordAudioName: '이름:',
+  ribbonRecordedSound: '녹음된 소리',
+  ribbonRecordAudioDenied:
+    '마이크를 사용할 수 없습니다. 시스템 개인정보 보호 설정에서 이 앱의 마이크 사용을 허용하세요.',
+  ribbonRecordAudioFailed: '녹음하지 못했습니다. 다시 시도하세요.',
   // Review
   ribbonGroupProofing: '언어 교정',
   ribbonSpellCheck: '맞춤법 검사',

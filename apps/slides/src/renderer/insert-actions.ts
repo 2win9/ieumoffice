@@ -393,6 +393,29 @@ export async function insertMediaFile(ctx: ActionCtx, kind: 'video' | 'audio'): 
   }
 }
 
+/** Insert > Audio > Record Audio */
+export async function insertRecordedAudio(
+  ctx: ActionCtx,
+  name: string,
+  wavBase64: string,
+): Promise<void> {
+  if (!ctx.slide) return
+  const slideIndex = ctx.current
+  const r = await window.slidesApi.addMediaBytes({
+    slideIndex,
+    kind: 'audio',
+    base64: wavBase64,
+    ext: 'wav',
+    fitWidthPx: FIT_WIDTH,
+    name,
+  })
+  if (!r) return
+  ctx.applySlide(slideIndex, r.slide)
+  ctx.setSelectedIds([r.sourceId])
+  ctx.openContextTab('playback')
+  ctx.setStatus(t('appStatusAudioInserted'))
+}
+
 /**
  * A video/audio file dropped on the canvas, embedded like the Insert dialog does but
  * centered on the drop point. Electron hands us the file's path, which lets main

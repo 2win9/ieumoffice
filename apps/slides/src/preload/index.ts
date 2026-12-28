@@ -86,6 +86,7 @@ import type {
   SetAnimationsOp,
   SetSlideHiddenOp,
   SetTransitionOp,
+  SaveRecordingOp,
   SetMediaPlaybackOp,
   SetTransitionOptionsOp,
   SetTransitionSoundOp,
@@ -478,6 +479,11 @@ const api: SlidesApi = {
   applyTransitionToAll: (slideIndex: number) =>
     ipcRenderer.invoke('slides:apply-transition-to-all', slideIndex),
   getShowTimings: () => ipcRenderer.invoke('slides:get-show-timings'),
+  saveRecording: (op: SaveRecordingOp) => ipcRenderer.invoke('slides:save-recording', op),
+  clearNarration: (slideIndexes: number[]) =>
+    ipcRenderer.invoke('slides:clear-narration', slideIndexes),
+  microphoneAccess: () => ipcRenderer.invoke('slides:microphone-access'),
+  microphoneDone: () => ipcRenderer.send('slides:microphone-done'),
   getShowSetup: () => ipcRenderer.invoke('slides:get-show-setup'),
   setShowSetup: (setup: DeckShowSetup) => ipcRenderer.invoke('slides:set-show-setup', setup),
   getCustomShows: () => ipcRenderer.invoke('slides:get-custom-shows'),

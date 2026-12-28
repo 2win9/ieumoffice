@@ -971,6 +971,7 @@ export function Ribbon({
   currentSlide,
   onOpenHeaderFooter,
   onInsertMedia,
+  onRecordAudio,
   onInsertModel3d,
   recording,
   onToggleScreenRecord,
@@ -1425,6 +1426,7 @@ export function Ribbon({
     onInsertIcon,
     onInsertImage,
     onInsertMedia,
+    onRecordAudio,
     onInsertModel3d,
     onInsertSmartArt,
     onInsertTable,
@@ -2028,7 +2030,7 @@ export function Ribbon({
         ) : tab === 'animations' ? (
           <RibbonAnimationsTab rb={tabCtx} tab={animations} />
         ) : tab === 'slideShow' ? (
-          <RibbonShowTab hasDoc={hasDoc} tab={show} />
+          <RibbonShowTab rb={tabCtx} tab={show} />
         ) : tab === 'review' ? (
           <>
             <Group label={documentPasswordText(lang).title}>

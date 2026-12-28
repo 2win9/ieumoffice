@@ -810,6 +810,19 @@ export const ar = {
   ribbonRehearseTip:
     'التمرن على التوقيت: تشغيل العرض من البداية وتسجيل زمن كل شريحة؛ يمكن حفظه كتوقيت تقدم تلقائي (يُحفظ في pptx)',
   ribbonRecord: 'تسجيل',
+  ribbonRecordTip: 'تسجيل التعليق الصوتي: تشغيل العرض وتسجيل صوتك وتوقيت كل شريحة',
+  ribbonRecordFromBeginning: 'التسجيل من البداية',
+  ribbonRecordFromCurrent: 'التسجيل من الشريحة الحالية',
+  ribbonClearNarrationCurrent: 'مسح التعليق الصوتي من الشريحة الحالية',
+  ribbonClearNarrationAll: 'مسح التعليق الصوتي من كل الشرائح',
+  ribbonRecordAudio: 'تسجيل الصوت…',
+  ribbonRecordAudioTitle: 'تسجيل الصوت',
+  ribbonAudioFromFile: 'صوت من ملف…',
+  ribbonRecordAudioName: 'الاسم:',
+  ribbonRecordedSound: 'صوت مسجل',
+  ribbonRecordAudioDenied:
+    'الميكروفون غير متاح. اسمح لهذا التطبيق بالوصول إلى الميكروفون في إعدادات الخصوصية بالنظام.',
+  ribbonRecordAudioFailed: 'تعذّر إجراء التسجيل. حاول مرة أخرى.',
   ribbonGroupProofing: 'تدقيق',
   ribbonSpellCheck: 'تدقيق إملائي',
   ribbonSpellCheckTip:

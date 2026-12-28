@@ -815,6 +815,19 @@ export const cs = {
   ribbonRehearseTip:
     'Vyzkoušet časování: spustí prezentaci od začátku a zaznamená čas na každý snímek; uloží se jako časování automatického přechodu (uloží se do pptx)',
   ribbonRecord: 'Záznam',
+  ribbonRecordTip: 'Nahrát komentář: přehrát prezentaci a nahrát váš hlas a čas každého snímku',
+  ribbonRecordFromBeginning: 'Nahrávat od začátku',
+  ribbonRecordFromCurrent: 'Nahrávat od aktuálního snímku',
+  ribbonClearNarrationCurrent: 'Vymazat komentář na aktuálním snímku',
+  ribbonClearNarrationAll: 'Vymazat komentář na všech snímcích',
+  ribbonRecordAudio: 'Nahrát zvuk…',
+  ribbonRecordAudioTitle: 'Nahrát zvuk',
+  ribbonAudioFromFile: 'Zvuk ze souboru…',
+  ribbonRecordAudioName: 'Název:',
+  ribbonRecordedSound: 'Nahraný zvuk',
+  ribbonRecordAudioDenied:
+    'Mikrofon není dostupný. Povolte této aplikaci přístup k mikrofonu v nastavení soukromí systému.',
+  ribbonRecordAudioFailed: 'Nahrávku se nepodařilo pořídit. Zkuste to znovu.',
   ribbonGroupProofing: 'Kontrola pravopisu',
   ribbonSpellCheck: 'Pravopis',
   ribbonSpellCheckTip:

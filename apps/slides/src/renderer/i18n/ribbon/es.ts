@@ -834,6 +834,20 @@ export const es = {
   ribbonRehearseTip:
     'Ensayar intervalos: reproducir la presentación desde el principio y registrar el tiempo por diapositiva; guardar como intervalos de avance automático (guardado en pptx)',
   ribbonRecord: 'Grabar',
+  ribbonRecordTip:
+    'Grabar narración: reproducir la presentación y grabar su voz y el tiempo de cada diapositiva',
+  ribbonRecordFromBeginning: 'Grabar desde el principio',
+  ribbonRecordFromCurrent: 'Grabar desde la diapositiva actual',
+  ribbonClearNarrationCurrent: 'Borrar la narración de la diapositiva actual',
+  ribbonClearNarrationAll: 'Borrar la narración de todas las diapositivas',
+  ribbonRecordAudio: 'Grabar audio…',
+  ribbonRecordAudioTitle: 'Grabar audio',
+  ribbonAudioFromFile: 'Audio desde archivo…',
+  ribbonRecordAudioName: 'Nombre:',
+  ribbonRecordedSound: 'Sonido grabado',
+  ribbonRecordAudioDenied:
+    'El micrófono no está disponible. Permita el acceso al micrófono para esta app en los ajustes de privacidad del sistema.',
+  ribbonRecordAudioFailed: 'No se pudo realizar la grabación. Inténtelo de nuevo.',
   ribbonGroupProofing: 'Revisión',
   ribbonSpellCheck: 'Ortografía',
   ribbonSpellCheckTip:

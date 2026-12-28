@@ -86,6 +86,8 @@ export type InsertDropKey =
   | 'picBorder'
   | 'picEffects'
   | 'mediaVolume'
+  | 'record'
+  | 'insertAudio'
   | 'picCrop'
   | 'shapeEffects'
   | 'themeColors'
@@ -698,6 +700,8 @@ export interface Props {
   onOpenHeaderFooter: () => void
   /** Open a dialog to insert video/audio */
   onInsertMedia: (kind: 'video' | 'audio') => void
+  /** Insert > Audio > Record Audio */
+  onRecordAudio: () => void
   /** Open a dialog to insert a 3D model (embedded glb + poster placeholder) */
   onInsertModel3d: () => void
   /** Screen recording state (true = recording, button shows stop) */
@@ -833,6 +837,7 @@ export interface RibbonTabCtx extends Pick<
   | 'onInsertIcon'
   | 'onInsertImage'
   | 'onInsertMedia'
+  | 'onRecordAudio'
   | 'onInsertModel3d'
   | 'onInsertSmartArt'
   | 'onInsertTable'

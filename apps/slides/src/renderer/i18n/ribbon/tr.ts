@@ -817,6 +817,20 @@ export const tr = {
   ribbonRehearseTip:
     "Zamanlamaları alıştır: gösteriyi baştan çalıştır ve slayt başına süreyi kaydet; otomatik ilerleme zamanlaması olarak kaydet (pptx'e kaydedilir)",
   ribbonRecord: 'Kayıt',
+  ribbonRecordTip:
+    'Anlatım kaydet: gösteriyi oynatıp sesinizi ve her slaydın zamanlamasını kaydedin',
+  ribbonRecordFromBeginning: 'Baştan Kaydet',
+  ribbonRecordFromCurrent: 'Geçerli Slayttan Kaydet',
+  ribbonClearNarrationCurrent: 'Geçerli Slayttaki Anlatımı Temizle',
+  ribbonClearNarrationAll: 'Tüm Slaytlardaki Anlatımı Temizle',
+  ribbonRecordAudio: 'Ses Kaydet…',
+  ribbonRecordAudioTitle: 'Ses Kaydet',
+  ribbonAudioFromFile: 'Dosyadan Ses…',
+  ribbonRecordAudioName: 'Ad:',
+  ribbonRecordedSound: 'Kaydedilen Ses',
+  ribbonRecordAudioDenied:
+    'Mikrofon kullanılamıyor. Sistem gizlilik ayarlarında bu uygulama için mikrofon erişimine izin verin.',
+  ribbonRecordAudioFailed: 'Kayıt yapılamadı. Yeniden deneyin.',
   ribbonGroupProofing: 'Yazım Denetimi',
   ribbonSpellCheck: 'Yazım Denetimi',
   ribbonSpellCheckTip:

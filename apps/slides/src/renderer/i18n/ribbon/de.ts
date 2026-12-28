@@ -833,6 +833,20 @@ export const de = {
   ribbonRehearseTip:
     'Neue Einblendezeiten testen: Präsentation von Beginn an abspielen und die Zeit pro Folie aufzeichnen; anschließend als automatische Einblendezeiten speichern (in pptx gespeichert)',
   ribbonRecord: 'Aufzeichnen',
+  ribbonRecordTip:
+    'Kommentar aufzeichnen: Bildschirmpräsentation abspielen und Ihre Stimme sowie die Anzeigedauer jeder Folie aufzeichnen',
+  ribbonRecordFromBeginning: 'Von Beginn an aufzeichnen',
+  ribbonRecordFromCurrent: 'Ab aktueller Folie aufzeichnen',
+  ribbonClearNarrationCurrent: 'Kommentar auf aktueller Folie löschen',
+  ribbonClearNarrationAll: 'Kommentar auf allen Folien löschen',
+  ribbonRecordAudio: 'Audio aufzeichnen…',
+  ribbonRecordAudioTitle: 'Audio aufzeichnen',
+  ribbonAudioFromFile: 'Audio aus Datei…',
+  ribbonRecordAudioName: 'Name:',
+  ribbonRecordedSound: 'Aufgezeichneter Sound',
+  ribbonRecordAudioDenied:
+    'Das Mikrofon ist nicht verfügbar. Erlauben Sie dieser App den Mikrofonzugriff in den Datenschutzeinstellungen des Systems.',
+  ribbonRecordAudioFailed: 'Die Aufnahme konnte nicht erstellt werden. Versuchen Sie es erneut.',
   ribbonGroupProofing: 'Dokumentprüfung',
   ribbonSpellCheck: 'Rechtschreibung',
   ribbonSpellCheckTip:

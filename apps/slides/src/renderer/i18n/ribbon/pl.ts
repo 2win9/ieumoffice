@@ -825,6 +825,19 @@ export const pl = {
   ribbonRehearseTip:
     'Próba tempa: uruchamia pokaz od początku i rejestruje czas każdego slajdu; zapisz jako czasy automatycznej zmiany slajdów (zapisywane w pptx)',
   ribbonRecord: 'Nagrywaj',
+  ribbonRecordTip: 'Nagraj narrację: odtwórz pokaz i nagraj swój głos oraz czas każdego slajdu',
+  ribbonRecordFromBeginning: 'Nagrywaj od początku',
+  ribbonRecordFromCurrent: 'Nagrywaj od bieżącego slajdu',
+  ribbonClearNarrationCurrent: 'Wyczyść narrację na bieżącym slajdzie',
+  ribbonClearNarrationAll: 'Wyczyść narrację na wszystkich slajdach',
+  ribbonRecordAudio: 'Nagraj dźwięk…',
+  ribbonRecordAudioTitle: 'Nagraj dźwięk',
+  ribbonAudioFromFile: 'Dźwięk z pliku…',
+  ribbonRecordAudioName: 'Nazwa:',
+  ribbonRecordedSound: 'Nagrany dźwięk',
+  ribbonRecordAudioDenied:
+    'Mikrofon jest niedostępny. Zezwól tej aplikacji na dostęp do mikrofonu w ustawieniach prywatności systemu.',
+  ribbonRecordAudioFailed: 'Nie można było wykonać nagrania. Spróbuj ponownie.',
   ribbonGroupProofing: 'Sprawdzanie',
   ribbonSpellCheck: 'Pisownia',
   ribbonSpellCheckTip:

@@ -98,6 +98,8 @@ PowerPoint 프레젠테이션(.pptx) 에디터다. 파일을 바이트 그대로
 - **쇼의 잉크는 `use-show-ink.ts` 하나가 맡는다.** 획은 원본 장 번호로 모이고, 쇼와 발표자 보기가 끝날 때 묻는다. 남기는 길은 `keepShowInk` 하나다(InkML, 되돌리기 한 번). 쇼가 멈춰 있어야 하는 상태를 더하면 `useAutoAdvance`의 `held`, 글쇠, 누름 셋 다 막는다.
 - **전체 화면은 `show-fullscreen.ts`의 `enterShowFullscreen`으로 들어간다.** 거기서 Esc를 잠근다. `requestFullscreen`을 바로 부르면 Esc가 페이지로 오지 않아 메뉴를 닫으려다 쇼가 끝난다. 시험에서는 전체 화면을 흉내 내므로 이 문제가 보이지 않는다.
 - **개체의 링크와 실행은 `show-object-actions.ts`가 찾고 옮긴다.** 쇼와 발표자 보기가 함께 쓴다. PC의 파일은 `slides:open-action-file`만 연다. 묻지 않고 여는 길을 새로 만들지 않는다.
+- **비디오와 소리는 `renderer/media-run.ts`로만 재생한다(결정 0297).** 자르기, 페이드, 볼륨, 되풀이, 되감기가 거기 있다. `<video>`나 `<audio>`에 바로 `play()`를 부르면 파일의 옵션이 빠진다. 옵션을 읽고 쓰는 것은 엔진의 `media-playback.ts`와 연산 `setMediaPlayback`, 뒷단은 `main/media-ipc.ts`다. 장을 넘겨도 이어지는 소리는 `show-carried-media.ts`가 쇼에 붙들어 둔다.
+- **마이크는 `slidesApi.microphoneAccess()`를 거쳐서만 연다(결정 0297).** 그 창에 허락이 생기고, `NarrationRecorder.dispose()`가 돌려준다. 녹음을 새로 만들면 끝나는 길마다 돌려주는지 본다. 시험은 가짜 마이크로 한다(`--use-fake-device-for-media-stream`).
 - **전환의 그림은 `video-export/windows-*.ts`가 먼저 맡는다.** PowerPoint가 내보낸 비디오에 맞춘 식이다. 맡지 않는 종류(천·종이·조각 15종, 관람차)만 원본에서 받은 `transitions.ts`·`spatial-transitions.ts`·`mesh-transitions.ts`로 간다. 그 세 파일은 받아오기 쉽게 되도록 그대로 둔다. 거기 남아 있는 같은 이름의 그리기는 쓰이지 않는다. 쇼, 편집 화면의 미리 보기, 리본의 작은 그림이 모두 `drawTransition` 하나를 지난다.
 - **전환에 쓰는 화면은 바탕과 내용으로 나눠 찍는다.** 이동·회전처럼 바탕이 멈춰 있는 전환과 나타내기는 `TransitionCanvas`의 `needsParts`가 참일 때 스테이지를 세 번 찍는다. 종류를 더하면 그 목록도 본다.
 - 선택 창(`components/SelectionPane.tsx`)의 목록은 `listObjects`가 파일의 바이트에서 읽는다. 숨긴 것과 그룹 안의 숨긴 것까지 나온다. 숨기기, 잠금, 순서 바꾸기는 `main/objects-ipc.ts`에 모여 있고 슬라이드를 다시 읽으므로 그 슬라이드의 요소 id가 모두 바뀐다. 화면은 `App.tsx`의 `objectsEdit`로 부른다. 애니메이션 목록까지 다시 읽는다(결정 0094, 0295).
