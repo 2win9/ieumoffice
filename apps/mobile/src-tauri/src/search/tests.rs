@@ -517,6 +517,7 @@ fn doc_search_service_walks_streams_paginates_opens_and_handles_pdfs() {
                 id: folder_id.clone(),
                 uri: picked_folder.uri.clone(),
                 name: picked_folder.name.clone(),
+                label: None,
                 added_at: 1,
             });
             Ok(())
@@ -854,6 +855,7 @@ fn large_folder_cold_and_warm_search_benchmark_stays_fast_and_compact() {
                 id: folder_id.clone(),
                 uri: tree_uri.to_string(),
                 name: "대용량 폴더".to_string(),
+                label: None,
                 added_at: 1,
             });
             Ok(())
@@ -1160,6 +1162,7 @@ fn pdf_backpressure_caps_staged_cache_and_folder_unlink_prevents_index_revival()
                 id: folder_id.clone(),
                 uri: tree_uri.to_string(),
                 name: "PDFs".to_string(),
+                label: None,
                 added_at: 1,
             });
             Ok(())
@@ -1380,12 +1383,14 @@ fn orphan_index_files_and_revoked_folder_indices_are_purged_on_startup() {
                 id: "f-revoked".to_string(),
                 uri: tree_revoked.to_string(),
                 name: "Revoked".to_string(),
+                label: None,
                 added_at: 1,
             });
             list.push(crate::storage::home::StoredFolder {
                 id: "f-alive".to_string(),
                 uri: tree_alive.to_string(),
                 name: "Alive".to_string(),
+                label: None,
                 added_at: 2,
             });
             Ok(())

@@ -14,6 +14,8 @@ export const nl = {
     'Deze map is niet gevonden. Heb je hem verplaatst of verwijderd, koppel hem dan opnieuw.',
   homeFolderLost: 'De map is niet bereikbaar. Koppel de map opnieuw.',
   homeFolderMenu: 'Menu voor {name}',
+  homeFolderRenameHint:
+    'Alleen de naam in de app verandert. De map op je apparaat blijft “{name}” heten.',
   homeFolderRemove: 'Verwijderen',
   homeFolderRemoveTitle: 'Map ‘{name}’ verwijderen?',
   homeFolderRemoveBody:

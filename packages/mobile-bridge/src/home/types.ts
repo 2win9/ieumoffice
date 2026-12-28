@@ -9,7 +9,10 @@ export type FileRef =
 
 export interface LinkedFolder {
   readonly id: string
+  /** The name to show: the one given in the app, else the folder's own. */
   readonly name: string
+  /** The folder's own name on the device, when the app shows another one. */
+  readonly originalName?: string
   readonly status: 'ok' | 'lost'
   readonly lostReason?: string
   readonly addedAt: number

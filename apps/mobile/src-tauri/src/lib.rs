@@ -316,6 +316,7 @@ pub fn run() {
             commands::home::update::mobile_app_update_start,
             commands::home::mobile_home_list_folders,
             commands::home::mobile_home_link_folder,
+            commands::home::mobile_home_rename_folder,
             commands::home::mobile_home_unlink_folder,
             commands::home::mobile_home_count_folder_entries,
             commands::home::mobile_home_list_folder,

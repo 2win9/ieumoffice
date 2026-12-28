@@ -12,6 +12,8 @@ export const ko = {
   homeFolderLostMissing: '폴더를 찾을 수 없습니다. 옮기거나 지웠다면 다시 연결해 주세요.',
   homeFolderLost: '폴더에 들어갈 수 없습니다. 폴더를 다시 연결해 주세요.',
   homeFolderMenu: '{name} 메뉴',
+  homeFolderRenameHint:
+    '앱에서 보이는 이름만 바뀝니다. 기기에 있는 폴더 이름은 “{name}” 그대로입니다.',
   homeFolderRemove: '빼기',
   homeFolderRemoveTitle: '{name} 폴더를 뺄까요?',
   homeFolderRemoveBody:
