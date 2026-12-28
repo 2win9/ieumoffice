@@ -24,6 +24,7 @@ import {
   type ProjectMemoryEditResult,
   type ProjectMemoryOp,
   type ProjectNotice,
+  type ProjectOverview,
   type ProjectSelection,
   type ProjectSettings,
   type ProjectSharedContext,
@@ -73,8 +74,10 @@ import {
   memoryHeader,
   type MemoryOpResult,
 } from './memory'
+import { documentsNow, type FilesOverview, type HandedDocument } from './overview'
 import {
   canonicalPath,
+  comparablePath,
   folderRefusal,
   isInsideFolder,
   locationRefusal,
@@ -147,11 +150,15 @@ export interface ContextFilesRequest {
   id: ProjectId
   root: string
   visibility: ProjectAiVisibility
+  /** Asks for the short list: whether the person makes this document. Never for an editor */
+  isMade?: (relPath: string) => boolean
 }
 
 export interface ContextFiles {
   files: ProjectFileEntry[]
   omitted: number
+  /** Only with `isMade` */
+  overview?: FilesOverview
 }
 
 /** The AI window a request's context is read for, as main sees it */
@@ -161,6 +168,17 @@ export interface ContextAsking {
   docPath: string | null
   /** Its document hides something from AIs right now, saved or not; null: nobody could say */
   hiding: boolean | null
+}
+
+/** A run without a window has no document of its own, like the project's tab */
+const NO_WINDOW: ContextAsking = { kind: 'home', docPath: null, hiding: false }
+
+interface ContextReading {
+  asking: ContextAsking | undefined
+  /** The short file list and the documents as they stand now */
+  overview: boolean
+  /** Nobody sees the notices: they stay for the next window, and no use is recorded */
+  unseen: boolean
 }
 
 export interface ProjectGuideDeps {
@@ -189,6 +207,8 @@ export interface ProjectGuideDeps {
     project: { id: ProjectId; root: string },
     asking: ContextAsking,
   ) => Promise<ProjectSharedContext>
+  /** The documents handed to the app in a project, as they stand now */
+  workNow?: (id: ProjectId) => readonly HandedDocument[] | Promise<readonly HandedDocument[]>
   /** At most one write of a project's use time per this long; default `PROJECT_TOUCH_WRITE_MS` */
   touchWriteMs?: number
 }
@@ -215,6 +235,9 @@ interface DataWriter {
 }
 
 export type BundleUpdateResult = { status: 'ok'; bundle: StoredBundle } | { status: BundleFailure }
+
+/** Why the app adds nothing to a project's instructions; `without`: it is used without them */
+export type RulesRefusal = 'missing' | 'without' | 'unwritable'
 
 export type DataUpdateOutcome =
   { status: 'ok'; written: boolean; text: string | null } | { status: 'unwritable' }
@@ -958,8 +981,29 @@ export class ProjectGuide {
    * root agent files are left out. A file changed outside the app gives one
    * "changed" notice, then its new hash is recorded. Shared content comes only as
    * `sharedForAi` allows it to the window that asks (`asking`; without it, none does).
+   * `overview` is for the project's own tab only.
    */
-  async readContext(id: ProjectId, asking?: ContextAsking): Promise<ProjectContextResult> {
+  readContext(
+    id: ProjectId,
+    asking?: ContextAsking,
+    { overview = false }: { overview?: boolean } = {},
+  ): Promise<ProjectContextResult> {
+    return this.contextOf(id, { asking, overview, unseen: false })
+  }
+
+  /**
+   * The same for a run that no window shows, as the project's tab would get it. Nobody would
+   * see that a file changed outside the app: the notice stays for the next window. Such a run
+   * writes no memory.
+   */
+  readContextWithoutWindow(id: ProjectId): Promise<ProjectContextResult> {
+    return this.contextOf(id, { asking: NO_WINDOW, overview: true, unseen: true })
+  }
+
+  private async contextOf(
+    id: ProjectId,
+    { asking, overview, unseen }: ContextReading,
+  ): Promise<ProjectContextResult> {
     const settings = this.read()
     const entry = this.entry(id, settings)
     if (!entry) return { status: 'unknown' }
@@ -979,7 +1023,9 @@ export class ProjectGuide {
       const assembled = await this.guard.holdData(root, BUNDLE_FILE, async () => {
         const known = this.read().trust[id] ?? record
         const found = assembleTrustedContext(await readHashedTexts(root), known, switches)
-        if (Object.keys(found.hashUpdates).length > 0) this.recordHashes(id, found.hashUpdates)
+        if (!unseen && Object.keys(found.hashUpdates).length > 0) {
+          this.recordHashes(id, found.hashUpdates)
+        }
         return found
       })
       instructions = assembled.instructions
@@ -990,14 +1036,20 @@ export class ProjectGuide {
 
     const unwritable = this.unwritable.has(id)
     if (unwritable) notices.push({ kind: 'unwritable' })
-    notices.push(...this.takeSyncNotice(id, root))
+    if (!unseen) notices.push(...this.takeSyncNotice(id, root))
 
     let files: ContextFiles = { files: [], omitted: 0 }
-    if (this.deps.contextFiles) {
-      const visibility = await this.aiVisibility(id)
-      if (visibility) files = await this.deps.contextFiles({ id, root, visibility })
+    let documents: ProjectOverview | undefined
+    const visibility = this.deps.contextFiles ? await this.aiVisibility(id) : null
+    if (this.deps.contextFiles && visibility) {
+      const request = { id, root, visibility }
+      if (overview) {
+        const isMade = await this.madeDocumentsOf(id)
+        files = await this.deps.contextFiles({ ...request, isMade })
+        documents = files.overview && (await this.overviewOf(files.overview, visibility, id))
+      } else files = await this.deps.contextFiles(request)
     }
-    this.touch(id)
+    if (!unseen) this.touch(id)
     const file = await readProjectFile(root)
     return {
       status: 'ok',
@@ -1010,10 +1062,39 @@ export class ProjectGuide {
         ...(shared ? { shared } : {}),
         files: files.files,
         filesOmitted: files.omitted,
-        canRemember: switches.memoryEnabled && trust === 'use' && !unwritable,
-        notices,
+        ...(documents ? { overview: documents } : {}),
+        canRemember: switches.memoryEnabled && trust === 'use' && !unwritable && !unseen,
+        notices: unseen ? [] : notices,
       },
     }
+  }
+
+  private keyOf(relPath: string): string {
+    return comparablePath(relPath, this.platform)
+  }
+
+  /** Whether a document is one the person makes, by the roles in `bundle.json` */
+  private async madeDocumentsOf(id: ProjectId): Promise<(relPath: string) => boolean> {
+    const documents = (await this.readBundle(id))?.bundle.documents ?? []
+    const made = documents.filter(({ role }) => role === 'made')
+    const keys = new Set(made.map(({ path }) => this.keyOf(path)))
+    return (relPath) => keys.has(this.keyOf(relPath))
+  }
+
+  private async overviewOf(
+    { made, ...overview }: FilesOverview,
+    visibility: ProjectAiVisibility,
+    id: ProjectId,
+  ): Promise<ProjectOverview> {
+    let handed: readonly HandedDocument[] = []
+    try {
+      handed = (await this.deps.workNow?.(id)) ?? []
+    } catch (error) {
+      console.warn(`[projects] work of ${id} left out of a request:`, error)
+    }
+    const isVisible = (relPath: string) => visibility.isVisible(relPath)
+    const documents = documentsNow(made, handed, isVisible, (path) => this.keyOf(path))
+    return { ...overview, documents }
   }
 
   /**
@@ -1127,6 +1208,52 @@ export class ProjectGuide {
     )
     if (result.status === 'ok') this.recordHashes(id, { instructions: hashText(text) })
     return result
+  }
+
+  /** Why nothing can be added to the instructions now; null when it can */
+  async rulesRefusal(id: ProjectId): Promise<RulesRefusal | null> {
+    if ((await this.folderOf(id)) === null) return 'missing'
+    if (this.trustState(id) !== 'use') return 'without'
+    return this.unwritable.has(id) ? 'unwritable' : null
+  }
+
+  /**
+   * Change `instructions.md` from its text right before the write ('' when there is none).
+   * `change` gives the new text, or null to leave the file alone.
+   */
+  async changeInstructions(
+    id: ProjectId,
+    change: (text: string) => string | null,
+  ): Promise<'ok' | RulesRefusal> {
+    const refusal = await this.rulesRefusal(id)
+    if (refusal) return refusal
+    const { instructionsFile } = PROJECT_FOLDER_NAMES
+    let done: 'ok' | RulesRefusal = 'ok'
+    const changeHeld = async (file: HeldDataFile): Promise<void> => {
+      const info = await file.stat()
+      const before = info ? await file.read() : ''
+      // Reading takes a file with a second name for absent, and one that is not UTF-8 would
+      // lose what it says: neither is written over.
+      if ((info && info.nlink > 1) || /[\0\uFFFD]/.test(before)) {
+        done = 'unwritable'
+        return
+      }
+      const after = change(before)
+      if (after === null) return
+      await file.write(after)
+      // As in `recordOwnBundle`: a change from outside not yet told is still told.
+      const hash = hashText(withoutBom(before))
+      const isTold = this.read().trust[id]?.hashes.instructions === hash
+      if (before.trim() === '' || isTold) {
+        this.recordHashes(id, { instructions: hashText(withoutBom(after)) })
+      }
+    }
+    // `contextOf` compares the hashes while it holds bundle.json, and must not see the new text
+    // with the old hash
+    const written = await this.writeWithIdentity(id, (data) =>
+      data.hold(BUNDLE_FILE, () => data.hold(instructionsFile, changeHeld)),
+    )
+    return written.status === 'ok' ? done : 'unwritable'
   }
 
   async addIgnore(id: ProjectId, relPath: string): Promise<ProjectWriteResult> {
@@ -1347,6 +1474,11 @@ export class ProjectGuide {
 
 /** Memory backups kept after a consolidation (spec 3) */
 export const MEMORY_BACKUPS_KEPT = 3
+
+/** As `readDataText` gives a text, which is what the trust record hashes */
+function withoutBom(text: string): string {
+  return text.startsWith('\uFEFF') ? text.slice(1) : text
+}
 
 function parseCreatedAt(text: string): string | null {
   try {

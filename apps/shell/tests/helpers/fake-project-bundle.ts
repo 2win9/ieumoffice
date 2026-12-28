@@ -217,8 +217,8 @@ export function fakeFolderBridge() {
   const listeners = new Set<(event: ProjectChangedEvent) => void>()
   const fake = {
     project: PROJECT as ProjectListItem | null,
-    changed: () => {
-      for (const listener of listeners) listener({ projectId: PROJECT.id, part: 'settings' })
+    changed: (part: ProjectChangedEvent['part'] = 'settings') => {
+      for (const listener of listeners) listener({ projectId: PROJECT.id, part })
     },
     listProjects: vi.fn(async () => (fake.project ? [fake.project] : [])),
     addIgnore: vi.fn(async () => ({ status: 'ok' })) as ReturnType<typeof vi.fn>,

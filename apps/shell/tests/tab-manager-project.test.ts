@@ -118,6 +118,37 @@ describe('opening', () => {
   })
 })
 
+describe('the mark for something to look at', () => {
+  it('is on the tab of that project only, until it is taken off', () => {
+    const first = manager.openProjectTab('p1', 'Sports day')
+    const other = manager.openProjectTab('p2', 'Trip')
+    manager.markProject('p1', true)
+    manager.markProject('no tab', true)
+    expect([tab(first)?.marked, tab(other)?.marked]).toEqual([true, undefined])
+    manager.markProject('p1', false)
+    expect(tab(first)).not.toHaveProperty('marked')
+  })
+
+  it('tells the strip only of a change', () => {
+    const changed = vi.fn()
+    manager = new TabManager(shell as never, changed, () => undefined)
+    manager.openProjectTab('p1', 'Sports day')
+    changed.mockClear()
+    manager.markProject('p1', false)
+    manager.markProject('p1', true)
+    manager.markProject('p1', true)
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('knows which projects are on the screen', () => {
+    manager.openProjectTab('p1', 'Sports day')
+    manager.openProjectTab('p2', 'Trip')
+    expect(manager.shownProjects()).toEqual(['p2'])
+    manager.openHomeTab()
+    expect(manager.shownProjects()).toEqual([])
+  })
+})
+
 describe('closing', () => {
   it('closes without a question and is not a closed document', async () => {
     const id = manager.openProjectTab('p1', 'Sports day')

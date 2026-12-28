@@ -11,6 +11,9 @@ import type { AiSettings } from '@genoffice/ai-provider/browser'
 import { useFirstConnectionNotice } from '../FirstConnectionNotice'
 import { useSubscriptionConnection, type SubscriptionConnection } from '../subscription-client'
 
+/** Talking with the person, or writing the documents they hand over: a project may use two AIs */
+export type ProjectAiUse = 'talk' | 'write'
+
 /** The tab's one view of the AI connection, for the panel and for [Tidy up] in the settings */
 export interface ProjectAi {
   connection: SubscriptionConnection
@@ -22,6 +25,9 @@ export interface ProjectAi {
   /** counts what was asked for while the notice is due: the panel, where it stands, unfolds */
   noticeAsked: number
   askNotice: () => void
+  /** the same for the way to connect an AI, and which of the two is meant */
+  connectAsked: { count: number; ai: ProjectAiUse }
+  askConnect: (ai: ProjectAiUse) => void
   openSettings: () => void
 }
 
@@ -33,6 +39,14 @@ export function ProjectAiProvider({ children }: { children: ReactNode }): ReactE
   const notice = useFirstConnectionNotice(connection.statuses)
   const [noticeAsked, setNoticeAsked] = useState(0)
   const askNotice = useCallback(() => setNoticeAsked((n) => n + 1), [])
+  const [connectAsked, setConnectAsked] = useState<ProjectAi['connectAsked']>({
+    count: 0,
+    ai: 'talk',
+  })
+  const askConnect = useCallback(
+    (ai: ProjectAiUse) => setConnectAsked(({ count }) => ({ count: count + 1, ai })),
+    [],
+  )
   const { settings, due: noticeDue, acknowledge: acknowledgeNotice } = notice
   const value = useMemo<ProjectAi>(
     () => ({
@@ -42,9 +56,20 @@ export function ProjectAiProvider({ children }: { children: ReactNode }): ReactE
       acknowledgeNotice,
       noticeAsked,
       askNotice,
+      connectAsked,
+      askConnect,
       openSettings: () => void window.aiOffice.openAiModelSettings().catch(() => undefined),
     }),
-    [connection, settings, noticeDue, acknowledgeNotice, noticeAsked, askNotice],
+    [
+      connection,
+      settings,
+      noticeDue,
+      acknowledgeNotice,
+      noticeAsked,
+      askNotice,
+      connectAsked,
+      askConnect,
+    ],
   )
   return <ProjectAiContext.Provider value={value}>{children}</ProjectAiContext.Provider>
 }

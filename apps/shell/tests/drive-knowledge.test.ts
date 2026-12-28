@@ -27,7 +27,8 @@ const file = (path: string): KbFile => ({
   sizeBytes: 10,
 })
 
-function setup(free: boolean) {
+/** `freeIn`: a window whose AI is another one than the app's */
+function setup(free: boolean, freeIn?: number) {
   const state = { free }
   const guard = createDriveRunGuard({
     documentOf: () => null,
@@ -36,7 +37,7 @@ function setup(free: boolean) {
   })
   const knowledge = createDriveKnowledge({
     isDriveCopy,
-    refusal: () => (state.free ? 'not for a free AI' : null),
+    refusal: (window) => (state.free || window === freeIn ? 'not for a free AI' : null),
     trackMaterials: guard.trackMaterials,
   })
   const contents = Object.assign(new EventEmitter(), { id: 7, isDestroyed: () => false })
@@ -47,7 +48,7 @@ function setup(free: boolean) {
 describe('starred Drive copies on a free connection', () => {
   it('are listed without anything of theirs, so the AI knows only that some exist', () => {
     const { knowledge } = setup(true)
-    const listed = knowledge.list([file(DRIVE), file(LOCAL)])
+    const listed = knowledge.list([file(DRIVE), file(LOCAL)], 7)
     expect(listed).toHaveLength(2)
     expect(listed[0]!.withheld).toBe(true)
     expect(JSON.stringify(listed)).not.toContain('salaries')
@@ -57,18 +58,26 @@ describe('starred Drive copies on a free connection', () => {
 
   it('are left out of the search and refused to a read, with the reason', () => {
     const { knowledge } = setup(true)
-    expect(knowledge.searchable([DRIVE, LOCAL])).toEqual([LOCAL])
-    expect(() => knowledge.assertReadable(DRIVE)).toThrow('not for a free AI')
-    expect(() => knowledge.assertReadable(LOCAL)).not.toThrow()
+    expect(knowledge.searchable([DRIVE, LOCAL], 7)).toEqual([LOCAL])
+    expect(() => knowledge.assertReadable(DRIVE, 7)).toThrow('not for a free AI')
+    expect(() => knowledge.assertReadable(LOCAL, 7)).not.toThrow()
+  })
+
+  it('go by the AI of the window that asks: a project may have a free one of its own', () => {
+    const { knowledge } = setup(false, 9)
+    expect(JSON.stringify(knowledge.list([file(DRIVE)], 9))).not.toContain('salaries')
+    expect(knowledge.searchable([DRIVE], 9)).toEqual([])
+    expect(() => knowledge.assertReadable(DRIVE, 9)).toThrow('not for a free AI')
+    expect(knowledge.searchable([DRIVE], 7)).toEqual([DRIVE])
   })
 })
 
 describe('starred Drive copies on another connection', () => {
   it('are listed, searched and read like any starred file', () => {
     const { knowledge } = setup(false)
-    expect(knowledge.list([file(DRIVE), file(LOCAL)])).toEqual([file(DRIVE), file(LOCAL)])
-    expect(knowledge.searchable([DRIVE, LOCAL])).toEqual([DRIVE, LOCAL])
-    expect(() => knowledge.assertReadable(DRIVE)).not.toThrow()
+    expect(knowledge.list([file(DRIVE), file(LOCAL)], 7)).toEqual([file(DRIVE), file(LOCAL)])
+    expect(knowledge.searchable([DRIVE, LOCAL], 7)).toEqual([DRIVE, LOCAL])
+    expect(() => knowledge.assertReadable(DRIVE, 7)).not.toThrow()
   })
 
   it('hold the window back from a free connection once one was read or quoted', () => {
@@ -93,7 +102,7 @@ describe('shell wiring (src/main/index.ts needs a running Electron, so the text 
 
   it('sends the list, the search and the read through it, and marks what was handed out', () => {
     expect(between("ipcMain.handle('kb:list'", "ipcMain.handle('kb:search'")).toContain(
-      'driveService?.knowledge.list(files)',
+      'driveService?.knowledge.list(files, event.sender.id)',
     )
     const search = between("ipcMain.handle('kb:search'", "ipcMain.handle('kb:read'")
     const filtered = search.indexOf('driveService?.knowledge.searchable(')
@@ -104,7 +113,7 @@ describe('shell wiring (src/main/index.ts needs a running Electron, so the text 
     expect(search.indexOf('return hits')).toBeGreaterThan(marked)
 
     const read = between("ipcMain.handle('kb:read'", "ipcMain.handle('kb:new-conversation'")
-    const refused = read.indexOf('driveService?.knowledge.assertReadable(path)')
+    const refused = read.indexOf('driveService?.knowledge.assertReadable(path, owner)')
     const page = read.indexOf('readKnowledgeOrProjectPage(')
     const noted = read.indexOf('driveService?.knowledge.noteRead(event.sender, [path])')
     expect(refused).toBeGreaterThan(0)
@@ -124,15 +133,17 @@ describe('shell wiring (src/main/index.ts needs a running Electron, so the text 
   })
 
   it('asks the checks again for a tool result an ACP agent takes inside its turn, in all three', () => {
-    for (const path of [
-      '../../docs/src/main/ai-turn.ts',
-      '../../sheets/src/main/sheets-main.ts',
-      '../../slides/src/main/ai-ipc.ts',
-    ]) {
+    const checks = {
+      // this one ends the run as well (tested in docs' ai-turn.test.ts)
+      '../../docs/src/main/ai-turn.ts': 'lateRefusal = refusalNow()',
+      '../../sheets/src/main/sheets-main.ts': 'return checkedToolResult(',
+      '../../slides/src/main/ai-ipc.ts': 'return checkedToolResult(',
+    }
+    for (const [path, check] of Object.entries(checks)) {
       const text = src(path)
       const at = text.indexOf('onAcpToolCall: async (toolCall')
       expect(at, path).toBeGreaterThan(0)
-      expect(text.slice(at, at + 1200), path).toContain('return checkedToolResult(')
+      expect(text.slice(at, at + 1200), path).toContain(check)
     }
   })
 

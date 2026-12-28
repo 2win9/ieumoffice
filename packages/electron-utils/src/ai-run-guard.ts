@@ -35,13 +35,18 @@ export function setAiRunGuard(name: string, next: AiRunGuard | null): void {
   else guards.delete(name)
 }
 
-/** The first refusal any check gives for this run, or null when it may go */
-export function aiRunRefusal(input: AiRunGuardInput): string | null {
-  for (const guard of guards.values()) {
-    const refusal = guard(input)
-    if (refusal) return refusal
+/** The first refusal any check gives for this run with the check's name, or null when it may go */
+export function aiRunRefusedBy(input: AiRunGuardInput): { by: string; text: string } | null {
+  for (const [by, guard] of guards) {
+    const text = guard(input)
+    if (text) return { by, text }
   }
   return null
+}
+
+/** The text of the first refusal, or null when the run may go */
+export function aiRunRefusal(input: AiRunGuardInput): string | null {
+  return aiRunRefusedBy(input)?.text ?? null
 }
 
 /**

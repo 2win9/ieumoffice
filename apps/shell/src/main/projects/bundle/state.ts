@@ -50,6 +50,13 @@ export interface ProposalState {
   items: ProposedItem[]
 }
 
+/** One sentence for the instructions an AI proposed (`work/rule-cards.ts`) */
+export interface RuleState {
+  id: string
+  state: 'open' | 'taken' | 'dismissed'
+  text: string
+}
+
 export interface LastCounts {
   /** Places that hold an old value */
   old: number
@@ -68,6 +75,8 @@ export interface ProjectState {
   moves: string[]
   /** Oldest first */
   proposals: ProposalState[]
+  /** Oldest first */
+  rules: RuleState[]
 }
 
 export interface StateDeps {
@@ -123,6 +132,11 @@ const isProposal = ({ id, state, items }: Raw) =>
       isAbsentOr(item.from, isText),
   )
 
+const isRule = ({ id, state, text }: Raw) =>
+  isValidProjectId(id) &&
+  (state === 'open' || state === 'taken' || state === 'dismissed') &&
+  isText(text)
+
 function projectOf(value: unknown): ProjectState {
   const raw = objectOf(value)
   const { old, unconfirmed } = objectOf(raw.counts)
@@ -136,6 +150,7 @@ function projectOf(value: unknown): ProjectState {
     cells: tableOf(raw.cells, (id, cell) => isValidProjectId(id) && isValue(cell)),
     moves: Array.isArray(raw.moves) ? raw.moves.filter(isPath) : [],
     proposals: listOf(raw.proposals).filter(isProposal) as unknown as ProposalState[],
+    rules: listOf(raw.rules).filter(isRule) as unknown as RuleState[],
   }
 }
 
@@ -158,6 +173,7 @@ export class BundleState {
     projects.set(projectId, state)
     change(state)
     state.proposals.splice(0, state.proposals.length - PROPOSALS_KEPT)
+    state.rules.splice(0, state.rules.length - PROPOSALS_KEPT)
     this.writeSoon()
   }
 

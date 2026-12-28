@@ -81,9 +81,24 @@ Khi xong, ứng dụng đọc lại tài liệu và cho biết còn sót gì. �
 - Giá trị cũng xuất hiện trong tài liệu có phần ẩn khỏi AI thì không được gửi. Khi ứng dụng không thể chắc chắn, ví dụ vì một tài liệu khác có thay đổi chưa lưu, yêu cầu đó được gửi đi mà không kèm nội dung dùng chung nào.
 - Hãy nói trong trò chuyện của dự án rằng có gì đó đã đổi, như "sự kiện dời sang ngày 21 tháng 3", AI sẽ đề xuất trên thẻ **Đổi nội dung dùng chung**. Nội dung dùng chung chỉ đổi khi bạn nhấn **Đổi và xem chỗ cần thống nhất**, còn tài liệu chỉ đổi khi bạn thống nhất chúng.
 
+## Giao việc
+
+Trong trò chuyện của dự án, hãy nói chẳng hạn "Dựa vào tài liệu hội thảo mùa xuân năm ngoái, chuẩn bị tài liệu cho năm nay". AI chia công việc thành từng tài liệu, và ứng dụng viết chúng thành các tệp mới. Các tài liệu bạn đang có không bị thay đổi. Mỗi lần bạn có thể giao tối đa tám tài liệu Hangul, Word, Excel, PowerPoint và Markdown.
+
+- Khi có từ hai tài liệu trở lên, hoặc có giá trị cần đưa vào nội dung dùng chung, màn hình **Hãy kiểm tra trước khi bắt đầu** sẽ mở ra trước. Dùng **Bỏ** với tài liệu bạn không cần và **Sửa** với ngày hoặc địa điểm, rồi nhấn **Bắt đầu**. Trước đó không có gì được viết. Nếu chỉ có một tài liệu thì việc viết bắt đầu ngay.
+- **Lần lượt** viết xong một tài liệu rồi mới viết tài liệu tiếp theo. **Cùng lúc** xong sớm hơn nhưng hạn mức gói đăng ký cũng hết nhanh hơn, và các tài liệu còn lại sẽ chờ nếu máy thiếu bộ nhớ. AI miễn phí, AI chạy trên máy của bạn, Antigravity và GitHub Copilot chỉ viết mỗi lần một tài liệu.
+- Việc viết vẫn tiếp tục khi bạn mở tài liệu khác hoặc đóng tab của dự án. Các hàng trong **Tài liệu bạn soạn** cho biết mỗi tài liệu đã đến đâu, và **Dừng** sẽ dừng tài liệu đó.
+- Khi có điều không tệp nào ghi, AI hỏi một lần cho mỗi tài liệu. Nhấn **Trả lời** ở hàng của tài liệu. Những gì bạn không trả lời sẽ được ghi là ○○○ trong tài liệu.
+- Nếu hết hạn mức hoặc kết nối không thể tiếp tục, các tài liệu đang viết bằng AI đó sẽ dừng. Ứng dụng không tự đổi sang AI khác, và dù hạn mức đã được đặt lại, không có gì chạy tiếp cho đến khi bạn nhấn **Tiếp tục**.
+- Đóng ứng dụng thì công việc cũng dừng. Ứng dụng hỏi một lần nếu vẫn đang viết tài liệu. Lần mở sau, các tài liệu đã dừng vẫn còn đó, và những tài liệu đã tạo xong không bị tạo lại.
+- Tài liệu đã xong được đánh dấu **Tài liệu mới** cho đến khi bạn mở. Hãy mở ra và kiểm tra xem những gì AI viết có đúng không.
+- AI viết tài liệu chỉ đọc các tệp của dự án này. Nó không tìm kiếm trên web hay thêm ảnh được, và không dùng máy chủ MCP hay kỹ năng nào của bạn.
+- Tài liệu mới được lưu ở cấp trên cùng của thư mục dự án. Phần đang viết dở và câu trả lời của bạn chỉ nằm trên máy này cho đến khi tài liệu được tạo xong.
+
 ## Chỉ dẫn và ghi nhớ
 
 - **Chỉ dẫn** là các quy tắc của dự án này, chẳng hạn "Viết báo cáo dạng gạch đầu dòng, và không bao giờ viết tắt tên cơ quan". Hãy viết chúng trong phần cài đặt của dự án rồi nhấn **Lưu**. Nếu ở cấp trên cùng của thư mục có `AGENTS.md` hoặc `CLAUDE.md`, các tệp này cũng được đọc, và bạn có thể tắt chúng trong phần cài đặt của dự án.
+- Khi phần hướng dẫn còn trống, bạn có thể dùng **Soạn nháp bằng AI**. AI đọc phần đầu của các tài liệu bạn chọn rồi đề xuất những câu nói về cách bạn làm việc; bạn chọn câu, sửa nếu cần rồi thêm vào. Trong trò chuyện của dự án, một yêu cầu như "Từ nay đừng ghi tên người liên hệ trong thông báo" sẽ làm hiện thẻ **Thêm câu này vào hướng dẫn?** Dù theo cách nào, hướng dẫn chỉ thay đổi khi bạn nhấn nút.
 - **Ghi nhớ** là những ghi chú AI viết trong lúc trò chuyện: sự thật, sở thích và quyết định sẽ có ích về sau, mỗi điều một dòng kèm ngày. Mỗi lần AI viết một ghi chú, bảng AI hiện "Đã ghi nhớ: …" kèm nút **Xóa**. Nếu ghi chú đó đã bị xóa, dòng đó hiện "Đã xóa ghi nhớ: …" và không có nút **Xóa**. AI không hỏi bạn trước.
 - Khi ghi nhớ dài ra, bảng AI hiện "Bộ nhớ đã dài" kèm nút **Sắp xếp gọn**. Nhấn vào sẽ gộp các ghi chú trùng lặp hoặc đã cũ. Bản trước đó vẫn được giữ lại, và **Hoàn tác** sẽ khôi phục nó. Việc sắp xếp chỉ diễn ra khi bạn nhấn nút, và dùng một yêu cầu AI.
 - Trong phần cài đặt của dự án, bạn có thể xóa ghi chú, sửa toàn bộ ghi nhớ và tắt ghi nhớ. Khi tắt, không có gì mới được ghi thêm, còn ghi nhớ hiện có vẫn được đọc.
@@ -113,6 +128,7 @@ Khi xong, ứng dụng đọc lại tài liệu và cho biết còn sót gì. �
 **Cài đặt** ở phía trên tab của dự án mở các phần sau.
 
 - **Chung**: tên (đổi tên dự án không đổi tên thư mục), đường dẫn thư mục, **Mở trong File Explorer** (trên máy Mac là **Hiện trong Finder**), trạng thái, và việc AI có đọc `AGENTS.md`, `CLAUDE.md` và lưu ghi nhớ hay không. Khi dự án đang dùng mà không theo chỉ dẫn, nút **Dùng cả chỉ dẫn** sẽ hiện ra.
+- **Giao việc**: có cho xem kế hoạch trước khi bắt đầu hay không, thứ tự viết và số tài liệu viết cùng lúc, có giữ cho máy không ngủ trong khi viết hay không, và thông báo. Trong **AI sử dụng**, bạn có thể chọn một AI cho phần trò chuyện của dự án này và một AI khác để viết tài liệu. Các cài đặt này chỉ nằm trên máy này.
 - **Chỉ dẫn**: ô viết chỉ dẫn, cùng `AGENTS.md` và `CLAUDE.md` được đọc kèm.
 - **Ghi nhớ**: danh sách ghi chú, **Sửa tất cả** và **Sắp xếp gọn**.
 - **Tệp**: các tệp AI nhìn thấy và những tệp được giữ khỏi AI. Nhấp vào tên tệp để mở tệp đó.

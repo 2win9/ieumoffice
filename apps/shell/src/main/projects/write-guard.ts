@@ -151,6 +151,8 @@ export class ProjectWriteGuard {
     const target = this.dataPath(root, relPath)
     return this.serialize(target, async () => {
       const existing = await this.prepareData(root, relPath, false)
+      // the readers take such a file for absent: its text must not come in this way either
+      if (existing && existing.nlink > 1) throw new ProjectWriteRefused('hard-link', target)
       const current = existing ? await readFile(target, 'utf8') : null
       const next = await change(current)
       if (next === null || next === undefined) return { written: false, text: current }

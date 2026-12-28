@@ -663,6 +663,8 @@ export {
   proposalIdOf,
   windowProjectFolderBridge,
 } from './project-skill'
+export { ruleIdOf } from './project-work-tools'
+export type { DocumentRequests, RuleProposals } from './project-work-tools'
 export type {
   CreateProjectRunOptions,
   PanelProjectSkillOptions,
@@ -771,6 +773,7 @@ export {
   type QuestionCardStatus,
   type QuestionCardSubmission,
 } from './AiQuestionCard'
+export { QuestionFields, useQuestionForm, type QuestionForm } from './question-form'
 export {
   AiQuestionReceipt,
   isQuestionToolActivity,

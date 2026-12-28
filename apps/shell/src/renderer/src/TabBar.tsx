@@ -24,6 +24,7 @@ import iconVideo from './assets/file-video.svg'
 import iconVoice from './assets/file-voice.svg'
 import type { RecordingNow } from '../../shared/voice-api'
 import { voiceNotesOffered } from '../../shared/voice-notes-query'
+import { projectTabText } from './i18n/project-tab'
 import { voiceText } from './i18n/strings-voice'
 
 declare global {
@@ -635,6 +636,13 @@ export function TabBar({ split, filePanel = null }: TabBarProps) {
                 <span className="tab-title">
                   {tab.kind === 'home' ? productName(lang) : tab.title}
                 </span>
+              )}
+              {tab.marked && (
+                <span
+                  className="tab-mark"
+                  role="img"
+                  aria-label={projectTabText(lang, 'workSigns', 'tabMark')}
+                />
               )}
               {tab.recording && <span className="tab-recording">{recordingText}</span>}
               {tab.closable && (

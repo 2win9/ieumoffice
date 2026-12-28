@@ -81,9 +81,24 @@ No fim, o app lê os documentos de novo e diz o que sobrou. Ele não procura o q
 - Um valor que também está escrito em um documento com partes ocultas da IA não é enviado. Quando o app não tem como ter certeza, por exemplo porque outro documento tem alterações não salvas, o pedido vai sem nenhum conteúdo comum.
 - Diga na conversa do projeto que algo mudou, como "o evento passou para 21 de março", e a IA propõe isso em um cartão **Alterar o conteúdo comum**. O conteúdo comum só muda quando você clica em **Alterar e ver lugares a uniformizar**, e os documentos, só quando você os uniformiza.
 
+## Delegar trabalho
+
+Na conversa do projeto, escreva algo como "Prepare os documentos deste ano a partir da oficina de primavera do ano passado". A IA divide o trabalho em documentos, e o app os escreve como arquivos novos. Os documentos que você já tem não são alterados. Você pode delegar até oito documentos do Hangul, Word, Excel, PowerPoint e Markdown de uma vez.
+
+- Com dois ou mais documentos, ou com valores para o conteúdo comum, **Verifique antes de começar** abre primeiro. Use **Remover** em um documento que você não quer e **Editar** em uma data ou um local, e clique em **Começar**. Nada é escrito antes disso. Um documento sozinho começa na hora.
+- **Um após o outro** termina um documento antes do próximo. **Ao mesmo tempo** termina antes, mas também gasta mais rápido o limite da sua assinatura, e os outros documentos esperam se faltar memória no PC. As IAs grátis, as IAs do seu próprio PC, o Antigravity e o GitHub Copilot escrevem um documento de cada vez.
+- A escrita continua enquanto você abre outros documentos ou fecha a aba do projeto. As linhas em **Documentos que você prepara** mostram em que ponto cada um está, e **Parar** interrompe a escrita.
+- Quando algo não está em nenhum dos arquivos, a IA pergunta uma vez por documento. Clique em **Responder** na linha dele. O que você deixar sem resposta fica no documento como ○○○.
+- Se um limite for atingido ou uma conexão for bloqueada, os documentos escritos com aquela IA param. Nenhuma outra IA assume sozinha, e nada recomeça até você clicar em **Retomar**, mesmo quando o limite já foi liberado.
+- Fechar o app interrompe o trabalho. Se ainda houver documentos sendo escritos, o app pergunta uma vez. Na próxima vez que você o abrir, os documentos parados continuam lá, e os que já foram criados não são criados de novo.
+- Um documento terminado leva a marca **Documento novo** até você abri-lo. Abra-o e verifique se o que a IA escreveu está certo.
+- A IA que escreve os documentos lê só os arquivos deste projeto. Ela não pode pesquisar na web nem adicionar fotos, e não usa seus servidores MCP nem suas habilidades.
+- Os documentos novos são salvos na raiz da pasta do projeto. O que já foi escrito e suas respostas ficam só neste PC até o documento ser criado.
+
 ## Instruções e memória
 
 - As **instruções** são as regras deste projeto, como "Escreva os relatórios em tópicos e nunca abrevie o nome da organização". Escreva-as nas configurações do projeto e clique em **Salvar**. Se a raiz da pasta tiver `AGENTS.md` ou `CLAUDE.md`, eles também são lidos, e você pode desativá-los nas configurações do projeto.
+- Enquanto as instruções estiverem vazias, você pode usar **Fazer rascunho com IA**. A IA lê o começo dos documentos que você escolher e sugere frases sobre como você trabalha; você as escolhe, altera e adiciona. Na conversa do projeto, um pedido como "De agora em diante, deixe o nome do contato fora dos avisos" mostra um cartão **Adicionar isto às instruções?** Nos dois casos, as instruções só mudam quando você clica no botão.
 - A **memória** são anotações que a IA faz durante as conversas: fatos, preferências e decisões que vão ajudar depois, uma por linha, com a data. Cada vez que ela anota algo, o painel de IA mostra "Memorizado: …" com um botão **Apagar**. Se essa anotação já foi excluída, a linha mostra "Memória apagada: …" e não tem o botão **Apagar**. Ela não pede sua permissão antes.
 - Quando a memória fica longa, o painel de IA mostra "A memória ficou longa" com **Organizar**. Clicar nele junta as anotações repetidas ou desatualizadas. A versão anterior é guardada, e **Desfazer** a traz de volta. A organização só acontece quando você clica no botão, e ela envia um pedido à IA.
 - Nas configurações do projeto você pode excluir anotações, editar a memória inteira e desativá-la. Desativada, nada novo é anotado e a memória existente continua sendo lida.
@@ -113,6 +128,7 @@ No fim, o app lê os documentos de novo e diz o que sobrou. Ele não procura o q
 **Configurações**, no alto da aba do projeto, abre o seguinte.
 
 - **Geral**: o nome (renomeá-lo não renomeia a pasta), o caminho da pasta, **Abrir no Explorador de Arquivos** (no Mac, **Mostrar no Finder**), o estado e se a IA lê `AGENTS.md` e `CLAUDE.md` e guarda memória. Quando o projeto é usado sem instruções, aparece **Usar também as instruções**.
+- **Delegar trabalho**: se o plano aparece antes de começar, a ordem de escrita e quantos documentos ao mesmo tempo, se o PC deve ficar sem entrar em suspensão durante a escrita, e os avisos. Em **IA a usar** você pode escolher uma IA para a conversa deste projeto e outra para escrever documentos. Essas configurações ficam só neste PC.
 - **Instruções**: a caixa de instruções e os `AGENTS.md` e `CLAUDE.md` lidos junto com ela.
 - **Memória**: a lista de anotações, **Editar tudo** e **Organizar**.
 - **Arquivos**: os arquivos que a IA vê e os que ficam escondidos dela. Clique no nome de um arquivo para abri-lo.

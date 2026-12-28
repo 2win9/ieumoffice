@@ -22,6 +22,11 @@ import {
   type SlideTemplateEffect,
 } from '@genoffice/pipelines/slides/templates'
 import {
+  buildDesignSheet,
+  STYLE_SKILL_STRUCTURE,
+  styleWithRequests,
+} from '@genoffice/pipelines/slides/writer-prompt'
+import {
   REPLY_COMMENT_TOOL,
   commentForModel,
   executeReplyCommentTool,
@@ -41,7 +46,6 @@ import {
   builtinTemplateById,
   normalizeRequestText,
   resolveAppliedTemplate,
-  styleWithRequests,
   withAddedRequest,
   type AppliedTemplate,
   type TemplateSelectionState,
@@ -62,8 +66,6 @@ import {
   specJsonOf,
   specText,
 } from './deck-writer'
-import { buildPageSystemPrompt } from './page-system-prompt'
-import { STYLE_SKILL_STRUCTURE } from './style-skill-prompt'
 import type { SlidesAiFontRoles } from '@genoffice/ui/slides-ai-fonts'
 
 /**
@@ -3048,16 +3050,20 @@ async function executeTool(
         state.lastStyleBasedOn = template?.basedOn
       }
       return {
-        output: [
-          '# Design sheet',
-          'Every page you pass to write_slides follows this sheet. Where it says to output one JSON object, pass that object as the page spec instead of writing it in your reply. "Available images" are the URLs image_search returned.',
-          `## Deck style (the same on every page)\n${deckStyle}${settingFonts ? defaultFontsPageNote(settingFonts) : ''}`,
-          ...(pageGuide ? [pageGuide] : []),
-          ...skeletons,
-          `## Page spec\n${buildPageSystemPrompt({ canvasW: 1280, canvasH: 720, templateDevices: template?.basedOn !== undefined, templateEffects: effects })}`,
-          'Content pages of one deck do not repeat a layout. Use only real names, figures and facts from the conversation, the attachments and your searches.' +
+        output: buildDesignSheet({
+          style: `${deckStyle}${settingFonts ? defaultFontsPageNote(settingFonts) : ''}`,
+          blocks: [...(pageGuide ? [pageGuide] : []), ...skeletons],
+          page: {
+            canvasW: 1280,
+            canvasH: 720,
+            templateDevices: template?.basedOn !== undefined,
+            templateEffects: effects,
+          },
+          images: '"Available images" are the URLs image_search returned.',
+          rules:
+            'Content pages of one deck do not repeat a layout. Use only real names, figures and facts from the conversation, the attachments and your searches.' +
             note,
-        ].join('\n\n'),
+        }),
         mutated: false,
         summary: t('aiStageStyleDone'),
       }

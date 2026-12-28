@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./folder-api": "./src/folder-api.ts",
     "./bundle-api": "./src/bundle-api.ts",
+    "./work-api": "./src/work-api.ts",
     "./align-marks": "./src/align-marks.ts"
   },
   "scripts": {

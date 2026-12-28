@@ -80,7 +80,12 @@ import menuVoiceIcon2x from './assets/menu-voice@2x.png?asset'
 import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
 import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
-import { DEV_USER_DATA_DIR_NAME, PRODUCT_CONTACT_EMAIL, productName } from '@genoffice/i18n'
+import {
+  DEV_USER_DATA_DIR_NAME,
+  PRODUCT_APP_ID,
+  PRODUCT_CONTACT_EMAIL,
+  productName,
+} from '@genoffice/i18n'
 import {
   DEFAULT_SAVE_DIR_KEY,
   defaultSaveDirFallback,
@@ -274,7 +279,7 @@ import { createOpenDocumentsControl, createOpenTargetResolver } from './mcp/open
 import { createDiagramControl } from './mcp/diagram-bridge'
 import { createWhiteboardControl } from './mcp/whiteboard-bridge'
 import { sanitizeFileBase } from './mcp/file-base'
-import { createFileViaCli } from './mcp/headless-cli'
+import { createFileViaCli, markdownDocxViaCli } from './mcp/headless-cli'
 import {
   configureSheetsRuntime,
   exportSheetsPdfHeadless,
@@ -283,6 +288,7 @@ import {
   hasQueuedWorkbookForView,
   installSheetsMenu,
   markSheetsShuttingDown,
+  resetSheetsShuttingDown,
   notifyQueuedWorkbookLoadFailed,
   nudgeQueuedWorkbook,
   queueWorkbookForView,
@@ -707,6 +713,8 @@ import {
 } from './projects/project-ipc'
 import { createProjectWorkspace, isInProjectFolder } from './projects/project-workspace'
 import { ProjectBundles } from './project-bundles'
+import { ShellProjectWork } from './project-work'
+import { workHoldsQuit, workSystemIsEnding } from './projects/work/ask-before-closing'
 import { forgetAiRun, noteAiRun } from '@genoffice/electron-utils/ai-activity'
 import { PROJECT_UNAVAILABLE, ProjectFolderTools, type DownloadAsk } from './projects/project-tools'
 import {
@@ -932,6 +940,9 @@ if (!app.isPackaged) {
     // are this product's own: a profile of the upstream app is never adopted.
     app.setPath('userData', join(app.getPath('appData'), DEV_USER_DATA_DIR_NAME))
   }
+} else if (process.platform === 'win32' && !process.windowsStore) {
+  // the Store gives its package an id of its own
+  app.setAppUserModelId(PRODUCT_APP_ID)
 }
 
 /**
@@ -1083,20 +1094,8 @@ function bundledCliRunner(): ReturnType<typeof createCliRunner> {
  * a create_document asked in a project's tab (spec 6): the file reaches the
  * project folder only through its write guard, after the conversion succeeded.
  */
-async function markdownDocxBytes(markdown: string): Promise<Uint8Array> {
-  const dir = mkdtempSync(join(tmpdir(), 'ieumoffice-kb-docx-'))
-  try {
-    const out = join(dir, 'document.docx')
-    await createFileViaCli(bundledCliRunner(), {
-      type: 'docx',
-      input: { name: 'content.md', content: markdown },
-      out,
-    })
-    return new Uint8Array(readFileSync(out))
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
+const markdownDocxBytes = (markdown: string, signal?: AbortSignal): Promise<Uint8Array> =>
+  markdownDocxViaCli(bundledCliRunner(), markdown, signal)
 
 configureDocsRuntime({
   preloadPath: join(DOCS_OUT, 'preload', 'index.js'),
@@ -1292,6 +1291,7 @@ const publishOpenDocumentsIfOwner = (paths: readonly string[]) => {
 function publishAllOpenDocuments(): void {
   publishOpenDocumentsIfOwner([...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()])
   projectBundles.tabsChanged()
+  projectWork.tabsChanged()
 }
 setDetachedChangedListener(() => {
   publishAllOpenDocuments()
@@ -1357,6 +1357,7 @@ let mainHeartbeat: HeartbeatHandle | null = null
 const endForOsSession = createOsSessionEnd({
   markShuttingDown: () => {
     systemIsEnding()
+    workSystemIsEnding()
     appQuitting = true
     markSheetsShuttingDown()
     markAppShuttingDown()
@@ -5866,7 +5867,7 @@ function applyPendingDir(wcId: number, filePath: string): string {
     return filePath
   }
   afterFileMoved(filePath, target)
-  projectBundles.moved(filePath, target)
+  projectFileMoved(filePath, target)
   return target
 }
 
@@ -5938,7 +5939,13 @@ function fileTargetSources(): FileTargetSources {
 /** a folder moved/renamed: re-key every tracked file that lived under it */
 function afterFolderMoved(oldDir: string, newDir: string, filesBefore: readonly string[]): void {
   for (const file of filesBefore) afterFileMoved(file, rebasePath(file, oldDir, newDir))
-  projectBundles.moved(oldDir, newDir)
+  projectFileMoved(oldDir, newDir)
+}
+
+/** The projects' linked documents and the work in them follow: once for a folder */
+function projectFileMoved(oldPath: string, newPath: string): void {
+  projectBundles.moved(oldPath, newPath)
+  projectWork.moved(oldPath, newPath)
 }
 
 const folderWatchers = new Map<string, FolderWatcher>()
@@ -6557,6 +6564,8 @@ function createShellWindow(): void {
   win.on('focus', () => {
     tabManager?.refreshActiveTargets()
     tabManager?.focusActiveView()
+    projectBundles.looked()
+    projectWork.looked()
   })
 
   const manager = new TabManager(
@@ -6566,6 +6575,7 @@ function createShellWindow(): void {
       syncShellWindowTitle()
       publishOpenDocumentsIfOwner([...manager.openFilePaths(), ...detachedFilePaths()])
       projectBundles.tabsChanged()
+      projectWork.tabsChanged()
       refreshDocumentLinkMenu()
       pushHwpRecoveryTitles(manager)
       noteLiveSession()
@@ -7813,6 +7823,7 @@ function projectFolderServices(): ProjectFolderRuntime {
       list: projectFileLister,
     }),
     sharedForAi: (project, asking) => projectBundles.service.sharedForAi(project, asking),
+    workNow: (projectId) => projectWork.now(projectId),
   })
   const chats = new ProjectChatStore({ guide, trash: (path) => shell.trashItem(path) })
   const scopes = new KbRunScopes()
@@ -7827,6 +7838,7 @@ function projectFolderServices(): ProjectFolderRuntime {
     listCloudOnly: projectListCloudOnly,
     listFiles: projectFileLister,
     askDownload: (ask) => askProjectDownload(ask),
+    noteGiven: (owner, paths) => projectWork.noteGiven(owner, paths),
   })
   projectFolderRuntime = { guide, chats, tools, scopes }
   return projectFolderRuntime
@@ -7899,13 +7911,19 @@ async function projectMessageBox(owner: number, options: MessageBoxOptions): Pro
   return result.response
 }
 
-/** "'<file>' is not on this PC; download it?" over the asking window (spec 5.8) */
-async function askProjectDownload(ask: DownloadAsk): Promise<boolean> {
-  const response = await projectMessageBox(
-    ask.owner,
-    downloadPromptOptions(currentLang(), ask.fileName),
-  )
-  return response === 0
+/**
+ * "'<file>' is not on this PC; download it?" over the asking window (spec 5.8). Work without a
+ * window asks over the app's, and nobody agreed when there is none.
+ */
+async function askProjectDownload({ owner, fileName }: DownloadAsk): Promise<boolean> {
+  const window =
+    typeof owner === 'number'
+      ? owner
+      : shellWindow && !shellWindow.isDestroyed()
+        ? shellWindow.webContents.id
+        : null
+  if (window === null) return false
+  return (await projectMessageBox(window, downloadPromptOptions(currentLang(), fileName))) === 0
 }
 
 const PROJECT_EDITOR_KINDS = new Set<string>(PROJECT_EDITORS.filter((kind) => kind !== 'home'))
@@ -7947,6 +7965,7 @@ function trackProjectContents(contents: WebContents): void {
     projectFolderIpc?.forget(id)
     projectWorkspace.forget(id)
     projectBundles.forget(id)
+    projectWork.forget(id)
     forgetAiRun(id)
   })
   contents.on('did-start-navigation', (details) => {
@@ -7954,6 +7973,7 @@ function trackProjectContents(contents: WebContents): void {
     projectFolderIpc?.reset(id)
     projectWorkspace.reset(id)
     projectBundles.forget(id)
+    projectWork.forget(id)
     forgetAiRun(id)
   })
 }
@@ -8014,10 +8034,53 @@ const projectBundles = new ProjectBundles({
   send: sendToContents,
   alignMarksChanged: (path) => projectFolderIpc?.alignMarksChanged(path),
   letGoOfFile: letGoOfDeckFile,
+  projectShownAnew: (projectId) => projectWork.sharedChanged(projectId),
 })
+
+/** The documents a person handed to the AI in a project */
+const projectWork = new ShellProjectWork({
+  settingsPath: APP_SETTINGS_PATH,
+  aiSettingsPath: () => join(app.getPath('userData'), 'ai-settings.json'),
+  readAiSettings: () => readStoredAiSettings(),
+  projects: () => projectFolderServices(),
+  projectIpc: () => projectFolderIpc,
+  bundles: () => projectBundles.service,
+  placer: newDocuments,
+  files: projectFileLister,
+  resolveCloudOnly: projectListCloudOnly,
+  cli: () => bundledCliRunner(),
+  docxFromMarkdown: (markdown, signal) => markdownDocxBytes(markdown, signal),
+  documentWritten: (path) => {
+    recordRecentFile(path)
+    fileIndexer?.refresh()
+  },
+  drive: () => driveService,
+  tabs: () => tabManager,
+  shellWindow: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow : null),
+  revealShell: () => revealShellWindow(),
+  contentsOf: (id) => {
+    const contents = webContents.fromId(id)
+    return contents && !contents.isDestroyed() ? contents : null
+  },
+  windowOf: projectWindowOf,
+  openTab: (projectId) => projectWorkspace.openPage(projectId),
+  track: trackProjectContents,
+  send: sendToContents,
+  quitIsOff: () => resetSheetsShuttingDown(),
+  language: () => currentLang(),
+})
+
+/** The AI settings a window asks with: a project's own tab may have an AI of its own */
+function aiSettingsAsked(window?: number): AiSettings {
+  const asking = window === undefined ? null : projectWindowOf(window)
+  return asking?.kind === 'project'
+    ? projectWork.talkSettings(asking.projectId)
+    : readStoredAiSettings()
+}
 
 function registerProjectFolderChannels(): void {
   projectBundles.registerIpc()
+  projectWork.registerIpc()
   projectFolderIpc = registerProjectFolderIpc({
     services: projectFolderServices,
     handle: (channel, handler) =>
@@ -8067,7 +8130,14 @@ function registerProjectFolderChannels(): void {
       if (part === 'settings') void projectWorkspace.refreshTitles(projectId)
       if (part === 'settings') projectBundles.projectChanged(projectId)
     },
-    noteRun: noteAiRun,
+    noteRun: (sender, active) => {
+      noteAiRun(sender, active)
+      if (!active) projectWork.runEnded()
+    },
+    firstChatOf: (projectId) => projectWork.firstChat(projectId),
+    projectRemoved: (projectId) => projectWork.projectRemoved(projectId),
+    chatWritten: (sender, ref) => projectWork.chatWritten(sender, ref),
+    chatShown: (window, ref) => projectWork.chatShown(window, ref),
     alignMarks: (docPath) => projectBundles.service.marksOf(docPath),
     resolveCloudOnly: projectListCloudOnly,
     presetProjectOf: (sender) => newDocuments.presetProjectOf(sender),
@@ -8189,7 +8259,7 @@ function registerHomeIpc(): void {
       readStarredGroupMap,
     )
     const files = listKnowledgeFiles(starred)
-    return driveService?.knowledge.list(files) ?? files
+    return driveService?.knowledge.list(files, event.sender.id) ?? files
   })
 
   ipcMain.handle('kb:search', async (event, raw: unknown): Promise<unknown> => {
@@ -8206,7 +8276,7 @@ function registerHomeIpc(): void {
     // a group-scoped ask searches its group only: a further filter on the set above, never a wider one
     const inScope = kbRunScopes.narrow(event.sender.id, raw, starred, readStarredGroupMap)
     // copies of Drive files are not quoted to a free connection
-    const quotable = driveService?.knowledge.searchable(inScope) ?? inScope
+    const quotable = driveService?.knowledge.searchable(inScope, event.sender.id) ?? inScope
     // a scope that also holds a project searches that folder's AI-visible files too
     const projectId = kbRunScopes.projectOf(event.sender.id, raw)
     const within = projectId ? await projectFolderServices().tools.visibleTest(projectId) : null
@@ -8249,7 +8319,7 @@ function registerHomeIpc(): void {
     const starredAllowed =
       readStarredFiles().includes(path) &&
       kbRunScopes.narrow(owner, raw, [path], readStarredGroupMap).includes(path)
-    driveService?.knowledge.assertReadable(path)
+    driveService?.knowledge.assertReadable(path, owner)
     // anything else is read only as a file of the run's project: visibility,
     // unsaved changes, size and the "not on this PC" question all apply there
     const page = await readKnowledgeOrProjectPage(
@@ -8564,7 +8634,7 @@ function registerHomeIpc(): void {
         return { ok: false, error: err instanceof Error ? err.message : tm('errRenameFailed') }
       }
       afterFileMoved(path, target)
-      projectBundles.moved(path, target)
+      projectFileMoved(path, target)
       return { ok: true, path: target }
     },
   )
@@ -8591,6 +8661,7 @@ function registerHomeIpc(): void {
     removeRecentFiles(list)
     // the files were deliberately destroyed — stars must not survive as ghosts
     removeStarredFiles(list)
+    projectWork.filesChanged()
   })
 
   ipcMain.handle(HOME_CHANNELS.openTrash, async () => {
@@ -8959,7 +9030,7 @@ function registerHomeIpc(): void {
         if (files) afterFolderMoved(from, to, files)
         else {
           afterFileMoved(from, to)
-          projectBundles.moved(from, to)
+          projectFileMoved(from, to)
         }
       }
       return result
@@ -12128,6 +12199,7 @@ watchAiFeatures({
   choice: editorChoice,
   turnedOff: () => {
     closeAgentWindow()
+    projectWork.aiOff()
     stopAiBackgroundWork()
   },
   turnedOn: resumeAiBackgroundWork,
@@ -12566,13 +12638,15 @@ app.whenReady().then(async () => {
         (open) => resolve(open).toLowerCase() === resolve(path).toLowerCase(),
       ),
     parse: (path) => parseFileToText(path),
-    freeAi: () => freeAiInUse(readStoredAiSettings()),
-    solarFreeTrains: () => {
-      const settings = readStoredAiSettings()
+    freeAi: (window) => freeAiInUse(aiSettingsAsked(window)),
+    solarFreeTrains: (window) => {
+      const settings = aiSettingsAsked(window)
       return settings.provider === FREE_PARTNER_ID && solarFreeTrains(settings)
     },
     documentOf: (id) =>
       (tabManager?.describeWebContents(id) ?? detachedDocumentFor(id))?.filePath ?? null,
+    madeFromDrive: (path) => projectWork.isFromDrive(path),
+    taskHoldsDrive: (taskId) => projectWork.taskHoldsDrive(taskId),
   })
   // The person's own MCP servers: one connection per server for every window;
   // Settings changes them through a channel only the shell window may use.
@@ -12769,7 +12843,7 @@ app.whenReady().then(async () => {
     },
     quitApp: () => {
       // the icon is the way back to a window that a recording only hid
-      if (!voiceIsBusy()) stopQuickLookRuntime()
+      if (!voiceIsBusy() && projectWork.remaining() === 0) stopQuickLookRuntime()
       app.quit()
     },
     filePanelLayout: () => {
@@ -12873,6 +12947,7 @@ app.whenReady().then(async () => {
     applyMenu: (kind) => applyMenuFor(kind),
   })
   projectBundles.start()
+  projectWork.start()
   configureMcpRuntime({
     version: app.getVersion(),
     defaultSaveDir: () => defaultSaveDir(),
@@ -13272,6 +13347,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', (event) => {
+  if (workHoldsQuit()) return event.preventDefault()
   if (recordingHoldsQuit()) return event.preventDefault()
   // "Restart & Install": the tabs as they are now come back after the update,
   // whatever the closing windows report on the way out
@@ -13312,6 +13388,7 @@ function releaseAppResources(): void {
     // the settings file is not writable now; the list order is only a convenience
   }
   fileIndexer?.stop()
+  projectWork.close()
   projectBundles.close()
   stopParseSidecar()
   fileIndexStore?.close()
@@ -13339,6 +13416,7 @@ function releaseAppResources(): void {
 // the app. A process killed outright runs nothing: the next start cleans up.
 process.on('exit', () => {
   fileIndexer?.stop()
+  projectWork.close()
   projectBundles.close()
   stopParseSidecar()
   cleanupPdfToolsOnQuit()

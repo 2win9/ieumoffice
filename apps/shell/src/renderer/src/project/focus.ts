@@ -27,7 +27,10 @@ const takesFocus = (element: HTMLElement | null): element is HTMLElement =>
   !!element?.isConnected && !element.matches(':disabled') && !element.closest('[hidden]')
 
 /** Focuses the spot; if it is gone its row, else the row a list has its tab stop on, else the box */
-export function focusSpot(box: HTMLElement, spot: FocusSpot | null): void {
+export function focusSpot(
+  box: HTMLElement,
+  spot: (Pick<FocusSpot, 'row'> & { element?: HTMLElement }) | null,
+): void {
   const next = [
     spot?.element ?? null,
     rowMain(box, spot?.row),

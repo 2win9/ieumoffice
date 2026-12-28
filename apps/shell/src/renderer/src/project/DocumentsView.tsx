@@ -10,7 +10,7 @@ import type {
 import { openGenerateWithPaths } from '../generate/home-entry'
 import { useProjectTabText } from '../i18n/project-tab'
 import { diskPath, nameOf } from './document-path'
-import type { DocumentActions } from './document-rows'
+import { rowOf, type DocumentActions } from './document-rows'
 import { DocumentSection } from './DocumentSection'
 import { doneText } from './done-text'
 import { rowMain } from './focus'
@@ -18,11 +18,21 @@ import { QuickLook } from './QuickLook'
 import { ReferenceSection, shownReferences } from './ReferenceSection'
 import type { DraggedDocument } from './section-drop'
 import { SharedSection } from './SharedSection'
+import { useNextFocus } from './use-next-focus'
+import type { Message } from './view-message'
 import type { ShowView } from './views'
+import { madeItems } from './work/made-items'
+import { startMessage, useStart } from './work/use-start'
+import type { Work } from './work/use-work'
+import { useWorkText } from './work/work-text'
+import { WorkNotice } from './work/WorkNotice'
+import type { WorkActions } from './work/WorkRows'
 
 export interface DocumentsViewProps {
   projectId: ProjectId
   snapshot: BundleSnapshot
+  /** the documents its AI is asked for */
+  work: Work
   /** on screen; it stays mounted under the other views */
   active: boolean
   aiOn: boolean
@@ -30,16 +40,22 @@ export interface DocumentsViewProps {
   onShow: ShowView
 }
 
+/** [Go on with all], where a document has its id */
+const ALL = 'all'
+
 /** The project tab's first screen: the shared content, the documents made, the reference documents */
 export function DocumentsView(props: DocumentsViewProps): ReactElement {
-  const { projectId, snapshot, active, aiOn, reload, onShow } = props
+  const { projectId, snapshot, work, active, aiOn, reload, onShow } = props
   const tx = useProjectTabText('documents')
   const shell = useProjectTabText('shell')
-  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null)
+  const workTx = useWorkText()
+  const [message, setMessage] = useState<(Message & { failed: boolean }) | null>(null)
   const [traced, setTraced] = useState<string | null>(null)
   const [dragged, setDragged] = useState<DraggedDocument | null>(null)
   const [previewed, setPreviewed] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  const nextFocus = useNextFocus(box)
+  const { pressed, isChecking, begin } = useStart()
   const { folderPath } = snapshot.project
   const readOnly = snapshot.newer || snapshot.unwritable
 
@@ -100,6 +116,55 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
     onShow,
   }
 
+  const items = madeItems(snapshot, work.snapshot)
+
+  /** changes the work in a way that needs no AI; `focus`: the rows that take the focus then */
+  const change = async (
+    call: () => Promise<void> | undefined,
+    focus: string[] = [],
+  ): Promise<void> => {
+    setMessage(null)
+    if (focus.length > 0) nextFocus(focus)
+    try {
+      await call()
+    } catch {
+      setMessage({ text: shell('failed'), failed: true })
+    }
+    await work.reload()
+  }
+
+  /** one document, or all that have stopped */
+  const resume = async (id?: string): Promise<void> => {
+    if (pressed !== null) return
+    setMessage(null)
+    if (id === undefined) nextFocus(['work:stop'])
+    const outcome = await begin(id ?? ALL, () =>
+      window.projectWorkApi?.resume({ projectId, ...(id !== undefined && { id }) }),
+    )
+    if (!outcome) return
+    if (outcome.status !== 'ok') {
+      setMessage({ ...startMessage(workTx, shell, outcome, 'document'), failed: true })
+    }
+    await work.reload()
+  }
+
+  const takeOff = (id: string): void => {
+    const rows = items.map(rowOf)
+    const at = items.findIndex((item) => item.id === id)
+    void change(
+      () => window.projectWorkApi?.remove({ projectId, id }),
+      [...rows.slice(at + 1), ...rows.slice(0, at).reverse()],
+    )
+  }
+
+  const workActions: WorkActions = {
+    stop: (id) => void change(() => window.projectWorkApi?.stop({ projectId, id }), [`work:${id}`]),
+    resume: (id) => void resume(id),
+    takeOff,
+    answer: (id) => onShow({ kind: 'question', id }),
+    pressed,
+  }
+
   const onSeenMove = useCallback(
     (path: string) => {
       window.projectBundleApi?.seenMove({ projectId, path }).catch(() => undefined)
@@ -111,7 +176,8 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
     [snapshot.shared],
   )
   const tracedName = traced === null ? undefined : sharedNames.get(traced)
-  const paths = [...snapshot.made, ...shownReferences(snapshot.reference)].map((row) =>
+  const madeRows = items.flatMap(({ document }) => document ?? [])
+  const paths = [...madeRows, ...shownReferences(snapshot.reference)].map((row) =>
     diskPath(folderPath, row.path),
   )
 
@@ -123,8 +189,29 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
         </p>
       )}
       <div className="project-messages" role={message?.failed ? 'alert' : 'status'}>
-        {message && <p className="project-notice">{message.text}</p>}
+        {message && (
+          <p className={message.quiet ? 'project-said' : 'project-notice'}>{message.text}</p>
+        )}
+        {isChecking && !message && <p className="project-notice">{workTx('checking')}</p>}
       </div>
+      <WorkNotice
+        work={work.snapshot}
+        aiOn={aiOn}
+        resuming={pressed !== null}
+        onViewPlan={() => onShow({ kind: 'plan' })}
+        onDiscardPlan={() => void change(() => window.projectWorkApi?.discardPlan({ projectId }))}
+        onStopAll={() =>
+          void change(() => window.projectWorkApi?.stop({ projectId }), ['work:resume'])
+        }
+        onGiveUp={() =>
+          void change(() => window.projectWorkApi?.remove({ projectId }), ['work:undo'])
+        }
+        onUndo={() =>
+          void change(() => window.projectWorkApi?.undoRemove({ projectId }), ['work:resume'])
+        }
+        onResumeAll={() => void resume()}
+        onChangeAi={() => onShow({ kind: 'settings', section: 'work' })}
+      />
       <SharedSection
         projectId={projectId}
         snapshot={snapshot}
@@ -138,7 +225,9 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
       />
       <DocumentSection
         rows={snapshot.made}
+        items={items}
         actions={actions}
+        work={aiOn ? workActions : null}
         sharedNames={sharedNames}
         trace={
           traced !== null && tracedName !== undefined ? { id: traced, name: tracedName } : null

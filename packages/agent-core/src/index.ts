@@ -18,7 +18,11 @@ export {
   ASK_QUESTIONS_TOOLS_OFF_PROMPT,
   createAskQuestionsSkill,
 } from './ask-questions-skill'
-export type { AskQuestionsDeps, AskQuestionsSkill } from './ask-questions-skill'
+export type {
+  AskQuestionsDeps,
+  AskQuestionsSkill,
+  AskQuestionsVariant,
+} from './ask-questions-skill'
 export {
   A2UI_PROTOCOL_VERSION,
   QUESTION_CARD_CATALOG_ID,
@@ -213,6 +217,8 @@ export type {
 export { failedRunNote, STOPPED_BY_PERSON_REASON } from './failed-run'
 export type { FailedRun } from './failed-run'
 export { createIpcTransport, IPC_STREAM_SILENCE_TIMEOUT_MS } from './electron-transport'
+export { receiveStreamTurn } from './stream-turn'
+export type { StreamTurn, StreamTurnHooks } from './stream-turn'
 export {
   CONTEXT_ASSUMED_TOKENS,
   CONTEXT_WARNING_RATIO,

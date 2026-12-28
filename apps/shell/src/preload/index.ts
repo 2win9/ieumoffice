@@ -38,6 +38,10 @@ import {
   PROJECT_BUNDLE_BRIDGE_KEY,
   projectBundleBridge,
 } from '@genoffice/electron-utils/project-bundle-bridge'
+import {
+  PROJECT_WORK_BRIDGE_KEY,
+  projectWorkBridge,
+} from '@genoffice/electron-utils/project-work-bridge'
 import { SPLIT_PANE_BRIDGE_KEY, splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { USER_SKILLS_BRIDGE_KEY } from '@genoffice/electron-utils/user-skills-channels'
 import type { UpdateUiState } from '../shared/update-api'
@@ -968,6 +972,7 @@ contextBridge.exposeInMainWorld(PROJECT_FOLDER_BRIDGE_KEY, projectFolderBridge(i
 // a project's linked documents (decision 0287): its own tab, and home's list of projects.
 // The editors do not get this bridge; main decides by the asking window what each may do
 contextBridge.exposeInMainWorld(PROJECT_BUNDLE_BRIDGE_KEY, projectBundleBridge(ipcRenderer))
+contextBridge.exposeInMainWorld(PROJECT_WORK_BRIDGE_KEY, projectWorkBridge(ipcRenderer))
 // a project's tab beside a document folds its AI panel while the other pane is in use
 contextBridge.exposeInMainWorld(SPLIT_PANE_BRIDGE_KEY, splitPaneBridge(ipcRenderer))
 // the home AI question's outbound guard: the internet-tools switch and the address

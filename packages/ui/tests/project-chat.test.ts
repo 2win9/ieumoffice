@@ -458,6 +458,146 @@ describe('the same chat in two windows (spec 5.3.3)', () => {
   })
 })
 
+describe('lines the app wrote about documents handed over', () => {
+  const NOTE = { note: 'made', id: 'd1', path: 'plan.hwpx' } as const
+  const line = (seq: number, output = JSON.stringify(NOTE)) =>
+    chatMessage({
+      seq,
+      role: 'assistant',
+      text: '',
+      editor: 'home',
+      tools: [{ name: 'project_work', summary: 'plan.hwpx was made.', output }],
+    })
+  const say = (seq: number, role: 'user' | 'assistant', text: string) =>
+    chatMessage({ seq, role, text, editor: 'home' })
+
+  async function tab(messages: ReturnType<typeof chatMessage>[]) {
+    const s = setup(
+      { selection: { projectId: 'p1', initialChatId: 'c1' }, chats: { c1: messages } },
+      { editor: 'home' },
+    )
+    await s.controller.start()
+    const comes = (message: ReturnType<typeof chatMessage>) =>
+      s.fake.emitAppended({ projectId: 'p1', chatId: 'c1', message })
+    return { ...s, comes }
+  }
+
+  it('reach the panel and not the model when the chat opens', async () => {
+    const { opened } = await tab([
+      say(1, 'user', 'make a plan'),
+      line(2),
+      say(3, 'assistant', 'It is planned.'),
+      line(4),
+      say(5, 'assistant', 'The plan agrees with the budget.'),
+      line(6),
+    ])
+    const [chat] = opened as Extract<ProjectChatOpened, { kind: 'project' }>[]
+    expect(chat!.entries.map(({ work }) => work?.note ?? null)).toEqual([
+      null,
+      'made',
+      null,
+      'made',
+      null,
+      'made',
+    ])
+    expect(chat!.entries[1]).toMatchObject({ work: NOTE, text: '' })
+    expect(chat!.entries[1]!.tools).toBeUndefined()
+    // the answer written after the last document joins the one before it
+    expect(chat!.model).toEqual([
+      { role: 'user', text: 'make a plan' },
+      { role: 'assistant', text: 'It is planned.\n\nThe plan agrees with the budget.' },
+    ])
+  })
+
+  it('reach the panel and not the model while the chat is open', async () => {
+    const { comes, remote, controller, loop } = await tab([
+      say(1, 'user', 'q'),
+      say(2, 'assistant', 'a'),
+    ])
+    comes(line(3))
+    comes(say(4, 'user', 'asked elsewhere'))
+    // neither an answer to that question nor an answer of its own
+    comes(line(5))
+    comes(say(6, 'assistant', 'answered elsewhere'))
+    comes(line(7))
+    await controller.prepareSend()
+    expect(remote.map(({ work }) => work?.note)).toEqual([
+      'made',
+      undefined,
+      'made',
+      undefined,
+      'made',
+    ])
+    expect(loop.history).toEqual([
+      { role: 'user', text: 'asked elsewhere' },
+      { role: 'assistant', text: 'answered elsewhere' },
+    ])
+  })
+
+  it('do not hide a question that still waits when the chat opens', async () => {
+    const { comes, controller, loop } = await tab([say(1, 'user', 'q'), line(2)])
+    comes(say(3, 'assistant', 'a'))
+    await controller.prepareSend()
+    expect(loop.history).toEqual([
+      { role: 'user', text: 'q' },
+      { role: 'assistant', text: 'a' },
+    ])
+  })
+
+  it('stay out of the model when this app cannot read them, and show by their record', async () => {
+    const unread = [
+      '',
+      '{',
+      'null',
+      '{"note":"later"}',
+      '{"note":"toString"}',
+      '{"note":"made","id":"d1"}',
+      '{"note":"asking","id":"d1","name":"x","count":"2"}',
+      '{"note":"stopped","count":1,"stop":{"why":"later"}}',
+      '{"note":"stopped","count":1,"stop":{"why":"failed","reason":"tired"}}',
+      '{"note":"stopped","count":1,"stop":{"why":"limit","kind":"rate-limit","resetsAt":1e300}}',
+    ]
+    const { opened, comes, loop, controller } = await tab(unread.map((o, i) => line(i + 1, o)))
+    const [chat] = opened as Extract<ProjectChatOpened, { kind: 'project' }>[]
+    expect(chat!.model).toEqual([])
+    for (const [i, entry] of chat!.entries.entries()) {
+      expect(entry.work, unread[i]).toBeUndefined()
+      expect(entry.tools?.[0]?.summary, unread[i]).toBe('plan.hwpx was made.')
+    }
+    comes({ ...line(20, '{'), text: 'words of a file' })
+    await controller.prepareSend()
+    expect(loop.history).toEqual([])
+  })
+
+  it('show in an editor as tools of the project’s tab', async () => {
+    const s = setup({
+      selection: { projectId: 'p1', initialChatId: 'c1' },
+      chats: { c1: [say(1, 'user', 'q'), say(2, 'assistant', 'a'), line(3)] },
+    })
+    await s.controller.start()
+    const [chat] = s.opened as Extract<ProjectChatOpened, { kind: 'project' }>[]
+    expect(chat!.entries[2]!.otherEditorTools).toEqual({ editor: 'home', count: 1 })
+    expect(chat!.entries[2]!.work).toBeUndefined()
+    expect(chat!.model).toHaveLength(2)
+  })
+
+  it('an answer without a question of its own reaches the model, once the run here is over', async () => {
+    const { comes, remote, controller, loop } = await tab([
+      say(1, 'user', 'q'),
+      say(2, 'assistant', 'a'),
+    ])
+    loop.busy = true
+    comes(say(3, 'assistant', 'All four agree on the date.'))
+    // work without words has nothing to tell
+    comes(say(4, 'assistant', ''))
+    expect(remote).toHaveLength(2)
+    expect(loop.history).toEqual([])
+    loop.busy = false
+    await controller.finishSend()
+    expect(loop.history).toEqual([{ role: 'assistant', text: 'All four agree on the date.' }])
+  })
+})
+
 describe('opening a chat on request (spec 5.12)', () => {
   it('opens chat X when main says so', async () => {
     const { controller, fake, opened } = setup({

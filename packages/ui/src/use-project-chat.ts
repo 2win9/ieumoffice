@@ -19,6 +19,7 @@ import type {
   ToolActivity,
   UnregisteredProjectHint,
 } from '@genoffice/project-store'
+import type { WorkNote } from '@genoffice/project-store/work-api'
 import {
   createProjectRun,
   forgetMemoryLine,
@@ -31,6 +32,7 @@ import {
   type ProjectSkillBridge,
 } from './project-skill'
 import { endAlignMarks } from './align-marks'
+import { isAppLine, workNoteOf } from './work-note'
 
 /**
  * The chat side of project folders in one AI panel (spec 5.3): which chat
@@ -110,6 +112,11 @@ export interface ProjectChatEntry {
   otherEditorTools?: { editor: ProjectEditor; fileRef?: string; count: number }
   /** "remembered / changed / removed" lines, whichever editor wrote them (spec 5.6) */
   memory: ProjectMemoryLine[]
+  /**
+   * The app wrote this line about documents handed over to it; the panel words it. A line of
+   * a newer app has none and shows by its record in `tools`
+   */
+  work?: WorkNote
   attachments?: ChatMessage['attachments']
   scope?: ChatMessage['scope']
   skills?: ChatMessage['skills']
@@ -256,7 +263,8 @@ function entryOf(
 ): ProjectChatEntry {
   const by = m.editor ?? editor
   const own = by === editor
-  const tools = m.tools ?? []
+  const work = own ? workNoteOf(m.tools) : null
+  const tools = work ? [] : (m.tools ?? [])
   return {
     seq: m.seq,
     ts: m.ts,
@@ -275,6 +283,7 @@ function entryOf(
         }
       : {}),
     memory: memoryLinesOf(tools),
+    ...(work ? { work } : {}),
     ...(m.attachments ? { attachments: m.attachments } : {}),
     ...(m.scope ? { scope: m.scope } : {}),
     ...(m.skills ? { skills: m.skills } : {}),
@@ -294,8 +303,22 @@ function pickSkillBridge(bridge: ProjectSkillBridge): ProjectSkillBridge {
   }
 }
 
-const modelOf = (messages: readonly ChatMessage[]): AgentMessage[] =>
-  messages.map((m) => ({ role: m.role, text: m.text }))
+/**
+ * The conversation as a model gets it: without the app's own lines, and with a reply the app
+ * wrote later joined to the reply before it, since some servers refuse two in a row.
+ */
+function modelOf(messages: readonly ChatMessage[]): AgentMessage[] {
+  const model: { role: 'user' | 'assistant'; text: string }[] = []
+  for (const message of messages) {
+    if (isAppLine(message)) continue
+    const { role, text } = message
+    const last = model.at(-1)
+    if (role === 'assistant' && last?.role === 'assistant') {
+      last.text = [last.text, text].filter(Boolean).join('\n\n')
+    } else model.push({ role, text })
+  }
+  return model
+}
 
 const INITIAL_STATE: ProjectChatState = {
   available: false,
@@ -407,7 +430,7 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
 
   const resetTracking = (messages: readonly ChatMessage[] = []) => {
     known = new Set(messages.map((m) => m.seq))
-    const last = messages.at(-1)
+    const last = messages.filter((m) => !isAppLine(m)).at(-1)
     pendingUser = last?.role === 'user' ? { role: 'user', text: last.text } : null
     modelQueue = []
   }
@@ -549,11 +572,16 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
     if (known.has(message.seq)) return
     known.add(message.seq)
     options.onRemoteMessage?.(entryOf(message, options.editor))
-    if (message.role === 'user') {
+    if (isAppLine(message)) {
+      // for the person only
+    } else if (message.role === 'user') {
       pendingUser = { role: 'user', text: message.text }
     } else if (pendingUser) {
       modelQueue.push(pendingUser, { role: 'assistant', text: message.text })
       pendingUser = null
+    } else if (message.text) {
+      // the answer main writes once all documents are done has no question of its own
+      modelQueue.push({ role: 'assistant', text: message.text })
     }
     void refreshChats()
   }

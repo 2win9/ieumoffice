@@ -81,9 +81,24 @@ Le **Contenu commun** réunit ce que plusieurs documents ont en commun : dates, 
 - Une valeur qui figure aussi dans un document dont certaines parties sont masquées à l’IA n’est pas envoyée. Quand l’application ne peut pas en être sûre, par exemple parce qu’un autre document a des modifications non enregistrées, la demande part sans aucun contenu commun.
 - Dites à la conversation du projet que quelque chose a changé, par exemple « l’événement est déplacé au 21 mars », et l’IA le propose dans une carte **Modifier le contenu commun**. Le contenu commun ne change que si vous appuyez sur **Modifier et voir les endroits à harmoniser**, et les documents seulement quand vous les harmonisez.
 
+## Confier du travail
+
+Dans la conversation du projet, écrivez par exemple « Prépare les documents de cette année à partir de l’atelier de printemps de l’an dernier ». L’IA répartit le travail en documents, et l’application les rédige sous forme de nouveaux fichiers. Les documents que vous avez déjà ne sont pas modifiés. Vous pouvez confier jusqu’à huit documents Hangul, Word, Excel, PowerPoint et Markdown à la fois.
+
+- S’il y a au moins deux documents, ou des valeurs pour le contenu commun, **À vérifier avant de commencer** s’ouvre d’abord. Utilisez **Retirer** pour un document dont vous ne voulez pas et **Modifier** pour une date ou un lieu, puis appuyez sur **Commencer**. Rien n’est rédigé avant. Un document seul commence tout de suite.
+- **L’un après l’autre** termine un document avant de passer au suivant. **En même temps** est plus rapide, mais la limite de votre abonnement est aussi atteinte plus tôt, et les autres documents attendent si le PC manque de mémoire. Les IA gratuites, les IA de votre propre PC, Antigravity et GitHub Copilot rédigent un seul document à la fois.
+- La rédaction continue quand vous ouvrez d’autres documents ou fermez l’onglet du projet. Les lignes sous **Documents que vous créez** montrent où en est chacun, et **Arrêter** interrompt la rédaction.
+- Quand une information ne figure dans aucun fichier, l’IA pose ses questions une fois par document. Appuyez sur **Répondre** dans la ligne du document. Ce que vous laissez sans réponse reste dans le document sous la forme ○○○.
+- Si une limite est atteinte ou si une connexion est bloquée, les documents rédigés avec cette IA s’arrêtent. Aucune autre IA ne prend le relais d’elle-même, et rien ne repart tant que vous n’appuyez pas sur **Reprendre**, même quand la limite est levée.
+- Fermer l’application arrête le travail. Si des documents sont encore en cours de rédaction, elle vous le demande une fois. À la prochaine ouverture, les documents arrêtés sont toujours là, et ceux qui sont déjà créés ne sont pas refaits.
+- Un document terminé porte la mention **Nouveau document** jusqu’à ce que vous l’ouvriez. Ouvrez-le et vérifiez que ce que l’IA a écrit est exact.
+- L’IA qui rédige les documents ne lit que les fichiers de ce projet. Elle ne peut ni chercher sur le Web ni ajouter de photos, et elle n’utilise aucun de vos serveurs MCP ni aucune de vos compétences.
+- Les nouveaux documents sont enregistrés en haut du dossier de projet. Ce qui est déjà rédigé et vos réponses restent uniquement sur ce PC, jusqu’à la création du document.
+
 ## Consignes et mémoire
 
 - Les **consignes** sont les règles de ce projet, par exemple « Rédiger les rapports sous forme de puces et ne jamais abréger le nom de l’organisme ». Écrivez-les dans les paramètres du projet, puis appuyez sur **Enregistrer**. Si le haut du dossier contient `AGENTS.md` ou `CLAUDE.md`, ces fichiers sont lus aussi, et vous pouvez les désactiver dans les paramètres du projet.
+- Tant que les consignes sont vides, vous pouvez utiliser **Ébaucher avec l’IA**. L’IA lit le début des documents que vous choisissez et propose des phrases sur votre façon de travailler ; vous les choisissez, les modifiez et les ajoutez. Dans la conversation du projet, une demande comme « Désormais, ne mets plus le nom du contact dans les annonces » affiche une carte **Ajouter ceci aux consignes ?** Dans les deux cas, les consignes ne changent que si vous appuyez sur le bouton.
 - La **mémoire** rassemble les notes que l’IA prend pendant les conversations : des faits, des préférences et des décisions utiles pour la suite, une ligne datée pour chacune. Chaque fois qu’elle en écrit une, le panneau IA affiche « Mémorisé : … » avec un bouton **Effacer**. Si cette note a déjà été supprimée, la ligne indique « Mémoire effacée : … » et n’a pas de bouton **Effacer**. Elle ne vous demande pas votre accord avant.
 - Quand la mémoire s’allonge, le panneau IA affiche « La mémoire est devenue longue » avec **Mettre en ordre**. Ce bouton fusionne les notes qui se recoupent ou qui sont dépassées. La version précédente est conservée, et **Annuler** la rétablit. Le rangement n’a lieu que si vous appuyez sur le bouton, et il envoie une requête à l’IA.
 - Dans les paramètres du projet, vous pouvez supprimer des notes, modifier toute la mémoire et désactiver la mémoire. Désactivée, elle ne reçoit plus rien de nouveau, mais la mémoire existante est toujours lue.
@@ -113,6 +128,7 @@ Le **Contenu commun** réunit ce que plusieurs documents ont en commun : dates, 
 **Paramètres**, en haut de l’onglet du projet, ouvre ce qui suit.
 
 - **Général** : le nom (le changer ne renomme pas le dossier), le chemin du dossier, **Ouvrir dans l’Explorateur de fichiers** (sur Mac, **Afficher dans le Finder**), l’état, et si l’IA lit `AGENTS.md` et `CLAUDE.md` et tient une mémoire. Quand le projet est utilisé sans consignes, **Utiliser aussi les consignes** apparaît.
+- **Confier du travail** : s’il faut afficher le plan avant de commencer, l’ordre de rédaction et le nombre de documents en même temps, s’il faut empêcher la mise en veille du PC pendant la rédaction, et les notifications. Sous **IA à utiliser**, vous pouvez choisir une IA pour la conversation de ce projet et une autre pour la rédaction des documents. Ces réglages restent uniquement sur ce PC.
 - **Consignes** : la zone des consignes, et les `AGENTS.md` et `CLAUDE.md` lus avec elle.
 - **Mémoire** : la liste des notes, **Tout modifier** et **Mettre en ordre**.
 - **Fichiers** : les fichiers que voit l’IA et ceux qui lui sont cachés. Cliquez sur un nom de fichier pour l’ouvrir.

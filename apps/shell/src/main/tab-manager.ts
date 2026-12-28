@@ -240,6 +240,8 @@ interface TabRecord {
   filePath?: string
   /** the project a `project` tab shows */
   projectId?: string
+  /** the project has something to look at (attention.ts) */
+  marked?: boolean
   /** chrome-free Present tab: no file, no editor menu or save/export targets */
   present?: boolean
   /** set while the tab is unloaded (spec 5.3): it holds no view or process,
@@ -711,6 +713,7 @@ export class TabManager {
       active: t.id === this.activeId,
       ...(t.filePath ? { filePath: t.filePath } : {}),
       ...(t.projectId ? { projectId: t.projectId } : {}),
+      ...(t.marked ? { marked: true } : {}),
       ...(t.kind === 'voice' && t.view && voiceIsRecordingIn(t.view.webContents.id)
         ? { recording: true }
         : {}),
@@ -849,6 +852,21 @@ export class TabManager {
     if (!tab || tab.title === title) return
     tab.title = title
     this.onChanged()
+  }
+
+  /** The project has something to look at, or it was looked at: its tab, if any, says so */
+  markProject(projectId: string, isOn: boolean): void {
+    const tab = this.tabs.find((t) => t.kind === 'project' && t.projectId === projectId)
+    if (!tab || !!tab.marked === isOn) return
+    tab.marked = isOn
+    this.onChanged()
+  }
+
+  /** The projects whose tabs are on the screen: the active one and both panes of a split */
+  shownProjects(): string[] {
+    return this.tabs.flatMap((t) =>
+      t.projectId && (t.id === this.activeId || this.isPaneTab(t.id)) ? [t.projectId] : [],
+    )
   }
 
   /** Video prototype (video/video-main.ts): the project folder at `path`, or a new project. */

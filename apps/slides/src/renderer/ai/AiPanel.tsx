@@ -103,7 +103,10 @@ import type { QualityFinding } from '@genoffice/agent-core'
 import { extractJsonObject, parseOutlineJson } from './outline-json'
 import { createDeckContextGate } from './deck-context-gate'
 import { redactionCount } from './redact-view'
-import { buildPageSystemPrompt } from './page-system-prompt'
+import {
+  buildPageSystemPrompt,
+  STYLE_SKILL_STRUCTURE,
+} from '@genoffice/pipelines/slides/writer-prompt'
 import { defaultFontsPageNote, defaultFontsStyleNote } from './default-fonts'
 import { slidesAiFontRoles } from '@genoffice/ui/slides-ai-fonts'
 import { createWindowTemplateSelectionState } from './template-selection-state'
@@ -136,7 +139,6 @@ import {
 } from './edit-queue'
 import { createFilesSkill } from './files-skill'
 import { useGenerateHandoff } from './generate-handoff'
-import { STYLE_SKILL_STRUCTURE } from './style-skill-prompt'
 import { createElectronTransport, type TransportHooks } from './transport'
 import {
   blockedRunOf,

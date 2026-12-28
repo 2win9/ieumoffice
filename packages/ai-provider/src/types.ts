@@ -598,6 +598,8 @@ export interface AiStreamChunk {
   errorResetsAt?: number
   /** why the free AI (`upstage-free`) stopped, on errorCode 'free-ai' */
   errorFreeCode?: FreePartnerStopCode
+  /** the shell's check that refused the run, by its name ('drive', 'ai-off'); see ai-run-guard */
+  refusedBy?: string
   /** normalized stop reason carried on 'done' ('max_tokens' = output cut off by the token limit) */
   stopReason?: string
   /** tokens the provider billed for this turn, carried on 'usage' (always sent before 'done') */

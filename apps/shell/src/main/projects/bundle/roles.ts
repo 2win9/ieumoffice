@@ -47,9 +47,12 @@ export interface RolesDeps {
 
 const canAlign = (relPath: string): boolean => ALIGNABLE_EXTS.has(extOf(relPath))
 
-/** The person picked a document or a value: from then on documents join by themselves */
+/**
+ * The person picked a document or a value: from then on documents join by themselves. One the
+ * AI made because they asked for it is no such pick.
+ */
 const hasBegun = ({ documents, shared }: StoredBundle): boolean =>
-  documents.length > 0 || shared.length > 0
+  shared.length > 0 || documents.some(({ by }) => by === 'person')
 
 export class Roles {
   private readonly keyOf: (relPath: string) => string
@@ -154,16 +157,24 @@ export class Roles {
     return this.join(path, null)
   }
 
-  /** The app made this document, from these files */
-  async made(path: string, sources: readonly string[]): Promise<ProjectId | null> {
-    return this.join(path, sources)
+  /**
+   * The app made this document, from these files. `isAsked`: the person asked for it, so it is
+   * a made one also where they picked nothing yet
+   */
+  async made(path: string, sources: readonly string[], isAsked = false): Promise<ProjectId | null> {
+    return this.join(path, sources, isAsked)
   }
 
-  private async join(path: string, sources: readonly string[] | null): Promise<ProjectId | null> {
+  private async join(
+    path: string,
+    sources: readonly string[] | null,
+    isAsked = false,
+  ): Promise<ProjectId | null> {
     for (const { id, root, relPath } of this.holdersOf(path)) {
       const file = await this.deps.guide.readBundle(id)
-      if (!file || file.newer || !hasBegun(file.bundle)) continue
-      const known = this.entryOf(file.bundle, relPath)
+      if (!file || file.newer || !(isAsked || hasBegun(file.bundle))) continue
+      // what stands for a document that had the path of this new one before says nothing of it
+      const known = isAsked ? undefined : this.entryOf(file.bundle, relPath)
       const from = this.sourcesIn(root, sources ?? this.deps.sourcesOf(path))
       if (known && (from.madeFrom === undefined || known.madeFrom)) return null
       const visibility = await this.deps.guide.aiVisibility(id)
@@ -172,6 +183,9 @@ export class Roles {
       let hasJoined = false
       const done = await this.deps.guide.updateBundle(id, (bundle) => {
         const now = this.entryOf(bundle, relPath)
+        if (isAsked) {
+          return withEntry(bundle, now, { path: relPath, role: 'made', by: 'app', ...from })
+        }
         hasJoined = !now
         // a role somebody gave it meanwhile stays; only where it came from is added
         return withEntry(bundle, now, {

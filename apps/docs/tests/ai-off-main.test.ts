@@ -213,6 +213,7 @@ describe('ai:stream (every editor’s chat goes through it)', () => {
       requestId: 'r3',
       type: 'error',
       error: OFF_TEXT,
+      refusedBy: 'ai-off',
     })
   })
 })

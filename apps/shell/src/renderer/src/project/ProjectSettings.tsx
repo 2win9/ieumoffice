@@ -33,6 +33,7 @@ import {
   type ProjectPanelStringKey,
   type ProjectProblem,
 } from '@genoffice/ui'
+import { settingsWith } from '../../../shared/project-ai-pick'
 import { projectTabShown, projectTabsShown, useAiFeaturesOn } from '../ai-features'
 import { useProjectTabText } from '../i18n/project-tab'
 import { projectsText, type ProjectsStringKey } from '../i18n/strings-projects'
@@ -43,17 +44,26 @@ import { useProjectAi } from './project-ai'
 import { ViewHead } from './ViewHead'
 import { keepDrafts, readDrafts } from './settings-drafts'
 import type { ProjectSettingsSection, ShowView } from './views'
+import { canDraftInstructions } from './work/may-draft'
+import type { Work } from './work/use-work'
+import { pickOf } from './work/project-pick'
+import { WorkSettingsSection } from './work/WorkSettings'
+import { usePanelText } from './work/work-text'
 import './project-settings.css'
 
 const SECTIONS: readonly ProjectSettingsSection[] = [
   'general',
+  'work',
   'instructions',
   'memory',
   'files',
   'chats',
 ]
 
-const SECTION_KEY: Record<Exclude<ProjectSettingsSection, 'general'>, ProjectsStringKey> = {
+const SECTION_KEY: Record<
+  Exclude<ProjectSettingsSection, 'general' | 'work'>,
+  ProjectsStringKey
+> = {
   instructions: 'tabInstructions',
   memory: 'tabMemory',
   files: 'tabFiles',
@@ -87,12 +97,16 @@ function defaultTransport(getSettings: () => AiSettings, lang: () => Lang): Agen
 export interface ProjectSettingsProps {
   /** also shown while its folder is gone (`missing`) */
   project: ProjectListItem
+  /** the documents handed to its AI, and how the person wants that done */
+  work: Work
   /** the section to show; the person's own choice of one goes through `onShow` too */
   section: ProjectSettingsSection
   /** false while another view is in its place: it stays, with what was typed */
   active?: boolean
   /** what asked for that section: a new request reads the folder again */
   request?: object
+  /** so many sentences were just taken into the instructions */
+  added?: number | undefined
   onBack: () => void
   onShow: ShowView
   /** the settings a consolidation runs with, read fresh at the click; tests inject one */
@@ -125,9 +139,11 @@ type ConsolidationView =
  */
 export function ProjectSettings({
   project: listed,
+  work,
   section: asked,
   active = true,
   request,
+  added = 0,
   onBack,
   onShow,
   readSettings = () => window.aiOffice.aiGetSettings(),
@@ -140,6 +156,7 @@ export function ProjectSettings({
   const aiOn = useAiFeaturesOn()
   const [bridge] = useState(() => window.projectFolderApi)
   const projectId = listed.id
+  const px = usePanelText()
   const s = (key: ProjectsStringKey, params?: Params) => projectsText(lang, key, params)
   const p = (key: ProjectPanelStringKey, params?: Params) => projectPanelText(lang, key, params)
   const langRef = useRef(lang)
@@ -262,7 +279,10 @@ export function ProjectSettings({
   const mounted = useRef(request)
   useEffect(() => {
     // the first read is the mount's own
-    if (request !== mounted.current) void reloadRef.current()
+    if (request !== mounted.current) {
+      setInstructionsNote(null)
+      void reloadRef.current()
+    }
     mounted.current = request
   }, [request])
 
@@ -524,6 +544,9 @@ export function ProjectSettings({
     } catch {
       // the settings as last read
     }
+    // with the AI of this project; while nobody knows which one that is, nothing is sent
+    const picked = pickOf(work)
+    settings = settings && picked !== undefined ? settingsWith(settings, picked) : null
     const transport = createTransport(
       () => settings as AiSettings,
       () => langRef.current,
@@ -632,6 +655,7 @@ export function ProjectSettings({
   }
 
   const trust = detail.trust
+  const mayDraft = aiOn && instructionsDraft.trim() === '' && canDraftInstructions(detail)
   /** above every section while the instructions are not sent, else among the general ones */
   const trustLine = (
     <div className="settings-trust" data-trust={trust}>
@@ -708,7 +732,7 @@ export function ProjectSettings({
             className="settings-tab"
             onClick={() => goTo(id)}
           >
-            {id === 'general' ? tx('general') : s(SECTION_KEY[id])}
+            {id === 'general' ? tx('general') : id === 'work' ? px('title') : s(SECTION_KEY[id])}
           </button>
         ))}
       </div>
@@ -804,8 +828,15 @@ export function ProjectSettings({
           </>
         )}
 
+        {section === 'work' && <WorkSettingsSection work={work} />}
+
         {section === 'instructions' && (
           <>
+            {added > 0 && !instructionsNote && (
+              <p className="project-notice" role="status">
+                {px('rulesAdded', { count: added })}
+              </p>
+            )}
             <p className="settings-lead">{s('instructionsDesc')}</p>
             {trust === 'without' && <p className="settings-hint">{s('withoutNotSent')}</p>}
             <textarea
@@ -840,6 +871,15 @@ export function ProjectSettings({
                   }}
                 >
                   {s('cancel')}
+                </button>
+              )}
+              {mayDraft && (
+                <button
+                  type="button"
+                  className="project-button"
+                  onClick={() => onShow({ kind: 'draft' })}
+                >
+                  {px('draftOffer')}
                 </button>
               )}
             </div>

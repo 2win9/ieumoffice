@@ -29,7 +29,10 @@ import {
   aiProviderDisplayName,
   aiProviderPickerGroups,
   aiSubscriptionModelName,
+  aiSubscriptionText,
 } from '@genoffice/ui'
+import type { Lang } from '@genoffice/i18n'
+import type { TFunc } from './locale'
 
 /**
  * Whether the first-connection notice carries its Codex sentence. The Codex
@@ -262,6 +265,26 @@ export function aiSelectionChoices(
     })
   }
   return choices
+}
+
+/** How a choice reads in the list, with what it runs on and whether it costs money */
+export function aiSelectionLabel(choice: AiSelectionChoice, t: TFunc, lang: Lang): string {
+  const name = choice.name ?? ''
+  if (choice.kind === 'auto') {
+    if (!name) return aiSubscriptionText(lang, 'pickerAuto')
+    // with the model it runs on, when the program listed its models
+    return choice.model
+      ? aiSubscriptionText(lang, 'pickerAutoUsingModel', { provider: name, model: choice.model })
+      : aiSubscriptionText(lang, 'pickerAutoUsing', { provider: name })
+  }
+  if (choice.unavailable) return t('setAiUseUnavailable', { provider: name })
+  const running = choice.model ? `${name} · ${choice.model}` : name
+  if (choice.metered) return `${running} · ${aiSubscriptionText(lang, 'pickerPaid')}`
+  // the Anthropic key provider is also called "Claude": the tag tells the two apart
+  if (choice.kind === 'subscription') {
+    return `${running} · ${aiSubscriptionText(lang, 'pickerSubscription')}`
+  }
+  return name
 }
 
 /** Settings after picking a choice; an `unavailable` one changes nothing */
