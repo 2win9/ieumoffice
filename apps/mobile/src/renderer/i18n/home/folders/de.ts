@@ -15,6 +15,8 @@ export const de = {
     'Dieser Ordner wurde nicht gefunden. Wenn Sie ihn verschoben oder gelöscht haben, verknüpfen Sie ihn neu.',
   homeFolderLost: 'Der Ordner ist nicht erreichbar. Verknüpfen Sie ihn neu.',
   homeFolderMenu: 'Menü für {name}',
+  homeFolderRenameHint:
+    'Nur der in der App angezeigte Name ändert sich. Der Ordner auf dem Gerät heißt weiterhin „{name}“.',
   homeFolderRemove: 'Entfernen',
   homeFolderRemoveTitle: 'Ordner „{name}“ entfernen?',
   homeFolderRemoveBody:

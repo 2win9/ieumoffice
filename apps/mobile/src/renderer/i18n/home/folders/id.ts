@@ -14,6 +14,8 @@ export const id = {
     'Folder ini tidak ditemukan. Jika sudah dipindahkan atau dihapus, tautkan lagi.',
   homeFolderLost: 'Folder tidak dapat diakses. Tautkan lagi.',
   homeFolderMenu: 'Menu untuk {name}',
+  homeFolderRenameHint:
+    'Hanya nama yang tampil di aplikasi yang berubah. Folder di perangkat tetap bernama “{name}”.',
   homeFolderRemove: 'Lepaskan',
   homeFolderRemoveTitle: 'Lepaskan folder "{name}"?',
   homeFolderRemoveBody:

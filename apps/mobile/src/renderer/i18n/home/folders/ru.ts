@@ -13,6 +13,8 @@ export const ru = {
   homeFolderLostMissing: 'Папка не найдена. Если вы её переместили или удалили, подключите снова.',
   homeFolderLost: 'Нет доступа к папке. Подключите её снова.',
   homeFolderMenu: 'Меню: {name}',
+  homeFolderRenameHint:
+    'Изменится только имя в приложении. Папка на устройстве по-прежнему называется «{name}».',
   homeFolderRemove: 'Убрать',
   homeFolderRemoveTitle: 'Убрать папку «{name}»?',
   homeFolderRemoveBody:

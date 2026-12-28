@@ -14,6 +14,8 @@ export const pt = {
     'Esta pasta não foi encontrada. Se você a moveu ou excluiu, vincule de novo.',
   homeFolderLost: 'Não é possível acessar a pasta. Vincule-a novamente.',
   homeFolderMenu: 'Menu de {name}',
+  homeFolderRenameHint:
+    'Só muda o nome mostrado no aplicativo. A pasta no dispositivo continua se chamando “{name}”.',
   homeFolderRemove: 'Remover',
   homeFolderRemoveTitle: 'Remover a pasta "{name}"?',
   homeFolderRemoveBody:

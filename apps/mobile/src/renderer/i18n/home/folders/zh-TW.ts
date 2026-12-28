@@ -12,6 +12,7 @@ export const zhTW = {
   homeFolderLostMissing: '找不到此資料夾。若已移動或刪除，請重新連結。',
   homeFolderLost: '無法存取該資料夾。請重新連結資料夾。',
   homeFolderMenu: '{name} 選單',
+  homeFolderRenameHint: '只變更在應用程式中顯示的名稱。裝置上的資料夾仍叫「{name}」。',
   homeFolderRemove: '移除',
   homeFolderRemoveTitle: '要移除「{name}」資料夾嗎？',
   homeFolderRemoveBody:
