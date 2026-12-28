@@ -57,9 +57,13 @@ const PASSING: ReadonlySet<DocumentRefusal> = new Set(['locked', 'gone'])
 export const createBundleReader = ({ workerPath, ...deps }: BundleReaderOptions): BundleReader =>
   readerOver(new WorkerPool(workerPath), deps)
 
-/** A document that ends its worker every time, or that no worker has the memory for */
-const refusalOf = (error: unknown): DocumentRefusal =>
-  error instanceof WorkFailed && error.why === 'memory' ? 'too-large' : 'damaged'
+/**
+ * A worker that crashed or gave no answer in time says nothing about the document: it may hold
+ * anything, hide anything, and be read the next time. So this is never `damaged`, and never
+ * remembered (`PASSING`).
+ */
+const refusalOf = <T extends DocumentRefusal>(error: unknown, otherwise: T): T | 'too-large' =>
+  error instanceof WorkFailed && error.why === 'memory' ? 'too-large' : otherwise
 
 function weightOf(answer: WorkAnswers[AboutDocument]): number {
   if ('refused' in answer) return 1
@@ -131,8 +135,7 @@ export function readerOver(runner: WorkRunner, { indexedText, log }: ReaderDeps)
         })
       } catch (error) {
         failed(kind, error)
-        answer = refuse({ status: 'refused', why: refusalOf(error), version })
-        // what ends a worker once more would keep everybody else waiting again
+        answer = refuse({ status: 'refused', why: refusalOf(error, 'locked'), version })
         if (isClosed) return answer
       }
       const read = aboutVersion(answer)
@@ -186,7 +189,7 @@ export function readerOver(runner: WorkRunner, { indexedText, log }: ReaderDeps)
         )
       } catch (error) {
         failed('compare', error)
-        return { status: 'refused', why: refusalOf(error), version }
+        return { status: 'refused', why: refusalOf(error, 'locked'), version }
       }
     },
 
@@ -230,7 +233,7 @@ export function readerOver(runner: WorkRunner, { indexedText, log }: ReaderDeps)
         )
       } catch (error) {
         failed('rewrite', error)
-        return { status: 'refused', why: refusalOf(error) }
+        return { status: 'refused', why: refusalOf(error, 'write-failed') }
       }
     },
 

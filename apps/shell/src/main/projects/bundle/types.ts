@@ -96,8 +96,14 @@ export interface DocumentLook {
 
 export type LookResult =
   | { status: 'ok'; look: DocumentLook }
-  /** `version` is null when the file could not even be looked up */
-  | { status: 'refused'; why: DocumentRefusal; version: FileVersion | null }
+  | {
+      status: 'refused'
+      why: DocumentRefusal
+      /** Null when the file could not even be looked up */
+      version: FileVersion | null
+      /** `damaged`, and there is a mark in it that hides something from AIs all the same */
+      hides?: true
+    }
 
 /** A date, time or amount one document holds, for the suggestions */
 export interface ValueInDocument {

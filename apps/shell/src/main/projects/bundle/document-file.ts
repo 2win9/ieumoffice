@@ -9,6 +9,8 @@ export interface Refused {
   refused: DocumentRefusal
   /** null when the file could not even be looked up */
   version: FileVersion | null
+  /** A `damaged` one: a mark that hides something was found in it all the same */
+  hides?: true
 }
 
 /** `bytes` is null when the caller has read this version before */

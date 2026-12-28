@@ -2,8 +2,10 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REDACT_NS } from '@genoffice/agent-core/redact-range'
+import { parseFileToText } from '@genoffice/file-parse'
 import type { StoredSharedItem } from '@genoffice/project-store/bundle-api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { WorkFailed } from '../src/main/projects/bundle/worker-pool'
 import type { ContextAsking } from '../src/main/projects/project-guide'
 import { hangul5, para as hwpPara } from './helpers/bundle-hangul5'
 import { officeFile, textPara, wordPart } from './helpers/bundle-office'
@@ -315,6 +317,44 @@ describe('no shared content goes out at all', () => {
         document.path === path ? { status: 'refused', why, version: null } : look(document, what)
       expect([why, (await context())?.withheld]).toEqual([why, false])
     }
+  })
+
+  it('while no worker got through a made document, and it is tried again', async () => {
+    await project({ 'a.md': '모임', 'b.md': hiding('3월 13일') })
+    for (const why of ['crashed', 'late', 'failed', 'memory'] as const) {
+      world.thread.before = (work) => {
+        if ('document' in work && work.document.relPath === 'b.md') throw new WorkFailed(why)
+      }
+      world.write('b.md', hiding('3월 13일', why))
+      expect([why, await context()]).toEqual([why, WITHHELD])
+      if (why === 'memory') continue
+      world.thread.before = null
+      expect([why, await names()]).toEqual([why, ['장소', '총예산']])
+    }
+  })
+
+  it('while a made document has a mark that only this reader is too strict for', async () => {
+    const hidden = `<w:p><w:r><w:rPr><go:redact xmlns:go="${REDACT_NS}" w:label="이름"/></w:rPr><w:t>문화센터 3층 회의실</w:t></w:r></w:p>`
+    const file = (body: string) => {
+      const bytes = Buffer.from(
+        officeFile({ 'word/document.xml': wordPart('document', textPara('안내') + body) }),
+      )
+      // another checksum in both headers of the part
+      const name = 'word/document.xml'
+      for (let at = 0; (at = bytes.indexOf(name, at)) >= 0; at += name.length) {
+        if (at >= 30 && bytes.readUInt32LE(at - 30) === 0x04034b50) bytes.writeUInt32LE(1, at - 16)
+        if (at >= 46 && bytes.readUInt32LE(at - 46) === 0x02014b50) bytes.writeUInt32LE(1, at - 30)
+      }
+      return bytes
+    }
+    await project({ 'a.md': '모임', 'b.docx': file(hidden) })
+    const [row] = (await world.snapshot()).made.filter(({ path }) => path === 'b.docx')
+    expect(row!.state).toEqual({ kind: 'blocked', why: 'damaged' })
+    expect(await parseFileToText(world.path('b.docx'))).toMatchObject({ ok: true })
+    expect(await context()).toEqual(WITHHELD)
+    // one that hides nothing keeps nothing back
+    world.write('b.docx', file(''))
+    expect(await names()).toEqual(['날짜', '장소', '총예산'])
   })
 
   it('when the reading takes longer than three seconds, and the next request has it', async () => {

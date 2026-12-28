@@ -29,7 +29,10 @@ const MARKABLE: ReadonlySet<string> = new Set(
   'docx doc xlsx xlsm pptx hwp hwpx md markdown txt json html htm'.split(' '),
 )
 
-/** Nobody reads these, an AI of this app no more than the app: what they hide stays hidden */
+/**
+ * Nobody reads these, an AI of this app no more than the app: what they hide stays hidden.
+ * But for a damaged one in which a mark was found: other readers of the app may get through it.
+ */
 const UNREADABLE: ReadonlySet<DocumentRefusal> = new Set([
   'password',
   'damaged',
@@ -241,7 +244,9 @@ export class ForAi {
         const known = state.of(id).documents[relPath]
         if (known && isSame(version, known)) return known.hides ? document : 'nothing'
         const found = await reader.look(document, lookForOf(bundle, relPath))
-        if (found.status === 'refused') return UNREADABLE.has(found.why) ? 'nothing' : 'unknown'
+        if (found.status === 'refused') {
+          return UNREADABLE.has(found.why) && !found.hides ? 'nothing' : 'unknown'
+        }
         const { hash, hides } = found.look
         versions.set(path, found.look.version)
         state.noteRead(id, relPath, { ...found.look.version, hash, hides })

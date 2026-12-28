@@ -69,8 +69,8 @@ const MOST_PLACES = 100_000
 const weightOf = ({ units }: ReadText) =>
   units.reduce((sum, { text }) => sum + text.length + UNIT_WEIGHT, 0)
 
-const asRefusal = ({ refused, version }: Refused) =>
-  ({ status: 'refused', why: refused, version }) as const
+const asRefusal = ({ refused, version, hides }: Refused) =>
+  ({ status: 'refused', why: refused, version, ...(hides && { hides }) }) as const
 
 const holdsOld = (text: string, shared: readonly SharedValue[]): boolean =>
   text

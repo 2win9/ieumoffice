@@ -282,12 +282,14 @@ describe('a file that is not read', () => {
     const document = save('a.xlsx', workbook({ 표: { A1: 1 } }))
     const memory = lost('memory')
     expect(await memory.reader.look(document, WHAT)).toMatchObject({ why: 'too-large' })
+    expect(await memory.reader.look(document, WHAT)).toMatchObject({ why: 'too-large' })
+    expect(memory.runs()).toBe(1)
+    // a worker that is gone says nothing about the file: it is tried again
     const crash = lost('crashed')
-    expect(await crash.reader.look(document, WHAT)).toMatchObject({ why: 'damaged' })
-    // the same file would only end another worker
-    expect(await crash.reader.look(document, WHAT)).toMatchObject({ why: 'damaged' })
-    expect([crash.runs(), crash.log.mock.calls.length]).toEqual([1, 1])
-    expect(await crash.reader.values(document)).toMatchObject({ why: 'damaged' })
+    expect(await crash.reader.look(document, WHAT)).toMatchObject({ why: 'locked' })
+    expect(await crash.reader.look(document, WHAT)).toMatchObject({ why: 'locked' })
+    expect([crash.runs(), crash.log.mock.calls.length]).toEqual([2, 2])
+    expect(await crash.reader.values(document)).toMatchObject({ why: 'locked' })
     expect(await crash.reader.amountCells(document, [1])).toEqual([])
     expect(
       await crash.reader.readCells(document, [{ sheet: '표', cell: 'A1', label: '' }]),
@@ -296,7 +298,7 @@ describe('a file that is not read', () => {
     expect(await crash.reader.hashOf(document.path)).toBeNull()
     expect(await crash.reader.rewrite(document, { hash: '', places: [] })).toEqual({
       status: 'refused',
-      why: 'damaged',
+      why: 'write-failed',
     })
   })
 })

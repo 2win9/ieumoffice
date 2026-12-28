@@ -77,6 +77,15 @@ async function isHiding(ext: string, bytes: Uint8Array, text: DocumentText | nul
   )
 }
 
+/**
+ * This reader takes only files that keep to the rules, because it writes them again. The rest
+ * of the app may still open such a file and give its text to an AI, less what a mark hides.
+ */
+async function damaged(ext: string, bytes: Uint8Array, version: FileVersion): Promise<Refused> {
+  const isMarked = (await hidingMarksOf(`x.${ext}`, bytes)) === 'marked'
+  return { refused: 'damaged', version, ...(isMarked && { hides: true }) }
+}
+
 /** Reads a document. Null: `isKnown` says that the caller has this version already */
 export async function readText(
   { path, ext }: BundleDocument,
@@ -95,6 +104,7 @@ export async function readText(
 
   const read = readDocument(ext, bytes)
   if (!('refused' in read)) return { ...read, version, hides: await isHiding(ext, bytes, read) }
+  if (read.refused === 'damaged') return damaged(ext, bytes, version)
   if (read.refused !== 'unsupported') return { refused: read.refused, version }
 
   const parsed = await parseFileToText(path)
@@ -104,7 +114,8 @@ export async function readText(
   if (!isSameVersion(version, now)) return { refused: 'locked', version: now }
   if (!parsed.ok || parsed.text === undefined) {
     if (/password/i.test(parsed.error ?? '')) return { refused: 'password', version }
-    return { refused: parsed.kind === 'unsupported' ? 'unsupported' : 'damaged', version }
+    if (parsed.kind === 'unsupported') return { refused: 'unsupported', version }
+    return damaged(ext, bytes, version)
   }
   return {
     version,
