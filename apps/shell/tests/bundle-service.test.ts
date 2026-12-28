@@ -429,6 +429,14 @@ describe('the state of a document', () => {
   const stateOf = async (path = 'a.txt') =>
     (await world.snapshot()).made.find((row) => row.path === path)?.state
 
+  it('is not aligned by what a closed tab showed', async () => {
+    const { previewId, documents } = await world.preview()
+    const ids = documents.flatMap(({ places }) => places.map(({ id }) => id))
+    world.service.left(world.id)
+    expect(await world.service.apply(world.id, previewId, ids)).toEqual({ status: 'stale' })
+    expect(world.read('a.txt')).toBe('2027-03-13')
+  })
+
   it('says why it cannot be aligned now, as long as there is something to align', async () => {
     world.states.set(world.path('a.txt'), 'dirty')
     expect(await stateOf()).toEqual({ kind: 'blocked', why: 'unsaved' })

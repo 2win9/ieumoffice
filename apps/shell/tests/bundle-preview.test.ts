@@ -246,4 +246,15 @@ describe('remembering', () => {
     expect(previews.get('autumn', made[1]!)).toBeNull()
     expect(previews.get('spring', 'no such')).toBeNull()
   })
+
+  it('ends with the project’s tab', () => {
+    const previews = store()
+    const [spring, autumn] = [
+      previews.make('spring', input({})).previewId,
+      previews.make('autumn', input({})).previewId,
+    ]
+    previews.forget('spring')
+    expect(previews.get('spring', spring)).toBeNull()
+    expect(previews.get('autumn', autumn)).not.toBeNull()
+  })
 })

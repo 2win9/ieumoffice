@@ -573,6 +573,26 @@ describe('projects in projects, and windows', () => {
   })
 })
 
+it('remembers the paths of open documents only', async () => {
+  await setUp()
+  const { keys } = tabs.onSave as unknown as { keys: Map<string, string> }
+  const paths = (...names: string[]) => names.map((name) => tabs.world.path(name))
+  expect([...keys.keys()]).toEqual(paths('a.txt'))
+  // documents that no tab shows, saved by an editor and by the app itself
+  for (let n = 0; n < 5; n++) tabs.save('t1', 'x', { relPath: `other ${n}.txt` })
+  tabs.onSave.writtenByApp(tabs.world.path('b.txt'))
+  expect([...keys.keys()]).toEqual(paths('a.txt'))
+  await tabs.open('t2', 'b.txt')
+  // a tab that was not loaded has no document, and goes without a trace
+  await tabs.open('t3', 'c.txt', { isLoaded: false })
+  expect([...keys.keys()]).toEqual(paths('a.txt', 'b.txt', 'c.txt'))
+  await tabs.closeTab('t3')
+  expect([...keys.keys()]).toEqual(paths('a.txt', 'b.txt'))
+  // the last save of a closed tab may still be on its way
+  await tabs.closeTab('t2')
+  expect([...keys.keys()]).toEqual(paths('a.txt', 'b.txt'))
+})
+
 it('compares a document that is saved again and again once more at the end', async () => {
   await setUp()
   const { thread } = tabs.world

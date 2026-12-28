@@ -162,6 +162,10 @@ export class OnSave {
     for (const [key, document] of this.documents) {
       if (!now.has(key) && !document.gone) this.left(key, document)
     }
+    const paths = new Set(all.map(({ path }) => path))
+    for (const [path, key] of this.keys) {
+      if (!paths.has(path) && !this.documents.has(key)) this.keys.delete(path)
+    }
     for (const [key, shown] of now) {
       const known = this.documents.get(key)
       const isOpen = shown.some(({ isLoaded }) => isLoaded)
@@ -183,7 +187,7 @@ export class OnSave {
 
   /** An editor wrote the document to its file */
   written({ path, tabId, auto }: DocumentSave): void {
-    const document = this.documents.get(this.keyOf(path))
+    const document = this.documentAt(path)
     if (!document) return
     document.savedIn = tabId
     document.isUnjudged = true
@@ -192,7 +196,7 @@ export class OnSave {
 
   /** The app itself changed the document: aligned it, or took that back */
   writtenByApp(path: string): void {
-    const document = this.documents.get(this.keyOf(path))
+    const document = this.documentAt(path)
     if (!document) return
     document.isUnjudged = false
     this.work(document, 'forget')
@@ -318,15 +322,23 @@ export class OnSave {
 
   // ────────────────────────── opening and leaving ──────────────────────────
 
+  /** Of the open documents, by the path a tab has */
   private readonly keys = new Map<string, string>()
+
+  private keyFor(path: string): string {
+    return this.keys.get(path) ?? comparablePath(canonicalPath(path), this.deps.platform)
+  }
 
   /** Asked for every open document at every change of the tabs: the disk is asked once */
   private keyOf(path: string): string {
-    const known = this.keys.get(path)
-    if (known !== undefined) return known
-    const key = comparablePath(canonicalPath(path), this.deps.platform)
+    const key = this.keyFor(path)
     this.keys.set(path, key)
     return key
+  }
+
+  /** Every save asks, also of a document nobody has open: its path is not remembered */
+  private documentAt(path: string): OpenDocument | undefined {
+    return this.documents.get(this.keyFor(path))
   }
 
   private forgetKey(key: string): void {

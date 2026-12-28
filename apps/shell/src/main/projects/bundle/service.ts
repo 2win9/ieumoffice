@@ -1038,6 +1038,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       const project = projects.get(id)
       if (project?.tellTimer) clearTimeout(project.tellTimer)
       projects.delete(id)
+      aligner.forgetPreviews(id)
     },
     async cleanUp() {
       await aligner.cleanUp()

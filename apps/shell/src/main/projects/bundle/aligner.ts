@@ -85,6 +85,8 @@ export interface Aligner {
   /** Why a document may not be written now, or null. For the screens: a write asks for itself */
   whyNot(projectId: ProjectId, document: BundleDocument): Promise<DocumentRefusal | null>
   preview(projectId: ProjectId, input: PreviewInput): AlignPreview
+  /** Nobody sees the previews of the project any more. An alignment that runs goes on */
+  forgetPreviews(projectId: ProjectId): void
   apply(projectId: ProjectId, previewId: string, placeIds: readonly string[]): Promise<AlignResult>
   keep(projectId: ProjectId, previewId: string, placeIds: readonly string[]): Promise<BundleDone>
   forgetKept(projectId: ProjectId, only: { shared?: string; path?: string }): Promise<BundleDone>
@@ -129,6 +131,7 @@ export function createAligner(deps: AlignerDeps): Aligner {
       return standing(deps, { projectId, root, document, needsRole: true })
     },
     preview: (projectId, input) => previews.make(projectId, input),
+    forgetPreviews: (projectId) => previews.forget(projectId),
     apply: (projectId, previewId, placeIds) => alignment.apply(projectId, previewId, placeIds),
     keep: (projectId, previewId, placeIds) => alignment.keep(projectId, previewId, placeIds),
     forgetKept: (projectId, only) => alignment.forgetKept(projectId, only),

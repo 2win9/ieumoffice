@@ -227,6 +227,10 @@ export class PreviewStore {
     return this.made.get(projectId)?.get(previewId) ?? null
   }
 
+  forget(projectId: ProjectId): void {
+    this.made.delete(projectId)
+  }
+
   private remember(projectId: ProjectId, previewId: string, preview: RememberedPreview): void {
     const own = this.made.get(projectId) ?? new Map<string, RememberedPreview>()
     this.made.set(projectId, own)
