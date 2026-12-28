@@ -381,6 +381,9 @@ export const hi = {
   ribbonZoomJumpTip: 'नेविगेशन बटन सम्मिलित करें जो शो के दौरान किसी स्लाइड पर ले जाता है',
   ribbonCurrentSlideSuffix: ' (वर्तमान)',
   ribbonGroupComments: 'टिप्पणियाँ',
+  ribbonGroupAccessibility: 'सुलभता',
+  ribbonAccessibilityTip:
+    'वह ढूँढता है जो स्लाइड न देख पाने वाले या कम देख पाने वाले लोगों तक नहीं पहुँचता',
   ribbonComment: 'टिप्पणी',
   ribbonNewCommentTip:
     'वर्तमान स्लाइड पर नई टिप्पणी (pptx में सहेजी गई, PowerPoint में दिखाई देती है)',

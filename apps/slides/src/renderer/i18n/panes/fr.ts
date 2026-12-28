@@ -51,6 +51,51 @@ export const fr = {
   paneCommentsAllEmpty: 'Aucun commentaire dans cette présentation',
   paneCommentsAllEmptySub:
     'Les commentaires ajoutés sur n’importe quelle diapositive sont regroupés ici.',
+  paneCommentsResolve: 'Résoudre',
+  paneCommentsReopen: 'Rouvrir',
+  paneCommentsResolved: 'Résolu',
+  paneA11yPane: 'Vérifier l’accessibilité',
+  paneA11yCollapse: 'Réduire le volet d’accessibilité',
+  paneA11yNone: 'Rien à vérifier',
+  paneA11yNote:
+    'Vérifiez vous-même que le texte de remplacement décrit bien le contenu et que rien n’est indiqué par la seule couleur.',
+  paneA11yContrast: 'Contraste du texte',
+  paneA11yContrastWhy:
+    'La couleur du texte est proche de celle du fond. Il faut plus de 4,5:1 pour un petit texte et plus de 3:1 pour un grand.',
+  paneA11yRatio: 'Contraste {n}:1.',
+  paneA11yReadable: 'Utiliser une couleur lisible',
+  paneA11yAlt: 'Texte de remplacement manquant',
+  paneA11yAltWhy:
+    'Un lecteur d’écran ne peut pas décrire cet objet. Dites en une ou deux phrases ce qu’il montre.',
+  paneA11yAltHint: 'Saisir une description',
+  paneA11yDecorative: 'Marquer comme décoratif',
+  paneA11yHeader: 'En-tête de tableau manquant',
+  paneA11yHeaderWhy:
+    'Rien n’indique quelles cellules sont des titres. Faites de la première ligne ou colonne l’en-tête.',
+  paneA11yFirstRow: 'Première ligne en en-tête',
+  paneA11yFirstCol: 'Première colonne en en-tête',
+  paneA11yTitle: 'Titre de diapositive manquant',
+  paneA11yTitleWhy: 'Un titre permet aux personnes qui écoutent de retrouver une diapositive.',
+  paneA11yTitleHint: 'Saisir un titre',
+  paneA11yTitleAdd: 'Ajouter le titre',
+  paneA11yTitleHidden: 'Ne pas l’afficher sur la diapositive',
+  paneA11yTitleTwice: 'Titre de diapositive répété',
+  paneA11yTitleTwiceWhy:
+    'Une diapositive précédente porte le même titre ; elles sont difficiles à distinguer.',
+  paneA11yTitleEdit: 'Modifier le titre',
+  paneA11yOrder: 'Vérifier l’ordre de lecture',
+  paneA11yOrderWhy:
+    'L’ordre de lecture diffère de la disposition. La lecture part du bas du volet Sélection et remonte.',
+  paneA11yOrderOpen: 'Ouvrir le volet Sélection',
+  paneA11ySection: 'Section sans nom',
+  paneA11ySectionWhy: 'Un nom par défaut ne dit pas ce que contient la section.',
+  paneA11ySectionTwice: 'Nom de section répété',
+  paneA11ySectionTwiceWhy:
+    'Une section précédente porte le même nom ; elles sont difficiles à distinguer.',
+  paneA11ySectionHint: 'Nom de la section',
+  paneA11ySave: 'Enregistrer',
+  paneA11yPrev: 'Précédent',
+  paneA11yNext: 'Suivant',
 
   paneCsdTitle: 'Diaporamas personnalisés',
   paneCsdDefaultName: 'Diaporama personnalisé {n}',

@@ -1491,10 +1491,7 @@ export function AiPanel({
           const all = await window.slidesApi.getAllComments()
           return Array.isArray(all) ? (all[slideIndex] ?? []) : []
         },
-        addComment: async (op) => {
-          await window.slidesApi.addComment({ slideIndex: op.slideIndex, text: op.text })
-        },
-        fitWidthPx: () => fitWidthPx,
+        addComment: (op) => window.slidesApi.addComment(op),
       },
       applySlide: (i, updated) => applySlideRef.current(i, updated),
       applyDeck: (all, goTo) => applyDeckRef.current(all, goTo),

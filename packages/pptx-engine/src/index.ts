@@ -549,13 +549,23 @@ export {
   type NotesEquation,
 } from './notes'
 import { getSlideNotes, setSlideNotes, unescapeXml } from './notes'
+import { markAppChartXml, patchAltMarks } from './accessibility'
+import { adoptCommentAuthors, cloneSlideComments, dropSlideComments } from './comments'
 export { isPresetShapeType } from './preset-shape-types'
 export {
   getSlideComments,
   addSlideComment,
   deleteSlideComment,
+  resolveSlideComment,
   type SlideComment,
 } from './comments'
+export {
+  accessibilityFacts,
+  addSlideTitle,
+  spokenAltText,
+  type ObjectFacts,
+  type SlideFacts,
+} from './accessibility'
 export {
   setElementLink,
   getElementLink,
@@ -3409,6 +3419,9 @@ export function duplicateSlide(
   cloneSlideDiagramParts(archive, newPath)
   // charts and their embedded workbooks are edited in place too
   cloneSlideChartParts(archive, newPath)
+  // a page to fill anew starts without what was said about the first
+  if (opts?.clearText) dropSlideComments(archive, newPath)
+  else cloneSlideComments(archive, newPath)
 
   const slide = registerNewSlide(opened, sourceIndex, newPath)
   if (!slide) return null
@@ -3461,6 +3474,7 @@ export function pasteSlide(
   const relsXml = materializeSlideBundle(archive, bundle, newPath, layoutPath)
   archive.entries.set(newPath, Buffer.from(bundle.slideXml, 'utf8'))
   archive.entries.set(relsPathFor(newPath), Buffer.from(relsXml, 'utf8'))
+  adoptCommentAuthors(archive, newPath, bundle.authors)
 
   if (anchorIndex < 0) {
     // registerNewSlide can only insert after a slide, so land at 1 and move up
@@ -3841,6 +3855,8 @@ export interface NvPropsPatch {
   name?: string
   hidden?: boolean
   descr?: string
+  /** it is there for the look only, and is not read out */
+  decorative?: boolean
   locked?: boolean
   aspectLocked?: boolean
 }
@@ -3876,7 +3892,8 @@ export function patchNvPrTag(xml: string, patch: NvPropsPatch): string {
   const lockedXml = patch.locked === undefined ? xml : patchLockTreeXml(xml, patch.locked)
   const base =
     patch.aspectLocked === undefined ? lockedXml : patchAspectLockXml(lockedXml, patch.aspectLocked)
-  return base.replace(C_NV_PR_OPEN_RE, (tag) => {
+  const before = nvPrAttr(C_NV_PR_OPEN_RE.exec(base)?.[0] ?? '', 'descr')
+  const named = base.replace(C_NV_PR_OPEN_RE, (tag) => {
     let out = tag
     if (patch.descr !== undefined) {
       out = out.replace(/\sdescr="[^"]*"/, '')
@@ -3897,6 +3914,9 @@ export function patchNvPrTag(xml: string, patch: NvPropsPatch): string {
     }
     return out
   })
+  return patch.descr === undefined && patch.decorative === undefined
+    ? named
+    : patchAltMarks(named, patch, before)
 }
 
 /**
@@ -4750,6 +4770,8 @@ export function markChartEditable(slide: Slide, elementId: string, groupId?: str
   const mark = (xml: string): string => {
     const m = /<p:cNvPr\b[^>]*\/?>/.exec(xml)
     if (!m) return xml
+    // what it is described as stays
+    if (/\sdescr="[^"]/.test(m[0])) return markAppChartXml(xml)
     const tag = m[0].includes('descr="')
       ? m[0].replace(/descr="[^"]*"/, 'descr="aislides-chart"')
       : m[0].replace(/(\/?>)$/, ' descr="aislides-chart"$1')

@@ -5,6 +5,7 @@
  * (one-to-one in top-level shape order). Phase 1 supports: text boxes / pictures /
  * simple shapes; everything else → passthrough.
  */
+import { isAppChart } from './accessibility'
 import { namedActionOf } from './named-action'
 import { XMLParser } from 'fast-xml-parser'
 import { layoutHierTree, parseHierConstraints } from './dgm-hier'
@@ -1630,7 +1631,11 @@ function graphicFramePassthrough(node: any, anchor: ByteAnchor, ctx: ParseContex
         anchor,
         transform: uprightFrame(node),
         name: cNvPr?.['@_name'],
-        ...(cNvPr?.['@_descr'] ? { descr: cNvPr['@_descr'] } : {}),
+        ...(isAppChart(cNvPr)
+          ? { descr: 'aislides-chart' }
+          : cNvPr?.['@_descr']
+            ? { descr: cNvPr['@_descr'] }
+            : {}),
         chart: model,
       } satisfies ChartElement
     }
@@ -1664,7 +1669,9 @@ function graphicFramePassthrough(node: any, anchor: ByteAnchor, ctx: ParseContex
     }
     if (model) {
       const cNvPr = node['p:nvGraphicFramePr']?.['p:cNvPr']
-      const descr: string | undefined = cNvPr?.['@_descr'] || undefined
+      const descr: string | undefined = isAppChart(cNvPr)
+        ? 'aislides-chart'
+        : cNvPr?.['@_descr'] || undefined
       // any other deck's stock chart keeps the marks it has been drawn with
       if (model.stock && descr === 'aislides-chart') model.stock.appWritten = true
       return {

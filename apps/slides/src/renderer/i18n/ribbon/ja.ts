@@ -388,6 +388,8 @@ export const ja = {
     '指定したスライドへ移動するナビゲーションボタンを挿入（スライドショー中にクリックで移動）',
   ribbonCurrentSlideSuffix: '（現在のスライド）',
   ribbonGroupComments: 'コメント',
+  ribbonGroupAccessibility: 'アクセシビリティ',
+  ribbonAccessibilityTip: 'スライドが見えない人や見えにくい人に伝わらない部分を探します',
   ribbonComment: 'コメント',
   ribbonNewCommentTip: '現在のスライドに新しいコメントを追加（pptx に保存、PowerPoint で表示可能）',
   ribbonInsertTextBoxTip: 'テキストボックスの挿入',

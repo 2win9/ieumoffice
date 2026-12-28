@@ -353,9 +353,10 @@ string clears them. Notes never affect the canvas.
 
 ### addComment
 
-`{text,author}`
+`{text,author,parent?:{authorId,idx}}`
 
-Adds a review comment to the page.
+Adds a review comment to the page, or with `parent` an answer in the thread of
+that comment. It is written the way the deck has its comments already.
 
 ```json
 {
@@ -366,12 +367,24 @@ Adds a review comment to the page.
 }
 ```
 
+### resolveComment
+
+`{authorId,idx,resolved?}`
+
+Marks a threaded comment as resolved; `resolved:false` opens it again. Comments
+of the older kind have no such mark.
+
+```json
+{ "op": "resolveComment", "target": { "slide": 0 }, "authorId": -1, "idx": 1888325025 }
+```
+
 ### deleteComment
 
 `{authorId,idx}`
 
-Removes a comment identified by its author id and index within that author's
-comments on the page (both come from the comments pane data).
+Removes a comment identified by its author id and index (both come from the
+comments pane data), along with the answers to it. Threaded comments all have
+the author id -1.
 
 ```json
 { "op": "deleteComment", "target": { "slide": 0 }, "authorId": 0, "idx": 0 }

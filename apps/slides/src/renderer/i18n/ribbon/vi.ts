@@ -383,6 +383,9 @@ export const vi = {
   ribbonZoomJumpTip: 'Chèn nút điều hướng chuyển đến trang chiếu khi trình chiếu',
   ribbonCurrentSlideSuffix: ' (hiện tại)',
   ribbonGroupComments: 'Nhận xét',
+  ribbonGroupAccessibility: 'Trợ năng',
+  ribbonAccessibilityTip:
+    'Tìm những gì không đến được với người không nhìn thấy hoặc khó nhìn thấy trang chiếu',
   ribbonComment: 'Nhận xét',
   ribbonNewCommentTip:
     'Nhận xét mới trên trang chiếu hiện tại (lưu vào pptx, hiển thị trong PowerPoint)',

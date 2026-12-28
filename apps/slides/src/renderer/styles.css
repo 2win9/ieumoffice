@@ -7582,6 +7582,217 @@ button.selection-pane-twisty.open {
   outline-offset: 1px;
 }
 
+/* ── Check Accessibility (in the frame of the comments pane) ─────────── */
+
+.a11y-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+}
+
+.a11y-rule-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.a11y-rule-head:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.a11y-rule-head:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.a11y-rule-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.a11y-rule.open .a11y-rule-name {
+  font-weight: 600;
+}
+
+.a11y-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--hover);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.a11y-card {
+  margin: 4px 0 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.a11y-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.a11y-place {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.a11y-steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.a11y-steps button {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.a11y-steps button:hover {
+  background: var(--hover);
+}
+
+.a11y-why {
+  margin: 8px 0 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.a11y-fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.a11y-fix input[type='text'],
+.a11y-fix textarea {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  outline: none;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.a11y-fix input[type='text']:focus,
+.a11y-fix textarea:focus {
+  border-color: var(--accent);
+}
+
+.a11y-check {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.a11y-note {
+  margin: 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* a comment that is done with, and one about an object of the slide */
+.comment-card.is-resolved {
+  opacity: 0.7;
+}
+
+.comment-state {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+button.comment-target {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.comment-thread-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.comment-reply-trigger {
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.comment-reply-trigger:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* the card, its replies and what can be done stand together, apart from the next one */
+.comment-thread {
+  margin-bottom: 12px;
+}
+
+.comment-thread .comment-card {
+  margin-bottom: 0;
+}
+
 /* ---- Design tab: theme gallery ---- */
 
 .theme-gallery {

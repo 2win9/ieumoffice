@@ -389,6 +389,8 @@ export const it = {
     'Inserisci un pulsante di navigazione che passa a una diapositiva durante la presentazione',
   ribbonCurrentSlideSuffix: ' (corrente)',
   ribbonGroupComments: 'Commenti',
+  ribbonGroupAccessibility: 'Accessibilità',
+  ribbonAccessibilityTip: 'Trova ciò che non arriva a chi non vede le diapositive o le vede male',
   ribbonComment: 'Commento',
   ribbonNewCommentTip:
     'Nuovo commento sulla diapositiva corrente (salvato nel pptx, visibile in PowerPoint)',
