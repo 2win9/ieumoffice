@@ -4909,9 +4909,10 @@ fn reads_sheet_protection_flags_hash_and_unlocked_styles() {
     assert_eq!(metadata.styles[1].hidden, None);
     assert_eq!(metadata.styles[2].locked, None);
     assert_eq!(metadata.styles[2].hidden, Some(true));
-    // No applyProtection: the own child is ignored, the named style decides.
-    assert_eq!(metadata.styles[3].locked, None);
-    assert_eq!(metadata.styles[4].locked, Some(false));
+    // Excel 16: the own child counts without applyProtection, and an unlocked
+    // named style does not unlock a cell whose own xf is silent.
+    assert_eq!(metadata.styles[3].locked, Some(false));
+    assert_eq!(metadata.styles[4].locked, None);
 
     let range = CellRange {
         start_row: 0,
