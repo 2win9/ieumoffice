@@ -8,7 +8,22 @@ import type { EditGroupMemberOp, ReorderDirection } from '../shared/ipc'
 import type { ActionCtx, UngroupedSet } from './action-context'
 import { FIT_WIDTH } from './app-constants'
 import { memberAtPlace, memberPlace } from './group-members'
-import { inkNodesOf, rasterizeStroke, type InkStroke } from './ink'
+import {
+  inkmlStroke,
+  inkNodesOf,
+  inkSourceIds,
+  rasterizeStroke,
+  type InkPoint,
+  type InkStroke,
+} from './ink'
+import {
+  eraseSegment,
+  erasePart,
+  ERASER_RADIUS,
+  lassoHits,
+  pageStroke,
+  type EraserKind,
+} from './ink-erase'
 import { extractBrushFormat } from './format-brush'
 import { batched } from './history-batch'
 import { mergeShapes, type MergeMode } from './merge-shapes'
@@ -533,18 +548,83 @@ export async function rotateSelected(ctx: ActionCtx, deltaDeg: number): Promise<
   }
 }
 
-export async function eraseInk(ctx: ActionCtx, sourceIds: string[]): Promise<void> {
+export async function eraseInk(
+  ctx: ActionCtx,
+  sourceIds: string[],
+  keep: InkStroke[] = [],
+): Promise<void> {
   if (!sourceIds.length) return
-  const updated = await window.slidesApi.deleteElements({ slideIndex: ctx.current, sourceIds })
+  const updated = keep.length
+    ? await window.slidesApi.replaceInk({
+        slideIndex: ctx.current,
+        remove: sourceIds,
+        add: [],
+        strokes: keep.map(inkmlStroke),
+        fitWidthPx: FIT_WIDTH,
+      })
+    : await window.slidesApi.deleteElements({ slideIndex: ctx.current, sourceIds })
   if (updated) ctx.applySlide(ctx.current, updated)
+}
+
+/** Small / Medium / Segment Eraser lifted: the strokes its path touched give way to what is left of them. */
+export async function eraseInkPath(
+  ctx: ActionCtx,
+  kind: Exclude<EraserKind, 'stroke'>,
+  path: InkPoint[],
+): Promise<void> {
+  if (!ctx.slide) return
+  const entries = inkNodesOf(ctx.slide).map((entry) => ({ entry, page: pageStroke(entry) }))
+  const radius = ERASER_RADIUS[kind]
+  const remove = new Set<string>()
+  const add: InkStroke[] = []
+  const untouched: Array<{ id: string; page: InkStroke }> = []
+  for (const { entry, page } of entries) {
+    const left =
+      kind === 'segment'
+        ? eraseSegment(
+            page,
+            entries.filter((other) => other.entry !== entry).map((other) => other.page),
+            path,
+            radius,
+          )
+        : erasePart(page, path, radius)
+    if (!left) {
+      untouched.push({ id: entry.node.sourceId, page })
+      continue
+    }
+    remove.add(entry.node.sourceId)
+    add.push(...left)
+  }
+  if (!remove.size) return
+  // an ink object goes whole: its strokes the eraser missed are written again
+  add.push(...untouched.filter((u) => remove.has(u.id)).map((u) => u.page))
+  const updated = await window.slidesApi.replaceInk({
+    slideIndex: ctx.current,
+    remove: [...remove],
+    add: add
+      .filter((stroke) => !stroke.brush)
+      .map((stroke) => {
+        const { base64, xPx, yPx, wPx, hPx, payload } = rasterizeStroke(stroke)
+        return { base64, xPx, yPx, wPx, hPx, payload }
+      }),
+    strokes: add.filter((stroke) => stroke.brush).map(inkmlStroke),
+    fitWidthPx: FIT_WIDTH,
+  })
+  if (updated) ctx.applySlide(ctx.current, updated)
+}
+
+/** Lasso Select lifted: the ink inside the loop becomes the selection, ready to move or delete. */
+export function lassoInk(ctx: ActionCtx, loop: InkPoint[]): void {
+  if (!ctx.slide) return
+  const ids = lassoHits(inkNodesOf(ctx.slide), loop)
+  if (!ids.length) return
+  ctx.setInkTool('select')
+  ctx.setSelectedIds(ids)
 }
 
 export async function clearInk(ctx: ActionCtx): Promise<void> {
   if (!ctx.slide) return
-  await eraseInk(
-    ctx,
-    inkNodesOf(ctx.slide).map((e) => e.node.sourceId),
-  )
+  await eraseInk(ctx, inkSourceIds(inkNodesOf(ctx.slide)))
   ctx.setStatus(t('appStatusInkCleared'))
 }
 

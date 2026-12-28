@@ -479,6 +479,16 @@ export function IconShapes(props: IconProps) {
   )
 }
 
+/** Action: a click that sets something off */
+export function IconAction(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 10.6 10.6 L 19.8 14.2 15.9 15.9 14.2 19.8 Z" />
+      <path d="M 9.2 3.8 V 6.2 M 3.8 9.2 H 6.2 M 5.4 5.4 7.1 7.1 M 13 5.4 11.3 7.1 M 5.4 13 7.1 11.3" />
+    </Svg>
+  )
+}
+
 export function IconLink(props: IconProps) {
   return (
     <Svg {...props}>
@@ -1371,11 +1381,72 @@ export function IconCursor(props: IconProps) {
   )
 }
 
+/** Lasso Select: a loop with its end hanging */
+export function IconLasso(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path
+        d="M 7.2 15.1 C 5 14 3.8 12.4 3.8 10.6 C 3.8 7.2 7.5 4.6 12 4.6 S 20.2 7.2 20.2 10.6 S 16.5 16.6 12 16.6 C 11 16.6 10.1 16.5 9.2 16.2"
+        strokeDasharray="3.2 2.2"
+      />
+      <circle cx="8.2" cy="16.4" r="1.7" />
+      <path d="M 7.8 18.1 C 7.9 19.3 7.3 20.2 6 20.6" />
+    </Svg>
+  )
+}
+
 export function IconPen(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="m 3.78 20.22 1.17 -4.41 L 14.94 5.83 a 2.06 2.06 0 0 1 2.94 0 l 0.29 0.29 a 2.06 2.06 0 0 1 0 2.94 L 8.18 19.05 3.78 20.22 Z" />
       <path d="M 13.47 7.3 16.7 10.53" />
+    </Svg>
+  )
+}
+
+/** The buttons of a running show */
+export function IconShowBack(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 14.5 5.5 8 12 14.5 18.5" />
+    </Svg>
+  )
+}
+
+export function IconShowForward(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 9.5 5.5 16 12 9.5 18.5" />
+    </Svg>
+  )
+}
+
+export function IconShowGrid(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="5" width="7" height="5.6" rx="1" />
+      <rect x="13" y="5" width="7" height="5.6" rx="1" />
+      <rect x="4" y="13.4" width="7" height="5.6" rx="1" />
+      <rect x="13" y="13.4" width="7" height="5.6" rx="1" />
+    </Svg>
+  )
+}
+
+export function IconShowLaser(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
+      <path d="M 12 4.2 V 6.6 M 12 17.4 V 19.8 M 4.2 12 H 6.6 M 17.4 12 H 19.8 M 6.5 6.5 8.2 8.2 M 15.8 15.8 17.5 17.5 M 17.5 6.5 15.8 8.2 M 8.2 15.8 6.5 17.5" />
+    </Svg>
+  )
+}
+
+export function IconShowMore(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="6" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="12" r="1.5" fill="currentColor" stroke="none" />
     </Svg>
   )
 }

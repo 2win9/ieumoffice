@@ -94,6 +94,10 @@ PowerPoint 프레젠테이션(.pptx) 에디터다. 파일을 바이트 그대로
 - **되돌리기 한 칸마다 무엇을 골랐는지가 함께 남는다(`DeckView`, `history-view.ts`, 결정 0285).** 화면이 고른 것이 바뀔 때마다 `noteView`로 뒷단에 알리고, 뒷단은 기록을 쌓을 때 그것을 붙인다. 고른 것을 나타내는 상태를 새로 만들면 `viewOf`와 `viewAfter`에도 넣는다.
 - **글을 치는 중에도 열리는 목록은 Esc를 먼저 받아야 한다.** `useEscOverlay(열림, 닫기, true)`로 등록한다. 셋째 값이 없으면 글 편집창이 Esc를 가져가 편집이 끝난다.
 - **발표의 규칙은 Windows용 PowerPoint에서 잰 것이다(결정 0279).** 누름과 ←의 뜻, 첫 장의 전환, 저절로 넘어가는 시간은 `show-turn.ts`(장 넘김), `animation-play.ts`(효과의 단계), `show-auto-advance.ts`(시간)에 있고 쇼·청중 창·발표자 보기 셋이 함께 쓴다. 한 곳에서만 고치면 두 화면이 어긋난다. 새 규칙이 필요하면 원본이나 짐작이 아니라 PowerPoint의 발표 화면에서 잰다.
+- **쇼 설정과 재구성한 쇼는 파일의 것이다(결정 0296).** 쇼는 `showSetup`(파일의 `p:showPr`에 이 세션만의 `everySec`을 더한 것)을 받아 돈다. 고칠 때는 `show-actions.ts`의 `applyShowSetup`과 `commitCustomShows`를 부른다. 뒷단은 `main/show-ipc.ts`다.
+- **쇼의 잉크는 `use-show-ink.ts` 하나가 맡는다.** 획은 원본 장 번호로 모이고, 쇼와 발표자 보기가 끝날 때 묻는다. 남기는 길은 `keepShowInk` 하나다(InkML, 되돌리기 한 번). 쇼가 멈춰 있어야 하는 상태를 더하면 `useAutoAdvance`의 `held`, 글쇠, 누름 셋 다 막는다.
+- **전체 화면은 `show-fullscreen.ts`의 `enterShowFullscreen`으로 들어간다.** 거기서 Esc를 잠근다. `requestFullscreen`을 바로 부르면 Esc가 페이지로 오지 않아 메뉴를 닫으려다 쇼가 끝난다. 시험에서는 전체 화면을 흉내 내므로 이 문제가 보이지 않는다.
+- **개체의 링크와 실행은 `show-object-actions.ts`가 찾고 옮긴다.** 쇼와 발표자 보기가 함께 쓴다. PC의 파일은 `slides:open-action-file`만 연다. 묻지 않고 여는 길을 새로 만들지 않는다.
 - **전환의 그림은 `video-export/windows-*.ts`가 먼저 맡는다.** PowerPoint가 내보낸 비디오에 맞춘 식이다. 맡지 않는 종류(천·종이·조각 15종, 관람차)만 원본에서 받은 `transitions.ts`·`spatial-transitions.ts`·`mesh-transitions.ts`로 간다. 그 세 파일은 받아오기 쉽게 되도록 그대로 둔다. 거기 남아 있는 같은 이름의 그리기는 쓰이지 않는다. 쇼, 편집 화면의 미리 보기, 리본의 작은 그림이 모두 `drawTransition` 하나를 지난다.
 - **전환에 쓰는 화면은 바탕과 내용으로 나눠 찍는다.** 이동·회전처럼 바탕이 멈춰 있는 전환과 나타내기는 `TransitionCanvas`의 `needsParts`가 참일 때 스테이지를 세 번 찍는다. 종류를 더하면 그 목록도 본다.
 - 선택 창(`components/SelectionPane.tsx`)의 목록은 `listObjects`가 파일의 바이트에서 읽는다. 숨긴 것과 그룹 안의 숨긴 것까지 나온다. 숨기기, 잠금, 순서 바꾸기는 `main/objects-ipc.ts`에 모여 있고 슬라이드를 다시 읽으므로 그 슬라이드의 요소 id가 모두 바뀐다. 화면은 `App.tsx`의 `objectsEdit`로 부른다. 애니메이션 목록까지 다시 읽는다(결정 0094, 0295).

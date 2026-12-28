@@ -4,8 +4,8 @@
  * header/footer, equations, media, 3D models, and screen recording.
  * Functions take the ActionCtx built fresh per call.
  */
-import type { InsertKind, LinkTargetOp } from '../shared/ipc'
-import type { ActionCtx } from './action-context'
+import type { ActionOp, InsertKind, LinkTargetOp } from '../shared/ipc'
+import type { ActionCtx, ActionDialogState } from './action-context'
 import { focusedElement } from './active-edit'
 import { applySelectionLink, saveEditSelection, selectionLink } from './TextEditOverlay'
 import { FIT_WIDTH } from './app-constants'
@@ -19,6 +19,7 @@ import {
   type SmartArtDef,
 } from './insert-presets'
 import { t } from './i18n/locale'
+import { actionButtonOf, type ActionButtonDef } from '../shared/action-buttons'
 import { drawnObject, type DrawRect } from './draw-shape'
 import { graphicFrameInsertFrame } from './insert-defaults'
 import { tableInsertSpec } from './table-insert'
@@ -38,7 +39,71 @@ export async function insertShapeAt(
   if (!r) return null
   ctx.applySlide(current, r.slide)
   ctx.setSelectedIds([r.sourceId])
-  return r.sourceId
+  const button = actionButtonOf(kind)
+  return button ? startActionButton(ctx, r.sourceId, button) : r.sourceId
+}
+
+/** An action button starts with its jump, and Action Settings opens on it, as in PowerPoint. */
+async function startActionButton(
+  ctx: ActionCtx,
+  sourceId: string,
+  { jump }: ActionButtonDef,
+): Promise<string> {
+  const linked = jump
+    ? await window.slidesApi.setActions({
+        slideIndex: ctx.current,
+        sourceId,
+        click: { link: { kind: 'action', action: jump } },
+      })
+    : null
+  if (linked) {
+    ctx.applySlide(ctx.current, linked.slide)
+    ctx.setSelectedIds([linked.sourceId])
+  }
+  const id = linked?.sourceId ?? sourceId
+  ctx.setActionDialog({
+    sourceId: id,
+    initial: await window.slidesApi.getActions(ctx.current, id),
+  })
+  return id
+}
+
+/** Insert › Action: what a click on the object or the pointer over it does in the show */
+export async function openActionSettings(ctx: ActionCtx): Promise<void> {
+  if (!ctx.slide || ctx.selectedIds.length !== 1) return
+  const sourceId = ctx.selectedIds[0]!
+  const found = ctx.findNodeCtx(sourceId)
+  if (!found) return
+  const { groupId } = found
+  ctx.setActionDialog({
+    sourceId,
+    ...(groupId ? { groupId } : {}),
+    initial: await window.slidesApi.getActions(ctx.current, sourceId, groupId),
+  })
+}
+
+export async function applyActions(
+  ctx: ActionCtx,
+  { sourceId, groupId }: ActionDialogState,
+  op: { click?: ActionOp | null; hover?: ActionOp | null },
+): Promise<void> {
+  ctx.setActionDialog(null)
+  if (op.click === undefined && op.hover === undefined) return
+  const updated = await window.slidesApi.setActions({
+    slideIndex: ctx.current,
+    sourceId,
+    ...(groupId ? { groupId } : {}),
+    ...op,
+  })
+  if (!updated) {
+    ctx.setStatus(t('ribbonStatusActionFailed'))
+    return
+  }
+  ctx.applySlide(ctx.current, updated.slide)
+  // the re-read gave the group a new id too: stay inside it, on the member
+  if (updated.groupId) ctx.setEnteredGroupId(updated.groupId)
+  ctx.setSelectedIds([updated.sourceId])
+  ctx.setStatus(t('ribbonStatusActionSet'))
 }
 
 /** Draw-mode commit for Insert > Text Box: empty one-line box at the gesture, straight into typing. */

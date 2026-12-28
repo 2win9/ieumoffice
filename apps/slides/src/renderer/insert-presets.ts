@@ -3,6 +3,7 @@
  * Display names go through i18n (lazy getters, follow language switches); prst/id/geometry data stay unchanged.
  */
 import { SHAPE_GALLERY_GROUPS } from '@genoffice/ui'
+import { ACTION_BUTTONS } from '../shared/action-buttons'
 import { t, type StringKey } from './i18n/locale'
 import type { SmartArtLayout } from '../../../../packages/pptx-engine/src/smartart-layout'
 
@@ -29,13 +30,19 @@ const shapeGroup = (key: StringKey, shapes: ShapeDef[]): { group: string; shapes
 })
 
 /** Built from the cross-app shared gallery so every app shows the same shapes. */
-export const SHAPE_GALLERY: Array<{ group: string; shapes: ShapeDef[] }> = SHAPE_GALLERY_GROUPS.map(
-  (g) =>
+export const SHAPE_GALLERY: Array<{ group: string; shapes: ShapeDef[] }> = [
+  ...SHAPE_GALLERY_GROUPS.map((g) =>
     shapeGroup(
       g.groupKey as StringKey,
       g.shapes.map((sh) => shape(sh.prst, sh.labelKey as StringKey)),
     ),
-)
+  ),
+  // a slide's alone: they do something in a show
+  shapeGroup(
+    'ribbonActionButtons',
+    ACTION_BUTTONS.map((b) => shape(b.prst, `ribbonActionBtn${b.name}`)),
+  ),
+]
 
 /** What the gallery calls a shape. */
 export const shapeLabel = (prst: string): string | undefined =>

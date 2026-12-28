@@ -47,6 +47,7 @@ import type {
   ScriptStylePatch,
   ScriptEditOp,
   ApplyEditScriptOp,
+  ActionTargetOp,
   LinkTargetOp,
 } from '@genoffice/pptx-ops'
 
@@ -58,6 +59,7 @@ export type {
   ScriptStylePatch,
   ScriptEditOp,
   ApplyEditScriptOp,
+  ActionTargetOp,
   LinkTargetOp,
 }
 
@@ -750,6 +752,103 @@ export interface AddInkOp {
   payload: string
 }
 
+/** One side of Action Settings as the dialog shows it. */
+export interface ActionInfo {
+  /** null: None, or an action that is kept but not followed (see `other`) */
+  link: ActionTargetOp | null
+  /** the ppaction:// of an action the app keeps but does not follow (a program, a macro…) */
+  other?: string
+  /** the sound's name; `rId` finds its WAV for the show */
+  sound?: { name: string; rId: string }
+  highlight?: boolean
+}
+
+/** A file picked for Hyperlink to: Other File… / Other PowerPoint Presentation… */
+export interface ActionFilePick {
+  /** the file: URL the link is written with */
+  target: string
+  name: string
+  /** a presentation's slide titles, in order; absent when the app could not read it */
+  slides?: string[]
+  /** each slide's id in that presentation, beside `slides` */
+  slideIds?: number[]
+}
+
+/** The words of the prompts the main process puts up before it opens a linked file */
+export interface ActionFileLabels {
+  /** `{name}` is the file's name */
+  ask: string
+  warn: string
+  open: string
+  cancel: string
+  missing: string
+  blocked: string
+}
+
+export interface ObjectActions {
+  click?: ActionInfo
+  hover?: ActionInfo
+}
+
+export interface ActionOp {
+  link: ActionTargetOp | null
+  /** a WAV picked for this action, or `keep` for the sound it has */
+  sound?: { name: string; wavBase64: string } | 'keep'
+  highlight?: boolean
+}
+
+/** A side left out is not touched; null removes it. */
+export interface SetActionsOp {
+  slideIndex: number
+  sourceId: string
+  /** the top-level group `sourceId` is a member of */
+  groupId?: string
+  click?: ActionOp | null
+  hover?: ActionOp | null
+}
+
+/** The actions of one object of a slide, for the show */
+export interface SlideActions extends ObjectActions {
+  sourceId: string
+}
+
+/** One stroke written as PowerPoint stores ink: an InkML part, with `base64` as its fallback picture. */
+export interface InkStrokeOp {
+  /** base64 of the transparent PNG (without the data: prefix) */
+  base64: string
+  /** fitWidth viewport px, alternating x, y */
+  points: number[]
+  /** hex without '#' */
+  color: string
+  tool: 'pen' | 'highlighter'
+  /** EMU; the tool's own brush when omitted */
+  brush?: { width: number; height: number }
+  /** ms after the first stroke of its ink object began */
+  timeOffset?: number
+}
+
+/** Strokes written as one ink object: one InkML part with a trace each, `base64` the picture of them all. */
+export interface InkPartOp {
+  base64: string
+  strokes: Array<Omit<InkStrokeOp, 'base64'>>
+}
+
+/** Ink kept from a slide show; the ink objects of one slide go on in the order listed. */
+export interface AddInkToSlidesOp {
+  fitWidthPx: number
+  slides: Array<{ slideIndex: number; ink: InkPartOp }>
+}
+
+/** Ink strokes swapped for what an eraser left of them, as one undo step. */
+export interface ReplaceInkOp {
+  slideIndex: number
+  remove: string[]
+  add: Array<Omit<AddInkOp, 'slideIndex' | 'fitWidthPx'>>
+  /** what is left of InkML ink */
+  strokes?: InkStrokeOp[]
+  fitWidthPx: number
+}
+
 /** Insert a table: pixel box + row/column counts; the main process converts back to EMU. */
 export interface AddTableOp {
   slideIndex: number
@@ -828,13 +927,36 @@ export interface ShowTiming {
   sound?: TransitionSound
   /** Ids of the objects, group members included, a Play, Pause or Stop in the slide's timing names */
   mediaCallIds?: string[]
+  /** Ids of the sounds recorded as the slide's narration, which play without their picture */
+  narrationIds?: string[]
 }
 
-/** What the file says of its show (<p:showPr>), as far as the show follows it. */
+/** Set Up Show, as the file has it (<p:showPr>). */
 export interface DeckShowSetup {
   /** "Using timings, if present"; false advances on clicks and keys alone */
   useTimings: boolean
   loop: boolean
+  /** play the narration recorded with the slides */
+  showNarration: boolean
+  showAnimation: boolean
+  /** 1-based first and last slide; null plays all, or the custom show */
+  range: { start: number; end: number } | null
+  /** id of the custom show to play */
+  customShow: number | null
+  /** presented by a speaker, browsed in a window, or run at a kiosk */
+  type: 'speaker' | 'window' | 'kiosk'
+  /** the pen the show starts with, RRGGBB; null: the file names none */
+  penColor: string | null
+  laserColor: string | null
+  /** whether a video has its bar while the mouse is over it */
+  mediaControls: boolean
+}
+
+/** A custom show as the file lists it. */
+export interface StoredCustomShow {
+  id: number
+  name: string
+  slideIndexes: number[]
 }
 
 // ── Shape animations (the "Animations" tab) ──────────────────────────
@@ -1817,6 +1939,8 @@ export interface ShowSyncState {
   black: boolean
   /** Presenter toggled white screen (W key); absent from older presenters */
   white?: boolean
+  /** The laser dot's colour */
+  laserColor?: string
 }
 
 /** A page turn under way in a show. */
@@ -1839,8 +1963,13 @@ export interface ShowTurnSync {
 /** Presenter ink/laser event; coordinates are 0..1 normalized relative to the slide area (laser x<0 = off) */
 export type ShowInkEvent =
   | { type: 'laser'; x: number; y: number }
-  | { type: 'stroke-start'; x: number; y: number; color: string }
+  | { type: 'stroke-start'; x: number; y: number; color: string; tool?: 'pen' | 'highlighter' }
   | { type: 'stroke-move'; x: number; y: number }
+  /** the strokes of the slide now on screen, after an erase or a slide change */
+  | {
+      type: 'set'
+      strokes: Array<{ tool: 'pen' | 'highlighter'; color: string; points: number[] }>
+    }
   | { type: 'clear' }
 
 /**
@@ -2235,6 +2364,7 @@ export interface SlidesApi {
   addTable: (op: AddTableOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
   /** Freehand ink stroke commit (one picture element per stroke); returns the updated page + new element id */
   addInk: (op: AddInkOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  replaceInk: (op: ReplaceInkOp) => Promise<RenderSlide | null>
   /** Insert a chart (writes the chart part + graphicFrame); returns the updated page + new element id */
   addChart: (op: AddChartOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
   /** Insert SmartArt (simplified shape-group version) */
@@ -2304,6 +2434,26 @@ export interface SlidesApi {
   getShowTimings: () => Promise<ShowTiming[]>
   /** The file's own show settings; null without a document */
   getShowSetup: () => Promise<DeckShowSetup | null>
+  /** False when the file already says this */
+  setShowSetup: (setup: DeckShowSetup) => Promise<boolean>
+  getCustomShows: () => Promise<StoredCustomShow[]>
+  /** Action Settings of an object; `groupId` is the top-level group it is a member of */
+  getActions: (slideIndex: number, sourceId: string, groupId?: string) => Promise<ObjectActions>
+  /** The object's id may change: the answer carries the ones it has now */
+  setActions: (
+    op: SetActionsOp,
+  ) => Promise<{ slide: RenderSlide; sourceId: string; groupId?: string } | null>
+  getSlideActions: (slideIndex: number) => Promise<SlideActions[]>
+  getActionSoundUrl: (slideIndex: number, rId: string) => Promise<string | null>
+  pickActionFile: (
+    kind: 'file' | 'presentation',
+    labels: { title: string; filter: string },
+  ) => Promise<ActionFilePick | null>
+  /** Asks, then opens the file an action names in the system's app for it */
+  openActionFile: (target: string, labels: ActionFileLabels) => Promise<boolean>
+  setCustomShows: (shows: StoredCustomShow[]) => Promise<boolean>
+  /** Ink kept from a show: one undo step; resolves to every slide drawn anew */
+  addInkToSlides: (op: AddInkToSlidesOp) => Promise<RenderSlide[] | null>
   /** the slide's transition sound as a data URL for the show; null when it has none */
   getTransitionSoundUrl: (slideIndex: number) => Promise<string | null>
   /** The sound an effect of the slide plays, by its relationship id, as a data URL */

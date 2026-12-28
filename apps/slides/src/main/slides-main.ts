@@ -151,7 +151,7 @@ import {
   getSlideTransitionOptions,
   animTargets,
   mediaCallSpids,
-  readShowSetup,
+  narrationSpids,
   setSlideAnimations,
   readSlideSoundBytes,
   readSlideTransitionSoundBytes,
@@ -322,7 +322,6 @@ import type {
   SetTransitionOp,
   SetTransitionOptionsOp,
   SetTransitionSoundOp,
-  DeckShowSetup,
   ShowTiming,
   TransitionInfo,
   TransitionSound,
@@ -397,6 +396,8 @@ import { registerTemplateCoverIpc } from './template-cover'
 import { registerTableIpc } from './table-ipc'
 import { registerMasterIpc } from './master-ipc'
 import { registerObjectsIpc } from './objects-ipc'
+import { registerShowIpc } from './show-ipc'
+import { registerActionsIpc } from './actions-ipc'
 import { registerThemeColorsIpc } from './theme-colors-ipc'
 import { registerViewIpc } from './view-ipc'
 
@@ -2004,6 +2005,11 @@ export function registerSlidesIpc(): void {
     fill: fillPatch,
   })
   registerObjectsIpc(sessionTxn)
+  registerShowIpc(sessionTxn)
+  registerActionsIpc(sessionTxn, async (options) => {
+    const r = await showOpenDialogWithMemory(dialog, dialogParent(), options)
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  })
   registerThemeColorsIpc({
     txn: sessionTxn,
     redraw: (session, fitWidthPx) => {
@@ -4943,6 +4949,7 @@ export function registerSlidesIpc(): void {
     (sessions.get(e.sender.id)?.opened.deck.slides ?? []).map((slide) => {
       const { advanceOnClick, ...options } = getSlideTransitionOptions(slide)
       const called = mediaCallSpids(slide)
+      const narration = new Set(narrationSpids(slide))
       const targets = called.length ? animTargets(slide) : null
       return {
         advanceMs: getSlideAdvanceTime(slide),
@@ -4952,16 +4959,16 @@ export function registerSlidesIpc(): void {
         ...(targets
           ? { mediaCallIds: called.flatMap((spid) => targets.get(spid)?.el.id ?? []) }
           : {}),
+        ...(narration.size
+          ? {
+              narrationIds: slide.elements
+                .filter((el) => narration.has(elementSpid(el) ?? -1))
+                .map((el) => el.id),
+            }
+          : {}),
       }
     }),
   )
-
-  ipcMain.handle('slides:get-show-setup', (e): DeckShowSetup | null => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const { useTimings, loop } = readShowSetup(session.opened)
-    return { useTimings, loop }
-  })
 
   ipcMain.handle('slides:set-transition-options', (e, op: SetTransitionOptionsOp) => {
     const session = sessions.get(e.sender.id)
