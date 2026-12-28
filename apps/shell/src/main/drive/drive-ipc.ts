@@ -40,6 +40,8 @@ import { createDrivePicker, type DriveAttachBlockReason } from './drive-picker-w
 import { copyFileName, driveText } from './drive-strings'
 import { createDriveVault, driveTokenSeals } from './drive-vault'
 import { createDriveRunGuard } from './drive-consent'
+import { createDriveKnowledge, type DriveKnowledge } from './drive-knowledge'
+import { isInsideFolder } from '../projects/paths'
 import type { DrivePickerTheme } from '../../shared/drive-picker-api'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 
@@ -68,10 +70,13 @@ export interface DriveIpcDeps {
   openPath: (path: string) => boolean
   isOpen: (path: string) => boolean
   parse: ParseToText
-  /** the AI the person chose is a free connection, which may train on what it gets (drive-consent.ts) */
-  freeAi: () => boolean
+  /**
+   * the AI the person chose is a free connection, which may train on what it gets
+   * (drive-consent.ts); with a window, the one that window asks
+   */
+  freeAi: (window?: number) => boolean
   /** of those, Solar Free with its data consents on (decision 0239 item 14): its own wording */
-  solarFreeTrains?: (() => boolean) | undefined
+  solarFreeTrains?: ((window?: number) => boolean) | undefined
   /** the file of the document tab a webContents shows, if any */
   documentOf: (webContentsId: number) => string | null
   /** the app wrote this document from Drive content */
@@ -89,6 +94,9 @@ export interface DriveService {
   holdsMaterials: ReturnType<typeof createDriveRunGuard>['holdsMaterials']
   /** a file that holds Drive content: a local copy of one, or a document made from one */
   isDriveCopy(path: string): boolean
+  forgetMaterials: ReturnType<typeof createDriveRunGuard>['forgetMaterials']
+  /** starred Drive copies in the AI's knowledge tools */
+  knowledge: DriveKnowledge
   stop(): void
 }
 
@@ -224,16 +232,37 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
   })
   const ai = new DriveAi({ api: () => connection.api, parse: deps.parse })
 
-  const isDriveCopy = (path: string) => files.inCache(path) || deps.madeFromDrive?.(path) === true
+  /** what the attach button downloaded; a person may switch to a free AI after attaching */
+  const attachDir = join(app.getPath('temp'), 'ieumoffice-drive-attach')
+  const isDriveCopy = (path: string) =>
+    files.inCache(path) ||
+    isInsideFolder(path, attachDir, process.platform) ||
+    deps.madeFromDrive?.(path) === true
+  const refusalText = (kind: 'free-ai' | 'solar-free') =>
+    t(kind === 'solar-free' ? 'solarFreeDocRefusal' : 'freeAiDocRefusal')
 
   const runGuard = createDriveRunGuard({
     documentOf: deps.documentOf,
     isDrivePath: isDriveCopy,
-    refusal: (kind) => t(kind === 'solar-free' ? 'solarFreeDocRefusal' : 'freeAiDocRefusal'),
+    refusal: refusalText,
     solarFreeTrains: () => deps.solarFreeTrains?.() === true,
     taskHoldsDrive: deps.taskHoldsDrive,
   })
   setAiRunGuard('drive', runGuard.check)
+  // attachments and `@` files: every editor reads them by path through this one ledger
+  sharedPathGrants().onRead((wcId, path) => {
+    const contents = webContents.fromId(wcId)
+    if (contents) runGuard.trackMaterials(contents, [path])
+  })
+
+  const knowledge = createDriveKnowledge({
+    isDriveCopy,
+    refusal: (window) =>
+      deps.freeAi(window)
+        ? refusalText(deps.solarFreeTrains?.(window) ? 'solar-free' : 'free-ai')
+        : null,
+    trackMaterials: runGuard.trackMaterials,
+  })
 
   let wasConnected = false
   connection.onChange(() => {
@@ -398,8 +427,7 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
     list: listEntries,
     pickMore: pickFiles,
     cancelPickMore: () => connection.cancelConnect(),
-    download: (ids) =>
-      downloadPicks(connection.api, ids, join(app.getPath('temp'), 'ieumoffice-drive-attach')),
+    download: (ids) => downloadPicks(connection.api, ids, attachDir),
     guard: attachGuard,
     lang: deps.lang,
     theme: deps.theme ?? (() => 'system'),
@@ -440,13 +468,15 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
     return ai.search(typeof r.q === 'string' ? r.q : '', limit)
   })
 
-  ipcMain.handle(DRIVE_CHANNELS.aiRead, async (_event, raw: unknown) => {
+  ipcMain.handle(DRIVE_CHANNELS.aiRead, async (event, raw: unknown) => {
     if (!aiEnabled()) return { ok: false, error: 'Google Drive is not available now.' }
     if (deps.freeAi()) return { ok: false, error: toolRefusal() }
     const r = (raw && typeof raw === 'object' ? raw : {}) as { id?: unknown; offset?: unknown }
     const id = typeof r.id === 'string' ? r.id : ''
     if (!/^[\w-]{1,200}$/.test(id)) return { ok: false, error: 'not a Drive file id' }
-    return ai.read(id, Number(r.offset) || 0)
+    const page = await ai.read(id, Number(r.offset) || 0)
+    if (page.ok) runGuard.mark(event.sender)
+    return page
   })
 
   return {
@@ -454,6 +484,8 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
     mark: runGuard.mark,
     holdsMaterials: runGuard.holdsMaterials,
     isDriveCopy,
+    forgetMaterials: runGuard.forgetMaterials,
+    knowledge,
     reopen(path) {
       const entry = files.entryFor(path)
       if (!entry) return null
@@ -461,6 +493,7 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
     },
     stop() {
       setAiRunGuard('drive', null)
+      sharedPathGrants().onRead(null)
       drivePicker.close()
       files.stop()
       connection.cancelConnect()

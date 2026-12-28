@@ -395,6 +395,12 @@ export function KbAskPanel({
     ...(entry.otherEditorTools ? { otherTools: entry.otherEditorTools } : {}),
   })
 
+  /** what was read before is in no request from here on: main may forget it was from Drive */
+  const beginConversation = (): void => {
+    if (typeof window.aiOffice?.kbNewConversation !== 'function') return
+    void window.aiOffice.kbNewConversation().catch(() => undefined)
+  }
+
   /** a run in flight belongs to the chat on screen: leaving that chat stops it */
   const abandonRun = (): void => {
     if (!busy && !runActiveRef.current) return
@@ -423,6 +429,7 @@ export function KbAskPanel({
     // another chat shows: no MCP choices of the one before (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     loop?.restore(opened.model)
+    if (opened.kind === 'project' && opened.isNew) beginConversation()
   }
 
   /** the newest line of the app that came while the chat was open, for a screen reader */
@@ -504,6 +511,8 @@ export function KbAskPanel({
   }
 
   useEffect(() => {
+    // home's conversation lives as long as this panel
+    if (!projectRef.current) beginConversation()
     refreshGroups()
     // one corpus snapshot per mount; sends refresh it again (see ask()).
     // A bridge without the kb channel (defensive: the shell always exposes
@@ -680,6 +689,7 @@ export function KbAskPanel({
       askSeqRef.current++
       loopRef.current?.cancel()
       endRunScope()
+      if (!projectRef.current) beginConversation()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only; the loop reads live refs
   }, [])

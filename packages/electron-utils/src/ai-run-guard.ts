@@ -48,3 +48,18 @@ export function aiRunRefusedBy(input: AiRunGuardInput): { by: string; text: stri
 export function aiRunRefusal(input: AiRunGuardInput): string | null {
   return aiRunRefusedBy(input)?.text ?? null
 }
+
+/**
+ * A tool's result on its way to an ACP agent, which takes it inside the turn
+ * already running. The checks are asked again here, since the tool may have
+ * read what this provider may not get (a Drive file for Copilot); the refusal
+ * then goes in place of the text.
+ */
+export function checkedToolResult<T extends { id: string; name: string }>(
+  input: AiRunGuardInput,
+  result: T,
+): T | { id: string; name: string; output: string; isError: true } {
+  const refusal = aiRunRefusal(input)
+  if (!refusal) return result
+  return { id: result.id, name: result.name, output: refusal, isError: true }
+}

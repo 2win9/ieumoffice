@@ -80,6 +80,23 @@ describe('Drive AI send guard', () => {
     contents.emit('destroyed')
     expect(check(request)).toBeNull()
   })
+
+  it('forgets a window’s Drive material when its conversation starts over, and marks it again', () => {
+    const { check, trackMaterials, mark, forgetMaterials, contents } = setup()
+    const request = { senderId: contents.id, provider: 'gemini', model: '' }
+    for (let i = 0; i < 20; i++) {
+      trackMaterials(contents, [drivePath])
+      expect(check(request)).toBe('blocked')
+      forgetMaterials(contents.id)
+      expect(check(request)).toBeNull()
+    }
+    // the window is followed once, however many conversations it had
+    expect(contents.listenerCount('destroyed')).toBe(1)
+    mark(contents)
+    expect(check(request)).toBe('blocked')
+    contents.emit('destroyed')
+    expect(check(request)).toBeNull()
+  })
 })
 
 describe('Solar Free and Drive (decision 0239 item 14)', () => {

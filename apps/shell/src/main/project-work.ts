@@ -39,6 +39,7 @@ import { createSlidesWriter } from './projects/work/writers/slides'
 import { createTextWriter } from './projects/work/writers/text'
 import { createWorkbookWriter } from './projects/work/writers/workbook'
 import type { TabManager } from './tab-manager'
+import { settingsWith } from '../shared/project-ai-pick'
 
 export interface ShellWorkDeps {
   settingsPath(): string
@@ -275,6 +276,11 @@ export class ShellProjectWork {
 
   noteGiven(owner: ScopeOwner, paths: readonly string[]): Promise<void> {
     return this.work.noteGiven(owner, paths)
+  }
+
+  /** What the conversation in the project's tab asks with */
+  talkSettings(projectId: ProjectId): AiSettings {
+    return settingsWith(this.deps.readAiSettings(), this.work.service.settingsOf(projectId).talkAi)
   }
 
   remaining(): number {

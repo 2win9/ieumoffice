@@ -200,6 +200,16 @@ describe('guards', () => {
     expect(resolveGlobalShortcut(keyEvent('Digit1', ctrl), FORMULA_BAR)).toBeNull()
   })
 
+  it('undoes and redoes on a selected object, where nothing else of the sheet works', () => {
+    const OBJECT = { ...TEXT_FIELD, objectTarget: true }
+    expect(resolveGlobalShortcut(keyEvent('KeyZ', ctrl), OBJECT)).toEqual(cmd('undo'))
+    expect(resolveGlobalShortcut(keyEvent('KeyZ', ctrlShift), OBJECT)).toEqual(cmd('redo'))
+    // not a repeat: that would act on the cells behind the object
+    expect(resolveGlobalShortcut(keyEvent('KeyY', ctrl), OBJECT)).toEqual(cmd('redo'))
+    expect(resolveGlobalShortcut(keyEvent('Digit5', ctrl), OBJECT)).toBeNull()
+    expect(resolveGlobalShortcut(keyEvent('KeyZ', ctrl), TEXT_FIELD)).toBeNull()
+  })
+
   it('keeps range-writing commands off while a cell is being edited', () => {
     expect(resolveGlobalShortcut(keyEvent('Digit5', ctrl), EDITING)).toBeNull()
     expect(resolveGlobalShortcut(keyEvent('KeyE', ctrl), EDITING)).toBeNull()

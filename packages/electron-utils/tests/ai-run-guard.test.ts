@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { aiRunRefusal, aiRunRefusedBy, setAiRunGuard } from '../src/ai-run-guard'
+import { aiRunRefusal, aiRunRefusedBy, checkedToolResult, setAiRunGuard } from '../src/ai-run-guard'
 
 afterEach(() => {
   setAiRunGuard('drive', null)
@@ -53,5 +53,25 @@ describe('aiRunRefusal', () => {
     setAiRunGuard('drive', () => 'first')
     setAiRunGuard('drive', () => 'second')
     expect(aiRunRefusal({ senderId: 1, provider: 'gemini', model: '' })).toBe('second')
+  })
+})
+
+describe('checkedToolResult', () => {
+  const run = { senderId: 1, provider: 'copilot', model: '' }
+  const result = { id: 'c', name: 'read_attachment', output: 'text of a Drive file' }
+
+  it('hands a result over while the run may go on', () => {
+    expect(checkedToolResult(run, result)).toBe(result)
+  })
+
+  it('gives the refusal instead of the text once a check refuses the run', () => {
+    setAiRunGuard('drive', ({ provider }) => (provider === 'copilot' ? 'not given' : null))
+    expect(checkedToolResult(run, result)).toEqual({
+      id: 'c',
+      name: 'read_attachment',
+      output: 'not given',
+      isError: true,
+    })
+    expect(checkedToolResult({ ...run, provider: 'claude-code' }, result)).toBe(result)
   })
 })
