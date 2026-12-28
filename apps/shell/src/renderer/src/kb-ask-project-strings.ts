@@ -59,8 +59,9 @@ export const kbAskProjectStrings = defineStrings({
     askProjectIntro: 'จะค้นหาและอ่านไฟล์ในโฟลเดอร์ของโปรเจกต์ “{name}” เพื่อตอบ',
   },
   id: {
-    askProjectPlaceholder: 'Tanya tentang file di proyek “{name}”…',
-    askProjectStarsPlaceholder: 'Tanya tentang file di proyek “{name}” dan file berbintang…',
+    askProjectPlaceholder: 'Tulis apa yang perlu dikerjakan di proyek “{name}”…',
+    askProjectStarsPlaceholder:
+      'Tulis apa yang perlu dikerjakan di proyek “{name}”, file berbintang juga bisa dipakai…',
     askProjectIntro:
       'Jawaban diambil dari file di folder proyek “{name}”, yang dicari dan dibaca sesuai kebutuhan.',
   },
@@ -72,8 +73,9 @@ export const kbAskProjectStrings = defineStrings({
       'Ответы берутся из файлов в папке проекта «{name}»: нужные файлы находятся и читаются по ходу.',
   },
   ar: {
-    askProjectPlaceholder: 'اسأل عن الملفات في المشروع «{name}»…',
-    askProjectStarsPlaceholder: 'اسأل عن الملفات في المشروع «{name}» وعن ملفاتك المفضلة…',
+    askProjectPlaceholder: 'اكتب ما تريد إنجازه في المشروع «{name}»…',
+    askProjectStarsPlaceholder:
+      'اكتب ما تريد إنجازه في المشروع «{name}»، مع إمكانية الرجوع إلى ملفاتك المفضلة…',
     askProjectIntro:
       'تأتي الإجابات من ملفات مجلد المشروع «{name}»، إذ يُبحث فيها وتُقرأ عند الحاجة.',
   },
@@ -113,21 +115,22 @@ export const kbAskProjectStrings = defineStrings({
       'Antwoorden komen uit de bestanden in de projectmap ‘{name}’, die waar nodig worden gezocht en gelezen.',
   },
   ms: {
-    askProjectPlaceholder: 'Tanya tentang fail dalam projek “{name}”…',
-    askProjectStarsPlaceholder: 'Tanya tentang fail dalam projek “{name}” dan fail kegemaran anda…',
+    askProjectPlaceholder: 'Tulis kerja yang perlu dibuat dalam projek “{name}”…',
+    askProjectStarsPlaceholder:
+      'Tulis kerja yang perlu dibuat dalam projek “{name}”, fail kegemaran anda juga boleh digunakan…',
     askProjectIntro:
       'Jawapan diambil daripada fail dalam folder projek “{name}”, yang dicari dan dibaca apabila perlu.',
   },
   he: {
-    askProjectPlaceholder: 'שאלו על הקבצים בפרויקט ״{name}״…',
-    askProjectStarsPlaceholder: 'שאלו על הקבצים בפרויקט ״{name}״ ועל הקבצים המסומנים…',
+    askProjectPlaceholder: 'כתבו מה לעשות בפרויקט ״{name}״…',
+    askProjectStarsPlaceholder: 'כתבו מה לעשות בפרויקט ״{name}״, גם בעזרת הקבצים המסומנים…',
     askProjectIntro:
       'התשובות מבוססות על הקבצים בתיקיית הפרויקט ״{name}״, שנמצאים ונקראים לפי הצורך.',
   },
   hi: {
-    askProjectPlaceholder: 'प्रोजेक्ट “{name}” की फ़ाइलों के बारे में पूछें…',
+    askProjectPlaceholder: 'लिखें कि प्रोजेक्ट “{name}” में क्या करना है…',
     askProjectStarsPlaceholder:
-      'प्रोजेक्ट “{name}” की फ़ाइलों और स्टार की गई फ़ाइलों के बारे में पूछें…',
+      'लिखें कि प्रोजेक्ट “{name}” में क्या करना है। स्टार की गई फ़ाइलें भी देखी जाएँगी…',
     askProjectIntro:
       'जवाब “{name}” प्रोजेक्ट फ़ोल्डर की फ़ाइलों से आते हैं, जिन्हें ज़रूरत के अनुसार खोजा और पढ़ा जाता है।',
   },

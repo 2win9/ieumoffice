@@ -81,9 +81,24 @@ Setelah selesai, aplikasi membaca semula dokumen dan menyatakan apa yang tinggal
 - Nilai yang turut tertulis dalam dokumen yang ada bahagian tersembunyi daripada AI tidak dihantar. Apabila aplikasi tidak dapat memastikannya, misalnya kerana dokumen lain ada perubahan yang belum disimpan, permintaan itu dihantar tanpa sebarang kandungan bersama.
 - Beritahu sembang projek bahawa sesuatu telah berubah, seperti "acara dipindahkan ke 21 Mac", dan AI mencadangkannya pada kad **Tukar kandungan bersama**. Kandungan bersama hanya berubah apabila anda menekan **Tukar dan lihat tempat yang perlu diselaraskan**, dan dokumen hanya berubah apabila anda menyelaraskannya.
 
+## Menyerahkan kerja
+
+Dalam sembang projek, tulis contohnya "Sediakan dokumen tahun ini berdasarkan bengkel musim bunga tahun lepas". AI membahagikan kerja itu kepada beberapa dokumen, dan aplikasi menulisnya sebagai fail baharu. Dokumen sedia ada tidak diubah. Anda boleh menyerahkan sehingga lapan dokumen Hangul, Word, Excel, PowerPoint dan Markdown sekali gus.
+
+- Jika ada dua dokumen atau lebih, atau ada nilai untuk kandungan bersama, skrin **Semak dahulu sebelum bermula** dibuka terlebih dahulu. Tekan **Keluarkan** pada dokumen yang anda tidak mahu dan **Edit** untuk menukar tarikh atau tempat, kemudian tekan **Mula**. Sebelum itu tiada apa-apa yang ditulis. Jika hanya satu dokumen, penulisannya terus bermula.
+- **Satu demi satu** menyiapkan satu dokumen sebelum dokumen seterusnya. **Serentak** lebih cepat siap, tetapi had langganan anda juga lebih cepat habis, dan dokumen lain menunggu jika memori PC tidak mencukupi. AI percuma, AI pada PC anda sendiri, Antigravity dan GitHub Copilot menulis satu dokumen pada satu masa.
+- Penulisan diteruskan semasa anda membuka dokumen lain atau menutup tab projek. Baris di bawah **Dokumen yang anda buat** menunjukkan sejauh mana kemajuan setiap dokumen, dan **Henti** menghentikannya.
+- Jika ada perkara yang tiada dalam mana-mana fail, AI bertanya sekali bagi setiap dokumen. Tekan **Jawab** pada barisnya. Yang tidak anda jawab ditulis sebagai ○○○ dalam dokumen.
+- Jika had dicapai atau sambungan tidak dapat diteruskan, dokumen yang ditulis dengan AI itu terhenti. Tiada AI lain yang mengambil alih dengan sendirinya, dan penulisan tidak bermula semula sehingga anda menekan **Teruskan**, walaupun had itu sudah dipulihkan.
+- Menutup aplikasi menghentikan kerja. Aplikasi bertanya sekali jika masih ada dokumen yang sedang ditulis. Apabila aplikasi dibuka semula, dokumen yang terhenti masih ada, dan yang sudah siap tidak dibuat sekali lagi.
+- Dokumen yang siap ditandakan **Dokumen baharu** sehingga anda membukanya. Buka dan semak sama ada apa yang ditulis oleh AI itu betul.
+- AI yang menulis dokumen hanya membaca fail projek ini. AI itu tidak boleh mencari di web atau menambah foto, dan tidak menggunakan pelayan MCP atau kemahiran anda.
+- Dokumen baharu disimpan di bahagian atas folder projek. Bahagian yang sudah ditulis dan jawapan anda kekal pada PC ini sahaja sehingga dokumen itu siap.
+
 ## Arahan dan ingatan
 
 - **Arahan** ialah peraturan untuk projek ini, contohnya "Tulis laporan dalam bentuk poin, dan jangan sekali-kali memendekkan nama organisasi". Tulis arahan dalam tetapan projek dan tekan **Simpan**. Jika bahagian atas folder mempunyai `AGENTS.md` atau `CLAUDE.md`, fail itu turut dibaca, dan anda boleh mematikannya dalam tetapan projek.
+- Selagi arahan masih kosong, anda boleh menggunakan **Buat draf dengan AI**. AI membaca bahagian awal dokumen yang anda pilih dan mencadangkan ayat tentang cara anda bekerja; anda memilih, mengubah dan menambahnya. Dalam sembang projek, permintaan seperti "Mulai sekarang, jangan letak nama pegawai untuk dihubungi dalam notis" memaparkan kad **Tambah ini ke dalam arahan?**. Dengan cara mana pun, arahan hanya berubah apabila anda menekan butangnya.
 - **Ingatan** ialah nota yang ditulis oleh AI semasa perbualan: fakta, pilihan dan keputusan yang berguna kemudian, satu baris setiap satu bersama tarikh. Setiap kali AI menulis nota, panel AI memaparkan "Diingati: …" bersama butang **Padam**. Jika nota itu sudah dipadam, baris itu berbunyi "Memori dipadam: …" dan tiada butang **Padam**. AI tidak bertanya kepada anda dahulu.
 - Apabila ingatan menjadi panjang, panel AI memaparkan "Memori sudah panjang" bersama butang **Kemaskan**. Menekannya akan menggabungkan nota yang bertindih atau sudah lapuk. Versi sebelumnya disimpan, dan **Buat asal** mengembalikannya. Pengemasan hanya berlaku apabila anda menekan butang itu, dan ia menghantar satu permintaan AI.
 - Dalam tetapan projek anda boleh memadam nota, menyunting keseluruhan ingatan dan mematikan ingatan. Apabila dimatikan, tiada nota baharu ditulis tetapi ingatan sedia ada masih dibaca.
@@ -113,6 +128,7 @@ Setelah selesai, aplikasi membaca semula dokumen dan menyatakan apa yang tinggal
 **Tetapan** di bahagian atas tab projek membuka perkara berikut.
 
 - **Umum**: nama (menamakan semula projek tidak menamakan semula folder), laluan folder, **Buka dalam File Explorer** (pada Mac **Tunjukkan dalam Finder**), statusnya, serta sama ada AI membaca `AGENTS.md` dan `CLAUDE.md` dan menyimpan ingatan. Jika projek digunakan tanpa arahan, **Guna arahan juga** dipaparkan.
+- **Menyerahkan kerja**: sama ada rancangan ditunjukkan sebelum bermula, urutan penulisan dan bilangan dokumen yang ditulis serentak, sama ada PC dihalang daripada tidur semasa menulis, serta pemberitahuan. Di bawah **AI yang digunakan**, anda boleh memilih satu AI untuk sembang projek ini dan AI lain untuk menulis dokumen. Tetapan ini kekal pada PC ini sahaja.
 - **Arahan**: kotak arahan, serta `AGENTS.md` dan `CLAUDE.md` yang dibaca bersamanya.
 - **Ingatan**: senarai nota, **Sunting semua** dan **Kemaskan**.
 - **Fail**: fail yang dilihat oleh AI dan fail yang dijauhkan daripadanya. Klik nama fail untuk membukanya.
