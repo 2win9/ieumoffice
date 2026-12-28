@@ -22,6 +22,8 @@ export type AiRunGuardInput = AiRunOwner & {
   provider: string
   /** its model, '' when the provider's default */
   model: string
+  /** files of this PC whose content goes along, besides what the owner holds already */
+  files?: readonly string[]
 }
 
 export type AiRunGuard = (input: AiRunGuardInput) => string | null

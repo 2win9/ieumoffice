@@ -64,6 +64,7 @@ export function registerEpubImageIpc(options: EpubImageIpcOptions): void {
             {
               mediaRoots: documentMediaRoots(options.filePathOf(sender.id), null),
               context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+              owner: { senderId: sender.id },
               signal,
             },
           ),

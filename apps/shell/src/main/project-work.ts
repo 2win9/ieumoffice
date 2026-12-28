@@ -270,6 +270,11 @@ export class ShellProjectWork {
     return this.work.isFromDrive(path)
   }
 
+  /** Holds at once; written to disk behind it */
+  markFromDrive(path: string): void {
+    void this.work.markFromDrive(path)
+  }
+
   taskHoldsDrive(taskId: string): boolean {
     return this.work.taskHoldsDrive(taskId)
   }

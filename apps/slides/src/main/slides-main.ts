@@ -218,7 +218,7 @@ import {
   atomicWriteVia,
   withDocumentWriteLock,
 } from '@genoffice/electron-utils/atomic-write'
-import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import {
   decryptOfficeFile,
   encryptOoxml,
@@ -626,8 +626,9 @@ function copy(change: () => void): void {
 const deckDiskState = (path: string, hash?: string) => recordDiskState(path, hash, deckFileHash)
 
 /** Shell hook: a view opened a file (including ⌘O inside a tab) — used to update tab titles and de-duplicate paths */
-let slidesOpenedHook: ((wc: WebContents, path: string) => void) | null = null
-export function setSlidesOpenedHook(fn: ((wc: WebContents, path: string) => void) | null): void {
+type DeckFileHook = (wc: WebContents, path: string, how: 'opened' | 'saved') => void
+let slidesOpenedHook: DeckFileHook | null = null
+export function setSlidesOpenedHook(fn: DeckFileHook | null): void {
   slidesOpenedHook = fn
 }
 
@@ -662,7 +663,7 @@ function syncAttachedPaths(session: Session, path: string): void {
   for (const id of attachedIds(session)) {
     const wc = webContents.fromId(id)
     if (!wc || wc.isDestroyed()) continue
-    slidesOpenedHook?.(wc, path)
+    slidesOpenedHook?.(wc, path, 'saved')
     // Peer renderers keep the path in React state (Save As defaults, path-keyed
     // guides); the saver also gets it from its own IPC result — idempotent
     wc.send('slides:renamed', path)
@@ -1505,7 +1506,7 @@ async function openAndBuild(
     showDeck(wc.id, existing)
     scheduleHistoryNotify(existing)
     await pushRecent(path)
-    slidesOpenedHook?.(wc, path)
+    slidesOpenedHook?.(wc, path, 'opened')
     return {
       path: existing.path,
       slides: buildAllRenderSlides(existing.opened, fitWidthPx),
@@ -1550,7 +1551,7 @@ async function openAndBuild(
   // the restored copy holds this deck as it is now: no new copy until it changes
   if (recovered) copyMarks.set(session, contentMark(session))
   await pushRecent(path)
-  slidesOpenedHook?.(wc, path)
+  slidesOpenedHook?.(wc, path, 'opened')
   let slides = buildAllRenderSlides(opened, fitWidthPx)
   // If the first layout pass had complex-script misses (Arabic/Thai etc.), re-lay out once with renderer-measured widths
   // (or it would not load a face the text was measured with)
@@ -5529,7 +5530,7 @@ export function registerSlidesIpc(): void {
         session.askPathOnFirstSave = false
         followTemplateSelection(session, '', target)
         await pushRecent(target)
-        slidesOpenedHook?.(e.sender, target)
+        slidesOpenedHook?.(e.sender, target, 'saved')
       }
       // the saved bytes are the new baseline for the split-view guard
       session.diskState = (await deckDiskState(session.path)) ?? undefined
@@ -5580,7 +5581,7 @@ export function registerSlidesIpc(): void {
       session.askPathOnFirstSave = false
       followTemplateSelection(session, '', written)
       await pushRecent(written)
-      slidesOpenedHook?.(e.sender, written)
+      slidesOpenedHook?.(e.sender, written, 'saved')
       session.diskState = (await deckDiskState(written)) ?? undefined
       recoveryCopiesSaved(session, '')
       commitSaved(session.opened)
@@ -5677,6 +5678,7 @@ export function registerSlidesIpc(): void {
         if (!paths) return { ok: false, error: 'export target was not authorized' }
         for (let i = 0; i < paths.length; i++) {
           await writeFile(paths[i], Buffer.from(op.pngsBase64[i], 'base64'))
+          noteDocumentMade({ path: paths[i], webContentsId: e.sender.id })
         }
         return { ok: true, paths }
       } catch (err) {
@@ -5715,7 +5717,7 @@ export function registerSlidesIpc(): void {
     },
   )
 
-  ipcMain.handle('slides:export-pdf', async (_e, op: ExportPdfOp): Promise<ExportPdfResult> => {
+  ipcMain.handle('slides:export-pdf', async (e, op: ExportPdfOp): Promise<ExportPdfResult> => {
     return exportSlidesPdf({
       ...op,
       // hidden window: without this, throttled timers/rAF stall the
@@ -5725,7 +5727,10 @@ export function registerSlidesIpc(): void {
           show: false,
           webPreferences: { sandbox: true, backgroundThrottling: false },
         }),
-      openExportedPdf,
+      openExportedPdf: (path) => {
+        noteDocumentMade({ path, webContentsId: e.sender.id })
+        openExportedPdf(path)
+      },
     })
   })
 

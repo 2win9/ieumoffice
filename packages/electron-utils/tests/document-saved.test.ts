@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { noteDocumentWritten, onDocumentWritten, type DocumentWritten } from '../src/document-saved'
+import {
+  noteDocumentMade,
+  noteDocumentWritten,
+  onDocumentMade,
+  onDocumentWritten,
+  type DocumentWritten,
+} from '../src/document-saved'
 
 const offs: Array<() => void> = []
 function listen(listener: (written: DocumentWritten) => unknown): () => void {
@@ -99,5 +105,26 @@ describe('a document was written', () => {
     copy.noteDocumentWritten(saved)
     await settled()
     expect(listener).toHaveBeenCalledWith(saved)
+  })
+})
+
+describe('a file was made out of a document', () => {
+  it('is heard at once, by the listener of now, and never fails the export', () => {
+    const made = { path: 'D:/plan/notice.pdf', webContentsId: 7 }
+    noteDocumentMade(made)
+    const heard = vi.fn()
+    onDocumentMade(heard)
+    noteDocumentMade(made)
+    expect(heard.mock.calls).toEqual([[made]])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onDocumentMade(() => {
+      throw new Error('broken')
+    })
+    expect(() => noteDocumentMade(made)).not.toThrow()
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+    onDocumentMade(null)
+    noteDocumentMade(made)
+    expect(heard).toHaveBeenCalledTimes(1)
   })
 })

@@ -72,6 +72,7 @@ export function registerWhiteboardImageIpc(options: WhiteboardImageIpcOptions): 
           {
             mediaRoots: documentMediaRoots(options.filePathOf(e.sender.id), options.pastedImageDir),
             context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+            owner: { senderId: e.sender.id },
             signal,
           },
         ),

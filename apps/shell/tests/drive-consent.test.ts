@@ -81,6 +81,22 @@ describe('Drive AI send guard', () => {
     expect(check(request)).toBeNull()
   })
 
+  it('counts a Drive file that goes along, and marks the window that hears of it', () => {
+    const marked: number[] = []
+    const { check } = createDriveRunGuard({
+      documentOf: () => null,
+      isDrivePath: (path) => path === drivePath,
+      refusal: () => 'blocked',
+      markWindow: (window) => marked.push(window),
+    })
+    const files = [localPath, drivePath]
+    expect(check({ senderId: 3, provider: 'gemini', model: '', files })).toBe('blocked')
+    expect(marked).toEqual([])
+    expect(check({ senderId: 3, provider: 'openai', model: '', files })).toBeNull()
+    expect(check({ senderId: 4, provider: 'gemini', model: '', files: [localPath] })).toBeNull()
+    expect(marked).toEqual([3])
+  })
+
   it('forgets a window’s Drive material when its conversation starts over, and marks it again', () => {
     const { check, trackMaterials, mark, forgetMaterials, contents } = setup()
     const request = { senderId: contents.id, provider: 'gemini', model: '' }

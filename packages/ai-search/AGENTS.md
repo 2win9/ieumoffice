@@ -37,6 +37,7 @@ AI가 쓰는 부가 도구(웹 검색, 이미지 검색, 이미지 생성, 미�
 
 ## 이 모듈의 방식
 
+- **화면 경로는 `owner`(요청한 창)를 함께 넘긴다.** 도구는 경로를 정한 뒤, 내용을 받을 제공자와 모델로 껍데기 앱의 검사(`aiRunRefusal`)에 묻는다. 거절이면 그 글을 `error`로 답하고 아무것도 보내지 않는다. `owner`가 없으면 모르는 작업으로 물어, 무료 연결은 거절된다. 자동 호출 경로는 묻지 않는다(그 프로세스에는 껍데기 앱이 없다). `tests/media-run-guard.test.ts`가 편집기마다 넘기는지 본다.
 - 호출자가 자기 신원을 넘긴다. 에디터 메인은 `{ path: 'screen', statuses: sharedSubscriptionStatuses() }`, 명령줄과 MCP는 `{ path: 'headless', statuses, dataDir }`다. `dataDir`는 `ai-settings.json`이 있는 폴더로, 앱과 모든 명령줄 프로세스가 같은 곳을 써야 차례가 하나로 지켜진다. 컨텍스트를 안 넘기면 "구독이 연결되지 않은 화면 경로"로 취급되어 키와 무료 경로만 쓴다.
 - `statuses`는 상태 서비스의 값이어야 한다. 날것의 감지 결과에는 `meteredAccepted`가 반영되지 않아 동의한 종량제 로그인이 연결로 읽히지 않는다.
 - 도구는 호출 때마다 설정 파일을 새로 읽고(`readAiSettingsFile`) 안에서 `normalizeAiSettings`를 거친다. 사라진 제공자 id가 저장돼 있어도 기본값으로 읽힌다.

@@ -40,10 +40,12 @@ import { createDrivePicker, type DriveAttachBlockReason } from './drive-picker-w
 import { copyFileName, driveText } from './drive-strings'
 import { createDriveVault, driveTokenSeals } from './drive-vault'
 import { createDriveRunGuard } from './drive-consent'
+import { createDriveDocuments, type DriveDocuments } from './drive-documents'
 import { createDriveKnowledge, type DriveKnowledge } from './drive-knowledge'
 import { isInsideFolder } from '../projects/paths'
 import type { DrivePickerTheme } from '../../shared/drive-picker-api'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
+import { onDocumentMade } from '@genoffice/electron-utils/document-saved'
 
 declare const __GENOFFICE_GOOGLE_CLIENT_ID__: string
 declare const __GENOFFICE_GOOGLE_CLIENT_SECRET__: string
@@ -81,6 +83,8 @@ export interface DriveIpcDeps {
   documentOf: (webContentsId: number) => string | null
   /** the app wrote this document from Drive content */
   madeFromDrive?: ((path: string) => boolean) | undefined
+  /** remembers that this file holds Drive content */
+  markFile: (path: string) => void
   /** whether work without a window holds Drive content (see `createDriveRunGuard`) */
   taskHoldsDrive?: ((taskId: string) => boolean) | undefined
 }
@@ -88,7 +92,8 @@ export interface DriveIpcDeps {
 export interface DriveService {
   /** a local path is a copy of a Drive file: reopen through Drive so a stale copy is refreshed */
   reopen(path: string): Promise<boolean> | null
-  trackMaterials: ReturnType<typeof createDriveRunGuard>['trackMaterials']
+  /** which documents are Drive content themselves, under whatever name */
+  documents: DriveDocuments
   /** the window was given Drive content */
   mark: ReturnType<typeof createDriveRunGuard>['mark']
   holdsMaterials: ReturnType<typeof createDriveRunGuard>['holdsMaterials']
@@ -247,6 +252,10 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
     refusal: refusalText,
     solarFreeTrains: () => deps.solarFreeTrains?.() === true,
     taskHoldsDrive: deps.taskHoldsDrive,
+    markWindow: (window) => {
+      const contents = webContents.fromId(window)
+      if (contents) runGuard.mark(contents)
+    },
   })
   setAiRunGuard('drive', runGuard.check)
   // attachments and `@` files: every editor reads them by path through this one ledger
@@ -442,7 +451,11 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
     if ((picking || connecting) && !drivePicker.isOpen()) return { ok: false, reason: 'busy' }
     const parent = BrowserWindow.fromWebContents(event.sender) ?? deps.window()
     const res = await drivePicker.open(parent)
-    if (res.ok && res.paths.length > 0) sharedPathGrants().grant(event.sender.id, res.paths)
+    if (res.ok && res.paths.length > 0) {
+      sharedPathGrants().grant(event.sender.id, res.paths)
+      // the list of attachments names them before any is read
+      runGuard.trackMaterials(event.sender, res.paths)
+    }
     return res
   })
 
@@ -460,12 +473,15 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
 
   ipcMain.handle(DRIVE_CHANNELS.aiEnabled, (): boolean => aiEnabled())
 
-  ipcMain.handle(DRIVE_CHANNELS.aiSearch, async (_event, raw: unknown) => {
+  ipcMain.handle(DRIVE_CHANNELS.aiSearch, async (event, raw: unknown) => {
     if (!aiEnabled()) return { ok: false, error: 'Google Drive is not available now.' }
     if (deps.freeAi()) return { ok: false, error: toolRefusal() }
     const r = (raw && typeof raw === 'object' ? raw : {}) as { q?: unknown; limit?: unknown }
     const limit = Math.min(Math.max(1, Math.floor(Number(r.limit) || 10)), SEARCH_LIMIT_MAX)
-    return ai.search(typeof r.q === 'string' ? r.q : '', limit)
+    const found = await ai.search(typeof r.q === 'string' ? r.q : '', limit)
+    // the names of the files are content as well
+    if (found.ok && found.hits.length > 0) runGuard.mark(event.sender)
+    return found
   })
 
   ipcMain.handle(DRIVE_CHANNELS.aiRead, async (event, raw: unknown) => {
@@ -479,8 +495,22 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
     return page
   })
 
+  const documents = createDriveDocuments({
+    documentOf: deps.documentOf,
+    isDriveCopy,
+    holdsMaterials: runGuard.holdsMaterials,
+    mark: runGuard.mark,
+    markFile: deps.markFile,
+  })
+  onDocumentMade(({ path, webContentsId, byAi, sources = [] }) => {
+    documents.copied(sources, path)
+    if (webContentsId === undefined) return
+    if (byAi) documents.madeByAi(webContentsId, path)
+    else documents.written(webContentsId, path)
+  })
+
   return {
-    trackMaterials: runGuard.trackMaterials,
+    documents,
     mark: runGuard.mark,
     holdsMaterials: runGuard.holdsMaterials,
     isDriveCopy,
@@ -494,6 +524,7 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
     stop() {
       setAiRunGuard('drive', null)
       sharedPathGrants().onRead(null)
+      onDocumentMade(null)
       drivePicker.close()
       files.stop()
       connection.cancelConnect()

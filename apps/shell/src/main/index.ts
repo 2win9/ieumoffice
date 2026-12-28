@@ -664,7 +664,12 @@ import {
 import extractWorkerPath from './file-index/extract-worker?modulePath'
 import { FileIndexer } from './file-index/indexer'
 import { FileIndexStore } from './file-index/store'
-import { normalizeFileSearchSettings, probeDecision, SearchReranker } from './file-index/rerank'
+import {
+  normalizeFileSearchSettings,
+  probeDecision,
+  SearchReranker,
+  withoutDriveCopies,
+} from './file-index/rerank'
 import {
   createKnowledgeDocument,
   KB_NOT_IN_BASE,
@@ -1148,8 +1153,8 @@ configurePdfRuntime({
   openGeneratedPath: (path) => openGeneratedDocument(path),
   createDocument: createAiDocument,
   // "create the file only" of the annotation list's document while its editor is off
-  writeDocumentFile: (request, owner) =>
-    writeDocumentFileOnly(
+  writeDocumentFile: async (request, owner) => {
+    const made = await writeDocumentFileOnly(
       {
         fileBase: sanitizeAiDocFileBase,
         htmlToDocx: htmlToDocxBytes,
@@ -1159,7 +1164,10 @@ configurePdfRuntime({
       },
       request,
       owner,
-    ),
+    )
+    if (made.path) driveService?.documents.madeByAi(owner, made.path)
+    return made
+  },
   openPdfTools: (path, tool) => openPdfToolsWithFile(path, tool),
   openNote: (path) => openNoteTab(noteTabHost, path) !== null,
   insertIntoNote: (path, text) => insertIntoNoteTab(noteTabHost, path, text),
@@ -1202,12 +1210,18 @@ configureHwpRuntime({
   openMarkdownAsDocument: (_id, path, request) =>
     openMarkdownAsHangul(markdownImportDeps, path, request),
   // the AI's build_document: a built .hwpx as a new, untitled Hangul tab
-  openUntitledCopy: (path, title) => {
+  openUntitledCopy: (path, title, askedBy) => {
     if (!tabManager) return null
     const tabId = tabManager.openHwpTab(path, { untitledCopy: { title } })
-    return tabManager.webContentsForTab(tabId)?.id ?? null
+    const contents = tabManager.webContentsForTab(tabId)
+    if (contents) driveService?.documents.madeIn(contents, askedBy)
+    return contents?.id ?? null
   },
-  nameUntitledTab: (id, title) => tabManager?.setTabTitleFor(id, title),
+  nameUntitledTab: (id, title, askedBy) => {
+    const contents = webContents.fromId(id)
+    if (contents) driveService?.documents.madeIn(contents, askedBy)
+    tabManager?.setTabTitleFor(id, title)
+  },
   noteAiRunStop: (stop) => {
     const entry = runStopEntry('hwp', stop)
     if (entry) appendCrashLog(crashLogPath(), entry)
@@ -5877,6 +5891,8 @@ function applyPendingDir(wcId: number, filePath: string): string {
  * open tab (which re-grants the new path and refreshes its title).
  */
 function afterFileMoved(oldPath: string, newPath: string): void {
+  // a Drive copy moved out of the folder of the copies
+  driveService?.documents.copied([oldPath], newPath)
   replaceRecentFile(oldPath, newPath)
   projectFileRenamed(oldPath, newPath)
   documentLinkFileMoved(oldPath, newPath)
@@ -6720,7 +6736,9 @@ function createShellWindow(): void {
       const manager = ensureTabManager()
       const tabId = manager.openDocsTab(undefined, { newBlank: true, aiContent: content })
       const contents = manager.webContentsForTab(tabId)
-      if (contents) followOpenerProject(contents, { kind: 'window', webContentsId: owner })
+      if (!contents) return
+      driveService?.documents.madeIn(contents, owner)
+      followOpenerProject(contents, { kind: 'window', webContentsId: owner })
     },
     newDocumentDir: (id) => newDocumentFolderFor(id),
     writeNewDocument: (id, fileName, bytes) => writeProjectNewDocument(id, fileName, bytes),
@@ -6751,17 +6769,15 @@ function createShellWindow(): void {
   })
   // When ⌘O opens a file inside a tab, sync the tab title/path (used for de-dup by path) and record it as recent.
   // The first save / save-as fires this too, so applyPendingDir also runs here.
-  setSheetsWorkbookOpenedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+  setSheetsWorkbookOpenedHook((wc, path, how) => {
+    if (how === 'saved') documentSaved(wc, path)
+    else documentShown(wc, path)
   })
   // a .ppt picked inside a slides tab opens as a converted copy, like one from Home
   setSlidesLegacyOpenHook((path) => void openDocumentPath(path))
-  setSlidesOpenedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+  setSlidesOpenedHook((wc, path, how) => {
+    if (how === 'saved') documentSaved(wc, path)
+    else documentShown(wc, path)
     noteDocumentSaved(wc, path, { mayBeOpen: true })
     applyPendingDir(wc.id, path)
   })
@@ -6800,40 +6816,30 @@ function createShellWindow(): void {
   setHwpGosuBuilder(gosuBuilder())
   // docs' save-as / silent first save lands on a new path → sync the tab title too
   setDocsFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     return applyPendingDir(wc.id, path)
   })
   // ⌘O / open-path inside a docs tab: sync the tab title immediately, same
   // contract as the sheets/slides opened hooks (a plain save to the original
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
-    manager.setTabFileFor(wcId, path)
-    detachedSetFileFor(wcId, path)
-    recordRecentFile(path)
+    documentShown({ id: wcId }, path)
     applyPendingDir(wcId, path)
   })
   // markdown untitled first save / Save As lands on a new path
   setMarkdownFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     noteDocumentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   setHtmlFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     noteDocumentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // mind map untitled first save / Save As lands on a new path
   setMindmapFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     noteDocumentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
@@ -6841,23 +6847,17 @@ function createShellWindow(): void {
   setMindmapMakeFromDocumentHook((wc) => makeFromDocument(wc))
   // hwp Save As lands on a new path
   setHwpFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // a book's Save As lands on a new path
   setEpubFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
   })
   // a diagram's first save / Save As lands on a new path (an imported Visio
   // drawing's first save gives the untitled tab its file)
   setDiagramFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // draw.io's Help opens the app's own manual at the diagram topic
@@ -6893,15 +6893,14 @@ function createShellWindow(): void {
   })
   setVideoProjectHook((wc, project) => manager.setTabTitleFor(wc.id, project.name))
   setWhiteboardFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
-  setImageFileSavedHook((_wc, path) => recordRecentFile(path))
+  setImageFileSavedHook((wc, path) => documentSaved(wc, path))
   setImageOpenClipboardHook(openClipboardPicture)
   setImageOpenNewHook((png) => void manager.openImageTab(null, png))
   setImageFileShownHook((wc, path) => {
+    driveService?.documents.opened(wc.id, path)
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
   })
@@ -6911,9 +6910,7 @@ function createShellWindow(): void {
   })
   // A redacted copy becomes this tab's document; the source still exists.
   setPdfRedactionSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // pdf content-derived auto-rename: the file moved on disk, follow it everywhere
@@ -7448,6 +7445,7 @@ async function openLegacyCopyTab(filePath: string): Promise<void> {
     if (dir) rmSync(dir, { recursive: true, force: true })
     return
   }
+  driveService?.documents.madeOf(opened.contents, [filePath])
   legacyCopyTabs.set(key, opened.tabId)
   opened.contents.once('destroyed', () => {
     if (legacyCopyTabs.get(key) === opened.tabId) legacyCopyTabs.delete(key)
@@ -7858,6 +7856,20 @@ const newDocuments = new NewDocumentPlacer({
     return win?.kind === 'editor' ? win.docPath : null
   },
 })
+
+/** A window shows the document of this file now */
+function documentShown(contents: { readonly id: number }, path: string): void {
+  driveService?.documents.opened(contents.id, path)
+  tabManager?.setTabFileFor(contents.id, path)
+  detachedSetFileFor(contents.id, path)
+  recordRecentFile(path)
+}
+
+/** A window's document was saved to another file than before: Save As, or a first save */
+function documentSaved(contents: { readonly id: number }, path: string): void {
+  driveService?.documents.written(contents.id, path)
+  documentShown(contents, path)
+}
 
 /** The folder an untitled document's save dialog opens in (spec 6); null: the default folder */
 function newDocumentFolderFor(webContentsId: number): Promise<string | null> {
@@ -8345,7 +8357,7 @@ function registerHomeIpc(): void {
     const req = parseKbCreateRequest(raw)
     // asked in a project's tab: the new document goes to its folder's top (spec 6)
     const placement = await newDocuments.placementFor(event.sender.id)
-    return createKnowledgeDocument(
+    const made = await createKnowledgeDocument(
       {
         dir: defaultSaveDir,
         uniquePath: uniquePathIn,
@@ -8371,6 +8383,8 @@ function registerHomeIpc(): void {
       },
       req,
     )
+    driveService?.documents.madeByAi(event.sender.id, made.path)
+    return made
   })
 
   ipcMain.handle(
@@ -8390,13 +8404,18 @@ function registerHomeIpc(): void {
         : []
       if (!q || paths.length < 2 || !ensureFileIndexer() || !fileIndexStore) return null
       // what a project's `ignore` lists stays out of the excerpts sent out (spec 5.9)
+      const sendable = withoutDriveCopies(
+        paths,
+        settings,
+        (path) => driveService?.isDriveCopy(path) ?? false,
+      )
       searchReranker ??= new SearchReranker(
         fileIndexStore,
         undefined,
         createRerankIgnoreFilter({ guide: projectFolderServices().guide }),
       )
       // excerpts leave the machine here: only from files indexed as they are on disk
-      return searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(paths), settings)
+      return searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(sendable), settings)
     },
   )
 
@@ -9926,7 +9945,10 @@ const recentlyClosed = createRecentlyClosedTracker()
 function duplicateFile(path: string): Promise<string | undefined> {
   return duplicateDocumentFile(path, {
     copySuffix: tm('copySuffix'),
-    recordRecentFile,
+    recordRecentFile: (target) => {
+      driveService?.documents.copied([path], target)
+      recordRecentFile(target)
+    },
     onError: (error) => showErrorDialog(shellWindow, tm('errDuplicateFailed'), error),
   })
 }
@@ -11523,6 +11545,7 @@ async function savePdfAsPick(tab = activePdfTarget()): Promise<(() => Promise<vo
       })
       return
     }
+    driveService?.documents.written(tab.webContents.id, target)
     openMadeDocument(target)
   } catch (err) {
     console.error('[shell] pdf save as failed:', err)
@@ -11659,6 +11682,7 @@ async function exportPdfAsDocxLocal(preset?: PdfExportPreset): Promise<void> {
     }
     notice = withLostPages(notice, result.pageResults, tm)
     if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
+    driveService?.documents.written(tab.webContents.id, picked.filePath)
     openMadeDocument(picked.filePath)
   } catch (err) {
     if (host && !host.isDestroyed()) {
@@ -11788,6 +11812,7 @@ async function exportPdfAsPptxLocal(preset?: PdfExportPreset): Promise<void> {
     }
     notice = withLostPages(notice, result.pageResults, tm)
     if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
+    driveService?.documents.written(tab.webContents.id, picked.filePath)
     openMadeDocument(picked.filePath)
   } catch (err) {
     if (host && !host.isDestroyed()) {
@@ -11911,6 +11936,7 @@ async function exportPdfAsXlsxLocal(preset?: PdfExportPreset): Promise<void> {
     }
     notice = withLostPages(notice, result.pageResults, tm)
     if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
+    driveService?.documents.written(tab.webContents.id, picked.filePath)
     openMadeDocument(picked.filePath)
   } catch (err) {
     if (host && !host.isDestroyed()) {
@@ -11996,7 +12022,7 @@ const markdownImportDeps: MarkdownImportDeps = {
     if (!tabManager) return null
     const tabId = tabManager.openHwpTab(path, { untitledCopy: { title } })
     const contents = tabManager.webContentsForTab(tabId) ?? null
-    if (contents) driveService?.trackMaterials(contents, [source])
+    if (contents) driveService?.documents.madeOf(contents, [source])
     return contents
   },
   queueHandoff: (contents, handoff) => queueSkillHandoffFor(contents, handoff),
@@ -12020,6 +12046,7 @@ function openPdfCopyAsHwp(pdfPath: string): void {
     throw err
   }
   const contents = tabManager.webContentsForTab(tabId)
+  if (contents) driveService?.documents.madeOf(contents, [pdfPath])
   if (contents) contents.once('destroyed', () => rmSync(dir, { recursive: true, force: true }))
   else rmSync(dir, { recursive: true, force: true })
 }
@@ -12373,6 +12400,7 @@ const templateTabs = createTemplateTabs({
   // a skill template's copy follows the project of the panel that asked (spec 6)
   copyOpenedFor: (contents, openerId) =>
     followOpenerProject(contents, { kind: 'window', webContentsId: openerId }),
+  previewOpenedFor: (contents, ownerId) => driveService?.documents.copyOf(contents, ownerId),
   // "Open a new document from the template" in a document with content: the
   // asking tab's file goes along only when it is saved without unsaved changes
   // (docs/security.md "저장하지 않은 파일은 읽지 않는다")
@@ -12645,6 +12673,7 @@ app.whenReady().then(async () => {
     documentOf: (id) =>
       (tabManager?.describeWebContents(id) ?? detachedDocumentFor(id))?.filePath ?? null,
     madeFromDrive: (path) => projectWork.isFromDrive(path),
+    markFile: (path) => projectWork.markFromDrive(path),
     taskHoldsDrive: (taskId) => projectWork.taskHoldsDrive(taskId),
   })
   // The person's own MCP servers: one connection per server for every window;
@@ -12872,7 +12901,7 @@ app.whenReady().then(async () => {
       const manager = ensureTabManager()
       const contents = manager.webContentsForTab(manager.openGenerateTargetTab(handoff))
       if (contents) {
-        driveService?.trackMaterials(
+        driveService?.documents.madeOf(
           contents,
           handoff.materials.map((material) => material.path),
         )
@@ -12894,7 +12923,7 @@ app.whenReady().then(async () => {
       const manager = ensureTabManager()
       const contents = manager.webContentsForTab(manager.openConversionResult(doc))
       if (contents) {
-        driveService?.trackMaterials(contents, doc.sources)
+        driveService?.documents.madeOf(contents, doc.sources)
         followOpenerProject(contents, opener)
       }
     },
@@ -13149,9 +13178,7 @@ app.whenReady().then(async () => {
       reveal: revealShellWindow,
       manager: () => tabManager,
       fileSaved: (contents, path) => {
-        tabManager?.setTabFileFor(contents.id, path)
-        detachedSetFileFor(contents.id, path)
-        recordRecentFile(path)
+        documentSaved(contents, path)
         pendingDirByWc.delete(contents.id)
       },
       titleChanged: (contents, title) => {
@@ -13170,9 +13197,13 @@ app.whenReady().then(async () => {
       },
       isOpen: isDocumentOpen,
       openDocument: (path) => void openMadeDocument(path),
-      writeNewDocument: async (contents, fileName, bytes) =>
-        (await writeProjectNewDocument(contents.id, fileName, bytes)) ??
-        writeInDefaultSaveFolder(fileName, bytes),
+      writeNewDocument: async (contents, fileName, bytes) => {
+        const path =
+          (await writeProjectNewDocument(contents.id, fileName, bytes)) ??
+          (await writeInDefaultSaveFolder(fileName, bytes))
+        driveService?.documents.madeByAi(contents.id, path)
+        return path
+      },
       trayIcon: () => {
         try {
           return menuIcons().home

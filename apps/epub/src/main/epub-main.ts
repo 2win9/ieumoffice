@@ -60,6 +60,7 @@ import { buildTranslatedEpub, epubTranslationUnits, openEpub } from '@genoffice/
 import { ResultStore } from '@genoffice/pdf-structure/store'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { registerEpubAiIpc } from './ai-attachments'
 import { registerEpubImageIpc } from './ai-image'
@@ -620,6 +621,7 @@ async function writeTranslated(
     const again = resultPathCheck(wcId, path)
     if (!again.ok) return { ok: false, error: 'invalid-target', message: again.reason }
     await writeAtomically(path, built.bytes)
+    noteDocumentMade({ path, webContentsId: wcId })
     resultTargetsByWc.get(wcId)?.delete(pathKey(path))
     return { ok: true, path, report: built.report, identifier: built.identifier }
   } catch (err) {

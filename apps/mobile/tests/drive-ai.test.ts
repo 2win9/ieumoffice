@@ -9,6 +9,7 @@ import { chatFromText, chatHoldsDrive, chatToText } from '../src/renderer/ai/cha
 import {
   createDriveConversation,
   driveDocumentRefusal,
+  drivePictureRefusal,
   driveRefusal,
 } from '../src/renderer/ai/driveAi'
 
@@ -73,6 +74,19 @@ describe('which AI gets Drive files', () => {
     // a build without Drive
     expect(await from(true, 'gemini', null)).toEqual([null, 1])
     expect(await from(true, 'openai')).toEqual([null, 0])
+  })
+})
+
+describe('a picture made from the open document', () => {
+  it('goes by the provider that makes it', async () => {
+    const ask = async (provider: string, fromDrive: unknown) => {
+      const { client } = clientOf({ state: STATE, is_document: fromDrive })
+      return drivePictureRefusal(client, 's1', at(provider), SETTINGS)
+    }
+    expect(await ask('gemini', true)).toMatch(/^Drive files are not given to the AI in use/)
+    expect(await ask('gemini', new Error('no such document'))).toMatch(/^Drive files/)
+    expect(await ask('gemini', false)).toBeNull()
+    expect(await ask('openai', true)).toBeNull()
   })
 })
 

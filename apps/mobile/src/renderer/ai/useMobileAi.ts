@@ -67,6 +67,7 @@ import { isMobileAiBlocked } from './blocked'
 import {
   createDriveConversation,
   driveDocumentRefusal,
+  drivePictureRefusal,
   driveRefusal,
   type DriveConversation,
 } from './driveAi'
@@ -393,6 +394,13 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         getAiEnabled: () => aiEnabledRef.current,
         getAiSettings: () => aiSettingsRef.current,
         getChatgptStatus: () => chatgptStatusRef.current,
+        pictureRefusal: async (provider, model) => {
+          const settings = aiSettingsRef.current
+          if (!settings) return null
+          // without the document it cannot be told where it is from, which refuses as well
+          const sessionId = optionsRef.current.getActiveDoc()?.session.sessionId ?? ''
+          return drivePictureRefusal(client, sessionId, { provider, model }, settings)
+        },
       }),
     [client],
   )
