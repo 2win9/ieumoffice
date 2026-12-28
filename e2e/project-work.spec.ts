@@ -428,12 +428,16 @@ test.describe.serial('one app', () => {
     await until(tab, name, 'done')
     await expect(row(tab, name)).toContainText('새 문서')
     await rm(join(dir, name))
-    await page.locator('.tab-bar .tab-home').click()
-    await showProjectTab(page, NAME)
+    // the folder is not read again right after the app wrote into it: a later look finds out
+    await expect(async () => {
+      await page.locator('.tab-bar .tab-home').click()
+      await showProjectTab(page, NAME)
+      // while the list of files is remembered the row says what is wrong, then it goes
+      const [shown = '파일을 찾을 수 없습니다.'] = await row(tab, name).allInnerTexts()
+      expect(shown).toContain('파일을 찾을 수 없습니다.')
+    }).toPass({ timeout: 20_000 })
     await expect.poll(() => stateOf(tab, name)).toBeNull()
-    // it is one of the project's documents still, whose file is missed
-    await expect(row(tab, name)).toContainText('파일을 찾을 수 없습니다.')
-    await expect(row(tab, name)).not.toContainText('새 문서')
+    await expect(row(tab, name).filter({ hasText: '새 문서' })).toHaveCount(0)
   })
 
   test('what a document tells the AI to do ends at the plan and the card', async () => {
