@@ -8805,6 +8805,14 @@ body.show-curtain::after {
 .rb-menu-wide {
   min-width: 180px;
 }
+/* more entries than a window is high */
+.rb-menu-long {
+  max-height: min(560px, calc(100vh - 150px));
+  overflow-y: auto;
+}
+.rb-menu-long > * {
+  flex-shrink: 0;
+}
 .rb-menu-cat {
   padding: 8px 10px 2px;
   font-size: 12px;

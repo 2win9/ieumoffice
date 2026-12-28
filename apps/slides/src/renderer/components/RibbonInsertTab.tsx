@@ -350,7 +350,7 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
           <IconChart size={BIG} />,
           t('ribbonChart'),
           t('ribbonChartTip'),
-          <div className="rb-menu rb-menu-wide">
+          <div className="rb-menu rb-menu-wide rb-menu-long">
             {CHART_CATEGORIES.map((category) => (
               <Fragment key={category.title}>
                 <div className="rb-menu-cat">{t(category.title)}</div>
