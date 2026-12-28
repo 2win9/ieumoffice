@@ -212,13 +212,13 @@ describe('a new table drawn', () => {
 
 describe.skipIf(!xmllintAvailable() && !process.env.CI)('schema', () => {
   it('takes a table drawn in', async () => {
-    const { opened, id } = await drawn(
+    const { opened } = await drawn(
       { axis: 'cols', at: 60, from: 5, to: 75 },
       { axis: 'rows', at: 120, from: 10, to: 590 },
       { tool: 'eraser', axis: 'cols', at: 400, from: 10, to: 70 },
     )
     drawTable(opened, 0, { x: 0, y: 0, cx: COL, cy: ROW }, { widthEmu: 38100, dash: 'dash' })
-    expect(tableIn(opened, id)).toBeDefined()
+    expect(opened.deck.slides[0]!.elements.filter((e) => e.type === 'table')).toHaveLength(2)
     expect(await validatePptx(await savePptx(opened))).toEqual([])
   })
 })
