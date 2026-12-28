@@ -17,6 +17,7 @@ describe('aiRunRefusal', () => {
     )
     expect(aiRunRefusal({ senderId: 7, provider: 'gemini', model: '' })).toBe('no')
     expect(aiRunRefusal({ senderId: 8, provider: 'gemini', model: '' })).toBeNull()
+    expect(aiRunRefusal({ taskId: '7', provider: 'gemini', model: '' })).toBeNull()
   })
 
   it('keeps two named checks side by side; the first refusal wins', () => {
