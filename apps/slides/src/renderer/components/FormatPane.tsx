@@ -519,11 +519,28 @@ interface Props {
     kind: string
     categories: string[]
     series: Array<{ name: string; values: number[] }>
+    /** rows that hold a bubble series' sizes: no marks of their own to colour */
+    sizeRows: number[]
+    seriesShapes?: Array<ChartColumnShape | null>
     seriesColors: Array<string | undefined>
     pointColors: Array<Array<string | undefined> | undefined>
   } | null
   onChartPointColor?: (seriesIdx: number, pointIdx: number, color: string) => void
+  /** What is picked inside the chart: the pane then shows that alone */
+  chartPick?: { row: number; pt?: number } | null
+  onChartSeriesShape?: (seriesIdx: number, shape: ChartColumnShape) => void
 }
+
+type ChartColumnShape = 'box' | 'cylinder' | 'cone' | 'coneToMax' | 'pyramid' | 'pyramidToMax'
+
+const COLUMN_SHAPES = [
+  ['box', 'paneSeriesShapeBox'],
+  ['pyramid', 'paneSeriesShapeFullPyramid'],
+  ['pyramidToMax', 'paneSeriesShapePartialPyramid'],
+  ['cylinder', 'paneSeriesShapeCylinder'],
+  ['cone', 'paneSeriesShapeFullCone'],
+  ['coneToMax', 'paneSeriesShapePartialCone'],
+] as const
 
 const TRANSFORMABLE = new Set(['shape', 'text', 'picture', 'group', 'table', 'chart'])
 
@@ -800,6 +817,8 @@ export function FormatPane({
   pictureCanCutout,
   chartData,
   onChartPointColor,
+  chartPick,
+  onChartSeriesShape,
 }: Props) {
   const { t } = useI18n()
   // The color picker fires change repeatedly while dragging; debounce before IPC
@@ -816,6 +835,7 @@ export function FormatPane({
     pointColorTimer.current = window.setTimeout(() => onChartPointColor?.(si, pi, value), 200)
   }
   // The two gradient edit colors (stashed locally before applying)
+  const [seriesOptOpen, setSeriesOptOpen] = useState(true)
   const [gradFrom, setGradFrom] = useState('#4472C4')
   const [gradTo, setGradTo] = useState('#FFFFFF')
   // PPT-style "Shape Options" / "Text Options" tabs; text tab only exists for text-bearing shapes
@@ -2290,39 +2310,83 @@ export function FormatPane({
           )}
 
           {effTab === 'shape' &&
+            shapeSub === 'size' &&
+            node.type === 'chart' &&
+            chartData?.seriesShapes?.some(
+              (shape, si) => shape != null && (!chartPick || chartPick.row === si),
+            ) &&
+            onChartSeriesShape && (
+              <>
+                {secHeader(t('paneSeriesOptions'), seriesOptOpen, () =>
+                  setSeriesOptOpen((v) => !v),
+                )}
+                {seriesOptOpen &&
+                  chartData.seriesShapes.map((shape, si) =>
+                    shape == null || (chartPick && chartPick.row !== si) ? null : (
+                      <React.Fragment key={si}>
+                        {chartData.seriesShapes!.length > 1 && (
+                          <div className="fp-chart-series">
+                            {chartData.series[si]?.name ||
+                              t('paneFormatChartSeriesN', { n: si + 1 })}
+                          </div>
+                        )}
+                        <div className="fp-prow">
+                          <span>{t('paneSeriesColumnShape')}</span>
+                        </div>
+                        <div className="fp-radios">
+                          {COLUMN_SHAPES.map(([key, label]) =>
+                            radioRow(
+                              `column-shape-${node.sourceId}-${si}`,
+                              shape === key,
+                              t(label),
+                              () => onChartSeriesShape(si, key),
+                            ),
+                          )}
+                        </div>
+                      </React.Fragment>
+                    ),
+                  )}
+              </>
+            )}
+
+          {effTab === 'shape' &&
             shapeSub === 'fill' &&
             node.type === 'chart' &&
             chartData &&
             onChartPointColor && (
               <>
                 <div className="fp-section">{t('paneFormatChartPoints')}</div>
-                {chartData.series.map((s, si) => (
-                  <React.Fragment key={si}>
-                    {chartData.series.length > 1 && (
-                      <div className="fp-chart-series">
-                        {s.name || t('paneFormatChartSeriesN', { n: si + 1 })}
-                      </div>
-                    )}
-                    {s.values.map((_, pi) => (
-                      <div className="fp-row fp-chart-point" key={pi}>
-                        <ColorWell
-                          value={toHex6(
-                            chartData.pointColors[si]?.[pi] ??
-                              (chartData.kind === 'pie'
-                                ? CHART_PALETTE[pi % CHART_PALETTE.length]!
-                                : (chartData.seriesColors[si] ??
-                                  CHART_PALETTE[si % CHART_PALETTE.length]!)),
-                          )}
-                          label={chartData.categories[pi] || `#${pi + 1}`}
-                          onPick={(hex) => debouncedPointColor(si, pi, hex)}
-                        />
-                        <span className="fp-chart-point-label">
-                          {chartData.categories[pi] || `#${pi + 1}`}
-                        </span>
-                      </div>
-                    ))}
-                  </React.Fragment>
-                ))}
+                {chartData.series.map((s, si) =>
+                  chartData.sizeRows.includes(si) || (chartPick && chartPick.row !== si) ? null : (
+                    <React.Fragment key={si}>
+                      {chartData.series.length > 1 && (
+                        <div className="fp-chart-series">
+                          {s.name || t('paneFormatChartSeriesN', { n: si + 1 })}
+                        </div>
+                      )}
+                      {s.values.map((_, pi) =>
+                        chartPick?.pt != null && chartPick.pt !== pi ? null : (
+                          <div className="fp-row fp-chart-point" key={pi}>
+                            <ColorWell
+                              value={toHex6(
+                                chartData.pointColors[si]?.[pi] ??
+                                  (chartData.kind === 'pie'
+                                    ? CHART_PALETTE[pi % CHART_PALETTE.length]!
+                                    : (chartData.seriesColors[si] ??
+                                      CHART_PALETTE[si % CHART_PALETTE.length]!)),
+                              )}
+                              label={chartData.categories[pi] || `#${pi + 1}`}
+                              onPick={(hex) => debouncedPointColor(si, pi, hex)}
+                            />
+                            <span className="fp-chart-point-label">
+                              {chartData.categories[pi] || `#${pi + 1}`}
+                            </span>
+                          </div>
+                        ),
+                      )}
+                    </React.Fragment>
+                  ),
+                )}
               </>
             )}
 

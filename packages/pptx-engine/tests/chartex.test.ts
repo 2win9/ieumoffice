@@ -52,7 +52,13 @@ describe('parseChartExXml', () => {
       '<cx:title><cx:tx><cx:rich><a:p><a:r><a:t xml:space="preserve">My </a:t></a:r><a:r><a:t>Funnel</a:t></a:r></a:p></cx:rich></cx:tx></cx:title>',
     )
     expect(parseChartExXml(withTitle)!.title).toBe('My Funnel')
-    expect(parseChartExXml(withTitle)!.titleBold).toBeUndefined()
+    // PowerPoint draws a typed title regular as well, unless its run says bold
+    expect(parseChartExXml(withTitle)!.titleBold).toBe(false)
+    const bold = withTitle.replace(
+      '<a:r><a:t>Funnel',
+      '<a:r><a:rPr lang="en-US" b="1"/><a:t>Funnel',
+    )
+    expect(parseChartExXml(bold)!.titleBold).toBe(true)
   })
 
   it('unsupported layoutId returns null', () => {

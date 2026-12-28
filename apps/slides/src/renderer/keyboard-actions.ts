@@ -342,6 +342,13 @@ export function handleGlobalKeydown(
     void clipboardActions.pasteClipboard(ctx)
     return
   }
+  // Esc steps out of a pick inside a chart: the point, then its series, then the chart
+  if (e.key === 'Escape' && ctx.chartPick) {
+    e.preventDefault()
+    const { sourceId, row, pt } = ctx.chartPick
+    ctx.setChartPick(pt == null ? null : { sourceId, row })
+    return
+  }
   // Esc and F2 exit multi-cell table selection back to whole-table selection (PowerPoint)
   if ((e.key === 'Escape' || (e.key === 'F2' && !mod && !e.altKey)) && ctx.tableSelection) {
     e.preventDefault()

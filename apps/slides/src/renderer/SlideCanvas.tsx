@@ -54,6 +54,13 @@ import {
 } from './konva-adapter'
 import { TableGrips, TableStrips } from './TableGrips'
 import { tableGridlineSegments } from './table-gridlines'
+import {
+  chartPickAt,
+  nextChartSelection,
+  pickHandles,
+  pickedMarks,
+  type ChartSelection,
+} from './chart-pick'
 import { tableCellAtPoint, tableCellOverlayBox, tableLocalPointFromStage } from './table-hit'
 import { blockSelection } from './table-target'
 import {
@@ -65,7 +72,7 @@ import {
 } from './table-selection'
 import { EDGE_GRIP_PX, isPromptPlaceholder, textHitAtPoint } from './text-hit-area'
 import type { EditCaret, EditPointsState } from './action-context'
-import { findOnSlide, memberOnSlide } from './group-members'
+import { findOnSlide, memberOnSlide, pickFor } from './group-members'
 import { LockedFrame, ObjectFrames } from './ObjectFrames'
 import { MotionPathDraw } from './MotionPathDraw'
 import { MotionPathHandles } from './MotionPathHandles'
@@ -477,6 +484,9 @@ interface Props {
   onEditTableCell: (sourceId: string, row: number, col: number, caret?: EditCaret) => void
   /** Currently selected rectangular cell range on a table (null when none) */
   tableSelection?: TableCellSelection | null
+  /** The series or data point picked inside the selected chart */
+  chartPick?: ChartSelection | null
+  onChartPick?: (pick: ChartSelection | null) => void
   /** Update the multi-cell selection on a table (null clears) */
   onSelectTableCells?: (sel: TableCellSelection | null) => void
   /** Double-click an audio/video element: trigger the playback overlay */
@@ -935,6 +945,8 @@ export function SlideCanvas({
   onTransform,
   onEditTableCell,
   tableSelection,
+  chartPick,
+  onChartPick,
   onSelectTableCells,
   onTableColResize,
   onTableRowResize,
@@ -1753,6 +1765,8 @@ export function SlideCanvas({
               onTransformCancel={onTransformCancel}
               onEditTableCell={onEditTableCell}
               tableSelection={tableSelection}
+              chartPick={pickFor(n, chartPick)}
+              onChartPick={onChartPick}
               onSelectTableCells={onSelectTableCells}
               clientToTableCell={clientToTableCell}
               tableGridlines={tableGridlines}
@@ -2300,6 +2314,9 @@ interface NodeProps {
   onTransform: Props['onTransform']
   onEditTableCell: Props['onEditTableCell']
   tableSelection?: TableCellSelection | null
+  /** The series or data point picked inside the selected chart */
+  chartPick?: ChartSelection | null
+  onChartPick?: (pick: ChartSelection | null) => void
   onSelectTableCells?: (sel: TableCellSelection | null) => void
   clientToTableCell?: (tbl: TableRenderNode, clientX: number, clientY: number) => CellCoord | null
   tableGridlines?: boolean
@@ -2352,6 +2369,8 @@ function NodeView({
   onTransform,
   onEditTableCell,
   tableSelection,
+  chartPick,
+  onChartPick,
   onSelectTableCells,
   clientToTableCell,
   tableGridlines,
@@ -2602,6 +2621,22 @@ function NodeView({
       // guard keeps an existing multi-selection.
       if (e.evt.button !== 0) return
       const additive = isToggleModifier(e.evt)
+      // a pick only selects: the first edit of a chart from another file still asks before it rebuilds it
+      if (node.type === 'chart' && onChartPick && !additive) {
+        // the first click selects the chart; from then on a click on a data mark picks inside it
+        const pos = e.target.getStage()?.getPointerPosition()
+        // a chart in a group is under its groups' frames, turns and flips: its own px come
+        // from the canvas transform
+        const local = !pos
+          ? null
+          : insideGroupId
+            ? (groupRef.current?.getAbsoluteTransform().copy().invert().point(pos) ?? null)
+            : tableLocalPointFromStage(pos, box, CANVAS_BLEED)
+        const alone = selected && selectedIds?.length === 1
+        const hit = alone && local ? chartPickAt(node, local.x, local.y) : null
+        const next = nextChartSelection(chartPick ?? null, node.sourceId, hit)
+        if (next || chartPick) onChartPick(next)
+      }
       onSelect(node.sourceId, additive)
       // Single left click on the text itself starts editing with the caret at the click
       // (PowerPoint/WPS); the frame around the text only selects, so it stays the drag grip.
@@ -2844,6 +2879,8 @@ function NodeView({
               multiDrag={(selectedIds?.length ?? 0) > 1 && !!selectedIds?.includes(c.sourceId)}
               selectedIds={selectedIds}
               insideGroupId={node.sourceId}
+              chartPick={pickFor(c, chartPick)}
+              onChartPick={onChartPick}
               allowChildTextEdit={plain}
               suppressClickRef={suppressClickRef}
               selStroke={selStroke}
@@ -2973,6 +3010,22 @@ function NodeView({
               listening={false}
             />
           ))}
+        {node.type === 'chart' &&
+          chartPick &&
+          pickedMarks(node, chartPick)
+            .flatMap(pickHandles)
+            .map((p, i) => (
+              <Circle
+                key={`chartpick_${i}`}
+                x={p.x}
+                y={p.y}
+                radius={3.5 / Math.max(zoom, 0.1)}
+                fill={CANVAS_COLORS.chartPick.fill}
+                stroke={CANVAS_COLORS.chartPick.stroke}
+                strokeWidth={1 / Math.max(zoom, 0.1)}
+                listening={false}
+              />
+            ))}
         {/* Multi-cell table selection tint and outline (screen-only, follows table rotation/flip) */}
         {node.type === 'table' &&
           tableSelection &&

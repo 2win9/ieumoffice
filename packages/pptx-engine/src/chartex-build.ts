@@ -73,6 +73,20 @@ const GAP_WIDTH: Record<ChartexLayout, string> = {
   sunburst: '0',
 }
 
+/** What the marks of a new chart of each kind say, as PowerPoint writes it */
+const DATA_LABELS: Partial<Record<ChartexLayout, string>> = {
+  treemap:
+    '<cx:dataLabels pos="inEnd"><cx:visibility seriesName="0" categoryName="1" value="0"/></cx:dataLabels>',
+  sunburst:
+    '<cx:dataLabels pos="ctr"><cx:visibility seriesName="0" categoryName="1" value="0"/></cx:dataLabels>',
+  waterfall:
+    '<cx:dataLabels pos="outEnd"><cx:visibility seriesName="0" categoryName="0" value="1"/></cx:dataLabels>',
+  funnel:
+    '<cx:dataLabels><cx:visibility seriesName="0" categoryName="0" value="1"/></cx:dataLabels>',
+}
+/** The kinds whose new chart has a legend, over the plot */
+const hasLegend = (layout: ChartexLayout): boolean => layout === 'treemap' || layout === 'waterfall'
+
 /** these fill the plot with their cells and have no axes */
 const hasAxes = (layout: ChartexLayout): boolean => layout !== 'treemap' && layout !== 'sunburst'
 
@@ -111,7 +125,7 @@ export function buildChartexPartXml(
       const own =
         `<cx:series layoutId="${LAYOUT_ID[layout]}">` +
         `<cx:tx><cx:txData><cx:f>Sheet1!$${col}$1</cx:f><cx:v>${escapeXmlText(ser.name)}</cx:v>` +
-        `</cx:txData></cx:tx><cx:dataId val="${i}"/>${LAYOUT_PR[layout]}</cx:series>`
+        `</cx:txData></cx:tx>${DATA_LABELS[layout] ?? ''}<cx:dataId val="${i}"/>${LAYOUT_PR[layout]}</cx:series>`
       // a Pareto's line accumulates the columns it belongs to, on the percentage axis
       return layout === 'pareto'
         ? own + `<cx:series layoutId="paretoLine" ownerIdx="${i}"><cx:axisId val="2"/></cx:series>`
@@ -142,7 +156,7 @@ export function buildChartexPartXml(
     (externalDataRId ? `<cx:externalData r:id="${externalDataRId}" cx:autoUpdate="0"/>` : '') +
     `${data}</cx:chartData>` +
     `<cx:chart>${title}<cx:plotArea><cx:plotAreaRegion>${series}</cx:plotAreaRegion>${axes}` +
-    '</cx:plotArea><cx:legend pos="b" align="ctr" overlay="0"/></cx:chart></cx:chartSpace>'
+    `</cx:plotArea>${hasLegend(layout) ? '<cx:legend pos="t" align="ctr" overlay="0"/>' : ''}</cx:chart></cx:chartSpace>`
   )
 }
 

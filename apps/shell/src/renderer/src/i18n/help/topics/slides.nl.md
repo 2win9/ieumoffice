@@ -63,6 +63,7 @@ Het menu volgt de plek waar je met de rechtermuisknop klikt:
 ## Inhoud
 
 - Tekstvakken, vormen (vulling/omtrek/schaduw), afbeeldingen (bijsnijden/vervangen), tabellen, grafieken (kolom/staaf/lijn/cirkel..., bewerkbare gegevens).
+- Tabblad **Grafiekontwerp**: verschijnt als een grafiek is geselecteerd. **Snelle indeling** schikt titel, legenda en labels in één keer en **Ander grafiektype** kiest een ander type. Klik in de geselecteerde grafiek op een staaf of lijn om de reeks te kiezen en nog een keer om alleen dat onderdeel te kiezen en een eigen kleur te geven.
 - Masters en indelingen: verenigen lettertypen, plaatshouders en achtergronden; nieuwe dia's overnemen de gekozen indeling.
 - Themakleuren en -lettertypen volgen het thema.
 

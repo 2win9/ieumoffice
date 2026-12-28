@@ -12,6 +12,7 @@ import { FIT_WIDTH } from './app-constants'
 import { fileExt } from '../shared/media-kinds'
 import type { WordArtPreset } from '@genoffice/ui'
 import {
+  chartInsertDefaults,
   chartSampleData,
   iconSvg,
   type ChartPresetDef,
@@ -204,6 +205,7 @@ export async function insertChart(ctx: ActionCtx, kind: ChartPresetDef['kind']):
     kind,
     categories: data.categories,
     series: data.series,
+    ...chartInsertDefaults(kind, data, t('ribbonChartTitle')),
     xPx: frame.x,
     yPx: frame.y,
     wPx: frame.w,

@@ -170,8 +170,8 @@ export function parseChartExXml(xml: string, theme?: Theme): ChartModel | null {
   if (title !== undefined) {
     const typed = collectAT(title?.['cx:tx']).join('')
     model.title = typed || 'Chart Title'
-    // PowerPoint draws the placeholder title of these charts regular
-    if (!typed) model.titleBold = false
+    // PowerPoint draws the title of these charts regular, typed or not, unless a run says bold
+    model.titleBold = / b="1"/.test(/<cx:title\b[\s\S]*?<\/cx:title>/.exec(xml)?.[0] ?? '')
   }
   if (layoutId === 'sunburst' || layoutId === 'treemap') {
     model.sunburst = { levels: strLvls, sizes: values }

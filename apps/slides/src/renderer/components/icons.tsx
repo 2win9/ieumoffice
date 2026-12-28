@@ -1874,6 +1874,38 @@ export function IconEditChartData(props: IconProps) {
   )
 }
 
+export function IconAddChartElement(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 4.6 4.6 V 19.4 H 19.4" />
+      <path d="M 8.2 19.2 v -5.2 M 11.8 19.2 v -8.4 M 15.4 19.2 v -4" />
+      <path d="M 17 4.2 v 6 M 14 7.2 h 6" />
+    </Svg>
+  )
+}
+
+export function IconQuickLayout(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4.4" y="4.8" width="15.2" height="14.4" rx="1" />
+      <path d="M 9.4 7.8 h 5.2" />
+      <path d="M 7.4 16.4 v -3 M 10 16.4 v -5 M 12.6 16.4 v -3.8" />
+      <path d="M 15.6 12 h 1.8 M 15.6 14.4 h 1.8" />
+    </Svg>
+  )
+}
+
+export function IconChartColors(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 12 4.4 a 7.6 7.6 0 1 0 0 15.2 c 1.5 0 1.9 -1 1.4 -2 c -0.6 -1.3 0.1 -2.4 1.5 -2.4 h 1.9 c 1.7 0 2.8 -1.2 2.8 -3 C 19.6 7.8 16.2 4.4 12 4.4 z" />
+      <circle cx="8.2" cy="11" r="0.9" />
+      <circle cx="11" cy="7.9" r="0.9" />
+      <circle cx="15" cy="8.8" r="0.9" />
+    </Svg>
+  )
+}
+
 export function IconChangeChartType(props: IconProps) {
   return (
     <Svg {...props}>
