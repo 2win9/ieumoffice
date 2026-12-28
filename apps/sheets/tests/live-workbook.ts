@@ -57,6 +57,7 @@ import { installFormulaKeepOnFormat } from '../src/renderer/formula-keep-on-form
 import type { FormulaRun } from '../src/renderer/formula-runs'
 import { formulaEngineIdle } from '../src/renderer/formula-stream-hold'
 import { installLiveFormulas, LiveFormulas } from '../src/renderer/live-formulas'
+import { installNumberString } from '../src/renderer/number-string'
 import { installRangeMath } from '../src/renderer/range-math'
 import { cellsInGrid } from '../src/renderer/shared-formula-journal'
 import { installTextKeepsKind } from '../src/renderer/text-keeps-kind'
@@ -198,6 +199,7 @@ export async function openBook(options: BookOptions = {}) {
   const lazyWorkbookRef = { current: state }
   const { editJournal } = state
 
+  const numberString = installNumberString(runtime)
   let edits: WideEdits | null = null
   const onKept = vi.fn()
   const live = new LiveFormulas(runtime, state, {
@@ -346,6 +348,7 @@ export async function openBook(options: BookOptions = {}) {
     journalSize: () => journalSize(editJournal),
     dispose() {
       moves.dispose()
+      numberString.dispose()
       edits?.dispose()
       live.close()
       univer.dispose()

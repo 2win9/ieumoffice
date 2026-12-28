@@ -78,6 +78,7 @@ import {
   type Scalar,
 } from './formula-scalars'
 import { formulaEngineIdle } from './formula-stream-hold'
+import { noteWorkbookNumerals } from './number-string'
 import { namesNoTable, renamedTable, tableReader, tableShapes } from './structured-references'
 import { tablePlaces } from './table-places'
 import { journalSuppression, type LazyWorkbookState, type UniverRuntime } from './univer-state'
@@ -1037,6 +1038,7 @@ export class LiveFormulas {
     const host = this.hostOf(placed)
     const first = cellScalar(host?.sheet.rows[run.row]?.[run.column])
     const usable = hasUsableCachedValue(isError(first) ? first.code : first) && !run.stale
+    noteWorkbookNumerals(run.text, first)
     const isLost = !node && namesNoTable(run.text, workbook.tables)
     const by =
       run.spilled || isLost || formulaKeepsCache(run.text, usable)

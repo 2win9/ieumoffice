@@ -280,6 +280,8 @@ export const en = {
   appSaveSecondCanceled:
     'The second save phase was canceled — the structure is saved; PivotTables/tables/defined names are not written yet.',
   appSavedTwoPhase: 'Saved.',
+  appFormulaKeptOldResult:
+    'Some formulas could not be recalculated and still show their previous results ({cells}). Check them before you print or send this file.',
   appSavedFormulasStale:
     'Saved. Some formulas could not be recalculated and keep their previous results; Excel recalculates them when it opens the file.',
   appSaveSecondFailed:

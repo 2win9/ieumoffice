@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setManualCalculation } from '../src/renderer/calc-options'
+import { forgetWorkbookNumerals } from '../src/renderer/number-string'
 import { openBook, span, usualSheet, type Book } from './live-workbook'
 
 vi.hoisted(() => {
@@ -105,6 +106,28 @@ describe('live formulas', { timeout: 60_000 }, () => {
     expect(String(book.value(0, 6))).toBe('101')
     await book.type(4, 0, { v: 7, t: 2 })
     expect(String(book.value(0, 6))).toBe('111')
+  })
+
+  it('follow an edit with the amount in words, which Korean Excel left in the file', async () => {
+    book = await openBook({
+      sheets: [
+        {
+          id: 's1',
+          name: 'Data',
+          rows: 20,
+          cell: (row, column) =>
+            row > 0 || column > 1
+              ? undefined
+              : column
+                ? { v: '일백만', t: 1 }
+                : { v: 1000000, t: 2 },
+          formulas: [{ column: 1, row: 0, count: 1, text: '=NUMBERSTRING(A1,1)' }],
+        },
+      ],
+    })
+    await book.type(0, 0, { v: 2000000, t: 2 })
+    expect(book.value(0, 1)).toBe('이백만')
+    forgetWorkbookNumerals()
   })
 
   it('move texts with inserted and deleted rows', async () => {

@@ -288,6 +288,8 @@ export const ko = {
   appSaveSecondCanceled:
     '두 번째 저장 단계가 취소되었습니다. 구조는 저장되었지만 피벗 테이블/표/이름 범위는 아직 기록되지 않았습니다.',
   appSavedTwoPhase: '저장했습니다.',
+  appFormulaKeptOldResult:
+    '다시 계산하지 못한 수식이 있어 이전 결과가 그대로 보입니다({cells}). 인쇄하거나 보내기 전에 확인해 주세요.',
   appSavedFormulasStale:
     '저장했습니다. 다시 계산하지 못한 수식이 있어 그 칸에는 이전 결과가 남아 있습니다. Excel에서 열면 다시 계산됩니다.',
   appSaveSecondFailed:

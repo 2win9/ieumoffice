@@ -290,6 +290,8 @@ export const id = {
   appSaveSecondCanceled:
     'Fase penyimpanan kedua dibatalkan — struktur sudah tersimpan; PivotTable/tabel/nama yang ditentukan belum ditulis.',
   appSavedTwoPhase: 'Disimpan.',
+  appFormulaKeptOldResult:
+    'Beberapa rumus tidak dapat dihitung ulang dan masih menampilkan hasil sebelumnya ({cells}). Periksa sebelum mencetak atau mengirim file ini.',
   appSavedFormulasStale:
     'Disimpan. Beberapa rumus tidak dapat dihitung ulang dan tetap berisi hasil sebelumnya; Excel menghitungnya ulang saat file dibuka.',
   appSaveSecondFailed:
