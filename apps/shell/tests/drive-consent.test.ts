@@ -65,6 +65,9 @@ describe('Drive AI send guard', () => {
       expect(check({ senderId, provider: 'claude-code', model: '' })).toBeNull()
     }
     expect(check({ senderId: 3, provider: 'gemini', model: '' })).toBeNull()
+    // what a task has read is not known here, so it counts as holding Drive content
+    expect(check({ taskId: 't', provider: 'gemini', model: '' })).toBe('blocked')
+    expect(check({ taskId: 't', provider: 'claude-code', model: '' })).toBeNull()
   })
 
   it('allows local-only materials and forgets Drive material when its tab is destroyed', () => {

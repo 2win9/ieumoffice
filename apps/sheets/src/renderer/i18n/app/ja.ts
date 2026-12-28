@@ -302,6 +302,8 @@ export const ja = {
   appSaveSecondCanceled:
     '2 段階目の保存がキャンセルされました。構造は保存済みですが、ピボットテーブル/テーブル/名前付き範囲はまだ書き込まれていません。',
   appSavedTwoPhase: '保存しました。',
+  appFormulaKeptOldResult:
+    '再計算できない数式があり、以前の結果が表示されたままです（{cells}）。印刷や送信の前に確認してください。',
   appSavedFormulasStale:
     '保存しました。再計算できなかった数式には以前の結果が残っています。Excel で開くと再計算されます。',
   appSaveSecondFailed:

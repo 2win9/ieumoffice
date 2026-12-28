@@ -8,13 +8,16 @@
  * and "ai-off" refuses every run while AI is turned off in Settings. With no
  * check set (an editor running on its own) every run goes.
  *
- * Only the editors' IPC handlers ask, so the sender is always an app screen;
- * work the terminal command or MCP starts does not pass through here.
+ * A run belongs to the app screen that sent it, or to a task the main process
+ * runs with no screen of its own; a check has to answer for both. Work the
+ * terminal command or MCP starts does not pass through here.
  */
 
-export interface AiRunGuardInput {
-  /** the webContents that sent the request */
-  senderId: number
+/** Who a run belongs to: the webContents that sent the request, or a task */
+export type AiRunOwner =
+  { senderId: number; taskId?: undefined } | { taskId: string; senderId?: undefined }
+
+export type AiRunGuardInput = AiRunOwner & {
   /** the provider the run would use */
   provider: string
   /** its model, '' when the provider's default */

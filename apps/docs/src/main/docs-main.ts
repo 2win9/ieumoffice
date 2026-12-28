@@ -79,9 +79,8 @@ import {
   type RecoveryIdentity,
   readHwpDefaultFormat,
 } from '@genoffice/electron-utils'
-import { aiCreateRefusal, withOffDocumentKinds } from '@genoffice/electron-utils/ai-create-guard'
+import { aiCreateRefusal } from '@genoffice/electron-utils/ai-create-guard'
 import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
-import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { AI_OFF_ERROR, aiMediaCall } from './ai-off'
 import {
@@ -118,13 +117,11 @@ import type { ElectronBrowserDriver } from '../../../../packages/html2docx/src/d
 import {
   AI_MEDIA_PROVIDERS,
   AI_SEARCH_PROVIDERS,
-  activeCustomEndpoint,
   closeAcpPanelSessions,
   inspectLocalModelForIpc,
   isAiOverloadedError,
   chatForProvider,
   listLocalModelsForIpc,
-  localEndpointTimeoutMs,
   normalizeAiSettings,
   testLocalModelForIpc,
   cancelLocalTestForIpc,
@@ -132,13 +129,11 @@ import {
   type AiMediaProviderConfig,
   type AiMediaProviderId,
   type AiSearchProviderId,
-  maxOutputTokensOf,
   sanitizeAiSettings,
   sanitizeCliPath,
   setAiUserAgent,
   setCodexImageGenerationAvailable,
   setRescueFetch,
-  streamForProvider,
   subscriptionOffIn,
   withStoredUnknownFields,
   type AiChatRequest,
@@ -151,7 +146,6 @@ import {
   sealAiSecrets,
   withMigratedSubscriptionNoticeVersion,
 } from '@genoffice/ai-provider'
-import type { AgentToolCall } from '@genoffice/agent-core'
 import { listCodexModels, shutdownCodexAppServers } from '@genoffice/ai-provider/codex-app-server'
 import {
   ACP_TOOL_RESULT_CHANNEL,
@@ -218,9 +212,7 @@ import { ClickClaims } from '../shared/context-menu-claims'
 import { findDocxPath } from '../shared/open-file'
 import {
   aiChatFailure,
-  aiStreamErrorChunk,
   resolveAiRun,
-  subscriptionStreamCallbacks,
   withMeteredAccepted,
   withFreePartnerDataConsent,
   withoutFreePartnerWithdrawal,
@@ -228,8 +220,7 @@ import {
   withSubscriptionOff,
   type AiRunTexts,
 } from './ai-run'
-import { createChunkCoalescer } from './stream-coalesce'
-import { startFirstChunkKeepalive } from './ai-keepalive'
+import { cancelAiTurn, runAiTurn } from './ai-turn'
 import { overwriteDocument, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
 import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
@@ -332,9 +323,6 @@ import {
 import { normalizeReadUrlRequest, unexpectedReadUrlFailure } from './read-url-ipc'
 import { initDocsAutoUpdater } from './updater'
 import { registerZoteroIpc, teardownZoteroIpc } from './zotero-ipc'
-
-/** how long a chat turn still counts as running between two model calls (tunable) */
-const CHAT_TURN_LINGER_MS = 3_000
 
 /**
  * Docs main-process logic as an embeddable module: no top-level side effects.
@@ -4423,12 +4411,7 @@ const KEY_MODEL_FIRST_LIST_DELAY_MS = 5000
  */
 const KEY_MODEL_RELIST_CHECK_MS = 60 * 60 * 1000
 
-const activeAiStreams = new Map<string, AbortController>()
-
-/** AI requests in flight across every editor (the shell's memory record reads it) */
-export function activeAiStreamCount(): number {
-  return activeAiStreams.size
-}
+export { activeAiStreamCount } from './ai-turn'
 
 /** every renderer (tabs, home) re-reads ai-settings.json — the composer chip and
  *  the settings page edit the same file from different windows */
@@ -4713,158 +4696,43 @@ export function registerAiIpc(): void {
   })
 
   ipcMain.handle('ai:stream', async (event, request: AiStreamRequest) => {
-    // per-request settings get the same schema check as the persisted ones: a
-    // compromised renderer could otherwise hand cliPath/baseUrl straight to
-    // the provider layer without ever touching the settings file
-    const { requestId, system, messages } = request
+    const { requestId } = request
+    const { sender } = event
     const send = (chunk: AiStreamChunk) => {
-      if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
-    }
-    // the selection decides, and nothing stands in for a provider that cannot run:
-    // the refusal names its cause so the renderer shows how to connect instead
-    const target = resolveAiRun(request.settings, sharedSubscriptionStatuses(), AI_RUN_TEXTS)
-    if (!target.ok) {
-      send({ requestId, type: 'error', ...target.refusal })
-      return
-    }
-    const { settings, provider, config } = target
-    const refusal = aiRunRefusal({ senderId: event.sender.id, provider, model: config.model })
-    if (refusal) {
-      send({ requestId, type: 'error', error: refusal })
-      return
-    }
-    // the create tool names the document types whose editor is off now (spec 7.4)
-    const tools = withOffDocumentKinds(request.tools ?? [])
-    const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
-    // A local server loads the model on its first request, so this endpoint's
-    // own first-response limit (default 300s) replaces the protocol default,
-    // and a timer keeps the renderer informed while nothing has arrived yet.
-    // Other providers get neither: their watchdog and silence budget stay as
-    // they were.
-    const localEndpoint = provider === 'custom' ? activeCustomEndpoint(settings) : undefined
-    const localTimeoutMs =
-      localEndpoint?.kind === 'local' ? localEndpointTimeoutMs(localEndpoint) : undefined
-    const controller = new AbortController()
-    activeAiStreams.set(requestId, controller)
-    const unwatchSender = abortOnDestroyed(event.sender, controller)
-    // one running AI job while this reply streams (every editor's chat goes
-    // through here): turning AI off stops it the way the screen's Stop does,
-    // and the subscription program ends with the signal
-    const endJob = registerAiJob({
-      kind: 'chat',
-      stop: () => controller.abort(),
-      // one tab's turn is one job, its parallel calls and the pause between them included
-      group: `tab:${event.sender.id}`,
-      lingerMs: CHAT_TURN_LINGER_MS,
-      owner: event.sender.id,
-    })
-    // deltas go out in short batches, everything else in order behind them
-    const out = createChunkCoalescer<AiStreamChunk>(send)
-    // wire-activity keepalive: lets the renderer's silence watchdog tell a slow turn from a dead one
-    let lastPing = 0
-    const ping = () => {
-      const now = Date.now()
-      if (now - lastPing < 5_000) return
-      lastPing = now
-      out.push({ requestId, type: 'ping' })
-    }
-    const keepalive = localTimeoutMs === undefined ? undefined : startFirstChunkKeepalive(ping)
-    let answerSeen = false
-    const answerStarted = () => {
-      if (answerSeen) return
-      answerSeen = true
-      keepalive?.firstChunk()
+      if (!sender.isDestroyed()) sender.send('ai:stream-chunk', chunk)
     }
     try {
-      let stopReason: string | undefined
-      let acpNative = false
-      await streamForProvider(
-        provider,
-        config,
-        system,
-        messages,
-        tools,
-        maxTokens,
-        {
-          ...(request.sessionId ? { sessionId: request.sessionId } : {}),
-          signal: controller.signal,
-          onDelta: (text) => {
-            answerStarted()
-            out.push({ requestId, type: 'delta', text })
-          },
-          onReasoningDelta: (text) => {
-            answerStarted()
-            out.push({ requestId, type: 'reasoning', text })
-          },
-          onToolCall: (toolCall) => {
-            answerStarted()
-            out.push({ requestId, type: 'tool-call', toolCall })
-          },
-          // only a turn of the person's conversation may run on an ACP agent (decision 0192)
-          ...(request.interactive === true
-            ? {
-                onAcpToolCall: async (toolCall: AgentToolCall) => {
-                  answerStarted()
-                  const callId = globalThis.crypto.randomUUID()
-                  const pending = acpToolBroker.waitForResult({
-                    senderId: event.sender.id,
-                    requestId,
-                    callId,
-                    signal: controller.signal,
-                  })
-                  out.flush()
-                  send({ requestId, type: 'acp-tool-call', callId, toolCall })
-                  const result = await pending
-                  return {
-                    id: toolCall.id,
-                    name: toolCall.name,
-                    output: result.output,
-                    ...(result.isError ? { isError: true } : {}),
-                  }
-                },
-                onAcpNativeDone: () => {
-                  acpNative = true
-                },
-              }
-            : {}),
-          onActivity: () => {
-            // Headers are not an answer: a local server may send them while it is
-            // still loading the model. Keep pinging until the first real chunk.
-            if (!answerSeen) ping()
-          },
-          onStopReason: (reason) => {
-            stopReason = reason
-          },
-          onUsage: (usage) => out.push({ requestId, type: 'usage', usage }),
-          ...subscriptionStreamCallbacks(requestId, out.push),
+      await runAiTurn(request, {
+        owner: { senderId: sender.id },
+        send,
+        texts: AI_RUN_TEXTS,
+        watch: (controller) => abortOnDestroyed(sender, controller),
+        // the tool runs in the screen that asked, and only that screen can answer
+        runAcpTool: async (toolCall, signal) => {
+          const callId = globalThis.crypto.randomUUID()
+          const pending = acpToolBroker.waitForResult({
+            senderId: sender.id,
+            requestId,
+            callId,
+            signal,
+          })
+          send({ requestId, type: 'acp-tool-call', callId, toolCall })
+          const result = await pending
+          return {
+            id: toolCall.id,
+            name: toolCall.name,
+            output: result.output,
+            ...(result.isError ? { isError: true } : {}),
+          }
         },
-        localTimeoutMs === undefined ? undefined : { timeoutMs: localTimeoutMs },
-      )
-      out.push({
-        requestId,
-        type: 'done',
-        ...(stopReason !== undefined ? { stopReason } : {}),
-        ...(acpNative ? { acpNative: true } : {}),
       })
-    } catch (err) {
-      if (controller.signal.aborted) {
-        out.push({ requestId, type: 'done' })
-      } else {
-        out.push(aiStreamErrorChunk(requestId, err))
-      }
     } finally {
-      // success, error and cancel all leave through here: the timer never survives the turn
       acpToolBroker.cancelRequest(requestId)
-      keepalive?.stop()
-      out.flush()
-      unwatchSender()
-      activeAiStreams.delete(requestId)
-      endJob()
     }
   })
 
   ipcMain.handle('ai:stream-cancel', (event, requestId: string, scope?: unknown) => {
-    activeAiStreams.get(requestId)?.abort()
+    cancelAiTurn(requestId)
     // a call that runs no tool (a PDF document job) ends only its own stream
     if (scope === 'request') return
     // Stop while a tool runs names a turn that already ended: end the tab's media calls too

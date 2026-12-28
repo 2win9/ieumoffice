@@ -302,6 +302,8 @@ export const nl = {
   appSaveSecondCanceled:
     'De tweede opslagfase is geannuleerd — de structuur is opgeslagen; draaitabellen/tabellen/gedefinieerde namen zijn nog niet geschreven.',
   appSavedTwoPhase: 'Opgeslagen.',
+  appFormulaKeptOldResult:
+    'Sommige formules konden niet opnieuw worden berekend en tonen nog hun vorige resultaten ({cells}). Controleer ze voordat u dit bestand afdrukt of verzendt.',
   appSavedFormulasStale:
     'Opgeslagen. Sommige formules konden niet opnieuw worden berekend en houden hun vorige resultaten; Excel berekent ze opnieuw bij het openen van het bestand.',
   appSaveSecondFailed:

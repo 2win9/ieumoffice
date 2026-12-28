@@ -77,7 +77,7 @@ function unquoted(qualifier: string): string {
 }
 
 /** The areas a formula names, with those of the defined names it uses; null when some cannot be told. */
-function referencedAreas(
+export function referencedAreas(
   formula: string,
   sheetId: string,
   sources: FormulaSources,
