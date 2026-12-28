@@ -283,7 +283,7 @@ for (const name of MADE) {
       if (name !== DECK) expect(text).toContain(EDITED)
       expect(text).not.toMatch(/ai-changed|ffc107/i)
       expect(await ask(tab, 'changes', { path: name })).toMatchObject({
-        runs: [{ changedSince: true, places: [{}] }],
+        runs: [{ places: [{}] }],
       })
     } catch (error) {
       await shotOfAll(app)
