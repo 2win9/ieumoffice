@@ -3,9 +3,9 @@
  * moves one list level in or out. The level is written on commit, which also gives the text the
  * size and the bullet of its new level; while it is typed in, only the margin moves.
  */
-const MAX_LEVEL = 8
+export const MAX_LEVEL = 8
 /** what a level adds to the left margin, in pixels of a slide at 96 dpi (half an inch) */
-const LEVEL_STEP_PX = 48
+export const LEVEL_STEP_PX = 48
 
 /** What a pixel of the slide at 96 dpi measures in the editor */
 export const editorScale = (root: HTMLElement): number =>

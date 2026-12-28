@@ -117,6 +117,8 @@ import {
   addSlideMediaRel,
   isSupportedImageExt,
   deleteElement,
+  buildTableGridXml,
+  type NewTableGridOptions,
   type NewTableOptions,
 } from './insert'
 import { BLANK_SLIDE_XML } from './blank'
@@ -4236,6 +4238,18 @@ export function addTable(
   const xml = buildTableXml(slide, opts, deckTextLang(opened))
   ensureBuiltinTableStyle(opened, DEFAULT_TABLE_STYLE_ID)
   const r = appendRawElements(opened, slideIndex, [xml])
+  return r ? { slide: r.slide, elementId: r.elementIds[r.elementIds.length - 1]! } : null
+}
+
+/** Insert a table whose cells say how they look themselves: it takes no table style */
+export function addTableGrid(
+  opened: OpenedPptx,
+  slideIndex: number,
+  opts: NewTableGridOptions,
+): { slide: Slide; elementId: string } | null {
+  const slide = opened.deck.slides[slideIndex]
+  if (!slide) return null
+  const r = appendRawElements(opened, slideIndex, [buildTableGridXml(slide, opts)])
   return r ? { slide: r.slide, elementId: r.elementIds[r.elementIds.length - 1]! } : null
 }
 
