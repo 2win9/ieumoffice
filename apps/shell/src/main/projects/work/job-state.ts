@@ -13,7 +13,7 @@ export type JobEvent =
   | { type: 'again'; turn: number }
   | { type: 'stop'; stop: WorkStop; at: number }
   | { type: 'resume' }
-  | { type: 'made'; path: string; format: WorkFormat }
+  | { type: 'made'; path: string; format: WorkFormat; at: number }
 
 const FROM: Record<JobEvent['type'], readonly StoredState['kind'][]> = {
   begin: ['waiting'],
@@ -57,6 +57,7 @@ export function advance(job: StoredJob, event: JobEvent): StoredJob | null {
         name: event.path.split('/').at(-1) || job.name,
         format: event.format,
         answered: [],
+        madeAt: event.at,
         state: { kind: 'done', path: event.path, seen: false },
       }
     }

@@ -304,7 +304,7 @@ export class WorkRuns {
   ): Promise<void> {
     const { board } = this.deps
     const { projectId, order, job } = entry
-    if (!board.advance(entry, { type: 'made', path, format })) return
+    if (!board.advance(entry, { type: 'made', path, format, at: this.deps.now() })) return
     this.steps.delete(job.id)
     const made: WorkEvent = {
       kind: 'made',

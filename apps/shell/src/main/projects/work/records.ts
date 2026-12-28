@@ -88,6 +88,7 @@ export interface StoredJob extends AskedDocument {
   /** A run of it read Drive content */
   drive?: true
   landing?: Landing
+  madeAt?: number
 }
 
 export interface StoredOrder extends Omit<AskedWork, 'documents'> {

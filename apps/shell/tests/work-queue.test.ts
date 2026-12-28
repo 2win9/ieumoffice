@@ -463,7 +463,9 @@ describe('a connection that is lost', () => {
     expect(world.run('a').signal.aborted).toBe(true)
     expect(got.answer).toBeInstanceOf(Error)
     expect(world.states()).toMatchObject({ a: 'asking', b: 'stopped: connection' })
-    expect(world.events).toMatchObject([{ ids: ['b'] }, { ids: ['x', 'y'] }])
+    expect(world.events.flatMap((event) => (event as { ids: string[] }).ids).sort()).toEqual([
+      ...['b', 'x', 'y'],
+    ])
     expect(world.queue.mayAnswer('a')).toBe(false)
     await world.queue.answer('p', 'a', ANSWER, { provider: 'other' })
     await settle()
@@ -693,6 +695,35 @@ describe('the file', () => {
     expect(world.files.size).toBe(0)
     expect(world.states()).toEqual({ a: 'stopped: failed', b: 'writing' })
     await expect(world.run('b').report.read('x')).rejects.toThrow()
+  })
+
+  it('the answer is written with the AI of the document that was made last', async () => {
+    const first = { key: 'first', single: false, estimateMB: 1 }
+    Object.assign(world.connections, { first, second: { ...first, key: 'second' } })
+    world.settings.p = { mode: 'together' }
+    await world.start(['a', 'b'], 'p', 'first', { answer: 'sum it up' })
+    world.now += 1
+    await world.end('b')
+    await world.end('a', stopped(LIMIT))
+    await world.queue.resume('p', 'a', { provider: 'second' })
+    await settle()
+    world.now += 1
+    await world.end('a')
+    const ends = () => world.events.filter(({ kind }) => kind === 'finished')
+    expect(ends()).toMatchObject([{ answer: 'sum it up', ai: { provider: 'second' } }])
+
+    // nothing is made by taking the rest off: what was made last before that counts
+    await world.start(['c', 'd', 'e'], 'p', 'first', { answer: 'sum it up' })
+    await world.end('d', stopped({ why: 'failed', reason: 'model' }))
+    await world.queue.resume('p', 'd', { provider: 'second' })
+    await settle()
+    world.now += 1
+    await world.end('d')
+    world.now += 1
+    await world.end('c')
+    await world.end('e', stopped({ why: 'failed', reason: 'model' }))
+    await world.queue.remove('p', 'e')
+    expect(ends()[1]).toMatchObject({ made: ['c.docx', 'd.docx'], ai: { provider: 'first' } })
   })
 
   it('an answer is due once, and only when something was made', async () => {

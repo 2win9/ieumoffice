@@ -120,6 +120,7 @@ const isJobShape = shape({
   question: maybe(isQuestion),
   read: texts,
   drive: maybe(isTrue),
+  madeAt: maybe(isNumber),
   landing: maybe(shape({ name: isText, format: isFormat, hash: isText, said: isText })),
 })
 
