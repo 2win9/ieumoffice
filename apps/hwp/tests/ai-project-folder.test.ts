@@ -25,6 +25,9 @@ const model = vi.hoisted(() => ({
   fill: 'off' as 'off' | 'done' | 'error',
   seen: [] as string[],
   requests: [] as { system: string; tools: string[] }[],
+  /** true: a request gets no answer until the test gives one (or the panel stops it) */
+  hold: false,
+  held: null as AgentStreamCallbacks | null,
 }))
 
 vi.mock('../src/renderer/ai/transport', () => ({
@@ -32,6 +35,11 @@ vi.mock('../src/renderer/ai/transport', () => ({
     stream: (request: AgentStreamRequest, callbacks: AgentStreamCallbacks) => {
       model.calls.push('stream')
       model.requests.push({ system: request.system, tools: request.tools.map((tool) => tool.name) })
+      if (model.hold) {
+        model.held = callbacks
+        // a stopped stream reports its end, as the real transport does
+        return { cancel: () => setTimeout(() => callbacks.onDone(), 0) }
+      }
       setTimeout(() => {
         model.seen.push(JSON.stringify(request))
         if (model.fill !== 'off' && model.seen.length === 1) {
@@ -102,6 +110,8 @@ beforeEach(() => {
   model.seen.length = 0
   model.calls.length = 0
   model.requests.length = 0
+  model.hold = false
+  model.held = null
   container = document.createElement('div')
   document.body.appendChild(container)
 })
@@ -334,5 +344,125 @@ describe('hwp AI panel: project folder', () => {
     expect(container.querySelectorAll('.ai-msg').length).toBe(0)
     await settle()
     expect(folder.newChats).toEqual([])
+  })
+})
+
+describe('hwp AI panel: a run that began ends', () => {
+  /** what main was told: true when a run starts, false when it ends */
+  function watchRuns(folder: FakeProjectFolder) {
+    const told: boolean[] = []
+    let openChat: ((ref: { projectId: string; chatId: string }) => void) | null = null
+    folder.api.noteRun = async ({ active }) => {
+      told.push(active)
+    }
+    folder.api.onOpenChat = (listener) => {
+      openChat = listener
+      return () => undefined
+    }
+    return { told, openAnother: () => openChat!({ projectId: 'p1', chatId: 'other' }) }
+  }
+
+  const stopButton = () => container.querySelector<HTMLButtonElement>('.ai-stop-btn')!
+
+  async function startHeldRun(projectId: string | null = 'p1') {
+    const folder = fakeProjectFolder(projectId)
+    const runs = watchRuns(folder)
+    await mount(folder)
+    model.hold = true
+    await sendStarter()
+    expect(model.requests).toHaveLength(1)
+    expect(runs.told.at(-1)).toBe(true)
+    return runs
+  }
+
+  it.each([
+    ['a new chat', () => newChatButton()!.click()],
+    ['the stop button', () => stopButton().click()],
+    ['an error before the first word', () => model.held!.onError('refused')],
+    ['the panel going away', () => root!.unmount()],
+  ])('ends with %s', async (name, end) => {
+    const runs = await startHeldRun()
+    await act(async () => end())
+    await settle()
+    expect(runs.told.at(-1)).toBe(false)
+    if (name === 'the panel going away') root = null
+  })
+
+  it('ends when another chat opens', async () => {
+    const runs = await startHeldRun()
+    await act(async () => runs.openAnother())
+    await settle()
+    expect(runs.told.at(-1)).toBe(false)
+  })
+
+  it('ends with a new chat when no project is chosen', async () => {
+    const runs = await startHeldRun(null)
+    await act(async () => newChatButton()!.click())
+    expect(runs.told.at(-1)).toBe(false)
+  })
+})
+
+describe('hwp AI panel: whether the document hides something', () => {
+  /** what one send says about hiding while the document's memo list answers `memos` */
+  async function said(listMemos: () => Promise<unknown>) {
+    const folder = fakeProjectFolder('p1')
+    const hiding: (boolean | undefined)[] = []
+    const read = folder.api.readContext
+    folder.api.readContext = (args) => {
+      hiding.push(args.hiding)
+      return read(args)
+    }
+    const bridge = new Proxy({ listMemos } as unknown as AgentBridge, {
+      get: (target, key) => Reflect.get(target, key) ?? NO_EDITOR[key as keyof AgentBridge],
+    })
+    await mount(folder, bridge)
+    await sendStarter()
+    return hiding
+  }
+
+  it('says no without a memo', async () => {
+    expect(await said(async () => ({ count: 0, memos: [], supported: true }))).toEqual([false])
+  })
+
+  it('says no with ordinary memos only', async () => {
+    const memos = [{ id: 1, text: 'Check this number' }]
+    expect(await said(async () => ({ count: 1, memos, supported: true }))).toEqual([false])
+  })
+
+  it('says yes with a hiding memo, whatever language it was made in', async () => {
+    const memos = [
+      { id: 1, text: 'Check this number' },
+      { id: 2, text: '[민감정보 가리기] 이름' },
+    ]
+    expect(await said(async () => ({ count: 2, memos, supported: true }))).toEqual([true])
+  })
+
+  it('reads the memos again at each send', async () => {
+    let text = '[Hide sensitive info] name'
+    const folder = fakeProjectFolder('p1')
+    const hiding: (boolean | undefined)[] = []
+    const read = folder.api.readContext
+    folder.api.readContext = (args) => {
+      hiding.push(args.hiding)
+      return read(args)
+    }
+    const listMemos = async () => ({ count: 1, memos: [{ id: 1, text }], supported: true })
+    const bridge = new Proxy({ listMemos } as unknown as AgentBridge, {
+      get: (target, key) => Reflect.get(target, key) ?? NO_EDITOR[key as keyof AgentBridge],
+    })
+    await mount(folder, bridge)
+    await sendStarter()
+    text = 'name'
+    await act(async () => newChatButton()!.click())
+    await sendStarter()
+    expect(hiding).toEqual([true, false])
+  })
+
+  it('says yes when the memos cannot be read', async () => {
+    expect(await said(() => Promise.reject(new Error('the editor did not answer')))).toEqual([true])
+  })
+
+  it('says yes when this engine cannot list memos', async () => {
+    expect(await said(async () => ({ count: 0, memos: [], supported: false }))).toEqual([true])
   })
 })

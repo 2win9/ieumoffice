@@ -78,6 +78,8 @@ import {
 import { isNumericIdentifierText } from './cell-warning'
 import { consumePendingUndoCarry, undoStackDepth, undoStackItems } from './undo-carry'
 import {
+  alignMarkRanges,
+  currentMarkRanges,
   installAiChangeMarks,
   mergeMarkRanges,
   planMarkRanges,
@@ -114,6 +116,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import {
   aiVisible,
   useAppChoice,
+  useAlignMarks,
   useAutoSavePref,
   addTokenUsage,
   useAiSendGate,
@@ -434,6 +437,7 @@ import {
   readCells as readCellsImpl,
   readFormats as readFormatsImpl,
   readSheetFeatures as readSheetFeaturesImpl,
+  workbookHidesSomething,
   type WorkbookReadContext,
 } from './ai/workbook-readers'
 import {
@@ -870,6 +874,10 @@ export function App({
   const crossHighlightRef = useRef<CrossHighlightHandle | null>(null)
   /** marks over the cells the last AI run changed (screen only) */
   const aiMarksRef = useRef<AiChangeMarksHandle | null>(null)
+  /** the session a workbook was opened with; reopening it after a save does not change it */
+  const [openedSession, setOpenedSession] = useState<string | null>(null)
+  /** the opened workbook whose aligned cells were marked */
+  const alignedSessionRef = useRef<string | null>(null)
   const outlineGutterRef = useRef<OutlineGutterHandle | null>(null)
   const visualInstallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sparklineDisposablesRef = useRef<{ dispose(): void }[]>([])
@@ -1916,6 +1924,8 @@ export function App({
   /** Synchronous re-entrancy guard between runAgent trigger and loop.run
    * (loop.busy is still false while attachment images load asynchronously) */
   const runStartingRef = useRef(false)
+  /** bumped when a conversation is left: a request still being prepared for it never starts */
+  const conversationRef = useRef(0)
   /** The shell can repeat its queued-open nudge while the renderer starts.
    * Only one picker/open request may own the workbook session at a time. */
   const workbookOpeningRef = useRef(false)
@@ -2243,6 +2253,7 @@ export function App({
         placeRemoteEntries(previous, entries.map(storedChatMessageOf), running),
       ),
     onNewChat: () => handleNewChat(),
+    hidesSomething: () => workbookHidesSomething(readContext()),
   })
   projectRef.current = project
   const sendGateRef = useRef(sendGate)
@@ -2514,6 +2525,7 @@ export function App({
     const loop = agentLoopRef.current
     if (!instruction.trim() || !loop || loop.busy || runStartingRef.current) return
     runStartingRef.current = true
+    const conversation = conversationRef.current
     // Freeze the selection scope for the whole run: users go on clicking around
     // while the AI works, so a live read would retarget "this column" mid-run.
     // Released in onDone/onError, which own the rest of the run teardown.
@@ -2537,8 +2549,11 @@ export function App({
       .then(async (images) => {
         // a request held for the connection check goes out the moment the check ends
         await refreshImageGen()
+        // another conversation took the panel while this one waited: resetConversation ended it
+        if (conversation !== conversationRef.current) return
         // the chosen project's context, read now and fixed for this request (spec 5.4)
         await projectRef.current?.prepareSend()
+        if (conversation !== conversationRef.current) return
         runStartingRef.current = false
         if (images) loop.run(instruction, images)
         else loop.run(instruction)
@@ -2619,7 +2634,11 @@ export function App({
   /** Today's "new chat": the screen, the loop and everything the conversation carried start over. */
   function resetConversation(): void {
     sendGate.reset()
+    conversationRef.current++
+    runStartingRef.current = false
     agentLoopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    projectRef.current?.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     setAiRunScope(undefined)
@@ -5203,6 +5222,18 @@ export function App({
     }
   }
 
+  useAlignMarks(openedSession, (marks) => {
+    const ranges = alignMarkRanges(lazyWorkbookRef.current?.file.sheets ?? [], marks)
+    if (ranges.size === 0) {
+      aiMarksRef.current?.clear()
+      return
+    }
+    const isFirst = alignedSessionRef.current !== openedSession
+    alignedSessionRef.current = openedSession
+    // rows or columns moved and took the marks off: the addresses name other cells now
+    if (isFirst || currentMarkRanges().size > 0) aiMarksRef.current?.show(ranges)
+  })
+
   /** the in-flight run's marks so far, with these places added */
   function showRunMarks(marks: ReadonlyMap<string, readonly IRange[]>): void {
     runMarksRef.current = mergeMarkRanges(runMarksRef.current, marks)
@@ -5963,6 +5994,7 @@ export function App({
     setTimelinePicker(null)
     disposeVisuals(visualDisposablesRef.current)
     loadWorkbookSkeleton(univerRef.current, selected)
+    if (!opts?.continueChat) setOpenedSession(selected.sessionId)
     if (carried > 0 && univerRef.current) {
       showJournalBeyondData(univerRef.current, state)
       // the charts that read the carried cells follow them again

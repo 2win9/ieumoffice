@@ -23,13 +23,21 @@ import {
   type ProjectSettings,
   type ProjectTrustPrompt,
 } from '@genoffice/project-store'
+import type { AlignMark } from '@genoffice/project-store/align-marks'
+import { BUNDLE_FILE } from '@genoffice/project-store/bundle-api'
 import type { KbRunScopes } from '../knowledge-base'
 import type { ProjectChatStore } from './chat-store'
 import type { ProjectFolderPickPurpose, ProjectTrustChoice } from './project-dialog-text'
 import { listIgnoredFiles, toEntry, withCloudFlags, type CloudOnlyResolver } from './project-files'
-import type { NewProjectRequest, ProjectGuide, SelectionTarget, TrustAsk } from './project-guide'
+import type {
+  ContextAsking,
+  NewProjectRequest,
+  ProjectGuide,
+  SelectionTarget,
+  TrustAsk,
+} from './project-guide'
 import { PROJECT_SCOPE_UNKNOWN, type ProjectFolderTools } from './project-tools'
-import { relativeInside } from './paths'
+import { canonicalPath, relativeInside, samePath } from './paths'
 
 /**
  * The shell main process's side of the project folder bridge (decision 0088,
@@ -41,7 +49,7 @@ import { relativeInside } from './paths'
  * reaches the other windows with the same chat open (spec 5.3.3), tells every
  * listening window when a request wrote a project's memory, instructions,
  * switches or chats (`onProjectChanged`), and holds an
- * "open this chat" or "show the project screen" request for a window that is
+ * "open this chat" or "show the project" request for a window that is
  * not listening yet (a tab still loading) until it listens.
  *
  * Electron stays outside: dialogs, window lookup, sending and opening files
@@ -51,6 +59,8 @@ import { relativeInside } from './paths'
 /** The calling window as main identified it */
 export type ProjectWindow =
   | { kind: 'home' }
+  /** a project's own tab: everything home may do for one project, for that one only */
+  | { kind: 'project'; projectId: ProjectId }
   | { kind: 'editor'; editor: Exclude<ProjectEditor, 'home'>; docPath: string | null }
 
 export interface ProjectFolderServices {
@@ -135,17 +145,23 @@ export interface ProjectIpcDeps {
    * webContents id, or null. May wait for the person (an editor turned off).
    */
   openDocument: (path: string) => number | null | Promise<number | null>
-  /** switches to the home tab; the home renderer's webContents id, or null */
-  showHome: () => number | null
+  /** opens or focuses the project's tab; its page's webContents id, or null (not in the list) */
+  openProjectTab: (projectId: ProjectId) => number | null
   /** the list, a folder or a project's place changed (the search index follows) */
   projectsChanged: () => void
-  /** "not on this PC" for the project screen's ignored-files list (a cached detector) */
+  /** part of a project changed through a request (a new name, its folder's place, ...) */
+  projectChanged?: (projectId: ProjectId, part: ProjectChangedPart) => void
+  /** "not on this PC" for the ignored files in a project's settings (a cached detector) */
   resolveCloudOnly?: CloudOnlyResolver
   /**
    * The project a create flow opened this untitled window in (spec 5.2, 6), or
    * null. Asked only while the window's own panel has chosen nothing yet.
    */
   presetProjectOf?: (sender: number) => Promise<ProjectId | null> | ProjectId | null
+  /** an AI run started or ended in a window; also told when the window goes with its run on */
+  noteRun?: (sender: number, active: boolean) => void
+  /** the places the app aligned in a document and the person has not confirmed */
+  alignMarks?: (docPath: string) => Promise<AlignMark[]> | AlignMark[]
   platform?: NodeJS.Platform
 }
 
@@ -167,6 +183,8 @@ export interface ProjectIpcController {
    * Null for "no project" and for anything that is not an AI window.
    */
   windowProject(sender: number): Promise<ProjectId | null>
+  /** the aligned places of a document changed: its windows ask for them again */
+  alignMarksChanged(docPath: string): void
 }
 
 /** a request that names no usable project or chat id */
@@ -175,7 +193,32 @@ export const PROJECT_IPC_BAD_REQUEST = 'invalid project folder request'
 /** the request came from a window that has no AI panel the shell knows */
 export const PROJECT_IPC_UNKNOWN_WINDOW = 'not an AI window'
 
+/** a project's own tab named another project, or asked for something about the list of projects */
+export const PROJECT_IPC_OTHER_PROJECT = 'a project tab works with its own project only'
+
+/** `projectId` is not the one project this window may work with; home and editors may name any */
+export function namesOtherProject(win: ProjectWindow | null, projectId: unknown): boolean {
+  return win?.kind === 'project' && projectId !== win.projectId
+}
+
 const EVENT_METHODS = Object.keys(PROJECT_FOLDER_EVENTS) as ProjectFolderEventMethod[]
+
+/** Requests about the list of projects: a project's own tab has no part in it */
+const LIST_REQUESTS: ReadonlySet<keyof typeof PROJECT_FOLDER_CHANNELS> = new Set([
+  'addFolder',
+  'getDefaultParentFolder',
+  'createProject',
+] as const)
+
+/** Editors that can hide text of a document from AIs; the others have nothing to say about it */
+const HIDING_EDITORS: ReadonlySet<ProjectEditor> = new Set<ProjectEditor>([
+  'docs',
+  'sheets',
+  'slides',
+  'hwp',
+  'markdown',
+  'html',
+])
 
 function record(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -243,6 +286,8 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
   const untitled = new Map<number, ProjectId | null>()
   /** window → the selection its panel was last given (getSelection / setSelection) */
   const chosen = new Map<number, ProjectId | null>()
+  /** windows an AI runs in */
+  const running = new Set<number>()
 
   let services: ProjectFolderServices | null = null
   const svc = (): ProjectFolderServices => {
@@ -273,7 +318,12 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     watchers.set(key, set)
   }
 
+  const endRun = (sender: number): void => {
+    if (running.delete(sender)) deps.noteRun?.(sender, false)
+  }
+
   const reset = (sender: number): void => {
+    endRun(sender)
     unwatch(sender)
     listening.delete(sender)
     untitled.delete(sender)
@@ -305,8 +355,10 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     const event: ProjectChangedEvent = { projectId, part }
     for (const [target, methods] of [...listening]) {
       if (!methods.has('onProjectChanged')) continue
+      if (namesOtherProject(deps.windowOf(target), projectId)) continue
       if (!deps.send(target, PROJECT_FOLDER_EVENTS.onProjectChanged, event)) forget(target)
     }
+    deps.projectChanged?.(projectId, part)
   }
 
   /** runs a write and announces it when `wrote` says it went through */
@@ -340,11 +392,27 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     return win
   }
 
+  /** the page of a project's own tab: the asking window itself when it is that tab */
+  const projectTabOf = (sender: number, projectId: ProjectId): number | null =>
+    deps.windowOf(sender)?.kind === 'project' ? sender : deps.openProjectTab(projectId)
+
   const docPathOf = (win: ProjectWindow): string | null =>
     win.kind === 'editor' ? win.docPath : null
 
+  /**
+   * Who asks for a request's context. Only `hiding` is the window's own word: nobody else
+   * knows its unsaved text. Null while an editor that can hide text did not give it.
+   */
+  const askingOf = (win: ProjectWindow, hiding: unknown): ContextAsking => {
+    const kind = win.kind === 'editor' ? win.editor : 'home'
+    const said = typeof hiding === 'boolean' ? hiding : null
+    return { kind, docPath: docPathOf(win), hiding: HIDING_EDITORS.has(kind) ? said : false }
+  }
+
   const targetOf = async (sender: number, win: ProjectWindow): Promise<SelectionTarget> => {
     if (win.kind === 'home') return { kind: 'home' }
+    // a given project that is kept nowhere
+    if (win.kind === 'project') return { kind: 'untitled', projectId: win.projectId }
     if (win.docPath) return { kind: 'document', path: win.docPath }
     if (untitled.has(sender)) return { kind: 'untitled', projectId: untitled.get(sender) ?? null }
     // a tab a create flow opened in a project starts in it (spec 5.2)
@@ -366,6 +434,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       [prompt.memory, join(root, N.dataDir, N.memoryFile)],
       [prompt.agents, join(root, N.rootAgentsFile)],
       [prompt.claude, join(root, N.rootClaudeFile)],
+      [prompt.shared.length > 0 ? '' : null, join(root, N.dataDir, BUNDLE_FILE)],
     ]
     let opened = false
     for (const [text, path] of files) {
@@ -416,7 +485,11 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     [K in keyof typeof C]: (sender: number, raw: unknown) => unknown
   } = {
     // ---- list ----
-    listProjects: () => svc().guide.listProjects(),
+    listProjects: async (sender) => {
+      const win = deps.windowOf(sender)
+      const projects = await svc().guide.listProjects()
+      return projects.filter((project) => !namesOtherProject(win, project.id))
+    },
 
     addFolder: async (sender): Promise<AddFolderResult> => {
       const folder = await deps.dialogs.pickFolder(sender, 'add')
@@ -476,7 +549,11 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       const projectId = projectIdOf(raw)
       const folder = await deps.dialogs.pickFolder(sender, 'relocate')
       if (!folder) return { status: 'cancelled', stage: 'dialog' }
-      return afterAdd(await svc().guide.relocateProject(projectId, folder, askTrustFor(sender)))
+      const moved = afterAdd(
+        await svc().guide.relocateProject(projectId, folder, askTrustFor(sender)),
+      )
+      if (moved.status === 'added') announce(moved.project.id, 'settings')
+      return moved
     },
 
     openInFileManager: async (_sender, raw) => {
@@ -514,7 +591,16 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
     },
 
     // ---- one send ----
-    readContext: (_sender, raw) => svc().guide.readContext(projectIdOf(raw)),
+    noteRun: (sender, raw) => {
+      const active = record(raw).active
+      if (typeof active !== 'boolean') throw new Error(PROJECT_IPC_BAD_REQUEST)
+      if (!active) return endRun(sender)
+      windowOf(sender)
+      running.add(sender)
+      deps.noteRun?.(sender, true)
+    },
+    readContext: (sender, raw) =>
+      svc().guide.readContext(projectIdOf(raw), askingOf(windowOf(sender), record(raw).hiding)),
     openScope: (sender, raw) => svc().tools.openScope(sender, raw),
     closeScope: (sender, raw) => svc().tools.closeScope(sender, raw),
 
@@ -603,7 +689,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       const win = windowOf(sender)
       const args = { ...record(raw), ...ref } as unknown as AppendProjectChatArgs
       const result = await svc().chats.append(args, {
-        editor: win.kind === 'home' ? 'home' : win.editor,
+        editor: win.kind === 'editor' ? win.editor : 'home',
         docPath: docPathOf(win),
         key: sender,
       })
@@ -638,7 +724,7 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       return svc().chats.attachDocument(ref, docPath)
     },
 
-    openDocumentChat: async (_sender, raw) => {
+    openDocumentChat: async (sender, raw) => {
       const ref = chatRefOf(raw)
       const info = await svc().chats.chatInfo(ref)
       if (!info) return
@@ -650,12 +736,18 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
         const path = documentPathIn(root, latest, platform)
         if (path) target = await deps.openDocument(path)
       }
-      // no document (or one that cannot be opened), or a chat last used at home
-      if (target === null) target = deps.showHome()
+      // no document (or one that cannot be opened), or a chat last used at home or in the tab
+      if (target === null) target = projectTabOf(sender, ref.projectId)
       if (target !== null) deliver(target, 'onOpenChat', event)
     },
 
-    // ---- project screen ----
+    // ---- places the app aligned ----
+    alignMarks: (sender) => {
+      const docPath = docPathOf(windowOf(sender))
+      return docPath && deps.alignMarks ? deps.alignMarks(docPath) : []
+    },
+
+    // ---- a project's settings ----
     getProjectDetail: (_sender, raw) => svc().guide.getProjectDetail(projectIdOf(raw)),
     getSettings: (_sender, raw) => svc().guide.getSettings(projectIdOf(raw)),
     setSettings: (_sender, raw) => {
@@ -716,17 +808,32 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
         : files
       return flagged.map(toEntry)
     },
-    openProjectScreen: (_sender, raw) => {
+    openProjectScreen: (sender, raw) => {
       const projectId = projectIdOf(raw)
       const section = sectionOf(record(raw).section)
       const event: OpenProjectScreenEvent = { projectId, ...(section ? { section } : {}) }
-      const home = deps.showHome()
-      if (home !== null) deliver(home, 'onOpenProjectScreen', event)
+      const tab = projectTabOf(sender, projectId)
+      if (tab !== null) deliver(tab, 'onOpenProjectScreen', event)
     },
   }
 
+  /** what a project's own tab may not ask is refused here, before any handler */
+  const refuseOtherProject = (
+    name: keyof typeof C,
+    win: ProjectWindow | null,
+    raw: unknown,
+  ): void => {
+    if (win?.kind !== 'project') return
+    const args = record(raw)
+    if (LIST_REQUESTS.has(name) || ('projectId' in args && namesOtherProject(win, args.projectId)))
+      throw new Error(PROJECT_IPC_OTHER_PROJECT)
+  }
+
   for (const name of Object.keys(handlers) as Array<keyof typeof C>) {
-    deps.handle(C[name], handlers[name])
+    deps.handle(C[name], (sender, raw) => {
+      refuseOtherProject(name, deps.windowOf(sender), raw)
+      return handlers[name](sender, raw)
+    })
   }
 
   return {
@@ -758,6 +865,15 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
         return (await svc().guide.getSelection(await targetOf(sender, win))).projectId
       } catch {
         return null
+      }
+    },
+    alignMarksChanged(docPath) {
+      const changed = canonicalPath(docPath)
+      for (const [target, methods] of [...listening]) {
+        const win = methods.has('onAlignMarksChanged') ? deps.windowOf(target) : null
+        const open = win && docPathOf(win)
+        if (!open || !samePath(canonicalPath(open), changed, platform)) continue
+        if (!deps.send(target, PROJECT_FOLDER_EVENTS.onAlignMarksChanged, undefined)) forget(target)
       }
     },
   }

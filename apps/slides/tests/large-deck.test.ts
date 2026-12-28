@@ -107,7 +107,12 @@ import { savePptxToFile } from '@genoffice/pptx-engine/package-file'
 import { setUiLang } from '@genoffice/i18n'
 import { createRecoveryStore, sharedPathGrants } from '@genoffice/electron-utils'
 import { isEncryptedOoxml } from '@genoffice/electron-utils/office-encryption'
-import { registerSlidesIpc, runSlidesRecoveryPass, slidesIsDirty } from '../src/main/slides-main'
+import {
+  letGoOfDeckFile,
+  registerSlidesIpc,
+  runSlidesRecoveryPass,
+  slidesIsDirty,
+} from '../src/main/slides-main'
 import { queueSlidesSeedFor } from '../src/main/seed-queue'
 import { sessions, type Session } from '../src/main/session-state'
 
@@ -296,6 +301,15 @@ describe('a large deck', () => {
       await show(tab)
       expect(isLetGo(deck)).toBe(true)
     }
+  })
+
+  it('lets go of its file when it is asked to, and its film plays on', async () => {
+    const { tab } = await openDeck()
+    if (process.platform === 'win32') expect(isLetGo(deck)).toBe(false)
+    letGoOfDeckFile(deck)
+    expect(isLetGo(deck)).toBe(true)
+    const { bytes } = await play(await filmUrl(tab), 'bytes=1048576-1049575')
+    expect(bytes).toEqual(at(MB))
   })
 
   it('has its file open as long as something copied from it can be pasted', async () => {

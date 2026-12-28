@@ -8,7 +8,7 @@ Giriş, GenOffice'in başlangıç sayfasıdır: solda bir gezinme kenar çubuğu
 - **Yıldızlılar**: yıldız eklediğiniz dosyalar. Bir dosya satırının üzerine gelip yıldıza tıklayarak ekleyin ya da kaldırın. ⋯ menüsündeki **Gruba taşı** yıldızlı dosyaları adlandırılmış gruplara ayırır; Yıldızlılar görünümü bunlara göre filtreler.
 - **Kullanım Kılavuzu**: bu kılavuzu açar.
 - **AI'ya sor**: bilgi tabanı paneli — soru sorun, yıldızlı dosyalarınızdan alıntılanan yanıtlar alın (aşağıya bakın).
-- **Projeler**: AI’ın birlikte çalışabileceği klasörler (projeler). Bir proje oluşturun veya var olan bir klasörü kullanın ve yönergelerini, belleğini, dosyalarını ve sohbetlerini yönetmek için birini açın. Bkz. [Projeler](help://projects).
+- **Projeler**: çalıştığınız klasörlerin (projelerin) listesi. Yeni bir proje oluşturun veya var olan bir klasörü kullanın. Birine tıklayınca belgeleri, ortak içeriği ve sohbetleriyle bir sekmede açılır. Eski yerler ve kontrol edilecek belgeler adının yanında gösterilir. Bkz. [Projeler](help://projects).
 - **Klasörler**: kenar çubuğuna **Klasör ekle…** ile eklediğiniz ya da dosya yöneticisinden sürüklediğiniz dizinler. Her biri açabildiğiniz, içinde alt klasör oluşturabildiğiniz, yeniden adlandırıp kaldırabildiğiniz bir kök olur; çevrimdışı kalan bir klasör kullanılamıyor olarak görünür ve listeden çıkarılabilir. **Yeni klasör** bir tane daha oluşturur.
 - **Alttaki satır**: AI'nın bağlı olup olmadığını gösterir — **AI bağla** ya da bağlı aboneliğin adı — ve Ayarlar'ı açar.
 
@@ -64,6 +64,6 @@ Kutucukların altındaki **Dosya aç** düğmesi Word (.docx/.doc/.odt), Excel (
 - Önce dosyaları yıldızlayın (uygulamanın okuduğu her tür); panel başlığı derlemin büyüklüğünü sayar ve boş bir bilgi tabanı size gidip bir şeyi yıldızlamanızı söyler.
 - Yanıtlar hangi dosyalardan geldiğini belirtir; bir kaynağa tıklayarak dosyayı düzenleyicisinde açın.
 - Bağlı bir AI gerekir; bkz. [Abonelik bağlantısı](help://subscription). Sohbet yalnızca bellekte yaşar — uygulamayı kapatmak onu bitirir.
-- Girişin altında bir proje seçin; klasörün dosyaları da aranır ve okunur, sohbet de o klasörde tutulur; böylece başka bir düzenleyicide devam edebilirsiniz. Proje olmadan sohbet, yukarıdaki gibi yalnızca bellekte yaşar.
+- Giriş ekranındaki AI’a sor’un projesi yoktur. Bir projenin klasörü hakkında sormak için projeyi **Projeler** bölümünden açın ve sekmesindeki proje sohbetini kullanın. O sohbet klasörde tutulur; böylece başka bir düzenleyicide devam edebilirsiniz.
 - Arama, Giriş araması gibi yerel dosya dizininde çalışır; kaybolan dosyalar derlemden sessizce düşer.
 - Gruplar yalnızca Yıldızlılar listesini düzenler — bilgi tabanı her zaman yıldızlı bütün dosyaları kapsar.

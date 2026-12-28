@@ -8,7 +8,7 @@ Home is GenOffice's start page: a navigation sidebar on the left; on the right, 
 - **Starred**: files you starred. Hover a file row and click the star to add or remove it. The ⋯ menu's **Move to group** sorts starred files into named groups; the Starred view filters by them.
 - **User Guide**: opens this manual.
 - **Ask AI**: the knowledge-base panel — ask questions and get answers cited from your starred files (see below).
-- **Projects**: the folders (projects) the AI can work with. Create a project or use an existing folder, and open one to manage its instructions, memory, files and chats. See [Projects](help://projects).
+- **Projects**: the list of folders (projects) you work in. Create a project or use an existing folder. Click one to open it as a tab with its documents, shared content and chats. The old places and the documents to check are shown next to its name. See [Projects](help://projects).
 - **Folders**: directories you add to the sidebar with **Add folder…**, or drag in from the file manager. Each becomes a root you can open, create subfolders in, rename and remove; one that goes offline shows as unavailable and can be taken off the list. **New folder** makes another one.
 - **The row at the bottom**: shows whether AI is connected — **Connect AI**, or the name of the connected subscription — and opens Settings.
 
@@ -64,6 +64,6 @@ Below the tiles, the **Open file** button opens a system file picker for Word (.
 - Star files first (any type the app reads); the panel header counts the corpus, and an empty knowledge base tells you to go star something.
 - Answers cite the files they came from; click a citation to open the file in its editor.
 - Needs a connected AI; see [Subscription connection](help://subscription). The conversation lives in memory only — closing the app ends it.
-- Pick a project below the input and the folder's files are searched and read as well, and the chat is kept in that folder so you can carry on in another editor. Without a project, the chat lives in memory only, as above.
+- Home's Ask AI has no project. To ask about a project's folder, open the project from **Projects** and use the project chat in its tab. That chat is kept in the folder, so you can carry on in another editor.
 - Search runs on the local file index, like Home search; files that have disappeared quietly drop out of the corpus.
 - Groups organise the Starred list only — the knowledge base always spans every starred file.

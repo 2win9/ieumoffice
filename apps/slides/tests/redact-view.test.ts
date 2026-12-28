@@ -198,15 +198,31 @@ describe('media withheld from the model', () => {
   })
 })
 
-describe('a table cell that withholds', () => {
-  const TABLE = (rPr: string) =>
-    '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="t"/><p:cNvGraphicFramePr/><p:nvPr/>' +
-    '</p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="400000"/></p:xfrm>' +
-    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>' +
-    '<a:tblPr/><a:tblGrid><a:gridCol w="3000000"/></a:tblGrid><a:tr h="400000"><a:tc><a:txBody>' +
-    `<a:bodyPr/><a:lstStyle/><a:p>${run(rPr, SECRET)}</a:p></a:txBody><a:tcPr/></a:tc></a:tr>` +
-    '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>'
+const TABLE = (rPr: string) =>
+  '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="t"/><p:cNvGraphicFramePr/><p:nvPr/>' +
+  '</p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="400000"/></p:xfrm>' +
+  '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>' +
+  '<a:tblPr/><a:tblGrid><a:gridCol w="3000000"/></a:tblGrid><a:tr h="400000"><a:tc><a:txBody>' +
+  `<a:bodyPr/><a:lstStyle/><a:p>${run(rPr, SECRET)}</a:p></a:txBody><a:tcPr/></a:tc></a:tr>` +
+  '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>'
 
+describe('whether a slide withholds anything', () => {
+  const GROUP = (inner: string) =>
+    '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="9" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
+    '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="1200000"/><a:chOff x="0" y="0"/>' +
+    `<a:chExt cx="3000000" cy="1200000"/></a:xfrm></p:grpSpPr>${inner}</p:grpSp>`
+
+  it.each([
+    ['a text run', (rPr: string) => SP(run(rPr, SECRET))],
+    ['a table cell', TABLE],
+    ['a shape in a group', (rPr: string) => GROUP(SP(run(rPr, SECRET)))],
+  ])('sees %s, and nothing once the mark is gone', (_name, body) => {
+    expect(redactionCount(render(body(MARKED)))).toBe(1)
+    expect(redactionCount(render(body(RPR)))).toBe(0)
+  })
+})
+
+describe('a table cell that withholds', () => {
   it('is counted like any other text, so no picture of its slide goes to the model', () => {
     const slide = render(TABLE(MARKED))
     expect(redactLabelsOf(slide)).toEqual([LABEL])

@@ -105,6 +105,15 @@ export function IconRemoveFromList({ size }: { size?: number | undefined }) {
   )
 }
 
+/** Opens the project in a tab of its own */
+export function IconOpenProject({ size }: { size?: number | undefined }) {
+  return (
+    <Svg size={size}>
+      <path d="M9.4 3h3.6v3.6M13 3 7.6 8.4M11.4 9.4v2.6c0 .6-.4 1-1 1H4c-.6 0-1-.4-1-1V5.6c0-.6.4-1 1-1h2.6" />
+    </Svg>
+  )
+}
+
 export function IconClose({ size }: { size?: number | undefined }) {
   return (
     <Svg size={size}>

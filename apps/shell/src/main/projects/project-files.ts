@@ -106,7 +106,7 @@ export function createCachedFileLister(
 const NO_IGNORE = compileIgnore('', { caseInsensitive: false })
 
 /**
- * The supported files `ignore` keeps from the AI (the project screen's own
+ * The supported files `ignore` keeps from the AI (the project settings' own
  * list, spec 5.12; never offered to AI tools), newest first. Hidden entries and
  * `.ieumoffice/` stay out of this list too.
  */

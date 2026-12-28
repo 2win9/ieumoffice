@@ -173,7 +173,7 @@ import {
   resolveQueue,
   type EditQueueItem,
 } from './edit-queue'
-import { buildProjection } from './redact'
+import { buildProjection, mayWithhold } from './redact'
 import { conversationInfographicSources, describeInfographicMarkers } from './infographic-markers'
 import { useGenerateHandoff } from './generate-handoff'
 
@@ -780,6 +780,7 @@ export const AiPanel = memo(function AiPanel({
     loop: () => loopRef.current,
     onOpen: (opened) => openProjectChat(opened),
     onRemoteMessage: (entry) => showRemoteMessage(entry),
+    hidesSomething: () => mayWithhold(depsRef.current.access.getText()),
   })
   const projectChatRef = useRef(projectChat)
   projectChatRef.current = projectChat
@@ -1827,17 +1828,16 @@ export const AiPanel = memo(function AiPanel({
         if (!mountedRef.current || seq !== sendSeqRef.current) return
         // the chosen project's context is read now and holds for this request (spec 5.4)
         const prepared = await projectChatRef.current.prepareSend()
-        if (!mountedRef.current || seq !== sendSeqRef.current) {
-          void projectChatRef.current.finishSend()
-          return
-        }
+        // whoever cancelled it ended the run; ending it here could end the next one
+        if (!mountedRef.current || seq !== sendSeqRef.current) return
         showPreparedNotices(prepared)
         // the skill text rides with this request only; the bubble and the record keep the chips
         await loop.run(instruction + skillUse.text, images.length > 0 ? images : undefined)
       } catch (err) {
-        void projectChatRef.current.finishSend()
-        // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble
+        // a send cancelled during its pre-run reads must not paint its error onto a later turn's
+        // bubble, nor end a later run
         if (!mountedRef.current || seq !== sendSeqRef.current) return
+        void projectChatRef.current.finishSend()
         patchLast({
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
@@ -1888,6 +1888,7 @@ export const AiPanel = memo(function AiPanel({
   /** pre-run send in flight (reads before loop.run): cancelling it drops the empty reply and marks the message undelivered */
   const cancelPendingSend = (): void => {
     sendSeqRef.current++
+    void projectChatRef.current.finishSend()
     setChat((prev) => {
       const last = prev.at(-1)
       if (!last || last.role !== 'assistant' || !last.streaming || last.text) return prev
@@ -1993,6 +1994,8 @@ export const AiPanel = memo(function AiPanel({
     sendGate.reset()
     stop()
     loopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    void projectChatRef.current.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     setBusy(false)
@@ -2024,7 +2027,7 @@ export const AiPanel = memo(function AiPanel({
   /** a chat was opened (or the person went back to the document's own): show it, hand it to the loop */
   const openProjectChat = (opened: ProjectChatOpened): void => {
     // a conversation on screen gives way; an empty panel keeps what its composer holds
-    if (busy || chat.length > 0) resetConversation()
+    if (busyRef.current || chat.length > 0) resetConversation()
     else loopRef.current?.reset()
     conversationStartRef.current = null
     // another chat opens: no MCP choices of the one before (user MCP spec 7.6)
