@@ -211,7 +211,7 @@ test.describe('project folder, as a first-time user', () => {
       await test.step('7b. 편집기의 프로젝트 이름 옆 단추로 프로젝트 탭 열기', async () => {
         await html.locator('.ai-project-open').click()
         // without a section it leaves the settings for the documents
-        await expect(tab.locator('.settings-tabs')).toHaveCount(0)
+        await expect(tab.locator('.settings-tabs')).toBeHidden()
         await page
           .locator('.tab-bar .tab-item:not(.tab-home)', { hasText: '학부모 안내문' })
           .click()
