@@ -3,6 +3,7 @@
  * Display names go through i18n (lazy getters, follow language switches); prst/id/geometry data stay unchanged.
  */
 import { SHAPE_GALLERY_GROUPS } from '@genoffice/ui'
+import type { AddChartOp } from '../shared/ipc'
 import { ACTION_BUTTONS } from '../shared/action-buttons'
 import { t, type StringKey } from './i18n/locale'
 import type { SmartArtLayout } from '../../../../packages/pptx-engine/src/smartart-layout'
@@ -488,32 +489,41 @@ export const CHART_CATEGORIES: ReadonlyArray<{
 ]
 
 /**
- * What PowerPoint gives a chart inserted from its ribbon, for the kinds aligned so far: a
- * title, major value gridlines, and for bars their spacing. Its title is automatic: the
- * series name on a pie, "Chart Title" otherwise. Other kinds are inserted bare, as before.
+ * What PowerPoint gives a chart inserted from its ribbon, read from one of each kind: a title
+ * (the series name when there is only one, as its automatic title is), gridlines wherever there
+ * are axes to stand on, and the spacing and legend of the kind.
  */
 export function chartInsertDefaults(
   kind: ChartPresetDef['kind'],
   data: { series: Array<{ name: string }> },
   chartTitle: string,
-): {
-  title?: string
-  gridlines?: boolean
-  gapWidthPct?: number
-  overlapPct?: number
-  catAxisTickOut?: boolean
-} {
-  if (kind === 'bar')
-    return { title: chartTitle, gridlines: true, gapWidthPct: 219, overlapPct: -27 }
-  if (kind === 'barH') return { title: chartTitle, gridlines: true, gapWidthPct: 182 }
-  if (kind === 'lineNoMarkers') return { title: chartTitle, gridlines: true }
-  // the value gridlines of a 3-D chart run over its walls
-  if (/^(bar|barH|line|area)3D/.test(kind)) return { title: chartTitle, gridlines: true }
-  if (kind === 'pie') return { title: data.series[0]?.name || chartTitle }
-  // a new area chart has tick marks on its category axis
-  if (kind === 'area' || kind === 'areaStacked')
-    return { title: chartTitle, gridlines: true, catAxisTickOut: true }
-  return {}
+): Pick<
+  AddChartOp,
+  | 'title'
+  | 'gridlines'
+  | 'catGridlines'
+  | 'gapWidthPct'
+  | 'overlapPct'
+  | 'holeSizePct'
+  | 'legendPos'
+> {
+  if (isChartexKind(kind)) return { title: chartTitle }
+  const byPoint = kind.startsWith('scatter') || kind.startsWith('bubble')
+  const round = kind.startsWith('pie') || kind === 'doughnut'
+  const single = data.series.length === 1 || kind.startsWith('bubble')
+  return {
+    title: (single && data.series[0]?.name) || chartTitle,
+    ...(round ? {} : { gridlines: true }),
+    ...(byPoint ? { catGridlines: true, legendPos: 'none' } : {}),
+    ...(kind === 'bar' ? { gapWidthPct: 219, overlapPct: -27 } : {}),
+    ...(kind === 'barH' ? { gapWidthPct: 182 } : {}),
+    ...(/^barH?(?:Percent)?Stacked$/.test(kind) ? { gapWidthPct: 150 } : {}),
+    ...(kind.startsWith('comboBar') || kind === 'comboAreaColumn'
+      ? { gapWidthPct: 219, overlapPct: -27 }
+      : {}),
+    ...(kind === 'doughnut' ? { holeSizePct: 75 } : {}),
+    ...(kind === 'radar' ? { legendPos: 't' } : {}),
+  }
 }
 
 /** Every chart kind with its name, in gallery order */

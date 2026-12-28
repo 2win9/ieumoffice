@@ -124,8 +124,30 @@ const active = (node: ChartRenderNode) =>
     .filter((l) => quickLayoutActive(l, node.styleInfo ?? null))
     .map((l) => l.n)
 const numbers = (node: ChartRenderNode) => quickLayoutsFor(node.styleInfo ?? null).map((l) => l.n)
+const NO_BOX = '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln><a:effectLst/></c:spPr>'
+const rawXml = (n: number) =>
+  Buffer.from(session.opened.archive.entries.get(`ppt/charts/chart${n}.xml`)!).toString('utf8')
+/** The chart part without the look every new chart has (chart-office-style): what a layout wrote */
 const chartXml = () =>
-  Buffer.from(session.opened.archive.entries.get('ppt/charts/chart1.xml')!).toString('utf8')
+  rawXml(1)
+    .replace(/<c:(major|minor)Gridlines>.*?<\/c:\1Gridlines>/gs, '<c:$1Gridlines/>')
+    .replace(/<c:(cat|val|ser)Ax>.*?<\/c:\1Ax>/gs, (axis, which: string) =>
+      axis
+        .replace('<c:majorTickMark val="none"/>', '')
+        .replace(/<c:minorTickMark.*?<c:tickLblPos val="nextTo"\/>/s, '')
+        .replace(/<c:txPr>.*?<\/c:txPr>/s, '')
+        .replace(/<c:spPr>.*?<\/c:spPr>/s, (look) =>
+          // a 3-D column's category axis has no line whatever the layout
+          which === 'cat' && look === NO_BOX && !rawXml(1).includes('<c:bar3DChart>')
+            ? '<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>'
+            : '',
+        ),
+    )
+    .replace(/<c:legend>.*?<\/c:legend>/s, (legend) =>
+      legend.replace(NO_BOX, '').replace(/<c:txPr>.*?<\/c:txPr>/s, ''),
+    )
+    .replace('<c:roundedCorners val="0"/>', '')
+    .replace(`</c:chart>${NO_BOX}`, '</c:chart>')
 const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
 
 const KINDS = [
@@ -192,9 +214,9 @@ describe('a chart inserted from the ribbon', () => {
     expect(active(area.node)).toEqual([])
   })
 
-  it('a kind whose new chart was not aligned is inserted as before', async () => {
+  it('a radar has its title, and its legend over the plot', async () => {
     const radar = await inserted('radar')
-    expect(radar.node.styleInfo?.title).toBeUndefined()
+    expect(radar.node.styleInfo).toMatchObject({ title: 'Chart Title', legendPos: 't' })
   })
 })
 
@@ -221,12 +243,11 @@ describe.each(KINDS)('Quick Layouts of a %s chart', (kind, count) => {
     const alone = new Map<number, string>()
     for (const n of upTo(count)) {
       await apply(fresh, n)
-      alone.set(n, chartXml())
+      alone.set(n, rawXml(1))
       await ipc<RenderSlide[]>('slides:undo')
     }
     let current = await inserted(kind)
-    const second = () =>
-      Buffer.from(session.opened.archive.entries.get('ppt/charts/chart2.xml')!).toString('utf8')
+    const second = () => rawXml(2)
     // down the gallery and back up: every layout after every neighbour
     for (const n of [...upTo(count), ...upTo(count).reverse()]) {
       current = await apply(current, n)
@@ -331,7 +352,9 @@ describe('what the layouts draw', () => {
     expect(seven.node.gridLines.length).toBeGreaterThan(eleven.node.gridLines.length)
     // tick marks are short lines added to the axes: more of them with the category axis's
     expect(eleven.node.axisLines.length).toBeGreaterThan(seven.node.axisLines.length)
-    expect(seven.node.axisLines.length).toBeGreaterThan(fresh.node.axisLines.length)
+    // the value axis has no line, so its own tick marks do not show, as in PowerPoint
+    expect(chartXml()).toMatch(/<c:valAx>.*<c:majorTickMark val="out"\/>.*<\/c:valAx>/s)
+    expect(seven.node.axisLines.length).toBe(fresh.node.axisLines.length)
   })
 
   it('column 6 and 10: one label per series on its last point; the last series alone', async () => {

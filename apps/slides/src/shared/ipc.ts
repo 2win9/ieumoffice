@@ -1733,8 +1733,11 @@ export interface AddChartOp {
     | 'waterfall'
     | 'funnel'
   title?: string
-  /** Major value gridlines and bar spacing, as PowerPoint gives a new chart of the kind */
+  /** Gridlines, bar spacing, a doughnut's hole and the legend, as PowerPoint gives a new chart of the kind */
   gridlines?: boolean
+  catGridlines?: boolean
+  holeSizePct?: number
+  legendPos?: 'b' | 't' | 'none'
   gapWidthPct?: number
   overlapPct?: number
   catAxisTickOut?: boolean
