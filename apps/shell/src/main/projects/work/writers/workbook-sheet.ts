@@ -51,6 +51,10 @@ export function placeOf(sheet: WorkbookSheet, row: number, column: number): stri
 export const isFormula = (value: unknown): boolean =>
   typeof value === 'string' && value.startsWith('=') && value.length > 1
 
+/** The command writes every text that starts so as a formula, also "=" alone and a heading */
+const looksComputed = (text: string): boolean => text.startsWith('=')
+const NOT_A_TEXT = 'cannot start with "=": only a cell and the "formula" of a column are computed'
+
 function clean(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number'
     ? String(value)
@@ -128,6 +132,7 @@ function readCell(raw: unknown, columnKind: ColumnKind): CellRead {
       }
     return { value: text, kind }
   }
+  if (looksComputed(text)) return { problem: `a text ${NOT_A_TEXT}` }
   // a blank to fill in, such as ○○○, stays a text in any column
   if (kind === 'text' || !/\d/.test(text)) return { value: text, kind }
   if (kind === 'date') {
@@ -180,6 +185,7 @@ export function readSheet(raw: unknown): { sheet: WorkbookSheet; problems: strin
     const { title: rawTitle, kind, width, formula: rawFormula } = recordOf(column)
     const title = clean(rawTitle).replace(/\s+/g, ' ')
     if (!title) problems.push(`column ${i + 1} needs a "title"`)
+    else if (looksComputed(title)) problems.push(`column ${i + 1}: a title ${NOT_A_TEXT}`)
     else if (sheet.columns.some((c) => c.title === title))
       problems.push(`two columns are called "${title}"; give each its own title`)
     if (!isKind(kind)) problems.push(`column "${title}": kind is one of ${COLUMN_KINDS.join(', ')}`)
@@ -227,6 +233,7 @@ export function readSheet(raw: unknown): { sheet: WorkbookSheet; problems: strin
       problems.push(
         'total is {"label", "columns"}: the word for the total row and the titles to add up',
       )
+    else if (looksComputed(label)) problems.push(`the label of the total ${NOT_A_TEXT}`)
     else if (unknown.length)
       problems.push(`total names no column of this sheet: ${unknown.join(', ')}`)
     else if (titles.includes(sheet.columns[0]?.title ?? ''))

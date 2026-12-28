@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import type { AgentToolCall, ToolExecution } from '@genoffice/agent-core'
 import { cliErrorMessage, type CliJsonOk } from '../../../mcp/cli-runner'
 import type { MakeDeps } from '../types'
+import { reachesOutside } from './finished-file'
 
 /** What the writers that build with the bundled command share. */
 
@@ -48,9 +49,12 @@ export function withCommand<T>(
   )
 }
 
-export async function madeBytes(command: Command, name: string): Promise<Uint8Array> {
+/** The finished file, once nothing in it acts by itself */
+export async function safeBytes(command: Command, name: string): Promise<Uint8Array> {
   const bytes = await readFile(command.path(name)).catch(() => null)
   if (!bytes?.length) throw new CommandFailed('the conversion gave no file')
+  const outside = await reachesOutside(bytes)
+  if (outside) throw new CommandFailed(`the file would hold ${outside}`)
   return new Uint8Array(bytes)
 }
 

@@ -8,6 +8,8 @@ import {
 import type { WorkFormat } from '@genoffice/project-store/work-api'
 import type { CreateWriter, DocumentWriter, MadeFile, MakeDeps } from '../types'
 import { BuildFailed } from './build-failed'
+import { reachesOutside } from './finished-file'
+import { loadsByItself } from './markdown-loads'
 
 export type TextFormat = Extract<WorkFormat, 'md' | 'docx' | 'hwpx' | 'hwp'>
 
@@ -79,6 +81,8 @@ async function build(
     // it may have waited behind other conversions
     signal?.throwIfAborted()
     const docx = await deps.docxFromMarkdown(content)
+    const outside = await reachesOutside(docx)
+    if (outside) throw new Error(`the file would hold ${outside}`)
     if (format === 'docx') return { format, bytes: docx }
     signal?.throwIfAborted()
     if (format === 'hwp') {
@@ -114,6 +118,8 @@ export function createTextWriter(format: TextFormat): CreateWriter {
         return failed(
           `This part was not taken: the document would be ${next.length} characters long, the limit is ${TEXT_MAX_CHARS}. Finish with a shorter last part.`,
         )
+      const loads = loadsByItself(next)
+      if (loads) return failed(`This part was not taken: ${loads}. Send the part again.`)
       content = next
       startOver = false
       if (more)

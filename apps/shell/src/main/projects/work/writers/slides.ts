@@ -5,7 +5,7 @@ import {
   answers,
   CommandFailed,
   listOf,
-  madeBytes,
+  safeBytes,
   recordOf,
   withCommand,
   type Command,
@@ -263,7 +263,7 @@ export const createSlidesWriter: CreateWriter = (deps, draft): DocumentWriter =>
         throw new CommandFailed(
           `page ${Number(recordOf(lost).page) + 1}: ${String(recordOf(lost).error)}`,
         )
-      return madeBytes(command, DECK_FILE)
+      return safeBytes(command, DECK_FILE)
     })
   }
 
