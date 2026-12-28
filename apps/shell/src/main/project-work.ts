@@ -75,6 +75,13 @@ export interface ShellWorkDeps {
 const MB = 1024 * 1024
 const log = (message: string, error?: unknown): void => console.warn(message, error ?? '')
 
+/** What programs can still get. A Mac counts pages it would give back at once as taken */
+export function freeMemoryMB(platform = process.platform): number {
+  if (platform !== 'darwin') return freemem() / MB
+  const { free, fileBacked, purgeable } = process.getSystemMemoryInfo()
+  return (free + fileBacked + purgeable) / 1024
+}
+
 /** A new folder for `make`. A converter that was just ended may hold it for a moment longer */
 async function withTempDir<T>(make: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'ieumoffice-work-'))
@@ -188,7 +195,7 @@ export class ShellProjectWork {
         withTempDir,
         alone: createAlone(),
       },
-      memory: () => ({ freeMB: freemem() / MB, totalMB: totalmem() / MB }),
+      memory: () => ({ freeMB: freeMemoryMB(), totalMB: totalmem() / MB }),
       language: deps.language,
       isAnswering: (ref) => deps.projectIpc()?.isAnswering(ref) ?? false,
       chatsChanged: (projectId) => deps.projectIpc()?.chatsChanged(projectId),

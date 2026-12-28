@@ -213,6 +213,23 @@ describe('the shell', () => {
   })
 })
 
+describe('the memory that is left', () => {
+  it('counts on a Mac what the system would give back at once', async () => {
+    const { freeMemoryMB } = await import('../src/main/project-work')
+    const process_ = process as { getSystemMemoryInfo?: unknown }
+    process_.getSystemMemoryInfo = () => ({
+      ...{ total: 8 * 1024 * 1024, free: 100 * 1024 },
+      ...{ fileBacked: 2000 * 1024, purgeable: 300 * 1024 },
+    })
+    try {
+      expect(freeMemoryMB('darwin')).toBe(2400)
+    } finally {
+      delete process_.getSystemMemoryInfo
+    }
+    expect(freeMemoryMB('win32')).toBeGreaterThan(0)
+  })
+})
+
 describe('index.ts (read as text: it needs a running Electron)', () => {
   const index = readFileSync(
     fileURLToPath(new URL('../src/main/index.ts', import.meta.url)),
