@@ -39,9 +39,9 @@ export const kbAskProjectStrings = defineStrings({
       'Les réponses s’appuient sur les fichiers du dossier du projet « {name} », trouvés et lus au besoin.',
   },
   de: {
-    askProjectPlaceholder: 'Fragen Sie zu den Dateien im Projekt „{name}“…',
+    askProjectPlaceholder: 'Schreiben Sie, was im Projekt „{name}“ zu tun ist…',
     askProjectStarsPlaceholder:
-      'Fragen Sie zu den Dateien im Projekt „{name}“ und Ihren Favoriten…',
+      'Schreiben Sie, was im Projekt „{name}“ zu tun ist, auch mit Ihren Favoriten…',
     askProjectIntro:
       'Die Antworten stammen aus den Dateien im Projektordner „{name}“, die bei Bedarf gesucht und gelesen werden.',
   },
@@ -64,8 +64,9 @@ export const kbAskProjectStrings = defineStrings({
       'Jawaban diambil dari file di folder proyek “{name}”, yang dicari dan dibaca sesuai kebutuhan.',
   },
   ru: {
-    askProjectPlaceholder: 'Спросите о файлах проекта «{name}»…',
-    askProjectStarsPlaceholder: 'Спросите о файлах проекта «{name}» и избранных файлах…',
+    askProjectPlaceholder: 'Напишите, что сделать в проекте «{name}»…',
+    askProjectStarsPlaceholder:
+      'Напишите, что сделать в проекте «{name}», в том числе с избранными файлами…',
     askProjectIntro:
       'Ответы берутся из файлов в папке проекта «{name}»: нужные файлы находятся и читаются по ходу.',
   },
@@ -90,14 +91,16 @@ export const kbAskProjectStrings = defineStrings({
       'Le risposte vengono dai file della cartella del progetto “{name}”, cercati e letti quando serve.',
   },
   pl: {
-    askProjectPlaceholder: 'Zapytaj o pliki w projekcie „{name}”…',
-    askProjectStarsPlaceholder: 'Zapytaj o pliki w projekcie „{name}” i ulubione pliki…',
+    askProjectPlaceholder: 'Napisz, co zrobić w projekcie „{name}”…',
+    askProjectStarsPlaceholder:
+      'Napisz, co zrobić w projekcie „{name}”, także z ulubionymi plikami…',
     askProjectIntro:
       'Odpowiedzi opierają się na plikach z folderu projektu „{name}”, wyszukiwanych i czytanych w razie potrzeby.',
   },
   cs: {
-    askProjectPlaceholder: 'Zeptejte se na soubory v projektu „{name}“…',
-    askProjectStarsPlaceholder: 'Zeptejte se na soubory v projektu „{name}“ a na oblíbené soubory…',
+    askProjectPlaceholder: 'Napište, co se má v projektu „{name}“ udělat…',
+    askProjectStarsPlaceholder:
+      'Napište, co se má v projektu „{name}“ udělat, i s oblíbenými soubory…',
     askProjectIntro:
       'Odpovědi vycházejí ze souborů ve složce projektu „{name}“, které se podle potřeby vyhledají a přečtou.',
   },
@@ -139,9 +142,9 @@ export const kbAskProjectStrings = defineStrings({
       'Câu trả lời lấy từ các tệp trong thư mục dự án “{name}”, được tìm và đọc khi cần.',
   },
   tr: {
-    askProjectPlaceholder: '“{name}” projesindeki dosyalar hakkında sorun…',
+    askProjectPlaceholder: '“{name}” projesinde ne yapılacağını yazın…',
     askProjectStarsPlaceholder:
-      '“{name}” projesindeki dosyalar ve yıldızlı dosyalarınız hakkında sorun…',
+      '“{name}” projesinde ne yapılacağını yazın, yıldızlı dosyalarınıza da bakılır…',
     askProjectIntro:
       'Yanıtlar “{name}” proje klasöründeki dosyalardan, gerektiğinde bulunup okunarak gelir.',
   },
