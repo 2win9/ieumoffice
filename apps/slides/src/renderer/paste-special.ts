@@ -29,6 +29,7 @@ export function pasteFormats(clip: ClipboardContents, editingText: boolean): Pas
   if (editingText && clip.text) return ['html', 'text']
   if (clip.source === 'slide') return ['slide-theme', 'slide-source', 'slide-picture']
   const formats: PasteFormat[] = clip.source === 'elements' ? ['object'] : []
+  if (clip.html && clip.source === 'external') formats.push('html')
   if (clip.image) formats.push('picture')
   if (clip.text && clip.source === 'external') formats.push('text')
   return formats
