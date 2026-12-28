@@ -65,6 +65,8 @@ import { DiagramHints } from './DiagramHints'
 import { diagramOf, smartArtNodeAt } from './smartart-design'
 import { emptySlotAt } from './smartart-picture'
 import type { SmartArtCanvas } from './use-smartart-tools'
+import { TableDraw } from './TableDraw'
+import type { Point, TableTool } from './table-draw'
 import { tableCellAtPoint, tableCellOverlayBox, tableLocalPointFromStage } from './table-hit'
 import { blockSelection } from './table-target'
 import {
@@ -572,6 +574,12 @@ interface Props {
   ) => void
   onEditPointsVertex?: (vertex: number | null) => void
   onEditPointsDragging?: (dragging: boolean) => void
+  /** The table pen or the eraser in hand: every drag on the slide is its own */
+  tableDraw?: {
+    tool: TableTool
+    pen: { color: string; width: number }
+    onDraw: (from: Point, to: Point) => void
+  } | null
   /** The motion path of the effect in hand, drawn from its object; `editing` shows its points */
   motionPath?: { sourceId: string; path: string; editing: boolean } | null
   onMotionPath?: (path: string) => void
@@ -984,6 +992,7 @@ export function SlideCanvas({
   motionPath,
   onMotionPath,
   onMotionPathMenu,
+  tableDraw,
   pathDraw,
   onPathDraw,
   ref,
@@ -2109,6 +2118,7 @@ export function SlideCanvas({
               />
             )
           })()}
+        {tableDraw && !editingText && <TableDraw slide={slide} zoom={zoom} {...tableDraw} />}
         {marquee && (
           <Rect
             x={Math.min(marquee.x1, marquee.x2)}
@@ -3025,7 +3035,10 @@ function NodeView({
           />
         )}
         {/* group children don't take hits (listening=false); add a transparent hit area so the whole group can be selected/dragged */}
-        {node.type === 'group' && <Rect width={box.w} height={box.h} fill="transparent" />}
+        {/* a chart is picked anywhere in its frame, filled or not */}
+        {(node.type === 'group' || node.type === 'chart') && (
+          <Rect width={box.w} height={box.h} fill="transparent" />
+        )}
         <NodeBody
           node={node}
           images={images}

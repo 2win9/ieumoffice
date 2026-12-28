@@ -6,6 +6,8 @@
  */
 import {
   applyParagraphFormat,
+  drawTable,
+  drawTableLine,
   editChartElement,
   editTableCellText,
   editTableStructure,
@@ -31,7 +33,9 @@ import {
   type PPrDirty,
   type Slide,
   type SlideElement,
+  type TableBorderPen,
   type TableElement,
+  type TableLineOp,
   type TableMergeOp,
   type TableStructureOp,
   type TableStyleEdit,
@@ -59,6 +63,7 @@ import {
   type OpContext,
   type OpRecord,
 } from './registry'
+import { reqRect } from './insert-ops'
 
 /** PowerPoint's line weight ceiling. */
 const MAX_BORDER_WIDTH_PT = 1584
@@ -521,6 +526,81 @@ register({
     const after = styleOf()
     if (after && after !== before) ensureBuiltinTableStyle(ctx.opened, after)
     return { op, after: edit }
+  },
+})
+
+// ── drawTable / drawTableLine ───────────────────────────────────────────
+// The pen and the eraser of the Table Design tab. The pen is given as setTableStyle has it.
+const penOf = (op: Op): TableBorderPen => {
+  const { borderColor, borderScheme, borderWidthPt, borderDash } = op
+  const { edit } = resolveTableStyle({
+    op: op.op,
+    borderPreset: 'all',
+    borderColor,
+    borderScheme,
+    borderWidthPt,
+    borderDash,
+  } as Op)
+  return {
+    ...(edit.borderColor ? { color: edit.borderColor } : {}),
+    ...(edit.borderScheme ? { scheme: edit.borderScheme } : {}),
+    ...(edit.borderWidthEmu ? { widthEmu: edit.borderWidthEmu } : {}),
+    ...(edit.borderDash ? { dash: edit.borderDash } : {}),
+  }
+}
+
+register({
+  name: 'drawTable',
+  validate(op, ctx) {
+    resolveSlide(ctx, op)
+    reqRect(op)
+    penOf(op)
+  },
+  apply(op, ctx): OpRecord {
+    const { index } = resolveSlide(ctx, op)
+    const r = drawTable(ctx.opened, index, reqRect(op), penOf(op))
+    if (!r) throw new GuidedError('op "drawTable": the table could not be inserted.')
+    return { op, created: [r.elementId] }
+  },
+})
+
+register({
+  name: 'drawTableLine',
+  validate(op, ctx) {
+    resolveElement(ctx, op, { types: ['table'] })
+    if (
+      !['pen', 'eraser'].includes(op.tool as string) ||
+      !['cols', 'rows'].includes(op.axis as string)
+    )
+      throw new GuidedError(
+        'op "drawTableLine": "tool" is "pen" or "eraser", "axis" is "cols" or "rows".',
+      )
+    const heights = op.rowHeights ?? []
+    if (
+      ![op.at, op.from, op.to, op.near ?? 0].every((v) => Number.isFinite(v)) ||
+      !(Array.isArray(heights) && heights.every((h) => Number.isFinite(h) && h >= 0))
+    )
+      throw new GuidedError(
+        'op "drawTableLine" needs "at", "from" and "to" in EMU; "near" is one length, "rowHeights" a list of them.',
+      )
+    penOf(op)
+  },
+  apply(op, ctx): OpRecord {
+    const { index, el } = resolveElement(ctx, op, { types: ['table'] })
+    const { tool, axis, at, from, to, near, rowHeights } = op as unknown as TableLineOp
+    const r = drawTableLine(ctx.opened, index, el.id, {
+      tool,
+      axis,
+      at,
+      from,
+      to,
+      ...(near === undefined ? {} : { near }),
+      ...(rowHeights ? { rowHeights } : {}),
+      pen: penOf(op),
+    })
+    if (!r)
+      throw new GuidedError('op "drawTableLine": there is no cell or line of the table there.')
+    return { op, after: { elementId: r.elementId } }
   },
 })
 

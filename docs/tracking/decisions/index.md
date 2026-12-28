@@ -293,3 +293,4 @@
 | [0300](0300-smartart-as-one-diagram.md)                       | SmartArt는 진짜 다이어그램으로 넣고, 한 덩어리로 다룬다                                                           | 2026-12-28 |
 | [0302](0302-paste-from-other-programs.md)                     | 다른 프로그램에서 복사한 것은 글은 덱의 모양으로, 표는 제 모양으로 붙인다                                         | 2026-12-28 |
 | [0303](0303-accessibility-check-and-threaded-comments.md)     | 접근성 검사는 PowerPoint가 지적하는 것을 따르고, 메모는 덱에 있는 형식으로 적는다                                 | 2026-12-28 |
+| [0304](0304-table-pen-and-command-search.md)                  | 표의 펜과 지우개는 PowerPoint에서 잰 대로 나누고 합치고, 명령 찾기는 진짜 단추를 누른다                           | 2026-12-29 |

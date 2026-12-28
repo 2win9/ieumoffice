@@ -74,7 +74,7 @@ import {
   type OpRecord,
 } from './registry'
 
-function reqRect(op: Op): { x: number; y: number; cx: number; cy: number } {
+export function reqRect(op: Op): { x: number; y: number; cx: number; cy: number } {
   const b = op.offset as { x?: unknown; y?: unknown; cx?: unknown; cy?: unknown } | undefined
   if (
     !b ||

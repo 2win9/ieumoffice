@@ -307,6 +307,18 @@ export const pt = {
   ribbonTablePickerHint: 'Escolha linhas e colunas',
   ribbonTableSize: 'Tabela {r} × {c}',
   ribbonTableInsertDialog: 'Inserir Tabela…',
+  ribbonSearch: 'Localizar um comando',
+  ribbonSearchHint: 'O que você quer fazer? Por exemplo: cortar, número',
+  ribbonSearchRecent: 'Usados recentemente',
+  ribbonSearchNone: 'Nenhum comando encontrado',
+  ribbonSearchNeedsTab: 'Quando a guia “{tab}” aparece',
+  ribbonSearchOff: 'Não disponível agora: {name}',
+  ribbonSearchAskAi: 'Pedir à IA: {text}',
+  ribbonTableDraw: 'Desenhar Tabela',
+  ribbonTableDrawTip:
+    'Arraste sobre uma tabela para traçar uma linha, ou num espaço vazio para criar uma tabela. Esc para terminar',
+  ribbonTableEraserTip:
+    'Clique numa linha da tabela ou arraste ao longo dela para unir as células dos dois lados. Esc para terminar',
   ribbonTableColsLabel: 'Número de colunas',
   ribbonTableRowsLabel: 'Número de linhas',
   ribbonGroupImages: 'Imagens',

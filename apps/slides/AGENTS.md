@@ -109,6 +109,9 @@ PowerPoint 프레젠테이션(.pptx) 에디터다. 파일을 바이트 그대로
 - **치는 동안 줄어드는 상자는 `live-fit.ts`가 스타일 시트로만 줄인다.** 편집창의 글자 크기나 속성을 바꾸면 되돌리기와 저장할 내용에 섞인다. 단계는 저장할 때와 같은 `shrinkSteps`다.
 - **접근성 검사의 규칙은 `a11y-rules.ts` 하나에 있다(결정 0303).** 덱에서 읽어야 아는 것(대체 텍스트, 장식, 머리글)은 엔진의 `accessibilityFacts`가, 화면에서 보이는 것(색, 자리)은 그려진 장이 준다. 규칙은 PowerPoint의 검사 창에서 잰 것이고 시험(`tests/a11y-rules.test.ts`)이 그 결과를 지킨다. 고치는 길을 더하면 `use-accessibility.tsx`의 `fixes`에 넣는다.
 - **메모의 글을 AI에게 보낼 때는 `commentForModel`을 거친다(결정 0303).** 새 형식 메모에는 숨긴 글이 들어 있을 수 있다. `c.text`를 바로 보내지 않는다.
+- **리본의 단추를 더하거나 이름을 바꾸면 `command-catalog.ts`에도 적는다(결정 0304).** 명령 찾기는 그 목록의 문구 키로 단추를 찾아 누른다(`command-search.ts`). 단추에는 그 문구가 글, `aria-label`, `data-tip` 가운데 하나로 그대로 있어야 한다. `e2e/slides-command-search.spec.ts`가 하나하나 찾아본다.
+- **표의 펜과 지우개는 `use-table-tools.tsx`의 `draw`가 켜고 `TableDraw.tsx`가 손짓을 받는다(결정 0304).** 무엇을 뜻하는지는 `table-draw.ts`, 문서를 고치는 것은 `table-commands.ts`의 `drawInTable`이다. 화면의 미리보기와 엔진의 `table-draw.ts`는 같은 규칙이니 함께 고친다. 그리는 도구는 한 번에 하나만 켜진다.
+- **저장이 끝나면 `markSaved`를 부른다(결정 0304).** 되돌리기 이력의 "고친 것 없음"은 몇 번째 저장의 것인지와 함께 적힌다. `metaDirty`만 끄면 되돌린 뒤의 내용을 저장하지 못한다.
 - **비디오 내보내기의 시간은 `video-export/timeline.ts`가 쇼의 `planAutoAdvance`로 정한다(결정 0298).** 쇼의 시간 규칙을 바꾸면 비디오도 함께 바뀐다. 장면은 `export-video.ts`의 `PagePainter`가 앞으로만 그리고, 소리는 `sound.ts`가 1초씩 섞는다. 비디오와 소리가 장을 붙드는 시간은 파일의 `dur`가 아니라 실제 길이다(`withMediaLengths`). 실제 시계나 `play()`를 쓰지 않는다. 파일은 `main/video-export.ts`가 `.part`에 쓰고 끝나면 이름을 바꾼다.
 - **전환의 그림은 `video-export/windows-*.ts`가 먼저 맡는다.** PowerPoint가 내보낸 비디오에 맞춘 식이다. 맡지 않는 종류(천·종이·조각 15종, 관람차)만 원본에서 받은 `transitions.ts`·`spatial-transitions.ts`·`mesh-transitions.ts`로 간다. 그 세 파일은 받아오기 쉽게 되도록 그대로 둔다. 거기 남아 있는 같은 이름의 그리기는 쓰이지 않는다. 쇼, 편집 화면의 미리 보기, 리본의 작은 그림이 모두 `drawTransition` 하나를 지난다.
 - **전환에 쓰는 화면은 바탕과 내용으로 나눠 찍는다.** 이동·회전처럼 바탕이 멈춰 있는 전환과 나타내기는 `TransitionCanvas`의 `needsParts`가 참일 때 스테이지를 세 번 찍는다. 종류를 더하면 그 목록도 본다.

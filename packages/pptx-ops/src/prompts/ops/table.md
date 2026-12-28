@@ -58,6 +58,20 @@ Common mistakes
 
 - Merging across an existing merge boundary: the op refuses; split first.
 
+### drawTable (not-ai-callable)
+
+`{offset:{x,y,cx,cy},borderColor?,borderScheme?,borderWidthPt?,borderDash?}`
+
+The table pen dragged over an empty place: a table of one cell in the lines of
+the pen, without a table style.
+
+### drawTableLine (not-ai-callable)
+
+`{tool:"pen"|"eraser",axis:"cols"|"rows",at,from,to,near?,rowHeights?,borderColor?,borderScheme?,borderWidthPt?,borderDash?}`
+
+A line drawn in a table or erased from it, in EMU from its first column or row.
+The pen divides the cells the line passes; the eraser joins those on its sides.
+
 ### tableStructure
 
 `{kind:"insert-row"|"delete-row"|"insert-col"|"delete-col",index,before?,count?}`

@@ -2,7 +2,7 @@
  * The table tools: what the Table Design and Table Layout tabs show of the table picked, what they do
  * to it, and the dialogs they open. App hands `ribbon` to the ribbon and draws `dialogs`.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TableBorderPreset } from '@genoffice/pptx-engine'
 import type { TableStylePatch } from '../shared/ipc'
 import type { ThemeColorPick } from '@genoffice/ui'
@@ -13,6 +13,7 @@ import {
   deleteLines,
   deleteTable,
   distributeLines,
+  drawInTable,
   formatCells,
   insertLines,
   mergeCells,
@@ -25,6 +26,10 @@ import {
   splitCells,
   type CellMargins,
 } from './table-commands'
+import type { Point, TableTool } from './table-draw'
+import { useEscOverlay } from './esc-overlay'
+import { flushActiveEdit } from './active-edit'
+import { t } from './i18n/locale'
 import { cellMarginsOf, marginPresetOf, type MarginPreset } from './table-margins'
 import { cellsOf, tableTarget, type Axis, type TableTarget } from './table-target'
 
@@ -60,6 +65,9 @@ export interface TableRibbon {
   setStyle: (patch: TableStylePatch) => void
   shadeCells: (color: string, theme?: ThemeColorPick) => void
   drawBorders: (preset: TableBorderPreset) => void
+  /** the pen or the eraser in hand; picked again it is put down */
+  tool: TableTool | null
+  pickTool: (tool: TableTool) => void
   select: (what: Axis | 'table') => void
   insert: (side: 'above' | 'below' | 'left' | 'right') => void
   remove: (what: Axis | 'table') => void
@@ -86,7 +94,17 @@ export function useTableTools({
   ctxRef: { current: ActionCtx }
   /** what of the context the tabs are read from, as this render has it */
   view: Pick<ActionCtx, 'slide' | 'current' | 'selectedIds' | 'tableSelection' | 'editingCell'>
-}): { ribbon: TableRibbon; dialogs: ReactNode } {
+}): {
+  ribbon: TableRibbon
+  dialogs: ReactNode
+  /** What the canvas needs while the pen or the eraser is in hand */
+  draw: {
+    tool: TableTool
+    pen: { color: string; width: number }
+    onDraw: (from: Point, to: Point) => void
+  } | null
+  putDown: () => void
+} {
   const { slide, current, selectedIds, tableSelection, editingCell } = view
   const [pen, setPen] = useState<TablePen>({ color: null, widthPt: 1, dash: 'solid' })
   const [shade, setShade] = useState<{ color: string; theme?: ThemeColorPick | undefined }>({
@@ -95,6 +113,9 @@ export function useTableTools({
   const [borders, setBorders] = useState<TableBorderPreset>('all')
   const [lockRatio, setLockRatio] = useState(false)
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [tool, setTool] = useState<TableTool | null>(null)
+  // one after the other: each finds the table as the one before has left it
+  const drawing = useRef<Promise<void>>(Promise.resolve())
   // on unless it was turned off, as in PowerPoint
   const [gridlines, setGridlines] = useState(() => localStorage.getItem(GRIDLINES_KEY) !== '0')
   const getCtx = () => ctxRef.current
@@ -114,6 +135,17 @@ export function useTableTools({
       cells,
     }
   }, [slide, selectedIds, tableSelection, editingCell])
+  const putDown = () => {
+    if (!tool) return
+    setTool(null)
+    getCtx().setStatus('')
+  }
+  useEscOverlay(tool !== null, putDown)
+  const penPatch = {
+    borderWidthPt: pen.widthPt,
+    borderDash: pen.dash,
+    ...(pen.theme ? { borderScheme: pen.theme } : pen.color ? { borderColor: pen.color } : {}),
+  }
   const none = !read.target
   useEffect(() => {
     if (none) setLockRatio(false)
@@ -146,11 +178,22 @@ export function useTableTools({
       setBorders(preset)
       void formatCells(getCtx, {
         borderPreset: preset,
-        borderWidthPt: pen.widthPt,
-        borderDash: pen.dash,
-        ...(pen.theme ? { borderScheme: pen.theme } : pen.color ? { borderColor: pen.color } : {}),
+        ...penPatch,
         borderToggle: true,
       })
+    },
+    tool,
+    pickTool: (next) => {
+      if (next === tool) return putDown()
+      setTool(next)
+      void (async () => {
+        await flushActiveEdit(getCtx())
+        const ctx = getCtx()
+        ctx.setEditing(null)
+        ctx.setEditingCell(null)
+        ctx.setTableSelection(null)
+        ctx.setStatus(t(next === 'pen' ? 'ribbonTableDrawTip' : 'ribbonTableEraserTip'))
+      })()
     },
     select: (what) => void selectLines(getCtx, what),
     insert: (side) => void insertLines(getCtx, side),
@@ -189,5 +232,17 @@ export function useTableTools({
       />
     ) : null
 
-  return { ribbon, dialogs }
+  const draw = tool && {
+    tool,
+    pen: {
+      color: pen.color ?? '#000000',
+      width: ((pen.widthPt * 96) / 72) * (slide?.scale ?? 1),
+    },
+    onDraw: (from: Point, to: Point) => {
+      drawing.current = drawing.current
+        .then(() => drawInTable(getCtx, tool, from, to, penPatch))
+        .catch(() => getCtx().setStatus(t('appStatusTableFailed')))
+    },
+  }
+  return { ribbon, dialogs, draw, putDown }
 }

@@ -303,6 +303,18 @@ export const en = {
   ribbonTablePickerHint: 'Choose rows and columns',
   ribbonTableSize: '{r} × {c} Table',
   ribbonTableInsertDialog: 'Insert Table…',
+  ribbonSearch: 'Find a command',
+  ribbonSearchHint: 'What do you want to do? For example: crop, slide number',
+  ribbonSearchRecent: 'Recently used',
+  ribbonSearchNone: 'No command found',
+  ribbonSearchNeedsTab: 'When the {tab} tab is shown',
+  ribbonSearchOff: 'Not available now: {name}',
+  ribbonSearchAskAi: 'Ask the AI: {text}',
+  ribbonTableDraw: 'Draw Table',
+  ribbonTableDrawTip:
+    'Drag over a table to draw a line, or over an empty place to make a new table. Esc to stop',
+  ribbonTableEraserTip:
+    'Click a line of a table or drag along it to join the cells on both sides. Esc to stop',
   ribbonTableColsLabel: 'Number of columns',
   ribbonTableRowsLabel: 'Number of rows',
   ribbonGroupImages: 'Images',

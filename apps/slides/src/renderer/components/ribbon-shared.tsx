@@ -315,6 +315,7 @@ export function Group({
           <div className="rb-drop-wrap">
             <button
               className={`rb-big ${collapse.open ? 'active' : ''}`}
+              data-rb-fold=""
               data-tip={label}
               onMouseDown={(e) => {
                 // the text being typed keeps the caret, for the tools in the flyout
@@ -585,6 +586,10 @@ export interface Props {
   onToggleFormat: () => void
   /** Selection pane (right side): every element of the slide, front to back */
   selectionPaneOpen?: boolean
+  /** the search of commands, when nothing of the ribbon was meant: `text` goes in the box of the AI panel */
+  onAskAi: (text: string) => void
+  /** a word in the status line */
+  onStatus: (text: string) => void
   onToggleSelectionPane?: () => void
   /** Change case of the selected text (editing) or of every run of the selected boxes */
   onChangeCase?: (mode: CaseMode) => void

@@ -305,6 +305,18 @@ export const ms = {
   ribbonTablePickerHint: 'Pilih baris dan lajur',
   ribbonTableSize: 'Jadual {r} × {c}',
   ribbonTableInsertDialog: 'Sisip Jadual…',
+  ribbonSearch: 'Cari perintah',
+  ribbonSearchHint: 'Apa yang anda mahu lakukan? Contohnya: pangkas, nombor',
+  ribbonSearchRecent: 'Baru digunakan',
+  ribbonSearchNone: 'Tiada perintah ditemui',
+  ribbonSearchNeedsTab: 'Apabila tab {tab} dipaparkan',
+  ribbonSearchOff: 'Tidak tersedia sekarang: {name}',
+  ribbonSearchAskAi: 'Minta bantuan AI: {text}',
+  ribbonTableDraw: 'Lukis Jadual',
+  ribbonTableDrawTip:
+    'Seret di atas jadual untuk melukis garis, atau di tempat kosong untuk mencipta jadual baharu. Esc untuk tamat',
+  ribbonTableEraserTip:
+    'Klik garis jadual atau seret di sepanjang garis untuk mencantumkan sel di kedua-dua belah. Esc untuk tamat',
   ribbonTableColsLabel: 'Bilangan lajur',
   ribbonTableRowsLabel: 'Bilangan baris',
   ribbonGroupImages: 'Imej',

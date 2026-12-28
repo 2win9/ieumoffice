@@ -421,6 +421,8 @@ const api: SlidesApi = {
   tableStructure: (op: TableStructureIpcOp) => ipcRenderer.invoke('slides:table-structure', op),
   editTable: (op: Parameters<SlidesApi['editTable']>[0]) =>
     ipcRenderer.invoke('slides:edit-table', op),
+  drawTable: (op: Parameters<SlidesApi['drawTable']>[0]) =>
+    ipcRenderer.invoke('slides:draw-table', op),
   fitTableColumn: (op: Parameters<SlidesApi['fitTableColumn']>[0]) =>
     ipcRenderer.invoke('slides:fit-table-column', op),
   tableStyleSamples: (op: Parameters<SlidesApi['tableStyleSamples']>[0]) =>

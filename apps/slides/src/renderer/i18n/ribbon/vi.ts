@@ -304,6 +304,18 @@ export const vi = {
   ribbonTablePickerHint: 'Chọn số hàng và cột',
   ribbonTableSize: 'Bảng {r} × {c}',
   ribbonTableInsertDialog: 'Chèn bảng…',
+  ribbonSearch: 'Tìm lệnh',
+  ribbonSearchHint: 'Bạn muốn làm gì? Ví dụ: cắt xén, số trang chiếu',
+  ribbonSearchRecent: 'Dùng gần đây',
+  ribbonSearchNone: 'Không tìm thấy lệnh',
+  ribbonSearchNeedsTab: 'Khi thẻ {tab} hiển thị',
+  ribbonSearchOff: 'Hiện không dùng được: {name}',
+  ribbonSearchAskAi: 'Nhờ AI: {text}',
+  ribbonTableDraw: 'Vẽ bảng',
+  ribbonTableDrawTip:
+    'Kéo trên bảng để vẽ một đường, hoặc kéo ở chỗ trống để tạo bảng mới. Nhấn Esc để kết thúc',
+  ribbonTableEraserTip:
+    'Bấm vào một đường của bảng hoặc kéo dọc theo đường đó để gộp các ô ở hai bên. Nhấn Esc để kết thúc',
   ribbonTableColsLabel: 'Số cột',
   ribbonTableRowsLabel: 'Số hàng',
   ribbonGroupImages: 'Hình ảnh',

@@ -200,6 +200,16 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
               >
                 {t('ribbonTableInsertDialog')}
               </button>
+              <button
+                className="rb-table-custom"
+                data-tip={t('ribbonTableDrawTip')}
+                onClick={() => {
+                  setTableOpen(false)
+                  if (rb.table.tool !== 'pen') rb.table.pickTool('pen')
+                }}
+              >
+                {t('ribbonTableDraw')}
+              </button>
             </div>
           )}
           {tableDialogOpen && (

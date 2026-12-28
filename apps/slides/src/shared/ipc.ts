@@ -1462,6 +1462,22 @@ export type TableOp =
       margins: Partial<Record<'l' | 'r' | 't' | 'b', number>> | null
     }
   | ({ op: 'setTableStyle'; cells?: Array<{ row: number; col: number }> } & TableStylePatch)
+  | ({
+      op: 'drawTableLine'
+      tool: 'pen' | 'eraser'
+      axis: 'cols' | 'rows'
+      at: number
+      from: number
+      to: number
+      near: number
+      rowHeights: number[]
+    } & TablePenPatch)
+
+/** What a border is drawn with */
+export type TablePenPatch = Pick<
+  TableStylePatch,
+  'borderScheme' | 'borderColor' | 'borderWidthPt' | 'borderDash'
+>
 
 /** Drag-resize row height (pixel value; the main process converts back to EMU). */
 export interface SetTableRowHeightOp {
@@ -2630,6 +2646,12 @@ export interface SlidesApi {
     slideIndex: number
     sourceId: string
     ops: TableOp[]
+  }) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  /** A table drawn as a frame (EMU): one cell in the lines of the pen */
+  drawTable: (op: {
+    slideIndex: number
+    offset: { x: number; y: number; cx: number; cy: number }
+    pen: TablePenPatch
   }) => Promise<{ slide: RenderSlide; sourceId: string } | null>
   /** Makes a column as wide as its longest line; null when there is no text in it */
   fitTableColumn: (op: {

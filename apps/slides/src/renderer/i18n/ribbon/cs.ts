@@ -303,6 +303,18 @@ export const cs = {
   ribbonTablePickerHint: 'Zvolte počet řádků a sloupců',
   ribbonTableSize: 'Tabulka {r} × {c}',
   ribbonTableInsertDialog: 'Vložit tabulku…',
+  ribbonSearch: 'Najít příkaz',
+  ribbonSearchHint: 'Co chcete udělat? Například: oříznout, číslo',
+  ribbonSearchRecent: 'Naposledy použité',
+  ribbonSearchNone: 'Příkaz nenalezen',
+  ribbonSearchNeedsTab: 'Když je zobrazena karta „{tab}“',
+  ribbonSearchOff: 'Teď není k dispozici: {name}',
+  ribbonSearchAskAi: 'Požádat AI: {text}',
+  ribbonTableDraw: 'Navrhnout tabulku',
+  ribbonTableDrawTip:
+    'Tažením přes tabulku nakreslíte čáru, tažením na prázdném místě vytvoříte novou tabulku. Esc ukončí',
+  ribbonTableEraserTip:
+    'Kliknutím na čáru tabulky nebo tažením podél ní sloučíte buňky na obou stranách. Esc ukončí',
   ribbonTableColsLabel: 'Počet sloupců',
   ribbonTableRowsLabel: 'Počet řádků',
   ribbonGroupImages: 'Obrázky',

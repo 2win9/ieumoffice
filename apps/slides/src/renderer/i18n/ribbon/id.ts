@@ -307,6 +307,18 @@ export const id = {
   ribbonTablePickerHint: 'Pilih baris dan kolom',
   ribbonTableSize: 'Tabel {r} × {c}',
   ribbonTableInsertDialog: 'Sisipkan Tabel…',
+  ribbonSearch: 'Cari perintah',
+  ribbonSearchHint: 'Apa yang ingin Anda lakukan? Misalnya: pangkas, nomor',
+  ribbonSearchRecent: 'Baru digunakan',
+  ribbonSearchNone: 'Perintah tidak ditemukan',
+  ribbonSearchNeedsTab: 'Saat tab {tab} ditampilkan',
+  ribbonSearchOff: 'Belum dapat digunakan: {name}',
+  ribbonSearchAskAi: 'Minta bantuan AI: {text}',
+  ribbonTableDraw: 'Gambar Tabel',
+  ribbonTableDrawTip:
+    'Seret di atas tabel untuk menggambar garis, atau di tempat kosong untuk membuat tabel baru. Esc untuk selesai',
+  ribbonTableEraserTip:
+    'Klik garis tabel atau seret di sepanjang garis untuk menggabungkan sel di kedua sisinya. Esc untuk selesai',
   ribbonTableColsLabel: 'Jumlah kolom',
   ribbonTableRowsLabel: 'Jumlah baris',
   ribbonGroupImages: 'Gambar',

@@ -303,6 +303,18 @@ export const hi = {
   ribbonTablePickerHint: 'पंक्तियाँ और स्तंभ चुनें',
   ribbonTableSize: '{r} × {c} तालिका',
   ribbonTableInsertDialog: 'तालिका सम्मिलित करें…',
+  ribbonSearch: 'आदेश खोजें',
+  ribbonSearchHint: 'आप क्या करना चाहते हैं? जैसे: काटें, स्लाइड संख्या',
+  ribbonSearchRecent: 'हाल में उपयोग किए गए',
+  ribbonSearchNone: 'कोई आदेश नहीं मिला',
+  ribbonSearchNeedsTab: 'जब {tab} टैब दिख रहा हो',
+  ribbonSearchOff: 'अभी उपलब्ध नहीं: {name}',
+  ribbonSearchAskAi: 'AI से कहें: {text}',
+  ribbonTableDraw: 'तालिका बनाएँ',
+  ribbonTableDrawTip:
+    'रेखा खींचने के लिए तालिका पर, या नई तालिका बनाने के लिए खाली जगह पर खींचें। समाप्त करने के लिए Esc',
+  ribbonTableEraserTip:
+    'दोनों ओर के कक्षों को मिलाने के लिए तालिका की रेखा पर क्लिक करें या उसके साथ-साथ खींचें। समाप्त करने के लिए Esc',
   ribbonTableColsLabel: 'स्तंभों की संख्या',
   ribbonTableRowsLabel: 'पंक्तियों की संख्या',
   ribbonGroupImages: 'छवियाँ',

@@ -3458,6 +3458,21 @@ export function App() {
     view: { slide, current, selectedIds, tableSelection, editingCell },
   })
 
+  // one drawing tool at a time: the one picked last
+  const drawingTable = tableTools.draw !== null
+  useEffect(() => {
+    if (!drawingTable) return
+    drawKindRef.current = null
+    setDrawKind(null)
+    setInkTool('select')
+    setBrushMode(null)
+  }, [drawingTable])
+  const putTableToolDown = tableTools.putDown
+  useEffect(() => {
+    if (drawKind || inkTool !== 'select' || brushMode) putTableToolDown()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another tool is picked
+  }, [drawKind, inkTool, brushMode])
+
   const mediaTools = useMediaTools({
     ctxRef,
     view: { slide, current, selectedIds },
@@ -3792,6 +3807,8 @@ export function App() {
         aiOpen={showAi}
         onToggleAi={toggleAi}
         onAiPreset={(text, opts) => pushAiPreset(text, true, undefined, undefined, opts?.slideShot)}
+        onAskAi={(text) => pushAiPreset(text, false)}
+        onStatus={setStatus}
         onPickShape={pickShape}
         onInsertImage={() => void insertImage()}
         onFormatBackground={openBgFormat}
@@ -4576,6 +4593,7 @@ export function App() {
                               }
                               onTableColFit={onTableColFit}
                               tableGridlines={tableTools.ribbon.gridlines}
+                              tableDraw={tableTools.draw}
                               onPlayMedia={(id) => void startMediaPlayback(id)}
                               onOpenContextTab={openContextTab}
                               onContextMenu={onCanvasContextMenu}
@@ -5315,6 +5333,7 @@ export function App() {
         !cropTarget &&
         !cutoutTarget &&
         inkTool === 'select' &&
+        !tableTools.draw &&
         selectedIds.length > 0 && (
           <AiAskTrigger getAnchorRect={getAskTriggerRect} onOpen={openAskPopover} />
         )}
