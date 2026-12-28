@@ -100,7 +100,7 @@ import {
   type SaveDiskState,
 } from '@genoffice/electron-utils'
 import { aiCreateRefusal } from '@genoffice/electron-utils/ai-create-guard'
-import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { aiRunRefusal, checkedToolResult } from '@genoffice/electron-utils/ai-run-guard'
 import {
   ACP_TOOL_RESULT_CHANNEL,
   createAcpToolBroker,
@@ -5955,12 +5955,15 @@ export function registerSheetsAiIpc(): void {
                 })
                 send({ requestId, type: 'acp-tool-call', callId, toolCall })
                 const result = await pending
-                return {
-                  id: toolCall.id,
-                  name: toolCall.name,
-                  output: result.output,
-                  ...(result.isError ? { isError: true } : {}),
-                }
+                return checkedToolResult(
+                  { senderId, provider, model: config.model },
+                  {
+                    id: toolCall.id,
+                    name: toolCall.name,
+                    output: result.output,
+                    ...(result.isError ? { isError: true } : {}),
+                  },
+                )
               },
               onAcpNativeDone: () => {
                 acpNative = true

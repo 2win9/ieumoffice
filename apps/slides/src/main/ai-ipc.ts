@@ -40,7 +40,7 @@ import {
   safeExternalUrl,
   writeJsonAtomic,
 } from '@genoffice/electron-utils'
-import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { aiRunRefusal, checkedToolResult } from '@genoffice/electron-utils/ai-run-guard'
 import {
   ACP_TOOL_RESULT_CHANNEL,
   createAcpToolBroker,
@@ -233,11 +233,12 @@ export function registerAiIpc(): void {
       if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
     }
     // a free provider is only ever the explicit selection, never what `auto` lands on
-    const refusal = aiRunRefusal({
+    const run = {
       senderId: event.sender.id,
       provider: settings.provider,
       model: settings.providers[settings.provider as keyof typeof settings.providers]?.model ?? '',
-    })
+    }
+    const refusal = aiRunRefusal(run)
     if (refusal) {
       send({ requestId, type: 'error', error: refusal })
       return
@@ -272,12 +273,12 @@ export function registerAiIpc(): void {
           })
           send({ requestId, type: 'acp-tool-call', callId, toolCall })
           const result = await pending
-          return {
+          return checkedToolResult(run, {
             id: toolCall.id,
             name: toolCall.name,
             output: result.output,
             ...(result.isError ? { isError: true } : {}),
-          }
+          })
         },
       })
     } finally {

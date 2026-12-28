@@ -57,6 +57,8 @@ export interface KbFile {
   name: string
   ext: string
   sizeBytes: number
+  /** a Google Drive copy kept from the AI in use (`createDriveKnowledge`): the rest is empty */
+  withheld?: true
 }
 
 /** search result as the model sees it */

@@ -283,6 +283,9 @@ const homeApi: HomeApi = {
       scope === undefined ? { path, offset } : { path, offset, scope },
     )
   },
+  async kbNewConversation() {
+    await ipcRenderer.invoke('kb:new-conversation')
+  },
   async kbOpenScope(group) {
     const scope: unknown = await ipcRenderer.invoke('kb:open-scope', group)
     if (typeof scope !== 'string' || !scope) throw new Error('knowledge-base scope is not open')

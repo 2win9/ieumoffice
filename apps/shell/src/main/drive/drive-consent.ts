@@ -57,11 +57,29 @@ export function createDriveRunGuard(deps: {
   solarFreeTrains?: (() => boolean) | undefined
 }): {
   check: AiRunGuard
+  /** the window was given these files: a Drive one marks it until it closes */
   trackMaterials(contents: HandoffWebContents, paths: readonly string[]): void
+  /** the window was given Drive content */
+  mark(contents: HandoffWebContents): void
+  /** the conversation that held the content is over */
+  forgetMaterials(id: number): void
 } {
   // The handoff is consumed before the first send, and its contents can remain
   // in the draft, conversation, or document when the provider changes later.
   const tabsWithDriveMaterial = new Set<number>()
+  // a window forgotten and marked again is still followed by its first listener
+  const followed = new Set<number>()
+  const mark = (contents: HandoffWebContents): void => {
+    const id = contents.id
+    if (contents.isDestroyed()) return
+    tabsWithDriveMaterial.add(id)
+    if (followed.has(id)) return
+    followed.add(id)
+    contents.once('destroyed', () => {
+      tabsWithDriveMaterial.delete(id)
+      followed.delete(id)
+    })
+  }
   return {
     check({ senderId, provider, model }) {
       // read at every send: turning the consents off lets the next one through
@@ -79,16 +97,11 @@ export function createDriveRunGuard(deps: {
         : null
     },
     trackMaterials(contents, paths) {
-      const id = contents.id
-      if (
-        contents.isDestroyed() ||
-        tabsWithDriveMaterial.has(id) ||
-        !paths.some(deps.isDrivePath)
-      ) {
-        return
-      }
-      tabsWithDriveMaterial.add(id)
-      contents.once('destroyed', () => tabsWithDriveMaterial.delete(id))
+      if (paths.some(deps.isDrivePath)) mark(contents)
+    },
+    mark,
+    forgetMaterials(id) {
+      tabsWithDriveMaterial.delete(id)
     },
   }
 }

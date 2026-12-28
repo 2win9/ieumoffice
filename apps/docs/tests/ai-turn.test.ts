@@ -149,4 +149,22 @@ describe('runAiTurn for a task', () => {
       (streamForProvider.mock.calls.at(-1)![6] as StreamCallbacks).onAcpToolCall,
     ).toBeUndefined()
   })
+
+  it('asks the checks again before a tool result goes to an ACP agent inside its turn', async () => {
+    let read = false
+    setAiRunGuard('test', () => (read ? 'not given to this AI' : null))
+    let result: unknown
+    streamForProvider.mockImplementation(async (...args: unknown[]) => {
+      const on = args[6] as StreamCallbacks
+      result = await on.onAcpToolCall!({ id: 'c', name: 'read', input: {} } as never)
+    })
+    const { caller } = task()
+    vi.spyOn(caller, 'runAcpTool').mockImplementation(async (toolCall) => {
+      // what the tool read is what this provider may not get
+      read = true
+      return { id: toolCall.id, name: toolCall.name, output: 'secret' }
+    })
+    await runAiTurn(request({ interactive: true }), caller)
+    expect(result).toEqual({ id: 'c', name: 'read', output: 'not given to this AI', isError: true })
+  })
 })
