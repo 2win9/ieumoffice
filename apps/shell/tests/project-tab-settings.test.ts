@@ -48,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  localStorage.clear()
   delete window.projectFolderApi
 })
 
@@ -212,6 +213,8 @@ interface Shown extends Pick<
 
 /** main's "show this section" while the settings are open */
 let ask: (section: ProjectSettingsProps['section']) => Promise<void>
+/** another view takes the place of the settings, or they come back */
+let cover: (covered: boolean) => Promise<void>
 let openPath: ReturnType<typeof vi.fn>
 const onBack = vi.fn()
 
@@ -230,6 +233,11 @@ async function render({ bridge, project, section = 'instructions', ai: patch, ..
   ai.now = now
   function Frame() {
     const [view, setView] = useState<ProjectView>({ kind: 'settings', section })
+    const [active, setActive] = useState(true)
+    cover = async (covered) => {
+      await act(async () => setActive(!covered))
+      await flush()
+    }
     ask = async (next) => {
       await act(async () => setView({ kind: 'settings', section: next }))
       await flush()
@@ -238,6 +246,7 @@ async function render({ bridge, project, section = 'instructions', ai: patch, ..
       ...seams,
       project: project ?? PROJECTS[2]!,
       section: (view.kind === 'settings' && view.section) || 'general',
+      active,
       request: view,
       onBack,
       onShow: setView,
@@ -562,6 +571,13 @@ describe('chats', () => {
       title: 'Plan, second pass',
     })
 
+    // Escape closes the dialog and nothing below it
+    await click(buttonNamed('Delete: Plan review'))
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    await act(async () => void buttonNamed('Cancel').dispatchEvent(escape))
+    expect(escape.defaultPrevented).toBe(true)
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+
     await click(buttonNamed('Delete: Plan review'))
     expect(bridge.deleteChat).not.toHaveBeenCalled()
     const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!
@@ -712,6 +728,52 @@ describe('moving between the sections', () => {
     await ask('memory')
     await ask('instructions')
     expect(host.querySelector<HTMLTextAreaElement>('.settings-text')!.value).toBe('Half a sentence')
+  })
+
+  it('keeps what was typed while another view is shown, and after the tab was closed', async () => {
+    const { api } = fakeBridge()
+    const text = () => host.querySelector('textarea')!
+    await render({ bridge: api })
+    await type(text(), 'Write plainly.')
+    await cover(true)
+    expect(host.querySelector<HTMLElement>('.project-view')!.hidden).toBe(true)
+    await cover(false)
+    expect(text().value).toBe('Write plainly.')
+
+    const open = async (section: ProjectSettingsProps['section']) => {
+      act(() => root.unmount())
+      root = createRoot(host)
+      await render({ bridge: api, section })
+    }
+    await open('instructions')
+    expect(text().value).toBe('Write plainly.')
+    // back to what the file has, and that is all that is remembered
+    await click(buttonNamed('Cancel'))
+    expect(text().value).toBe('Write formally.')
+    expect(localStorage).toHaveLength(0)
+
+    await ask('memory')
+    await click(buttonNamed('Edit all'))
+    await type(text(), 'Nothing.')
+    await open('memory')
+    expect(text().value).toBe('Nothing.')
+    await click(buttonNamed('Save'))
+    expect(localStorage).toHaveLength(0)
+  })
+
+  it('asks when the file changed since what was typed before the tab was closed', async () => {
+    let instructions = 'Write formally.'
+    const { bridge, api } = fakeBridge(() => detailOf(PROJECTS[2]!, { instructions }))
+    await render({ bridge: api })
+    await type(host.querySelector('textarea')!, 'Write plainly.')
+    act(() => root.unmount())
+    root = createRoot(host)
+    instructions = 'Written elsewhere.'
+    await render({ bridge: api })
+    expect(host.querySelector('textarea')!.value).toBe('Write plainly.')
+    await click(buttonNamed('Save'))
+    expect(bridge.saveInstructions).not.toHaveBeenCalled()
+    expect(buttonNamed('Save anyway')).toBeTruthy()
   })
 
   it('has no chats and no [Tidy up] while AI is off', async () => {

@@ -23,6 +23,7 @@ import { checkText, leftText, MANUAL, whereText } from '../src/renderer/src/proj
 import { projectTabStrings } from '../src/renderer/src/i18n/project-tab'
 import {
   alignedDocument,
+  documentRow,
   placeOf,
   previewDocument,
   previewOf,
@@ -641,6 +642,35 @@ describe('the result', () => {
     expect(page.bundle.preview).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
     error.mockRestore()
+  })
+
+  it('starts anew when it is asked for again: the result was about other places', async () => {
+    await open(two())
+    page.bundle.preview.mockResolvedValue(previewOf([]))
+    page.bundle.apply.mockResolvedValue(answer([alignedDocument('a.docx', 2)]))
+    await page.click(alignButton())
+    expect(page.all('.align-closing')).toHaveLength(1)
+    await open(two())
+    expect(page.all('.align-closing')).toHaveLength(0)
+    expect(page.title()).toBe('Places to align: 4')
+  })
+
+  it('does not call a document clean that is gone', async () => {
+    const row = documentRow('a.docx', { state: { kind: 'old', count: 1 } })
+    page.bundle.preview.mockResolvedValue(previewOf([previewDocument('a.docx', [placeOf('a1')])]))
+    await page.show({ made: [row] })
+    await page.click(page.button(documents('showOld'), page.row('document:a.docx')))
+    page.bundle.preview.mockResolvedValue(previewOf([]))
+    page.bundle.snapshot = { ...page.bundle.snapshot, made: [] }
+    await page.changed()
+    expect(page.text()).toContain(documents('whyGone'))
+    expect(page.text()).not.toContain(tx('noneLeftHere'))
+  })
+
+  it('offers no aligning that a newer app’s file would refuse', async () => {
+    await open(two(), { newer: true })
+    expect(alignButton().disabled).toBe(true)
+    expect(page.text()).toContain(shell('newer'))
   })
 
   it('says it when there is nothing to align', async () => {

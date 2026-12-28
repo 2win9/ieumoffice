@@ -650,6 +650,28 @@ describe('adding and editing', () => {
     })
   })
 
+  it('lets a short form go with the value it was short for', async () => {
+    const hall = { kind: 'text' as const, value: 'City hall, room 2', short: 'City hall' }
+    await show({ shared: [sharedRow(hall)] })
+    const saved = () => bundle.saveShared.mock.lastCall![0].shared.short
+    const change = async (value: string, short?: string) => {
+      await click(button(shared('edit')))
+      expect(field('short').value).toBe('City hall')
+      await type(field('value'), value)
+      if (short !== undefined) await type(field('short'), short)
+      await click(button(shared('save')))
+    }
+    // still in it: the short form goes on
+    await change('City hall, room 3')
+    expect(saved()).toBe('City hall')
+    // the documents would keep the old place under a short form that nobody chose for the new one
+    await change('Culture center, room 3')
+    expect(saved()).toBeUndefined()
+    // written by the person, it is what they want
+    await change('Culture center, room 3', 'City hall 2')
+    expect(saved()).toBe('City hall 2')
+  })
+
   it('changes an item in its place, without a choice of kind', async () => {
     await show()
     await click(button(shared('edit')))
@@ -791,7 +813,7 @@ describe('the rows of documents', () => {
       ],
     })
     expect(doc('a.docx').textContent).toContain('3 old places')
-    expect(doc('b.docx').textContent).toContain('Written differently: Date')
+    expect(doc('b.docx').textContent).toContain('Another value here: Date')
     expect(all('button', doc('c.docx')).map((node) => node.textContent)).toEqual(['Check', ''])
     expect(doc('d.docx').textContent).toContain(documents('whySigned'))
     expect(text()).toContain('3 documents to check')

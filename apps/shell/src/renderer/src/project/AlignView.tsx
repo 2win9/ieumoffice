@@ -103,6 +103,14 @@ export function AlignView(props: AlignViewProps): ReactElement {
   const leftOut = useMemo(() => leftOutOf(documents, ticks), [documents, ticks])
   const isBefore = result !== null && result.over === preview
   const showsPlaces = preview !== undefined && !isBefore
+  const isReference = snapshot.reference.some((row) => row.path === path)
+  /** nothing was found because the document is gone, or not aligned any more */
+  const isGone =
+    path !== undefined &&
+    count === 0 &&
+    !snapshot.counting &&
+    !snapshot.made.some((row) => row.path === path) &&
+    !preview?.unread.some((each) => each.path === path)
 
   // the rows keep their handlers, so that a tick draws one row and not all of them
   const now = useRef({ documents, ticking, preview })
@@ -269,6 +277,7 @@ export function AlignView(props: AlignViewProps): ReactElement {
         {showsPlaces && count > 0 && !result && <p className="project-lead">{tx('lead')}</p>}
       </div>
       <MessageLine message={said.message} />
+      {snapshot.newer && <p className="project-notice">{shell('newer')}</p>}
       {result && (
         <AlignResult documents={result.documents} heading={heading} onOpen={open} onAgain={again} />
       )}
@@ -285,7 +294,9 @@ export function AlignView(props: AlignViewProps): ReactElement {
         ))}
       {showsPlaces && (
         <>
-          {result || count === 0 ? (
+          {isGone ? (
+            <p className="project-lead">{texts(isReference ? 'whyNotMade' : 'whyGone')}</p>
+          ) : result || count === 0 ? (
             <AlignClosing
               aligned={result?.documents}
               preview={preview}
@@ -369,7 +380,7 @@ export function AlignView(props: AlignViewProps): ReactElement {
               <button
                 type="button"
                 className="project-button is-large is-primary"
-                disabled={ticks.size === 0}
+                disabled={ticks.size === 0 || snapshot.newer}
                 // stays in the tab order: what had the focus keeps it while it runs
                 aria-disabled={aligning}
                 onClick={() => void align()}

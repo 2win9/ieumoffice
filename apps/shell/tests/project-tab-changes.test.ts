@@ -40,6 +40,7 @@ const run = (id: string, names: string[], count: number, changedSince = false): 
 const listOf = (runs: ChangeRun[], more: Partial<ChangeList> = {}): ChangeList => ({
   path: document_.path,
   exists: true,
+  open: false,
   runs,
   ...more,
 })
@@ -82,6 +83,14 @@ describe('the changed places of a document', () => {
     expect(page.bundle.confirmChanges).toHaveBeenCalledExactlyOnceWith(document_)
     expect(page.title()).toBeUndefined()
     expect(document.activeElement).toBe(page.button(documents('confirm')))
+  })
+
+  it('says what is lost when the document is open', async () => {
+    await open({ ...twice(), open: true })
+    expect(revert().textContent).toContain(tx('openNote'))
+    page.bundle.changes.mockResolvedValue(twice())
+    await page.changed()
+    expect(revert().textContent).not.toContain(tx('openNote'))
   })
 
   it('stays when that did not work', async () => {

@@ -7,6 +7,7 @@ import type {
   DocumentRefusal,
   RevertResult,
 } from '@genoffice/project-store/bundle-api'
+import { useAiFeaturesOn } from '../ai-features'
 import { useProjectTabText } from '../i18n/project-tab'
 import type { ProjectTabKeys } from '../i18n/project-tab/types'
 import { useI18n } from '../locale'
@@ -53,6 +54,7 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
   const texts = useProjectTabText('documents')
   const shell = useProjectTabText('shell')
   const { lang } = useI18n()
+  const aiOn = useAiFeaturesOn()
   const name = nameOf(path)
 
   const box = useRef<HTMLDivElement>(null)
@@ -167,6 +169,7 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
   )
 
   const exists = answer?.exists ?? false
+  const openNote = answer?.open ? ` ${tx(aiOn ? 'openNote' : 'openNoteNoAi')}` : ''
   return (
     <div ref={box} className="project-view">
       <div>
@@ -203,12 +206,15 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
       )}
       {answer?.undo && exists && (
         <div className="project-frame">
-          {wayLine('undoRevert', tx('revertedAt', { when: projectFullTime(answer.undo.at, lang) }))}
+          {wayLine(
+            'undoRevert',
+            tx('revertedAt', { when: projectFullTime(answer.undo.at, lang) }) + openNote,
+          )}
         </div>
       )}
       {runs.map((run, index) => (
         <Run key={run.id} run={run}>
-          {index === 0 && exists && wayLine('revert', tx('revertNote'))}
+          {index === 0 && exists && wayLine('revert', tx('revertNote') + openNote)}
         </Run>
       ))}
       {(runs.length > 0 || (answer?.undo && exists)) && (

@@ -41,6 +41,7 @@ import { diskPath } from './document-path'
 import { NoteLine, type Note } from './note-line'
 import { useProjectAi } from './project-ai'
 import { ViewHead } from './ViewHead'
+import { keepDrafts, readDrafts } from './settings-drafts'
 import type { ProjectSettingsSection, ShowView } from './views'
 import './project-settings.css'
 
@@ -88,6 +89,8 @@ export interface ProjectSettingsProps {
   project: ProjectListItem
   /** the section to show; the person's own choice of one goes through `onShow` too */
   section: ProjectSettingsSection
+  /** false while another view is in its place: it stays, with what was typed */
+  active?: boolean
   /** what asked for that section: a new request reads the folder again */
   request?: object
   onBack: () => void
@@ -123,6 +126,7 @@ type ConsolidationView =
 export function ProjectSettings({
   project: listed,
   section: asked,
+  active = true,
   request,
   onBack,
   onShow,
@@ -143,6 +147,7 @@ export function ProjectSettings({
   const goTo = (section: ProjectSettingsSection): void => onShow({ kind: 'settings', section })
 
   const [detail, setDetail] = useState<ProjectDetail | null>(null)
+  const [draftsRead, setDraftsRead] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   // no chats while AI is off: a request for them shows the first section
   const sections = projectTabsShown(SECTIONS, aiOn)
@@ -169,6 +174,8 @@ export function ProjectSettings({
   const memoryBaseRef = useRef('')
   const sectionRef = useRef(section)
   sectionRef.current = section
+  const activeRef = useRef(active)
+  activeRef.current = active
   const [consolidation, setConsolidation] = useState<ConsolidationView | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const [files, setFiles] = useState<{ list: ProjectFileEntry[]; total: number } | null>(null)
@@ -210,10 +217,46 @@ export function ProjectSettings({
   reloadRef.current = reload
 
   useEffect(() => {
-    void reload(true)
+    void reload(true).then((next) => {
+      if (!next) return
+      const { instructions, memory } = readDrafts(projectId)
+      if (instructions && instructions.text !== next.instructions) {
+        instructionsBaseRef.current = instructions.base
+        setInstructionsDraft(instructions.text)
+      }
+      if (memory && memory.text !== next.memory) {
+        memoryBaseRef.current = memory.base
+        setMemoryEditing(memory.text)
+      }
+      setDraftsRead(true)
+    })
     return () => abortRef.current?.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one project per mount (keyed)
   }, [])
+
+  // after every save and every reading too: both move what a draft is compared with
+  useEffect(() => {
+    if (!draftsRead) return
+    const [instructions, memory] = [instructionsBaseRef.current, memoryBaseRef.current]
+    keepDrafts(projectId, {
+      ...(instructionsDraft !== instructions && {
+        instructions: { base: instructions, text: instructionsDraft },
+      }),
+      ...(memoryEditing !== null &&
+        memoryEditing !== memory && { memory: { base: memory, text: memoryEditing } }),
+    })
+  }, [draftsRead, projectId, instructionsDraft, memoryEditing, detail])
+
+  // what was said about the last action is over when another view took the place
+  useEffect(() => {
+    if (active) return
+    for (const setNote of [setHeadNote, setInstructionsNote, setMemoryNote, setListNote]) {
+      setNote(null)
+    }
+    setProblem(null)
+    setRenaming(null)
+    setConfirmDelete(null)
+  }, [active])
 
   // a new request (an AI panel's [View]) reads the folder again: what changed outside shows
   const mounted = useRef(request)
@@ -226,7 +269,10 @@ export function ProjectSettings({
   // the screen reads the folder again whenever it is shown: the window or this
   // tab comes back, or any window of the app wrote part of this project
   useEffect(() => {
-    const again = () => void reloadRef.current()
+    const again = () => {
+      // hidden, it is read when it is asked for again
+      if (activeRef.current) void reloadRef.current()
+    }
     const onVisible = () => {
       if (document.visibilityState === 'visible') again()
     }
@@ -283,16 +329,18 @@ export function ProjectSettings({
   useEffect(() => {
     if (section === 'files') void loadFiles(0)
     if (section === 'chats') void loadChats()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the section opens
-  }, [section])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the section is asked for
+  }, [section, request])
 
   const line = (note: Note) => <NoteLine className="project-notice" lang={lang} note={note} />
 
   if (!bridge) return null
+  // made anew each time the settings are shown, which gives the title the focus
+  const head = <ViewHead key={String(active)} title={tx('title')} onBack={onBack} quiet={!active} />
   if (!detail) {
     return (
-      <div className="project-view">
-        <ViewHead title={tx('title')} onBack={onBack} />
+      <div className="project-view" hidden={!active}>
+        {head}
         {loadFailed && line({ from: 'screen', key: 'loadFailed', tone: 'warning' })}
       </div>
     )
@@ -609,8 +657,8 @@ export function ProjectSettings({
   const chatTitle = (chat: ProjectChatListItem) => chat.title.trim() || p('untitledChat')
 
   return (
-    <div className="project-view" onKeyDown={keepTyping}>
-      <ViewHead title={tx('title')} onBack={onBack} />
+    <div className="project-view" hidden={!active} onKeyDown={keepTyping}>
+      {head}
       {project.missing && (
         <NoteLine
           className="project-notice"
@@ -780,6 +828,20 @@ export function ProjectSettings({
               >
                 {s('save')}
               </button>
+              {instructionsDraft !== detail.instructions && (
+                <button
+                  type="button"
+                  className="project-button"
+                  onClick={() => {
+                    setConflict(null)
+                    setInstructionsNote(null)
+                    instructionsBaseRef.current = detail.instructions
+                    setInstructionsDraft(detail.instructions)
+                  }}
+                >
+                  {s('cancel')}
+                </button>
+              )}
             </div>
             {instructionsNote && (
               <NoteLine className="project-notice" lang={lang} note={instructionsNote} />
@@ -1145,7 +1207,10 @@ export function ProjectSettings({
             aria-label={p('deleteChat')}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') setConfirmDelete(null)
+              if (event.key !== 'Escape') return
+              // the dialog goes, not the settings below it
+              event.preventDefault()
+              setConfirmDelete(null)
             }}
           >
             <p>{p('deleteConfirm', { title: chatTitle(confirmDelete) })}</p>

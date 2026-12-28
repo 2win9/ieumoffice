@@ -109,7 +109,7 @@ const button = (label: string) =>
   ) ?? null
 const ai = (key: 'open' | 'collapse') => projectTabText('en', 'ai', key)
 const panelShown = () => !one('.project-ai-panel')!.hidden
-const sectionShown = () => one('.settings-pane')?.dataset.section
+const sectionShown = () => one('.project-view:not([hidden]) .settings-pane')?.dataset.section
 
 describe('an answer', () => {
   it('goes on under every view of the middle and behind the rail', async () => {

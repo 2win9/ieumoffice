@@ -88,6 +88,10 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
   const aiOn = useAiFeaturesOn()
   const { snapshot, state, reload } = useBundle(project.id)
   const [view, setView] = useState<ProjectView>({ kind: 'documents' })
+  /** the settings as last asked for: once opened they stay, with what was typed in them */
+  const [settings, setSettings] = useState<Extract<ProjectView, { kind: 'settings' }> | null>(null)
+  /** a view asked for again starts anew: a result it still shows is about other places */
+  const [asked, setAsked] = useState(0)
   /** the person left the first picking; it can be opened again */
   const [skipped, setSkipped] = useState(false)
   const main = useRef<HTMLElement>(null)
@@ -110,6 +114,10 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
       }
     }
     setView(next)
+    setAsked((count) => count + 1)
+    if (next.kind === 'settings') {
+      setSettings((last) => ({ ...next, section: next.section ?? last?.section }))
+    }
   }, [])
   const back = useCallback((): void => {
     if (shown === 'pick') setSkipped(true)
@@ -170,11 +178,12 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
       <main ref={main} className="project-main" tabIndex={-1} onFocus={onFocus}>
         <ProjectHead project={project} onShow={show} />
         <div className="project-column">
-          {view.kind === 'settings' && (
+          {settings && (
             <ProjectSettings
               project={project}
-              section={view.section ?? 'general'}
-              request={view}
+              section={settings.section ?? 'general'}
+              active={view.kind === 'settings'}
+              request={settings}
               onBack={back}
               onShow={show}
             />
@@ -207,12 +216,7 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
                 />
               )}
               {view.kind === 'align' && (
-                <AlignView
-                  key={JSON.stringify([view.shared, view.path])}
-                  {...viewProps}
-                  shared={view.shared}
-                  path={view.path}
-                />
+                <AlignView key={asked} {...viewProps} shared={view.shared} path={view.path} />
               )}
               {view.kind === 'changes' && (
                 <ChangesView key={view.path} {...viewProps} path={view.path} />

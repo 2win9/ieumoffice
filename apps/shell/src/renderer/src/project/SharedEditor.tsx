@@ -111,6 +111,8 @@ export interface SharedEditorProps {
   onClose: () => void
 }
 
+const fieldOf = (row: SharedRow | undefined): string => (row ? fieldValue(row.kind, row) : '')
+
 /** Adding or changing one shared item, in its place in the list */
 export function SharedEditor(props: SharedEditorProps): ReactElement {
   const { row, projectId, aiOn } = props
@@ -120,9 +122,12 @@ export function SharedEditor(props: SharedEditorProps): ReactElement {
   const form = useRef<HTMLFormElement>(null)
   const [kind, setKind] = useState<SharedKind>(row?.kind ?? 'date')
   const [name, setName] = useState(row?.name ?? '')
-  const [raw, setRaw] = useState(row ? fieldValue(row.kind, row) : '')
+  const [raw, setRaw] = useState(fieldOf(row))
   const [currency, setCurrency] = useState(row ? currencyOf(row) : props.defaultCurrency)
-  const [short, setShort] = useState(row?.short ?? '')
+  /** null until the person writes one: the item's own goes on only while the value has it in it */
+  const [ownShort, setShort] = useState<string | null>(null)
+  const kept = row?.short ?? ''
+  const short = ownShort ?? (raw.includes(kept) || raw === fieldOf(row) ? kept : '')
   const [ai, setAi] = useState(row?.ai ?? true)
   const [invalid, setInvalid] = useState<InvalidField | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
