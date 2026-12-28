@@ -24,6 +24,9 @@ export type AiNoticeKind =
   | 'auth'
   // the editor did not send the document because of hidden content (blocked.ts)
   | 'blocked-hidden'
+  // a document from Google Drive and an AI that may train on it (decision 0085, ai/driveAi.ts)
+  | 'drive-free-ai'
+  | 'drive-solar-free'
   // the app stopped the run by its own rule (the model went in circles): not the connection
   | 'run-stopped'
 

@@ -137,8 +137,11 @@ jobs:
           IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+          # puts Google Drive in the app (docs/operations.md, decision 0288)
+          IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID }}
         run: |
           set -euo pipefail
+          [ -n "${IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID:-}" ] || echo "::warning::IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID is not set; this build ships without Google Drive"
           # CFBundleVersion must rise with every upload; the marketing version stays in tauri.conf.json.
           config="{\"build\":{\"beforeBuildCommand\":\"\"},\"bundle\":{\"iOS\":{\"bundleVersion\":\"$GITHUB_RUN_NUMBER\"}}}"
           npx --yes @tauri-apps/cli@2 ios build \

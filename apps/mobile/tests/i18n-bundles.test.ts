@@ -6,6 +6,7 @@ import { MOBILE_DICTS, translateMobile } from '../src/renderer/i18n'
 import { zh as baseZh } from '../src/renderer/i18n/zh'
 import { aiStrings } from '../src/renderer/i18n/ai'
 import { docSearchStrings } from '../src/renderer/i18n/docSearch'
+import { driveStrings } from '../src/renderer/i18n/drive'
 import { homeStrings } from '../src/renderer/i18n/home'
 import { mindmapStrings } from '../src/renderer/i18n/mindmap'
 import { pdfStrings } from '../src/renderer/i18n/pdf'
@@ -23,6 +24,7 @@ const BUNDLES: Record<string, Record<string, Record<string, string>>> = {
   web: webStrings,
   readers: readersStrings,
   home: homeStrings,
+  drive: driveStrings,
   ai: aiStrings,
   mindmap: mindmapStrings,
   scan: scanStrings,
@@ -66,7 +68,7 @@ describe('mobile per-track string bundles', () => {
       resolve(import.meta.dirname, '../src/renderer/i18n/strings.ts'),
       'utf8',
     )
-    for (const name of ['mindmap', 'scan', 'docSearch', 'voice']) {
+    for (const name of ['mindmap', 'scan', 'docSearch', 'voice', 'drive']) {
       for (const lang of LANGS) {
         const access = lang === 'zh-TW' ? `['zh-TW']` : `.${lang}`
         expect(strings, `${name}.${lang}`).toContain(`...${name}Strings${access},`)

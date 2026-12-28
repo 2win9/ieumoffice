@@ -19,6 +19,7 @@ import {
   updateNoticeKey,
   updateToast,
 } from './appUpdate'
+import { DriveLayer } from './drive/DriveLayer'
 import { setEditorOffHandler } from './editorGate'
 import {
   markWhatsNewSeen,
@@ -319,6 +320,7 @@ export function HomeAppLayer({
   return (
     <>
       {screen === 'home' && <OpeningOverlay />}
+      <DriveLayer host={host} />
       <TipLayer active={tipsActive} mode={mode} client={client} />
       {batch && <ReceiveScreen key={batch.id} batch={batch} host={host} onClose={closeBatch} />}
       {shortcutScanOpen && <ScanFlow host={host} onClose={() => setShortcutScanOpen(false)} />}

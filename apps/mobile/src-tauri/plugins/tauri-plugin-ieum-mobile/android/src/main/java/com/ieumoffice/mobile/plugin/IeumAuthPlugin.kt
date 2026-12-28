@@ -7,11 +7,15 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.browser.customtabs.CustomTabsIntent
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.security.KeyStore
@@ -29,6 +33,18 @@ import javax.crypto.spec.GCMParameterSpec
 class LaunchAuthArgs {
     var authUrl: String = ""
     var callbackScheme: String = "ieumoffice"
+}
+
+@InvokeArg
+class DriveAuthorizeArgs {
+    var account: String? = null
+    var pick: Boolean = false
+    var interactive: Boolean = false
+}
+
+@InvokeArg
+class DriveTokenArgs {
+    var accessToken: String = ""
 }
 
 @InvokeArg
@@ -150,6 +166,64 @@ class IeumAuthPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (err: Exception) {
             invoke.reject("INTERNAL_ERROR: ${err.message}")
         }
+    }
+
+    @Command
+    fun driveAuthSupported(invoke: Invoke) {
+        invoke.resolve(JSObject().apply { put("supported", DriveAuth.supported(activity)) })
+    }
+
+    @Command
+    fun driveAuthorize(invoke: Invoke) {
+        val args = invoke.parseArgs(DriveAuthorizeArgs::class.java)
+        if (!DriveAuth.supported(activity)) {
+            invoke.reject("UNSUPPORTED")
+            return
+        }
+        DriveAuth.request(
+            activity,
+            args.account?.takeIf { it.isNotBlank() },
+            args.pick,
+            args.interactive,
+            onGrant = { resolveDrive(invoke, it) },
+            onScreen = { screen ->
+                try {
+                    startIntentSenderForResult(
+                        invoke,
+                        IntentSenderRequest.Builder(screen.intentSender).build(),
+                        "handleDriveAuthorizeResult",
+                    )
+                } catch (err: Exception) {
+                    invoke.reject("FAILED")
+                }
+            },
+            onError = { invoke.reject(it) },
+        )
+    }
+
+    @ActivityCallback
+    fun handleDriveAuthorizeResult(invoke: Invoke, result: ActivityResult) {
+        if (result.resultCode != Activity.RESULT_OK) {
+            invoke.reject("USER_CANCELLED")
+            return
+        }
+        DriveAuth.result(activity, result.data, { resolveDrive(invoke, it) }, { invoke.reject(it) })
+    }
+
+    @Command
+    fun driveClearToken(invoke: Invoke) {
+        val args = invoke.parseArgs(DriveTokenArgs::class.java)
+        DriveAuth.clearToken(activity, args.accessToken) {
+            invoke.resolve(JSObject().apply { put("ok", true) })
+        }
+    }
+
+    private fun resolveDrive(invoke: Invoke, grant: DriveAuth.Grant) {
+        invoke.resolve(JSObject().apply {
+            put("accessToken", grant.accessToken)
+            put("scopes", JSArray(grant.scopes))
+            grant.picked?.let { put("pickedFileIds", it) }
+        })
     }
 
     @Command

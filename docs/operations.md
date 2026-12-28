@@ -113,6 +113,17 @@ cd apps/shell && npx vitest run tests/<파일>.test.ts   # 파일 하나만
 
 확인할 것(시험 계정으로): 학습 확인에 체크하기 전에는 연결 버튼이 눌리지 않는지, 연결, "Google 드라이브에서 고르기"로 Google 선택 창이 뜨고 고른 파일(여러 개)이 탭으로 열리는지, "고른 파일" 목록과 그 안의 검색, PDF·워드·Google 문서 열기, Google 문서 저장 때 Office 파일이 같은 폴더나 내 드라이브에 생기는지, 두 번째 고르기 뒤에도 처음 고른 파일이 열리는지, 저장 뒤 드라이브에 올라갔는지, 다른 곳에서 고친 뒤 저장할 때의 질문, 보기 전용 파일 저장, AI 창의 "드라이브에서 찾아 요약해 줘", 드라이브를 읽은 대화에서 웹 검색이 거절되는지, 연결 끊기 뒤 Google 계정의 "서드 파티 앱" 목록에서 사라졌는지.
 
+### 휴대폰용 클라이언트 (결정 0288)
+
+PC와 **같은 프로젝트**에 클라이언트를 더 만든다. 범위(`drive.file`)와 브랜딩은 그대로 쓴다. 2026-12-27에 아래 1~3을 모두 했다. 빌드에 값(4)이 없으면 휴대폰 앱에 드라이브가 나오지 않는다.
+
+1. **API 및 서비스 → 라이브러리**에서 **Google Picker API**를 켠다. 휴대폰용 안내에는 켜라고 적혀 있다.
+2. **Android 클라이언트**를 만든다. 패키지 이름은 `com.ieumoffice.mobile`이고 SHA-1은 Play Console의 "앱 서명 키 인증서" 값이다. 내려받는 앱은 Play가 이 키로 서명한다. 이 앱은 키를 바꾼 적이 있어 현재 키, 이전 키, 양자 내성 키의 셋이 있고, 기기에 따라 어느 것이든 쓰일 수 있어 셋을 따로 등록했다. 직접 만든 APK로 시험하려면 그 서명 키의 SHA-1(디버그는 `~/.android/debug.keystore`)과 그 앱의 패키지 이름으로 하나를 더 만든다. 시험판의 패키지 이름은 `com.ieumoffice.mobile.v2test`다.
+3. **iOS 클라이언트**를 만든다. 번들 ID는 `com.ieumoffice.mobile`이다. 비밀값은 없다.
+4. 앱을 빌드할 때 환경변수를 준다. Android는 `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID=1`(값은 앱에 들어가지 않는다. 등록이 끝났다는 표시다), iOS는 `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>`다. GitHub의 빌드는 저장소 변수(Variables) `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID`와 비밀(Secrets) `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID`를, Codemagic은 `ios_signing` 묶음의 같은 이름을 읽는다. 없으면 경고만 남기고 드라이브 없이 만든다.
+
+실제 기기에서 확인할 것: 연결, 선택 창에서 여러 개 고르기, 고른 파일 열기와 저장, 다른 곳에서 고친 뒤 저장할 때의 질문, Google 문서의 첫 저장, 비행기 모드에서 저장한 뒤 다시 연결했을 때 올라가는지, 한 시간 뒤에도 묻지 않고 되는지, PC에서 고른 파일이 휴대폰 목록에 보이는지, 휴대폰에서 끊은 뒤 PC의 연결이 그대로인지. iPhone에서는 선택 창이 뜨는지부터 본다.
+
 ## 무료 모델 점검
 
 OpenRouter 무료 연결에서 고를 수 있는 모델은 `packages/ai-provider/src/free-ai.ts`의 `OPENROUTER_FREE_MODELS`다. 무료 모델은 예고 없이 생기고 사라지므로 두 단계로 살핀다.

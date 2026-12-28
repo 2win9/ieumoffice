@@ -278,6 +278,7 @@
 | [0285](0285-slide-tables-as-powerpoint.md)                    | 슬라이드의 표는 PowerPoint에서 잰 규칙대로 그리고 고치며, 되돌리기는 고친 자리로 돌아간다                         | 2026-12-27 |
 | [0286](0286-mobile-pdf-recovery-edits.md)                     | 모바일 PDF의 복구 사본은 연 문서 한 벌과 그 뒤에 바뀐 것의 기록이다                                               | 2026-12-27 |
 | [0287](0287-project-as-linked-documents.md)                   | 프로젝트의 가운데에 문서를 두고, 문서끼리 맞추는 일은 앱이 AI 없이 한다                                           | 2026-12-27 |
+| [0288](0288-mobile-google-drive.md)                           | 휴대폰도 앱이 직접 Google 드라이브에 연결한다(Android는 Play 서비스, iOS는 앱의 클라이언트)                       | 2026-12-27 |
 | [0289](0289-new-objects-look-from-theme.md)                   | 슬라이드에 새로 넣는 도형·선·글상자의 모양은 덱의 테마가 정한다                                                   | 2026-12-27 |
 | [0291](0291-line-ends-and-partial-stroke.md)                  | 슬라이드의 선은 PowerPoint가 그리는 모양대로 그리고, 고칠 때는 고른 것만 적는다                                   | 2026-12-27 |
 | [0292](0292-hwp-tables-engine-gaps.md)                        | 한글 표에서 한컴과 남은 차이는 엔진을 고쳐 메우고, 규칙은 한컴에서 잰 줄로 정한다                                 | 2026-12-27 |

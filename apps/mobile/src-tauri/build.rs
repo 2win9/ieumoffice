@@ -13,6 +13,8 @@ fn require_renderer_restart() {
 
 fn main() {
     println!("cargo:rerun-if-env-changed=IEUM_MOBILE_CHATGPT_CLIENT_ID");
+    println!("cargo:rerun-if-env-changed=IEUM_MOBILE_GOOGLE_DRIVE_ANDROID");
+    println!("cargo:rerun-if-env-changed=IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID");
     // Re-embed frontend assets whenever Vite outputs a fresh dist/index.html.
     println!("cargo:rerun-if-changed=../dist/index.html");
     // Enforce 16KB ELF LOAD segment alignment on Android regardless of NDK default.
