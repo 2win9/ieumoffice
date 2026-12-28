@@ -43,6 +43,9 @@ const keyOf = (name: string) => name.normalize('NFC').toLowerCase()
 /** What a model writes behind a name although it was told not to */
 const EXTENSION = /\.(?:hwpx|hwp|docx|xlsx|pptx|md)$/i
 
+/** The 255 bytes most file systems take, without the longest extension and a number behind the name */
+const BASE_BYTES = 255 - '.hwpx'.length - ' (99)'.length
+
 /** The file name without its extension: a name only, with what no file name may hold taken out */
 function baseOf(given: string): string {
   const name = given.normalize('NFC').trim()
@@ -62,6 +65,11 @@ function baseOf(given: string): string {
   if (Array.from(base).length > WORK_LIMITS.nameChars) {
     refuse(
       `The name "${base.slice(0, 40)}..." is too long: at most ${WORK_LIMITS.nameChars} characters.`,
+    )
+  }
+  if (Buffer.byteLength(base) > BASE_BYTES) {
+    refuse(
+      `The name "${base.slice(0, 40)}..." is too long: at most about ${Math.floor(BASE_BYTES / 3)} characters in Korean, Chinese or Japanese.`,
     )
   }
   if (!isValidRenameName(`${base}.md`)) refuse(`"${given}" cannot be the name of a file.`)

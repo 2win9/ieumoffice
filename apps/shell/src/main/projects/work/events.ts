@@ -36,7 +36,7 @@ export type WorkEvent = FromChat &
         /** Folder-relative */
         made: string[]
         drive: boolean
-        /** What the last of them was written with */
+        /** What the one that was made last was written with */
         ai: WorkAi | null
         /** What to answer now, once: absent when no answer was asked for or it was due before */
         answer?: string

@@ -6,7 +6,9 @@ import { canonicalPath, comparablePath, relativeInside } from '../paths'
 /**
  * Which chats of projects and which documents the app wrote hold content of Google Drive files
  * (decision 0085). They outlive the window that read it and the app, so they are kept on this
- * PC. As long as nobody can say what is in the file, everything counts as marked.
+ * PC. As long as nobody can say what is in the file, everything counts as marked. A mark that
+ * could not be written holds as long as the app runs, and the next one writes it as well: what
+ * the person said must not be lost for it.
  */
 
 const VERSION = 1
@@ -32,6 +34,8 @@ export class DriveMarks {
   /** Canonical paths by their comparable form */
   private readonly documents = new Map<string, string>()
   private isLoaded = false
+  /** The last write failed: the file lacks marks */
+  private isBehind = false
   private writing: Promise<void> = Promise.resolve()
 
   constructor(private readonly deps: DriveMarksDeps) {}
@@ -69,16 +73,18 @@ export class DriveMarks {
     return this.documents.size > 0 && this.documents.has(this.keyOf(canonicalPath(path)))
   }
 
-  /** Resolves once it is on disk; rejects when it could not be written, and holds all the same */
+  /** Holds at once; resolves when it is on disk, or could not be written */
   async markChat(ref: ProjectChatRef): Promise<void> {
-    if (this.isLoaded && this.chats.has(chatKey(ref))) return this.writing
+    if (this.isLoaded && !this.isBehind && this.chats.has(chatKey(ref))) return this.writing
     this.chats.add(chatKey(ref))
     await this.write()
   }
 
   async markDocument(path: string): Promise<void> {
     const real = canonicalPath(path)
-    if (this.isLoaded && this.documents.has(this.keyOf(real))) return this.writing
+    if (this.isLoaded && !this.isBehind && this.documents.has(this.keyOf(real))) {
+      return this.writing
+    }
     this.documents.set(this.keyOf(real), real)
     await this.write()
   }
@@ -104,17 +110,19 @@ export class DriveMarks {
   }
 
   private write(): Promise<void> {
-    const written = this.writing
-      .catch(() => undefined)
-      .then(async () => {
+    this.writing = this.writing.then(async () => {
+      try {
         // the marks in the file must not be lost for the ones made before it could be read
         if (!(await this.read())) throw new Error('the Drive marks cannot be read')
         const marks = { chats: [...this.chats], documents: [...this.documents.values()] }
         const text = JSON.stringify({ version: VERSION, ...marks })
         await this.deps.writeFile(this.deps.path, Buffer.from(text, 'utf8'))
-      })
-    this.writing = written
-    written.catch(() => undefined)
-    return written
+        this.isBehind = false
+      } catch (error) {
+        this.isBehind = true
+        this.deps.log('[work] the Drive marks could not be written', error)
+      }
+    })
+    return this.writing
   }
 }

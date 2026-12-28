@@ -34,15 +34,17 @@ const CHARS = 300
 function aiPick(value: unknown): WorkAi | null | undefined {
   if (value === null) return null
   if (!value || typeof value !== 'object') return undefined
-  const { provider, model, endpointId } = value as Record<string, unknown>
+  const { provider, model, endpointId, server } = value as Record<string, unknown>
   const isText = (text: unknown) => typeof text === 'string' && text.length <= CHARS
   if (!AI_PROVIDERS.some(({ id }) => id === provider)) return undefined
   if (model !== undefined && !isText(model)) return undefined
   if (endpointId !== undefined && !isText(endpointId)) return undefined
+  if (server !== undefined && !isText(server)) return undefined
   return {
     provider: provider as string,
     ...(model ? { model: model as string } : {}),
     ...(endpointId ? { endpointId: endpointId as string } : {}),
+    ...(server ? { server: server as string } : {}),
   }
 }
 

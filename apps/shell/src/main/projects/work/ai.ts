@@ -8,12 +8,13 @@ import {
   selectAiProvider,
   subscriptionOffIn,
   type AiProviderId,
+  type AiRunErrorKind,
   type AiSettings,
   type AiSubscriptionStatuses,
 } from '@genoffice/ai-provider'
 import type { WorkAi, WorkSettings, WorkStart } from '@genoffice/project-store/work-api'
 import { aiSendGate } from '@genoffice/ui/ai-send-gate'
-import { settingsWith } from '../../../shared/project-ai-pick'
+import { exactAi, settingsWith } from '../../../shared/project-ai-pick'
 import { isFreeAi } from '../../drive/drive-consent'
 import type { Connection } from './runs'
 
@@ -41,14 +42,7 @@ const providerOf = ({ provider }: WorkAi): AiProviderId | null =>
 export function chosenNow({ settings, statuses }: AiNow): WorkAi | null {
   const choice = selectAiProvider(settings, statuses)
   if (!choice.connected) return null
-  const { provider } = choice
-  const model = settings.providers[provider]?.model
-  const { customEndpoint } = settings
-  return {
-    provider,
-    ...(model && { model }),
-    ...(provider === 'custom' && customEndpoint && { endpointId: customEndpoint }),
-  }
+  return exactAi(settings, choice.provider)
 }
 
 export const talkAiOf = ({ talkAi }: WorkSettings): WorkAi | null => talkAi
@@ -107,6 +101,17 @@ export function connectionOf(now: AiNow, ai: WorkAi | null): Connection | null {
     single: isSingle(provider, settings),
     estimateMB: isProgram(provider) ? PROGRAM_MB : REQUEST_MB,
   }
+}
+
+/**
+ * Why the subscription of this AI may not go on, not even with what runs: it was turned off,
+ * signed out or taken away. null: it may, or nobody can say now, and then a run that works is
+ * not cut off. A key or an address that changed is met by the next turn
+ */
+export function lostTo(now: AiNow, ai: WorkAi | null): AiRunErrorKind | null {
+  if (!isSubscriptionProvider(ai?.provider) || connectionOf(now, ai)) return null
+  const choice = selectAiProvider(settingsWith(now.settings, ai), now.statuses)
+  return choice.connected || choice.reason === 'error' ? null : choice.errorKind
 }
 
 /** The person turned the program of this AI off in the app (decision 0114) */

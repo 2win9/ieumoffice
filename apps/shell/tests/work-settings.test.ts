@@ -11,10 +11,11 @@ import {
   alwaysAsks,
   chosenNow,
   connectionOf,
+  lostTo,
   type AiNow,
 } from '../src/main/projects/work/ai'
 import { settingsPatch, WorkSettingsStore } from '../src/main/projects/work/settings'
-import { settingsWith } from '../src/shared/project-ai-pick'
+import { exactAi, settingsWith } from '../src/shared/project-ai-pick'
 import { settingsFor } from './helpers/work-app'
 
 let dir: string
@@ -35,14 +36,12 @@ const ready = (...ids: string[]) =>
 
 const LOCAL = { id: 'here', name: '', baseUrl: 'http://localhost:1/v1', apiKey: '', kind: 'local' }
 const FAR = { id: 'far', name: '', baseUrl: 'https://api.example/v1', apiKey: 'k', model: 'big' }
-const withServers = (active: string, local: object = {}): AiSettings =>
-  settingsWith(
-    settingsFor('anthropic', {
-      customEndpoints: [{ ...LOCAL, model: 'small', ...local }, FAR] as never,
-      customEndpoint: active,
-    }),
-    { provider: 'custom', endpointId: active, model: active === 'far' ? 'big' : 'small' },
-  )
+const withServers = (active: string, local: object = {}): AiSettings => {
+  const settings = settingsFor('anthropic', {
+    customEndpoints: [{ ...LOCAL, model: 'small', ...local }, FAR] as never,
+  })
+  return settingsWith(settings, exactAi(settings, 'custom', active))
+}
 
 describe('what is stored', () => {
   it('starts as the person has not chosen, and outlives other changes of the projects', () => {
@@ -86,7 +85,7 @@ describe('what is stored', () => {
   })
 
   it('takes over what a screen may store, and nothing beside it', () => {
-    const ai = { provider: 'custom', model: 'small', endpointId: 'here' }
+    const ai = { provider: 'custom', model: 'small', endpointId: 'here', server: '9f' }
     expect(settingsPatch({ notify: false, writeAi: { ...ai, apiKey: 'x' }, talkAi: null })).toEqual(
       {
         notify: false,
@@ -110,12 +109,59 @@ describe('which AI is meant', () => {
 
   it('a pick has its own server; one that is gone is replaced by none', () => {
     const settings = withServers('far')
-    const own = settingsWith(settings, { provider: 'custom', endpointId: 'here', model: 'small' })
+    const own = settingsWith(settings, exactAi(settings, 'custom', 'here'))
     expect(own.providers.custom).toMatchObject({ baseUrl: LOCAL.baseUrl, model: 'small' })
     const gone = { provider: 'custom', endpointId: 'gone', model: 'small' }
     expect(chosenNow(now(settingsWith(settings, gone)))).toBeNull()
     expect(connectionOf(now(settings), gone)).toBeNull()
     expect(connectionOf(now(settings), { provider: 'removed-one' })).toBeNull()
+  })
+
+  it.each([
+    ['another address', { baseUrl: 'https://paid.example/v1' }],
+    ['another port', { baseUrl: 'http://localhost:2/v1' }],
+    ['another question behind it', { baseUrl: 'http://localhost:1/v1?account=2' }],
+    ['no longer on this PC', { kind: undefined }],
+  ])('a server with %s is not the one that was picked', (_what, change) => {
+    const picked = chosenNow(now(withServers('here')))!
+    const changed = now(withServers('here', change))
+    expect(chosenNow({ ...changed, settings: settingsWith(changed.settings, picked) })).toBeNull()
+    expect(connectionOf(changed, picked)).toBeNull()
+    expect(aiGate(changed, picked)).toEqual({ status: 'not-connected' })
+    // the same place in another spelling is
+    const same = now(withServers('here', { baseUrl: ' HTTP://LOCALHOST:1/v1/ ', name: 'New name' }))
+    expect(aiGate(same, picked)).toEqual({ status: 'ok', ai: picked })
+  })
+
+  it('a key does not follow to another address of its company', () => {
+    const at = (baseUrl?: string) => {
+      const settings = settingsFor('openai')
+      settings.providers.openai = { apiKey: 'k', model: 'm', ...(baseUrl && { baseUrl }) }
+      return now(settings)
+    }
+    const [own, mirror] = [at(), at('https://mirror.example/v1')]
+    for (const [before, after] of [
+      [own, mirror],
+      [mirror, own],
+      [mirror, at('https://elsewhere.example/v1')],
+    ] as const) {
+      const picked = chosenNow(before)!
+      expect(aiGate(before, picked)).toEqual({ status: 'ok', ai: picked })
+      expect(aiGate(after, picked)).toEqual({ status: 'not-connected' })
+      expect(connectionOf(after, picked)).toBeNull()
+    }
+  })
+
+  it('a server that was picked before its address was kept is not used, and nothing fails', () => {
+    const old = { provider: 'custom', endpointId: 'here', model: 'small' }
+    expect(aiGate(now(withServers('here')), old)).toEqual({ status: 'not-connected' })
+  })
+
+  it('what is kept of an address does not tell it', () => {
+    const picked = chosenNow(
+      now(withServers('here', { baseUrl: 'https://gate.example/v1?key=sk-secret' })),
+    )
+    expect(picked?.server).toMatch(/^[0-9a-f]+$/)
   })
 
   it('the choice of the app becomes the one it stands for at that moment', () => {
@@ -124,6 +170,7 @@ describe('which AI is meant', () => {
     expect(chosenNow(now(settingsFor('openai')))).toEqual({ provider: 'openai', model: 'model-1' })
     expect(chosenNow(now(withServers('here')))).toEqual({
       ...{ provider: 'custom', model: 'small', endpointId: 'here' },
+      server: expect.any(String),
     })
     // a key that is filled in is never what "auto" means
     expect(chosenNow(now(auto, {}))).toBeNull()
@@ -183,6 +230,19 @@ describe('the connection', () => {
     expect(connectionOf(now(claude, out), null)).toBeNull()
     const off = { ...claude, subscriptionOff: { 'claude-code': true as const } }
     expect(connectionOf(now(off, ready('claude-code')), null)).toBeNull()
+  })
+
+  it('ends what runs only with a program that is gone, not with one nobody can ask now', () => {
+    const at = (state: string, more: object = {}) =>
+      lostTo(
+        now({ ...settingsFor('codex'), ...more }, { codex: { provider: 'codex', state } } as never),
+        { provider: 'codex' },
+      )
+    expect(['ready', 'checking', 'error'].map((state) => at(state))).toEqual([null, null, null])
+    expect(at('signed-out')).toBe('signed-out')
+    expect(at('not-installed')).toBe('not-installed')
+    expect(at('ready', { subscriptionOff: { codex: true } })).toBe('off-in-app')
+    expect(lostTo(now(settingsFor('codex')), { provider: 'openai', model: 'm' })).toBeNull()
   })
 
   it('always asks with the agent programs only', () => {

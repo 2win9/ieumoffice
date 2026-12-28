@@ -35,7 +35,7 @@ describe('what may happen to a document', () => {
     again: { type: 'again', turn: 1 },
     stop: { type: 'stop', stop: { why: 'person' }, at: 2 },
     resume: { type: 'resume' },
-    made: { type: 'made', path: 'a.docx', format: 'docx' },
+    made: { type: 'made', path: 'a.docx', format: 'docx', at: 1 },
   }
   const TABLE: Record<StoredState['kind'], Partial<Record<JobEvent['type'], string>>> = {
     waiting: { begin: 'writing', stop: 'stopped' },
@@ -70,7 +70,7 @@ describe('what may happen to a document', () => {
 
   it('a made document keeps no draft, and is called what its file is called', () => {
     const job = { ...jobIn('writing'), draft: 'text', format: 'hwp' as const }
-    const done = advance(job, { type: 'made', path: 'sub/a (2).hwpx', format: 'hwpx' })!
+    const done = advance(job, { type: 'made', path: 'sub/a (2).hwpx', format: 'hwpx', at: 1 })!
     expect(done).toMatchObject({ name: 'a (2).hwpx', format: 'hwpx' })
     expect('draft' in done).toBe(false)
   })

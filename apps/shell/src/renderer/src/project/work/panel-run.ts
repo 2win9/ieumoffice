@@ -1,6 +1,7 @@
 import type { AiProviderId, AiSettings } from '@genoffice/ai-provider/browser'
 import type { WorkAi } from '@genoffice/project-store/work-api'
 import type { PanelProjectSkillOptions, ProjectActiveChat } from '@genoffice/ui'
+import { exactAi } from '../../../../shared/project-ai-pick'
 import { changeAiSettings, readAiSettings } from '../../settings-ai'
 import type { Work } from './use-work'
 
@@ -50,7 +51,6 @@ export async function continueProjectWith(
     app = await changeAiSettings((current) => ({ ...current, provider: appProvider }))
   }
   if (!app) return null
-  const model = app.providers[provider]?.model
-  const talkAi: WorkAi = { provider, ...(model && { model }) }
+  const talkAi = exactAi(app, provider)
   return (await work.changeSettings({ talkAi })) ? { app, talkAi } : null
 }

@@ -61,6 +61,12 @@ const newProject = (record: WorkRecord = { plan: null, orders: [] }): Project =>
 })
 
 const isMade = ({ state }: StoredJob) => state.kind === 'done'
+/** The one its time says, not its place in the plan: it may have been written with another AI */
+const madeLast = ({ jobs }: StoredOrder): StoredJob | undefined =>
+  jobs
+    .filter(isMade)
+    .sort((a, b) => (a.madeAt ?? 0) - (b.madeAt ?? 0))
+    .at(-1)
 const isNeeded = (order: StoredOrder) =>
   order.jobs.some(({ state }) => state.kind !== 'done' || !state.seen)
 const samePath = (a: string, b: string) =>
@@ -134,6 +140,11 @@ export class WorkBoard {
     } catch (error) {
       this.deps.log('[work] a listener failed', error)
     }
+  }
+
+  /** What this PC keeps of the project cannot be written now: it takes no work */
+  isLocked(projectId: ProjectId): boolean {
+    return this.deps.records.isUnread(projectId)
   }
 
   // ---- looking ----
@@ -338,7 +349,7 @@ export class WorkBoard {
         ...{ projectId, chatId, said },
         made: order.jobs.flatMap(({ state }) => (state.kind === 'done' ? [state.path] : [])),
         drive: !!order.drive || order.jobs.some(({ drive }) => drive),
-        ai: order.jobs.at(-1)?.ai ?? null,
+        ai: madeLast(order)?.ai ?? null,
         ...(answer !== undefined && !closed && mayAnswer && { answer }),
       },
     ]

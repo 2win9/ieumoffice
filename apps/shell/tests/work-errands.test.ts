@@ -84,6 +84,14 @@ describe('an errand', () => {
     running.get('x')!.end()
   })
 
+  it('ends when its connection is lost', async () => {
+    await add('x', 'one')
+    world.lost.one = 'signed-out'
+    world.connections.one = null
+    world.queue.look()
+    expect(running.get('x')!.signal.aborted).toBe(true)
+  })
+
   it('that still waits ends with the work, too', async () => {
     await world.start(['a'], 'p', 'one')
     const begun = add('x', 'one')

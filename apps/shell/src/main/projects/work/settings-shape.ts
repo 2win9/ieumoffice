@@ -17,11 +17,12 @@ const isText = (value: unknown): value is string =>
  */
 function aiOf(value: unknown): WorkAi | null {
   if (value === null || value === undefined) return null
-  const { provider, model, endpointId } = value as Record<string, unknown>
+  const { provider, model, endpointId, server } = value as Record<string, unknown>
   return {
     provider: isText(provider) ? provider : '',
     ...(isText(model) && { model }),
     ...(isText(endpointId) && { endpointId }),
+    ...(isText(server) && { server }),
   }
 }
 

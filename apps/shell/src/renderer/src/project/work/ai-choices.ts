@@ -15,7 +15,7 @@ import {
 import type { Lang } from '@genoffice/i18n'
 import type { WorkAi } from '@genoffice/project-store/work-api'
 import { aiProviderDisplayName, aiSubscriptionText } from '@genoffice/ui'
-import { settingsWith } from '../../../../shared/project-ai-pick'
+import { exactAi, settingsWith } from '../../../../shared/project-ai-pick'
 import type { TFunc } from '../../locale'
 import {
   aiSelectionChoices,
@@ -45,8 +45,8 @@ export interface AiChoice {
   hasNoTools: boolean
 }
 
-export const choiceValue = ({ provider, model, endpointId }: WorkAi): string =>
-  JSON.stringify([provider, model ?? '', endpointId ?? ''])
+export const choiceValue = ({ provider, model, endpointId, server }: WorkAi): string =>
+  JSON.stringify([provider, model ?? '', endpointId ?? '', server ?? ''])
 
 const modelOf = (settings: AiSettings, provider: AiProviderId): string =>
   settings.providers[provider]?.model ?? ''
@@ -101,16 +101,7 @@ export function aiChoices(state: AiState, picked: WorkAi | null, lang: Lang, t: 
   const { settings, statuses } = state
   const listed = aiSelectionChoices(settings, statuses).flatMap((choice) => {
     if (choice.kind === 'auto' || choice.unavailable) return []
-    const provider = choice.provider as AiProviderId
-    const { endpoint } = choice
-    const model = endpoint
-      ? settings.customEndpoints?.find(({ id }) => id === endpoint)?.model
-      : modelOf(settings, provider)
-    const ai: WorkAi = {
-      provider,
-      ...(model && { model }),
-      ...(endpoint && { endpointId: endpoint }),
-    }
+    const ai = exactAi(settings, choice.provider, choice.endpoint)
     return [choiceOf(state, ai, choice, lang, t)]
   })
   if (!picked || listed.some(({ value }) => value === choiceValue(picked))) return listed

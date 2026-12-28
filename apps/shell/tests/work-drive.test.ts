@@ -117,6 +117,39 @@ describe('work from a chat that holds Drive content', () => {
   })
 })
 
+describe('a chat whose mark cannot be written', () => {
+  it('keeps its messages, and goes to no free connection as long as the app runs', async () => {
+    let isFull = true
+    await app.work.close()
+    await app.launch({
+      writeFile: async (path, data) => {
+        if (isFull && path.endsWith('project-drive-marks.json')) throw new Error('disk full')
+        return atomicWriteFile(path, data)
+      },
+    })
+    guard()
+    app.driveWindows.add(TAB)
+    await app.say()
+    const ref = { projectId: app.id, chatId: app.chatId }
+    // what the window's message waits for before it is saved
+    await app.work.chatWritten(TAB, ref)
+    app.driveWindows.clear()
+    app.settings = settingsFor('gemini')
+    await app.request(['A'])
+    await app.until(isOver)
+    expect(app.standing()).toEqual({ 'A.md': 'stopped: drive' })
+    expect(app.turns).toEqual([])
+
+    isFull = false
+    app.driveWindows.add(TAB)
+    await app.work.chatWritten(TAB, ref)
+    app.driveWindows.clear()
+    await app.launch()
+    app.work.chatShown(12, ref)
+    expect(app.driveWindows.has(12)).toBe(true)
+  })
+})
+
 describe('a file with Drive content that a run reads', () => {
   it('stops that document only, before its text goes out', async () => {
     app.driveCopies.add(join(app.root, 'copy.md'))
@@ -218,16 +251,26 @@ describe('the marks on disk', () => {
     expect(one.hasChat(chat)).toBe(false)
   })
 
-  it('that cannot be written are said to the caller, and hold all the same', async () => {
+  it('that cannot be written hold all the same, and are written with the next one', async () => {
+    let isFull = true
+    const logged: string[] = []
     const one = marks({
-      writeFile: async () => {
-        throw new Error('full')
+      writeFile: async (...args) => {
+        if (isFull) throw new Error('full')
+        return atomicWriteFile(...args)
       },
+      log: (message) => void logged.push(message),
     })
     await one.load()
-    await expect(one.markChat(chat)).rejects.toThrow('full')
+    await one.markChat(chat)
     expect(one.hasChat(chat)).toBe(true)
+    expect(logged).toHaveLength(1)
     expect(existsSync(join(app.userData, 'marks.json'))).toBe(false)
+    isFull = false
+    // the same chat again is enough
+    await one.markChat(chat)
+    const file = JSON.parse(readFileSync(join(app.userData, 'marks.json'), 'utf8'))
+    expect(file.chats).toEqual(['p/c'])
   })
 
   it('made together are all kept', async () => {

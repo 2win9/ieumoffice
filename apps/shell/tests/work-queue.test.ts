@@ -319,6 +319,7 @@ describe('a question', () => {
     await world.ask('a')
     await world.end('b', stopped(LIMIT))
     expect(world.states()).toEqual({ a: 'asking', b: 'stopped: limit' })
+    expect(world.run('a').signal.aborted).toBe(false)
     await world.end('a', stopped({ why: 'connection', kind: 'network' }))
     expect(world.states()).toEqual({ a: 'asking', b: 'stopped: limit' })
   })
@@ -420,6 +421,93 @@ describe('a connection that cannot be used', () => {
     expect(world.events.filter(({ kind }) => kind === 'stopped')).toMatchObject([
       { ids: ['a', 'b'] },
     ])
+  })
+})
+
+describe('a connection that is lost', () => {
+  const lose = async (why: string) => {
+    world.lost.one = why
+    world.connections.one = null
+    world.queue.look()
+    await settle()
+  }
+  beforeEach(async () => {
+    world.connections.one = { key: 'one', single: false, estimateMB: 1 }
+    world.connections.other = { key: 'other', single: false, estimateMB: 1 }
+    world.settings = { p: { mode: 'together' }, q: { mode: 'turn' } }
+    await world.start(['a', 'b'], 'p', 'one')
+    await world.start(['x', 'y'], 'q', 'one')
+    await world.start(['o'], 'p', 'other')
+    world.events = []
+  })
+
+  it('ends what is written with it at once, and what waits for it, and nothing else', async () => {
+    await lose('signed-out')
+    const stop = { why: 'connection', kind: 'signed-out', provider: 'one' }
+    expect(world.state('a')).toEqual({ kind: 'stopped', stop, started: true })
+    expect(world.state('y', 'q')).toEqual({ kind: 'stopped', stop, started: false })
+    expect(world.states()).toEqual({
+      ...{ a: 'stopped: connection', b: 'stopped: connection', o: 'writing' },
+    })
+    expect(['a', 'b', 'x', 'o'].map((id) => world.run(id).signal.aborted)).toEqual([
+      ...[true, true, true, false],
+    ])
+    expect(world.kinds()).toEqual(['stopped', 'stopped'])
+  })
+
+  it('ends a run that waits for an answer; the question stays, and its answer begins anew', async () => {
+    const got = await world.ask('a')
+    world.events = []
+    expect(world.queue.mayAnswer('a')).toBe(true)
+    await lose('off-in-app')
+    expect(world.run('a').signal.aborted).toBe(true)
+    expect(got.answer).toBeInstanceOf(Error)
+    expect(world.states()).toMatchObject({ a: 'asking', b: 'stopped: connection' })
+    expect(world.events.flatMap((event) => (event as { ids: string[] }).ids).sort()).toEqual([
+      ...['b', 'x', 'y'],
+    ])
+    expect(world.queue.mayAnswer('a')).toBe(false)
+    await world.queue.answer('p', 'a', ANSWER, { provider: 'other' })
+    await settle()
+    expect(world.began.filter((id) => id === 'a')).toHaveLength(2)
+    expect(world.run('a').job).toMatchObject({
+      ...{ ai: { provider: 'other' }, answered: [{ answer: ANSWER }] },
+    })
+  })
+
+  it('is found out by an answer, too, before anybody told of it', async () => {
+    await world.ask('a')
+    world.connections.one = null
+    expect(world.queue.mayAnswer('a')).toBe(false)
+    expect(world.run('a').signal.aborted).toBe(true)
+    expect(world.states()).toMatchObject({ a: 'asking' })
+  })
+
+  it('stops a run whose answer waits for a place, and keeps the answer', async () => {
+    world.settings.q = { mode: 'turn' }
+    await world.ask('x')
+    await world.queue.answer('q', 'x', ANSWER)
+    await settle()
+    expect(world.states('q')).toEqual({ x: 'waiting', y: 'writing' })
+    await lose('off-in-app')
+    expect(world.states('q')).toEqual({ x: 'stopped: connection', y: 'stopped: connection' })
+    expect(world.run('x').signal.aborted).toBe(true)
+    expect(world.onDisk('x', 'q').answered).toHaveLength(1)
+  })
+
+  it('takes a waiting run along when another document finds out', async () => {
+    await world.ask('a')
+    await world.end('b', stopped({ why: 'connection', kind: 'signed-out' }))
+    expect(world.states()).toMatchObject({ a: 'asking', b: 'stopped: connection' })
+    expect(world.run('a').signal.aborted).toBe(true)
+  })
+
+  it('is no reason to cut off a run while nobody can say how it stands', async () => {
+    world.connections.one = null
+    world.queue.look()
+    await settle()
+    expect(world.states()).toMatchObject({ a: 'writing', b: 'writing' })
+    expect(world.states('q')).toEqual({ x: 'writing', y: 'stopped: connection' })
   })
 })
 
@@ -607,6 +695,35 @@ describe('the file', () => {
     expect(world.files.size).toBe(0)
     expect(world.states()).toEqual({ a: 'stopped: failed', b: 'writing' })
     await expect(world.run('b').report.read('x')).rejects.toThrow()
+  })
+
+  it('the answer is written with the AI of the document that was made last', async () => {
+    const first = { key: 'first', single: false, estimateMB: 1 }
+    Object.assign(world.connections, { first, second: { ...first, key: 'second' } })
+    world.settings.p = { mode: 'together' }
+    await world.start(['a', 'b'], 'p', 'first', { answer: 'sum it up' })
+    world.now += 1
+    await world.end('b')
+    await world.end('a', stopped(LIMIT))
+    await world.queue.resume('p', 'a', { provider: 'second' })
+    await settle()
+    world.now += 1
+    await world.end('a')
+    const ends = () => world.events.filter(({ kind }) => kind === 'finished')
+    expect(ends()).toMatchObject([{ answer: 'sum it up', ai: { provider: 'second' } }])
+
+    // nothing is made by taking the rest off: what was made last before that counts
+    await world.start(['c', 'd', 'e'], 'p', 'first', { answer: 'sum it up' })
+    await world.end('d', stopped({ why: 'failed', reason: 'model' }))
+    await world.queue.resume('p', 'd', { provider: 'second' })
+    await settle()
+    world.now += 1
+    await world.end('d')
+    world.now += 1
+    await world.end('c')
+    await world.end('e', stopped({ why: 'failed', reason: 'model' }))
+    await world.queue.remove('p', 'e')
+    expect(ends()[1]).toMatchObject({ made: ['c.docx', 'd.docx'], ai: { provider: 'first' } })
   })
 
   it('an answer is due once, and only when something was made', async () => {

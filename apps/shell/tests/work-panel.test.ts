@@ -348,6 +348,10 @@ describe('the AI of the project', () => {
 
   it.each([
     ['a server that was removed', { provider: 'custom', model: 'm', endpointId: 'gone' }],
+    [
+      'a server that has another address now',
+      { provider: 'custom', model: 'm', endpointId: 'here', server: 'ab' },
+    ],
     ['a pick nobody can read', { provider: '' }],
     ['a key that was taken out', { provider: 'openai', model: 'gpt-5' }],
     ['Solar Free after it was turned off', { provider: FREE_PARTNER_ID }],

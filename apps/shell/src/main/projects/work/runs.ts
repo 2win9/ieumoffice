@@ -4,8 +4,10 @@ import type { ProjectId } from '@genoffice/project-store'
 import type { WorkStop } from '@genoffice/project-store/work-api'
 import { jobOf, type WorkBoard, type WorkEntry } from './board'
 import type { WorkEvent } from './events'
+import { FileRefused } from './landing'
 import type { Landing, StoredJob } from './records'
 import type { WritingStep } from './snapshot'
+import { failedStop } from './stops'
 import type { DocumentJob, MadeFile, RunDocument, RunOutcome, RunReport } from './types'
 
 /** Carries each document from the start of its run to its file in the project */
@@ -32,7 +34,8 @@ export interface RunsDeps {
   run: RunDocument
   /**
    * Writes the file into the project under `job.name`, or beside a file that has the name.
-   * Resolves with where it is, folder-relative; a rejection says the folder cannot be written
+   * Resolves with where it is, folder-relative. `FileRefused` says that only this file cannot
+   * be written, any other rejection that the folder cannot
    */
   land(job: DocumentJob, file: MadeFile): Promise<{ path: string }>
   /** Where a file `land` wrote for this document is, by its hash; null when there is none */
@@ -289,7 +292,9 @@ export class WorkRuns {
     } catch (error) {
       this.deps.log('[work] a file could not be written into the project', error)
       live.isLanding = false
-      return this.owner.stop({ why: 'folder' }, { projectId })
+      return error instanceof FileRefused
+        ? this.owner.stop(failedStop('build', error.message), { id })
+        : this.owner.stop({ why: 'folder' }, { projectId })
     }
     const now = this.entryOf(live)
     if (now) await this.setMade(now, path, landing, !live.wasHalted)
@@ -304,7 +309,7 @@ export class WorkRuns {
   ): Promise<void> {
     const { board } = this.deps
     const { projectId, order, job } = entry
-    if (!board.advance(entry, { type: 'made', path, format })) return
+    if (!board.advance(entry, { type: 'made', path, format, at: this.deps.now() })) return
     this.steps.delete(job.id)
     const made: WorkEvent = {
       kind: 'made',

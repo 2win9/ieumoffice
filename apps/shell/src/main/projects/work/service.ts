@@ -302,7 +302,7 @@ export class WorkService {
     if (job?.state.kind !== 'asking' || !job.question) return { status: 'gone' }
     const answer = answerOf(job.question, given)
     // a run that waited goes on as it is; one that is gone begins anew, with a gate of its own
-    const gate = queue.hasRun(id) ? null : await this.mayWrite(projectId)
+    const gate = queue.mayAnswer(id) ? null : await this.mayWrite(projectId)
     if (gate && gate.status !== 'ok') return gate
     const isTaken = await queue.answer(projectId, id, answer, gate?.ai)
     return { status: isTaken ? 'ok' : 'gone' }
@@ -365,7 +365,7 @@ export class WorkService {
   }
 
   private async folderProblem(projectId: ProjectId): Promise<'missing' | 'unwritable' | null> {
-    const { guide } = this.deps
+    const { board, guide } = this.deps
     const root = guide.projectRoot(projectId)
     if (root === null) return 'missing'
     try {
@@ -373,7 +373,7 @@ export class WorkService {
     } catch {
       return 'missing'
     }
-    if (guide.isUnwritable(projectId)) return 'unwritable'
+    if (guide.isUnwritable(projectId) || board.isLocked(projectId)) return 'unwritable'
     return access(root, constants.W_OK).then(
       () => null,
       () => 'unwritable' as const,

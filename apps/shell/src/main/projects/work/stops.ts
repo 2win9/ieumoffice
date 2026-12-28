@@ -22,6 +22,16 @@ const FREE_AI_REFUSED_REQUEST: ReadonlySet<string> = new Set([
   'off_topic',
 ])
 
+/** The status of the answer, which the key providers' protocols put in front of its text */
+const REFUSED_STATUS = /^(?:\w+ )?HTTP (?:401|403):/
+/** Google answers a wrong key with 400 and names the reason in the body */
+const REFUSED_KEY_REASON = /^(?:\w+ )?HTTP 400:[^]*"API_KEY_INVALID"/
+/** OpenRouter's moderation refuses one text with 403, and only then names it */
+const REFUSED_TEXT = /"flagged_input"/
+
+const isKeyRefused = (message: string): boolean =>
+  REFUSED_KEY_REASON.test(message) || (REFUSED_STATUS.test(message) && !REFUSED_TEXT.test(message))
+
 const DETAIL_CHARS = 300
 
 export function failedStop(
@@ -48,6 +58,10 @@ export interface FailedTurn {
  */
 export function stopOfTurn({ message, cause, refusedBy, provider }: FailedTurn): WorkStop {
   if (refusedBy === 'drive' || refusedBy === 'ai-off') return { why: refusedBy }
+  // every document written with this key would be refused, one by one
+  if (!cause && isKeyRefused(message)) {
+    return { why: 'connection', kind: 'not-connected', ...(provider ? { provider } : {}) }
+  }
   if (!cause || cause.kind === 'context-limit') return failedStop('model', message)
   const { kind, resetsAt, freeCode } = cause
   if (kind === 'free-ai' && FREE_AI_REFUSED_REQUEST.has(freeCode ?? ''))

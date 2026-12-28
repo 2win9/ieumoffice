@@ -109,13 +109,19 @@ const hasItsQuestion: Fits = (job) =>
 const isJobShape = shape({
   ...asked,
   place: isNumber,
-  ai: orNull(shape({ provider: isText, model: maybe(isText), endpointId: maybe(isText) })),
+  ai: orNull(
+    shape({
+      ...{ provider: isText, model: maybe(isText) },
+      ...{ endpointId: maybe(isText), server: maybe(isText) },
+    }),
+  ),
   state: isState,
   begun: isFlag,
   answered: listOf(shape({ view: isQuestion, answer: isObject })),
   question: maybe(isQuestion),
   read: texts,
   drive: maybe(isTrue),
+  madeAt: maybe(isNumber),
   landing: maybe(shape({ name: isText, format: isFormat, hash: isText, said: isText })),
 })
 
@@ -127,6 +133,10 @@ const isOrder = shape({
   jobs: listOf((job) => isJobShape(job) && hasItsQuestion(job)),
   closed: maybe(isTrue),
 })
+
+/** What it holds is not for this app to judge */
+export const isOfNewerApp: Fits = (raw) =>
+  isObject(raw) && isNumber(raw.version) && (raw.version as number) > RECORD_VERSION
 
 export function readRecord(raw: unknown, projectId: ProjectId): WorkRecord | null {
   if (!isValidProjectId(projectId) || !isObject(raw)) return null

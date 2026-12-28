@@ -15,7 +15,7 @@ import type { CloudOnlyResolver, VisibleFileLister } from '../project-files'
 import type { ProjectGuide } from '../project-guide'
 import type { ProjectFolderTools } from '../project-tools'
 import type { NewDocumentPlacer } from '../new-documents'
-import { connectionOf, isTurnedOff, type AiNow } from './ai'
+import { connectionOf, lostTo, type AiNow } from './ai'
 import { WorkBoard } from './board'
 import { createClosing } from './closing'
 import { WorkConversation } from './conversation'
@@ -169,6 +169,7 @@ export class ProjectWork {
         landed: (job, path) => this.landed(job, path),
       }),
       connectionOf: (picked) => connectionOf(deps.ai(), picked),
+      lostTo: (picked) => lostTo(deps.ai(), picked),
       memory: deps.memory,
       settings: (projectId) => settings.of(projectId),
       ...{ clock, log },
@@ -285,9 +286,7 @@ export class ProjectWork {
   async moved(oldPath: string, newPath: string): Promise<void> {
     await this.load()
     const { guide } = this.deps
-    await this.marks.moved(oldPath, newPath).catch((error: unknown) => {
-      this.deps.log('[work] the Drive marks could not follow a rename', error)
-    })
+    await this.marks.moved(oldPath, newPath)
     for (const projectId of this.board.ids()) {
       const [from, to] = [oldPath, newPath].map((path) =>
         guide.documentRelativePath(projectId, path),
@@ -309,17 +308,6 @@ export class ProjectWork {
 
   /** The AI settings or the state of a connection changed */
   connectionsChanged(): void {
-    const now = this.deps.ai()
-    const turnedOff = new Set<string>()
-    for (const { job } of this.board.entries()) {
-      if (job.state.kind !== 'done' && job.ai && isTurnedOff(now, job.ai)) {
-        turnedOff.add(job.ai.provider)
-      }
-    }
-    for (const provider of turnedOff) {
-      const stop = { why: 'connection', kind: 'off-in-app', provider } as const
-      void this.queue.stop(stop, { key: provider })
-    }
     this.queue.look()
     this.service.dropTurnedOffDrafts()
     for (const projectId of this.board.ids()) void this.service.renewPlan(projectId)
@@ -386,9 +374,7 @@ export class ProjectWork {
     const { deps } = this
     const entry = this.board.find(job.projectId, job.id)
     if (entry && this.board.holdsDrive(entry)) {
-      await this.marks.markDocument(path).catch((error: unknown) => {
-        deps.log('[work] the Drive mark of a document could not be written', error)
-      })
+      await this.marks.markDocument(path)
     }
     try {
       deps.documentWritten(path)

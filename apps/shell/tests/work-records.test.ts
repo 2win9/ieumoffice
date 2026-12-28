@@ -43,7 +43,10 @@ const FULL = {
         }),
         job('b', { state: { kind: 'writing' }, begun: true, draft: { text: 'half' }, drive: true }),
         job('c', { state: { kind: 'asking' }, question: QUESTIONS, read: ['old.docx'] }),
-        job('d', { state: { kind: 'stopped', stop: LIMIT, at: 3 }, ai: { provider: 'codex' } }),
+        job('d', {
+          state: { kind: 'stopped', stop: LIMIT, at: 3 },
+          ai: { provider: 'custom', endpointId: 'pc', server: 'ab' },
+        }),
         job('e', { state: { kind: 'done', path: 'e.docx', seen: false } }),
         job('f', { landing: { name: 'f.docx', format: 'docx', hash: 'ab', said: 'ok' } }),
       ],
@@ -119,6 +122,68 @@ describe('a record', () => {
   it('has no file outside its folder', async () => {
     await expect(records().save('../p', () => FULL)).rejects.toThrow()
     expect(await records().load('../p')).toBeNull()
+  })
+})
+
+describe('a file that is there and was not read', () => {
+  const put = (raw: object) => {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(fileOf(), JSON.stringify(raw))
+  }
+
+  it('of a newer app is never written over; a broken one is', async () => {
+    const newer = { version: RECORD_VERSION + 1, projectId: 'p', later: true }
+    put(newer)
+    const own = records()
+    expect(await own.load('p')).toBeNull()
+    expect(own.isUnread('p')).toBe(true)
+    await expect(own.save('p', () => FULL)).rejects.toThrow()
+    expect(onDisk()).toEqual(newer)
+    expect(own.isUnread('q')).toBe(false)
+    // the person took the project off the list
+    await own.save('p', () => null)
+    expect(readdirSync(dir)).toEqual([])
+
+    put({ version: RECORD_VERSION, projectId: 'p' })
+    expect(await own.load('p')).toBeNull()
+    expect(own.isUnread('p')).toBe(false)
+    await own.save('p', () => FULL)
+    expect(onDisk().orders).toHaveLength(1)
+  })
+
+  const held = (times: number) => {
+    let left = times
+    const readFile = async (path: string) => {
+      if (left-- > 0) throw Object.assign(new Error('held'), { code: 'EBUSY' })
+      return readFileSync(path, 'utf8')
+    }
+    return new WorkRecords({
+      ...{ dir, writeFile: atomicWriteFile, readFile, log: () => {} },
+      wait: async () => {},
+    })
+  }
+
+  it('because another program holds it for a moment is read a little later', async () => {
+    await records().save('p', () => FULL)
+    const own = held(2)
+    expect(await own.load('p')).toEqual(FULL)
+    expect(own.isUnread('p')).toBe(false)
+  })
+
+  it('counts for every project when nobody can say which files there are', async () => {
+    writeFileSync(dir, 'no folder')
+    const own = held(0)
+    expect(await own.ids()).toEqual([])
+    expect(own.isUnread('p')).toBe(true)
+  })
+
+  it('because another program holds it longer is not written over', async () => {
+    await records().save('p', () => FULL)
+    const own = held(100)
+    expect(await own.load('p')).toBeNull()
+    expect(own.isUnread('p')).toBe(true)
+    await expect(own.save('p', () => ({ ...FULL, plan: null }))).rejects.toThrow()
+    expect(onDisk().plan).not.toBeNull()
   })
 })
 
