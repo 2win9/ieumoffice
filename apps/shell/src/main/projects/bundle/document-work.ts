@@ -5,6 +5,7 @@
 import { compareValues, type CompareWith } from './changed-values'
 import { hashFile, readDocumentFile, isSameVersion, type Refused } from './document-file'
 import { readText, type IndexedText, type ReadText } from './document-text'
+import type { TextUnit } from './files/types'
 import { amountCellsIn, readLinkedCells, type AmountCell, type LinkedCell } from './linked-cells'
 import { lookIn } from './look'
 import { rewriteDocument } from './rewrite'
@@ -69,6 +70,9 @@ const MOST_PLACES = 100_000
 const weightOf = ({ units }: ReadText) =>
   units.reduce((sum, { text }) => sum + text.length + UNIT_WEIGHT, 0)
 
+/** Letters in parts look the same to a person, and are no other value */
+const composed = (unit: TextUnit): TextUnit => ({ ...unit, text: unit.text.normalize('NFC') })
+
 const asRefusal = ({ refused, version, hides }: Refused) =>
   ({ status: 'refused', why: refused, version, ...(hides && { hides }) }) as const
 
@@ -124,7 +128,11 @@ export class DocumentWork {
     const read = await this.textOf(work)
     if ('refused' in read) return asRefusal(read)
     const { version, hash, tracked, hides, units } = read
-    const { places, near, keptGone } = lookIn(work.document, units, work.what)
+    const { places, near, keptGone } = lookIn(
+      work.document,
+      work.what.composed ? units.map(composed) : units,
+      work.what,
+    )
     if (places.length + near.length > MOST_PLACES) {
       return { status: 'refused', why: 'too-large', version }
     }

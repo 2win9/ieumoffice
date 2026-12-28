@@ -152,7 +152,7 @@ export function readerOver(runner: WorkRunner, { indexedText, log }: ReaderDeps)
   const valueOf = <T>(answer: Versioned<T>): T | null => ('refused' in answer ? null : answer.value)
 
   return {
-    look: (document, { shared, kept, linked }) =>
+    look: (document, { shared, kept, linked, composed }) =>
       // only what counts, whatever else the items carry: a new name is no new question
       ask<'look'>(
         'look',
@@ -169,6 +169,7 @@ export function readerOver(runner: WorkRunner, { indexedText, log }: ReaderDeps)
             })),
             kept,
             linked: linked.map(({ sheet, cell }) => ({ sheet, cell })),
+            ...(composed && { composed }),
           },
         },
         (refusal): LookResult => refusal,

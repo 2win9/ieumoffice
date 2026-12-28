@@ -139,6 +139,24 @@ describe('a value in a document that hides something', () => {
     expect(row?.heldBack).toEqual({ path: 'b.md' })
   })
 
+  it('is left out when its letters are written in parts', async () => {
+    const apart = (text: string) => text.normalize('NFD')
+    await project({ 'a.md': '모임', 'b.md': hiding(apart('시민회관 2층 대강당, 3월 13일')) }, [
+      DAY,
+      HALL,
+      { ...BUDGET, id: 'name', kind: 'text', name: '담당', value: apart('이순신'), was: [] },
+    ])
+    expect(await names()).toEqual(['담당'])
+    const { shared } = await world.snapshot()
+    expect(shared.map(({ heldBack }) => heldBack?.path)).toEqual(['b.md', 'b.md', undefined])
+    // the value itself may have come in parts
+    world.write('b.md', hiding('이순신'))
+    expect(await names()).toEqual(['날짜', '장소'])
+    // an alignment writes no other letters than there were, so it does not find them
+    world.write('b.md', apart('시민회관'))
+    expect((await world.preview()).documents).toEqual([])
+  })
+
   it('is left out when it stands inside the longer value of another item', async () => {
     const short: StoredSharedItem = {
       id: 'x',

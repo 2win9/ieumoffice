@@ -94,9 +94,15 @@ function otherValue(kind: SharedKind, held: readonly HeldValue[]): string | numb
   }
 }
 
+const composed = ({ value, currency, short }: HeldValue): HeldValue => ({
+  value: typeof value === 'string' ? value.normalize('NFC') : value,
+  ...(currency && { currency }),
+  ...(short && { short: short.normalize('NFC') }),
+})
+
 /** The item with its current value among the old ones: texts that only resemble one are found for those */
 function everyValueOld({ id, kind, value, currency, short, was }: StoredSharedItem): SharedValue {
-  const held = [{ value, ...(currency && { currency }), ...(short && { short }) }, ...was]
+  const held = [{ value, currency, short }, ...was].map(composed)
   return {
     id,
     kind,
@@ -120,7 +126,8 @@ export async function itemsWrittenIn(
   let left = items.map(everyValueOld)
   // a value may stand inside a longer one of another item: look again without those found
   while (left.length > 0) {
-    const found = await reader.look(document, { shared: left, kept: [], linked: [] })
+    const what = { shared: left, kept: [], linked: [], composed: true } as const
+    const found = await reader.look(document, what)
     if (found.status !== 'ok') return null
     const { places, near } = found.look
     const before = written.size

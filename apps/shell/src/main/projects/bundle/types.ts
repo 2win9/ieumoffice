@@ -40,6 +40,11 @@ export interface LookFor {
   kept: readonly StoredKeptPlace[]
   /** Its cells that shared values are linked to: a linked cell is never a place */
   linked: readonly { sheet: string; cell: string }[]
+  /**
+   * Looks at the letters put together (NFC), however the document has them. What is found then
+   * is told, but stands at no place of the document: nothing can be changed by it
+   */
+  composed?: true
 }
 
 // ────────────────────────────────────────────────────────────
