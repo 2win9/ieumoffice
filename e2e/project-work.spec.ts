@@ -387,6 +387,8 @@ test.describe.serial('one app', () => {
     expect(JSON.stringify(left!.values)).not.toContain('적던 글')
     await work(tab, 'discardPlan', {})
     await ask(tab, 'removeShared', { id: place })
+    // the next test must not press the buttons of a plan that is on its way out
+    await expect(plan).toHaveCount(0)
   })
 
   test('a stop during a conversion is at once, and the next document goes on', async () => {
@@ -406,6 +408,7 @@ test.describe.serial('one app', () => {
       { name: '긴 문서', format: 'hwpx', what: '길게' },
       { name: '다음 글', format: 'md', what: '글' },
     ])
+    await expect(row(tab, slow)).toContainText('바로 시작')
     await tab.getByRole('radio', { name: /^차례로/ }).check()
     await press(tab, '시작')
     await expect(row(tab, slow)).toContainText('파일로 만들고 있습니다')
