@@ -279,7 +279,7 @@ import { createOpenDocumentsControl, createOpenTargetResolver } from './mcp/open
 import { createDiagramControl } from './mcp/diagram-bridge'
 import { createWhiteboardControl } from './mcp/whiteboard-bridge'
 import { sanitizeFileBase } from './mcp/file-base'
-import { createFileViaCli } from './mcp/headless-cli'
+import { createFileViaCli, markdownDocxViaCli } from './mcp/headless-cli'
 import {
   configureSheetsRuntime,
   exportSheetsPdfHeadless,
@@ -1094,20 +1094,8 @@ function bundledCliRunner(): ReturnType<typeof createCliRunner> {
  * a create_document asked in a project's tab (spec 6): the file reaches the
  * project folder only through its write guard, after the conversion succeeded.
  */
-async function markdownDocxBytes(markdown: string): Promise<Uint8Array> {
-  const dir = mkdtempSync(join(tmpdir(), 'ieumoffice-kb-docx-'))
-  try {
-    const out = join(dir, 'document.docx')
-    await createFileViaCli(bundledCliRunner(), {
-      type: 'docx',
-      input: { name: 'content.md', content: markdown },
-      out,
-    })
-    return new Uint8Array(readFileSync(out))
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
+const markdownDocxBytes = (markdown: string, signal?: AbortSignal): Promise<Uint8Array> =>
+  markdownDocxViaCli(bundledCliRunner(), markdown, signal)
 
 configureDocsRuntime({
   preloadPath: join(DOCS_OUT, 'preload', 'index.js'),
@@ -8060,7 +8048,7 @@ const projectWork = new ShellProjectWork({
   files: projectFileLister,
   resolveCloudOnly: projectListCloudOnly,
   cli: () => bundledCliRunner(),
-  docxFromMarkdown: (markdown) => markdownDocxBytes(markdown),
+  docxFromMarkdown: (markdown, signal) => markdownDocxBytes(markdown, signal),
   documentWritten: (path) => {
     recordRecentFile(path)
     fileIndexer?.refresh()
@@ -8646,6 +8634,7 @@ function registerHomeIpc(): void {
     removeRecentFiles(list)
     // the files were deliberately destroyed — stars must not survive as ghosts
     removeStarredFiles(list)
+    projectWork.filesChanged()
   })
 
   ipcMain.handle(HOME_CHANNELS.openTrash, async () => {

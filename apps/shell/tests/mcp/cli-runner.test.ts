@@ -7,6 +7,7 @@ import {
   createCliRunner,
   MAX_CLI_OUTPUT_BYTES,
 } from '../../src/main/mcp/cli-runner'
+import { markdownDocxViaCli } from '../../src/main/mcp/headless-cli'
 
 function script(body: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'genoffice-cli-runner-'))
@@ -66,4 +67,28 @@ describe('createCliRunner stop', () => {
     expect((await runner.run([], { signal: stop.signal })).ok).toBe(false)
     expect(existsSync(pidFile)).toBe(false)
   }, 40_000)
+})
+
+describe('markdownDocxViaCli', () => {
+  it('ends the command when it is stopped, and leaves no folder behind', async () => {
+    const stop = new AbortController()
+    let input = ''
+    const runner = createCliRunner({
+      executable: process.execPath,
+      entry: script('setInterval(() => {}, 1000)'),
+    })
+    const making = markdownDocxViaCli(
+      {
+        run: (args, options) => {
+          input = args[args.indexOf('--from') + 1]!
+          setTimeout(() => stop.abort(), 300)
+          return runner.run(args, options)
+        },
+      },
+      '# A',
+      stop.signal,
+    )
+    await expect(making).rejects.toThrow('stopped')
+    expect(existsSync(input)).toBe(false)
+  }, 30_000)
 })
