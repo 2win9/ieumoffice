@@ -12,7 +12,7 @@ A project opens as a tab of its own, where you keep the documents of one piece o
 - A project whose folder was moved or deleted shows dimmed as **Folder missing**. Click it and pick the moved folder to carry on with the same project.
 - Open a document inside a project folder and that project is already picked. Switch that document to **No project** and it stays that way the next time you open it. A project you pick for a document outside the folder is remembered for that document too.
 - The project you pick applies from that panel's next request. Changing it in the middle of a chat starts a new chat; the chat you were in stays where it was.
-- **Open the project**, in the same list, opens the tab of the project you picked.
+- With a project picked, there is a small button with only an icon next to its name. Point at it to see its name, **Open the project**. It opens the project's tab.
 
 ## New project and Add folder
 
@@ -26,7 +26,7 @@ A project opens as a tab of its own, where you keep the documents of one piece o
 
 Open a project from **Projects** on Home, or with **Open the project** in an AI panel. The project chat is on the left and your documents are in the middle.
 
-- **Documents you make** are kept in line with each other. The first time, the tab asks you to pick them. **Skip** leaves it for later, and the **Documents** button brings the question back. Once you have picked, documents AI makes in this project and documents in the folder that you edit and save in the app join by themselves.
+- **Documents you make** are kept in line with each other. The first time, the tab asks you to pick them. **Skip** leaves it for later. While fewer than two are picked, **Pick documents** under **Shared content** brings the question back. After that, the **Documents** button does. Once you have picked, documents AI makes in this project and documents in the folder that you edit and save in the app join by themselves.
 - **Reference documents** are the other files. Aligning never changes them. Move a document between the two lists by dragging its row or from its menu. It stays where you put it.
 - Each row says what is left to do: old places, changed places to check, or **Can't be aligned** and why, such as a password, changes that are not saved, or another program using the file. Home shows the counts next to the project's name.
 - You can put the tab beside a document in a split view, but not move it to a window of its own.
@@ -71,7 +71,7 @@ When it is done, the app reads the documents again and lists what is left. It do
 ## When you change a value in a document
 
 - Change a shared value by hand in one of the documents you make and save it, and a line above the document says how many old places the others still have.
-- **View places to align** takes your value into the shared content and opens the places. **Only in this document** leaves the other documents alone. If you close the line, the document's row shows **Written differently** with **Decide**.
+- **View places to align** takes your value into the shared content and opens the places. **Only in this document** leaves the other documents alone. If you close the line, the document's row shows **Another value here** with **Decide**.
 - Ctrl+F6 goes from the document to that line, and Esc goes back.
 - An amount changed in an Excel cell as a plain number, without a currency, is not noticed. Change the shared content yourself.
 
@@ -127,5 +127,5 @@ When it is done, the app reads the documents again and lists what is left. It do
 - What you type in a chat can end up in the memory. To keep something out, delete it with **Remove** on the "Remembered" line, or turn memory off.
 - If you pick a synced folder as a project, its instructions, memory and chats are uploaded to that service too. The app tells you once, the first time you pick it.
 - In a shared folder used by several people, memory and chats can get mixed.
-- In a folder the app cannot write to, such as a read-only one, instructions and file reading still work but chats and memory are not saved. The AI panel tells you so.
-- The Agent window does not use projects yet. An agent can change the files in a folder's `.ieumoffice` too, so in a folder with material you do not know, use one of the ways that ask first. See [Agent mode](help://agent-mode).
+- In a folder the app cannot write to, such as a read-only one, instructions and file reading still work but chats and memory are not saved. The AI panel tells you so. Shared content and the lists of documents can't be changed in such a folder either.
+- The Agent window does not use projects yet. The app keeps an agent from reading or changing the files in a folder's `.ieumoffice`, but it can't stop everything a command does. So in a folder with material you do not know, use one of the ways that ask first. See [Agent mode](help://agent-mode).

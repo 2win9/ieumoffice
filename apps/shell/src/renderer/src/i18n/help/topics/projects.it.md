@@ -12,7 +12,7 @@ Un progetto si apre in una scheda tutta sua, dove mantieni coerenti i documenti 
 - Un progetto la cui cartella è stata spostata o eliminata appare attenuato come **Cartella mancante**. Fai clic e scegli la cartella spostata per continuare con lo stesso progetto.
 - Se apri un documento che si trova nella cartella di un progetto, quel progetto è già scelto. Se per quel documento passi a **Nessun progetto**, resta così anche la volta successiva che lo apri. Anche il progetto che scegli per un documento fuori dalla cartella viene ricordato per quel documento.
 - Il progetto scelto vale dalla richiesta successiva di quel pannello. Cambiarlo a metà di una chat avvia una nuova chat; quella in cui eri rimane dov'era.
-- **Apri il progetto**, nello stesso elenco, apre la scheda del progetto scelto.
+- Quando un progetto è scelto, accanto al suo nome c'è un piccolo pulsante con la sola icona. Passaci sopra il mouse per leggerne il nome, **Apri il progetto**. Apre la scheda del progetto.
 
 ## Nuovo progetto e Aggiungi cartella
 
@@ -26,7 +26,7 @@ Un progetto si apre in una scheda tutta sua, dove mantieni coerenti i documenti 
 
 Apri un progetto da **Progetti** nella Home oppure con **Apri il progetto** in un pannello IA. A sinistra c'è la chat del progetto e al centro i tuoi documenti.
 
-- **Documenti che prepari**: quelli che restano coerenti tra loro. La prima volta la scheda ti chiede di sceglierli. **Salta** rimanda la scelta e il pulsante **Documenti** la riapre. Dopo la scelta, i documenti che l'IA crea in questo progetto e quelli della cartella che modifichi e salvi nell'app si aggiungono da soli.
+- **Documenti che prepari**: quelli che restano coerenti tra loro. La prima volta la scheda ti chiede di sceglierli. **Salta** rimanda la scelta. Finché i documenti scelti sono meno di due, **Scegli i documenti**, sotto **Contenuti comuni**, la riapre; dopo, lo fa il pulsante **Documenti**. Dopo la scelta, i documenti che l'IA crea in questo progetto e quelli della cartella che modifichi e salvi nell'app si aggiungono da soli.
 - **Documenti di riferimento**: gli altri file. L'uniformazione non li cambia mai. Per spostare un documento da un elenco all'altro, trascina la riga o usa il suo menu. Resta dove lo metti.
 - Ogni riga dice che cosa resta da fare: punti vecchi, punti modificati da controllare, oppure **Non si può uniformare** e il motivo, per esempio una password, modifiche non salvate o un altro programma che usa il file. La Home mostra questi numeri accanto al nome del progetto.
 - Puoi affiancare la scheda a un documento nella vista divisa, ma non spostarla in una finestra separata.
@@ -71,7 +71,7 @@ Alla fine l'app rilegge i documenti e dice che cosa resta. Non cerca quanto segu
 ## Quando cambi un valore in un documento
 
 - Se cambi a mano un valore comune in uno dei documenti che prepari e lo salvi, una riga sopra il documento dice quanti punti vecchi restano negli altri.
-- **Vedi i punti da uniformare** porta il tuo valore nei contenuti comuni e apre i punti. **Solo in questo documento** lascia gli altri documenti come sono. Se chiudi la riga, il documento mostra nella scheda del progetto **Scritto in modo diverso** con **Decidi**.
+- **Vedi i punti da uniformare** porta il tuo valore nei contenuti comuni e apre i punti. **Solo in questo documento** lascia gli altri documenti come sono. Se chiudi la riga, il documento mostra nella scheda del progetto **Valore diverso qui** con **Decidi**.
 - Ctrl+F6 va dal documento a quella riga, ed Esc torna indietro.
 - Un importo cambiato in una cella di Excel come semplice numero, senza valuta, non viene notato. Cambia tu i contenuti comuni.
 
@@ -127,5 +127,5 @@ Alla fine l'app rilegge i documenti e dice che cosa resta. Non cerca quanto segu
 - Quello che scrivi in una chat può finire nella memoria. Per tenere fuori qualcosa, eliminalo con **Cancella** sulla riga «Ricordato» oppure disattiva la memoria.
 - Se scegli una cartella sincronizzata come progetto, anche istruzioni, memoria e chat vengono caricate su quel servizio. L'app te lo dice una volta, la prima volta che la scegli.
 - In una cartella condivisa usata da più persone, memoria e chat possono mescolarsi.
-- In una cartella in cui l'app non può scrivere, per esempio una di sola lettura, istruzioni e lettura dei file funzionano ancora, ma chat e memoria non vengono salvate. Il pannello IA te lo segnala.
-- La finestra dell'agente non usa ancora i progetti. Un agente può modificare anche i file nella cartella `.ieumoffice`, quindi in una cartella con materiale che non conosci usa uno dei modi che chiedono prima. Vedi [Modalità agente](help://agent-mode).
+- In una cartella in cui l'app non può scrivere, per esempio una di sola lettura, istruzioni e lettura dei file funzionano ancora, ma chat e memoria non vengono salvate. Il pannello IA te lo segnala. In una cartella così non si possono modificare nemmeno i contenuti comuni e gli elenchi dei documenti.
+- La finestra dell'agente non usa ancora i progetti. L'app impedisce a un agente di leggere o modificare i file nella cartella `.ieumoffice`, ma non può impedire tutto ciò che fa un comando. Perciò, in una cartella con materiale che non conosci usa uno dei modi che chiedono prima. Vedi [Modalità agente](help://agent-mode).

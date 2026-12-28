@@ -12,7 +12,7 @@ Proyek terbuka di tab tersendiri, tempat Anda menjaga dokumen-dokumen dari satu 
 - Proyek yang foldernya dipindahkan atau dihapus tampak redup dengan tulisan **Folder tidak ditemukan**. Klik, lalu pilih folder yang sudah dipindahkan untuk melanjutkan proyek yang sama.
 - Saat Anda membuka dokumen di dalam folder proyek, proyek itu sudah langsung terpilih. Jika dokumen itu Anda ubah ke **Tanpa proyek**, pilihan itu tetap berlaku saat dokumen dibuka lagi. Proyek yang Anda pilih untuk dokumen di luar folder juga diingat untuk dokumen tersebut.
 - Proyek yang dipilih berlaku mulai permintaan berikutnya dari panel itu. Mengganti proyek di tengah obrolan akan memulai obrolan baru; obrolan sebelumnya tetap tersimpan di tempatnya.
-- **Buka proyek** di daftar yang sama membuka tab proyek yang Anda pilih.
+- Saat sebuah proyek dipilih, di samping namanya ada tombol kecil yang hanya berisi ikon. Arahkan mouse ke sana untuk melihat namanya, **Buka proyek**. Tombol itu membuka tab proyek.
 
 ## Proyek baru dan Tambah folder
 
@@ -26,7 +26,7 @@ Proyek terbuka di tab tersendiri, tempat Anda menjaga dokumen-dokumen dari satu 
 
 Buka proyek dari **Proyek** di Beranda atau dengan **Buka proyek** di panel AI. Obrolan proyek ada di kiri dan dokumen Anda di tengah.
 
-- **Dokumen yang Anda buat** dijaga agar selaras satu sama lain. Saat pertama kali, tab meminta Anda memilihnya. **Lewati** menunda pilihan itu, dan tombol **Dokumen** membukanya lagi. Setelah memilih, dokumen yang dibuat AI di proyek ini dan dokumen di folder yang Anda edit dan simpan di aplikasi akan masuk dengan sendirinya.
+- **Dokumen yang Anda buat** dijaga agar selaras satu sama lain. Saat pertama kali, tab meminta Anda memilihnya. **Lewati** menunda pilihan itu. Selama yang dipilih kurang dari dua, **Pilih dokumen** di bagian **Konten bersama** membukanya lagi. Setelah itu, gunakan tombol **Dokumen**. Setelah memilih, dokumen yang dibuat AI di proyek ini dan dokumen di folder yang Anda edit dan simpan di aplikasi akan masuk dengan sendirinya.
 - **Dokumen referensi** adalah file lainnya. Penyelarasan tidak pernah mengubahnya. Seret barisnya atau pakai menunya untuk memindahkan dokumen di antara dua daftar. Dokumen tetap di tempat Anda menaruhnya.
 - Setiap baris menunjukkan yang masih perlu dikerjakan: tempat lama, tempat yang diubah untuk diperiksa, atau **Tidak dapat diselaraskan** beserta alasannya, misalnya kata sandi, perubahan yang belum disimpan, atau program lain yang sedang memakai file itu. Beranda menampilkan jumlahnya di samping nama proyek.
 - Tab ini bisa ditaruh di samping dokumen dalam tampilan terpisah, tetapi tidak bisa dipindahkan ke jendela tersendiri.
@@ -71,7 +71,7 @@ Setelah selesai, aplikasi membaca ulang dokumen dan menyebutkan yang tersisa. Ha
 ## Saat Anda mengubah nilai di dokumen
 
 - Jika Anda mengubah sendiri nilai bersama di salah satu dokumen yang Anda buat lalu menyimpannya, satu baris di atas dokumen menyebutkan berapa tempat lama yang tersisa di dokumen lain.
-- **Lihat tempat yang perlu diselaraskan** memasukkan nilai Anda ke konten bersama dan membuka tempat-tempatnya. **Hanya di dokumen ini** membiarkan dokumen lain apa adanya. Jika baris itu Anda tutup, baris dokumen di tab proyek menampilkan **Ditulis berbeda** dengan **Tentukan**.
+- **Lihat tempat yang perlu diselaraskan** memasukkan nilai Anda ke konten bersama dan membuka tempat-tempatnya. **Hanya di dokumen ini** membiarkan dokumen lain apa adanya. Jika baris itu Anda tutup, baris dokumen di tab proyek menampilkan **Nilai berbeda di sini** dengan **Tentukan**.
 - Ctrl+F6 berpindah dari dokumen ke baris itu, dan Esc kembali.
 - Jumlah uang yang diubah di sel Excel menjadi angka biasa, tanpa mata uang, tidak dikenali. Ubah sendiri konten bersamanya.
 
@@ -127,5 +127,5 @@ Setelah selesai, aplikasi membaca ulang dokumen dan menyebutkan yang tersisa. Ha
 - Apa yang Anda ketik dalam obrolan bisa masuk ke memori. Agar sesuatu tidak tersimpan, hapus dengan **Hapus** pada baris "Diingat", atau nonaktifkan memori.
 - Jika Anda memilih folder yang disinkronkan sebagai proyek, instruksi, memori, dan obrolannya juga ikut diunggah ke layanan tersebut. Aplikasi memberi tahu Anda sekali, saat pertama kali folder itu dipilih.
 - Di folder bersama yang dipakai beberapa orang, memori dan obrolan bisa tercampur.
-- Di folder yang tidak bisa ditulisi aplikasi, misalnya folder baca-saja, instruksi dan pembacaan file tetap berfungsi, tetapi obrolan dan memori tidak disimpan. Panel AI akan memberi tahu Anda.
-- Jendela agen belum memakai proyek. Agen juga bisa mengubah file di folder `.ieumoffice`, jadi di folder yang isinya tidak Anda kenal, pakailah salah satu cara yang bertanya lebih dulu. Lihat [Mode agen](help://agent-mode).
+- Di folder yang tidak bisa ditulisi aplikasi, misalnya folder baca-saja, instruksi dan pembacaan file tetap berfungsi, tetapi obrolan dan memori tidak disimpan. Panel AI akan memberi tahu Anda. Di folder seperti itu, konten bersama dan daftar dokumen juga tidak dapat diubah.
+- Jendela agen belum memakai proyek. Aplikasi mencegah agen membaca atau mengubah file di folder `.ieumoffice`, tetapi tidak bisa mencegah semua yang dilakukan sebuah perintah. Jadi, di folder yang isinya tidak Anda kenal, pakailah salah satu cara yang bertanya lebih dulu. Lihat [Mode agen](help://agent-mode).

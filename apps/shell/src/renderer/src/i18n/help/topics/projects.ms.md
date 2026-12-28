@@ -12,7 +12,7 @@ Projek dibuka dalam tabnya sendiri, tempat anda memastikan dokumen bagi satu ker
 - Projek yang foldernya telah dialihkan atau dipadam kelihatan malap dengan tanda **Folder tiada**. Klik projek itu dan pilih folder yang telah dialihkan untuk meneruskan projek yang sama.
 - Apabila anda membuka dokumen di dalam folder projek, projek itu sudah dipilih. Jika anda menukar dokumen itu kepada **Tanpa projek**, pilihan itu kekal apabila dokumen dibuka semula. Projek yang anda pilih untuk dokumen di luar folder juga diingati untuk dokumen itu.
 - Projek yang dipilih mula digunakan pada permintaan seterusnya daripada panel itu. Menukar projek di tengah-tengah perbualan akan memulakan perbualan baharu; perbualan yang sedang berjalan kekal di tempatnya.
-- **Buka projek** dalam senarai yang sama membuka tab projek yang anda pilih.
+- Apabila projek dipilih, terdapat butang kecil dengan ikon sahaja di sebelah namanya. Halakan tetikus padanya untuk melihat namanya, **Buka projek**. Butang itu membuka tab projek.
 
 ## Projek baharu dan Tambah folder
 
@@ -26,7 +26,7 @@ Projek dibuka dalam tabnya sendiri, tempat anda memastikan dokumen bagi satu ker
 
 Buka projek daripada **Projek** di Laman Utama atau dengan **Buka projek** dalam panel AI. Sembang projek berada di sebelah kiri dan dokumen anda di tengah.
 
-- **Dokumen yang anda buat** dipastikan selaras antara satu sama lain. Pada kali pertama, tab meminta anda memilihnya. **Langkau** menangguhkannya, dan butang **Dokumen** membuka pilihan itu semula. Selepas itu, dokumen yang dibuat oleh AI dalam projek ini dan dokumen dalam folder yang anda sunting dan simpan dalam aplikasi akan masuk dengan sendirinya.
+- **Dokumen yang anda buat** dipastikan selaras antara satu sama lain. Pada kali pertama, tab meminta anda memilihnya. **Langkau** menangguhkannya. Selagi kurang daripada dua dipilih, **Pilih dokumen** di bawah **Kandungan bersama** membuka pilihan itu semula. Selepas itu, gunakan butang **Dokumen**. Setelah anda memilih, dokumen yang dibuat oleh AI dalam projek ini dan dokumen dalam folder yang anda sunting dan simpan dalam aplikasi akan masuk dengan sendirinya.
 - **Dokumen rujukan** ialah fail yang selebihnya. Penyelarasan tidak pernah mengubahnya. Seret baris atau gunakan menunya untuk memindahkan dokumen antara dua senarai. Dokumen kekal di tempat anda meletakkannya.
 - Setiap baris menunjukkan apa yang masih perlu dibuat: tempat lama, tempat yang diubah untuk disemak, atau **Tidak dapat diselaraskan** berserta sebabnya, seperti kata laluan, perubahan yang belum disimpan atau program lain yang sedang menggunakan fail itu. Laman Utama memaparkan bilangannya di sebelah nama projek.
 - Tab ini boleh diletakkan di sebelah dokumen dalam paparan terbahagi, tetapi tidak boleh dipindahkan ke tetingkap berasingan.
@@ -71,7 +71,7 @@ Setelah selesai, aplikasi membaca semula dokumen dan menyatakan apa yang tinggal
 ## Apabila anda menukar nilai dalam dokumen
 
 - Jika anda menukar sendiri nilai bersama dalam salah satu dokumen yang anda buat dan menyimpannya, satu baris di atas dokumen menyatakan berapa banyak tempat lama yang tinggal dalam dokumen lain.
-- **Lihat tempat yang perlu diselaraskan** memasukkan nilai anda ke dalam kandungan bersama dan membuka tempat-tempat itu. **Hanya dalam dokumen ini** membiarkan dokumen lain. Jika anda menutup baris itu, baris dokumen dalam tab projek memaparkan **Ditulis secara berbeza** dengan **Tentukan**.
+- **Lihat tempat yang perlu diselaraskan** memasukkan nilai anda ke dalam kandungan bersama dan membuka tempat-tempat itu. **Hanya dalam dokumen ini** membiarkan dokumen lain. Jika anda menutup baris itu, baris dokumen dalam tab projek memaparkan **Nilai berbeza di sini** dengan **Tentukan**.
 - Ctrl+F6 beralih dari dokumen ke baris itu, dan Esc kembali semula.
 - Jumlah wang yang ditukar dalam sel Excel sebagai nombor biasa, tanpa mata wang, tidak dikesan. Tukar kandungan bersama itu sendiri.
 
@@ -127,5 +127,5 @@ Setelah selesai, aplikasi membaca semula dokumen dan menyatakan apa yang tinggal
 - Apa yang anda taip dalam perbualan boleh masuk ke dalam ingatan. Untuk mengelakkan sesuatu disimpan, padamkannya dengan **Padam** pada baris "Diingati", atau matikan ingatan.
 - Jika anda memilih folder yang disegerakkan sebagai projek, arahan, ingatan dan perbualannya turut dimuat naik ke perkhidmatan itu. Aplikasi memberitahu anda sekali, pada kali pertama anda memilihnya.
 - Dalam folder kongsi yang digunakan oleh beberapa orang, ingatan dan perbualan boleh bercampur.
-- Dalam folder yang tidak boleh ditulis oleh aplikasi, seperti folder baca sahaja, arahan dan pembacaan fail masih berfungsi tetapi perbualan dan ingatan tidak disimpan. Panel AI akan memberitahu anda.
-- Tetingkap ejen belum menggunakan projek. Ejen juga boleh menukar fail dalam `.ieumoffice` sesuatu folder, jadi dalam folder yang mengandungi bahan yang anda tidak kenali, gunakan salah satu cara yang bertanya dahulu. Lihat [Mod ejen](help://agent-mode).
+- Dalam folder yang tidak boleh ditulis oleh aplikasi, seperti folder baca sahaja, arahan dan pembacaan fail masih berfungsi tetapi perbualan dan ingatan tidak disimpan. Panel AI akan memberitahu anda. Dalam folder seperti itu, kandungan bersama dan senarai dokumen juga tidak boleh diubah.
+- Tetingkap ejen belum menggunakan projek. Aplikasi menghalang ejen daripada membaca atau menukar fail dalam `.ieumoffice` sesuatu folder, tetapi tidak dapat menghalang semua yang dilakukan oleh arahan yang dijalankan. Jadi, dalam folder yang mengandungi bahan yang anda tidak kenali, gunakan salah satu cara yang bertanya dahulu. Lihat [Mod ejen](help://agent-mode).

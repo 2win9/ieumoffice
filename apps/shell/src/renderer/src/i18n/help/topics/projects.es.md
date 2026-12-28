@@ -12,7 +12,7 @@ Un proyecto se abre en su propia pestaña, y ahí mantienes al día entre sí lo
 - Un proyecto cuya carpeta se movió o se borró aparece atenuado como **Carpeta no encontrada**. Haz clic en él y elige la carpeta movida para seguir con el mismo proyecto.
 - Al abrir un documento que está dentro de la carpeta de un proyecto, ese proyecto ya viene elegido. Si cambias ese documento a **Sin proyecto**, seguirá así la próxima vez que lo abras. El proyecto que elijas para un documento de fuera de la carpeta también se recuerda para ese documento.
 - El proyecto elegido se usa a partir de la siguiente petición de ese panel. Cambiarlo en mitad de un chat abre un chat nuevo; el chat en el que estabas se queda donde estaba.
-- **Abrir el proyecto**, en la misma lista, abre la pestaña del proyecto elegido.
+- Cuando hay un proyecto elegido, junto a su nombre hay un botón pequeño que solo tiene un icono. Si pasas el ratón por encima, verás su nombre, **Abrir el proyecto**. Abre la pestaña del proyecto.
 
 ## Nuevo proyecto y Añadir carpeta
 
@@ -26,7 +26,7 @@ Un proyecto se abre en su propia pestaña, y ahí mantienes al día entre sí lo
 
 Abre un proyecto desde **Proyectos** en Inicio o con **Abrir el proyecto** en un panel de IA. A la izquierda está el chat del proyecto y en el centro, tus documentos.
 
-- **Documentos que preparas**: los que se mantienen iguales entre sí. La primera vez, la pestaña te pide que los elijas. **Omitir** lo deja para más tarde y el botón **Documentos** vuelve a abrir la elección. Una vez elegidos, los documentos que la IA crea en este proyecto y los de la carpeta que editas y guardas en la app se añaden solos.
+- **Documentos que preparas**: los que se mantienen iguales entre sí. La primera vez, la pestaña te pide que los elijas. **Omitir** lo deja para más tarde. Mientras haya menos de dos elegidos, **Elegir documentos**, en **Contenido común**, vuelve a abrir la elección; después, lo hace el botón **Documentos**. Una vez elegidos, los documentos que la IA crea en este proyecto y los de la carpeta que editas y guardas en la app se añaden solos.
 - **Documentos de referencia**: los demás archivos. Al unificar nunca se cambian. Para pasar un documento de una lista a la otra, arrastra su fila o usa su menú. Se queda donde lo pongas.
 - Cada fila dice lo que falta por hacer: lugares antiguos, lugares cambiados por revisar, o **No se puede unificar** y el motivo, como una contraseña, cambios sin guardar u otro programa que usa el archivo. Inicio muestra esas cifras junto al nombre del proyecto.
 - Puedes poner la pestaña junto a un documento en vista dividida, pero no moverla a una ventana aparte.
@@ -71,7 +71,7 @@ Al terminar, la app vuelve a leer los documentos y te dice lo que queda. No busc
 ## Cuando cambias un valor en un documento
 
 - Si cambias a mano un valor común en uno de los documentos que preparas y lo guardas, una línea encima del documento te dice cuántos lugares antiguos quedan en los demás.
-- **Ver lugares por unificar** lleva tu valor al contenido común y abre los lugares. **Solo en este documento** deja los demás documentos como están. Si cierras la línea, la fila del documento muestra **Escrito de otra forma** con **Decidir**.
+- **Ver lugares por unificar** lleva tu valor al contenido común y abre los lugares. **Solo en este documento** deja los demás documentos como están. Si cierras la línea, la fila del documento muestra **Valor distinto aquí** con **Decidir**.
 - Ctrl+F6 va del documento a esa línea, y Esc vuelve.
 - Si cambias un importe en una celda de Excel como simple número, sin moneda, la app no lo nota. Cambia tú el contenido común.
 
@@ -127,5 +127,5 @@ Al terminar, la app vuelve a leer los documentos y te dice lo que queda. No busc
 - Lo que escribes en un chat puede acabar en la memoria. Para dejar algo fuera, bórralo con **Borrar** en la línea «Recordado» o desactiva la memoria.
 - Si eliges una carpeta sincronizada como proyecto, sus instrucciones, su memoria y sus chats también se suben a ese servicio. La app te avisa una vez, la primera vez que la eliges.
 - En una carpeta compartida que usan varias personas, la memoria y los chats pueden mezclarse.
-- En una carpeta en la que la app no puede escribir, como una de solo lectura, las instrucciones y la lectura de archivos siguen funcionando, pero los chats y la memoria no se guardan. El panel de IA te lo indica.
-- La ventana del agente todavía no usa proyectos. Un agente también puede modificar los archivos de la carpeta `.ieumoffice`, así que en una carpeta con material que no conoces, usa una de las formas que preguntan antes. Consulta [Modo agente](help://agent-mode).
+- En una carpeta en la que la app no puede escribir, como una de solo lectura, las instrucciones y la lectura de archivos siguen funcionando, pero los chats y la memoria no se guardan. El panel de IA te lo indica. En una carpeta así tampoco se pueden cambiar el contenido común ni las listas de documentos.
+- La ventana del agente todavía no usa proyectos. La app impide que un agente lea o modifique los archivos de la carpeta `.ieumoffice`, pero no puede impedir todo lo que hace un comando. Por eso, en una carpeta con material que no conoces, usa una de las formas que preguntan antes. Consulta [Modo agente](help://agent-mode).

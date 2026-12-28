@@ -12,7 +12,7 @@ Dự án mở trong một tab riêng, nơi bạn giữ cho các tài liệu củ
 - Dự án có thư mục đã bị di chuyển hoặc xóa sẽ hiện mờ với dòng **Không tìm thấy thư mục**. Nhấp vào đó rồi chọn thư mục đã chuyển đi để tiếp tục với chính dự án ấy.
 - Khi mở một tài liệu nằm trong thư mục dự án, dự án đó đã được chọn sẵn. Nếu bạn chuyển tài liệu đó sang **Không dùng dự án**, lần mở sau nó vẫn giữ như vậy. Dự án bạn chọn cho một tài liệu nằm ngoài thư mục cũng được ghi nhớ cho tài liệu đó.
 - Dự án đã chọn có hiệu lực từ yêu cầu tiếp theo của bảng đó. Đổi dự án giữa chừng sẽ mở một cuộc trò chuyện mới; cuộc trò chuyện đang dở vẫn nằm nguyên chỗ cũ.
-- **Mở dự án** trong cùng danh sách sẽ mở tab của dự án bạn đã chọn.
+- Khi đã chọn một dự án, bên cạnh tên dự án có một nút nhỏ chỉ có biểu tượng. Trỏ chuột vào nút để xem tên của nút, **Mở dự án**. Nút này mở tab của dự án.
 
 ## Dự án mới và Thêm thư mục
 
@@ -26,7 +26,7 @@ Dự án mở trong một tab riêng, nơi bạn giữ cho các tài liệu củ
 
 Mở dự án từ **Dự án** ở Trang chủ hoặc bằng **Mở dự án** trong bảng AI. Bên trái là trò chuyện của dự án, ở giữa là các tài liệu của bạn.
 
-- **Tài liệu bạn soạn** là những tài liệu được giữ khớp với nhau. Lần đầu, tab sẽ yêu cầu bạn chọn. **Bỏ qua** để lại sau, còn nút **Tài liệu** mở lại phần chọn. Sau khi chọn, tài liệu do AI tạo trong dự án này và tài liệu trong thư mục mà bạn sửa rồi lưu trong ứng dụng sẽ tự được thêm vào.
+- **Tài liệu bạn soạn** là những tài liệu được giữ khớp với nhau. Lần đầu, tab sẽ yêu cầu bạn chọn. **Bỏ qua** để lại sau. Khi mới chọn chưa đến hai tài liệu, **Chọn tài liệu** trong phần **Nội dung dùng chung** mở lại phần chọn. Từ hai tài liệu trở lên, hãy dùng nút **Tài liệu**. Sau khi chọn, tài liệu do AI tạo trong dự án này và tài liệu trong thư mục mà bạn sửa rồi lưu trong ứng dụng sẽ tự được thêm vào.
 - **Tài liệu tham khảo** là các tệp còn lại. Việc thống nhất không bao giờ thay đổi chúng. Kéo hàng hoặc dùng menu của hàng để chuyển tài liệu giữa hai danh sách. Tài liệu ở nguyên nơi bạn đặt.
 - Mỗi hàng cho biết còn việc gì: chỗ còn nội dung cũ, chỗ đã đổi cần kiểm tra, hoặc **Không thống nhất được** kèm lý do, chẳng hạn có mật khẩu, có thay đổi chưa lưu hay chương trình khác đang dùng tệp. Trang chủ hiện các con số này cạnh tên dự án.
 - Bạn có thể đặt tab cạnh một tài liệu ở chế độ chia đôi, nhưng không chuyển được sang cửa sổ riêng.
@@ -71,7 +71,7 @@ Khi xong, ứng dụng đọc lại tài liệu và cho biết còn sót gì. �
 ## Khi bạn đổi một giá trị trong tài liệu
 
 - Nếu bạn tự tay đổi một giá trị dùng chung trong một tài liệu bạn soạn rồi lưu, một dòng phía trên tài liệu cho biết các tài liệu khác còn bao nhiêu chỗ cũ.
-- **Xem chỗ cần thống nhất** đưa giá trị của bạn vào nội dung dùng chung và mở các chỗ đó. **Chỉ trong tài liệu này** để yên các tài liệu khác. Nếu bạn đóng dòng này, hàng của tài liệu trong tab dự án hiện **Ghi khác** cùng **Quyết định**.
+- **Xem chỗ cần thống nhất** đưa giá trị của bạn vào nội dung dùng chung và mở các chỗ đó. **Chỉ trong tài liệu này** để yên các tài liệu khác. Nếu bạn đóng dòng này, hàng của tài liệu trong tab dự án hiện **Giá trị ở đây khác** cùng **Quyết định**.
 - Ctrl+F6 chuyển từ tài liệu lên dòng đó, Esc quay lại.
 - Số tiền trong ô Excel bị đổi thành con số thường, không có đơn vị tiền, sẽ không được nhận ra. Hãy tự đổi nội dung dùng chung.
 
@@ -127,5 +127,5 @@ Khi xong, ứng dụng đọc lại tài liệu và cho biết còn sót gì. �
 - Những gì bạn gõ trong cuộc trò chuyện có thể được đưa vào ghi nhớ. Để giữ một điều nào đó lại, hãy xóa nó bằng **Xóa** trên dòng "Đã ghi nhớ", hoặc tắt ghi nhớ.
 - Nếu bạn chọn một thư mục đồng bộ làm dự án, chỉ dẫn, ghi nhớ và cuộc trò chuyện của nó cũng được tải lên dịch vụ đó. Ứng dụng báo cho bạn một lần, vào lần đầu bạn chọn.
 - Trong thư mục dùng chung của nhiều người, ghi nhớ và cuộc trò chuyện có thể bị lẫn vào nhau.
-- Trong thư mục mà ứng dụng không ghi được, chẳng hạn thư mục chỉ đọc, chỉ dẫn và việc đọc tệp vẫn hoạt động nhưng cuộc trò chuyện và ghi nhớ không được lưu. Bảng AI sẽ báo cho bạn biết.
-- Cửa sổ tác tử hiện chưa dùng dự án. Tác tử cũng có thể thay đổi các tệp trong `.ieumoffice` của thư mục, nên với thư mục chứa tài liệu bạn không rõ nguồn gốc, hãy dùng một trong các cách hỏi trước. Xem [Chế độ tác tử](help://agent-mode).
+- Trong thư mục mà ứng dụng không ghi được, chẳng hạn thư mục chỉ đọc, chỉ dẫn và việc đọc tệp vẫn hoạt động nhưng cuộc trò chuyện và ghi nhớ không được lưu. Bảng AI sẽ báo cho bạn biết. Trong thư mục như vậy, bạn cũng không thể thay đổi nội dung dùng chung và danh sách tài liệu.
+- Cửa sổ tác tử hiện chưa dùng dự án. Ứng dụng ngăn tác tử đọc hoặc thay đổi các tệp trong `.ieumoffice` của thư mục, nhưng không thể ngăn mọi việc mà một lệnh thực hiện. Vì vậy, với thư mục chứa tài liệu bạn không rõ nguồn gốc, hãy dùng một trong các cách hỏi trước. Xem [Chế độ tác tử](help://agent-mode).

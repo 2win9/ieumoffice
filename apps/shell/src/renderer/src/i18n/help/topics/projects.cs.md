@@ -12,7 +12,7 @@ Projekt se otevírá na vlastní kartě, kde udržujete dokumenty jedné práce 
 - Projekt, jehož složka byla přesunuta nebo smazána, je zašedlý a označený **Složka nenalezena**. Klikněte na něj a vyberte přesunutou složku; projekt pak pokračuje beze změny.
 - Když otevřete dokument ze složky projektu, je tento projekt už vybraný. Pokud dokument přepnete na **Bez projektu**, zůstane tak i při dalším otevření. Projekt vybraný pro dokument mimo složku si tento dokument také pamatuje.
 - Vybraný projekt platí od dalšího požadavku v daném panelu. Pokud ho změníte uprostřed konverzace, začne nová konverzace a ta předchozí zůstane, kde byla.
-- **Otevřít projekt** ve stejném seznamu otevře kartu vybraného projektu.
+- Když je vybraný projekt, je vedle jeho názvu malé tlačítko jen s ikonou. Když na něj najedete myší, zobrazí se jeho název **Otevřít projekt**. Tlačítko otevře kartu projektu.
 
 ## Nový projekt a přidání složky
 
@@ -26,7 +26,7 @@ Projekt se otevírá na vlastní kartě, kde udržujete dokumenty jedné práce 
 
 Projekt otevřete v části **Projekty** na Domů nebo tlačítkem **Otevřít projekt** v panelu AI. Vlevo je konverzace projektu a uprostřed vaše dokumenty.
 
-- **Dokumenty, které vytváříte**, se vzájemně sjednocují. Napoprvé se vás karta zeptá, které to mají být. **Přeskočit** to odloží a tlačítko **Dokumenty** výběr znovu otevře. Dokumenty, které AI v tomto projektu vytvoří, a dokumenty ze složky, které v aplikaci upravíte a uložíte, se pak přidávají samy.
+- **Dokumenty, které vytváříte**, se vzájemně sjednocují. Napoprvé se vás karta zeptá, které to mají být. **Přeskočit** to odloží. Dokud nejsou vybrané aspoň dva dokumenty, otevře výběr znovu **Vybrat dokumenty** v části **Společný obsah**, potom tlačítko **Dokumenty**. Dokumenty, které AI v tomto projektu vytvoří, a dokumenty ze složky, které v aplikaci upravíte a uložíte, se pak přidávají samy.
 - **Referenční dokumenty** jsou ostatní soubory. Sjednocení je nikdy nezmění. Dokument přesunete do druhého seznamu přetažením řádku nebo z jeho nabídky. Zůstane tam, kam ho dáte.
 - Každý řádek říká, co zbývá: stará místa, změněná místa ke kontrole, nebo **Nelze sjednotit** a důvod, třeba heslo, neuložené změny nebo jiný program, který soubor používá. Domů ukazuje tyto počty vedle názvu projektu.
 - Kartu můžete dát vedle dokumentu v rozděleném zobrazení, ale nelze ji přesunout do samostatného okna.
@@ -71,7 +71,7 @@ Nakonec aplikace dokumenty znovu přečte a řekne, co zbylo. Následující vě
 ## Když změníte hodnotu v dokumentu
 
 - Když v některém z dokumentů, které vytváříte, ručně změníte společnou hodnotu a dokument uložíte, řádek nad dokumentem řekne, kolik starých míst zbývá v ostatních.
-- **Zobrazit místa ke sjednocení** převezme vaši hodnotu do společného obsahu a otevře místa. **Jen v tomto dokumentu** nechá ostatní dokumenty být. Když řádek zavřete, zůstane u dokumentu na kartě projektu **Zapsáno jinak** s tlačítkem **Rozhodnout**.
+- **Zobrazit místa ke sjednocení** převezme vaši hodnotu do společného obsahu a otevře místa. **Jen v tomto dokumentu** nechá ostatní dokumenty být. Když řádek zavřete, zůstane u dokumentu na kartě projektu **Zde jiná hodnota** s tlačítkem **Rozhodnout**.
 - Ctrl+F6 přejde z dokumentu na tento řádek a Esc zpět.
 - Částky, kterou v buňce Excelu změníte jen jako číslo bez měny, si aplikace nevšimne. Společný obsah pak změňte sami.
 
@@ -127,5 +127,5 @@ Nakonec aplikace dokumenty znovu přečte a řekne, co zbylo. Následující vě
 - To, co napíšete do konverzace, se může dostat do paměti. Chcete-li něco vynechat, smažte to tlačítkem **Smazat** na řádku „Zapamatováno“, nebo paměť vypněte.
 - Pokud jako projekt vyberete synchronizovanou složku, nahrají se do dané služby i její pokyny, paměť a konverzace. Aplikace na to upozorní jednou, když ji vyberete poprvé.
 - Ve sdílené složce, kterou používá více lidí, se paměť a konverzace mohou promíchat.
-- Ve složce, do které aplikace nemůže zapisovat, například jen pro čtení, fungují pokyny i čtení souborů, ale konverzace a paměť se neukládají. Panel AI vás na to upozorní.
-- Okno agenta zatím projekty nepoužívá. Agent může měnit i soubory ve složce `.ieumoffice`, proto ve složce s neznámým obsahem použijte některý ze způsobů, kdy se nejdřív ptá. Viz [Režim agenta](help://agent-mode).
+- Ve složce, do které aplikace nemůže zapisovat, například jen pro čtení, fungují pokyny i čtení souborů, ale konverzace a paměť se neukládají. Panel AI vás na to upozorní. V takové složce nejde měnit ani společný obsah a seznamy dokumentů.
+- Okno agenta zatím projekty nepoužívá. Aplikace agentovi brání číst a měnit soubory ve složce `.ieumoffice`, nedokáže ale zabránit všemu, co udělá příkaz. Ve složce s neznámým obsahem proto použijte některý ze způsobů, kdy se nejdřív ptá. Viz [Režim agenta](help://agent-mode).

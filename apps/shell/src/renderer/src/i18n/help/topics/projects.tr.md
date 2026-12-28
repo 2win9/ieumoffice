@@ -12,7 +12,7 @@ Proje kendi sekmesinde açılır; aynı işin belgelerini orada birbiriyle uyuml
 - Klasörü taşınan veya silinen bir proje soluk olarak **Klasör bulunamadı** biçiminde görünür. Aynı projeyle devam etmek için ona tıklayın ve taşınan klasörü seçin.
 - Bir proje klasörünün içindeki bir belgeyi açın; o proje zaten seçilidir. O belgeyi **Proje yok**’a geçirin; bir sonraki açışınızda da öyle kalır. Klasörün dışındaki bir belge için seçtiğiniz proje de o belge için hatırlanır.
 - Seçtiğiniz proje o panelin bir sonraki isteğinden itibaren geçerli olur. Bir sohbetin ortasında değiştirmek yeni bir sohbet başlatır; içinde olduğunuz sohbet olduğu yerde kalır.
-- Aynı listedeki **Projeyi aç**, seçtiğiniz projenin sekmesini açar.
+- Bir proje seçiliyken adının yanında yalnızca simgesi olan küçük bir düğme bulunur. Düğmenin adını, **Projeyi aç**, görmek için fareyle üzerine gelin. Düğme projenin sekmesini açar.
 
 ## Yeni proje ve Klasör ekle
 
@@ -26,7 +26,7 @@ Proje kendi sekmesinde açılır; aynı işin belgelerini orada birbiriyle uyuml
 
 Projeyi Giriş ekranındaki **Projeler** bölümünden veya bir AI panelindeki **Projeyi aç** ile açın. Solda proje sohbeti, ortada belgeleriniz bulunur.
 
-- **Hazırladığınız belgeler** birbiriyle uyumlu tutulur. İlk açılışta sekme bunları seçmenizi ister. **Atla** seçimi sonraya bırakır, **Belgeler** düğmesi yeniden açar. Seçtikten sonra, AI’ın bu projede oluşturduğu belgeler ile klasördeki belgelerden uygulamada düzenleyip kaydettikleriniz kendiliğinden eklenir.
+- **Hazırladığınız belgeler** birbiriyle uyumlu tutulur. İlk açılışta sekme bunları seçmenizi ister. **Atla** seçimi sonraya bırakır. İkiden az belge seçiliyken **Ortak içerik** altındaki **Belgeleri seç** seçimi yeniden açar. Sonrasında bunu **Belgeler** düğmesi yapar. Seçtikten sonra, AI’ın bu projede oluşturduğu belgeler ile klasördeki belgelerden uygulamada düzenleyip kaydettikleriniz kendiliğinden eklenir.
 - **Başvuru belgeleri** kalan dosyalardır. Güncelleme bunları hiç değiştirmez. Bir belgeyi iki liste arasında taşımak için satırını sürükleyin veya satırın menüsünü kullanın. Koyduğunuz yerde kalır.
 - Her satır yapılacak ne kaldığını söyler: eski yerler, kontrol edilecek değişen yerler veya nedeniyle birlikte **Güncellenemiyor**; örneğin parola, kaydedilmemiş değişiklikler ya da dosyayı kullanan başka bir program. Giriş ekranı bu sayıları projenin adının yanında gösterir.
 - Sekmeyi bölünmüş görünümde bir belgenin yanına koyabilirsiniz, ama ayrı bir pencereye taşıyamazsınız.
@@ -71,7 +71,7 @@ Projeyi Giriş ekranındaki **Projeler** bölümünden veya bir AI panelindeki *
 ## Bir belgede değeri değiştirdiğinizde
 
 - Hazırladığınız belgelerden birinde ortak bir değeri elle değiştirip kaydederseniz, belgenin üstündeki bir satır diğerlerinde kaç eski yer kaldığını söyler.
-- **Güncellenecek yerleri görüntüle** sizin değerinizi ortak içeriğe alır ve yerleri açar. **Yalnızca bu belgede** diğer belgeleri olduğu gibi bırakır. Satırı kapatırsanız projenin sekmesinde o belgede **Farklı yazılmış** ve **Karar ver** kalır.
+- **Güncellenecek yerleri görüntüle** sizin değerinizi ortak içeriğe alır ve yerleri açar. **Yalnızca bu belgede** diğer belgeleri olduğu gibi bırakır. Satırı kapatırsanız projenin sekmesinde o belgede **Buradaki değer farklı** ve **Karar ver** kalır.
 - Ctrl+F6 belgeden bu satıra gider, Esc geri döner.
 - Bir Excel hücresinde para birimi olmadan düz sayı olarak değiştirilen tutar fark edilmez. Ortak içeriği kendiniz değiştirin.
 
@@ -127,5 +127,5 @@ Projenin sekmesinin üstündeki **Ayarlar** şunları açar.
 - Bir sohbete yazdığınız şeyler belleğe girebilir. Bir şeyi dışarıda tutmak için "Hatırlandı" satırındaki **Kaldır** ile silin veya belleği kapatın.
 - Eşitlenen bir klasörü proje olarak seçerseniz yönergeleri, belleği ve sohbetleri de o hizmete yüklenir. Uygulama bunu ilk seçtiğinizde bir kez söyler.
 - Birkaç kişinin kullandığı paylaşılan bir klasörde bellek ve sohbetler karışabilir.
-- Uygulamanın yazamadığı bir klasörde, örneğin salt okunur bir klasörde, yönergeler ve dosya okuma yine çalışır ama sohbetler ve bellek kaydedilmez. AI paneli bunu size söyler.
-- Ajan penceresi henüz projeleri kullanmaz. Bir ajan bir klasörün `.ieumoffice` içindeki dosyaları da değiştirebilir; bu yüzden bilmediğiniz malzemenin bulunduğu bir klasörde önce soran yollardan birini kullanın. Bkz. [Ajan modu](help://agent-mode).
+- Uygulamanın yazamadığı bir klasörde, örneğin salt okunur bir klasörde, yönergeler ve dosya okuma yine çalışır ama sohbetler ve bellek kaydedilmez. AI paneli bunu size söyler. Böyle bir klasörde ortak içerik ve belge listeleri de değiştirilemez.
+- Ajan penceresi henüz projeleri kullanmaz. Uygulama, ajanın bir klasörün `.ieumoffice` içindeki dosyaları okumasını ve değiştirmesini engeller ama bir komutun yaptığı her şeyi engelleyemez. Bu yüzden bilmediğiniz malzemenin bulunduğu bir klasörde önce soran yollardan birini kullanın. Bkz. [Ajan modu](help://agent-mode).

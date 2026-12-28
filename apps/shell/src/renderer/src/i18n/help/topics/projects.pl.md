@@ -12,7 +12,7 @@ Projekt otwiera się we własnej karcie, w której utrzymujesz zgodność dokume
 - Projekt, którego folder przeniesiono lub usunięto, jest wyszarzony z napisem **Brak folderu**. Kliknij go i wskaż przeniesiony folder, aby dalej pracować z tym samym projektem.
 - Gdy otworzysz dokument leżący w folderze projektu, ten projekt jest już wybrany. Jeśli przełączysz ten dokument na **Bez projektu**, tak zostanie przy następnym otwarciu. Projekt wybrany dla dokumentu spoza folderu też jest zapamiętywany dla tego dokumentu.
 - Wybrany projekt obowiązuje od następnego zapytania w tym panelu. Zmiana w trakcie rozmowy zaczyna nową rozmowę; poprzednia zostaje tam, gdzie była.
-- **Otwórz projekt** na tej samej liście otwiera kartę wybranego projektu.
+- Gdy projekt jest wybrany, obok jego nazwy jest mały przycisk z samą ikoną. Wskaż go myszą, aby zobaczyć jego nazwę: **Otwórz projekt**. Przycisk otwiera kartę projektu.
 
 ## Nowy projekt i Dodaj folder
 
@@ -26,7 +26,7 @@ Projekt otwiera się we własnej karcie, w której utrzymujesz zgodność dokume
 
 Otwórz projekt w sekcji **Projekty** na stronie głównej albo przyciskiem **Otwórz projekt** w panelu AI. Po lewej jest czat projektu, a pośrodku Twoje dokumenty.
 
-- **Dokumenty, które tworzysz**, są ze sobą uzgadniane. Za pierwszym razem karta prosi o ich wybranie. **Pomiń** odkłada to na później, a przycisk **Dokumenty** otwiera wybór ponownie. Potem dokumenty, które AI tworzy w tym projekcie, oraz dokumenty z folderu, które edytujesz i zapisujesz w aplikacji, dołączają same.
+- **Dokumenty, które tworzysz**, są ze sobą uzgadniane. Za pierwszym razem karta prosi o ich wybranie. **Pomiń** odkłada to na później. Dopóki wybrano mniej niż dwa, wybór otwiera ponownie **Wybierz dokumenty** w części **Wspólne treści**, a potem przycisk **Dokumenty**. Po wybraniu dokumenty, które AI tworzy w tym projekcie, oraz dokumenty z folderu, które edytujesz i zapisujesz w aplikacji, dołączają same.
 - **Materiały źródłowe** to pozostałe pliki. Ujednolicanie nigdy ich nie zmienia. Aby przenieść dokument na drugą listę, przeciągnij wiersz lub użyj jego menu. Zostanie tam, gdzie go umieścisz.
 - Każdy wiersz mówi, co jeszcze zostało: stare miejsca, zmienione miejsca do sprawdzenia albo **Nie można ujednolicić** i powód, na przykład hasło, niezapisane zmiany lub inny program używający pliku. Strona główna pokazuje te liczby obok nazwy projektu.
 - Kartę można ustawić obok dokumentu w widoku podzielonym, ale nie da się jej przenieść do osobnego okna.
@@ -71,7 +71,7 @@ Na koniec aplikacja czyta dokumenty jeszcze raz i podaje, co zostało. Poniższy
 ## Gdy zmieniasz wartość w dokumencie
 
 - Jeśli ręcznie zmienisz wspólną wartość w jednym z dokumentów, które tworzysz, i zapiszesz go, wiersz nad dokumentem powie, ile starych miejsc zostało w pozostałych.
-- **Pokaż miejsca do ujednolicenia** przenosi Twoją wartość do wspólnych treści i otwiera miejsca. **Tylko w tym dokumencie** zostawia inne dokumenty bez zmian. Jeśli zamkniesz ten wiersz, przy dokumencie w karcie projektu zostanie **Zapisano inaczej** z przyciskiem **Zdecyduj**.
+- **Pokaż miejsca do ujednolicenia** przenosi Twoją wartość do wspólnych treści i otwiera miejsca. **Tylko w tym dokumencie** zostawia inne dokumenty bez zmian. Jeśli zamkniesz ten wiersz, przy dokumencie w karcie projektu zostanie **Tu jest inna wartość** z przyciskiem **Zdecyduj**.
 - Ctrl+F6 przechodzi z dokumentu do tego wiersza, a Esc wraca.
 - Kwoty zmienionej w komórce Excela na zwykłą liczbę, bez waluty, aplikacja nie zauważy. Zmień wtedy wspólne treści samodzielnie.
 
@@ -127,5 +127,5 @@ Na koniec aplikacja czyta dokumenty jeszcze raz i podaje, co zostało. Poniższy
 - To, co wpisujesz w rozmowie, może trafić do pamięci. Aby czegoś tam nie zostawić, usuń to przyciskiem **Usuń** w wierszu „Zapamiętano” albo wyłącz pamięć.
 - Jeśli wybierzesz jako projekt folder synchronizowany, jego instrukcje, pamięć i rozmowy też trafią do tej usługi. Aplikacja informuje o tym raz, przy pierwszym wyborze.
 - W folderze udostępnionym, z którego korzysta kilka osób, pamięć i rozmowy mogą się wymieszać.
-- W folderze, do którego aplikacja nie może zapisywać, na przykład tylko do odczytu, instrukcje i czytanie plików działają, ale rozmowy i pamięć nie są zapisywane. Panel AI o tym informuje.
-- Okno agenta nie korzysta jeszcze z projektów. Agent może zmieniać także pliki w folderze `.ieumoffice`, więc w folderze z materiałami, których nie znasz, używaj jednego ze sposobów, które najpierw pytają. Zobacz [Tryb agenta](help://agent-mode).
+- W folderze, do którego aplikacja nie może zapisywać, na przykład tylko do odczytu, instrukcje i czytanie plików działają, ale rozmowy i pamięć nie są zapisywane. Panel AI o tym informuje. W takim folderze nie można też zmieniać wspólnych treści ani list dokumentów.
+- Okno agenta nie korzysta jeszcze z projektów. Aplikacja nie pozwala agentowi czytać ani zmieniać plików w folderze `.ieumoffice`, ale nie może zapobiec wszystkiemu, co robi polecenie. Dlatego w folderze z materiałami, których nie znasz, używaj jednego ze sposobów, które najpierw pytają. Zobacz [Tryb agenta](help://agent-mode).

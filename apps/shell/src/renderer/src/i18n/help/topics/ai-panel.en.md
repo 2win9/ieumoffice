@@ -38,7 +38,7 @@ In the AI panel of any document editor, you can attach documents open in GenOffi
 
 ## Projects
 
-- Click the project name at the left, below the input, to pick a project (one folder on your PC). The AI then answers knowing that folder's files, instructions and memory, and the chat is kept in the folder so you can carry on in another editor. **Open the project** in the same list opens its tab. See [Projects](help://projects).
+- Click the project name at the left, below the input, to pick a project (one folder on your PC). The AI then answers knowing that folder's files, instructions and memory, and the chat is kept in the folder so you can carry on in another editor. The small icon button next to the name, **Open the project**, opens its tab. See [Projects](help://projects).
 - With a project picked, the current chat's title appears at the top of the panel. Click it for this project's chat list and **New chat**.
 - The `@` list in the input shows "Files in this project" after the open documents.
 - A request with a project picked also sends that project's instructions (with `AGENTS.md` and `CLAUDE.md` at the top of the folder, which you can turn off in the project's settings), memory, shared content and list of file names, a short excerpt of each file the AI finds when it searches the folder, and the text of any file the AI reads, to the AI you are using.

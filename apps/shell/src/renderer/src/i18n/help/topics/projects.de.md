@@ -12,7 +12,7 @@ Ein Projekt öffnet sich in einem eigenen Tab. Dort halten Sie die Dokumente ein
 - Ein Projekt, dessen Ordner verschoben oder gelöscht wurde, erscheint abgeblendet als **Ordner fehlt**. Klicken Sie darauf und wählen Sie den verschobenen Ordner, um mit demselben Projekt weiterzuarbeiten.
 - Öffnen Sie ein Dokument aus einem Projektordner, ist dieses Projekt bereits gewählt. Stellen Sie das Dokument auf **Kein Projekt** um, bleibt es auch beim nächsten Öffnen dabei. Ein Projekt, das Sie für ein Dokument außerhalb des Ordners wählen, merkt sich das Dokument ebenfalls.
 - Das gewählte Projekt gilt ab der nächsten Anfrage in diesem Bereich. Wechseln Sie es mitten in einer Unterhaltung, beginnt eine neue; die bisherige bleibt, wo sie war.
-- **Projekt öffnen** in derselben Liste öffnet den Tab des gewählten Projekts.
+- Ist ein Projekt gewählt, steht neben seinem Namen eine kleine Schaltfläche, die nur ein Symbol zeigt. Zeigen Sie darauf, erscheint ihr Name **Projekt öffnen**. Sie öffnet den Tab des Projekts.
 
 ## Neues Projekt und Ordner hinzufügen
 
@@ -26,7 +26,7 @@ Ein Projekt öffnet sich in einem eigenen Tab. Dort halten Sie die Dokumente ein
 
 Öffnen Sie ein Projekt unter **Projekte** auf der Startseite oder mit **Projekt öffnen** in einem KI-Bereich. Links steht der Projektchat, in der Mitte stehen Ihre Dokumente.
 
-- **Dokumente, die Sie erstellen**, werden aneinander angeglichen. Beim ersten Mal fragt der Tab, welche das sein sollen. Mit **Überspringen** verschieben Sie die Auswahl, die Schaltfläche **Dokumente** öffnet sie wieder. Danach kommen Dokumente, die die KI in diesem Projekt erstellt, und Dokumente des Ordners, die Sie in der App bearbeiten und speichern, von selbst dazu.
+- **Dokumente, die Sie erstellen**, werden aneinander angeglichen. Beim ersten Mal fragt der Tab, welche das sein sollen. Mit **Überspringen** verschieben Sie die Auswahl. Solange weniger als zwei Dokumente gewählt sind, öffnet **Dokumente wählen** unter **Gemeinsame Inhalte** sie wieder, danach die Schaltfläche **Dokumente**. Nach der Auswahl kommen Dokumente, die die KI in diesem Projekt erstellt, und Dokumente des Ordners, die Sie in der App bearbeiten und speichern, von selbst dazu.
 - **Referenzdokumente** sind die übrigen Dateien. Beim Angleichen werden sie nie geändert. Ziehen Sie eine Zeile oder nutzen Sie ihr Menü, um ein Dokument in die andere Liste zu verschieben. Es bleibt, wo Sie es ablegen.
 - Jede Zeile zeigt, was noch zu tun ist: alte Stellen, geänderte Stellen zum Prüfen oder **Angleichen nicht möglich** mit dem Grund, etwa ein Kennwort, nicht gespeicherte Änderungen oder ein anderes Programm, das die Datei verwendet. Die Startseite zeigt diese Zahlen neben dem Namen des Projekts.
 - Sie können den Tab in der geteilten Ansicht neben ein Dokument stellen, aber nicht in ein eigenes Fenster verschieben.
@@ -71,7 +71,7 @@ Zum Schluss liest die App die Dokumente noch einmal und nennt, was übrig ist. N
 ## Wenn Sie einen Wert in einem Dokument ändern
 
 - Ändern Sie einen gemeinsamen Wert von Hand in einem der Dokumente, die Sie erstellen, und speichern Sie es, sagt eine Zeile über dem Dokument, wie viele alte Stellen die anderen noch haben.
-- **Stellen zum Angleichen anzeigen** übernimmt Ihren Wert in die gemeinsamen Inhalte und öffnet die Stellen. **Nur in diesem Dokument** lässt die anderen Dokumente unverändert. Schließen Sie die Zeile, bleibt beim Dokument im Tab des Projekts **Anders geschrieben** mit **Entscheiden** stehen.
+- **Stellen zum Angleichen anzeigen** übernimmt Ihren Wert in die gemeinsamen Inhalte und öffnet die Stellen. **Nur in diesem Dokument** lässt die anderen Dokumente unverändert. Schließen Sie die Zeile, bleibt beim Dokument im Tab des Projekts **Anderer Wert hier** mit **Entscheiden** stehen.
 - Ctrl+F6 führt vom Dokument zu dieser Zeile, Esc zurück.
 - Ein Betrag, den Sie in einer Excel-Zelle als bloße Zahl ohne Währung ändern, wird nicht bemerkt. Ändern Sie die gemeinsamen Inhalte dann selbst.
 
@@ -127,5 +127,5 @@ Zum Schluss liest die App die Dokumente noch einmal und nennt, was übrig ist. N
 - Was Sie in einer Unterhaltung eingeben, kann in den Erinnerungen landen. Um etwas herauszuhalten, löschen Sie es mit **Löschen** in der Zeile „Gemerkt“, oder schalten Sie die Erinnerungen ab.
 - Wählen Sie einen synchronisierten Ordner als Projekt, werden dessen Anweisungen, Erinnerungen und Unterhaltungen ebenfalls zu diesem Dienst hochgeladen. Die App weist Sie einmal darauf hin, wenn Sie ihn zum ersten Mal wählen.
 - In einem freigegebenen Ordner, den mehrere Personen nutzen, können sich Erinnerungen und Unterhaltungen vermischen.
-- In einem Ordner, in den die App nicht schreiben kann, etwa einem schreibgeschützten, funktionieren Anweisungen und das Lesen von Dateien weiterhin, Unterhaltungen und Erinnerungen werden aber nicht gespeichert. Der KI-Bereich weist Sie darauf hin.
-- Das Agentenfenster nutzt noch keine Projekte. Ein Agent kann auch die Dateien im `.ieumoffice` eines Ordners ändern; verwenden Sie daher in einem Ordner mit Material, das Sie nicht kennen, eine der Arbeitsweisen, die vorher fragen. Siehe [Agentenmodus](help://agent-mode).
+- In einem Ordner, in den die App nicht schreiben kann, etwa einem schreibgeschützten, funktionieren Anweisungen und das Lesen von Dateien weiterhin, Unterhaltungen und Erinnerungen werden aber nicht gespeichert. Der KI-Bereich weist Sie darauf hin. Auch die gemeinsamen Inhalte und die Dokumentlisten lassen sich in einem solchen Ordner nicht ändern.
+- Das Agentenfenster nutzt noch keine Projekte. Die App hindert einen Agenten daran, die Dateien im `.ieumoffice` eines Ordners zu lesen oder zu ändern, kann aber nicht alles verhindern, was ein Befehl tut. Verwenden Sie daher in einem Ordner mit Material, das Sie nicht kennen, eine der Arbeitsweisen, die vorher fragen. Siehe [Agentenmodus](help://agent-mode).

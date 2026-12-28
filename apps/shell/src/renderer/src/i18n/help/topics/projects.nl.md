@@ -12,7 +12,7 @@ Een project opent in een eigen tabblad. Daar houd je de documenten van één klu
 - Een project waarvan de map is verplaatst of verwijderd, staat gedimd als **Map ontbreekt**. Klik erop en kies de verplaatste map om met hetzelfde project verder te gaan.
 - Open je een document dat in een projectmap staat, dan is dat project al gekozen. Zet je dat document op **Geen project**, dan blijft dat zo de volgende keer dat je het opent. Een project dat je kiest voor een document buiten de map, wordt ook voor dat document onthouden.
 - Het gekozen project geldt vanaf het volgende verzoek in dat paneel. Wissel je midden in een chat, dan begint er een nieuwe chat; de chat waar je in zat blijft staan waar hij stond.
-- **Het project openen**, in dezelfde lijst, opent het tabblad van het gekozen project.
+- Als er een project is gekozen, staat naast de naam een kleine knop met alleen een pictogram. Wijs die aan om de naam te zien: **Het project openen**. De knop opent het tabblad van het project.
 
 ## Nieuw project en Map toevoegen
 
@@ -26,7 +26,7 @@ Een project opent in een eigen tabblad. Daar houd je de documenten van één klu
 
 Open een project via **Projecten** op Start of met **Het project openen** in een AI-paneel. Links staat de projectchat en in het midden staan je documenten.
 
-- **Documenten die je maakt** worden onderling gelijk gehouden. De eerste keer vraagt het tabblad welke dat zijn. Met **Overslaan** stel je dat uit, en de knop **Documenten** opent de keuze weer. Daarna komen documenten die de AI in dit project maakt, en documenten uit de map die je in de app bewerkt en opslaat, er vanzelf bij.
+- **Documenten die je maakt** worden onderling gelijk gehouden. De eerste keer vraagt het tabblad welke dat zijn. Met **Overslaan** stel je dat uit. Zolang er minder dan twee zijn gekozen, opent **Documenten kiezen** onder **Gemeenschappelijke inhoud** de keuze weer, daarna de knop **Documenten**. Na het kiezen komen documenten die de AI in dit project maakt, en documenten uit de map die je in de app bewerkt en opslaat, er vanzelf bij.
 - **Referentiedocumenten** zijn de overige bestanden. Bij het gelijktrekken worden ze nooit gewijzigd. Sleep een rij of gebruik het menu ervan om een document naar de andere lijst te verplaatsen. Het blijft staan waar je het neerzet.
 - Elke rij zegt wat er nog te doen is: oude plekken, gewijzigde plekken om te controleren, of **Kan niet gelijkgetrokken worden** met de reden, zoals een wachtwoord, wijzigingen die niet zijn opgeslagen of een ander programma dat het bestand gebruikt. Start toont die aantallen naast de naam van het project.
 - Je kunt het tabblad in een gesplitste weergave naast een document zetten, maar niet naar een eigen venster verplaatsen.
@@ -71,7 +71,7 @@ Na afloop leest de app de documenten opnieuw en zegt ze wat er over is. Naar het
 ## Als je een waarde in een document wijzigt
 
 - Wijzig je met de hand een gemeenschappelijke waarde in een van de documenten die je maakt en sla je het op, dan zegt een regel boven het document hoeveel oude plekken de andere nog hebben.
-- **Plekken om gelijk te trekken bekijken** neemt jouw waarde over in de gemeenschappelijke inhoud en opent de plekken. **Alleen in dit document** laat de andere documenten met rust. Sluit je de regel, dan staat bij het document in het tabblad van het project **Anders geschreven** met **Kiezen**.
+- **Plekken om gelijk te trekken bekijken** neemt jouw waarde over in de gemeenschappelijke inhoud en opent de plekken. **Alleen in dit document** laat de andere documenten met rust. Sluit je de regel, dan staat bij het document in het tabblad van het project **Andere waarde hier** met **Kiezen**.
 - Ctrl+F6 gaat van het document naar die regel, en Esc gaat terug.
 - Een bedrag dat je in een Excel-cel wijzigt als gewoon getal, zonder valuta, wordt niet opgemerkt. Wijzig de gemeenschappelijke inhoud dan zelf.
 
@@ -127,5 +127,5 @@ Na afloop leest de app de documenten opnieuw en zegt ze wat er over is. Naar het
 - Wat je in een chat typt, kan in het geheugen terechtkomen. Wil je iets erbuiten houden, verwijder het dan met **Wissen** op de regel 'Onthouden' of zet het geheugen uit.
 - Kies je een gesynchroniseerde map als project, dan worden de instructies, het geheugen en de chats ook naar die dienst geüpload. De app meldt dat één keer, de eerste keer dat je de map kiest.
 - In een gedeelde map die door meerdere mensen wordt gebruikt, kunnen geheugen en chats door elkaar raken.
-- In een map waarin de app niet kan schrijven, zoals een alleen-lezen map, werken instructies en bestanden lezen nog, maar worden chats en geheugen niet opgeslagen. Het AI-paneel meldt dat.
-- Het agentvenster gebruikt nog geen projecten. Een agent kan ook de bestanden in de map `.ieumoffice` wijzigen, dus gebruik in een map met materiaal dat je niet kent een van de manieren die eerst vragen. Zie [Agentmodus](help://agent-mode).
+- In een map waarin de app niet kan schrijven, zoals een alleen-lezen map, werken instructies en bestanden lezen nog, maar worden chats en geheugen niet opgeslagen. Het AI-paneel meldt dat. Ook de gemeenschappelijke inhoud en de documentlijsten kun je in zo'n map niet wijzigen.
+- Het agentvenster gebruikt nog geen projecten. De app voorkomt dat een agent de bestanden in de map `.ieumoffice` leest of wijzigt, maar kan niet alles tegenhouden wat een opdracht doet. Gebruik daarom in een map met materiaal dat je niet kent een van de manieren die eerst vragen. Zie [Agentmodus](help://agent-mode).

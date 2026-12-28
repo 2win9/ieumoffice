@@ -12,7 +12,7 @@ Um projeto abre em sua própria aba, onde você mantém coerentes os documentos 
 - Um projeto cuja pasta foi movida ou apagada aparece esmaecido como **Pasta não encontrada**. Clique nele e escolha a pasta no novo lugar para continuar com o mesmo projeto.
 - Ao abrir um documento que está dentro da pasta de um projeto, esse projeto já vem escolhido. Se você mudar esse documento para **Sem projeto**, ele continua assim da próxima vez que for aberto. O projeto que você escolher para um documento fora da pasta também fica guardado para esse documento.
 - O projeto escolhido vale a partir do próximo pedido daquele painel. Trocá-lo no meio de uma conversa começa uma conversa nova; a conversa em que você estava continua onde estava.
-- **Abrir o projeto**, na mesma lista, abre a aba do projeto escolhido.
+- Quando há um projeto escolhido, ao lado do nome fica um botão pequeno só com um ícone. Passe o mouse sobre ele para ver o nome, **Abrir o projeto**. Ele abre a aba do projeto.
 
 ## Novo projeto e Adicionar pasta
 
@@ -26,7 +26,7 @@ Um projeto abre em sua própria aba, onde você mantém coerentes os documentos 
 
 Abra um projeto em **Projetos** no Início ou com **Abrir o projeto** em um painel de IA. À esquerda fica a conversa do projeto e, no centro, seus documentos.
 
-- **Documentos que você prepara**: os que ficam coerentes entre si. Na primeira vez, a aba pede que você os escolha. **Pular** deixa para depois, e o botão **Documentos** abre a escolha de novo. Depois disso, os documentos que a IA cria neste projeto e os da pasta que você edita e salva no app entram sozinhos.
+- **Documentos que você prepara**: os que ficam coerentes entre si. Na primeira vez, a aba pede que você os escolha. **Pular** deixa para depois. Enquanto houver menos de dois escolhidos, **Escolher documentos**, em **Conteúdo comum**, abre a escolha de novo; a partir daí, é o botão **Documentos**. Feita a escolha, os documentos que a IA cria neste projeto e os da pasta que você edita e salva no app entram sozinhos.
 - **Documentos de referência**: os outros arquivos. A uniformização nunca os altera. Para passar um documento de uma lista para a outra, arraste a linha ou use o menu dela. Ele fica onde você o colocar.
 - Cada linha diz o que falta fazer: lugares antigos, lugares alterados a verificar, ou **Não dá para uniformizar** e o motivo, como uma senha, alterações não salvas ou outro programa usando o arquivo. O Início mostra esses números ao lado do nome do projeto.
 - Você pode deixar a aba ao lado de um documento na tela dividida, mas não movê-la para uma janela separada.
@@ -71,7 +71,7 @@ No fim, o app lê os documentos de novo e diz o que sobrou. Ele não procura o q
 ## Quando você altera um valor em um documento
 
 - Se você altera à mão um valor comum em um dos documentos que prepara e o salva, uma linha acima do documento diz quantos lugares antigos ainda restam nos outros.
-- **Ver lugares a uniformizar** leva seu valor para o conteúdo comum e abre os lugares. **Só neste documento** deixa os outros documentos como estão. Se você fechar a linha, o documento mostra na aba do projeto **Escrito de outra forma** com **Decidir**.
+- **Ver lugares a uniformizar** leva seu valor para o conteúdo comum e abre os lugares. **Só neste documento** deixa os outros documentos como estão. Se você fechar a linha, o documento mostra na aba do projeto **Valor diferente aqui** com **Decidir**.
 - Ctrl+F6 vai do documento para essa linha, e Esc volta.
 - Um valor alterado em uma célula do Excel como simples número, sem moeda, não é percebido. Altere você mesmo o conteúdo comum.
 
@@ -127,5 +127,5 @@ No fim, o app lê os documentos de novo e diz o que sobrou. Ele não procura o q
 - O que você digita em uma conversa pode ir parar na memória. Para deixar algo de fora, apague com **Apagar** na linha "Memorizado" ou desative a memória.
 - Se você escolher uma pasta sincronizada como projeto, as instruções, a memória e as conversas também são enviadas para esse serviço. O app avisa uma vez, na primeira vez que você a escolhe.
 - Em uma pasta compartilhada usada por várias pessoas, a memória e as conversas podem se misturar.
-- Em uma pasta onde o app não consegue gravar, como uma pasta somente leitura, as instruções e a leitura de arquivos continuam funcionando, mas as conversas e a memória não são salvas. O painel de IA avisa.
-- A janela do agente ainda não usa projetos. Um agente também pode alterar os arquivos da pasta `.ieumoffice`, então, em uma pasta com material que você não conhece, use um dos modos que perguntam antes. Veja [Modo agente](help://agent-mode).
+- Em uma pasta onde o app não consegue gravar, como uma pasta somente leitura, as instruções e a leitura de arquivos continuam funcionando, mas as conversas e a memória não são salvas. O painel de IA avisa. Em uma pasta assim, também não é possível alterar o conteúdo comum nem as listas de documentos.
+- A janela do agente ainda não usa projetos. O app impede que um agente leia ou altere os arquivos da pasta `.ieumoffice`, mas não consegue impedir tudo o que um comando faz. Por isso, em uma pasta com material que você não conhece, use um dos modos que perguntam antes. Veja [Modo agente](help://agent-mode).

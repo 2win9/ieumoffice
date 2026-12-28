@@ -12,7 +12,7 @@ Un projet s’ouvre dans son propre onglet, où vous gardez cohérents les docum
 - Un projet dont le dossier a été déplacé ou supprimé apparaît en grisé avec la mention **Dossier introuvable**. Cliquez dessus et choisissez le dossier à son nouvel emplacement pour continuer avec le même projet.
 - Quand vous ouvrez un document situé dans un dossier de projet, ce projet est déjà choisi. Si vous passez ce document sur **Sans projet**, il le reste à sa prochaine ouverture. Un projet choisi pour un document hors du dossier est lui aussi mémorisé pour ce document.
 - Le projet choisi s’applique à partir de la requête suivante dans ce panneau. En changer en pleine conversation en démarre une nouvelle ; celle que vous aviez reste à sa place.
-- **Ouvrir le projet**, dans la même liste, ouvre l’onglet du projet choisi.
+- Quand un projet est choisi, un petit bouton ne portant qu’une icône se trouve à côté de son nom. Pointez-le pour voir son nom, **Ouvrir le projet**. Il ouvre l’onglet du projet.
 
 ## Nouveau projet et Ajouter un dossier
 
@@ -26,7 +26,7 @@ Un projet s’ouvre dans son propre onglet, où vous gardez cohérents les docum
 
 Ouvrez un projet depuis **Projets** sur l’Accueil, ou avec **Ouvrir le projet** dans un panneau IA. La conversation du projet est à gauche et vos documents sont au centre.
 
-- **Documents que vous créez** : les documents à garder cohérents entre eux. La première fois, l’onglet vous demande de les choisir. **Passer** remet ce choix à plus tard, et le bouton **Documents** le rouvre. Une fois le choix fait, les documents créés par l’IA dans ce projet et ceux du dossier que vous modifiez et enregistrez dans l’application s’ajoutent d’eux-mêmes.
+- **Documents que vous créez** : les documents à garder cohérents entre eux. La première fois, l’onglet vous demande de les choisir. **Passer** remet ce choix à plus tard. Tant que moins de deux documents sont choisis, **Choisir les documents**, sous **Contenu commun**, le rouvre ; ensuite, c’est le bouton **Documents**. Une fois le choix fait, les documents créés par l’IA dans ce projet et ceux du dossier que vous modifiez et enregistrez dans l’application s’ajoutent d’eux-mêmes.
 - **Documents de référence** : les autres fichiers. L’harmonisation ne les modifie jamais. Pour passer un document d’une liste à l’autre, faites glisser sa ligne ou utilisez son menu. Il reste là où vous l’avez mis.
 - Chaque ligne indique ce qu’il reste à faire : anciens endroits, endroits modifiés à vérifier, ou **Harmonisation impossible** avec la raison, par exemple un mot de passe, des modifications non enregistrées ou un autre programme qui utilise le fichier. L’Accueil affiche ces nombres à côté du nom du projet.
 - Vous pouvez afficher cet onglet à côté d’un document en vue partagée, mais pas le déplacer dans une fenêtre à part.
@@ -71,7 +71,7 @@ Le **Contenu commun** réunit ce que plusieurs documents ont en commun : dates, 
 ## Quand vous changez une valeur dans un document
 
 - Si vous changez à la main une valeur commune dans l’un des documents que vous créez et que vous l’enregistrez, une ligne au-dessus du document indique combien d’anciens endroits restent dans les autres.
-- **Voir les endroits à harmoniser** reprend votre valeur dans le contenu commun et ouvre les endroits. **Seulement dans ce document** laisse les autres documents tels quels. Si vous fermez la ligne, le document garde dans l’onglet du projet la mention **Écrit autrement** avec **Décider**.
+- **Voir les endroits à harmoniser** reprend votre valeur dans le contenu commun et ouvre les endroits. **Seulement dans ce document** laisse les autres documents tels quels. Si vous fermez la ligne, le document garde dans l’onglet du projet la mention **Valeur différente ici** avec **Décider**.
 - Ctrl+F6 va du document à cette ligne, et Échap y revient.
 - Un montant changé dans une cellule Excel en simple nombre, sans devise, n’est pas remarqué. Changez vous-même le contenu commun.
 
@@ -127,5 +127,5 @@ Le **Contenu commun** réunit ce que plusieurs documents ont en commun : dates, 
 - Ce que vous tapez dans une conversation peut se retrouver dans la mémoire. Pour écarter quelque chose, supprimez-le avec **Effacer** sur la ligne « Mémorisé », ou désactivez la mémoire.
 - Si vous choisissez un dossier synchronisé comme projet, ses consignes, sa mémoire et ses conversations sont aussi envoyées vers ce service. L’application vous le dit une fois, la première fois que vous le choisissez.
 - Dans un dossier partagé utilisé par plusieurs personnes, la mémoire et les conversations peuvent se mélanger.
-- Dans un dossier où l’application ne peut pas écrire, par exemple en lecture seule, les consignes et la lecture des fichiers fonctionnent toujours, mais les conversations et la mémoire ne sont pas enregistrées. Le panneau IA vous le signale.
-- La fenêtre de l’agent n’utilise pas encore les projets. Un agent peut aussi modifier les fichiers du dossier `.ieumoffice` d’un dossier ; dans un dossier dont vous ne connaissez pas le contenu, utilisez donc l’un des modes qui demandent d’abord. Voir [Mode agent](help://agent-mode).
+- Dans un dossier où l’application ne peut pas écrire, par exemple en lecture seule, les consignes et la lecture des fichiers fonctionnent toujours, mais les conversations et la mémoire ne sont pas enregistrées. Le panneau IA vous le signale. Dans un tel dossier, le contenu commun et les listes de documents ne peuvent pas non plus être modifiés.
+- La fenêtre de l’agent n’utilise pas encore les projets. L’application empêche un agent de lire ou de modifier les fichiers du dossier `.ieumoffice` d’un dossier, mais elle ne peut pas empêcher tout ce que fait une commande. Dans un dossier dont vous ne connaissez pas le contenu, utilisez donc l’un des modes qui demandent d’abord. Voir [Mode agent](help://agent-mode).
