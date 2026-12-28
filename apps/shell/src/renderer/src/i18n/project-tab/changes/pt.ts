@@ -9,6 +9,10 @@ export const pt = {
   changedTo: 'passou a ser',
 
   revertNote: 'O conteúdo comum mantém seu valor.',
+  openNote:
+    'Este documento está aberto. Ele será reaberto, e o histórico de desfazer e o que você estava digitando no painel de IA serão perdidos.',
+  openNoteNoAi:
+    'Este documento está aberto. Ele será reaberto, e o histórico de desfazer será perdido.',
   revert: 'Voltar atrás',
   ask: 'O que foi editado depois também será perdido.',
   askNo: 'Cancelar',

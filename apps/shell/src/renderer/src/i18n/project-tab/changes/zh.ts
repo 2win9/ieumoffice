@@ -9,6 +9,8 @@ export const zh = {
   changedTo: '已改为',
 
   revertNote: '共用内容的值保持不变。',
+  openNote: '这个文档正打开着。它会重新打开，撤销记录和 AI 面板中正在输入的内容会消失。',
+  openNoteNoAi: '这个文档正打开着。它会重新打开，撤销记录会消失。',
   revert: '还原',
   ask: '之后编辑的内容也会消失。',
   askNo: '取消',

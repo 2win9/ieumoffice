@@ -11,6 +11,6 @@ export const ko = {
   keep: '이 문서만 다르게',
   openFile: '{file} 열기',
   close: '닫기',
-  line: '공통 내용이 바뀌었습니다',
+  line: '문서에서 바뀐 공통 내용',
   reach: '{key}을(를) 누르면 이 알림으로 갑니다.',
 } satisfies Record<keyof typeof en, string>

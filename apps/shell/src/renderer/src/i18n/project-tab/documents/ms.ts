@@ -33,7 +33,7 @@ export const ms = {
   edited: 'Disunting: {when}',
   old: '{count} tempat lama',
   showOld: 'Lihat tempat yang perlu diselaraskan',
-  differs: 'Ditulis secara berbeza: {names}',
+  differs: 'Nilai berbeza di sini: {names}',
   differsAsk: 'Tentukan',
   differsAlign: 'Lihat tempat yang perlu diselaraskan',
   differsKeep: 'Hanya dalam dokumen ini',

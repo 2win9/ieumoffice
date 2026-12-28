@@ -33,7 +33,7 @@ export const tr = {
   edited: 'Düzenlendi: {when}',
   old: '{count} eski yer',
   showOld: 'Güncellenecek yerleri görüntüle',
-  differs: 'Farklı yazılmış: {names}',
+  differs: 'Buradaki değer farklı: {names}',
   differsAsk: 'Karar ver',
   differsAlign: 'Güncellenecek yerleri görüntüle',
   differsKeep: 'Yalnızca bu belgede',

@@ -37,7 +37,7 @@ export const ar = {
   edited: 'عُدّل: {when}',
   old: '{count, plural, zero {# موضع قديم} one {موضع قديم واحد} two {موضعان قديمان} few {# مواضع قديمة} many {# موضعًا قديمًا} other {# موضع قديم}}',
   showOld: 'عرض المواضع المطلوب توحيدها',
-  differs: 'مكتوب بشكل مختلف: {names}',
+  differs: 'قيمة مختلفة هنا: {names}',
   differsAsk: 'اتخاذ قرار',
   differsAlign: 'عرض المواضع المطلوب توحيدها',
   differsKeep: 'في هذا المستند فقط',

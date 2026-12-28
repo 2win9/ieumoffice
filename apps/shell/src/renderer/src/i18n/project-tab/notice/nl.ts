@@ -11,6 +11,6 @@ export const nl = {
   keep: 'Alleen in dit document',
   openFile: '{file} openen',
   close: 'Sluiten',
-  line: 'Gemeenschappelijke inhoud gewijzigd',
+  line: 'Gemeenschappelijke inhoud gewijzigd in dit document',
   reach: 'Druk op {key} om naar deze melding te gaan.',
 } satisfies Record<keyof typeof en, string>

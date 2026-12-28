@@ -33,7 +33,7 @@ export const fr = {
   edited: 'Modifié : {when}',
   old: '{count, plural, one {# ancien contenu} other {# anciens contenus}}',
   showOld: 'Voir les endroits à harmoniser',
-  differs: 'Écrit autrement : {names}',
+  differs: 'Valeur différente ici : {names}',
   differsAsk: 'Décider',
   differsAlign: 'Voir les endroits à harmoniser',
   differsKeep: 'Seulement dans ce document',

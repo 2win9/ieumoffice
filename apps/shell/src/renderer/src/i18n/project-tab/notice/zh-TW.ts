@@ -10,6 +10,6 @@ export const zhTW = {
   keep: '僅此文件不同',
   openFile: '開啟 {file}',
   close: '關閉',
-  line: '共用內容已變更',
+  line: '此文件中變更的共用內容',
   reach: '按 {key} 可前往此提示。',
 } satisfies Record<keyof typeof en, string>

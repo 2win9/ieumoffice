@@ -35,7 +35,7 @@ export const pl = {
   edited: 'Edytowano: {when}',
   old: '{count, plural, one {# stare miejsce} few {# stare miejsca} many {# starych miejsc}}',
   showOld: 'Pokaż miejsca do ujednolicenia',
-  differs: 'Zapisano inaczej: {names}',
+  differs: 'Tu jest inna wartość: {names}',
   differsAsk: 'Zdecyduj',
   differsAlign: 'Pokaż miejsca do ujednolicenia',
   differsKeep: 'Tylko w tym dokumencie',

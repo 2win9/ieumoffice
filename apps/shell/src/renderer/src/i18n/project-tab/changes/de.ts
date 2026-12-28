@@ -9,6 +9,10 @@ export const de = {
   changedTo: 'wurde zu',
 
   revertNote: 'Die gemeinsamen Inhalte behalten ihren Wert.',
+  openNote:
+    'Dieses Dokument ist geöffnet. Es wird neu geöffnet. Dabei gehen der Rückgängig-Verlauf und Ihr angefangener Text im KI-Bereich verloren.',
+  openNoteNoAi:
+    'Dieses Dokument ist geöffnet. Es wird neu geöffnet. Dabei geht der Rückgängig-Verlauf verloren.',
   revert: 'Zurücknehmen',
   ask: 'Was danach bearbeitet wurde, geht ebenfalls verloren.',
   askNo: 'Abbrechen',

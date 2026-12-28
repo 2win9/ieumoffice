@@ -32,7 +32,7 @@ export const zhTW = {
   edited: '編輯於 {when}',
   old: '{count} 處舊內容',
   showOld: '檢視待統一的位置',
-  differs: '寫法不同：{names}',
+  differs: '值不同：{names}',
   differsAsk: '決定',
   differsAlign: '檢視待統一的位置',
   differsKeep: '僅此文件不同',

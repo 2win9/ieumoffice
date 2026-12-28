@@ -10,6 +10,6 @@ export const tr = {
   keep: 'Yalnızca bu belgede',
   openFile: '{file} dosyasını aç',
   close: 'Kapat',
-  line: 'Ortak içerik değişti',
+  line: 'Bu belgede değişen ortak içerik',
   reach: 'Bu iletiye gitmek için {key} tuşlarına basın.',
 } satisfies Record<keyof typeof en, string>

@@ -31,7 +31,7 @@ export const en = {
   edited: 'Edited {when}',
   old: '{count, plural, one {# old place} other {# old places}}',
   showOld: 'View places to align',
-  differs: 'Written differently: {names}',
+  differs: 'Another value here: {names}',
   differsAsk: 'Decide',
   differsAlign: 'View places to align',
   differsKeep: 'Only in this document',

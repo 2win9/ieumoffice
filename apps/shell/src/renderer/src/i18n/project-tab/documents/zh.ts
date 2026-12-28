@@ -32,7 +32,7 @@ export const zh = {
   edited: '编辑于 {when}',
   old: '{count} 处旧内容',
   showOld: '查看待统一的位置',
-  differs: '写法不同：{names}',
+  differs: '值不同：{names}',
   differsAsk: '决定',
   differsAlign: '查看待统一的位置',
   differsKeep: '仅此文档不同',

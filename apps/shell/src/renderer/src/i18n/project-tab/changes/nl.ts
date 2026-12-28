@@ -9,6 +9,10 @@ export const nl = {
   changedTo: 'gewijzigd in',
 
   revertNote: 'De gemeenschappelijke inhoud houdt zijn waarde.',
+  openNote:
+    'Dit document is geopend. Het wordt opnieuw geopend. Daarbij verdwijnen de geschiedenis voor ongedaan maken en wat je in het AI-paneel aan het typen was.',
+  openNoteNoAi:
+    'Dit document is geopend. Het wordt opnieuw geopend. Daarbij verdwijnt de geschiedenis voor ongedaan maken.',
   revert: 'Terugdraaien',
   ask: 'Wat daarna is bewerkt, gaat ook verloren.',
   askNo: 'Annuleren',

@@ -33,7 +33,7 @@ export const pt = {
   edited: 'Editado: {when}',
   old: '{count, plural, one {# conteúdo antigo} other {# conteúdos antigos}}',
   showOld: 'Ver lugares a uniformizar',
-  differs: 'Escrito de outra forma: {names}',
+  differs: 'Valor diferente aqui: {names}',
   differsAsk: 'Decidir',
   differsAlign: 'Ver lugares a uniformizar',
   differsKeep: 'Só neste documento',

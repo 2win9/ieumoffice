@@ -33,7 +33,7 @@ export const hi = {
   edited: 'संपादित: {when}',
   old: '{count, plural, one {# पुरानी जगह} other {# पुरानी जगहें}}',
   showOld: 'अपडेट करने की जगहें देखें',
-  differs: 'अलग लिखा है: {names}',
+  differs: 'यहाँ मान अलग है: {names}',
   differsAsk: 'तय करें',
   differsAlign: 'अपडेट करने की जगहें देखें',
   differsKeep: 'केवल इस दस्तावेज़ में',

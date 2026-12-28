@@ -10,6 +10,6 @@ export const ja = {
   keep: 'この文書だけ別にする',
   openFile: '{file} を開く',
   close: '閉じる',
-  line: '共通の内容が変わりました',
+  line: 'この文書で変わった共通の内容',
   reach: '{key} を押すと、このお知らせに移動します。',
 } satisfies Record<keyof typeof en, string>

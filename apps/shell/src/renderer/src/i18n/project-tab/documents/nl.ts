@@ -33,7 +33,7 @@ export const nl = {
   edited: 'Bewerkt: {when}',
   old: '{count, plural, one {# oude plek} other {# oude plekken}}',
   showOld: 'Plekken om gelijk te trekken bekijken',
-  differs: 'Anders geschreven: {names}',
+  differs: 'Andere waarde hier: {names}',
   differsAsk: 'Kiezen',
   differsAlign: 'Plekken om gelijk te trekken bekijken',
   differsKeep: 'Alleen in dit document',

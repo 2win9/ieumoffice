@@ -33,7 +33,7 @@ export const de = {
   edited: 'Bearbeitet: {when}',
   old: '{count, plural, one {# alte Stelle} other {# alte Stellen}}',
   showOld: 'Stellen zum Angleichen anzeigen',
-  differs: 'Anders geschrieben: {names}',
+  differs: 'Anderer Wert hier: {names}',
   differsAsk: 'Entscheiden',
   differsAlign: 'Stellen zum Angleichen anzeigen',
   differsKeep: 'Nur in diesem Dokument',

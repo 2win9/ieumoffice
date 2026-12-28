@@ -9,6 +9,10 @@ export const pl = {
   changedTo: 'zmieniono na',
 
   revertNote: 'Wartość we wspólnych treściach pozostanie bez zmian.',
+  openNote:
+    'Ten dokument jest otwarty. Otworzy się ponownie, a jego historia cofania i tekst wpisywany w panelu AI przepadną.',
+  openNoteNoAi:
+    'Ten dokument jest otwarty. Otworzy się ponownie, a jego historia cofania przepadnie.',
   revert: 'Wycofaj',
   ask: 'To, co zmieniono później, też przepadnie.',
   askNo: 'Anuluj',

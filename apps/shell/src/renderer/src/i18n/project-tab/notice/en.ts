@@ -9,6 +9,6 @@ export const en = {
   keep: 'Only in this document',
   openFile: 'Open {file}',
   close: 'Close',
-  line: 'Shared content changed',
+  line: 'Shared content changed in this document',
   reach: 'Press {key} to go to this message.',
 }

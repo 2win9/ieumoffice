@@ -10,6 +10,6 @@ export const zh = {
   keep: '仅此文档不同',
   openFile: '打开 {file}',
   close: '关闭',
-  line: '共用内容已更改',
+  line: '此文档中更改的共用内容',
   reach: '按 {key} 可转到此提示。',
 } satisfies Record<keyof typeof en, string>

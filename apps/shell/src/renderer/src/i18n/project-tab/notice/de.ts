@@ -11,6 +11,6 @@ export const de = {
   keep: 'Nur in diesem Dokument',
   openFile: '{file} öffnen',
   close: 'Schließen',
-  line: 'Gemeinsame Inhalte geändert',
+  line: 'In diesem Dokument geänderte gemeinsame Inhalte',
   reach: 'Mit {key} gelangen Sie zu dieser Meldung.',
 } satisfies Record<keyof typeof en, string>

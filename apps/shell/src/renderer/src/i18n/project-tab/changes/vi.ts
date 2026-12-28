@@ -9,6 +9,9 @@ export const vi = {
   changedTo: 'đã đổi thành',
 
   revertNote: 'Giá trị trong nội dung dùng chung vẫn giữ nguyên.',
+  openNote:
+    'Tài liệu này đang mở. Tài liệu sẽ được mở lại, nên lịch sử hoàn tác và nội dung bạn đang gõ trong bảng AI sẽ mất.',
+  openNoteNoAi: 'Tài liệu này đang mở. Tài liệu sẽ được mở lại, nên lịch sử hoàn tác sẽ mất.',
   revert: 'Quay lại như trước',
   ask: 'Những gì sửa sau đó cũng sẽ mất.',
   askNo: 'Hủy',

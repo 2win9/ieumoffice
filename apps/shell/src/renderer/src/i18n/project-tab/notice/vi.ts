@@ -10,6 +10,6 @@ export const vi = {
   keep: 'Chỉ trong tài liệu này',
   openFile: 'Mở {file}',
   close: 'Đóng',
-  line: 'Nội dung dùng chung đã đổi',
+  line: 'Nội dung dùng chung đã đổi trong tài liệu này',
   reach: 'Nhấn {key} để đến thông báo này.',
 } satisfies Record<keyof typeof en, string>

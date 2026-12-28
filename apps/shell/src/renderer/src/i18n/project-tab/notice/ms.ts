@@ -10,6 +10,6 @@ export const ms = {
   keep: 'Hanya dalam dokumen ini',
   openFile: 'Buka {file}',
   close: 'Tutup',
-  line: 'Kandungan bersama berubah',
+  line: 'Kandungan bersama yang diubah dalam dokumen ini',
   reach: 'Tekan {key} untuk pergi ke mesej ini.',
 } satisfies Record<keyof typeof en, string>

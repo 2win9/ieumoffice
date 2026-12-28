@@ -33,7 +33,7 @@ export const ru = {
   edited: 'Изменено: {when}',
   old: '{count, plural, one {# старое место} few {# старых места} many {# старых мест}}',
   showOld: 'Показать места для обновления',
-  differs: 'Записано иначе: {names}',
+  differs: 'Здесь другое значение: {names}',
   differsAsk: 'Решить',
   differsAlign: 'Показать места для обновления',
   differsKeep: 'Только в этом документе',

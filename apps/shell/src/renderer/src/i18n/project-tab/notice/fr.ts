@@ -11,6 +11,6 @@ export const fr = {
   keep: 'Seulement dans ce document',
   openFile: 'Ouvrir {file}',
   close: 'Fermer',
-  line: 'Contenu commun modifié',
+  line: 'Contenu commun modifié dans ce document',
   reach: 'Appuyez sur {key} pour accéder à ce message.',
 } satisfies Record<keyof typeof en, string>

@@ -33,7 +33,7 @@ export const id = {
   edited: 'Diedit: {when}',
   old: '{count} tempat lama',
   showOld: 'Lihat tempat yang perlu diselaraskan',
-  differs: 'Ditulis berbeda: {names}',
+  differs: 'Nilai berbeda di sini: {names}',
   differsAsk: 'Tentukan',
   differsAlign: 'Lihat tempat yang perlu diselaraskan',
   differsKeep: 'Hanya di dokumen ini',

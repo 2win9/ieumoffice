@@ -9,6 +9,10 @@ export const ms = {
   changedTo: 'diubah kepada',
 
   revertNote: 'Nilai dalam kandungan bersama kekal.',
+  openNote:
+    'Dokumen ini sedang terbuka. Dokumen akan dibuka semula, jadi sejarah buat asal dan teks yang sedang anda taip dalam panel AI akan hilang.',
+  openNoteNoAi:
+    'Dokumen ini sedang terbuka. Dokumen akan dibuka semula, jadi sejarah buat asal akan hilang.',
   revert: 'Kembalikan',
   ask: 'Yang disunting selepas itu juga akan hilang.',
   askNo: 'Batal',

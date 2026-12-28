@@ -33,7 +33,7 @@ export const ja = {
   edited: '編集: {when}',
   old: '古い内容 {count} か所',
   showOld: 'そろえる箇所を表示',
-  differs: '書き方が違います: {names}',
+  differs: '値が違います: {names}',
   differsAsk: '決める',
   differsAlign: 'そろえる箇所を表示',
   differsKeep: 'この文書だけ別にする',

@@ -9,6 +9,10 @@ export const id = {
   changedTo: 'diubah menjadi',
 
   revertNote: 'Nilai di konten bersama tetap.',
+  openNote:
+    'Dokumen ini sedang terbuka. Dokumen akan dibuka ulang, sehingga riwayat urungkan dan teks yang sedang Anda ketik di panel AI akan hilang.',
+  openNoteNoAi:
+    'Dokumen ini sedang terbuka. Dokumen akan dibuka ulang, sehingga riwayat urungkan akan hilang.',
   revert: 'Kembalikan',
   ask: 'Yang diedit setelah itu juga akan hilang.',
   askNo: 'Batal',

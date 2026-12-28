@@ -11,6 +11,6 @@ export const ru = {
   keep: 'Только в этом документе',
   openFile: 'Открыть {file}',
   close: 'Закрыть',
-  line: 'Общие данные изменены',
+  line: 'Общие данные, изменённые в этом документе',
   reach: 'Нажмите {key}, чтобы перейти к этому сообщению.',
 } satisfies Record<keyof typeof en, string>

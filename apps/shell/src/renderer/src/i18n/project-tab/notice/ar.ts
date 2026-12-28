@@ -11,6 +11,6 @@ export const ar = {
   keep: 'في هذا المستند فقط',
   openFile: 'فتح {file}',
   close: 'إغلاق',
-  line: 'تغيّر المحتوى المشترك',
+  line: 'محتوى مشترك تغيّر في هذا المستند',
   reach: 'اضغط {key} للانتقال إلى هذه الرسالة.',
 } satisfies Record<keyof typeof en, string>

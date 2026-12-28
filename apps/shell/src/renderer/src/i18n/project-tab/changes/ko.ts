@@ -9,6 +9,8 @@ export const ko = {
   changedTo: '다음으로 바뀜:',
 
   revertNote: '되돌려도 공통 내용의 값은 그대로입니다.',
+  openNote: '열려 있는 문서입니다. 다시 열리면서 실행 취소 기록과 AI 창에 적던 글이 사라집니다.',
+  openNoteNoAi: '열려 있는 문서입니다. 다시 열리면서 실행 취소 기록이 사라집니다.',
   revert: '되돌리기',
   ask: '그 뒤에 고친 내용도 사라집니다.',
   askNo: '그만두기',

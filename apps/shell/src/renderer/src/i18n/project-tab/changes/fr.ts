@@ -9,6 +9,10 @@ export const fr = {
   changedTo: 'devenu',
 
   revertNote: 'Le contenu commun garde sa valeur.',
+  openNote:
+    'Ce document est ouvert. Il sera rouvert, et son historique d’annulation ainsi que ce que vous étiez en train d’écrire dans le panneau IA seront perdus.',
+  openNoteNoAi:
+    'Ce document est ouvert. Il sera rouvert, et son historique d’annulation sera perdu.',
   revert: 'Revenir en arrière',
   ask: 'Ce qui a été modifié ensuite sera aussi perdu.',
   askNo: 'Annuler',

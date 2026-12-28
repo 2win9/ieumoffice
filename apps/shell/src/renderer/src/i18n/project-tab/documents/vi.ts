@@ -33,7 +33,7 @@ export const vi = {
   edited: 'Đã sửa: {when}',
   old: '{count} chỗ cũ',
   showOld: 'Xem chỗ cần thống nhất',
-  differs: 'Ghi khác: {names}',
+  differs: 'Giá trị ở đây khác: {names}',
   differsAsk: 'Quyết định',
   differsAlign: 'Xem chỗ cần thống nhất',
   differsKeep: 'Chỉ trong tài liệu này',

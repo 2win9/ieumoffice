@@ -9,6 +9,9 @@ export const cs = {
   changedTo: 'změněno na',
 
   revertNote: 'Hodnota ve společném obsahu zůstane.',
+  openNote:
+    'Tento dokument je otevřený. Otevře se znovu a zmizí historie vracení změn i text rozepsaný v panelu AI.',
+  openNoteNoAi: 'Tento dokument je otevřený. Otevře se znovu a zmizí historie vracení změn.',
   revert: 'Vrátit před sjednocení',
   ask: 'Ztratí se i to, co jste upravili potom.',
   askNo: 'Zrušit',

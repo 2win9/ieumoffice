@@ -33,7 +33,7 @@ export const he = {
   edited: 'נערך: {when}',
   old: '{count, plural, one {מקום ישן אחד} two {שני מקומות ישנים} other {# מקומות ישנים}}',
   showOld: 'הצגת מקומות לעדכון',
-  differs: 'כתוב אחרת: {names}',
+  differs: 'ערך אחר כאן: {names}',
   differsAsk: 'להחליט',
   differsAlign: 'הצגת מקומות לעדכון',
   differsKeep: 'רק במסמך הזה',

@@ -11,6 +11,6 @@ export const hi = {
   keep: 'केवल इस दस्तावेज़ में',
   openFile: '{file} खोलें',
   close: 'बंद करें',
-  line: 'साझा सामग्री बदल गई',
+  line: 'इस दस्तावेज़ में बदली गई साझा सामग्री',
   reach: 'इस संदेश पर जाने के लिए {key} दबाएँ।',
 } satisfies Record<keyof typeof en, string>

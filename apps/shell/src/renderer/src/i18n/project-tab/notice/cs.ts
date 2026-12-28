@@ -11,6 +11,6 @@ export const cs = {
   keep: 'Jen v tomto dokumentu',
   openFile: 'Otevřít {file}',
   close: 'Zavřít',
-  line: 'Společný obsah se změnil',
+  line: 'Společný obsah změněný v tomto dokumentu',
   reach: 'Stisknutím {key} přejdete na tuto zprávu.',
 } satisfies Record<keyof typeof en, string>

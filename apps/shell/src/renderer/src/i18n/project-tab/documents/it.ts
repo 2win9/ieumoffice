@@ -33,7 +33,7 @@ export const it = {
   edited: 'Modificato: {when}',
   old: '{count, plural, one {# contenuto vecchio} other {# contenuti vecchi}}',
   showOld: 'Vedi i punti da uniformare',
-  differs: 'Scritto in modo diverso: {names}',
+  differs: 'Valore diverso qui: {names}',
   differsAsk: 'Decidi',
   differsAlign: 'Vedi i punti da uniformare',
   differsKeep: 'Solo in questo documento',

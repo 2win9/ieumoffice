@@ -10,6 +10,6 @@ export const id = {
   keep: 'Hanya di dokumen ini',
   openFile: 'Buka {file}',
   close: 'Tutup',
-  line: 'Konten bersama berubah',
+  line: 'Konten bersama yang diubah di dokumen ini',
   reach: 'Tekan {key} untuk membuka pesan ini.',
 } satisfies Record<keyof typeof en, string>

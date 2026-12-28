@@ -9,6 +9,9 @@ export const tr = {
   changedTo: 'yeni hâli',
 
   revertNote: 'Ortak içerikteki değer aynı kalır.',
+  openNote:
+    'Bu belge açık. Yeniden açılacak; geri alma geçmişi ve AI panelinde yazmakta olduğunuz metin kaybolacak.',
+  openNoteNoAi: 'Bu belge açık. Yeniden açılacak ve geri alma geçmişi kaybolacak.',
   revert: 'Eski hâline döndür',
   ask: 'Sonradan düzenlenenler de kaybolur.',
   askNo: 'İptal',

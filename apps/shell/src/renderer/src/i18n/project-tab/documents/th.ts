@@ -33,7 +33,7 @@ export const th = {
   edited: 'แก้ไข: {when}',
   old: 'เนื้อหาเก่า {count} จุด',
   showOld: 'ดูจุดที่ต้องปรับ',
-  differs: 'เขียนต่างกัน: {names}',
+  differs: 'ค่าไม่ตรงกัน: {names}',
   differsAsk: 'ตัดสินใจ',
   differsAlign: 'ดูจุดที่ต้องปรับ',
   differsKeep: 'เฉพาะในเอกสารนี้',

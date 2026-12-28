@@ -34,7 +34,7 @@ export const cs = {
   edited: 'Upraveno: {when}',
   old: '{count, plural, one {# staré místo} few {# stará místa} other {# starých míst}}',
   showOld: 'Zobrazit místa ke sjednocení',
-  differs: 'Zapsáno jinak: {names}',
+  differs: 'Zde jiná hodnota: {names}',
   differsAsk: 'Rozhodnout',
   differsAlign: 'Zobrazit místa ke sjednocení',
   differsKeep: 'Jen v tomto dokumentu',

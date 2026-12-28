@@ -10,6 +10,6 @@ export const th = {
   keep: 'เฉพาะในเอกสารนี้',
   openFile: 'เปิด {file}',
   close: 'ปิด',
-  line: 'เนื้อหาที่ใช้ร่วมกันเปลี่ยนแล้ว',
+  line: 'เนื้อหาที่ใช้ร่วมกันที่เปลี่ยนในเอกสารนี้',
   reach: 'กด {key} เพื่อไปที่ข้อความนี้',
 } satisfies Record<keyof typeof en, string>

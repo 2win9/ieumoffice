@@ -7,6 +7,10 @@ export const en = {
   changedTo: 'changed to',
 
   revertNote: 'The shared content keeps its value.',
+  openNote:
+    'This document is open. It will be opened again, and its undo history and what you typed in the AI panel will be gone.',
+  openNoteNoAi:
+    'This document is open. It will be opened again, and its undo history will be gone.',
   revert: 'Take back',
   ask: 'What was edited after that goes too.',
   askNo: 'Cancel',

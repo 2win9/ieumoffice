@@ -11,6 +11,6 @@ export const he = {
   keep: 'רק במסמך הזה',
   openFile: 'פתיחת {file}',
   close: 'סגירה',
-  line: 'התוכן המשותף השתנה',
+  line: 'תוכן משותף שהשתנה במסמך הזה',
   reach: 'הקישו {key} כדי לעבור להודעה הזו.',
 } satisfies Record<keyof typeof en, string>
