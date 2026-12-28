@@ -95,12 +95,15 @@ export function useMediaTools({
     async (patch: Partial<MediaPlayback>, start?: MediaStart) => {
       const ctx = ctxRef.current
       const sourceIds = key.split('\n')
-      // a Play in the sequence says how long it lasts
+      // a Play in the sequence says how long it lasts, which the trim and the slides it goes on
+      // for change as well
+      const timed = 'trimStartMs' in patch || 'trimEndMs' in patch || 'slides' in patch
+      const at = start ?? (timed && sourceIds.length === 1 ? shown?.info.start : undefined)
       let lengthMs: number | undefined
-      if (start && start !== 'whenClicked' && sourceIds.length === 1) {
+      if (at && at !== 'whenClicked' && sourceIds.length === 1) {
         const media = await window.slidesApi.getMediaData(current, sourceIds[0]!)
         const { start: from, end } = clipOf(
-          media?.playback ?? DEFAULT_PLAYBACK,
+          { ...DEFAULT_PLAYBACK, ...media?.playback, ...patch },
           ((await mediaLength(media)) ?? NaN) / 1000,
         )
         if (Number.isFinite(end)) lengthMs = Math.round((end - from) * 1000)
@@ -109,15 +112,15 @@ export function useMediaTools({
         ...patch,
         slideIndex: current,
         sourceIds,
-        ...(start ? { start } : {}),
+        ...(at ? { start: at } : {}),
         ...(lengthMs ? { lengthMs } : {}),
       })
       if (!ok) return
       ctx.setDirty(true)
       setShown(await read())
-      if (start) ctx.setAnimations(await window.slidesApi.getAnimations(current))
+      if (at) ctx.setAnimations(await window.slidesApi.getAnimations(current))
     },
-    [ctxRef, current, key, read],
+    [ctxRef, current, key, read, shown],
   )
   const save = useCallback(async () => {
     if (!first) return

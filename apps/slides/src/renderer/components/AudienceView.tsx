@@ -16,7 +16,7 @@ import type { AnimationItem, ShapeKey, ShowSyncState, ShowTiming } from '../../s
 import { AnimatedSlideStage, useAnimPlayer } from './AnimatedSlide'
 import { ShowMediaLayer } from './ShowMediaLayer'
 import { useCarriedMedia } from '../show-carried-media'
-import { useShownSlide } from '../shown-slide'
+import { useMorphPages, useShownSlide } from '../shown-slide'
 import { useI18n } from '../i18n/locale'
 import { MorphStage, morphOption } from './MorphStage'
 import { needsParts, snapshotStage, TransitionCanvas, type StageShot } from './TransitionCanvas'
@@ -246,6 +246,7 @@ export function AudienceView() {
 
   const slide = sync && slides ? slides[sync.idx] : null
   const player = useAnimPlayer()
+  const morph = useMorphPages(turn, slides, timings)
   const { drawn, played, hiddenIds } = useShownSlide(
     slide ?? undefined,
     sync ? timings?.[sync.idx] : undefined,
@@ -333,20 +334,17 @@ export function AudienceView() {
         <div className="ss-end">{t('paneShowEnded')}</div>
       ) : (
         <div className="ss-stagebox" style={{ width: fitW, height: fitH }}>
-          {turn.play?.kind === 'morph' &&
-          turn.to === sync.idx &&
-          turn.from != null &&
-          slides![turn.from] ? (
+          {morph && turn.to === sync.idx ? (
             <div key={`morph-${turn.nonce}`} className="ss-frame">
               <MorphStage
-                from={slides![turn.from]!}
-                to={slide}
-                fromKeys={keysRef.current[turn.from] ?? []}
+                from={morph.from}
+                to={morph.to}
+                fromKeys={keysRef.current[turn.from!] ?? []}
                 toKeys={keysRef.current[turn.to] ?? []}
                 images={images}
                 width={fitW}
-                durationMs={turn.play.durationMs}
-                option={morphOption(turn.play.variant)}
+                durationMs={turn.play!.durationMs}
+                option={morphOption(turn.play!.variant)}
                 onDone={() => finish()}
               />
             </div>

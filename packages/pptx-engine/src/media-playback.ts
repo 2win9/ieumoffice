@@ -201,7 +201,7 @@ export function setMediaStart(
   slide: Slide,
   el: PictureElement,
   start: MediaStart,
-  /** the length of the media, which the effect names; unknown leaves PowerPoint's placeholder */
+  /** the length of the clip, which the effect names; left out, it stays what the file says */
   durationMs?: number,
 ): boolean {
   const spid = elementSpid(el)
@@ -213,7 +213,9 @@ export function setMediaStart(
     spid,
     effect: 'mediaPlay',
     trigger: start === 'auto' ? 'afterPrev' : 'onClick',
-    durationMs: durationMs ?? all[at]?.durationMs ?? 1,
+    // what follows does not wait for a sound that goes on past its slide
+    durationMs:
+      getMediaPlayback(slide, spid).slides > 1 ? 1 : (durationMs ?? playLength(all[at]) ?? 1),
     delayMs: 0,
     mediaKind: kind,
   }
@@ -224,6 +226,12 @@ export function setMediaStart(
   slide.bodySuffix = withOwnClick(slide.bodySuffix, spid, kind, click)
   slide.structureDirty = true
   return true
+}
+
+/** How long a Play effect says it lasts: read from its bytes, the model keeps none for media. */
+const playLength = (a: SlideAnimation | undefined): number | undefined => {
+  const dur = /<p:cmd\b[^>]*>[\s\S]*?<p:cTn\b[^>]*\bdur="(\d+)"/.exec(a?.presetXml ?? '')?.[1]
+  return dur ? Number(dur) : undefined
 }
 
 const sameClip = (a: MediaPlayback, b: MediaPlayback): boolean =>

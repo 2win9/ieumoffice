@@ -101,6 +101,25 @@ describe('media playback options', () => {
     expect(getMediaPlayback(slide, spid).fullScreen).toBe(true)
   })
 
+  it('finds the file of a trimmed video, whose older link PowerPoint leaves at "NULL"', async () => {
+    const { deck, slide, el } = await deckWith('video')
+    setMediaPlayback(deck, slide, el, { trimStartMs: 500 })
+    const rels = 'ppt/slides/_rels/slide1.xml.rels'
+    const xml = deck.archive.readText(rels)!
+    const older = /<Relationship [^>]*relationships\/video"[^>]*>/
+    expect(xml).toMatch(older)
+    deck.archive.entries.set(
+      rels,
+      Buffer.from(
+        xml.replace(older, (rel) =>
+          rel.replace(/Target="[^"]*"/, 'Target="NULL" TargetMode="External"'),
+        ),
+      ),
+    )
+    const back = await reopen(deck)
+    expect(back.el.media).toEqual({ kind: 'video', target: el.media!.target })
+  })
+
   it('gives a picture with only the 2007 link the element a trim is kept in', async () => {
     const { deck, slide, el } = await deckWith('video')
     el.anchor.originalXml = el.anchor.originalXml.replace(/<p:extLst>.*?<\/p:extLst>/s, '')
@@ -145,10 +164,18 @@ describe('Start', () => {
     expect(slide.bodySuffix).toMatch(/cmd="playFrom\(0\.0\)"><p:cBhvr><p:cTn id="\d+" dur="3000"/)
     setSlideAnimations(slide, [...getSlideAnimations(slide), { spid: other, ...fade }])
     setMediaStart(slide, el, 'auto')
+    expect(slide.bodySuffix).toMatch(/cmd="playFrom\(0\.0\)"><p:cBhvr><p:cTn id="\d+" dur="3000"/)
     const list = getSlideAnimations(slide)
     expect(list.map((a) => [a.spid, a.trigger])).toEqual([
       [spid, 'afterPrev'],
       [other, 'onClick'],
     ])
+  })
+
+  it('has nothing wait for a sound that goes on past its slide, as PowerPoint writes it', async () => {
+    const { deck, slide, el } = await deckWith('audio')
+    setMediaPlayback(deck, slide, el, { slides: 999 })
+    setMediaStart(slide, el, 'auto', 3000)
+    expect(slide.bodySuffix).toMatch(/cmd="playFrom\(0\.0\)"><p:cBhvr><p:cTn id="\d+" dur="1"/)
   })
 })

@@ -35,7 +35,7 @@ import { useTransitionSound } from './use-transition-sound'
 import { useCarriedMedia } from '../show-carried-media'
 import { RecordingBar } from '../narration/RecordingBar'
 import { useNarrationRecording, type NarrationTake } from '../narration/use-recording'
-import { useShownSlide } from '../shown-slide'
+import { useMorphPages, useShownSlide } from '../shown-slide'
 import { usePageTurn } from '../show-turn'
 import {
   isFileLink,
@@ -714,6 +714,7 @@ export function SlideShowView({
     () => new Set(curIdx == null ? [] : timings?.[curIdx]?.mediaCallIds),
     [timings, curIdx],
   )
+  const morph = useMorphPages(turn, slides, timings)
   const { drawn, played, hiddenIds } = useShownSlide(
     slide,
     curIdx == null ? undefined : timings?.[curIdx],
@@ -817,17 +818,17 @@ export function SlideShowView({
         <div className="ss-end">{t('paneShowEndedClick')}</div>
       ) : (
         <>
-          {turn.play?.kind === 'morph' && turn.from != null && slides[turn.from] ? (
+          {morph ? (
             <div key={`morph-${turn.nonce}`} className="ss-frame">
               <MorphStage
-                from={slides[turn.from]!}
-                to={slides[turn.to]!}
-                fromKeys={keysRef.current[turn.from] ?? []}
+                from={morph.from}
+                to={morph.to}
+                fromKeys={keysRef.current[turn.from!] ?? []}
                 toKeys={keysRef.current[turn.to] ?? []}
                 images={images}
                 width={fitW}
-                durationMs={turn.play.durationMs}
-                option={morphOption(turn.play.variant)}
+                durationMs={turn.play!.durationMs}
+                option={morphOption(turn.play!.variant)}
                 onDone={() => finish()}
               />
             </div>

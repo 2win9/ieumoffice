@@ -1413,27 +1413,25 @@ function parsePicture(
   const layerId = originalPictureRid(rawPic) ?? imgPropsLayerId(blip)
   const layerRef = (layerId && ctx.mediaRels?.get(layerId)) || undefined
   const layerBurnt = !layerRef && /<a14:imgLayer\b/.test(rawPic)
-  // Audio/video: a:videoFile/a:audioFile under p:nvPr; blipFill is the poster frame.
-  // p14-only media (extLst p14:media r:embed, no legacy tag) resolves the same way.
+  // Audio/video: a:videoFile/a:audioFile under p:nvPr; blipFill is the poster frame. The file is the
+  // one p14:media names, where there is one: PowerPoint leaves the older link pointing at "NULL"
+  // once the media is trimmed.
   const nvPr = node['p:nvPicPr']?.['p:nvPr']
   const avNode = nvPr?.['a:videoFile'] ?? nvPr?.['a:audioFile']
+  const extRaw = nvPr?.['p:extLst']?.['p:ext']
+  const exts = Array.isArray(extRaw) ? extRaw : extRaw ? [extRaw] : []
+  const p14 = exts.map((e: any) => e?.['p14:media']).find((m: any) => m != null)
+  const relOf = (rId: unknown) => (rId ? ctx.avRels?.get(String(rId)) : undefined)
+  const rel = relOf(p14?.['@_r:embed']) ?? relOf(p14?.['@_r:link']) ?? relOf(avNode?.['@_r:link'])
   let media: PictureElement['media']
-  if (avNode !== undefined) {
-    const kind = nvPr?.['a:videoFile'] !== undefined ? ('video' as const) : ('audio' as const)
-    const link = avNode?.['@_r:link']
-    const rel = link ? ctx.avRels?.get(String(link)) : undefined
+  if (avNode !== undefined || rel) {
+    const audio =
+      avNode !== undefined
+        ? nvPr?.['a:videoFile'] === undefined
+        : /\.(mp3|wav|m4a|aac|ogg|flac|wma)$/i.test(rel!.target)
     media = {
-      kind,
+      kind: audio ? 'audio' : 'video',
       ...(rel ? { target: rel.target, ...(rel.external ? { external: true } : {}) } : {}),
-    }
-  } else {
-    const extRaw = nvPr?.['p:extLst']?.['p:ext']
-    const exts = Array.isArray(extRaw) ? extRaw : extRaw ? [extRaw] : []
-    const embed = exts.map((e: any) => e?.['p14:media']?.['@_r:embed']).find((v: any) => v != null)
-    const rel = embed != null ? ctx.avRels?.get(String(embed)) : undefined
-    if (rel) {
-      const kind = /\.(mp3|wav|m4a|aac|ogg|flac|wma)$/i.test(rel.target) ? 'audio' : 'video'
-      media = { kind, target: rel.target, ...(rel.external ? { external: true } : {}) }
     }
   }
   return {

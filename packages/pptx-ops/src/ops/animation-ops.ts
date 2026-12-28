@@ -15,6 +15,8 @@ import {
   animDefaultDuration,
   animTargets,
   elementDurableId,
+  elementSpid,
+  getMediaStart,
   getSlideAnimations,
   groupChildDurableId,
   isMediaEffect,
@@ -541,18 +543,21 @@ register({
   apply(op, ctx): OpRecord {
     const { slide, el } = resolveMedia(ctx, op)
     const { patch, start } = parsePlayback(op)
-    if (start) {
+    // first: how long the effect lasts goes by them
+    setMediaPlayback(ctx.opened, slide, el, patch)
+    const now = getMediaStart(slide, elementSpid(el)!)
+    const at = start ?? (patch.slides !== undefined && now !== 'whenClicked' ? now : undefined)
+    if (at) {
       const length = op.lengthMs
       setMediaStart(
         slide,
         el,
-        start,
+        at,
         typeof length === 'number' && Number.isFinite(length) && length > 0
           ? Math.round(length)
           : undefined,
       )
     }
-    setMediaPlayback(ctx.opened, slide, el, patch)
     return { op }
   },
 })
