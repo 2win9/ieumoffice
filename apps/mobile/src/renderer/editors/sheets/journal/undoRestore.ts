@@ -1,6 +1,6 @@
 /**
- * The journal entries of cells after an undo, or after a typed value was taken back (a validation
- * rule): what they were before the edit, exactly.
+ * The journal entries of cells after a typed value was taken back (a validation rule): what they were
+ * before the edit, exactly. An undo puts them back by itself (the desktop's undo-journal.ts).
  *
  * The desktop's listener records Univer's own undo instead, and that loses cell looks in the saved
  * file: a cell that had no style of its own is sent as reset to the default one (a styled column or row
@@ -135,32 +135,12 @@ export function installUndoRestore(
     mutations = new Set()
     tooMany = false
   }
-  let undoing: { item: UndoItem; keys: string[] } | null = null
+  let undoing: UndoItem | null = null
   let takingBack = false
-
-  /** What an undo of `item` may restore: the entries nothing else has touched. */
-  function restorable(item: UndoItem | undefined) {
-    const snapshot = item && snapshots.get(item)
-    const live = journal()
-    if (!item || !snapshot || !live || snapshot.journal !== live) return null
-    const keys = [...snapshot.cells]
-      .filter(([key, { after }]) => entryAt(live, key) === after)
-      .map(([key]) => key)
-    return { item, keys }
-  }
-
-  function restore({ item, keys }: { item: UndoItem; keys: readonly string[] }): void {
-    const snapshot = snapshots.get(item)
-    const live = journal()
-    if (!snapshot || !live || snapshot.journal !== live) return
-    for (const key of keys) putEntry(live, key, snapshot.cells.get(key)!.before)
-    snapshots.delete(item)
-    onRestored(journalSize(live))
-  }
 
   const beforeCommand = commands.beforeCommandExecuted((info, options) => {
     if (info.id === UndoCommand.id) {
-      const undone = (undoing = restorable(stack().at(-1)))
+      const undone = (undoing = stack().at(-1) ?? null)
       // when it is cancelled, nothing comes
       setTimeout(() => {
         if (undoing === undone) undoing = null
@@ -196,10 +176,9 @@ export function installUndoRestore(
     const was = known
     known = new Set(items)
     if (undoing) {
-      if (!known.has(undoing.item)) {
-        const undone = undoing
+      if (!known.has(undoing)) {
+        snapshots.delete(undoing)
         undoing = null
-        restore(undone)
       }
       return
     }

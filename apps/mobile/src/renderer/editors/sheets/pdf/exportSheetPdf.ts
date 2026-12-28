@@ -62,13 +62,10 @@ interface PcSheetFileState {
     lazyWorkbookRef: { current: LazyWorkbookState | null },
   ): Promise<boolean>
 }
-interface PcFullLoadBudget {
-  fitsFullLoad(counts: ReturnType<typeof pcLoadBudget.workbookCellCounts>): boolean
-}
 const { PrintError } = pcPrintHtml
 const { effectivePageBreaks } = pcPageBreakPreview
 const { ensureSheetFileState } = pcUniverSync as unknown as PcSheetFileState
-const { fitsFullLoad } = pcLoadBudget as unknown as PcFullLoadBudget
+const { fitsFullLoad, workbookCellCounts } = pcLoadBudget
 
 /** Pages laid out and drawn together; the next batch replaces them in the print frame. */
 const DEFAULT_BATCH_PAGES = 8
@@ -149,7 +146,7 @@ async function prepareActiveSheet(
   if (!activeSheet()) throw new PrintError(t('appActiveSheetUnavailable'))
   const state = lazyWorkbookRef.current
   if (state && !state.flags.preloadComplete) {
-    if (!fitsFullLoad(pcLoadBudget.workbookCellCounts(state.file.sheets))) {
+    if (!fitsFullLoad(workbookCellCounts(state.file.sheets))) {
       throw new PrintError(t('appPrintWorkbookTooLarge'))
     }
     say(t('appPdfNeedsFullLoad'))
@@ -244,6 +241,7 @@ export function beyondGrid(
     return {
       getDisplayValues: () => padded(range?.getDisplayValues(), ''),
       getValues: () => padded<unknown>(range?.getValues(), ''),
+      getCellDataGrid: () => padded(range?.getCellDataGrid?.(), null),
     }
   }
   return {

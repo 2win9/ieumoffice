@@ -92,11 +92,12 @@ export interface SheetsSaveModules {
     mode: 'save' | 'save-as' | 'recovery' | 'ods',
     quiet: boolean,
   ): Promise<PcSaveOutcome>
-  /** csv-export.ts `handleExportCsv`. */
+  /** csv-export.ts `handleExportCsv`; `say` tells of a workbook read whole first. */
   handleExportCsv(
     ctx: Pick<PhoneSaveContext, 'univerRef' | 'lazyWorkbookRef' | 'setMessage'> & {
       requestSaveAs: () => void
     },
+    say: (message: string) => void,
   ): Promise<void>
   /** ods-export.ts `handleExportOds`. */
   handleExportOds(ctx: {
@@ -105,7 +106,10 @@ export interface SheetsSaveModules {
     pendingEdits: () => Promise<WorkbookSaveRequest | null>
   }): Promise<boolean>
   /** The current sheet as CSV text (csv-export.ts rules, formulas settled first), or why not. */
-  activeSheetCsv(grid: MobileGrid): Promise<string | 'needs-full-load' | 'too-large' | null>
+  activeSheetCsv(
+    grid: MobileGrid,
+    say: (message: string) => void,
+  ): Promise<string | 'too-large' | null>
   /** The current sheet as a PDF (pdf/exportSheetPdf.ts), written to `target` while it is made. */
   activeSheetPdf(grid: MobileGrid, documentName: string, target: PdfTarget): Promise<SheetPdfOutput>
   /** A desktop status-bar sentence (apps/sheets i18n). */
@@ -133,9 +137,13 @@ const saveActionModules = import.meta.glob<{
   handleSave: SheetsSaveModules['handleSave']
 }>('../../../../../../sheets/src/renderer/save-actions.ts')
 const csvModules = import.meta.glob<{
-  handleExportCsv: SheetsSaveModules['handleExportCsv']
+  handleExportCsv(ctx: Parameters<SheetsSaveModules['handleExportCsv']>[0]): Promise<void>
   activeCsvSheet(runtime: UniverRuntime | null): { sheet: unknown; sheetCount: number } | null
-  serializeActiveSheetCsv(sheet: unknown, state: LazyWorkbookState | null): string | 'too-large'
+  serializeSheetCsv(
+    runtime: UniverRuntime,
+    sheet: unknown,
+    state: LazyWorkbookState | null,
+  ): string | 'too-large'
 }>('../../../../../../sheets/src/renderer/csv-export.ts')
 const odsModules = import.meta.glob<{
   handleExportOds: SheetsSaveModules['handleExportOds']
@@ -153,25 +161,45 @@ async function loadOne<T>(modules: Record<string, () => Promise<T>>, name: strin
   return load()
 }
 
+/**
+ * Whether the grid has the whole workbook, which a CSV needs. Of a large one
+ * it has the rows about the screen: the others are read now, as for a PDF
+ * (the desktop reads them by itself).
+ */
+async function loadedWhole(
+  runtime: UniverRuntime,
+  lazyWorkbookRef: { readonly current: LazyWorkbookState | null },
+  say: (message: string) => void,
+): Promise<boolean> {
+  const state = lazyWorkbookRef.current
+  if (!state || state.flags.preloadComplete) return true
+  const { pcFullLoad, pcLoadBudget } = await import('../grid/pcGridModules')
+  if (!pcLoadBudget.fitsFullLoad(pcLoadBudget.workbookCellCounts(state.file.sheets))) return false
+  say(await pcSaveModules.pcText('appCsvExportNeedsFullLoad'))
+  await pcFullLoad.startFullLoad(runtime, lazyWorkbookRef, () => undefined)
+  return lazyWorkbookRef.current === state && state.flags.preloadComplete
+}
+
 export const pcSaveModules: SheetsSaveModules = {
   async handleSave(ctx, mode, quiet) {
     return (await loadOne(saveActionModules, 'save-actions.ts')).handleSave(ctx, mode, quiet)
   },
-  async handleExportCsv(ctx) {
+  async handleExportCsv(ctx, say) {
+    // One that is not whole after this is refused by the desktop's function.
+    if (ctx.univerRef.current) await loadedWhole(ctx.univerRef.current, ctx.lazyWorkbookRef, say)
     return (await loadOne(csvModules, 'csv-export.ts')).handleExportCsv(ctx)
   },
   async handleExportOds(ctx) {
     return (await loadOne(odsModules, 'ods-export.ts')).handleExportOds(ctx)
   },
-  async activeSheetCsv(grid) {
+  async activeSheetCsv(grid, say) {
     const state = grid.lazyWorkbookRef.current
     if (!state) return null
-    // The desktop's CSV save asks for the whole workbook first (save-actions.ts).
-    if (!state.flags.preloadComplete) return 'needs-full-load'
+    if (!(await loadedWhole(grid.runtime, grid.lazyWorkbookRef, say))) return 'too-large'
     const csv = await loadOne(csvModules, 'csv-export.ts')
     await (await loadOne(settleModules, 'formula-settle.ts')).settleFormulas(grid.runtime)
     const active = csv.activeCsvSheet(grid.runtime)
-    return active === null ? null : csv.serializeActiveSheetCsv(active.sheet, state)
+    return active === null ? null : csv.serializeSheetCsv(grid.runtime, active.sheet, state)
   },
   async activeSheetPdf(grid, documentName, target) {
     const { exportActiveSheetPdf } = await import('../pdf/exportSheetPdf')
@@ -392,11 +420,7 @@ export function createSheetsSaveActions(
 
   /** The current sheet's CSV in a work-folder file (UTF-8 with a BOM), or null after telling why not. */
   async function csvFile(grid: MobileGrid): Promise<string | null> {
-    const content = await modules.activeSheetCsv(grid)
-    if (content === 'needs-full-load') {
-      fail(await modules.pcText('appCsvExportNeedsFullLoad'))
-      return null
-    }
+    const content = await modules.activeSheetCsv(grid, (message) => host.showToast(message))
     if (content === 'too-large') {
       fail(await modules.pcText('appCsvExportTooLarge'))
       return null
@@ -491,14 +515,17 @@ export function createSheetsSaveActions(
     const exported = await held(
       grid,
       async () => {
-        await modules.handleExportCsv({
-          univerRef: { current: grid.runtime },
-          lazyWorkbookRef: grid.lazyWorkbookRef,
-          setMessage: (message) => messages.push(message),
-          requestSaveAs: () => {
-            saveAsInstead = true
+        await modules.handleExportCsv(
+          {
+            univerRef: { current: grid.runtime },
+            lazyWorkbookRef: grid.lazyWorkbookRef,
+            setMessage: (message) => messages.push(message),
+            requestSaveAs: () => {
+              saveAsInstead = true
+            },
           },
-        })
+          (message) => host.showToast(message),
+        )
         return true
       },
       false,

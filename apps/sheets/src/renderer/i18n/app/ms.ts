@@ -133,7 +133,6 @@ export const ms = {
   appDeleteChart: 'Padam Carta',
   appMoreSeries: '+{count} siri lagi…',
   appMoreItems: '+{count} lagi…',
-  appTruncationNote: '{shown} pertama daripada {total}',
   appGoToButtonTitle: 'Pergi Ke (⌘G)',
   appPivotChartHintIn: 'Cipta Carta Pangsi daripada Jadual Pangsi semasa',
   appPivotChartHintOut: 'Pilih sel dalam output Jadual Pangsi dahulu, kemudian pilih jenis carta',
@@ -332,6 +331,8 @@ export const ms = {
   appSortRangeTooLarge:
     'Julat ini terlalu besar untuk diisih atau dialihkan sekali gus — pilih lebih sedikit sel.',
   appDialogCancel: 'Batal',
+  appArrayFormulaStays:
+    'Sel yang tergolong dalam formula tatasusunan tidak boleh dipindahkan atau diisih.',
   appPivotSheetNoMove: 'Helaian ini mengandungi Jadual Pangsi — pengalihan julat belum disokong.',
   appMergeOverTable:
     'Pilihan bertindih dengan jadual Excel — mencantumkan sel di dalam jadual belum disokong.',
@@ -394,16 +395,18 @@ export const ms = {
   appPivotOnAddedSheet:
     'Jadual Pangsi pada helaian yang ditambah dalam sesi ini belum disokong — simpan dahulu.',
   appPivotSourceNeedsRows: 'Sumber pangsi memerlukan baris pengepala serta baris data.',
-  appPivotSourceRowLimit: 'Sumber pangsi terhad kepada 10,000 baris data.',
+  appPivotSourceRowLimit: 'Sumber pangsi terhad kepada 1,048,575 baris data.',
+  appPivotNoRoom:
+    'Jadual pangsi tidak muat pada helaian di tempat itu. Pilih sel yang lebih atas atau helaian lain.',
   appPivotSourceColLimit: 'Sumber pangsi terhad kepada 200 lajur.',
   appPivotHeaderBlank: 'Setiap sel pengepala sumber mesti tidak kosong.',
   appPivotHeaderDuplicate: 'Nama pengepala sumber mesti unik.',
   appPivotFieldNotHeader: 'Medan "{label}" bukan pengepala sumber.',
-  appPivotTooManyRowItems: 'Pangsi mempunyai lebih daripada 10,000 item baris.',
+  appPivotTooManyRowItems: 'Pangsi mempunyai lebih daripada 1,048,575 item baris.',
   appPivotTooManyColItems: 'Pangsi mempunyai lebih daripada 1,000 item lajur.',
   appPivotTooManyColLines: 'Pangsi mempunyai lebih daripada 1,000 baris tataletak lajur.',
   appPivotNeedsValues: 'Pangsi memerlukan satu entri nilai.',
-  appPivotTooManyRowLines: 'Pangsi mempunyai lebih daripada 20,000 baris tataletak baris.',
+  appPivotTooManyRowLines: 'Pangsi mempunyai lebih daripada 1,048,575 baris tataletak baris.',
   appPivotOverlapSource:
     'Output pangsi akan bertindih dengan julat sumbernya — pilih sel sasaran lain.',
   appPivotOverlapExisting:
@@ -497,6 +500,7 @@ export const ms = {
   appAutofnSelectCells: 'Pilih sel untuk diagregatkan — {fn} diletakkan pada baris di bawah.',
   appRowBelowStreaming: 'Baris di bawah masih dimuatkan secara penstriman — cuba lagi sebentar.',
   appAutofnInserted: '{fn} diselitkan di bawah pilihan.',
+  appAutofnNoRoom: 'Tiada baris kosong di bawah data untuk hasilnya.',
   appSortedCustom: 'Diisih mengikut aras tersuai anda.',
   appDedupeNeedsFullLoad:
     'Mengalih keluar pendua memerlukan mod muat penuh — buku kerja ini terlalu besar dan distrim sebahagian.',
@@ -547,6 +551,7 @@ export const ms = {
   appPdfNeedsFullLoad:
     'Eksport PDF memerlukan buku kerja dimuatkan sepenuhnya — tunggu pemuatan selesai.',
   appPdfRendering: 'Memaparkan PDF…',
+  appPdfPages: 'Mencipta PDF… {done} daripada {total} halaman',
   appPdfCanceled: 'Eksport PDF dibatalkan.',
   appPdfExported: '{path} dieksport.',
   appPdfExportFailed: 'Tidak dapat mengeksport PDF.',
@@ -603,6 +608,10 @@ export const ms = {
     'Fail telah diubah pada cakera oleh program lain — penyimpanan dihentikan; buka semula fail dan cuba lagi.',
   appSaveErrTargetLocked:
     'Fail tidak dapat diganti — nampaknya dikunci oleh program lain (dibuka dalam Excel, atau sedang diimbas/disegerak). Tutup di sana dan simpan semula.',
+  appSaveErrProcessEnded:
+    'Program yang menulis buku kerja berhenti sebelum selesai, mungkin kerana kekurangan memori. Fail tidak berubah: tutup program lain dan simpan semula.',
+  appSheetTooLargeToSave:
+    'Ada helaian dalam buku kerja ini yang melebihi {limit} MB setelah dinyahmampat. Perubahan pada helaian itu tidak dapat disimpan.',
   appSaveErrStylesheetLimited:
     'Helaian gaya buku kerja ini kekurangan struktur asas; perubahan gaya tidak boleh disimpan.',
   appSaveErrPackageGuard:
@@ -615,11 +624,13 @@ export const ms = {
     'Jenis carta ini tidak menyokong suntingan itu; penyimpanan dihentikan — buat asal perubahan carta tersebut.',
   appSaveErrMoveOverlap:
     'Terdapat formula, julat berformat, bentuk atau jadual merentangi baris yang dialihkan; penyimpanan dihentikan — buat asal pengalihan itu.',
+  appSaveErrPushedOff:
+    'Baris atau lajur yang disisipkan menolak sel yang digunakan melepasi hujung helaian; penyimpanan dihentikan — buat asal sisipan itu.',
   appFromTextCsvTitle: 'Import fail CSV/teks ke pilihan semasa',
   appCsvImported: 'Mengimport {rows} baris × {columns} lajur daripada fail ke {cell}.',
   appCsvEmpty: 'Fail CSV tiada data.',
   appCsvTooLarge:
-    'CSV terlalu besar — jika melebihi 50,000 sel, gunakan "Buka" sebagai buku kerja baharu.',
+    'CSV tidak muat dalam helaian ini. Gunakan Buka untuk memuatkannya sebagai buku kerja baharu.',
   appCsvImportFailed: 'Import CSV gagal.',
   appNoNotesOnSheet: 'Tiada komen pada helaian semasa.',
   appNotePrevTitle: 'Lompat ke komen sebelumnya',
@@ -672,10 +683,12 @@ export const ms = {
   appCopyLoadingRange: 'Memuatkan {range} untuk disalin…',
   appCopyValuesOnly:
     '{range} disalin sebagai nilai sahaja ({cells} sel): gaya hanya dikekalkan hingga {max} sel.',
+  appCopyPlainElsewhere:
+    '{cells} sel disalin: program lain hanya menerima nilai tanpa format. Dalam buku kerja ini, format dan formula turut ditampal.',
   appSheetStillIndexing: 'Helaian masih diindeks — cuba lagi sebentar.',
   appPrintNothing: 'Helaian ini tiada apa untuk dicetak.',
   appPrintTooLarge:
-    'Julat cetakan terlalu besar — tetapkan kawasan cetakan yang lebih kecil pada tab Bentangan Halaman.',
+    'Terlalu banyak halaman untuk dicetak sekali gus. Cetak mengikut julat halaman, atau eksport ke PDF.',
   appPrintBadArea: 'Kawasan cetakan tidak sah "{area}".',
   appPrintBadTitles: 'Tajuk cetakan tidak sah "{titles}".',
   appPrintTitlesLimit: 'Tajuk cetakan mengulang paling banyak 21 baris.',
@@ -1178,6 +1191,11 @@ export const ms = {
   appCalcManualOn: 'Pengiraan manual aktif — guna Kira Sekarang.',
   appCalcAutoOn: 'Pengiraan automatik aktif.',
   appRecalculated: 'Dikira semula.',
+  appCalculating: 'Mengira… {count} formula lagi.',
+  appWaitsForLoad: 'Ini akan dijalankan sebaik sahaja seluruh buku kerja dimuatkan.',
+  appWaitsForResults: 'Ini akan dijalankan sebaik sahaja pengiraan selesai.',
+  appFormulaNotHere:
+    'Buku kerja ini terlalu besar untuk dimuatkan sepenuhnya dalam memori, jadi formula ini tidak dapat dikira di sini. Excel mengiranya apabila membuka fail.',
   appCalculateNowTitle: 'Kira semula seluruh buku kerja',
   appCalculateSheetTitle: 'Kira semula helaian aktif sahaja',
   appCalculateNow: 'Kira Sekarang',

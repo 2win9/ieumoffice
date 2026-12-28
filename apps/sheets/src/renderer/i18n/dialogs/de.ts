@@ -571,6 +571,7 @@ export const de = {
   dlgFrReplaceAll: 'Alle ersetzen',
   dlgFrMatches: '{position} von {count}',
   dlgFrNoMatch: 'Keine Treffer gefunden',
+  dlgFrSearching: 'Suche läuft…',
   dlgFrReplacedAll: '{count} Vorkommen ersetzt',
   dlgFrReplaceFailed: '{count} konnten nicht ersetzt werden',
   dlgFrResultSheet: 'Blatt',

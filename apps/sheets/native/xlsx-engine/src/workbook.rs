@@ -3,6 +3,7 @@
 //! defined names.
 
 use super::*;
+use crate::plain_cells::{PlainCell, take_plain_cells};
 
 pub(crate) fn read_sheet_declarations(
     archive: &mut ZipArchive<File>,
@@ -115,13 +116,6 @@ pub(crate) fn normalize_worksheet_path(target: &str) -> Result<String, SidecarEr
 pub(crate) struct SheetDimensions {
     pub(crate) row_count: usize,
     pub(crate) column_count: usize,
-    /// `<c>` elements carrying a value, formula or style; None when the
-    /// workbook's counting budget ran out before this sheet was walked.
-    pub(crate) stored_cell_count: Option<usize>,
-    /// The subset of stored cells carrying a value or formula, and the
-    /// (rows, columns) box those cells span; None with stored_cell_count.
-    pub(crate) value_cell_count: Option<usize>,
-    pub(crate) value_extent: Option<(usize, usize)>,
     pub(crate) column_widths: Vec<ColumnWidth>,
     pub(crate) default_row_height: Option<f64>,
     pub(crate) default_row_height_fixed: bool,
@@ -157,21 +151,127 @@ pub(crate) fn normal_view_zoom(
         .filter(|value| *value != 100)
 }
 
+/// Counts the cells of a sheet while its XML is read.
+#[derive(Default)]
+pub(crate) struct CellCount {
+    /// `<c>` elements carrying a value, formula or style.
+    pub(crate) stored: usize,
+    /// The subset of them carrying a value or formula, and the (rows, columns)
+    /// box those span.
+    pub(crate) with_value: usize,
+    pub(crate) value_extent: (usize, usize),
+    /// The last row and column anything is written in.
+    last_row: usize,
+    last_column: usize,
+    // Implicit-address fallbacks, mirroring the cell-stream parser.
+    row: Option<usize>,
+    next_column: usize,
+    /// The `<c>` that is open, and what it has shown so far.
+    open: Option<CountedCell>,
+}
+
+struct CountedCell {
+    row: usize,
+    column: usize,
+    has_style: bool,
+    has_value: bool,
+}
+
+impl CellCount {
+    /// Takes in what the reader met. True after a tag that plain cells may
+    /// follow; `take_plain_cells` then hands them to `add_plain`.
+    pub(crate) fn take(&mut self, event: &Event<'_>) -> Result<bool, SidecarError> {
+        match event {
+            Event::Start(element) | Event::Empty(element)
+                if element.local_name().as_ref() == "row" =>
+            {
+                let [number] = attribute_values(element, ["r"])?;
+                let row = number
+                    .and_then(|value| value.parse::<usize>().ok())
+                    .filter(|value| *value > 0)
+                    .map(|value| value - 1)
+                    .unwrap_or_else(|| self.row.map_or(0, |row| row + 1));
+                self.row = Some(row);
+                self.next_column = 0;
+                self.last_row = self.last_row.max(row);
+                Ok(true)
+            }
+            Event::Start(element) | Event::Empty(element)
+                if element.local_name().as_ref() == "c" =>
+            {
+                let [address, style] = attribute_values(element, ["r", "s"])?;
+                let (row, column) = self.place(address.as_deref());
+                let cell = CountedCell {
+                    row,
+                    column,
+                    has_style: style.is_some(),
+                    has_value: false,
+                };
+                let is_empty = matches!(event, Event::Empty(_));
+                if is_empty {
+                    self.add(&cell);
+                } else {
+                    self.open = Some(cell);
+                }
+                Ok(is_empty)
+            }
+            Event::Start(element) | Event::Empty(element)
+                if matches!(element.local_name().as_ref(), "v" | "f" | "is") =>
+            {
+                if let Some(cell) = &mut self.open {
+                    cell.has_value = true;
+                }
+                Ok(false)
+            }
+            Event::End(element) if element.local_name().as_ref() == "c" => {
+                if let Some(cell) = self.open.take() {
+                    self.add(&cell);
+                }
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    pub(crate) fn add_plain(&mut self, cell: PlainCell<'_>) {
+        let (row, column) = self.place(cell.address);
+        self.add(&CountedCell {
+            row,
+            column,
+            has_style: cell.style.is_some(),
+            has_value: cell.formula.is_some() || cell.value.is_some(),
+        });
+    }
+
+    fn place(&mut self, address: Option<&str>) -> (usize, usize) {
+        let (row, column) = address
+            .and_then(|address| parse_address(address).ok())
+            .unwrap_or((self.row.unwrap_or(0), self.next_column));
+        self.next_column = column + 1;
+        self.last_row = self.last_row.max(row);
+        self.last_column = self.last_column.max(column);
+        (row, column)
+    }
+
+    fn add(&mut self, cell: &CountedCell) {
+        self.stored += usize::from(cell.has_style || cell.has_value);
+        if cell.has_value {
+            self.with_value += 1;
+            self.value_extent.0 = self.value_extent.0.max(cell.row + 1);
+            self.value_extent.1 = self.value_extent.1.max(cell.column + 1);
+        }
+    }
+}
+
 pub(crate) fn read_sheet_dimensions(
     archive: &mut ZipArchive<File>,
     worksheet_path: &str,
     colors: &ColorContext,
-    count_budget: &mut usize,
 ) -> Result<SheetDimensions, SidecarError> {
     let entry = zip_entry(archive, worksheet_path)?;
     let mut reader = xml_reader(entry)?;
     let mut buffer = Vec::new();
-    let mut maximum_row = 0;
-    let mut maximum_column = 0;
-    // Implicit-address fallbacks, mirroring the cell-stream parser.
-    let mut current_row = 0usize;
-    let mut first_row = true;
-    let mut next_column = 0usize;
+    let mut cells = CellCount::default();
     let mut dimensions = None;
     let mut column_widths = Vec::new();
     let mut default_row_height = None;
@@ -185,20 +285,22 @@ pub(crate) fn read_sheet_dimensions(
     let mut show_row_col_headers = true;
     let mut right_to_left = false;
     let mut zoom_scale = None;
-    let mut dimension_trusted = false;
-    let mut stored_cell_count = 0usize;
-    let mut value_cell_count = 0usize;
-    let mut value_extent = (0usize, 0usize);
-    // Some(true) once the open <c> has shown a value/formula/style.
-    let mut open_cell_stored: Option<bool> = None;
-    let mut open_cell_position = (0usize, 0usize);
-    let mut open_cell_has_value = false;
     let mut outline_level_row = 0u8;
     let mut outline_level_col = 0u8;
     let mut outline_summary_below = true;
     let mut outline_summary_right = true;
-    let counted = loop {
-        match reader.read_event_into(&mut buffer)? {
+    let mut before_cells = false;
+    let (row_count, column_count) = loop {
+        if before_cells {
+            take_plain_cells(&mut reader, |cell| {
+                cells.add_plain(cell);
+                Ok::<_, SidecarError>(())
+            })?;
+        }
+        buffer.clear();
+        let event = reader.read_event_into(&mut buffer)?;
+        before_cells = cells.take(&event)?;
+        match event {
             Event::Start(element) | Event::Empty(element)
                 if element.local_name().as_ref() == "dimension" =>
             {
@@ -350,8 +452,9 @@ pub(crate) fn read_sheet_dimensions(
                     // are cheap to verify — trust only refs large enough that
                     // scanning them would cost real time. A ref reaching the
                     // sheet's last column or row (A1:XFD32, Yozo) declares the
-                    // whole sheet, not the used range. A trusted ref still
-                    // walks the cells, count-only, within the counting budget.
+                    // whole sheet, not the used range. The cells of a trusted
+                    // ref are counted by the pass over what surrounds them
+                    // (read_worksheet_without_cells).
                     && dimensions.is_some_and(|(rows, columns)| {
                         rows > 1
                             && columns > 1
@@ -359,101 +462,21 @@ pub(crate) fn read_sheet_dimensions(
                             && rows * columns >= DIMENSION_TRUST_CELLS
                     }) =>
             {
-                dimension_trusted = true;
-                if *count_budget == 0 {
-                    let (row_count, column_count) = dimensions.unwrap_or((1, 1));
-                    break (row_count, column_count, false);
-                }
-            }
-            Event::End(element)
-                if element.local_name().as_ref() == "sheetData" && dimension_trusted =>
-            {
-                let (row_count, column_count) = dimensions.unwrap_or((1, 1));
-                *count_budget -= stored_cell_count;
-                break (row_count, column_count, true);
-            }
-            Event::Start(element) | Event::Empty(element)
-                if element.local_name().as_ref() == "row" =>
-            {
-                current_row = attribute_value(&reader, &element, "r")?
-                    .and_then(|value| value.parse::<usize>().ok())
-                    .filter(|value| *value > 0)
-                    .map(|value| value - 1)
-                    .unwrap_or(if first_row { 0 } else { current_row + 1 });
-                first_row = false;
-                next_column = 0;
-                maximum_row = maximum_row.max(current_row);
-            }
-            Event::Start(element) if element.local_name().as_ref() == "c" => {
-                let (row, column) = match attribute_value(&reader, &element, "r")? {
-                    Some(address) => parse_address(&address).unwrap_or((current_row, next_column)),
-                    None => (current_row, next_column),
-                };
-                next_column = column + 1;
-                maximum_row = maximum_row.max(row);
-                maximum_column = maximum_column.max(column);
-                open_cell_stored = Some(attribute_value(&reader, &element, "s")?.is_some());
-                open_cell_position = (row, column);
-                open_cell_has_value = false;
-            }
-            Event::Empty(element) if element.local_name().as_ref() == "c" => {
-                let (row, column) = match attribute_value(&reader, &element, "r")? {
-                    Some(address) => parse_address(&address).unwrap_or((current_row, next_column)),
-                    None => (current_row, next_column),
-                };
-                next_column = column + 1;
-                maximum_row = maximum_row.max(row);
-                maximum_column = maximum_column.max(column);
-                if attribute_value(&reader, &element, "s")?.is_some() {
-                    stored_cell_count += 1;
-                }
-                if dimension_trusted && stored_cell_count >= *count_budget {
-                    let (row_count, column_count) = dimensions.unwrap_or((1, 1));
-                    *count_budget = 0;
-                    break (row_count, column_count, false);
-                }
-            }
-            Event::Start(element) | Event::Empty(element)
-                if open_cell_stored.is_some()
-                    && matches!(element.local_name().as_ref(), "v" | "f" | "is") =>
-            {
-                open_cell_stored = Some(true);
-                open_cell_has_value = true;
-            }
-            Event::End(element) if element.local_name().as_ref() == "c" => {
-                if open_cell_stored.take() == Some(true) {
-                    stored_cell_count += 1;
-                }
-                if open_cell_has_value {
-                    value_cell_count += 1;
-                    value_extent.0 = value_extent.0.max(open_cell_position.0 + 1);
-                    value_extent.1 = value_extent.1.max(open_cell_position.1 + 1);
-                }
-                if dimension_trusted && stored_cell_count >= *count_budget {
-                    let (row_count, column_count) = dimensions.unwrap_or((1, 1));
-                    *count_budget = 0;
-                    break (row_count, column_count, false);
-                }
+                break dimensions.unwrap_or((1, 1));
             }
             Event::Eof => {
                 let (dim_rows, dim_columns) = dimensions.unwrap_or((0, 0));
-                let (row_count, column_count) = (
-                    declared_extent(dim_rows, SHEET_MAX_ROWS).max(maximum_row + 1),
-                    declared_extent(dim_columns, SHEET_MAX_COLUMNS).max(maximum_column + 1),
+                break (
+                    declared_extent(dim_rows, SHEET_MAX_ROWS).max(cells.last_row + 1),
+                    declared_extent(dim_columns, SHEET_MAX_COLUMNS).max(cells.last_column + 1),
                 );
-                break (row_count, column_count, true);
             }
             _ => {}
         }
-        buffer.clear();
     };
-    let (row_count, column_count, counted) = counted;
     Ok(SheetDimensions {
         row_count,
         column_count,
-        stored_cell_count: counted.then_some(stored_cell_count),
-        value_cell_count: counted.then_some(value_cell_count),
-        value_extent: counted.then_some(value_extent),
         column_widths,
         default_row_height,
         default_row_height_fixed,
@@ -474,11 +497,6 @@ pub(crate) fn read_sheet_dimensions(
 }
 
 pub(crate) const DIMENSION_TRUST_CELLS: usize = 10_000;
-/// Per-workbook budget for counting stored cells on trusted dimensions
-/// (under half a microsecond per cell at open). Every host gate sits below it, so a
-/// workbook that exhausts it is "too large" either way; sheets the budget
-/// never reached report no count and the host falls back to their box.
-pub(crate) const STORED_CELL_COUNT_BUDGET: usize = 2_000_000;
 pub(crate) const SHEET_MAX_ROWS: usize = 1_048_576;
 pub(crate) const SHEET_MAX_COLUMNS: usize = 16_384;
 
@@ -745,7 +763,7 @@ pub(crate) fn read_defined_names(
                     } else if !defined.hidden {
                         names.push(DefinedName {
                             name: defined.name,
-                            formula: strip_future_function_markers(&defined.formula),
+                            formula: strip_future_function_markers(&defined.formula).into_owned(),
                             sheet_index: defined.sheet_index,
                         });
                     }

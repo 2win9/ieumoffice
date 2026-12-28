@@ -164,6 +164,8 @@ export function createToolbarCommands(deps: ToolbarCommandDeps): ToolbarCommands
       setEquationDialogOpen: () => undefined,
       openRecommendedCharts: () => notOnPhone('Charts'),
       setPendingEdits,
+      // The desktop's changes of a great many cells at once go with the formulas it keeps itself.
+      wideEditsRef: { current: null },
       visualContext: () => notOnPhone('Pictures and charts'),
       dataToolsContext: () => notOnPhone('Data tools'),
       tableDesignContext: () => notOnPhone('Tables'),

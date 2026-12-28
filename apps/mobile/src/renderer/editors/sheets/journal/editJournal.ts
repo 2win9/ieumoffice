@@ -30,6 +30,7 @@ import { SheetsSelectionsService } from '@univerjs/sheets'
 import type { IConditionFormattingRule } from '@univerjs/sheets-conditional-formatting'
 import {
   isSheetRemoved,
+  joinedLines,
   journalSize,
   recordCfChange,
   recordDefinedNamesChange,
@@ -47,22 +48,29 @@ import {
   recordSheetRename,
   recordSheetTabColor,
   recordStructuralOp,
-  shiftVisualForStructuralOp,
-  type StructuralJournalOp,
+  stretches,
 } from '../../../../../../sheets/src/renderer/edit-journal'
 import { shiftPinnedCells } from '../../../../../../sheets/src/renderer/formula-closure'
 import {
   collectCellFormulaTexts,
   quadraticFormulaError,
 } from '../../../../../../sheets/src/renderer/formula-cost'
+import { installFormulaKeepOnFormat } from '../../../../../../sheets/src/renderer/formula-keep-on-format'
 import { t } from '../../../../../../sheets/src/renderer/i18n/locale'
 import { resetLargeFilter } from '../../../../../../sheets/src/renderer/large-filter-state'
+import { linesChanged, type LineOp } from '../../../../../../sheets/src/renderer/line-changes'
 import {
-  moveOutlineEntries,
-  shiftOutlineEntries,
-} from '../../../../../../sheets/src/renderer/outline-model'
-import { mapProtectedRanges } from '../../../../../../sheets/src/renderer/protected-ranges'
-import { sharedFormulaResolverFor } from '../../../../../../sheets/src/renderer/shared-formula-journal'
+  cellsInGrid,
+  sharedFormulaResolverFor,
+} from '../../../../../../sheets/src/renderer/shared-formula-journal'
+import { installTextKeepsKind } from '../../../../../../sheets/src/renderer/text-keeps-kind'
+import {
+  beginUndoStep,
+  installUndoJournal,
+  isRestoredContent,
+  noteRestoredLines,
+  restoring,
+} from '../../../../../../sheets/src/renderer/undo-journal'
 import {
   journalSuppression,
   lazySheetScreenExtent,
@@ -109,7 +117,32 @@ export function installEditJournal(
   const undo = installUndoRestore(runtime, lazyWorkbookRef, (pending) =>
     options.onRecorded?.(pending),
   )
+  // The desktop's own, for edits of any size and lines that were deleted.
+  const undoJournal = installUndoJournal({
+    runtime,
+    lazyWorkbookRef,
+    onRestored: (stale) => {
+      const state = lazyWorkbookRef.current
+      if (!state) return
+      options.onRecorded?.(journalSize(state.editJournal))
+      if (state.flags.preloadComplete) return
+      for (const sheetId of stale) {
+        state.loadedRanges.delete(sheetId)
+        state.frozenStripKeys.delete(sheetId)
+      }
+      const sheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+      if (!sheet || !stale.includes(sheet.getSheetId())) return
+      const say = (message: string) => options.onStatus?.(message)
+      void pcUniverSyncJournal.loadVisibleRange(runtime, lazyWorkbookRef, sheet, say)
+    },
+  })
+  // Formats, and the undo of them, change nothing else of a cell.
+  const keepsFormulas = installFormulaKeepOnFormat(runtime)
+  const keepsTexts = installTextKeepsKind(runtime)
   return () => {
+    keepsTexts.dispose()
+    keepsFormulas.dispose()
+    undoJournal.dispose()
     undo()
     recorded()
     gate()
@@ -289,11 +322,8 @@ function installJournalListener(
         axisAttr.axis === 'row'
           ? Math.round(pixels * 0.75 * 100) / 100
           : C.pixelsToCharacterWidth(pixels)
-      for (const range of attrParams.ranges ?? []) {
-        const start = axisAttr.axis === 'row' ? range.startRow : range.startColumn
-        const end = axisAttr.axis === 'row' ? range.endRow : range.endColumn
-        if (!Number.isInteger(start) || !Number.isInteger(end) || end < start) continue
-        if (end - start >= 100_000) continue
+      // Univer names a range per line where it changes a great many.
+      for (const [start, end] of joinedLines(attrParams.ranges ?? [], axisAttr.axis)) {
         const sizeKind = axisAttr.axis === 'row' ? 'set-row-size' : 'set-col-size'
         if (axisAttr.kind === 'hidden') {
           recordStructuralOp(state.editJournal, params.subUnitId, {
@@ -321,25 +351,17 @@ function installJournalListener(
               ?.getSheetBySheetId(params.subUnitId)
               ?.getSheet()
               .getRowManager()
-            for (let line = start; line <= end; line += 1) {
-              if (info[line] === 0) {
-                // Undoing an auto-fit sends no height: the save writes the
-                // row's own height again, not the fit it replaces.
-                const pixels = rows?.getRow(line)?.h
-                recordStructuralOp(state.editJournal, params.subUnitId, {
-                  kind: sizeKind,
-                  start: line,
-                  end: line,
-                  size: typeof pixels === 'number' && pixels > 0 ? toFileSize(pixels) : null,
-                })
-                continue
-              }
-              if (info[line] !== 1) continue
+            const sizeOf = (line: number): number | null | undefined => {
+              if (info[line] === 1) return null
+              if (info[line] !== 0) return undefined
+              // Undoing an auto-fit sends no height: the save writes the
+              // row's own height again, not the fit it replaces.
+              const pixels = rows?.getRow(line)?.h
+              return typeof pixels === 'number' && pixels > 0 ? toFileSize(pixels) : null
+            }
+            for (const [first, last, size] of stretches(start, end, sizeOf)) {
               recordStructuralOp(state.editJournal, params.subUnitId, {
-                kind: sizeKind,
-                start: line,
-                end: line,
-                size: null,
+                ...{ kind: sizeKind, start: first, end: last, size },
               })
             }
           }
@@ -351,15 +373,14 @@ function installJournalListener(
             size: toFileSize(uniform),
           })
         } else if (uniform && typeof uniform === 'object') {
-          // Per-line sizes (undo restores): one op per line in the range.
-          for (let line = start; line <= end; line += 1) {
+          // Per-line sizes (undo restores): one op for lines of the same size.
+          const sizeOf = (line: number): number | undefined => {
             const pixels = uniform[line]
-            if (typeof pixels !== 'number') continue
+            return typeof pixels === 'number' ? toFileSize(pixels) : undefined
+          }
+          for (const [first, last, size] of stretches(start, end, sizeOf)) {
             recordStructuralOp(state.editJournal, params.subUnitId, {
-              kind: sizeKind,
-              start: line,
-              end: line,
-              size: toFileSize(pixels),
+              ...{ kind: sizeKind, start: first, end: last, size },
             })
           }
         }
@@ -456,7 +477,7 @@ function installJournalListener(
       return
     }
     if (rowColumn || event.id === C.MOVE_ROWS_MUTATION) {
-      let structuralOp: StructuralJournalOp
+      let structuralOp: LineOp
       if (rowColumn) {
         const range = params.range
         if (!range) return
@@ -503,59 +524,21 @@ function installJournalListener(
           ops.pop()
         }
       }
-      recordStructuralOp(state.editJournal, structuralSheetId, structuralOp, structuralSheetName)
-      if (structuralOp.kind === 'move-rows') {
-        const outline = pcUniverSync.sheetOutline(state, structuralSheetId)
-        moveOutlineEntries(
-          outline.rows,
-          structuralOp.index,
-          structuralOp.count,
-          structuralOp.before,
-        )
-        outline.version += 1
-      }
-      if (rowColumn) {
-        const outline = pcUniverSync.sheetOutline(state, structuralSheetId)
-        const filled = shiftOutlineEntries(
-          rowColumn.axis === 'row' ? outline.rows : outline.cols,
-          structuralOp.index,
-          rowColumn.kind.startsWith('insert') ? structuralOp.count : -structuralOp.count,
-        )
-        if (filled > 0) {
-          recordStructuralOp(state.editJournal, structuralSheetId, {
-            kind: rowColumn.axis === 'row' ? 'set-rows-outline' : 'set-cols-outline',
-            start: structuralOp.index,
-            end: structuralOp.index + structuralOp.count - 1,
-            level: filled,
-          })
-        }
-        outline.version += 1
-      }
-      // The in-memory copy of the file's visuals follows the shift (the save
-      // shifts the file's own anchors independently).
-      state.file.visuals.forEach((visual, at) => {
-        state.file.visuals[at] = shiftVisualForStructuralOp(
-          visual,
-          structuralSheetId,
-          structuralSheetName,
-          structuralOp,
-        )
-      })
-      // Allow-edit ranges are kept in screen space.
-      const protectedRanges = state.sheetProtectedRanges.get(structuralSheetId)
-      if (protectedRanges && protectedRanges.length > 0) {
-        state.sheetProtectedRanges.set(
-          structuralSheetId,
-          mapProtectedRanges(protectedRanges, [structuralOp]),
-        )
-      }
-      // Univer shifted its installed cells itself, but the loaded-range
-      // bookkeeping and frozen strip are stale: refetch the viewport through
-      // the updated coordinate mapping (moves are gated to loaded sheets).
-      if (structuralOp.kind !== 'move-rows') {
-        state.loadedRanges.delete(params.subUnitId)
-        state.frozenStripKeys.delete(params.subUnitId)
-      }
+      const undoneRemoval = recordStructuralOp(
+        state.editJournal,
+        structuralSheetId,
+        structuralOp,
+        structuralSheetName,
+        restoring.active,
+      )
+      if (undoneRemoval) noteRestoredLines(structuralSheetId, structuralOp)
+      linesChanged(
+        state,
+        pcUniverSync.sheetOutline(state, structuralSheetId),
+        { sheetId: structuralSheetId, sheetName: structuralSheetName },
+        structuralOp,
+        undoneRemoval,
+      )
       // Pinned closure values shift with the model; pinned formulas are dropped.
       const pinnedClosure = state.closure.pinned.get(params.subUnitId)
       if (pinnedClosure && 'index' in structuralOp) {
@@ -608,6 +591,8 @@ function installJournalListener(
     ) {
       return
     }
+    // Lines an undo brought back: the file still has their cells.
+    if (isRestoredContent(params.subUnitId, params.cellValue)) return
     const entries =
       event.id === C.SET_NUMFMT_MUTATION
         ? recordSetNumfmt(state.editJournal, params.subUnitId, params as never)
@@ -618,6 +603,7 @@ function installJournalListener(
               params.subUnitId,
               params.cellValue,
               sharedFormulaResolverFor(runtime, params.subUnitId),
+              cellsInGrid(runtime, params.subUnitId),
             )
     if (entries.length === 0) return
     setPendingEdits(journalSize(state.editJournal))
@@ -638,6 +624,7 @@ function installEditGate(
   const disposable = api.addEvent(api.Event.BeforeCommandExecute, (event) => {
     const state = lazyWorkbookRef.current
     if (journalSuppression.active || !state) return
+    if (event.id.includes('.command.')) beginUndoStep(state)
     const subUnitIdOf = () =>
       (event.params as { subUnitId?: string } | undefined)?.subUnitId ?? activeSheetId()
     if (event.id === C.SET_RANGE_VALUES_COMMAND || event.id === C.SET_RANGE_VALUES_MUTATION) {

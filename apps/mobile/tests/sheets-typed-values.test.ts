@@ -136,8 +136,7 @@ const SCENARIOS: readonly Scenario[] = [
     },
     [{ value: 46358, numberFormat: 'm/d/yyyy' }],
   ],
-  // the desktop too saves one plain number pasted alone as a text
-  ['one plain number pasted', (grid, row) => paste(grid, row, undefined, '12'), [{ value: '12' }]],
+  ['one plain number pasted', (grid, row) => paste(grid, row, undefined, '12'), [{ value: 12 }]],
   [
     'one plain percentage pasted',
     (grid, row) => paste(grid, row, undefined, '12%'),

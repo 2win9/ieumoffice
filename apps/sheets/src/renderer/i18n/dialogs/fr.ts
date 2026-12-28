@@ -573,6 +573,7 @@ export const fr = {
   dlgFrReplaceAll: 'Remplacer tout',
   dlgFrMatches: '{position} sur {count}',
   dlgFrNoMatch: 'Aucune correspondance',
+  dlgFrSearching: 'Recherche en cours…',
   dlgFrReplacedAll: '{count} remplacement(s) effectué(s)',
   dlgFrReplaceFailed: "{count} n'ont pas pu être remplacés",
   dlgFrResultSheet: 'Feuille',

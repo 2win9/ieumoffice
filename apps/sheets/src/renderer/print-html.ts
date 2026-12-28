@@ -6,11 +6,13 @@
 /// preview, the system print and the PDF export, and a job may carry
 /// several sheets with different paper or orientation.
 
-import { BorderStyleTypes } from '@univerjs/core'
+import { BorderStyleTypes, CellValueType } from '@univerjs/core'
 import { htmlLang, type Lang } from '@genoffice/i18n'
 import { columnIndex, columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookExportPdfRequest } from '../shared/desktop-api'
+import { MAX_PRINT_HTML_CHARS } from '../shared/ipc-channels'
+import { breathe } from './breathe'
 import type { HeaderFooterParts } from './edit-journal'
 import { expandHeaderFooterCodes } from './print-hf-codes'
 import {
@@ -76,15 +78,6 @@ function printCjkFonts(lang: Lang): string {
   }
 }
 
-/// Cells a Print dialog job may lay out: its preview holds the whole job's HTML.
-const MAX_PRINT_CELLS = 50_000
-
-/// Cells a PDF export may lay out. Pages build their HTML lazily and an
-/// export too large for one request goes in parts (printRequestParts), so the
-/// cap bounds the layout itself: Excel prints sheets of tens of thousands of
-/// rows (3,651 rows by 21 columns run to almost 2,000 pages).
-export const MAX_EXPORT_CELLS = 2_000_000
-
 /**
  * Univer dimension boundary: a corrupt workbook can report NaN/negative
  * widths/heights, which previously flowed into colgroup styles, left/top
@@ -117,9 +110,17 @@ export interface PrintWorksheet {
     numColumns: number,
   ): {
     getDisplayValues(): string[][]
+    /// What the cells show, for a reader that has no cells to give.
     getValues(): unknown[][]
+    getCellDataGrid?(): (PrintCellData | null | undefined)[][]
   }
   getRange(row: number, column: number): { getCellStyleData(): PrintCellStyle | null }
+}
+
+/// The ICellData fields the layout reads.
+interface PrintCellData {
+  readonly v?: unknown
+  readonly t?: number | null
 }
 
 /// The IStyleData fields the layout reads (all optional in Univer).
@@ -254,11 +255,10 @@ export interface SheetPrintOptions {
   /// Print this A1 range instead of the sheet's print area (Excel's "Print Selection").
   readonly selection?: string | null
   readonly now?: Date
-  /// Cells the job may lay out; an export sent in parts allows more.
-  readonly maxCells?: number
 }
 
-/// One laid-out page before the job-wide numbering is known.
+/// One laid-out page before the job-wide numbering is known. The body is built
+/// anew each time it is read: those of a long sheet do not fit in memory.
 export interface SheetPrintPageRecord {
   readonly body: string
   readonly page: PrintPage
@@ -308,19 +308,22 @@ export function layoutSheetPrint(
   const headings = setup.printHeadings
   const gridlines = setup.printGridlines
 
-  let totalCells = 0
-  for (const area of areas) {
-    const rows = area.endRow - area.startRow + 1
-    const columns = area.endColumn - area.startColumn + 1
-    if (rows < 1 || columns < 1) throw new PrintError(t('appPrintNothing'))
-    totalCells += rows * columns
+  if (areas.some((area) => area.endRow < area.startRow || area.endColumn < area.startColumn)) {
+    throw new PrintError(t('appPrintNothing'))
   }
-  if (totalCells > (options.maxCells ?? MAX_PRINT_CELLS))
-    throw new PrintError(t('appPrintTooLarge'))
 
   const sheet = worksheet.getSheet?.()
-  const rowHeightPt = (row: number): number =>
-    sheet && !sheet.getRowVisible(row) ? 0 : finitePt(worksheet.getRowHeight(row), 20) * 0.75
+  // Every pass over the rows asks again, and a sheet has up to a million.
+  const lastRow = Math.max(titleRows?.end ?? 0, ...areas.map((area) => area.endRow))
+  const rowHeights = new Float64Array(lastRow + 1).fill(-1)
+  const rowHeightPt = (row: number): number => {
+    const known = rowHeights[row]
+    if (known !== undefined && known >= 0) return known
+    const height =
+      sheet && !sheet.getRowVisible(row) ? 0 : finitePt(worksheet.getRowHeight(row), 20) * 0.75
+    rowHeights[row] = height
+    return height
+  }
   const columnWidthPt = (column: number): number =>
     sheet && !sheet.getColVisible(column)
       ? 0
@@ -382,6 +385,7 @@ export function layoutSheetPrint(
 
   // Cell values are read per page, when its body is built (genoffice#2788):
   // printing one page of a long sheet no longer reads the whole print area.
+  const hasVisuals = visuals.visuals.length > 0
   const areaData = areas.map((area) => {
     return {
       area,
@@ -393,8 +397,8 @@ export function layoutSheetPrint(
         startColumn: Math.min(area.startColumn, titleColumns?.start ?? area.startColumn),
         endColumn: Math.max(area.endColumn, titleColumns?.end ?? area.endColumn),
       }),
-      rowOffset: offsets(bodyRows(area, plan), rowHeightPt),
-      columnOffset: offsets(bodyColumns(area, plan), columnWidthPt),
+      rowOffset: offsets(hasVisuals ? bodyRows(area, plan) : [], rowHeightPt),
+      columnOffset: offsets(hasVisuals ? bodyColumns(area, plan) : [], columnWidthPt),
     }
   })
 
@@ -405,15 +409,16 @@ export function layoutSheetPrint(
     readonly display: string[][]
     readonly raw: unknown[][]
   }
-  const pageValues = (page: PrintPage): PageValues => {
-    const grid = worksheet.getRange(
+  const pageValues = (page: PrintPage): PageValues => ({
+    page,
+    ...cellTexts(
+      worksheet,
       page.rowStart,
       page.colStart,
       page.rowEnd - page.rowStart + 1,
       page.colEnd - page.colStart + 1,
-    )
-    return { page, display: grid.getDisplayValues(), raw: grid.getValues() }
-  }
+    ),
+  })
   const inPage = (values: PageValues, row: number, column: number): boolean =>
     row >= values.page.rowStart &&
     row <= values.page.rowEnd &&
@@ -427,7 +432,7 @@ export function layoutSheetPrint(
   const displayAt = (values: PageValues, row: number, column: number): string =>
     inPage(values, row, column)
       ? (values.display[row - values.page.rowStart]?.[column - values.page.colStart] ?? '')
-      : cellDisplay(worksheet, row, column)
+      : (cellTexts(worksheet, row, column).display[0]?.[0] ?? '')
   /// raw values drive number alignment inside the print area, titles there included
   const rawAt = (
     data: (typeof areaData)[number],
@@ -439,11 +444,20 @@ export function layoutSheetPrint(
       return values.raw[row - values.page.rowStart]?.[column - values.page.colStart]
     }
     if (!inArea(data.area, row, column)) return undefined
-    return worksheet.getRange(row, column, 1, 1).getValues()[0]?.[0]
+    return cellTexts(worksheet, row, column).raw[0]?.[0]
   }
 
-  const styleAt = (row: number, column: number): PrintCellStyle | null =>
-    worksheet.getRange(row, column).getCellStyleData()
+  /// The cells of the page being built: each is asked for by its neighbours too.
+  let pageStyles = new Map<string, PrintCellStyle | null>()
+  const styleAt = (row: number, column: number): PrintCellStyle | null => {
+    const key = `${row}:${column}`
+    let style = pageStyles.get(key)
+    if (style === undefined) {
+      style = worksheet.getRange(row, column).getCellStyleData()
+      pageStyles.set(key, style)
+    }
+    return style
+  }
   /// Each shared edge has one owner: the upper/left cell paints it unless
   /// only the lower/right neighbour declares a border there. Page edges are
   /// painted by the cell at the edge; the heading strip supplies the outer
@@ -512,6 +526,7 @@ export function layoutSheetPrint(
   const pageBody = (page: PrintPage): string => {
     const data = areaData[page.area]!
     const values = pageValues(page)
+    pageStyles = new Map()
     const pageRows = bodyRows({ ...data.area, startRow: page.rowStart, endRow: page.rowEnd }, plan)
     const pageColumns = bodyColumns(
       { ...data.area, startColumn: page.colStart, endColumn: page.colEnd },
@@ -673,16 +688,12 @@ export function layoutSheetPrint(
     return table + overlayLayer
   }
 
-  const records: SheetPrintPageRecord[] = pages.map((page) => {
-    let body: string | undefined
-    return {
-      page,
-      get body() {
-        body ??= pageBody(page)
-        return body
-      },
-    }
-  })
+  const records: SheetPrintPageRecord[] = pages.map((page) => ({
+    page,
+    get body() {
+      return pageBody(page)
+    },
+  }))
 
   return {
     sheetName,
@@ -718,38 +729,55 @@ export function assemblePrintHtml(
   documents: readonly SheetPrintDocument[],
   include?: (jobPage: number) => boolean,
 ): AssembledPrintJob {
+  return assembled(documents, [...jobPages(documents, include)])
+}
+
+/// The CSS class of each document's paper, one for all of the same size.
+function paperClassesOf(documents: readonly SheetPrintDocument[]): Map<string, string> {
+  const classes = new Map<string, string>()
+  for (const { paper } of documents) {
+    const key = `${paper.widthIn}x${paper.heightIn}`
+    if (!classes.has(key)) classes.set(key, `p${classes.size}`)
+  }
+  return classes
+}
+
+interface JobPage {
+  readonly document: number
+  readonly page: number
+  readonly html: string
+}
+
+/// The pages of a job, each built when it is asked for.
+function* jobPages(
+  documents: readonly SheetPrintDocument[],
+  include?: (jobPage: number) => boolean,
+): Generator<JobPage, void, undefined> {
   const total = documents.reduce((sum, document) => sum + document.pages.length, 0)
-  const paperClasses = new Map<string, string>()
-  const pageRules: string[] = []
-  const pages: string[] = []
-  const emitted: { document: number; page: number }[] = []
+  const papers = paperClassesOf(documents)
   let jobPage = 0
-  documents.forEach((document, documentIndex) => {
-    const paperKey = `${document.paper.widthIn}x${document.paper.heightIn}`
-    let paperClass = paperClasses.get(paperKey)
-    if (paperClass === undefined) {
-      paperClass = `p${paperClasses.size}`
-      paperClasses.set(paperKey, paperClass)
-      pageRules.push(
-        `@page ${paperClass} { size: ${document.paper.widthIn}in ${document.paper.heightIn}in; margin: 0; }` +
-          ` .${paperClass} { page: ${paperClass}; }`,
-      )
-    }
-    document.pages.forEach((record, pageIndex) => {
+  for (const [index, document] of documents.entries()) {
+    const paperClass = papers.get(`${document.paper.widthIn}x${document.paper.heightIn}`)!
+    for (const [page, record] of document.pages.entries()) {
       jobPage += 1
-      if (include && !include(jobPage)) return
-      emitted.push({ document: documentIndex, page: pageIndex })
-      pages.push(
-        pageHtml(
-          document,
-          record,
-          jobPage,
-          total,
-          paperClass as string,
-          pageVariant(document.headerFooter, pageIndex, jobPage),
-        ),
-      )
-    })
+      if (include && !include(jobPage)) continue
+      const variant = pageVariant(document.headerFooter, page, jobPage)
+      const html = pageHtml(document, record, jobPage, total, paperClass, variant)
+      yield { document: index, page, html }
+    }
+  }
+}
+
+function assembled(
+  documents: readonly SheetPrintDocument[],
+  pages: readonly JobPage[],
+): AssembledPrintJob {
+  const pageRules = [...paperClassesOf(documents)].map(([size, paperClass]) => {
+    const [width, height] = size.split('x')
+    return (
+      `@page ${paperClass} { size: ${width}in ${height}in; margin: 0; }` +
+      ` .${paperClass} { page: ${paperClass}; }`
+    )
   })
   const css = [...new Set(documents.map((document) => document.css).filter(Boolean))].join('\n')
   const lang = getLang()
@@ -781,9 +809,9 @@ th.hd-top.hd-left { box-shadow: inset -0.75pt 0 0 #b7b7b7, inset 0 -0.75pt 0 #b7
 .xlsx-print-visual { display: block; width: 100%; height: 100%; }
 ${pageRules.join('\n')}
 </style>${css ? `<style>${css}</style>` : ''}</head><body>` +
-    pages.join('') +
+    pages.map((page) => page.html).join('') +
     `</body></html>`
-  return { html, pages: emitted }
+  return { html, pages: pages.map(({ document, page }) => ({ document, page })) }
 }
 
 /// differentFirst is the sheet's first page; differentOddEven follows the
@@ -929,79 +957,94 @@ function pictureHtml(picture: HeaderFooterPictureImage, scale: number): string {
   return `<img src="${escapeAttribute(picture.dataUrl)}" style="width:${width}px;height:${height}px">`
 }
 
-/// HTML one export request carries at most: well under the IPC cap
-/// (workbookExportPdfRequestSchema html), with room for the page frames,
-/// header/footer and stylesheet around the page bodies.
+/// Page HTML one export request carries at most: what a hidden window lays out
+/// and prints without strain.
 export const MAX_EXPORT_PART_CHARS = 8_000_000
 
+/// Work done between two breaks for input and painting.
+const SLICE_MS = 30
+
+/// The pages of a job, with breaks for the window while a long one is built.
+async function* pagesInTurn(
+  documents: readonly SheetPrintDocument[],
+  include?: (jobPage: number) => boolean,
+): AsyncGenerator<JobPage, void, undefined> {
+  let until = performance.now() + SLICE_MS
+  for (const page of jobPages(documents, include)) {
+    yield page
+    if (performance.now() < until) continue
+    await breathe()
+    until = performance.now() + SLICE_MS
+  }
+}
+
+export interface PrintRequestPart {
+  readonly request: WorkbookExportPdfRequest
+  /// Pages in this part and the ones before it.
+  readonly pagesDone: number
+  readonly last: boolean
+}
+
 /// The job as consecutive export requests, each under `maxChars` of page
-/// HTML: one request when the whole job fits, as before; otherwise runs of
-/// whole pages (a page is never split, and page numbers still count the
-/// whole job). The main process joins the parts' PDFs in order.
-export function printRequestParts(
+/// HTML: one request when the whole job fits, otherwise runs of whole pages (a
+/// page is never split, and page numbers still count the whole job). Each part
+/// is built when it is asked for, and the main process joins their PDFs in order.
+export async function* printRequestParts(
   documents: readonly SheetPrintDocument[],
   fileName: string,
   maxChars = MAX_EXPORT_PART_CHARS,
-  include: (jobPage: number) => boolean = () => true,
-): WorkbookExportPdfRequest[] {
-  // the pages the job prints, by their number in the whole job
-  let jobPage = 0
-  const sizes = documents
-    .flatMap((document) =>
-      document.pages.map((record, pageIndex) => {
-        jobPage += 1
-        const variant = pageVariant(document.headerFooter, pageIndex, jobPage)
-        return {
-          page: jobPage,
-          size: record.body.length + PAGE_FRAME_CHARS + pictureChars(document.pictures, variant),
-        }
-      }),
-    )
-    .filter(({ page }) => include(page))
-  const total = sizes.reduce((sum, { size }) => sum + size, 0)
-  if (total <= maxChars) return [printRequest(documents, fileName, include)]
-  const ranges: Array<readonly [number, number]> = []
-  let start = sizes[0]?.page ?? 1
-  let last = start
-  let filled = 0
-  for (const { page, size } of sizes) {
-    if (filled > 0 && filled + size > maxChars) {
-      ranges.push([start, last])
-      start = page
-      filled = 0
-    }
-    filled += size
-    last = page
-  }
-  ranges.push([start, last])
-  return ranges.map(([first, end]) =>
-    printRequest(documents, fileName, (page) => page >= first && page <= end && include(page)),
-  )
-}
-
-/// The header and footer pictures a page of this variant carries: each is
-/// written into every page that shows it, as a data URL.
-function pictureChars(pictures: HeaderFooterPictures, variant: PageVariant): number {
+  include?: (jobPage: number) => boolean,
+): AsyncGenerator<PrintRequestPart, void, undefined> {
+  let pages: JobPage[] = []
   let chars = 0
-  for (const kind of ['header', 'footer'] as const) {
-    for (const picture of Object.values(sectionPictures(pictures, kind, variant))) {
-      chars += picture?.dataUrl.length ?? 0
-    }
+  let pagesDone = 0
+  const part = (last: boolean): PrintRequestPart => {
+    pagesDone += pages.length
+    const request = requestFor(documents, fileName, pages)
+    pages = []
+    chars = 0
+    return { request, pagesDone, last }
   }
-  return chars
+  for await (const page of pagesInTurn(documents, include)) {
+    if (pages.length > 0 && chars + page.html.length > maxChars) yield part(false)
+    pages.push(page)
+    chars += page.html.length
+  }
+  yield part(true)
 }
 
-/// A page's markup beyond its body (pageHtml's frame and header/footer text).
-const PAGE_FRAME_CHARS = 2_000
+/// The request of a job that goes to the printer at once, whatever its length.
+export async function wholePrintRequest(
+  documents: readonly SheetPrintDocument[],
+  fileName: string,
+  include?: (jobPage: number) => boolean,
+): Promise<WorkbookExportPdfRequest> {
+  const pages: JobPage[] = []
+  let chars = 0
+  for await (const page of pagesInTurn(documents, include)) {
+    pages.push(page)
+    chars += page.html.length
+    if (chars > MAX_PRINT_HTML_CHARS) throw new PrintError(t('appPrintTooLarge'))
+  }
+  return requestFor(documents, fileName, pages)
+}
 
-/// The export/print request for a job: the paper of the first sheet seeds
-/// the dialog, the pages carry their own size via @page rules.
 export function printRequest(
   documents: readonly SheetPrintDocument[],
   fileName: string,
   include?: (jobPage: number) => boolean,
 ): WorkbookExportPdfRequest {
-  const job = assemblePrintHtml(documents, include)
+  return requestFor(documents, fileName, [...jobPages(documents, include)])
+}
+
+/// The export/print request for pages of a job: the paper of the first sheet
+/// seeds the dialog, the pages carry their own size via @page rules.
+function requestFor(
+  documents: readonly SheetPrintDocument[],
+  fileName: string,
+  pages: readonly JobPage[],
+): WorkbookExportPdfRequest {
+  const job = assembled(documents, pages)
   if (job.pages.length === 0) throw new PrintError(t('appPrintNothing'))
   const first = documents[job.pages[0]?.document ?? 0] ?? documents[0]
   const paper = first?.paper ?? paperGeometry(9, 'portrait')
@@ -1137,8 +1180,29 @@ export function mergeMaps(worksheet: PrintWorksheet, area: PrintArea) {
   return { anchors, covered }
 }
 
-function cellDisplay(worksheet: PrintWorksheet, row: number, column: number): string {
-  return worksheet.getRange(row, column, 1, 1).getDisplayValues()[0]?.[0] ?? ''
+/// What cells show, and what they hold: a number under a format shows a text,
+/// but it still aligns as a number and keeps to its own box.
+function cellTexts(
+  worksheet: PrintWorksheet,
+  row: number,
+  column: number,
+  rows = 1,
+  columns = 1,
+): { display: string[][]; raw: unknown[][] } {
+  const range = worksheet.getRange(row, column, rows, columns)
+  const display = range.getDisplayValues()
+  const cells = range.getCellDataGrid?.()
+  if (!cells) return { display, raw: range.getValues() }
+  const raw = cells.map((line) =>
+    line.map((cell) => (cell?.t === CellValueType.BOOLEAN ? Boolean(cell.v) : cell?.v)),
+  )
+  raw.forEach((line, down) =>
+    line.forEach((value, right) => {
+      const shown = display[down]
+      if (typeof value === 'boolean' && shown) shown[right] = value ? 'TRUE' : 'FALSE'
+    }),
+  )
+  return { display, raw }
 }
 
 /// Borders paint as inset shadows (no layout share, unlike CSS borders, so
