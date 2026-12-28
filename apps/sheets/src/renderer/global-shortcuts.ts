@@ -172,6 +172,9 @@ const BINDINGS: readonly Binding[] = [
   // otherwise (its F4 twin); Ctrl+Shift+Z stays a plain Redo alias.
   { code: 'KeyY', chord: { mod: true }, gate: 'sheet', action: command('redo-or-repeat') },
   { code: 'KeyZ', chord: { mod: true, shift: true }, gate: 'sheet', action: command('redo') },
+  // Univer undoes only for keys pressed inside the grid: this is the Ctrl+Z
+  // after a ribbon button, which keeps the focus it got from the click.
+  { code: 'KeyZ', chord: { mod: true }, gate: 'sheet', action: command('undo') },
   { code: 'Quote', chord: { mod: true }, gate: 'sheet', action: command('copy-above:formula') },
   {
     code: 'Quote',
