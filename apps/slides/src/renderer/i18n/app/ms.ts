@@ -61,6 +61,8 @@ export const ms = {
     'Carta diselitkan (data sampel; anda boleh mengedit data dalam PowerPoint)',
   appStatusSmartArtInserted:
     'SmartArt "{name}" diselitkan (kumpulan bentuk; dwiklik untuk mengedit teks)',
+  appStatusDiagramInserted: 'SmartArt "{name}" disisipkan (dwiklik untuk mengedit teksnya)',
+  appSmartArtTextTitle: 'Teks SmartArt',
   appWordArtPlaceholder: 'Teks anda di sini',
   appStatusWordArtInserted: 'WordArt diselitkan; dwiklik untuk mengedit teks',
   appStatusDateInserted:

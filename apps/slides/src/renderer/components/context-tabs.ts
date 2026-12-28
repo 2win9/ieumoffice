@@ -4,7 +4,13 @@ import type { RenderNode } from '@genoffice/pptx-render'
 export type ContextElementType =
   'table' | 'chart' | 'picture' | 'shape' | 'textShape' | 'mixed' | null
 export type ContextTab =
-  'tableDesign' | 'tableLayout' | 'chartDesign' | 'pictureFormat' | 'playback' | 'shapeFormat'
+  | 'tableDesign'
+  | 'tableLayout'
+  | 'chartDesign'
+  | 'pictureFormat'
+  | 'playback'
+  | 'smartArtDesign'
+  | 'shapeFormat'
 /** Canvas request to activate a contextual tab (seq distinguishes repeated requests for the same tab) */
 export interface ContextTabRequest {
   tab: ContextTab
@@ -19,6 +25,10 @@ function nodeHasVisibleText(node: RenderNode): boolean {
   }
   return node.type === 'group' && node.children.some(nodeHasVisibleText)
 }
+
+/** A real diagram, drawn as a group: one object, formatted through its own parts */
+export const isDiagramNode = (node: RenderNode | undefined | null): boolean =>
+  node?.type === 'group' && !!node.smartArt
 
 export function contextElementTypeForNode(node: RenderNode): ContextElementType {
   if (node.type === 'table' || node.type === 'chart' || node.type === 'picture') return node.type
@@ -41,6 +51,8 @@ const TABS: Record<NonNullable<ContextElementType>, ContextTab[]> = {
 
 /** a video or a sound is a picture that also plays */
 const MEDIA_TABS: ContextTab[] = ['pictureFormat', 'playback']
+/** a real diagram has SmartArt Design before its format tab, as PowerPoint does */
+const DIAGRAM_TABS: ContextTab[] = ['smartArtDesign', 'shapeFormat']
 
 /**
  * The tabs that come beside the others for what is selected. They are only shown: the tab that is up
@@ -48,8 +60,15 @@ const MEDIA_TABS: ContextTab[] = ['pictureFormat', 'playback']
  */
 export const contextTabsFor = (
   type: ContextElementType | undefined,
-  media = false,
-): ContextTab[] => (media ? MEDIA_TABS : type ? TABS[type] : NO_TABS)
+  special?: 'media' | 'diagram' | null,
+): ContextTab[] =>
+  special === 'media'
+    ? MEDIA_TABS
+    : special === 'diagram'
+      ? DIAGRAM_TABS
+      : type
+        ? TABS[type]
+        : NO_TABS
 
 /** Tab a double-click on a non-text object jumps to (PowerPoint opens the object's tools) */
 export function contextualTabFor(node: RenderNode): ContextTab | null {

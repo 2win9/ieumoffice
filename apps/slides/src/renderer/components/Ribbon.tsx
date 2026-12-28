@@ -108,6 +108,7 @@ import { RibbonViewTab } from './RibbonViewTab'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
 import { fitGallery } from './gallery-fit'
 import { contextTabsFor, type ContextTab } from './context-tabs'
+import { RibbonSmartArtTab } from './RibbonSmartArtTab'
 import {
   defaultNewSlideSize,
   isPortrait,
@@ -164,6 +165,7 @@ const TAB_LABEL: Record<MainTab | ContextTab, StringKey> = {
   playback: 'ribbonTabPlayback',
   chartDesign: 'ribbonTabChartDesign',
   pictureFormat: 'ribbonTabPictureFormat',
+  smartArtDesign: 'ribbonTabSmartArtDesign',
   shapeFormat: 'ribbonTabShapeFormat',
 }
 
@@ -510,6 +512,7 @@ const COLLAPSE_ORDER: Record<string, string[]> = {
   view: ['viewMaster', 'viewZoom', 'viewShow'],
   pictureFormat: ['picArrange', 'picStyles', 'picAdjust'],
   playback: ['pbStyles', 'pbEditing', 'pbOptions'],
+  smartArtDesign: ['saLayouts', 'saStyles', 'saCreate'],
 }
 
 /** Bundled seamless texture-fill presets (tiled at natural size when applied). */
@@ -967,6 +970,7 @@ export function Ribbon({
   onInsertIcon,
   onInsertChart,
   onInsertSmartArt,
+  smartArt,
   onInsertWordArt,
   onInsertField,
   onOpenLink,
@@ -1016,7 +1020,10 @@ export function Ribbon({
 }: Props) {
   const { t, lang } = useI18n()
   const themeGrid = useContext(ColorPickerThemeContext)
-  const contextTabs = contextTabsFor(contextElementType, !!media)
+  const contextTabs = contextTabsFor(
+    contextElementType,
+    media ? 'media' : smartArt.node ? 'diagram' : null,
+  )
 
   const [tab, setTab] = useState<MainTab | ContextTab>('home')
   useEffect(() => onTab?.(tab), [tab, onTab])
@@ -1191,7 +1198,9 @@ export function Ribbon({
         ? animations.current
         : tab === 'tableDesign'
           ? table.target?.table.styleId
-          : null
+          : tab === 'smartArtDesign'
+            ? `${smartArt.node?.smartArt.layout} ${smartArt.node?.smartArt.style}`
+            : null
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const inlineWidthsRef = useRef(new Map<string, number>())
   const collapsedWidthsRef = useRef(new Map<string, number>())
@@ -1443,6 +1452,7 @@ export function Ribbon({
     onRecordAudio,
     onInsertModel3d,
     onInsertSmartArt,
+    smartArt,
     onInsertTable,
     onInsertWordArt,
     onOpenZoom,
@@ -2195,6 +2205,8 @@ export function Ribbon({
           <RibbonTableDesignTab rb={tabCtx} />
         ) : tab === 'tableLayout' ? (
           <RibbonTableLayoutTab rb={tabCtx} />
+        ) : tab === 'smartArtDesign' ? (
+          <RibbonSmartArtTab rb={tabCtx} />
         ) : tab === 'chartDesign' ? (
           <>
             {/* Chart Design group order: chart layout | chart styles | data | type */}

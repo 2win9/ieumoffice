@@ -28,6 +28,7 @@ import { extractBrushFormat } from './format-brush'
 import { batched } from './history-batch'
 import { mergeShapes, type MergeMode } from './merge-shapes'
 import { t } from './i18n/locale'
+import { smartArtEdit } from './smartart-design'
 import { rememberRepeat } from './repeat-action'
 
 const GROUPABLE = new Set(['text', 'shape', 'picture'])
@@ -57,6 +58,8 @@ export async function ungroupSelected(ctx: ActionCtx): Promise<void> {
   const id = selectedIds[0]!
   const node = slide.nodes.find((n) => n.sourceId === id)
   if (!node || node.type !== 'group' || node.locked) return
+  // PowerPoint turns a diagram into the shapes it is drawn with
+  if (node.smartArt) return void (await smartArtEdit(ctx, id, { kind: 'convert', to: 'shapes' }))
   const groupNode = node as GroupRenderNode
   const childIds = groupNode.children.map((c) => c.sourceId)
   const updated = await window.slidesApi.ungroupElement({

@@ -6,7 +6,7 @@ import { SHAPE_GALLERY_GROUPS } from '@genoffice/ui'
 import type { AddChartOp } from '../shared/ipc'
 import { ACTION_BUTTONS } from '../shared/action-buttons'
 import { t, type StringKey } from './i18n/locale'
-import type { SmartArtLayout } from '../../../../packages/pptx-engine/src/smartart-layout'
+import type { SmartArtChoice } from '../../../../packages/pptx-engine/src/smartart-layout'
 
 // ── Shape gallery ─────────────────────────────────────────────────────────────
 
@@ -177,7 +177,7 @@ export const ICON_COLORS = ['#404040', '#4472C4', '#ED7D31', '#70AD47', '#C00000
 // ── SmartArt layouts ──────────────────────────────────────────────────
 
 export interface SmartArtDef {
-  layout: SmartArtLayout
+  layout: SmartArtChoice
   label: string
   defaultItems: string[]
 }
@@ -196,18 +196,34 @@ const smartArt = (
   },
 })
 
+const THREE_ITEMS: StringKey[] = [
+  'ribbonSmartArtItem1',
+  'ribbonSmartArtItem2',
+  'ribbonSmartArtItem3',
+]
+
+// In the order of PowerPoint's categories (List, Process, Cycle, Hierarchy, Relationship,
+// Matrix, Pyramid), each layout once, under the first category that has it.
 export const SMARTART_GALLERY: SmartArtDef[] = [
-  smartArt('list', 'ribbonSmartArtList', [
-    'ribbonSmartArtItem1',
-    'ribbonSmartArtItem2',
-    'ribbonSmartArtItem3',
-  ]),
+  smartArt('list', 'ribbonSmartArtVerticalBulletList', THREE_ITEMS),
+  smartArt('horizontalBulletList', 'ribbonSmartArtHorizontalBulletList', THREE_ITEMS),
+  smartArt('bendingPictureAccentList', 'ribbonSmartArtBendingPictureAccentList', THREE_ITEMS),
+  smartArt('continuousPictureList', 'ribbonSmartArtContinuousPictureList', THREE_ITEMS),
+  smartArt('verticalPictureAccentList', 'ribbonSmartArtVerticalPictureAccentList', THREE_ITEMS),
+  smartArt('verticalBlockList', 'ribbonSmartArtVerticalBlockList', THREE_ITEMS),
+  smartArt('verticalChevronList', 'ribbonSmartArtVerticalChevronList', THREE_ITEMS),
+  smartArt('pyramidList', 'ribbonSmartArtPyramidList', THREE_ITEMS),
+  smartArt('targetList', 'ribbonSmartArtTargetList', THREE_ITEMS),
+  smartArt('hierarchyList', 'ribbonSmartArtHierarchyList', THREE_ITEMS),
   smartArt('process', 'ribbonSmartArtProcess', [
     'ribbonSmartArtPlan',
     'ribbonSmartArtDo',
     'ribbonSmartArtCheck',
     'ribbonSmartArtAct',
   ]),
+  smartArt('continuousBlockProcess', 'ribbonSmartArtContinuousBlockProcess', THREE_ITEMS),
+  smartArt('basicTimeline', 'ribbonSmartArtBasicTimeline', THREE_ITEMS),
+  smartArt('chevronList', 'ribbonSmartArtChevronList', THREE_ITEMS),
   smartArt('cycle', 'ribbonSmartArtCycle', [
     'ribbonSmartArtAnalyze',
     'ribbonSmartArtDesign',
@@ -220,22 +236,16 @@ export const SMARTART_GALLERY: SmartArtDef[] = [
     'ribbonSmartArtMarketing',
     'ribbonSmartArtOps',
   ]),
-  smartArt('pyramid', 'ribbonSmartArtPyramid', [
-    'ribbonSmartArtItem1',
-    'ribbonSmartArtItem2',
-    'ribbonSmartArtItem3',
-  ]),
+  smartArt('radialList', 'ribbonSmartArtRadialList', THREE_ITEMS),
+  smartArt('basicTarget', 'ribbonSmartArtBasicTarget', THREE_ITEMS),
+  smartArt('venn', 'ribbonSmartArtVenn', THREE_ITEMS),
   smartArt('matrix', 'ribbonSmartArtMatrix', [
     'ribbonSmartArtStrength',
     'ribbonSmartArtWeakness',
     'ribbonSmartArtOpportunity',
     'ribbonSmartArtThreat',
   ]),
-  smartArt('venn', 'ribbonSmartArtVenn', [
-    'ribbonSmartArtItem1',
-    'ribbonSmartArtItem2',
-    'ribbonSmartArtItem3',
-  ]),
+  smartArt('pyramid', 'ribbonSmartArtPyramid', THREE_ITEMS),
 ]
 
 // ── Chart sample data (default presets, editable after insertion) ────────────────
@@ -696,4 +706,32 @@ export const EQUATION_GALLERY: EquationDef[] = [
     'ribbonEqNormalDist',
     'f(x)=\\frac{1}{\\sigma\\sqrt{2\\pi}}e^{-\\frac{(x-\\mu)^2}{2\\sigma^2}}',
   ),
+]
+
+/**
+ * Home > Convert to SmartArt: the layouts of PowerPoint's gallery this app can
+ * build, under PowerPoint's names and in its order. A layout it lacks (Basic
+ * Pyramid) is still inserted from Insert > SmartArt and by the command itself.
+ */
+export const CONVERT_SMARTART: ReadonlyArray<{ layout: SmartArtChoice; key: StringKey }> = [
+  { layout: 'list', key: 'ribbonSmartArtVerticalBulletList' },
+  { layout: 'verticalBlockList', key: 'ribbonSmartArtVerticalBlockList' },
+  { layout: 'verticalPictureAccentList', key: 'ribbonSmartArtVerticalPictureAccentList' },
+  { layout: 'targetList', key: 'ribbonSmartArtTargetList' },
+  { layout: 'horizontalBulletList', key: 'ribbonSmartArtHorizontalBulletList' },
+  { layout: 'hierarchy', key: 'ribbonSmartArtHierarchy' },
+  { layout: 'hierarchyList', key: 'ribbonSmartArtHierarchyList' },
+  { layout: 'continuousPictureList', key: 'ribbonSmartArtContinuousPictureList' },
+  { layout: 'radialList', key: 'ribbonSmartArtRadialList' },
+  { layout: 'cycle', key: 'ribbonSmartArtCycle' },
+  { layout: 'verticalChevronList', key: 'ribbonSmartArtVerticalChevronList' },
+  { layout: 'chevronList', key: 'ribbonSmartArtChevronList' },
+  { layout: 'continuousBlockProcess', key: 'ribbonSmartArtContinuousBlockProcess' },
+  { layout: 'basicTimeline', key: 'ribbonSmartArtBasicTimeline' },
+  { layout: 'process', key: 'ribbonSmartArtProcess' },
+  { layout: 'bendingPictureAccentList', key: 'ribbonSmartArtBendingPictureAccentList' },
+  { layout: 'pyramidList', key: 'ribbonSmartArtPyramidList' },
+  { layout: 'matrix', key: 'ribbonSmartArtMatrix' },
+  { layout: 'venn', key: 'ribbonSmartArtVenn' },
+  { layout: 'basicTarget', key: 'ribbonSmartArtBasicTarget' },
 ]

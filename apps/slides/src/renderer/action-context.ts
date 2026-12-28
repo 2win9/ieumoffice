@@ -28,6 +28,7 @@ import type { SlidesViewMode } from './components/ribbon-shared'
 import type { CustomShow } from './slideshow-utils'
 import type { ShowSetup } from './show-auto-advance'
 import type { ChartSelection } from './chart-pick'
+import type { SmartArtPick } from './smartart-design'
 import type { TableCellSelection } from './table-selection'
 import type { TableRibbon } from './use-table-tools'
 import type { TextRibbon } from './use-text-tools'
@@ -218,6 +219,12 @@ export interface ActionCtx {
   /** the series or data point picked inside the selected chart */
   chartPick: ChartSelection | null
   setChartPick: Set<ChartSelection | null>
+  /** the item picked inside the selected diagram */
+  smartArtPick: SmartArtPick | null
+  setSmartArtPick: Set<SmartArtPick | null>
+  /** the Text Pane of the SmartArt Design tab is shown beside a selected diagram */
+  smartArtPaneOpen: boolean
+  setSmartArtPaneOpen: Set<boolean>
   enteredGroupId: string | null
   setEnteredGroupId: Set<string | null>
   enteredGroupNode: GroupRenderNode | null
@@ -331,6 +338,8 @@ export interface ActionCtx {
   editingActiveRef: { current: boolean }
 
   // App-retained helpers (stable or latest-bound in App)
+  /** This bundle as it is now, for what goes on after an await */
+  latest: () => ActionCtx
   applySlide: (slideIndex: number, updated: RenderSlide) => void
   /** Replace the whole deck from a rebuilt result (an op transaction may touch any slide) */
   applyDeck: (all: RenderSlide[], goTo?: number) => void
@@ -338,6 +347,8 @@ export interface ActionCtx {
   findNodeCtx: (id: string) => { node: RenderNode; groupId?: string } | null
   groupIdOf: (id: string) => string | undefined
   startEdit: (sourceId: string, caret?: { x: number; y: number }) => void
+  /** The text of a diagram: the item under `point` where it stands, or else the Text Pane on it */
+  openSmartArtText: (sourceId: string, path?: number[], point?: { x: number; y: number }) => void
   undo: () => Promise<void>
   redo: () => Promise<void>
   onTransform: (

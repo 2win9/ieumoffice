@@ -16,6 +16,15 @@ export const CANVAS_COLORS = {
     fill: '#ffffff',
     stroke: 'rgba(60,60,67,0.9)',
   },
+  /** the frame around the item picked inside a diagram; grey reads on any fill */
+  smartArtPick: 'rgba(60,60,67,0.9)',
+  /** `[Text]` in an item of a diagram that has none yet: shown while editing only */
+  smartArtPrompt: { onLight: 'rgba(96,96,96,0.95)', onDark: 'rgba(255,255,255,0.85)' },
+  /** the icon in an empty picture place of a diagram; white under grey reads on any fill */
+  smartArtPicture: {
+    fill: 'rgba(60,60,67,0.75)',
+    halo: 'rgba(255,255,255,0.85)',
+  },
   /** the path a part eraser has swept and the loop Lasso Select is drawing; grey reads on any slide */
   inkGesture: {
     eraser: 'rgba(128,128,128,0.45)',

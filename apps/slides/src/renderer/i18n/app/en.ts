@@ -59,6 +59,8 @@ export const en = {
   appStatusImageUnsupported: '{ext} images are not supported yet',
   appStatusChartInserted: 'Chart inserted (sample data; you can edit the data in PowerPoint)',
   appStatusSmartArtInserted: 'Inserted SmartArt "{name}" (shape group; double-click to edit text)',
+  appStatusDiagramInserted: 'Inserted SmartArt "{name}" (double-click to edit its text)',
+  appSmartArtTextTitle: 'SmartArt Text',
   appWordArtPlaceholder: 'Your text here',
   appStatusWordArtInserted: 'WordArt inserted; double-click to edit text',
   appStatusDateInserted: 'Date and time inserted (updates automatically when opened in PowerPoint)',

@@ -59,6 +59,8 @@ export const ko = {
   appStatusChartInserted: '차트를 삽입했습니다(샘플 데이터, PowerPoint에서 데이터 편집 가능)',
   appStatusSmartArtInserted:
     'SmartArt "{name}"을(를) 삽입했습니다(도형 그룹, 두 번 클릭하여 텍스트 편집)',
+  appStatusDiagramInserted: 'SmartArt "{name}"을(를) 삽입했습니다(두 번 클릭하여 텍스트 편집)',
+  appSmartArtTextTitle: 'SmartArt 텍스트',
   appWordArtPlaceholder: '여기에 텍스트 입력',
   appStatusWordArtInserted: 'WordArt를 삽입했습니다. 두 번 클릭하여 텍스트 편집',
   appStatusDateInserted: '날짜 및 시간을 삽입했습니다(PowerPoint에서 열면 자동 업데이트)',

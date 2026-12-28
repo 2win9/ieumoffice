@@ -60,6 +60,8 @@ export const id = {
   appStatusChartInserted: 'Bagan disisipkan (data contoh; data dapat diedit di PowerPoint)',
   appStatusSmartArtInserted:
     'SmartArt "{name}" disisipkan (grup bentuk; klik dua kali untuk mengedit teks)',
+  appStatusDiagramInserted: 'SmartArt "{name}" disisipkan (klik dua kali untuk mengedit teksnya)',
+  appSmartArtTextTitle: 'Teks SmartArt',
   appWordArtPlaceholder: 'Tulis teks Anda di sini',
   appStatusWordArtInserted: 'WordArt disisipkan; klik dua kali untuk mengedit teks',
   appStatusDateInserted:

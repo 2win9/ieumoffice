@@ -59,6 +59,8 @@ export const vi = {
   appStatusChartInserted:
     'Đã chèn biểu đồ (dữ liệu mẫu; bạn có thể chỉnh sửa dữ liệu trong PowerPoint)',
   appStatusSmartArtInserted: 'Đã chèn SmartArt "{name}" (nhóm hình; nhấp đúp để chỉnh sửa văn bản)',
+  appStatusDiagramInserted: 'Đã chèn SmartArt "{name}" (bấm đúp để sửa văn bản)',
+  appSmartArtTextTitle: 'Văn bản SmartArt',
   appWordArtPlaceholder: 'Văn bản của bạn ở đây',
   appStatusWordArtInserted: 'Đã chèn WordArt; nhấp đúp để chỉnh sửa văn bản',
   appStatusDateInserted: 'Đã chèn ngày và giờ (tự động cập nhật khi mở trong PowerPoint)',

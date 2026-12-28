@@ -5,6 +5,7 @@
  */
 import { canEditPoints } from './edit-points'
 import type { PictureRenderNode, RenderNode } from '@genoffice/pptx-render'
+import { fillSmartArtPicture, smartArtPictureTarget } from './smartart-picture'
 import type { ActionCtx } from './action-context'
 import type { ViewRibbon } from './use-view-tools'
 import type { CtxItem } from './components/ContextMenu'
@@ -343,7 +344,8 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       const n = slide?.nodes.find((nn) => nn.sourceId === id)
       return n && (n.type === 'text' || n.type === 'shape' || n.type === 'picture')
     })
-  // Ungroup: single selection and it's a group
+  const smartArtPicture = single ? smartArtPictureTarget(ctx) : null
+  // Ungroup: single selection and it's a group; a diagram becomes the shapes it is drawn with
   const canUngroup = single && node?.type === 'group' && !node.locked
   const canRegroup =
     !!slide && !!arrangeActions.regroupCandidates(ctx.ungroupedSets, slide, selectedIds)
@@ -415,6 +417,36 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
     null,
     ...(node && isEditableText(node)
       ? [{ label: t('appCtxEditText'), onClick: () => ctx.startEdit(ctxMenu.targetId) } as CtxItem]
+      : []),
+    // a real diagram's text is its list of items
+    ...(single && node?.type === 'group' && node.smartArt
+      ? [
+          {
+            label: t('appCtxEditText'),
+            disabled: !!node.locked,
+            onClick: () => ctx.openSmartArtText(ctxMenu.targetId),
+          } as CtxItem,
+          // the picture place of the item picked, or the diagram's own one
+          ...(smartArtPicture
+            ? [
+                {
+                  label: t('ribbonReplacePicture'),
+                  disabled: !!node.locked,
+                  sub: [
+                    {
+                      label: t('ribbonPicChangeFile'),
+                      onClick: () =>
+                        void fillSmartArtPicture(
+                          ctx,
+                          smartArtPicture.sourceId,
+                          smartArtPicture.path,
+                        ),
+                    },
+                  ],
+                } as CtxItem,
+              ]
+            : []),
+        ]
       : []),
     // Connectors are endpoint-based (p:cxnSp): swapping their prstGeom would
     // orphan the connection metadata, so they keep their existing menu.

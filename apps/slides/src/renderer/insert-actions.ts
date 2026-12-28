@@ -23,6 +23,7 @@ import { t } from './i18n/locale'
 import { actionButtonOf, type ActionButtonDef } from '../shared/action-buttons'
 import { drawnObject, type DrawRect } from './draw-shape'
 import { graphicFrameInsertFrame } from './insert-defaults'
+import { insertedStatusKey, isRealSmartArt } from './smartart-convert'
 import { tableInsertSpec } from './table-insert'
 import { WORDART_FONT_PT, wordArtInsertSpec } from './wordart-insert'
 import { insertSlideZooms } from './zoom-actions'
@@ -237,7 +238,8 @@ export async function insertSmartArt(ctx: ActionCtx, def: SmartArtDef): Promise<
   if (r) {
     ctx.applySlide(current, r.slide)
     ctx.setSelectedIds([r.sourceId])
-    ctx.setStatus(t('appStatusSmartArtInserted', { name: def.label }))
+    if (isRealSmartArt(def.layout)) ctx.openContextTab('smartArtDesign')
+    ctx.setStatus(t(insertedStatusKey(def.layout), { name: def.label }))
   }
 }
 

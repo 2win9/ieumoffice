@@ -61,6 +61,8 @@ export const pl = {
     'Wstawiono wykres (przykładowe dane; dane można edytować w programie PowerPoint)',
   appStatusSmartArtInserted:
     'Wstawiono grafikę SmartArt „{name}” (grupa kształtów; kliknij dwukrotnie, aby edytować tekst)',
+  appStatusDiagramInserted: 'Wstawiono SmartArt „{name}” (kliknij dwukrotnie, aby edytować tekst)',
+  appSmartArtTextTitle: 'Tekst SmartArt',
   appWordArtPlaceholder: 'Tutaj wpisz tekst',
   appStatusWordArtInserted: 'Wstawiono obiekt WordArt; kliknij dwukrotnie, aby edytować tekst',
   appStatusDateInserted:

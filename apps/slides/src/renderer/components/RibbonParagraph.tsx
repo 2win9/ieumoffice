@@ -37,6 +37,9 @@ import {
   type InsertDropKey,
   type RibbonTabCtx,
 } from './ribbon-shared'
+import { CONVERT_SMARTART } from '../insert-presets'
+import { SmartArtPreview } from './gallery-previews'
+import { SmartArtIcon } from './smartart-icons'
 
 const ALIGNS = [
   ['left', IconAlignLeft, 'ribbonAlignLeft'],
@@ -596,6 +599,32 @@ export function RibbonParagraph({ rb }: { rb: RibbonTabCtx }) {
                 text.openTextOptions()
               }}
             />
+          </div>
+        </PanelTool>
+        <PanelTool
+          rb={rb}
+          dropKey="convertSmartArt"
+          label={t('ribbonConvertToSmartArt')}
+          icon={<SmartArtIcon name="fromText" size={ICON} />}
+          disabled={!rb.smartArt.canConvert}
+        >
+          <div className="rb-menu rb-menu-wide rb-menu-long" role="menu">
+            {CONVERT_SMARTART.map((def) => (
+              <button
+                key={def.layout}
+                role="menuitem"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  close()
+                  rb.smartArt.run('convert-to-smartart', def.layout)
+                }}
+              >
+                <span className="rb-menu-glyph rb-menu-thumb" aria-hidden="true">
+                  <SmartArtPreview layout={def.layout} width={40} />
+                </span>
+                {t(def.key)}
+              </button>
+            ))}
           </div>
         </PanelTool>
         <Tool
