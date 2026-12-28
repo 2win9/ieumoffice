@@ -81,9 +81,24 @@ When it is done, the app reads the documents again and lists what is left. It do
 - A value that is also written in a document with parts hidden from AI is not sent. When the app can't be sure, for example because another document has changes that are not saved, that request goes without any shared content.
 - Tell the project chat that something changed, such as "the event moved to March 21", and AI proposes it on a card, **Change the shared content**. The shared content changes only when you press **Change and view places to align**, and the documents only when you align them.
 
+## Handing over work
+
+In the project's chat, say something like "Prepare this year's documents from last year's spring workshop". The AI splits the work into documents, and the app writes them as new files. Documents you already have are not changed. You can hand over up to eight Hangul, Word, Excel, PowerPoint and Markdown documents at once.
+
+- With two or more documents, or with values for the shared content, **Check this before it starts** opens first. Use **Take off** for a document you don't want and **Edit** for a date or a place, then press **Start**. Nothing is written before that. A single document starts right away.
+- **One after another** finishes one document before the next. **At the same time** is done sooner but uses up your subscription limit sooner too, and the rest wait if the PC runs low on memory. Free AIs, AIs on your own PC, Antigravity and GitHub Copilot write one document at a time.
+- Writing goes on while you open other documents or close the project's tab. The rows under **Documents you make** show how far each one is, and **Stop** stops it.
+- When something is in none of the files, the AI asks once for each document. Press **Answer** in its row. What you leave open stays in the document as ○○○.
+- If a limit is reached or a connection can't go on, the documents written with that AI stop. No other AI takes over by itself, and nothing starts again until you press **Go on**, even when the limit is lifted.
+- Closing the app stops the work. The app asks once if documents are still being written. The next time you open it, the stopped documents are still there, and the ones already made are not made again.
+- A finished document is marked **New document** until you open it. Open it and check that what the AI wrote is right.
+- The AI that writes the documents reads only the files of this project. It can't search the web or add photos, and it uses none of your MCP servers or skills.
+- New documents are saved at the top of the project folder. What was written so far and your answers stay on this PC only, until the document is made.
+
 ## Instructions and memory
 
 - **Instructions** are the rules for this project, such as "Write reports as bullet points, and never shorten the organisation's name". Write them in the project's settings and press **Save**. If the top of the folder has `AGENTS.md` or `CLAUDE.md`, they are read as well, and you can turn them off in the project's settings.
+- While the instructions are empty, you can use **Draft with AI**. The AI reads the beginning of the documents you pick and suggests sentences on how you work; you pick them, change them and add them. In the project's chat, a request such as "From now on, leave the contact name out of notices" brings up a card, **Add this to the instructions?** Either way, the instructions change only when you press the button.
 - **Memory** is notes the AI writes during chats: facts, preferences and decisions that will help later, one line each with the date. Each time it writes one, the AI panel shows "Remembered: …" with a **Remove** button. If that note has already been deleted, the line reads "Memory removed: …" and has no **Remove** button. It does not ask you first.
 - When the memory grows long, the AI panel shows "The memory has grown long" with **Tidy up**. Pressing it merges notes that overlap or are out of date. The earlier version is kept, and **Undo** brings it back. Tidying happens only when you press the button, and it sends one AI request.
 - In the project's settings you can delete notes, edit the whole memory, and turn memory off. Turned off, nothing new is written and the existing memory is still read.
@@ -113,6 +128,7 @@ When it is done, the app reads the documents again and lists what is left. It do
 **Settings**, at the top of the project's tab, opens these.
 
 - **General**: the name (renaming it does not rename the folder), the folder path, **Open in File Explorer** (**Show in Finder** on a Mac), the status, and whether AI reads `AGENTS.md` and `CLAUDE.md` and keeps memory. When the project is used without instructions, **Use instructions too** appears.
+- **Handing over work**: whether to show the plan before the start, the order of writing and how many documents at the same time, whether to keep the PC awake while writing, and notifications. Under **AI to use** you can pick one AI for this project's conversation and another for writing documents. These settings stay on this PC only.
 - **Instructions**: the instructions box, and the `AGENTS.md` and `CLAUDE.md` read with it.
 - **Memory**: the list of notes, **Edit all** and **Tidy up**.
 - **Files**: the files the AI sees and the ones kept from it. Click a file name to open the file.

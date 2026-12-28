@@ -14,9 +14,9 @@ const zh = {
 export const kbAskProjectStrings = defineStrings({
   zh,
   en: {
-    askProjectPlaceholder: 'Ask about the files in the project “{name}”…',
+    askProjectPlaceholder: 'Say what to do in the project “{name}”…',
     askProjectStarsPlaceholder:
-      'Ask about the files in the project “{name}” and your starred files…',
+      'Say what to do in the project “{name}”, with your starred files at hand…',
     askProjectIntro:
       'Answers come from the files in the “{name}” project folder, found and read as needed.',
   },
@@ -26,8 +26,9 @@ export const kbAskProjectStrings = defineStrings({
     askProjectIntro: 'プロジェクト「{name}」のフォルダーにあるファイルを探して読み、回答します。',
   },
   ko: {
-    askProjectPlaceholder: '‘{name}’ 프로젝트의 파일에 대해 질문…',
-    askProjectStarsPlaceholder: '‘{name}’ 프로젝트의 파일과 즐겨찾기한 파일에 대해 질문…',
+    askProjectPlaceholder: '‘{name}’ 프로젝트에서 할 일을 적어 주세요…',
+    askProjectStarsPlaceholder:
+      '‘{name}’ 프로젝트에서 할 일을 적어 주세요. 즐겨찾기한 파일도 봅니다…',
     askProjectIntro: '‘{name}’ 프로젝트 폴더의 파일을 찾아 읽고 답합니다.',
   },
   fr: {
