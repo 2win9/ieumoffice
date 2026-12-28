@@ -140,7 +140,7 @@ EPUB 편집기 화면 ── epub:read-chapter·apply-edits·save 등 ──→ 
 1. 사용자가 편집기의 AI 창에 요청을 적는다. 화면 쪽 문지기(`packages/ui`의 `aiSendGate`)가 설정과 구독 연결 상태를 보고 넷 중 하나로 정한다. 실행, 확인 중이라 보류, 첫 연결 안내 먼저, 연결 안내 표시.
 2. 실행이면 화면에서 AI 실행 반복(`agent-core`의 `AgentLoop`)이 시작된다. 반복은 화면 프로세스 안에 있다.
 3. 반복의 한 차례마다 화면이 전송 통로(`createIpcTransport`)로 뒷단에 "모델에게 물어 달라"고 보낸다. 실리는 것은 시스템 지시문, 지금까지의 대화, 앱 도구 목록이다.
-4. 뒷단의 `ai:stream`은 요청을 `runAiTurn`(`apps/docs/src/main/ai-turn.ts`)에 넘긴다. 화면 없이 뒷단이 돌리는 작업도 이 함수를 불러 같은 관문을 지나게 되어 있다(아직 부르는 작업은 없다). `runAiTurn`은 저장된 설정을 정리하고(`normalizeAiSettings`), 연결 상태와 함께 제공자를 정한다(`selectAiProvider`). 쓸 제공자가 없으면 모델을 부르지 않고 오류 종류(`not-connected` 등)를 돌려준다.
+4. 뒷단의 `ai:stream`은 요청을 `runAiTurn`(`apps/docs/src/main/ai-turn.ts`)에 넘긴다. 화면 없이 뒷단이 돌리는 작업(아래 "맡긴 일이 지나는 길")도 이 함수를 불러 같은 관문을 지난다. `runAiTurn`은 저장된 설정을 정리하고(`normalizeAiSettings`), 연결 상태와 함께 제공자를 정한다(`selectAiProvider`). 쓸 제공자가 없으면 모델을 부르지 않고 오류 종류(`not-connected` 등)를 돌려준다.
 5. 제공자가 정해지면 그 제공자의 연결부로 넘긴다.
    - Claude 구독: 차례마다 Claude Code 프로그램을 하나 새로 띄운다. 빈 임시 폴더에서, 내장 도구를 모두 끈 채로. 표준 입력으로 지시문과 대화를 넣고 표준 출력의 조각을 읽는다. 답이 끝나면 프로그램도 끝난다.
    - Codex 구독: Codex의 `app-server`를 띄워 두고 차례마다 임시 대화를 연다. 쓰지 않은 채 2분이 지나면 스스로 끝낸다. 이 앱에서 Codex를 끄면 바로 끝낸다(답하던 중이면 그 답 뒤에).
@@ -242,7 +242,7 @@ PC 한글 탭이 `createFormReviewSession`으로 작성 기준과 최신 점검 
 
 ## 프로젝트 폴더가 지나는 길 (결정 0088)
 
-프로젝트를 고른 AI 창은 지시문에 프로젝트 맥락을 더 받고, 프로젝트 도구 넷(프로젝트 탭에서는 다섯)을 더 쓴다. 편집 도구와 실행 반복은 그대로다. 폴더를 읽고 쓰는 일은 모두 껍데기 앱 뒷단의 프로젝트 길잡이가 한다.
+프로젝트를 고른 AI 창은 지시문에 프로젝트 맥락을 더 받고, 프로젝트 도구 넷(프로젝트 탭에서는 일곱)을 더 쓴다. 편집 도구와 실행 반복은 그대로다. 폴더를 읽고 쓰는 일은 모두 껍데기 앱 뒷단의 프로젝트 길잡이가 한다.
 
 ```
 AI 창(아홉 편집기, 프로젝트 탭)
@@ -259,7 +259,7 @@ AI 창(아홉 편집기, 프로젝트 탭)
 
 1. **고르기.** 입력 상자 밖 아래 줄의 고르기와 머리의 대화 목록은 `packages/ui`의 부품이다. 창이 처음 열릴 때 무엇이 골라져 있을지는 뒷단이 정한다. 요청을 보낸 창을 알아내 그 창의 문서 경로로 판단하고, 화면이 보낸 경로나 목록을 믿지 않는다.
 2. **맥락.** 공용 프로젝트 스킬(`panelProjectSkill`, `packages/ui`)은 `panelUserSkills` 옆에 있고, 열 곳의 AI 창이 모두 스킬 목록에 펼쳐 넣는다. 프로젝트를 고른 경우에만 스킬 하나를 돌려준다. 보내기 직전에 다리로 맥락(이름·지침·기억·공통 내용·파일 이름 목록·알림)을 한 번 읽어 그 요청 동안 고정한다. 이 내용은 스킬의 지시문(`systemPrompt`) 자리에 들어가, 실행 반복이 `MATERIAL_NOT_INSTRUCTIONS` 뒤에 잇는다. 사용자 메시지에 붙는 매 차례 맥락(`buildContext`)에는 넣지 않는다. 대화 기록에 쌓이지 않게 하고, 주소 판정(`guardOutbound`)에서 사람의 말로 치이지 않게 하려는 것이다. `composeWithDrive`에 넣으면 프로젝트 탭의 AI 창(홈 AI 질문과 같은 `KbAskPanel`)이 빠지므로 그 길은 쓰지 않는다. 이때 화면은 자기 문서에 가리기 표시가 있는지(`hiding`)를 함께 보내고, 뒷단은 그 답과 디스크의 문서로 공통 내용을 붙일지 정한다(아래 "문서 묶음").
-3. **도구.** `project_list_files`·`project_search`·`project_read`·`project_remember`는 다른 앱 도구처럼 화면의 실행 반복에서 불린다. 실행은 다리를 거쳐 뒷단으로 간다. 뒷단은 그 실행의 범위 값을 만들고(결정 0020의 방식에 "프로젝트 폴더" 종류를 더함), 호출마다 경로가 폴더 안이고 숨김·`.ieumoffice/`·`ignore`에 걸리지 않는지 다시 본다. 읽기는 `assertFileSaved` → `parseFileToText`이고, 클라우드 전용 파일이면 먼저 대화 상자로 묻는다. 프로젝트 탭의 AI 창은 같은 범위 값에 별표 범위를 합친다. 그 창에만 있는 `project_propose_shared`는 같은 범위 값으로 다른 다리(`projectBundleApi.propose`)를 지난다. 구독 프로그램은 여전히 도구가 없다.
+3. **도구.** `project_list_files`·`project_search`·`project_read`·`project_remember`는 다른 앱 도구처럼 화면의 실행 반복에서 불린다. 실행은 다리를 거쳐 뒷단으로 간다. 뒷단은 그 실행의 범위 값을 만들고(결정 0020의 방식에 "프로젝트 폴더" 종류를 더함), 호출마다 경로가 폴더 안이고 숨김·`.ieumoffice/`·`ignore`에 걸리지 않는지 다시 본다. 읽기는 `assertFileSaved` → `parseFileToText`이고, 클라우드 전용 파일이면 먼저 대화 상자로 묻는다. 프로젝트 탭의 AI 창은 같은 범위 값에 별표 범위를 합친다. 그 창에만 있는 `project_propose_shared`는 같은 범위 값으로 다른 다리(`projectBundleApi.propose`)를, `project_make_documents`와 `project_rule`은 `projectWorkApi`(`request`, `proposeRule`)를 지난다. 구독 프로그램은 여전히 도구가 없다.
 4. **대화.** 프로젝트 대화 훅(`packages/ui`)이 대화 열기·더하기·목록·새 대화를 다리로 부르고, 뒷단이 `.ieumoffice/chats/`에 쓴다. 뒷단은 대화를 연 창들을 대화 id별로 기억해, 한 창에서 메시지가 더해지면 나머지 창에 알린다. 프로젝트를 고르지 않은 창은 예전처럼 `project-store`의 문서별 저장을 쓴다.
 5. **기억.** `project_remember`의 쓰기는 뒷단이 쓰기 직전 파일을 다시 읽어 고친다. [정리하기]는 화면이 지금 연결된 제공자로 한 번 실행하고(보내기 전 판단을 지난다), 받은 목록을 다리로 넘기면 뒷단이 백업하고 바꾼다.
 6. **새 문서.** 프로젝트를 고른 실행에서 AI가 만든 새 문서의 저장 폴더는 뒷단이 그 탭의 프로젝트로 정하고, 같은 쓰기 확인을 지난다. 편집기 뒷단은 껍데기를 가져오지 않으므로 `configure<편집기>Runtime(...)`으로 받은 함수만 쓴다.
@@ -302,6 +302,43 @@ apps/shell/src/main/project-bundles.ts   탭·떼어 낸 창·복구 사본·색
 **저장에서 알림 줄까지.** 편집기 일곱의 뒷단이 저장에 성공할 때마다 `noteDocumentWritten`(`packages/electron-utils`)으로 경로, 창, 자동 저장인지를 알린다. 공통 내용이 있는 프로젝트의 만드는 문서는 열 때 값이 든 문단을 메모리에 기억해 두고, 사람이 저장했거나 자동 저장된 문서를 떠날 때 다시 읽어 견준다. 말할 것이 있으면 `save-notices.ts`가 그 탭의 편집기 화면을 줄 높이만큼 내리고(`TabManager.setLineAbove`), 껍데기 화면이 빈 자리에 줄을 그린다. 편집기는 이 줄을 모른다.
 
 **노란 표시.** 편집기가 문서를 연 뒤 `projectFolderApi.alignMarks()`로 자기 문서의 확인하지 않은 자리를 묻고, 새로 쓴 글과 앞뒤 글자로 찾아(`locateAlignMarks`, 엑셀은 칸 주소로) 자기 표시로 그린다.
+
+## 맡긴 일이 지나는 길 (결정 0287, 0301)
+
+프로젝트 탭의 대화는 지금처럼 화면의 실행 반복에서 돈다. 문서를 쓰는 실행, 마무리 답, 지침 초안만 껍데기 앱 뒷단에서 돈다. 그래서 탭을 닫아도 문서는 계속 써진다. 상태는 모두 뒷단에 있고 화면은 받아 그리기만 한다.
+
+```
+프로젝트 탭 (src/renderer/src/project/work/)     홈의 프로젝트 줄(수만)
+ │  window.projectWorkApi (약속: @genoffice/project-store/work-api)
+ ↓
+apps/shell/src/main/projects/work/   (Electron을 가져오지 않는다)
+ ├ ipc.ts → service.ts        요청한 창을 보고, 시작하는 길(맡기기·[시작]·[이어서 하기]·답)과 문지기를 맡는다
+ │   ├ request.ts · values.ts   AI가 맡긴 문서와 값 확인
+ │   ├ ai.ts · settings.ts      어느 AI로 가는지, 이 PC의 설정
+ │   └ rules.ts                 지침 초안(draft.ts), 규칙 카드(rule-cards.ts)
+ ├ queue.ts → places.ts · line.ts   무엇을 언제 시작하나(순서, 수, 메모리, 한 번에 하나인 연결)
+ │   ├ board.ts → records.ts    지금 상태와 project-work/<id>.json
+ │   └ runs.ts · errands.ts     도는 실행, 마무리 답의 자리
+ ├ runner.ts → work-loop.ts → transport.ts   문서 하나의 실행(AgentLoop)
+ │   │   brief.ts · ask.ts · reading.ts       지시문, 질문 카드, 읽기 도구
+ │   └ writers/                               text.ts · workbook.ts · slides.ts
+ ├ landing.ts                 파일을 폴더에 놓기(writeNewDocument)
+ └ happenings.ts → conversation.ts · closing.ts   대화의 줄, 문서의 대화, 마무리 답
+apps/shell/src/main/project-work.ts   창, 변환기, 드라이브, 알림, 절전, 앱 종료를 이어 준다
+```
+
+**한 번 맡기면**
+
+1. 프로젝트 탭의 AI가 `project_make_documents`를 부른다. 화면은 그 실행의 범위 값, 대화 id, 사람의 메시지를 붙여 뒷단에 넘긴다. 뒷단은 범위 값으로 프로젝트를 알아내고 문서와 값을 확인한다(`checkRequest`).
+2. 계획을 보일지 정한다. 보이면 계획을 적고 도구는 바로 답한다. 사람이 [시작]을 누르면 문지기(`aiGate`, AI 창과 같은 `aiSendGate`)를 지나고, 바뀐 값을 공통 내용에 적은 뒤 문서들을 차례에 넣는다.
+3. `WorkQueue.look`이 자리를 본다. 상태가 바뀌거나, 자리가 나거나, 설정이나 연결이 바뀔 때마다 부른다. 시작할 문서가 정해지면 기록을 디스크에 적은 뒤 실행을 띄운다.
+4. 실행은 뒷단의 `AgentLoop`이다. 프로젝트 맥락은 AI 창과 같은 공용 스킬(`panelProjectSkill`)에 창 대신 함수로 만든 다리를 준다(`open-reading.ts`). 모델 호출은 모두 `runAiTurn`을 지나고, `owner`에 `taskId`를 넣는다.
+5. 쓰기 도구가 본문을 모은다. 조각마다 기록에 남긴다. 마지막 조각이 오면 파일을 만든다. 글 문서는 `create_document`와 같은 마크다운 → 워드 변환과 워드 → 한글 변환을, 엑셀과 파워포인트는 앱에 든 명령어(`create`, `sheet apply`, `create --spec`)를 쓴다. 파일 만들기는 앱 전체에서 한 번에 하나다.
+6. 파일의 해시를 기록에 적은 뒤 `writeNewDocument`로 폴더에 쓴다. 쓰자마자 앱이 꺼져도 다음에 켤 때 해시로 그 파일을 찾아 끝난 것으로 한다.
+7. 드라이브 표시, 최근 파일과 색인, 문서의 역할과 재료(`documentMade`)를 잇는다. 상태가 디스크에 적힌 뒤에 대화의 줄, 문서의 대화, 알림이 따라온다.
+8. 그 메시지의 문서가 모두 끝나고 답할 것이 있으면 마무리 답을 한 번 쓴다.
+
+**물음을 기다리는 실행**은 살려 둔 채 자리만 내놓는다. 답이 오면 자리가 날 때 이어 가고, 실행이 끝나 있으면 기록으로 새로 시작한다. **앱을 닫을 때**는 `ask-before-closing.ts`가 창 닫기 문지기와 `before-quit`에서 먼저 묻고, 마지막 창이 사라졌을 때 멈춘다.
 
 ## 화면 나누기와 초점 (결정 0037)
 

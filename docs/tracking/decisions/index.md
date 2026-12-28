@@ -291,3 +291,4 @@
 | [0298](0298-export-show-as-video.md)                          | 비디오는 쇼를 화면 밖에서 한 장면씩 그려 PC 안에서 만든다                                                         | 2026-12-28 |
 | [0299](0299-new-charts-as-powerpoint-gives-them.md)           | 새 차트는 PowerPoint가 넣는 꼴로 파일에 적고, 고쳐도 그 꼴을 지킨다                                               | 2026-12-28 |
 | [0300](0300-smartart-as-one-diagram.md)                       | SmartArt는 진짜 다이어그램으로 넣고, 한 덩어리로 다룬다                                                           | 2026-12-28 |
+| [0301](0301-hand-over-documents.md)                           | 새 문서 여럿을 프로젝트에서 맡기고, 앱이 창 없이 계획에 적힌 것까지만 쓴다                                        | 2026-12-28 |
