@@ -525,3 +525,40 @@ describe('ask-questions tools-off guide', () => {
     expect(JSON.parse(block)).toEqual([fromDescription])
   })
 })
+
+describe('a variant of the card', () => {
+  const variant = (ask: () => Promise<QuestionCardAnswer>) =>
+    createAskQuestionsSkill({
+      ask,
+      variant: {
+        description: 'other words',
+        systemPrompt: 'other section',
+        inputs: ['ChoicePicker', 'Slider', 'TextField'],
+        view: (view) => ({ ...view, title: 'changed' }),
+        output: (view, answer) => `${view.title}: ${answer.kind}`,
+        askedAlready: 'enough',
+      },
+    })
+
+  it('has its own words, rules and answer', async () => {
+    const ask = vi.fn(async (): Promise<QuestionCardAnswer> => ({ kind: 'skip' }))
+    const skill = variant(ask)
+    expect(skill.systemPrompt).toBe('other section')
+    expect(skill.toolsOffSystemPrompt).toBeUndefined()
+    expect(skill.tools[0]).toMatchObject({ name: ASK_QUESTIONS_TOOL, description: 'other words' })
+    const schema = JSON.stringify(skill.tools[0]!.inputSchema)
+    expect(schema).toContain('"enum":["Column","Text","ChoicePicker","Slider","TextField"]')
+    const result = await skill.executeTool(call(specExample()))
+    expect(result.output).toBe('changed: skip')
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'changed' }))
+  })
+
+  it('asks once for its whole life, and leaves the card of the editors as it is', async () => {
+    const skill = variant(async () => ({ kind: 'skip' }))
+    await skill.executeTool(call(specExample()))
+    skill.buildContext?.()
+    skill.resetTurn()
+    expect((await skill.executeTool(call(specExample()))).output).toContain('enough')
+    expect(JSON.stringify(toolOf().inputSchema)).toContain('"CheckBox"')
+  })
+})

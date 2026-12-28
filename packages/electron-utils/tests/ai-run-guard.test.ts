@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { aiRunRefusal, setAiRunGuard } from '../src/ai-run-guard'
+import { aiRunRefusal, aiRunRefusedBy, setAiRunGuard } from '../src/ai-run-guard'
 
 afterEach(() => {
   setAiRunGuard('drive', null)
@@ -29,6 +29,15 @@ describe('aiRunRefusal', () => {
     aiOff = true
     expect(aiRunRefusal({ senderId: 1, provider: 'gemini', model: '' })).toBe('off')
     expect(aiRunRefusal({ senderId: 1, provider: 'claude-code', model: '' })).toBe('off')
+  })
+
+  it('names the check that refuses', () => {
+    setAiRunGuard('ai-off', () => null)
+    setAiRunGuard('drive', () => 'no')
+    const task = { taskId: 't', provider: 'gemini', model: '' }
+    expect(aiRunRefusedBy(task)).toEqual({ by: 'drive', text: 'no' })
+    setAiRunGuard('drive', null)
+    expect(aiRunRefusedBy(task)).toBeNull()
   })
 
   it('clears one check without dropping the other', () => {

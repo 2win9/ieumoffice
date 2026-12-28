@@ -12,8 +12,15 @@ vi.mock('@genoffice/ai-provider', async (importOriginal) => ({
   streamForProvider: (...args: unknown[]) => streamForProvider(...args),
 }))
 vi.mock('@genoffice/ai-provider/subscription', () => ({
-  sharedSubscriptionStatuses: () => ({}),
+  sharedSubscriptionStatuses: () => (ready ? { antigravity: ANTIGRAVITY_READY } : {}),
 }))
+let ready = false
+const ANTIGRAVITY_READY = {
+  provider: 'antigravity',
+  state: 'ready',
+  loginMethod: 'subscription',
+  meteredAccepted: false,
+}
 
 import {
   defaultAiSettings,
@@ -61,6 +68,7 @@ const untilAborted = (...args: unknown[]) =>
 
 beforeEach(() => {
   streamForProvider.mockReset()
+  ready = false
 })
 afterEach(async () => {
   setAiRunGuard('test', null)
@@ -77,7 +85,7 @@ describe('runAiTurn for a task', () => {
     const { caller, chunks } = task()
     await runAiTurn(request(), caller)
     expect(asked).toEqual([{ taskId: 't1', provider: 'anthropic', model: 'm' }])
-    expect(chunks).toEqual([{ requestId: 'r', type: 'error', error: 'not now' }])
+    expect(chunks).toEqual([{ requestId: 'r', type: 'error', error: 'not now', refusedBy: 'test' }])
     expect(streamForProvider).not.toHaveBeenCalled()
     expect(runningAiJobCount()).toBe(0)
   })
@@ -148,5 +156,44 @@ describe('runAiTurn for a task', () => {
     expect(
       (streamForProvider.mock.calls.at(-1)![6] as StreamCallbacks).onAcpToolCall,
     ).toBeUndefined()
+  })
+
+  it('asks the checks again after each tool of an ACP agent, which reads the result in the same turn', async () => {
+    let holdsDrive = false
+    setAiRunGuard('test', () => (holdsDrive ? 'holds Drive content' : null))
+    const results: { output: string; isError?: boolean | undefined }[] = []
+    let aborted: boolean | undefined
+    streamForProvider.mockImplementation(async (...args: unknown[]) => {
+      const on = args[6] as StreamCallbacks
+      for (const id of ['1', '2'])
+        results.push(await on.onAcpToolCall!({ id, name: 'read', input: {} } as never))
+      aborted = on.signal!.aborted
+      on.onAcpNativeDone?.()
+    })
+    const { caller, chunks } = task()
+    vi.spyOn(caller, 'runAcpTool').mockImplementation(async ({ id, name }) => {
+      if (id === '2') holdsDrive = true
+      return { id, name, output: `text ${id}` }
+    })
+    await runAiTurn(request({ interactive: true }), caller)
+    expect(results.map(({ output }) => output)).toEqual(['text 1', 'holds Drive content'])
+    expect(results[1]!.isError).toBe(true)
+    expect(aborted).toBe(true)
+    expect(chunks).toEqual([
+      { requestId: 'r', type: 'error', error: 'holds Drive content', refusedBy: 'test' },
+    ])
+  })
+
+  it('keeps no agent program waiting after the turn of a task', async () => {
+    streamForProvider.mockResolvedValue(undefined)
+    const sessionOf = async (provider: 'antigravity' | 'anthropic') => {
+      const settings = keySettings()
+      settings.provider = provider
+      ready = provider === 'antigravity'
+      await runAiTurn(request({ settings, sessionId: 's' }), task().caller)
+      return (streamForProvider.mock.calls.at(-1)![6] as StreamCallbacks).sessionId
+    }
+    expect(await sessionOf('anthropic')).toBe('s')
+    expect(await sessionOf('antigravity')).toBeUndefined()
   })
 })

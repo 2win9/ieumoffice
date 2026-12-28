@@ -10,6 +10,7 @@
  */
 import {
   activeCustomEndpoint,
+  isChatOnlyProvider,
   localEndpointTimeoutMs,
   maxOutputTokensOf,
   streamForProvider,
@@ -20,7 +21,7 @@ import {
 import { sharedSubscriptionStatuses } from '@genoffice/ai-provider/subscription'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { withOffDocumentKinds } from '@genoffice/electron-utils/ai-create-guard'
-import { aiRunRefusal, type AiRunOwner } from '@genoffice/electron-utils/ai-run-guard'
+import { aiRunRefusedBy, type AiRunOwner } from '@genoffice/electron-utils/ai-run-guard'
 import {
   aiStreamErrorChunk,
   resolveAiRun,
@@ -74,9 +75,13 @@ export async function runAiTurn(request: AiStreamRequest, caller: AiTurnCaller):
     return
   }
   const { settings, provider, config } = target
-  const refusal = aiRunRefusal({ ...owner, provider, model: config.model })
+  const refusalNow = (): AiStreamChunk | null => {
+    const refusal = aiRunRefusedBy({ ...owner, provider, model: config.model })
+    return refusal && { requestId, type: 'error', error: refusal.text, refusedBy: refusal.by }
+  }
+  const refusal = refusalNow()
   if (refusal) {
-    send({ requestId, type: 'error', error: refusal })
+    send(refusal)
     return
   }
   // the create tool names the document types whose editor is off now (spec 7.4)
@@ -122,6 +127,10 @@ export async function runAiTurn(request: AiStreamRequest, caller: AiTurnCaller):
     answerSeen = true
     keepalive?.firstChunk()
   }
+  // a check that began to refuse while an ACP agent was at work
+  let lateRefusal: AiStreamChunk | null = null
+  // a task's agent program ends with its turn, a panel's waits a while for the next message
+  const keepsSession = owner.taskId === undefined || !isChatOnlyProvider(provider)
   try {
     let stopReason: string | undefined
     let acpNative = false
@@ -133,7 +142,7 @@ export async function runAiTurn(request: AiStreamRequest, caller: AiTurnCaller):
       tools,
       maxTokens,
       {
-        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+        ...(request.sessionId && keepsSession ? { sessionId: request.sessionId } : {}),
         signal: controller.signal,
         onDelta: (text) => {
           answerStarted()
@@ -150,10 +159,21 @@ export async function runAiTurn(request: AiStreamRequest, caller: AiTurnCaller):
         // only a turn of the person's conversation may run on an ACP agent (decision 0192)
         ...(request.interactive === true
           ? {
-              onAcpToolCall: (toolCall) => {
+              onAcpToolCall: async (toolCall) => {
                 answerStarted()
                 out.flush()
-                return caller.runAcpTool(toolCall, controller.signal)
+                const result = await caller.runAcpTool(toolCall, controller.signal)
+                // the agent goes on with the result inside this turn, so no later turn
+                // asks the checks about what the tool just read
+                if (!controller.signal.aborted) lateRefusal = refusalNow()
+                if (!lateRefusal) return result
+                controller.abort()
+                return {
+                  id: toolCall.id,
+                  name: toolCall.name,
+                  output: lateRefusal.error ?? '',
+                  isError: true,
+                }
               },
               onAcpNativeDone: () => {
                 acpNative = true
@@ -173,6 +193,10 @@ export async function runAiTurn(request: AiStreamRequest, caller: AiTurnCaller):
       },
       localTimeoutMs === undefined ? undefined : { timeoutMs: localTimeoutMs },
     )
+    if (lateRefusal) {
+      out.push(lateRefusal)
+      return
+    }
     out.push({
       requestId,
       type: 'done',
@@ -181,7 +205,7 @@ export async function runAiTurn(request: AiStreamRequest, caller: AiTurnCaller):
     })
   } catch (err) {
     if (controller.signal.aborted) {
-      out.push({ requestId, type: 'done' })
+      out.push(lateRefusal ?? { requestId, type: 'done' })
     } else {
       out.push(aiStreamErrorChunk(requestId, err))
     }
