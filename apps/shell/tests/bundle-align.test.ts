@@ -506,6 +506,62 @@ describe('places left as they are', () => {
     expect((await world.preview(['a.txt'])).documents[0]!.kept).toBe(4)
   })
 
+  it('are forgotten once their paragraph is nowhere any more, when others are kept', async () => {
+    const line = (n: number) => `Day ${n}: 2027-03-13`
+    const keepAll = async () => {
+      const preview = await world.preview(['a.txt', 'b.txt'])
+      await world.aligner.keep(PROJECT, preview.previewId, ids(preview))
+    }
+    world.write('b.txt', `${line(100)}\nfree`)
+    for (let n = 1; n < 6; n++) {
+      // the person writes the line anew each time
+      world.write('a.txt', line(n))
+      await keepAll()
+    }
+    expect(kept()).toHaveLength(2)
+    expect(kept()).toContainEqual(['date', lineHash(line(5))])
+    expect(kept()).toContainEqual(['date', lineHash(line(100))])
+    // another document that cannot be read, or is on another PC still, says nothing of its own
+    for (const [n, turn] of [
+      () => world.write('b.txt', 'PASSWORD'),
+      () => unlinkSync(world.path('b.txt')),
+    ].entries()) {
+      turn()
+      world.write('a.txt', line(6 + n))
+      await keepAll()
+      expect(kept()).toContainEqual(['date', lineHash(line(100))])
+      expect(kept()).toHaveLength(2)
+    }
+  })
+
+  it('are remembered while an alignment can be taken back that brings them back', async () => {
+    const both = 'On 2027-03-13 at Town Hall'
+    world.write('a.txt', both)
+    const first = await world.preview(['a.txt'])
+    await world.aligner.keep(PROJECT, first.previewId, ids(first))
+    await world.aligner.forgetKept(PROJECT, { shared: 'hall' })
+    ok(await world.align(['a.txt'], ({ sharedId }) => sharedId === 'hall'))
+    await world.aligner.revert(PROJECT, 'a.txt', { force: false })
+    const now = 'On 2027-03-13 at Culture Center'
+    const all = [both, now].map((text) => lineHash(text)).sort()
+    const dates = () =>
+      kept()
+        .flatMap(([id, text]) => (id === 'date' ? [text] : []))
+        .sort()
+    expect(dates()).toEqual(all)
+    const keepHall = async () => {
+      const preview = await world.preview(['a.txt'])
+      await world.aligner.keep(PROJECT, preview.previewId, ids(preview))
+    }
+    await keepHall()
+    expect(dates()).toEqual(all)
+    // nothing can bring the other paragraph back after this
+    await world.aligner.confirm(PROJECT, 'a.txt')
+    await world.aligner.forgetKept(PROJECT, { shared: 'hall' })
+    await keepHall()
+    expect(dates()).toEqual([lineHash(both)])
+  })
+
   it('come back when they were made by an alignment that is taken back', async () => {
     world.write('a.txt', 'On 2027-03-13 at Town Hall')
     ok(await world.align(['a.txt'], ({ sharedId }) => sharedId === 'date'))

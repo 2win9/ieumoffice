@@ -11,7 +11,7 @@ import type { BundleDocument, DocumentLook, LookFor, LookPlace } from './types'
 import { findNear, findPlaces, prepareShared } from './values'
 import type { FoundPlace, NearMiss } from './values/types'
 
-export type Look = Pick<DocumentLook, 'places' | 'near'>
+export type Look = Pick<DocumentLook, 'places' | 'near' | 'keptGone'>
 
 /** A place of a unit: `edit` as if it could be changed */
 type Place = Omit<FoundPlace, 'tier'> & { edit: NonNullable<LookPlace['edit']> }
@@ -51,6 +51,22 @@ class KeptPlaces {
   }
 }
 
+/** The paragraphs places were kept in that are none of these units, as hashes */
+function goneFrom(
+  units: readonly TextUnit[],
+  kept: readonly StoredKeptPlace[],
+  places: readonly LookPlace[],
+): string[] {
+  const gone = new Set(kept.map(({ text }) => text))
+  for (const { text } of places) gone.delete(text)
+  // mostly none is left by now, and nothing has to be hashed for it
+  for (const { text } of units) {
+    if (gone.size === 0) break
+    gone.delete(paragraphHash(text))
+  }
+  return [...gone]
+}
+
 const SHORT_TEXT = 200
 const TEXTS_REMEMBERED = 20_000
 
@@ -78,7 +94,7 @@ export function lookIn(
   units: readonly TextUnit[],
   { shared, kept, linked }: LookFor,
 ): Look {
-  const look: Look = { places: [], near: [] }
+  const look: Look = { places: [], near: [], keptGone: [] }
   if (shared.length === 0) return look
   const find = finder(shared)
   const typed = new TypedCells(shared, units)
@@ -142,5 +158,6 @@ export function lookIn(
       })
     }
   }
+  look.keptGone = goneFrom(units, kept, look.places)
   return look
 }

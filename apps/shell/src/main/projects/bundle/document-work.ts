@@ -124,11 +124,11 @@ export class DocumentWork {
     const read = await this.textOf(work)
     if ('refused' in read) return asRefusal(read)
     const { version, hash, tracked, hides, units } = read
-    const { places, near } = lookIn(work.document, units, work.what)
+    const { places, near, keptGone } = lookIn(work.document, units, work.what)
     if (places.length + near.length > MOST_PLACES) {
       return { status: 'refused', why: 'too-large', version }
     }
-    return { status: 'ok', look: { version, hash, tracked, hides, places, near } }
+    return { status: 'ok', look: { version, hash, tracked, hides, places, near, keptGone } }
   }
 
   private async values(work: OfDocument): Promise<ValuesResult> {

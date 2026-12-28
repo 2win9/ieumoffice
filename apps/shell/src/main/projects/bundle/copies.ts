@@ -181,6 +181,15 @@ export class CopyStore {
     return counts
   }
 
+  /** The paragraphs that taking back, or undoing that, may bring into the document, as hashes */
+  async mayComeBack(projectId: ProjectId, relPath: string): Promise<Set<string>> {
+    const { runs, takenBack } = await this.records(projectId)
+    const own = [...runs, ...takenBack.map(({ run }) => run)].filter(({ path }) =>
+      this.isSame(path, relPath),
+    )
+    return new Set(own.flatMap(({ moved }) => moved.flatMap(({ from, to }) => [from, to])))
+  }
+
   /** Every document of which a copy from before some change is on this PC */
   async copied(projectId: ProjectId): Promise<string[]> {
     const { runs, takenBack } = await this.records(projectId)

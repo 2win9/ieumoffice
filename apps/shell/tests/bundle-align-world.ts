@@ -99,6 +99,9 @@ class LineReader implements BundleReader {
       hides: false,
       places: [],
       near: [],
+      keptGone: what.kept.flatMap(({ text: hash }) =>
+        lines.some((line) => lineHash(line) === hash) ? [] : [hash],
+      ),
     }
     const where = { area: 'body' } as const
     for (const [index, line] of lines.entries()) {

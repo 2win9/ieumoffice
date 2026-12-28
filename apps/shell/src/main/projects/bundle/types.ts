@@ -92,6 +92,8 @@ export interface DocumentLook {
   /** In the order of the document */
   places: LookPlace[]
   near: LookNear[]
+  /** Paragraphs of `LookFor.kept` that it does not have, as `StoredKeptPlace.text` names them */
+  keptGone: string[]
 }
 
 export type LookResult =

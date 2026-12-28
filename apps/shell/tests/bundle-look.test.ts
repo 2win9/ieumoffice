@@ -308,4 +308,14 @@ describe('places the person left', () => {
     const [place] = look(units(formula), lookFor([DAY], { kept: kept() })).places
     expect(place).toMatchObject({ kept: false, manual: 'formula' })
   })
+
+  it('are told apart from those whose paragraph is not there any more', () => {
+    const all = [...kept(), ...kept({ text: hash('elsewhere') }), ...kept({ text: hash('gone') })]
+    const found = look(units(TEXT, 'elsewhere'), lookFor([DAY], { kept: all }))
+    // a paragraph without a place of the shared content is there too
+    expect(found.keptGone).toEqual([hash('gone')])
+    expect(look(units(TEXT), lookFor([DAY], { kept: kept() })).keptGone).toEqual([])
+    // nothing was looked for
+    expect(look(units('x'), lookFor([], { kept: all })).keptGone).toEqual([])
+  })
 })

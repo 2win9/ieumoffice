@@ -323,10 +323,14 @@ export class Alignment {
             !rivals.get(place)?.some((rival) => ticked.has(rival)),
         )
     if (left.length === 0 && !document.written) return 0
-    const done = await this.changeKept(projectId, (bundle) => [
-      ...followed(bundle.kept, document, ticked, this.deps.platform),
-      ...keptPlaces(document, left, bundle),
-    ])
+    const isGone = await this.goneIn(projectId, [document])
+    const done = await this.changeKept(projectId, (bundle) => {
+      const kept = bundle.kept.filter((entry) => !isGone(entry))
+      return [
+        ...followed(kept, document, ticked, this.deps.platform),
+        ...keptPlaces(document, left, bundle),
+      ]
+    })
     return done.status === 'ok' ? left.length : 0
   }
 
@@ -343,10 +347,34 @@ export class Alignment {
     if (!bundle) return { status: 'missing' }
     const items = new Set([...places.values()].flatMap((own) => [...own].map((p) => p.sharedId)))
     if (!areAsShown(items, preview.shared, bundle)) return { status: 'invalid' }
+    const isGone = await this.goneIn(projectId, [...places.keys()])
     return this.changeKept(projectId, (now) => [
-      ...now.kept,
+      ...now.kept.filter((entry) => !isGone(entry)),
       ...[...places].flatMap(([document, own]) => keptPlaces(document, [...own], now)),
     ])
+  }
+
+  /**
+   * Which kept places are of no use any more: those of a document that was just read, whose
+   * paragraph it does not have and nothing can bring back. They would fill the list up. Of a
+   * document that was not read nothing is known: it may be on another PC still.
+   */
+  private async goneIn(
+    projectId: ProjectId,
+    documents: readonly RememberedDocument[],
+  ): Promise<(entry: StoredKeptPlace) => boolean> {
+    const gone = new Map<string, Set<string>>()
+    try {
+      for (const { document, look } of documents) {
+        if (look.keptGone.length === 0) continue
+        const back = await this.parts.copies.mayComeBack(projectId, document.relPath)
+        gone.set(document.relPath, new Set(look.keptGone.filter((text) => !back.has(text))))
+      }
+    } catch (error) {
+      this.deps.log('[bundle] the records of a project could not be read', error)
+      return () => false
+    }
+    return ({ path, text }) => gone.get(path)?.has(text) ?? false
   }
 
   /** Without a document or an item named: all of them */
