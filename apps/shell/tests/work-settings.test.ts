@@ -11,6 +11,7 @@ import {
   alwaysAsks,
   chosenNow,
   connectionOf,
+  lostTo,
   type AiNow,
 } from '../src/main/projects/work/ai'
 import { settingsPatch, WorkSettingsStore } from '../src/main/projects/work/settings'
@@ -229,6 +230,19 @@ describe('the connection', () => {
     expect(connectionOf(now(claude, out), null)).toBeNull()
     const off = { ...claude, subscriptionOff: { 'claude-code': true as const } }
     expect(connectionOf(now(off, ready('claude-code')), null)).toBeNull()
+  })
+
+  it('ends what runs only with a program that is gone, not with one nobody can ask now', () => {
+    const at = (state: string, more: object = {}) =>
+      lostTo(
+        now({ ...settingsFor('codex'), ...more }, { codex: { provider: 'codex', state } } as never),
+        { provider: 'codex' },
+      )
+    expect(['ready', 'checking', 'error'].map((state) => at(state))).toEqual([null, null, null])
+    expect(at('signed-out')).toBe('signed-out')
+    expect(at('not-installed')).toBe('not-installed')
+    expect(at('ready', { subscriptionOff: { codex: true } })).toBe('off-in-app')
+    expect(lostTo(now(settingsFor('codex')), { provider: 'openai', model: 'm' })).toBeNull()
   })
 
   it('always asks with the agent programs only', () => {

@@ -104,11 +104,12 @@ export function connectionOf(now: AiNow, ai: WorkAi | null): Connection | null {
 }
 
 /**
- * Why nothing may go on with this AI, not even what runs: it was turned off, signed out or taken
- * away. null: it may, or nobody can say now, and then a run that works is not cut off
+ * Why the subscription of this AI may not go on, not even with what runs: it was turned off,
+ * signed out or taken away. null: it may, or nobody can say now, and then a run that works is
+ * not cut off. A key or an address that changed is met by the next turn
  */
 export function lostTo(now: AiNow, ai: WorkAi | null): AiRunErrorKind | null {
-  if (connectionOf(now, ai)) return null
+  if (!isSubscriptionProvider(ai?.provider) || connectionOf(now, ai)) return null
   const choice = selectAiProvider(settingsWith(now.settings, ai), now.statuses)
   return choice.connected || choice.reason === 'error' ? null : choice.errorKind
 }
