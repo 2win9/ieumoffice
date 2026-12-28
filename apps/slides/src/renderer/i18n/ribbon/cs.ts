@@ -33,6 +33,7 @@ export const cs = {
   ribbonFileSave: 'Uložit',
   ribbonFileSaveAs: 'Uložit jako…',
   ribbonFileExportPdf: 'Exportovat do PDF…',
+  ribbonFileExportVideo: 'Exportovat jako video (MP4)…',
   ribbonFilePrint: 'Tisk…',
   ribbonFileExportImages: 'Exportovat jako PNG…',
   ribbonFileExportImagesJpg: 'Exportovat jako JPG…',

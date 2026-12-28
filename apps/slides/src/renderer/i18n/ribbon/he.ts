@@ -32,6 +32,7 @@ export const he = {
   ribbonFileSave: 'שמירה',
   ribbonFileSaveAs: 'שמירה בשם…',
   ribbonFileExportPdf: 'ייצוא כ-PDF…',
+  ribbonFileExportVideo: 'ייצוא כווידאו (MP4)…',
   ribbonFilePrint: 'הדפסה…',
   ribbonFileExportImages: 'ייצוא כ-PNG…',
   ribbonFileExportImagesJpg: 'ייצוא כ-JPG…',

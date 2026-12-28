@@ -32,6 +32,7 @@ export const zhTW = {
   ribbonFileSave: '儲存',
   ribbonFileSaveAs: '另存新檔…',
   ribbonFileExportPdf: '匯出為 PDF…',
+  ribbonFileExportVideo: '匯出為影片 (MP4)…',
   ribbonFilePrint: '列印…',
   ribbonFileExportImages: '匯出為 PNG…',
   ribbonFileExportImagesJpg: '匯出為 JPG…',

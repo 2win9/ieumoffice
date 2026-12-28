@@ -33,6 +33,7 @@ export const vi = {
   ribbonFileSave: 'Lưu',
   ribbonFileSaveAs: 'Lưu dưới dạng…',
   ribbonFileExportPdf: 'Xuất dưới dạng PDF…',
+  ribbonFileExportVideo: 'Xuất dưới dạng video (MP4)…',
   ribbonFilePrint: 'In…',
   ribbonFileExportImages: 'Xuất dưới dạng PNG…',
   ribbonFileExportImagesJpg: 'Xuất dưới dạng JPG…',

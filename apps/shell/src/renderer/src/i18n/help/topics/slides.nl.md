@@ -79,7 +79,10 @@ Het menu volgt de plek waar je met de rechtermuisknop klikt:
 
 - **Exporteren als pdf**: pagina per pagina rasteren in een verborgen venster, met voortgangsindicatie en een time-outbewaking voor grote presentaties.
 - Afbeeldingen exporteren: png per pagina.
-- Volledig scherm presenteren waar de versie dat biedt.
+- **Exporteren als video (MP4)** (menu Bestand): maakt een video met de overgangen, animaties, video’s en geluiden. Opgenomen gesproken tekst en tijden kunnen worden gebruikt.
+- **Diavoorstelling**: presenteer op volledig scherm. Kies een pen of markeerstift in het snelmenu en bepaal aan het eind of uw tekeningen op de dia’s blijven. Wat u instelt bij **Diavoorstelling instellen** (herhalen, welke dia’s, doorgaan) wordt in het bestand opgeslagen.
+- **Opnemen** (tabblad **Diavoorstelling**): neem tijdens het presenteren uw stem en de tijd per dia op. Als u de opname bewaart, komt het geluid in het document. Het wordt nergens naartoe gestuurd.
+- Tabblad **Afspelen**: verschijnt als een video of geluid is geselecteerd. Kort het in, stel volume, herhaling en start in, of speel het op alle dia’s af.
 
 ## Opslaan
 

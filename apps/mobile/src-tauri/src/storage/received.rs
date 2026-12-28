@@ -116,7 +116,7 @@ impl ReceivedStore {
 
 /// The last path part of `name`, normalized to NFC, without characters file systems refuse,
 /// and clamped within POSIX/APFS `NAME_MAX` bytes while keeping its extension.
-fn safe_name(name: &str) -> String {
+pub(crate) fn safe_name(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
     let cleaned: String = base
         .nfc()

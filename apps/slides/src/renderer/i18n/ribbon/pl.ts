@@ -33,6 +33,7 @@ export const pl = {
   ribbonFileSave: 'Zapisz',
   ribbonFileSaveAs: 'Zapisz jako…',
   ribbonFileExportPdf: 'Eksportuj jako PDF…',
+  ribbonFileExportVideo: 'Eksportuj jako wideo (MP4)…',
   ribbonFilePrint: 'Drukuj…',
   ribbonFileExportImages: 'Eksportuj jako PNG…',
   ribbonFileExportImagesJpg: 'Eksportuj jako JPG…',

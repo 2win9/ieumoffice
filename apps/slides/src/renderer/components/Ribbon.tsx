@@ -868,6 +868,7 @@ export function Ribbon({
   onOpenPassword,
   onOpenLanguage,
   onExportPdf,
+  onExportVideo,
   onPrint,
   onQuickPrint,
   listPrinters,
@@ -1559,6 +1560,15 @@ export function Ribbon({
                   }}
                 >
                   {t('ribbonFileExportPdf')}
+                </button>
+                <button
+                  disabled={!hasDoc}
+                  onClick={() => {
+                    setFileOpen(false)
+                    onExportVideo()
+                  }}
+                >
+                  {t('ribbonFileExportVideo')}
                 </button>
                 <button
                   disabled={!hasDoc}

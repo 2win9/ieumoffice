@@ -33,6 +33,7 @@ export const ms = {
   ribbonFileSave: 'Simpan',
   ribbonFileSaveAs: 'Simpan Sebagai…',
   ribbonFileExportPdf: 'Eksport sebagai PDF…',
+  ribbonFileExportVideo: 'Eksport sebagai video (MP4)…',
   ribbonFilePrint: 'Cetak…',
   ribbonFileExportImages: 'Eksport sebagai PNG…',
   ribbonFileExportImagesJpg: 'Eksport sebagai JPG…',

@@ -33,6 +33,7 @@ export const nl = {
   ribbonFileSave: 'Opslaan',
   ribbonFileSaveAs: 'Opslaan als…',
   ribbonFileExportPdf: 'Exporteren als PDF…',
+  ribbonFileExportVideo: 'Exporteren als video (MP4)…',
   ribbonFilePrint: 'Afdrukken…',
   ribbonFileExportImages: 'Exporteren als PNG…',
   ribbonFileExportImagesJpg: 'Exporteren als JPG…',

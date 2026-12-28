@@ -35,6 +35,7 @@ export const de = {
   ribbonFileSave: 'Speichern',
   ribbonFileSaveAs: 'Speichern unter…',
   ribbonFileExportPdf: 'Als PDF exportieren…',
+  ribbonFileExportVideo: 'Als Video exportieren (MP4)…',
   ribbonFilePrint: 'Drucken…',
   ribbonFileExportImages: 'Als PNG exportieren…',
   ribbonFileExportImagesJpg: 'Als JPG exportieren…',

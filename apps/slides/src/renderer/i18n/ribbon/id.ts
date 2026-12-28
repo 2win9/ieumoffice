@@ -35,6 +35,7 @@ export const id = {
   ribbonFileSave: 'Simpan',
   ribbonFileSaveAs: 'Simpan Sebagai…',
   ribbonFileExportPdf: 'Ekspor sebagai PDF…',
+  ribbonFileExportVideo: 'Ekspor sebagai video (MP4)…',
   ribbonFilePrint: 'Cetak…',
   ribbonFileExportImages: 'Ekspor sebagai PNG…',
   ribbonFileExportImagesJpg: 'Ekspor sebagai JPG…',

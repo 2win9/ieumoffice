@@ -79,7 +79,10 @@ Menu đi theo chỗ bạn nhấp chuột phải:
 
 - **Xuất dưới dạng PDF**: raster hóa từng trang trong một cửa sổ ẩn, có thanh tiến trình và bộ giám sát quá thời gian cho các bộ trang chiếu lớn.
 - Xuất hình ảnh: PNG từng trang.
-- Trình chiếu toàn màn hình ở những phiên bản có hỗ trợ.
+- **Xuất dưới dạng video (MP4)** (menu Tệp): tạo video có hiệu ứng chuyển, hoạt hình, video và âm thanh. Có thể dùng lời thuyết minh và thời gian đã ghi.
+- **Trình chiếu**: trình chiếu toàn màn hình. Chọn bút hoặc bút đánh dấu trong menu chuột phải và khi kết thúc hãy quyết định có giữ nét vẽ trên trang chiếu hay không. Những gì đặt trong **Thiết lập trình chiếu** (lặp, trang được chiếu, cách chuyển) được lưu trong tệp.
+- **Ghi hình** (thẻ **Trình chiếu**): ghi giọng nói và thời gian của từng trang khi trình chiếu. Nếu chọn giữ lại, âm thanh được đưa vào tài liệu. Âm thanh không được gửi đi đâu.
+- Thẻ **Phát lại**: xuất hiện khi chọn video hoặc âm thanh. Có thể cắt, đặt âm lượng, lặp, cách bắt đầu hoặc phát qua mọi trang chiếu.
 
 ## Lưu
 

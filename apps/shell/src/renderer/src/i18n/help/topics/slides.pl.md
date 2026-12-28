@@ -79,7 +79,10 @@ Menu zależy od miejsca, w którym klikniesz prawym przyciskiem:
 
 - **Eksportuj jako PDF**: rasteryzacja strona po stronie w ukrytym oknie, z paskiem postępu i zabezpieczeniem czasowym dla dużych prezentacji.
 - Eksport obrazów: PNG na stronę.
-- Pokaz na pełnym ekranie, tam gdzie dana wersja go udostępnia.
+- **Eksportuj jako wideo (MP4)** (menu Plik): tworzy wideo z przejściami, animacjami, filmami i dźwiękami. Może użyć nagranej narracji i czasów.
+- **Pokaz slajdów**: prezentuj na pełnym ekranie. Wybierz pióro lub zakreślacz z menu podręcznego, a na koniec zdecyduj, czy rysunki mają zostać na slajdach. Ustawienia z **Przygotuj pokaz slajdów** (powtarzanie, wybór slajdów, przechodzenie) są zapisywane w pliku.
+- **Nagrywaj** (karta **Pokaz slajdów**): nagraj głos i czas każdego slajdu podczas prezentacji. Jeśli zachowasz nagranie, dźwięk trafi do dokumentu. Nie jest nigdzie wysyłany.
+- Karta **Odtwarzanie**: pojawia się po zaznaczeniu wideo lub dźwięku. Można je przyciąć, ustawić głośność, powtarzanie i rozpoczęcie albo odtwarzać na wszystkich slajdach.
 
 ## Zapisywanie
 

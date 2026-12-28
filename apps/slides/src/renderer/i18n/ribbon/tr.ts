@@ -33,6 +33,7 @@ export const tr = {
   ribbonFileSave: 'Kaydet',
   ribbonFileSaveAs: 'Farklı Kaydet…',
   ribbonFileExportPdf: 'PDF Olarak Dışa Aktar…',
+  ribbonFileExportVideo: 'Video Olarak Dışa Aktar (MP4)…',
   ribbonFilePrint: 'Yazdır…',
   ribbonFileExportImages: 'Görüntü Olarak Dışa Aktar…',
   ribbonFileExportImagesJpg: 'JPG Olarak Dışa Aktar…',

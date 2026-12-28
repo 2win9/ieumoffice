@@ -79,7 +79,10 @@ Das Menü richtet sich danach, wo Sie rechtsklicken:
 
 - **Als PDF exportieren**: seitenweise Rasterisierung in einem verborgenen Fenster, mit Fortschritt und Zeitlimit-Wächter für große Decks.
 - Bildexport: eine PNG-Datei pro Seite.
-- Präsentation im Vollbild, sofern die Version sie bietet.
+- **Als Video exportieren (MP4)** (Menü Datei): erstellt ein Video mit Übergängen, Animationen, Videos und Ton. Aufgenommene Kommentare und Zeiten können verwendet werden.
+- **Bildschirmpräsentation**: im Vollbild vorführen. Stift oder Textmarker im Kontextmenü wählen und am Ende entscheiden, ob die Zeichnungen auf den Folien bleiben. Was unter **Bildschirmpräsentation einrichten** eingestellt ist (Wiederholung, Folien, Weiterschalten), wird in der Datei gespeichert.
+- **Aufzeichnen** (Registerkarte **Bildschirmpräsentation**): beim Vorführen die Stimme und die Zeit jeder Folie aufnehmen. Beim Speichern kommt der Ton in das Dokument. Er wird nirgendwohin gesendet.
+- Registerkarte **Wiedergabe**: erscheint, wenn ein Video oder Audio ausgewählt ist. Dort lassen sich Zuschnitt, Lautstärke, Wiederholung und Start einstellen oder die folienübergreifende Wiedergabe.
 
 ## Speichern
 

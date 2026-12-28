@@ -79,7 +79,10 @@ The menu follows where you right-click:
 
 - **Export to PDF**: page-by-page rasterization in a hidden window, with progress and a timeout watchdog for big decks.
 - Image export: PNG per page.
-- Full-screen presenting where the version provides it.
+- **Export as Video (MP4)** (File menu): makes a video with the transitions, animations, videos and sounds. It can use the narration and timings you recorded.
+- **Slide Show**: present full screen. Pick a pen or highlighter from the right-click menu, and choose at the end whether to keep what you drew on the slides. What you set in **Set Up Slide Show** (looping, which slides, how they advance) is saved in the file.
+- **Record** (**Slide Show** tab): record your voice and the time of each slide as you present. Choose to keep it and the sound goes into the document. It is not sent anywhere.
+- **Playback** tab: appears when a video or sound is selected. Trim it, set its volume, looping and start, or play it across all slides.
 
 ## Saving
 

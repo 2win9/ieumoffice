@@ -79,7 +79,10 @@ Le menu dépend de l’endroit du clic droit:
 
 - **Exporter en PDF**: rastérisation page par page dans une fenêtre masquée, avec progression et garde-fou de délai pour les gros diaporamas.
 - Export d’images: un PNG par page.
-- Présentation en plein écran là où la version le permet.
+- **Exporter en vidéo (MP4)** (menu Fichier) : crée une vidéo avec les transitions, les animations, les vidéos et les sons. Elle peut reprendre la narration et le minutage enregistrés.
+- **Diaporama** : présenter en plein écran. Choisissez un stylo ou un surligneur dans le menu contextuel et décidez à la fin si vos tracés restent sur les diapositives. Les réglages de **Configurer le diaporama** (boucle, diapositives, défilement) sont enregistrés dans le fichier.
+- **Enregistrer** (onglet **Diaporama**) : enregistrer votre voix et la durée de chaque diapositive pendant la présentation. Si vous le conservez, le son est placé dans le document. Il n’est envoyé nulle part.
+- Onglet **Lecture** : apparaît quand une vidéo ou un son est sélectionné. Découpe, volume, boucle, démarrage ou lecture sur toutes les diapositives.
 
 ## Enregistrement
 

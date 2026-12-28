@@ -34,6 +34,7 @@ export const ja = {
   ribbonFileSave: '保存',
   ribbonFileSaveAs: '名前を付けて保存…',
   ribbonFileExportPdf: 'PDF としてエクスポート…',
+  ribbonFileExportVideo: 'ビデオとしてエクスポート (MP4)…',
   ribbonFilePrint: '印刷…',
   ribbonFileExportImages: 'PNG としてエクスポート…',
   ribbonFileExportImagesJpg: 'JPG としてエクスポート…',

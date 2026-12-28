@@ -32,6 +32,7 @@ export const hi = {
   ribbonFileSave: 'सहेजें',
   ribbonFileSaveAs: 'इस रूप में सहेजें…',
   ribbonFileExportPdf: 'PDF के रूप में निर्यात करें…',
+  ribbonFileExportVideo: 'वीडियो के रूप में निर्यात (MP4)…',
   ribbonFilePrint: 'प्रिंट करें…',
   ribbonFileExportImages: 'PNG के रूप में निर्यात करें…',
   ribbonFileExportImagesJpg: 'JPG के रूप में निर्यात करें…',

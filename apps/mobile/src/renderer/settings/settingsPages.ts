@@ -1,7 +1,16 @@
 // Where each settings page sits: the first page lists them, a page inside goes back to its parent.
 
 export type SettingsPageId =
-  'root' | 'ai' | 'solar' | 'kinds' | 'folders' | 'storage' | 'backups' | 'guide' | 'about'
+  | 'root'
+  | 'ai'
+  | 'solar'
+  | 'kinds'
+  | 'folders'
+  | 'drive'
+  | 'storage'
+  | 'backups'
+  | 'guide'
+  | 'about'
 
 const PARENTS: Readonly<Partial<Record<SettingsPageId, SettingsPageId>>> = {
   solar: 'ai',
@@ -25,6 +34,8 @@ export interface SettingsPageState {
   readonly freeSolarOn: boolean
   /** The bridge is there: without it the document folders have nothing to list. */
   readonly hasClient: boolean
+  /** Google Drive is in this build, and its state was read. */
+  readonly hasDrive: boolean
 }
 
 /** `page`, or the nearest one that exists now (AI turned off, Solar Free turned off). */
@@ -32,5 +43,6 @@ export function availablePage(page: SettingsPageId, state: SettingsPageState): S
   if (page === 'solar' && !state.freeSolarOn) return availablePage('ai', state)
   if ((page === 'ai' || page === 'solar') && !state.aiEnabled) return 'root'
   if (page === 'folders' && !state.hasClient) return 'root'
+  if (page === 'drive' && !state.hasDrive) return 'root'
   return page
 }

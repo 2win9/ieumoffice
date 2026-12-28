@@ -6,7 +6,7 @@ import { IconChevronRight, IeumAppIcon } from '../../components/MobileIcons'
 import { Sheet } from '../../components/Sheet'
 import { iconPx, ListRow, SettingsGroup } from '../../ds'
 import { useMobileLocale } from '../../i18n'
-import { HELP_ARTICLES, type HelpArticle } from '../../home/help/articles'
+import { DRIVE_ARTICLE, HELP_ARTICLES, type HelpArticle } from '../../home/help/articles'
 import { AccessGuide } from '../../home/help/AccessGuide'
 import { useDeviceDocsAccess } from '../../home/help/deviceDocs'
 import { FeedbackDialog } from '../../home/help/FeedbackDialog'
@@ -25,12 +25,13 @@ import './homeSettings.css'
 const FALLBACK_VERSION = '0.1.0'
 
 export interface GuideSectionProps {
+  readonly hasDrive?: boolean
   /** Closes the settings screen (the same way as its back button). */
   readonly onClose: () => void
 }
 
 /** How to use the app: the short articles, what the app may reach, the first guide again. */
-export function GuideSection({ onClose }: GuideSectionProps) {
+export function GuideSection({ hasDrive = false, onClose }: GuideSectionProps) {
   const { t } = useMobileLocale()
   const runtime = useHomeRuntime()
   const info = useAppInfo(runtime?.client ?? null)
@@ -54,7 +55,7 @@ export function GuideSection({ onClose }: GuideSectionProps) {
   return (
     <>
       <SettingsGroup title={t('homeSetGuideTitle')} titleHidden testId="settings-help-section">
-        {HELP_ARTICLES.map((item) => (
+        {(hasDrive ? [...HELP_ARTICLES, DRIVE_ARTICLE] : HELP_ARTICLES).map((item) => (
           <ListRow
             key={item.id}
             variant="settings"

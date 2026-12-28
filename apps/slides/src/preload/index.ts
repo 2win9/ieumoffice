@@ -89,6 +89,7 @@ import type {
   SaveRecordingOp,
   SetMediaPlaybackOp,
   SetTransitionOptionsOp,
+  VideoFileWrite,
   SetTransitionSoundOp,
   SectionInfo,
   AddSectionOp,
@@ -479,6 +480,10 @@ const api: SlidesApi = {
   applyTransitionToAll: (slideIndex: number) =>
     ipcRenderer.invoke('slides:apply-transition-to-all', slideIndex),
   getShowTimings: () => ipcRenderer.invoke('slides:get-show-timings'),
+  videoFileOpen: (defaultName: string) => ipcRenderer.invoke('slides:video-file-open', defaultName),
+  videoFileWrite: (op: VideoFileWrite) => ipcRenderer.invoke('slides:video-file-write', op),
+  videoFileClose: (id: number, keep: boolean) =>
+    ipcRenderer.invoke('slides:video-file-close', id, keep),
   saveRecording: (op: SaveRecordingOp) => ipcRenderer.invoke('slides:save-recording', op),
   clearNarration: (slideIndexes: number[]) =>
     ipcRenderer.invoke('slides:clear-narration', slideIndexes),

@@ -79,7 +79,10 @@ El menú depende de dónde haga clic derecho:
 
 - **Exportar como PDF**: rasterizado diapositiva a diapositiva en una ventana oculta, con progreso y vigilancia de tiempo de espera para presentaciones grandes.
 - Exportación de imágenes: un PNG por diapositiva.
-- Presentación a pantalla completa donde la versión lo permita.
+- **Exportar como video (MP4)** (menú Archivo): crea un vídeo con las transiciones, animaciones, vídeos y sonidos. Puede usar la narración y los intervalos grabados.
+- **Presentación con diapositivas**: presenta a pantalla completa. Elige un lápiz o marcador en el menú contextual y decide al final si lo dibujado se queda en las diapositivas. Lo que ajustes en **Configurar presentación con diapositivas** (bucle, diapositivas, avance) se guarda en el archivo.
+- **Grabar** (pestaña **Presentación con diapositivas**): graba tu voz y el tiempo de cada diapositiva mientras presentas. Si eliges conservarlo, el sonido se guarda en el documento. No se envía a ningún sitio.
+- Pestaña **Reproducción**: aparece al seleccionar un vídeo o un audio. Permite recortar, ajustar el volumen, la repetición y el inicio, o reproducirlo en todas las diapositivas.
 
 ## Guardar
 

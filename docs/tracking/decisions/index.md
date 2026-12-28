@@ -278,6 +278,7 @@
 | [0285](0285-slide-tables-as-powerpoint.md)                    | 슬라이드의 표는 PowerPoint에서 잰 규칙대로 그리고 고치며, 되돌리기는 고친 자리로 돌아간다                         | 2026-12-27 |
 | [0286](0286-mobile-pdf-recovery-edits.md)                     | 모바일 PDF의 복구 사본은 연 문서 한 벌과 그 뒤에 바뀐 것의 기록이다                                               | 2026-12-27 |
 | [0287](0287-project-as-linked-documents.md)                   | 프로젝트의 가운데에 문서를 두고, 문서끼리 맞추는 일은 앱이 AI 없이 한다                                           | 2026-12-27 |
+| [0288](0288-mobile-google-drive.md)                           | 휴대폰도 앱이 직접 Google 드라이브에 연결한다(Android는 Play 서비스, iOS는 앱의 클라이언트)                       | 2026-12-27 |
 | [0289](0289-new-objects-look-from-theme.md)                   | 슬라이드에 새로 넣는 도형·선·글상자의 모양은 덱의 테마가 정한다                                                   | 2026-12-27 |
 | [0290](0290-large-sheets-loaded-and-calculated-here.md)       | 큰 스프레드시트는 통째로 올려 앱이 계산하고, 답은 Excel에 맞춘다                                                  | 2026-12-27 |
 | [0291](0291-line-ends-and-partial-stroke.md)                  | 슬라이드의 선은 PowerPoint가 그리는 모양대로 그리고, 고칠 때는 고른 것만 적는다                                   | 2026-12-27 |
@@ -287,3 +288,4 @@
 | [0295](0295-views-locks-and-theme-colors.md)                  | 눈금·안내선·마스터·잠금은 파일에 있는 것을 고치고, 고른 테마 색은 테마에 묶어 적는다                              | 2026-12-28 |
 | [0296](0296-show-setup-ink-and-actions.md)                    | 쇼의 설정과 잉크는 파일에 남기고, 개체의 실행은 묻고 나서 밖으로 나간다                                           | 2026-12-28 |
 | [0297](0297-media-playback-and-narration.md)                  | 비디오와 소리는 파일에 적힌 옵션대로 재생하고, 마이크는 녹음하는 창에만 녹음하는 동안 연다                        | 2026-12-28 |
+| [0298](0298-export-show-as-video.md)                          | 비디오는 쇼를 화면 밖에서 한 장면씩 그려 PC 안에서 만든다                                                         | 2026-12-28 |

@@ -2,7 +2,7 @@
 // called, in every screen language. The words of a button and the help change in different files.
 import { describe, expect, it, vi } from 'vitest'
 import { LANGS } from '@genoffice/i18n'
-import { HELP_ARTICLES } from '../src/renderer/home/help/articles'
+import { DRIVE_ARTICLE, HELP_ARTICLES } from '../src/renderer/home/help/articles'
 import { MOBILE_DICTS } from '../src/renderer/i18n'
 
 /** Drawn on their buttons, and no words */
@@ -11,12 +11,12 @@ const SIGNS = ['⋯', '+']
 describe('buttons named in the help', () => {
   it.each([...LANGS])('are called so on the screen (%s)', (lang) => {
     const words = MOBILE_DICTS[lang]
-    const named = HELP_ARTICLES.flatMap(({ bodyKeys }) => bodyKeys).flatMap((key) =>
-      [...words[key].matchAll(/\[([^\]]+)\]/g)].map(([, name]) => name!),
-    )
+    const named = [...HELP_ARTICLES, DRIVE_ARTICLE]
+      .flatMap(({ bodyKeys }) => bodyKeys)
+      .flatMap((key) => [...words[key].matchAll(/\[([^\]]+)\]/g)].map(([, name]) => name!))
     const onScreen = new Set<string>(
       Object.entries(words)
-        .filter(([key]) => !/^(homeHelp|voiceHelp)/.test(key))
+        .filter(([key]) => !/^(homeHelp|voiceHelp|driveHelp)/.test(key))
         .map(([, text]) => text),
     )
     expect(named.length).toBeGreaterThan(50)

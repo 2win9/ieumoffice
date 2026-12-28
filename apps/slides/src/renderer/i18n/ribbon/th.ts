@@ -34,6 +34,7 @@ export const th = {
   ribbonFileSave: 'บันทึก',
   ribbonFileSaveAs: 'บันทึกเป็น…',
   ribbonFileExportPdf: 'ส่งออกเป็น PDF…',
+  ribbonFileExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)…',
   ribbonFilePrint: 'พิมพ์…',
   ribbonFileExportImages: 'ส่งออกเป็น PNG…',
   ribbonFileExportImagesJpg: 'ส่งออกเป็น JPG…',
