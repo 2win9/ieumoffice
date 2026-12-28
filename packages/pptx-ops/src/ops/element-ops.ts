@@ -20,6 +20,7 @@ import {
   moveGroupMember,
   setGroupMemberNvProps,
   setElementNvProps,
+  addSlideTitle,
   resizeTable,
   scaleTableText,
   setElementConnection,
@@ -603,22 +604,51 @@ register({
   },
 })
 
-// ── setElementAltText / formatPicture ───────────────────────────────────
+// ── setElementAltText / addTitle / formatPicture ───────────────────────
 register({
   name: 'setElementAltText',
   validate(op, ctx) {
     resolveElement(ctx, op)
-    if (typeof op.text !== 'string') {
-      throw new GuidedError('op "setElementAltText" needs "text": a string (empty removes it).')
+    if (typeof op.text !== 'string' && typeof op.decorative !== 'boolean') {
+      throw new GuidedError(
+        'op "setElementAltText" needs "text": a string (empty removes it), or "decorative": true for an object that is there for the look only.',
+      )
     }
   },
   apply(op, ctx): OpRecord {
     const { index, el } = resolveElement(ctx, op)
-    const r = setElementNvProps(ctx.opened, index, el.id, { descr: (op.text as string).trim() })
+    const decorative = typeof op.decorative === 'boolean' ? op.decorative : undefined
+    const r = setElementNvProps(ctx.opened, index, el.id, {
+      // what is only decoration has nothing to say
+      ...(decorative ? { descr: '' } : {}),
+      ...(typeof op.text === 'string' && !decorative ? { descr: op.text.trim() } : {}),
+      ...(decorative === undefined ? {} : { decorative }),
+    })
     if (!r) {
       throw new GuidedError(`op "setElementAltText": element "${el.id}" already has that text.`)
     }
     return { op, after: { elementId: r.elementId } }
+  },
+})
+
+register({
+  name: 'addTitle',
+  validate(op, ctx) {
+    resolveSlide(ctx, op)
+    if (typeof op.text !== 'string' || !op.text.trim())
+      throw new GuidedError('op "addTitle" needs "text".')
+  },
+  apply(op, ctx): OpRecord {
+    const { index } = resolveSlide(ctx, op)
+    const r = addSlideTitle(ctx.opened, index, {
+      text: String(op.text).trim(),
+      hidden: op.hidden === true,
+    })
+    if (!r)
+      throw new GuidedError(
+        `op "addTitle": slide ${index} has a title already; use "setText" on it.`,
+      )
+    return { op, created: [r.elementId] }
   },
 })
 

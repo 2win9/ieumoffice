@@ -379,6 +379,8 @@ export const cs = {
   ribbonZoomJumpTip: 'Vložit navigační tlačítko, které během prezentace přejde na snímek',
   ribbonCurrentSlideSuffix: ' (aktuální)',
   ribbonGroupComments: 'Komentáře',
+  ribbonGroupAccessibility: 'Přístupnost',
+  ribbonAccessibilityTip: 'Najde to, co se nedostane k lidem, kteří snímky nevidí nebo vidí špatně',
   ribbonComment: 'Komentář',
   ribbonNewCommentTip:
     'Nový komentář k aktuálnímu snímku (uložen do pptx, viditelný v PowerPointu)',

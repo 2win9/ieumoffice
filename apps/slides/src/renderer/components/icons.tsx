@@ -508,6 +508,25 @@ export function IconComment(props: IconProps) {
   )
 }
 
+/** Check Accessibility: a person with arms held out */
+export function IconAccessibility(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="5.03" r="1.7" />
+      <path d="M 5.03 8.96 L 12 10.32 L 18.97 8.96 M 12 10.32 V 14.4 M 8.6 20.02 L 12 14.4 L 15.4 20.02" />
+    </Svg>
+  )
+}
+
+/** Nothing was found */
+export function IconCheck(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 5.2 12.6 L 10 17.4 L 18.97 7.1" />
+    </Svg>
+  )
+}
+
 export function IconPageBreak(props: IconProps) {
   return (
     <Svg {...props}>

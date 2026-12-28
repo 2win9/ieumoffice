@@ -378,6 +378,8 @@ export const ar = {
   ribbonZoomJumpTip: 'إدراج زر تنقل ينتقل إلى شريحة محددة أثناء العرض',
   ribbonCurrentSlideSuffix: ' (الحالية)',
   ribbonGroupComments: 'تعليقات',
+  ribbonGroupAccessibility: 'إمكانية الوصول',
+  ribbonAccessibilityTip: 'يعثر على ما لا يصل إلى من لا يرون الشرائح أو يرونها بصعوبة',
   ribbonComment: 'تعليق',
   ribbonNewCommentTip: 'تعليق جديد على الشريحة الحالية (يُحفظ في pptx ويظهر في PowerPoint)',
   ribbonInsertTextBoxTip: 'إدراج مربع نص',

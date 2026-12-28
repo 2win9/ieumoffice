@@ -384,6 +384,8 @@ export const nl = {
   ribbonZoomJumpTip: 'Een navigatieknop invoegen die tijdens de voorstelling naar een dia springt',
   ribbonCurrentSlideSuffix: ' (huidige)',
   ribbonGroupComments: 'Opmerkingen',
+  ribbonGroupAccessibility: 'Toegankelijkheid',
+  ribbonAccessibilityTip: 'Zoekt wat niet overkomt bij mensen die de dia’s niet of slecht zien',
   ribbonComment: 'Opmerking',
   ribbonNewCommentTip:
     'Nieuwe opmerking op de huidige dia (opgeslagen in pptx, zichtbaar in PowerPoint)',

@@ -375,6 +375,8 @@ export const he = {
   ribbonZoomJumpTip: 'הוספת לחצן ניווט שקופץ לשקופית במהלך ההצגה',
   ribbonCurrentSlideSuffix: ' (נוכחית)',
   ribbonGroupComments: 'תגובות',
+  ribbonGroupAccessibility: 'נגישות',
+  ribbonAccessibilityTip: 'מאתר את מה שלא מגיע לאנשים שאינם רואים את השקופיות או מתקשים לראות אותן',
   ribbonComment: 'תגובה',
   ribbonNewCommentTip: 'תגובה חדשה בשקופית הנוכחית (נשמרת ב-pptx, גלויה ב-PowerPoint)',
   ribbonInsertTextBoxTip: 'הוספת תיבת טקסט',

@@ -385,6 +385,9 @@ export const id = {
   ribbonZoomJumpTip: 'Sisipkan tombol navigasi yang melompat ke slide tertentu selama peragaan',
   ribbonCurrentSlideSuffix: ' (saat ini)',
   ribbonGroupComments: 'Komentar',
+  ribbonGroupAccessibility: 'Aksesibilitas',
+  ribbonAccessibilityTip:
+    'Menemukan hal yang tidak sampai kepada orang yang tidak dapat melihat slide atau sulit melihatnya',
   ribbonComment: 'Komentar',
   ribbonNewCommentTip: 'Komentar baru di slide saat ini (disimpan ke pptx, terlihat di PowerPoint)',
   ribbonInsertTextBoxTip: 'Sisipkan kotak teks',

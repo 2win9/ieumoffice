@@ -71,9 +71,11 @@ class FakeWindow {
 }
 
 const cursor = { x: 0, y: 0 }
+const switches: Record<string, string> = {}
 const workArea = { x: 0, y: 0, width: 2000, height: 1200 }
 
 vi.mock('electron', () => ({
+  app: { commandLine: { getSwitchValue: (name: string) => switches[name] ?? '' } },
   BrowserWindow: FakeWindow,
   screen: {
     getCursorScreenPoint: () => ({ ...cursor }),
@@ -181,6 +183,7 @@ beforeEach(async () => {
   instances.length = 0
   cursor.x = 0
   cursor.y = 0
+  delete switches['ozone-platform']
   detached = await import('../src/main/detached-windows')
 })
 
@@ -695,6 +698,33 @@ describe('docking a natively dragged window', () => {
     expect(view.webContents.close).not.toHaveBeenCalled()
     expect(detached.detachedFilePaths()).toEqual([])
   })
+
+  it.runIf(process.platform === 'linux')(
+    'never docks on native Wayland, where the cursor and window origins read (0, 0)',
+    () => {
+      vi.useFakeTimers()
+      switches['ozone-platform'] = 'wayland'
+      const h = { ...host(), band: vi.fn(() => ({ x: 0, y: -8, width: 1000, height: 56 })) }
+      detached.setDockHost(h)
+      detached.createDetachedEditorWindow({
+        view: fakeView(18) as never,
+        kind: 'docs',
+        title: 'a.docx',
+        applyMenuFor: () => {},
+      })
+      // the compositor's first configure moves the window without any drag
+      instances[0]!.emit('move')
+      vi.advanceTimersByTime(500)
+      expect(h.preview).not.toHaveBeenCalled()
+      expect(h.dock).not.toHaveBeenCalled()
+      expect(instances[0]!.destroyed).toBe(false)
+
+      switches['ozone-platform'] = 'x11'
+      instances[0]!.emit('move')
+      vi.advanceTimersByTime(500)
+      expect(h.dock).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it('clears the preview and the pending dock when the cursor leaves the strip', () => {
     vi.useFakeTimers()

@@ -28,6 +28,7 @@ import type {
   PageMasterKind,
   PageMasterPlaceholder,
   SlideComment,
+  SlideFacts,
   SectionInfo,
   TableBorderPreset,
 } from '@genoffice/pptx-engine'
@@ -1707,6 +1708,29 @@ export interface SetNotesOp {
 export interface AddCommentOp {
   slideIndex: number
   text: string
+  /** the comment this one answers */
+  parent?: { authorId: number; idx: number }
+}
+
+/** A comment with the object it is about, by its id on the slide as it is now */
+export type PaneComment = SlideComment & { sourceId?: string }
+
+/** Marks a threaded comment as resolved, or opens it again */
+export interface ResolveCommentOp extends DeleteCommentOp {
+  resolved: boolean
+}
+
+/** What the accessibility check reads of the deck itself */
+export interface AccessibilityFacts {
+  slides: SlideFacts[]
+  sections: SectionInfo[]
+}
+
+/** A title for a slide that has none; `hidden` puts it above the slide, where it is only read out */
+export interface AddTitleOp {
+  slideIndex: number
+  text: string
+  hidden?: boolean
 }
 
 /** Delete a comment: uniquely located by (authorId, idx). */
@@ -1931,6 +1955,8 @@ export interface SetAltTextOp {
   slideIndex: number
   sourceId: string
   text: string
+  /** there for the look only: it is not read out, and has no text */
+  decorative?: boolean
 }
 
 /** Swap a picture's backing image in place: frame, z-order, border and effects survive. */
@@ -2808,13 +2834,16 @@ export interface SlidesApi {
   /** Overwrite-write notes (into the pptx's notesSlide part); returns success */
   setNotes: (op: SetNotesOp) => Promise<boolean>
   /** All comments on a page (in add order) */
-  getComments: (slideIndex: number) => Promise<SlideComment[]>
+  getComments: (slideIndex: number) => Promise<PaneComment[]>
   /** Every page's comments in deck order (one array per slide, empty included; hidden slides too) */
   getAllComments: () => Promise<SlideComment[][]>
   /** Add a comment; returns the page's updated comment list, null on failure */
-  addComment: (op: AddCommentOp) => Promise<SlideComment[] | null>
+  addComment: (op: AddCommentOp) => Promise<PaneComment[] | null>
+  resolveComment: (op: ResolveCommentOp) => Promise<PaneComment[] | null>
   /** Delete a comment; returns the page's updated comment list, null on failure */
-  deleteComment: (op: DeleteCommentOp) => Promise<SlideComment[] | null>
+  deleteComment: (op: DeleteCommentOp) => Promise<PaneComment[] | null>
+  accessibilityFacts: () => Promise<AccessibilityFacts | null>
+  addTitle: (op: AddTitleOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
   /** System clipboard while text-editing (webContents.cut/copy/paste, for menu command echo) */
   nativeClipboard: (op: NativeClipboardOp) => Promise<void>
   /** Nestable history transaction; all edits between begin/end become one undo step.

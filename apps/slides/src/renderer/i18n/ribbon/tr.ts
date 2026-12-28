@@ -380,6 +380,9 @@ export const tr = {
   ribbonZoomJumpTip: 'Gösteri sırasında bir slayta atlayan gezinti düğmesi ekle',
   ribbonCurrentSlideSuffix: ' (geçerli)',
   ribbonGroupComments: 'Yorumlar',
+  ribbonGroupAccessibility: 'Erişilebilirlik',
+  ribbonAccessibilityTip:
+    'Slaytları göremeyen veya güçlükle gören kişilere ulaşmayan şeyleri bulur',
   ribbonComment: 'Yorum',
   ribbonNewCommentTip: "Geçerli slayta yeni yorum (pptx'e kaydedilir, PowerPoint'te görünür)",
   ribbonInsertTextBoxTip: 'Metin kutusu ekle',

@@ -1,11 +1,11 @@
 /**
- * PowerPoint-compatible comment reply threading for Slides (T10).
- * Uses standard classic `<p:cm>` comments via `AddCommentOp` with a human-readable
- * leading marker `↳ [#{parentIdx}] ` (or `↳ [#{parentIdx} · {parentAuthor}] `).
- * Zero modifications to `packages/pptx-engine`.
+ * The threads of review comments. A reply names the comment it answers as PowerPoint has it do
+ * (`parent`); versions up to 0.14.4 wrote a plain comment with a leading marker,
+ * `↳ [#{parentIdx} · {parentAuthor}] `, which is still read as a reply.
  */
-import type { SlideComment } from '../../shared/ipc'
+import type { AddCommentOp, PaneComment, SlideComment } from '../../shared/ipc'
 import type { AgentToolDef, ToolExecution } from '@genoffice/agent-core'
+import { placeholderSource } from './redact'
 
 const REPLY_MARKER_RE = /^↳\s*\[#(\d+)(?:\s*·\s*([^\]]+))?\]\s*/
 
@@ -16,19 +16,8 @@ export interface ParsedSlideCommentReply {
 }
 
 export interface SlideCommentThread {
-  root: SlideComment
-  replies: Array<{ comment: SlideComment; body: string; parentAuthor?: string }>
-}
-
-export function formatSlideCommentReply(
-  parentIdx: number,
-  text: string,
-  parentAuthor?: string,
-): string {
-  const cleanText = text.trim()
-  const author = parentAuthor?.trim()
-  const marker = author ? `↳ [#${parentIdx} · ${author}] ` : `↳ [#${parentIdx}] `
-  return `${marker}${cleanText}`
+  root: PaneComment
+  replies: Array<{ comment: PaneComment; body: string; parentAuthor?: string }>
 }
 
 export function parseSlideCommentReply(text: string): ParsedSlideCommentReply | null {
@@ -45,37 +34,42 @@ export function parseSlideCommentReply(text: string): ParsedSlideCommentReply | 
   }
 }
 
-export function groupSlideCommentThreads(comments: readonly SlideComment[]): SlideCommentThread[] {
-  const byIdx = new Map<number, SlideCommentThread>()
+/** What of a comment may go to the model: a withheld piece goes as its label, as on the slide */
+export const commentForModel = (comment: SlideComment): string =>
+  comment.pieces?.map((p) => (p.redact ? placeholderSource(p.redact) : p.text)).join('') ??
+  comment.text
+
+/** What a comment answers, if it does */
+export const isReply = (comment: SlideComment): boolean =>
+  !!comment.parent || !!parseSlideCommentReply(comment.text)
+
+export function groupSlideCommentThreads(comments: readonly PaneComment[]): SlideCommentThread[] {
   const roots: SlideCommentThread[] = []
-  const deferredReplies: Array<{ comment: SlideComment; parsed: ParsedSlideCommentReply }> = []
-
+  const byId = new Map<string, SlideCommentThread>()
+  const byIdx = new Map<number, SlideCommentThread>()
+  const start = (comment: PaneComment) => {
+    const thread: SlideCommentThread = { root: comment, replies: [] }
+    roots.push(thread)
+    byId.set(`${comment.authorId}:${comment.idx}`, thread)
+    byIdx.set(comment.idx, thread)
+  }
+  for (const comment of comments) if (!isReply(comment)) start(comment)
   for (const comment of comments) {
-    const parsed = parseSlideCommentReply(comment.text)
-    if (parsed) {
-      deferredReplies.push({ comment, parsed })
-    } else {
-      const thread: SlideCommentThread = { root: comment, replies: [] }
-      roots.push(thread)
-      byIdx.set(comment.idx, thread)
-    }
-  }
-
-  for (const { comment, parsed } of deferredReplies) {
-    const parent = byIdx.get(parsed.parentIdx)
-    if (parent) {
-      parent.replies.push({
+    if (!isReply(comment)) continue
+    const { parent } = comment
+    // the marker names the comment by its number alone
+    const parsed = parent ? null : parseSlideCommentReply(comment.text)
+    const thread = parent
+      ? byId.get(`${parent.authorId}:${parent.idx}`)
+      : byIdx.get(parsed!.parentIdx)
+    if (thread)
+      thread.replies.push({
         comment,
-        body: parsed.body || comment.text,
-        ...(parsed.parentAuthor ? { parentAuthor: parsed.parentAuthor } : {}),
+        body: parsed?.body || comment.text,
+        ...(parsed?.parentAuthor ? { parentAuthor: parsed.parentAuthor } : {}),
       })
-    } else {
-      const orphan: SlideCommentThread = { root: comment, replies: [] }
-      roots.push(orphan)
-      byIdx.set(comment.idx, orphan)
-    }
+    else start(comment)
   }
-
   return roots
 }
 
@@ -96,14 +90,7 @@ export const REPLY_COMMENT_TOOL: AgentToolDef = {
 
 export interface ReplyCommentDeps {
   getSlideComments(slideIndex: number): Promise<SlideComment[]> | SlideComment[]
-  addComment(op: {
-    slideIndex: number
-    text: string
-    xPx: number
-    yPx: number
-    fitWidthPx: number
-  }): Promise<void>
-  fitWidthPx(): number
+  addComment(op: AddCommentOp): Promise<unknown>
 }
 
 export async function executeReplyCommentTool(
@@ -150,29 +137,10 @@ export async function executeReplyCommentTool(
     }
   }
 
-  const formatted = formatSlideCommentReply(parent.idx, text, parent.author)
-  const fitWidth = Math.max(320, deps.fitWidthPx())
-  // Place reply beside parent comment coordinates in standard `<p:cm>` when present
-  const rawParent = parent as unknown as { x?: number; y?: number; xPx?: number; yPx?: number }
-  const xPx =
-    typeof rawParent.xPx === 'number'
-      ? Math.round(rawParent.xPx)
-      : typeof rawParent.x === 'number'
-        ? Math.round((rawParent.x / 12700) * (96 / 72))
-        : 32
-  const yPx =
-    typeof rawParent.yPx === 'number'
-      ? Math.round(rawParent.yPx)
-      : typeof rawParent.y === 'number'
-        ? Math.round((rawParent.y / 12700) * (96 / 72))
-        : 32
-
   await deps.addComment({
     slideIndex,
-    text: formatted,
-    xPx: Math.max(0, xPx),
-    yPx: Math.max(0, yPx),
-    fitWidthPx: fitWidth,
+    text,
+    parent: { authorId: parent.authorId, idx: parent.idx },
   })
 
   return {

@@ -293,3 +293,4 @@
 | [0300](0300-smartart-as-one-diagram.md)                       | SmartArt는 진짜 다이어그램으로 넣고, 한 덩어리로 다룬다                                                           | 2026-12-28 |
 | [0301](0301-hand-over-documents.md)                           | 새 문서 여럿을 프로젝트에서 맡기고, 앱이 창 없이 계획에 적힌 것까지만 쓴다                                        | 2026-12-28 |
 | [0302](0302-paste-from-other-programs.md)                     | 다른 프로그램에서 복사한 것은 글은 덱의 모양으로, 표는 제 모양으로 붙인다                                         | 2026-12-28 |
+| [0303](0303-accessibility-check-and-threaded-comments.md)     | 접근성 검사는 PowerPoint가 지적하는 것을 따르고, 메모는 덱에 있는 형식으로 적는다                                 | 2026-12-28 |

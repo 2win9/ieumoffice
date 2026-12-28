@@ -378,6 +378,8 @@ export const th = {
   ribbonZoomJumpTip: 'แทรกปุ่มนำทางที่ข้ามไปยังสไลด์ที่ระบุ (คลิกเพื่อข้ามระหว่างการนำเสนอ)',
   ribbonCurrentSlideSuffix: ' (สไลด์ปัจจุบัน)',
   ribbonGroupComments: 'ข้อคิดเห็น',
+  ribbonGroupAccessibility: 'การช่วยสำหรับการเข้าถึง',
+  ribbonAccessibilityTip: 'ค้นหาสิ่งที่ผู้ที่มองไม่เห็นหรือมองเห็นสไลด์ไม่ชัดไม่ได้รับ',
   ribbonComment: 'ข้อคิดเห็น',
   ribbonNewCommentTip: 'สร้างข้อคิดเห็นใหม่บนสไลด์ปัจจุบัน (บันทึกลง pptx มองเห็นได้ใน PowerPoint)',
   ribbonInsertTextBoxTip: 'แทรกกล่องข้อความ',
