@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import type { StoredSharedItem } from '@genoffice/project-store/bundle-api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { WorkRecord } from '../src/main/projects/work/records'
 import { WorkApp } from './helpers/work-app'
 
 const item = (more: Partial<StoredSharedItem>): StoredSharedItem => ({
@@ -37,15 +38,19 @@ const plan = async (...values: unknown[]) => {
   expect((await app.request(['A'], { values })).status).toBe('planned')
   return app.plan()
 }
-const edit = async (value: number, raw: string, short?: string) =>
-  app.work.service.editPlan(app.id, (await app.plan()).id, { value, raw, ...(short && { short }) })
+const edit = async (place: number, raw: string, short?: string) => {
+  const { id, values } = await app.plan()
+  const value = values[place]!.id
+  return app.work.service.editPlan(app.id, id, { value, raw, ...(short && { short }) })
+}
 const allMade = () => app.until(() => app.happened('finished').length > 0)
 const shared = () => app.bundle().shared
 
 describe('the plan', () => {
   it('shows what is, what changes and what no AI is told', async () => {
     const { values } = await plan(DAY, FEE)
-    expect(values).toEqual([
+    expect(new Set(values.map(({ id }) => id)).size).toBe(3)
+    expect(values.map(({ id: _id, ...value }) => value)).toEqual([
       ...[{ sharedId: 'day', name: '날짜', kind: 'date' }].map((day) => ({
         ...day,
         now: '2027년 3월 13일(토)',
@@ -91,6 +96,35 @@ describe('the plan', () => {
     expect(await app.startPlan()).toEqual({ status: 'gone' })
     const { plan: both } = await app.work.service.editPlan(app.id, planId, { restore: true })
     expect(both!.documents).toHaveLength(2)
+  })
+
+  it('never writes what is typed into another value, wherever that one moved', async () => {
+    const before = await plan({ ...FEE, name: '상한', raw: '9000000' })
+    const [day, cap] = before.values
+    const type = (value: string, raw: string) =>
+      app.work.service.editPlan(app.id, before.id, { value, raw })
+    app.writeBundle({ ...app.bundle(), shared: [SECRET, item({ id: 'end', name: '끝나는 날' })] })
+    app.work.sharedChanged(app.id)
+    await app.until(() => app.work.service.open(app.id)!.plan!.values[1]?.name === '끝나는 날')
+    const now = await app.plan()
+    expect(now.values[0]!.id).toBe(cap!.id)
+    expect(now.values.map(({ id }) => id)).not.toContain(day!.id)
+
+    expect(await type(day!.id, '2027-05-05')).toEqual({ plan: now, gone: true })
+    expect((await type(cap!.id, '8000000')).plan!.values).toMatchObject([
+      { name: '상한', to: '8,000,000원' },
+      { name: '끝나는 날', now: '2027년 3월 13일(토)' },
+    ])
+    expect(JSON.stringify((await app.plan()).values)).not.toContain('5월 5일')
+  })
+
+  it('names the value that cannot be read at the start', async () => {
+    await plan(DAY, FEE)
+    const { values } = await app.plan()
+    const stored = (app.work as unknown as { board: { record(id: string): WorkRecord } }).board
+    stored.record(app.id).plan!.values[2]!.raw = 'no amount'
+    expect(await app.startPlan()).toEqual({ status: 'invalid', value: values[2]!.id })
+    expect(shared()).toHaveLength(2)
   })
 
   it('follows a change of the shared content while it waits', async () => {

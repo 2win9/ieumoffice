@@ -26,6 +26,7 @@ export interface ValuesDeps {
   /** The person uses the project with its instructions: an AI may know its shared content */
   isTrusted(projectId: ProjectId): boolean
   language(): Lang
+  newId(): string
 }
 
 type Proposed = Readonly<Extract<ReadProposals, { status: 'ok' }>['items']>
@@ -49,9 +50,10 @@ export class WorkValues {
   /** The whole shared content, and what the AI proposes for it */
   async forPlan(projectId: ProjectId, proposed: Proposed): Promise<StoredValue[]> {
     const [items, told] = await this.known(projectId)
-    const values = items.map((item) => this.shown(item, told))
+    const { newId } = this.deps
+    const values = items.map((item) => this.shown(newId(), item, told))
     for (const { item } of proposed) {
-      const value = this.withNew({ name: item.name, kind: item.kind }, item)
+      const value = this.withNew({ id: newId(), name: item.name, kind: item.kind }, item)
       const at = values.findIndex(({ sharedId }) => sharedId !== undefined && sharedId === item.id)
       const known = items[at]
       if (known && isSame({ ...known }, item)) continue
@@ -61,22 +63,25 @@ export class WorkValues {
     return values
   }
 
-  /** The same after the shared content changed under the plan. Values the person sees stay in place */
+  /**
+   * The same after the shared content changed under the plan. Values the person sees keep their
+   * ids and their order
+   */
   async renewed(projectId: ProjectId, values: readonly StoredValue[]): Promise<StoredValue[]> {
     const [items, told] = await this.known(projectId)
     const left = new Map(items.map((item) => [item.id, item]))
     const kept = values.flatMap((value): StoredValue[] => {
       if (value.sharedId === undefined) return [value]
       const item = left.get(value.sharedId)
-      left.delete(value.sharedId)
       if (item && item.kind === value.kind) {
-        return [{ ...this.shown(item, told), ...this.changeOf(value) }]
+        left.delete(value.sharedId)
+        return [{ ...this.shown(value.id, item, told), ...this.changeOf(value) }]
       }
       // the item is gone: a value the person or the AI gave for it makes a new one
       const { sharedId: _id, now: _now, keptFromAi: _kept, ...rest } = value
       return value.to === undefined ? [] : [rest]
     })
-    return [...kept, ...[...left.values()].map((item) => this.shown(item, told))]
+    return [...kept, ...[...left.values()].map((item) => this.shown(this.deps.newId(), item, told))]
   }
 
   /** `value` with what the person typed; null when that cannot be read. Nothing typed: as it is */
@@ -92,15 +97,15 @@ export class WorkValues {
 
   /**
    * What the start writes into the shared content, by the values that are changed; `invalid`:
-   * the place of one that cannot be read
+   * the id of one that cannot be read
    */
-  changes(values: readonly StoredValue[]): { items: ProposedItem[] } | { invalid: number } {
+  changes(values: readonly StoredValue[]): { items: ProposedItem[] } | { invalid: string } {
     const items: ProposedItem[] = []
-    for (const [place, value] of values.entries()) {
+    for (const value of values) {
       if (value.to === undefined) continue
       const { sharedId, name, kind, raw = '', currency, short } = value
       const held = parseShared(kind, raw, currency)
-      if (!held) return { invalid: place }
+      if (!held) return { invalid: value.id }
       items.push({
         ...(sharedId && { id: sharedId }),
         name,
@@ -162,14 +167,14 @@ export class WorkValues {
     return [items, items.length > 0 ? await this.deps.bundles.toldTo(projectId) : new Set()]
   }
 
-  private shown(item: StoredSharedItem, told: ReadonlySet<string>): StoredValue {
-    const { id, name, kind, currency, short } = item
+  private shown(id: string, item: StoredSharedItem, told: ReadonlySet<string>): StoredValue {
+    const { id: sharedId, name, kind, currency, short } = item
     return {
-      ...{ sharedId: id, name, kind },
+      ...{ id, sharedId, name, kind },
       now: sayValue(kind, item, this.deps.language()),
       ...(currency && { currency }),
       ...(short && { short }),
-      ...(!told.has(id) && { keptFromAi: true as const }),
+      ...(!told.has(sharedId) && { keptFromAi: true as const }),
     }
   }
 

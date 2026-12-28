@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { ProjectId } from '@genoffice/project-store'
 import type { SharedRow } from '@genoffice/project-store/bundle-api'
 import type { PlannedDocument, WorkMode, WorkPlan } from '@genoffice/project-store/work-api'
 import { FileBadge } from '../../Home'
 import { useProjectTabText } from '../../i18n/project-tab'
 import { useI18n } from '../../locale'
+import { doneText } from '../done-text'
 import { useNextFocus } from '../use-next-focus'
 import { MessageLine, useMessage } from '../view-message'
 import { ViewHead } from '../ViewHead'
@@ -38,7 +39,18 @@ export function PlanView(props: PlanViewProps): ReactElement {
   const isStarting = pressed !== null
   const [mode, setMode] = useState<WorkMode>(settings?.mode ?? 'turn')
   const [noAsk, setNoAsk] = useState(settings ? !settings.ask : false)
-  const [editing, setEditing] = useState<{ place: number; refused: boolean } | null>(null)
+  const [editing, setEditing] = useState<{ id: string; refused: boolean } | null>(null)
+
+  // what is typed belongs to this value alone: with it goes the field
+  const isValueGone = editing !== null && !values.some(({ id }) => id === editing.id)
+  useEffect(() => {
+    if (!isValueGone) return
+    if (document.activeElement === document.body) nextFocus([])
+    setEditing(null)
+    tell({ text: doneText(shell, 'missing') })
+    // `shell` is another one with every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isValueGone])
 
   const progress = work.snapshot?.progress
   const starts = useMemo(
@@ -59,7 +71,7 @@ export function PlanView(props: PlanViewProps): ReactElement {
       result = undefined
     }
     await work.reload()
-    if (!result) return 'failed'
+    if (!result || result.gone) return 'failed'
     return result.invalid ? 'invalid' : 'ok'
   }
   const changeDocuments = async (change: Edit, focus: string[]): Promise<void> => {
@@ -77,10 +89,10 @@ export function PlanView(props: PlanViewProps): ReactElement {
   }
 
   const changeValue = async (
-    place: number,
+    id: string,
     { raw, short }: ValueChange,
   ): Promise<'ok' | 'invalid' | 'failed'> => {
-    const result = await edit({ value: place, raw, ...(short !== undefined && { short }) })
+    const result = await edit({ value: id, raw, ...(short !== undefined && { short }) })
     if (result === 'ok') setEditing(null)
     return result
   }
@@ -101,7 +113,7 @@ export function PlanView(props: PlanViewProps): ReactElement {
     )
     if (!outcome) return
     if (outcome.status !== 'ok') tell(startMessage(tx, shell, outcome, 'plan'))
-    if (outcome.status === 'invalid') setEditing({ place: outcome.value, refused: true })
+    if (outcome.status === 'invalid') setEditing({ id: outcome.value, refused: true })
     // started, the plan is gone, and this view with it
     await work.reload()
   }
@@ -113,12 +125,12 @@ export function PlanView(props: PlanViewProps): ReactElement {
       <div>
         {values.length > 0 && (
           <PlanValues
-            key={editing?.refused ? `refused:${editing.place}` : 'values'}
+            key={editing?.refused ? `refused:${editing.id}` : 'values'}
             values={values}
             shared={shared}
             locked={isStarting}
-            editing={editing?.place ?? null}
-            onEditing={(place) => setEditing(place === null ? null : { place, refused: false })}
+            editing={editing?.id ?? null}
+            onEditing={(id) => setEditing(id === null ? null : { id, refused: false })}
             refused={editing?.refused ?? false}
             onChange={changeValue}
           />

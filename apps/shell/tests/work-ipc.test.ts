@@ -154,8 +154,8 @@ describe('arguments', () => {
   const BAD: [Method, object][] = [
     ['open', { projectId: '../p1' }],
     ['editPlan', { edit: { remove: '../x' } }],
-    ['editPlan', { edit: { value: -1, raw: 'x' } }],
-    ['editPlan', { edit: { value: 0, raw: 5 } }],
+    ['editPlan', { edit: { value: 0, raw: 'x' } }],
+    ['editPlan', { edit: { value: 'v', raw: 5 } }],
     ['editPlan', { edit: {} }],
     ['start', { mode: 'all' }],
     ['start', { ask: 1 }],

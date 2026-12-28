@@ -27,12 +27,12 @@ export interface PlanValuesProps {
   shared: readonly SharedRow[]
   /** nothing changes while [Start] is on its way */
   locked: boolean
-  /** the value that is being changed, by its place */
-  editing: number | null
-  onEditing: (place: number | null) => void
+  /** the id of the value that is being changed */
+  editing: string | null
+  onEditing: (id: string | null) => void
   /** main could not read the value at `editing` */
   refused: boolean
-  onChange: (place: number, change: ValueChange) => Promise<'ok' | 'invalid' | 'failed'>
+  onChange: (id: string, change: ValueChange) => Promise<'ok' | 'invalid' | 'failed'>
 }
 
 /** The shared content every document of the plan gets: what stays, what is new, what changes */
@@ -48,9 +48,8 @@ export function PlanValues(props: PlanValuesProps): ReactElement {
       </div>
       <div className="project-frame">
         <ul className="project-rows" aria-labelledby="work-values">
-          {values.map((value, place) => (
-            // the plan keeps its values in their places
-            <li key={place} data-row={`value:${place}`}>
+          {values.map((value) => (
+            <li key={value.id} data-row={`value:${value.id}`}>
               <div className="project-shared">
                 <span className="project-shared-name">{value.name}</span>
                 <span className="project-shared-value">
@@ -61,10 +60,10 @@ export function PlanValues(props: PlanValuesProps): ReactElement {
                     type="button"
                     className="project-link"
                     data-row-main=""
-                    aria-expanded={editing === place}
+                    aria-expanded={editing === value.id}
                     aria-label={`${sharedText('edit')}: ${value.name}`}
                     onClick={() => {
-                      if (!props.locked) onEditing(editing === place ? null : place)
+                      if (!props.locked) onEditing(editing === value.id ? null : value.id)
                     }}
                   >
                     {sharedText('edit')}
@@ -72,12 +71,12 @@ export function PlanValues(props: PlanValuesProps): ReactElement {
                 </span>
               </div>
               {value.keptFromAi && <p className="project-shared-note">{tx('valueKept')}</p>}
-              {editing === place && (
+              {editing === value.id && (
                 <ValueEditor
                   value={value}
                   row={shared.find(({ id }) => id === value.sharedId)}
                   refused={props.refused}
-                  onChange={(change) => props.onChange(place, change)}
+                  onChange={(change) => props.onChange(value.id, change)}
                   onClose={() => onEditing(null)}
                 />
               )}

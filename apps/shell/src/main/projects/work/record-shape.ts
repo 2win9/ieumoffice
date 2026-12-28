@@ -51,6 +51,7 @@ const asked = {
 const work = { chatId: isText, said: isText, answer: maybe(isText), drive: maybe(isTrue) }
 
 const isValue = shape({
+  id: isText,
   name: isText,
   kind: oneOf('date', 'time', 'amount', 'text'),
   sharedId: maybe(isText),

@@ -204,7 +204,7 @@ export class ProjectWork {
       values: new WorkValues({
         bundles: deps.bundles(),
         isTrusted: (projectId) => guide.trustState(projectId) === 'use',
-        language,
+        ...{ language, newId },
       }),
       request: {
         formats: new Set(Object.keys(deps.writers) as WorkFormat[]),

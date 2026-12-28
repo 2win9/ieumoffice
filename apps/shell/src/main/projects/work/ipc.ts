@@ -78,9 +78,8 @@ function planEdit(value: unknown): PlanEdit {
   const raw = record(value)
   if (raw.remove !== undefined) return { remove: id(raw.remove) }
   if (raw.restore === true) return { restore: true }
-  if (!Number.isSafeInteger(raw.value) || (raw.value as number) < 0) return bad()
   const short = maybe(raw.short, text)
-  return { value: raw.value as number, raw: text(raw.raw), ...(short !== undefined && { short }) }
+  return { value: id(raw.value), raw: text(raw.raw), ...(short !== undefined && { short }) }
 }
 
 /** What an AI asks for; a string says what is wrong, in words it can use */

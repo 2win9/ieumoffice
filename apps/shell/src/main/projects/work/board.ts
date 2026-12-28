@@ -225,15 +225,11 @@ export class WorkBoard {
     return this.editPlan(projectId, planId, (plan) => ({ ...plan, off: [] }))
   }
 
-  setValue(
-    projectId: ProjectId,
-    planId: string,
-    place: number,
-    value: StoredValue,
-  ): Promise<boolean> {
+  /** `value` takes the place of the one with its id */
+  setValue(projectId: ProjectId, planId: string, value: StoredValue): Promise<boolean> {
     return this.editPlan(projectId, planId, (plan) =>
-      plan.values[place]
-        ? { ...plan, values: plan.values.map((old, at) => (at === place ? value : old)) }
+      plan.values.some(({ id }) => id === value.id)
+        ? { ...plan, values: plan.values.map((old) => (old.id === value.id ? value : old)) }
         : null,
     )
   }
