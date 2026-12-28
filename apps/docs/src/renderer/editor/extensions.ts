@@ -240,7 +240,7 @@ import {
 } from './decoration-extensions'
 import { JustifyShrinkExtension } from './justify-shrink'
 import { CjkPunctShrinkExtension } from './cjk-punct-shrink'
-import { AutoDirectionExtension } from './direction'
+import { AutoDirectionExtension, TypedRtlRunExtension } from './direction'
 import { AutoCorrectExtension } from './autocorrect'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
@@ -7532,6 +7532,9 @@ export const editorExtensions = [
   PPrChangeExtension,
   ParaMarkDelExtension,
   RevisionOriginalExtension,
+  // before AutoDirectionExtension on purpose: plugins run in the reverse order,
+  // and it needs the direction that one has just given the paragraph
+  TypedRtlRunExtension,
   AutoDirectionExtension,
   StoryViewExtension,
 ]
