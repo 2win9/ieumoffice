@@ -3,6 +3,7 @@ import type { AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
 import {
   copyTargetBounds,
   describeOperationErrors,
+  MAX_RANGE_OP_CELLS,
   workbookOperationSchema,
   type WorkbookOperation,
 } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
@@ -85,6 +86,8 @@ export interface ActiveSheetInfo {
    * stream in per viewport, and the live formula engine never sees the whole
    * data (formula writes over the file's sheets are gated) */
   readonly streaming?: boolean | undefined
+  /** lazy mode only: how many cells one range-level op may cover here */
+  readonly rangeOpCells?: number | undefined
   readonly sheetId: string
   readonly sheetName: string
   /** demo mode only: current revision, needed for the CAS-checked plan() call */
@@ -266,6 +269,12 @@ export interface SheetsSkillDeps {
   getActiveSheetInfo(): ActiveSheetInfo
   /** Ensure a lazy workbook range is present in Univer before reading it. */
   ensureRangeLoaded?(range: RangeBounds, sheetId?: string): boolean | Promise<boolean>
+  /**
+   * Waits for the formulas the app is calculating, no longer than `patience`
+   * milliseconds; false: some are still without a result. Undefined when there
+   * is nothing to wait for.
+   */
+  awaitResults?(patience: number, signal?: AbortSignal): Promise<boolean> | undefined
   /** cell values/formulas; reads the active sheet unless sheetId targets another */
   readCells(
     addresses: readonly string[],
@@ -348,6 +357,22 @@ const DEFAULT_AGGREGATE_TOP_VALUES = 10
 const MAX_READBACK_FORMULAS = 10
 /** Read-back after write: wait time (ms) for Univer's async formula recalc */
 const FORMULA_RECALC_DELAY_MS = 300
+/** How long a tool waits for a long calculation before it goes on without its results */
+const RESULTS_PATIENCE_MS = 60_000
+/** Tools whose answer, or whose edit, depends on what formulas come to */
+const TAKES_RESULTS = new Set([
+  'read_range',
+  'aggregate_range',
+  'read_cells',
+  'find_cells',
+  'trace_precedents',
+  'trace_dependents',
+  'propose_operations',
+  'create_document',
+])
+const STILL_CALCULATING =
+  '\nNote: formulas of this workbook are still being calculated, so some cells have no result ' +
+  'yet or show the one from before the last edit. Do not report their values as final: read them again.'
 const MAX_READ_FORMAT_CELLS = 200
 const MAX_FIND_RESULTS = 200
 const DEFAULT_FIND_RESULTS = 50
@@ -594,7 +619,7 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
       'data(set_hyperlink/set_filter/clear_filter/set_filter_criteria/add_conditional_format/' +
       'clear_conditional_formats/set_data_validation/set_note/add_defined_name/delete_defined_name). ' +
       'Limits: structural operations (row/column insert-delete, sheet add/delete/duplicate/move/hide) cannot share a batch with other classes; at most 2000 expanded cell changes — ' +
-      'except the range-level bulk ops fill_range / copy_range / convert_to_values / clear_range / find_replace / sort_range / format_range, which handle up to 200,000 cells in one op ' +
+      'except the range-level bulk ops fill_range / copy_range / convert_to_values / clear_range / find_replace / sort_range / format_range, which handle up to 200,000 cells in one op, or as many as get_workbook_context says ' +
       '(use fill_range to fill a formula or pattern down a whole column instead of huge set_range batches, ' +
       'copy_range to duplicate a large block once, convert_to_values to freeze formulas into their computed values); ' +
       'sheetId must be an id returned by get_workbook_context.',
@@ -879,6 +904,12 @@ export function buildWorkbookContext(deps: SheetsSkillDeps): string {
           'Sheets added this session are fully live and exempt from all of this.'
         : 'Mode: imported real xlsx file (some regions may still be streaming in)',
   ]
+  if (info.rangeOpCells !== undefined && info.rangeOpCells > MAX_RANGE_OP_CELLS) {
+    lines.push(
+      `Range-level ops may cover up to ${info.rangeOpCells.toLocaleString('en-US')} cells each here: ` +
+        'fill, copy, sort, format, replace or clear whole columns in one op.',
+    )
+  }
   if (active?.rows && active.columns) {
     lines.push(
       `Active sheet data area: A1:${columnLabel(active.columns - 1)}${active.rows}` +
@@ -1103,6 +1134,21 @@ export function resolveAttachmentImageOps(
 }
 
 export function executeWorkbookTool(
+  call: AgentToolCall,
+  deps: SheetsSkillDeps,
+  signal?: AbortSignal,
+): ToolExecution | Promise<ToolExecution> {
+  const results = TAKES_RESULTS.has(call.name)
+    ? deps.awaitResults?.(RESULTS_PATIENCE_MS, signal)
+    : undefined
+  if (!results) return runWorkbookTool(call, deps, signal)
+  return results.then(async (complete) => {
+    const done = await runWorkbookTool(call, deps, signal)
+    return complete ? done : { ...done, output: done.output + STILL_CALCULATING }
+  })
+}
+
+function runWorkbookTool(
   call: AgentToolCall,
   deps: SheetsSkillDeps,
   signal?: AbortSignal,
@@ -1643,6 +1689,7 @@ export function executeWorkbookTool(
           }
           return (async (): Promise<ToolExecution> => {
             await new Promise((resolve) => setTimeout(resolve, FORMULA_RECALC_DELAY_MS))
+            const complete = (await deps.awaitResults?.(RESULTS_PATIENCE_MS, signal)) ?? true
             const shown = formulaCells.slice(0, MAX_READBACK_FORMULAS)
             // Cells are read per target sheet (operations may span sheets);
             // addresses are prefixed with the sheet name only when they do.
@@ -1674,7 +1721,8 @@ export function executeWorkbookTool(
                 `${base}\nFormula results: ${lines.join('; ')}${rest > 0 ? `; …${rest} more formula cells` : ''}` +
                 (hasError
                   ? '\n⚠️ Formula error values present — check references/divisors and fix them.'
-                  : ''),
+                  : '') +
+                (complete ? '' : STILL_CALCULATING),
               mutated: true,
               substantive,
               summary,

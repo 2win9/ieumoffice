@@ -12,6 +12,7 @@
 import { ObjectMatrix, type ICellData, type Nullable } from '@univerjs/core'
 import { FormulaDataModel } from '@univerjs/engine-formula'
 
+import { isLookOnly } from './text-keeps-kind'
 import type { UniverRuntime } from './univer-state'
 
 type Cells = Parameters<FormulaDataModel['updateFormulaData']>[2]
@@ -24,19 +25,11 @@ const FOLLOWERS = [
   'updateImageFormulaData',
 ] as const
 
-function changesContent(cell: Nullable<ICellData>): boolean {
-  if (!cell) return true
-  for (const key in cell) {
-    if (key !== 's' && key !== 'custom' && cell[key as keyof ICellData] !== undefined) return true
-  }
-  return false
-}
-
 /// The written cells without those that only get another look.
 export function cellsWithNewContent(cells: Cells): Cells {
   const result = new ObjectMatrix<Nullable<ICellData>>()
   new ObjectMatrix(cells).forValue((row, column, cell) => {
-    if (changesContent(cell)) result.setValue(row, column, cell)
+    if (!isLookOnly(cell)) result.setValue(row, column, cell)
   })
   return result.getMatrix()
 }

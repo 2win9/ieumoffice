@@ -38,6 +38,9 @@ export interface PrintWorksheet {
   ): {
     getDisplayValues(): string[][]
     getValues(): unknown[][]
+    getCellDataGrid?(): (
+      { readonly v?: unknown; readonly t?: number | null } | null | undefined
+    )[][]
   }
   getRange(row: number, column: number): { getCellStyleData(): unknown }
 }
@@ -123,7 +126,6 @@ export interface PcPrintHtml {
       breaks?: { rowBreaks: readonly number[]; colBreaks: readonly number[] } | null
       selection?: string | null
       now?: Date
-      maxCells?: number
     },
   ): SheetPrintDocument
   assemblePrintHtml(

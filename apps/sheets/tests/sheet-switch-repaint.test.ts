@@ -36,7 +36,7 @@ function createRepaintMockRuntime(initialActiveSheetId = 'sheet-1') {
   }
   const undoRedoService = { clearUndoRedo: vi.fn() }
   const instanceService = { focusUnit: vi.fn() }
-  const contextService = { getContextValue: () => false }
+  const contextService = { getContextValue: () => false, setContextValue: () => undefined }
 
   const workbook = {
     getId: () => 'wb-1',

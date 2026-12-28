@@ -8,6 +8,7 @@ import { splitFormulaForRewrite } from '../domain/formula-shift'
 import type { WorkbookStyleEdit } from '../shared/edit-schemas'
 import { areaOnGrid, MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'
 import { decodeXmlText } from './xlsx-escapes'
+import { reorderRows, type ReorderRowsOp } from './xlsx-reorder'
 
 export type StructuralOp =
   | {
@@ -62,6 +63,7 @@ export type StructuralOp =
       readonly summaryBelow: boolean
       readonly summaryRight: boolean
     }
+  | ReorderRowsOp
 
 export type AxisAttributeOp = Extract<StructuralOp, { start: number }>
 
@@ -83,6 +85,10 @@ export type RowColumnOp = Extract<StructuralOp, { index: number }>
 
 export class StructuralShiftError extends Error {}
 
+/// A row or cell that does not begin with its address. Most writers put it
+/// first in every one, and then there is nothing to infer.
+const MAYBE_UNADDRESSED = /<(?:row|c)(?! r=")[\s/>]/
+
 export function inferWorksheetAddresses(worksheetXml: string): string {
   const sheetDataOpen = /<sheetData\b[^>]*>/.exec(worksheetXml)
   const closeIndex = worksheetXml.lastIndexOf('</sheetData>')
@@ -92,6 +98,7 @@ export function inferWorksheetAddresses(worksheetXml: string): string {
 
   const bodyStart = sheetDataOpen.index + sheetDataOpen[0].length
   const body = worksheetXml.slice(bodyStart, closeIndex)
+  if (!MAYBE_UNADDRESSED.test(body)) return worksheetXml
   let currentRow = 0
   let firstRow = true
   let changed = false
@@ -202,6 +209,10 @@ export function applyStructuralOps(
     }
     if ('summaryBelow' in op) {
       xml = applyOutlinePr(xml, op)
+      continue
+    }
+    if ('from' in op) {
+      xml = reorderRows(xml, op)
       continue
     }
     if (!('index' in op)) {
@@ -1083,7 +1094,7 @@ export function shiftTablePart(
   let xml = tableXml
   const records: TableColumnInsertion[] = []
   for (const op of ops) {
-    if ('start' in op || 'summaryBelow' in op) continue
+    if ('start' in op || 'summaryBelow' in op || 'from' in op) continue
     const table = parseTablePart(xml)
     if ('range' in op) {
       if (op.kind === 'merge-cells' && areasOverlap(op.range, table)) {
@@ -2264,6 +2275,31 @@ export function shiftCellArea(area: CellArea, ops: readonly StructuralOp[]): Cel
     current = moveArea(current, toShift(op), axisOf(op))
   }
   return current
+}
+
+/// Where a cell of the file is after the operations; null when its row or
+/// column is deleted.
+export function placeAfter(
+  row: number,
+  column: number,
+  ops: readonly StructuralOp[],
+): { readonly row: number; readonly column: number } | null {
+  const place = { row, column }
+  for (const op of ops) {
+    if (op.kind === 'reorder-rows') {
+      const { startRow, startColumn, endColumn } = op.area
+      if (place.column < startColumn || place.column > endColumn) continue
+      const at = op.from.indexOf(place.row)
+      if (at >= 0) place.row = startRow + at
+      continue
+    }
+    if (!('index' in op)) continue
+    const axis = axisOf(op)
+    const moved = positionOnSheet(place[axis], toShift(op), axis)
+    if (moved === null) return null
+    place[axis] = moved
+  }
+  return place
 }
 
 // A1-style token, optionally sheet-qualified: cell, cell range, whole-column

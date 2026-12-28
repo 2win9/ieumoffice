@@ -16,9 +16,15 @@ import {
   parseInteractiveBindings,
   type InteractiveBindings,
 } from '../interactive-bindings'
+import { rangeOpLimit } from '../load-budget'
 import { toSelectionFormat } from '../selection-format'
 import { lazyCellReader } from '../univer-sync'
-import { lazySheetScreenExtent, type LazyWorkbookState, type UniverRuntime } from '../univer-state'
+import {
+  gridHasWorkbook,
+  lazySheetScreenExtent,
+  type LazyWorkbookState,
+  type UniverRuntime,
+} from '../univer-state'
 import type { ActiveSheetInfo, FrozenSelection } from './tools'
 
 /** The App refs the readers need; passed per call so they never go stale. */
@@ -320,7 +326,7 @@ export function readFormats(
  * Without this, cells pasted into a newly created blank `.xlsx` sheet (whose
  * file extent is 0x0) would be rejected by `read_range` as empty.
  */
-function effectiveLazySheetExtent(
+export function effectiveLazySheetExtent(
   state: LazyWorkbookState,
   worksheet: ReturnType<
     NonNullable<ReturnType<UniverRuntime['univerAPI']['getActiveWorkbook']>>['getSheets']
@@ -346,7 +352,7 @@ function effectiveLazySheetExtent(
   const fills = state.editJournal.bulkConstantFills.get(sheetId)
   if (fills) {
     for (const fill of fills) {
-      if (fill.value === null) continue
+      if (fill.value === null && !fill.values && fill.formula === undefined) continue
       hasExtraData = true
       if (fill.endRow + 1 > rows) rows = fill.endRow + 1
       if (fill.endColumn + 1 > columns) columns = fill.endColumn + 1
@@ -417,7 +423,8 @@ export function getActiveSheetInfo(
       : undefined
     return {
       mode: 'lazy',
-      streaming: !state.formulaMode,
+      streaming: !gridHasWorkbook(state),
+      rangeOpCells: rangeOpLimit(state),
       sheetId,
       sheetName: worksheet.getSheetName(),
       knownAddresses: [],

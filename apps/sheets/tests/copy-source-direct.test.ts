@@ -43,7 +43,12 @@ function state(): LazyWorkbookState {
     filterOrigins: new Map(),
     showFormulaSheets: new Set(),
     formulaMode: false,
-    editJournal: { cells: new Map(), structuralOps: new Map(), bulkConstantFills: new Map() },
+    editJournal: {
+      cells: new Map(),
+      structuralOps: new Map(),
+      bulkConstantFills: new Map(),
+      rangeStyles: new Map(),
+    },
     flags: { preloadComplete: false },
     closure: { status: 'idle', pinned: new Map() },
     formulaText: new Map(),

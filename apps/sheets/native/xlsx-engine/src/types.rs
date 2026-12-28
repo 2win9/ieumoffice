@@ -68,8 +68,7 @@ pub struct SheetMetadata {
     /// several copies of a very large entry in the Electron main process.
     pub source_xml_bytes: u64,
     /// Cells with a value, formula or style — the full-load budget the host
-    /// gates on (row_count x column_count is only the bounding box). Absent
-    /// once the workbook's STORED_CELL_COUNT_BUDGET is spent.
+    /// gates on (row_count x column_count is only the bounding box).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stored_cell_count: Option<usize>,
     /// Stored cells with a value or formula — what sorting and filtering
@@ -241,7 +240,7 @@ pub struct FreezePane {
     pub frozen_rows: usize,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RowProperty {
     pub row: usize,

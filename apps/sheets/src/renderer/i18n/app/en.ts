@@ -131,7 +131,6 @@ export const en = {
   appDeleteChart: 'Delete Chart',
   appMoreSeries: '+{count} more series…',
   appMoreItems: '+{count} more…',
-  appTruncationNote: 'First {shown} of {total}',
   appGoToButtonTitle: 'Go To (⌘G)',
   appPivotChartHintIn: 'Create a PivotChart from the current PivotTable',
   appPivotChartHintOut: 'Select a cell inside the PivotTable output first, then pick a chart type',
@@ -321,6 +320,7 @@ export const en = {
     'This range contains formulas that are not live in this large workbook — sorting or moving it would save them as plain values. Pick a range without formulas.',
   appSortRangeTooLarge: 'This range is too large to sort or move in one step — select fewer cells.',
   appDialogCancel: 'Cancel',
+  appArrayFormulaStays: 'Cells that belong to an array formula cannot be moved or sorted.',
   appPivotSheetNoMove: 'This sheet contains a PivotTable — moving ranges is not supported yet.',
   appMergeOverTable:
     'The selection overlaps an Excel table — merging cells inside a table is not supported yet.',
@@ -381,16 +381,18 @@ export const en = {
   appTableCreateFailed: 'Unable to create the table.',
   appPivotOnAddedSheet: 'Pivots on sheets added this session are not supported yet — save first.',
   appPivotSourceNeedsRows: 'The pivot source needs a header row plus data rows.',
-  appPivotSourceRowLimit: 'The pivot source is limited to 10,000 data rows.',
+  appPivotSourceRowLimit: 'The pivot source is limited to 1,048,575 data rows.',
+  appPivotNoRoom:
+    'The pivot table does not fit on the sheet there. Choose a cell higher up or another sheet.',
   appPivotSourceColLimit: 'The pivot source is limited to 200 columns.',
   appPivotHeaderBlank: 'Every source header cell must be non-blank.',
   appPivotHeaderDuplicate: 'Source header names must be unique.',
   appPivotFieldNotHeader: 'Field "{label}" is not a source header.',
-  appPivotTooManyRowItems: 'The pivot has more than 10,000 row items.',
+  appPivotTooManyRowItems: 'The pivot has more than 1,048,575 row items.',
   appPivotTooManyColItems: 'The pivot has more than 1,000 column items.',
   appPivotTooManyColLines: 'The pivot has more than 1,000 column lines.',
   appPivotNeedsValues: 'The pivot needs one values entry.',
-  appPivotTooManyRowLines: 'The pivot has more than 20,000 row lines.',
+  appPivotTooManyRowLines: 'The pivot has more than 1,048,575 row lines.',
   appPivotOverlapSource:
     'The pivot output would overlap its source range — pick another targetCell.',
   appPivotOverlapExisting: 'The pivot output would overlap an existing pivot on the target sheet.',
@@ -479,6 +481,7 @@ export const en = {
   appAutofnSelectCells: 'Select the cells to aggregate — {fn} goes in the row below.',
   appRowBelowStreaming: 'The row below is still streaming in — try again in a moment.',
   appAutofnInserted: '{fn} inserted below the selection.',
+  appAutofnNoRoom: 'There is no empty row below the data for the result.',
   appSortedCustom: 'Sorted by your custom levels.',
   appDedupeNeedsFullLoad:
     'Removing duplicates needs the fully-loaded mode — this workbook is too large and streams partially.',
@@ -528,6 +531,7 @@ export const en = {
   appHfUpdated: 'Header & footer updated — save with ⌘S.',
   appPdfNeedsFullLoad: 'PDF export needs the fully loaded workbook — wait for loading to finish.',
   appPdfRendering: 'Rendering the PDF…',
+  appPdfPages: 'Creating the PDF… {done} of {total} pages',
   appPdfCanceled: 'PDF export canceled.',
   appPdfExported: 'Exported {path}.',
   appPdfExportFailed: 'Unable to export the PDF.',
@@ -583,6 +587,10 @@ export const en = {
     'The file was changed on disk by another program — save aborted; reopen the file and try again.',
   appSaveErrTargetLocked:
     'The file could not be replaced — it looks locked by another program (open in Excel, or being scanned/synced). Close it there and save again.',
+  appSaveErrProcessEnded:
+    'The program that writes the workbook ended before it was done, perhaps for lack of memory. The file has not changed: close other programs and save again.',
+  appSheetTooLargeToSave:
+    'A sheet of this workbook is larger than {limit} MB uncompressed. Changes made on it cannot be saved.',
   appSaveErrStylesheetLimited:
     "This workbook's stylesheet is missing basic structure, so style changes cannot be saved.",
   appSaveErrPackageGuard:
@@ -600,7 +608,7 @@ export const en = {
   appFromTextCsvTitle: 'Import a CSV/text file into the current selection',
   appCsvImported: 'Imported {rows} rows × {columns} columns from the file into {cell}.',
   appCsvEmpty: 'The CSV file has no data.',
-  appCsvTooLarge: 'CSV is too large — over 50,000 cells; use Open to load it as a new workbook.',
+  appCsvTooLarge: 'The CSV does not fit into this sheet. Use Open to load it as a new workbook.',
   appCsvImportFailed: 'CSV import failed.',
   appNoNotesOnSheet: 'No comments on this sheet.',
   appNotePrevTitle: 'Jump to the previous comment',
@@ -652,10 +660,12 @@ export const en = {
   appCopyLoadingRange: 'Loading {range} for copy…',
   appCopyValuesOnly:
     '{range} copied as values only ({cells} cells): styles are kept only up to {max} cells.',
+  appCopyPlainElsewhere:
+    '{cells} cells copied: other programs get the values without formats. In this workbook the formats and formulas are pasted too.',
   appSheetStillIndexing: 'The sheet is still indexing — try again in a moment.',
   appPrintNothing: 'The sheet has nothing to print.',
   appPrintTooLarge:
-    'The print range is too large — set a smaller print area on the Page Layout tab.',
+    'There are too many pages to print at once. Print a range of pages at a time, or export to PDF.',
   appPrintBadArea: 'Invalid print area "{area}".',
   appPrintBadTitles: 'Invalid print titles "{titles}".',
   appPrintTitlesLimit: 'Print titles repeat at most 21 rows.',
@@ -1156,6 +1166,11 @@ export const en = {
   appCalcManualOn: 'Manual calculation on — use Calculate Now to update.',
   appCalcAutoOn: 'Automatic calculation on.',
   appRecalculated: 'Recalculated.',
+  appCalculating: 'Calculating… {count} formulas left.',
+  appWaitsForLoad: 'This runs once the whole workbook has loaded.',
+  appWaitsForResults: 'This runs once the calculation is finished.',
+  appFormulaNotHere:
+    'This workbook is too large to be in memory as a whole, so this formula cannot be calculated here. Excel calculates it when it opens the file.',
   appCalculateNowTitle: 'Recalculate the whole workbook',
   appCalculateSheetTitle: 'Recalculate the active sheet only',
   appCalculateNow: 'Calculate Now',

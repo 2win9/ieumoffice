@@ -488,10 +488,9 @@ export function installSheetProtectionGuard(
       ),
       maxRow: sheet.getRowCount() - 1,
       maxColumn: sheet.getColumnCount() - 1,
-      residentRows:
-        state.formulaMode && state.flags.preloadComplete
-          ? null
-          : (state.loadedRanges.get(worksheet.getSheetId()) ?? { startRow: -1, endRow: -1 }),
+      residentRows: state.flags.preloadComplete
+        ? null
+        : (state.loadedRanges.get(worksheet.getSheetId()) ?? { startRow: -1, endRow: -1 }),
       frozenRows: sheet.getFreeze().ySplit,
     })
     if (!locked) return

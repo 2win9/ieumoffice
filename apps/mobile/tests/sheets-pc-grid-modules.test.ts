@@ -17,7 +17,7 @@ const expected: Record<string, readonly string[]> = {
     'installWrapMeasureLifecycle',
     'resolveRenderedSheetId',
   ],
-  'load-budget.ts': ['workbookCellCounts', 'opensInFormulaMode'],
+  'load-budget.ts': ['workbookCellCounts', 'opensInFormulaMode', 'fitsFullLoad'],
   'full-load.ts': ['startFullLoad'],
   'outline-actions.ts': ['loadRowOutlines'],
   'numfmt-fix.ts': ['installNumberFormatFix'],

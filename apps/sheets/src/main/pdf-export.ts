@@ -6,6 +6,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Worker } from 'node:worker_threads'
 
 import { BrowserWindow, dialog } from 'electron'
 
@@ -13,6 +14,7 @@ import { isHeadlessMode, showSaveDialogWithMemory } from '@genoffice/electron-ut
 
 import { atomicWriteFile } from './atomic-write'
 import { joinPdfs } from './pdf-join'
+import joinWorkerPath from './pdf-join-worker?modulePath'
 import { evenPageRanges, stitchPlan, type PageVariant } from './pdf-page-variants'
 import { printOptionsFor } from './print-options'
 import { sheetsTemplateFontsDir, withTemplateFontFaces } from './template-fonts'
@@ -25,6 +27,19 @@ import type {
   WorkbookExportPdfResult,
   WorkbookPrintResult,
 } from '../shared/desktop-api'
+
+/// Joins the parts beside the main thread where the build has the worker for
+/// it: a document of thousands of pages takes seconds.
+function joinedPdf(parts: readonly Uint8Array[]): Promise<Buffer> {
+  const path: unknown = joinWorkerPath
+  if (typeof path !== 'string') return joinPdfs(parts)
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path, { workerData: parts })
+    worker.once('message', (pdf: Uint8Array) => resolve(Buffer.from(pdf.buffer)))
+    worker.once('error', reject)
+    worker.once('exit', () => reject(new Error('The PDF parts could not be joined.')))
+  })
+}
 
 /// A split export in flight, per sender and job id: where it goes and the
 /// PDFs of the parts printed so far, in order.
@@ -101,23 +116,33 @@ export async function exportPdf(
     throw error
   }
   // the window closed while this part printed: no later part will come for it
-  if (part && part.count > 1 && event.sender.isDestroyed()) {
+  if (part && !part.last && event.sender.isDestroyed()) {
     partedExports.delete(key)
     return { canceled: true }
   }
-  if (!part || part.count === 1) {
+  if (!part || (part.last && part.index === 0)) {
     await atomicWriteFile(filePath, pdf)
     return { canceled: false, path: filePath }
   }
   const job = running ?? { path: filePath, parts: [] }
   job.parts.push(pdf)
-  if (part.index < part.count - 1) {
+  if (!part.last) {
     partedExports.set(key, job)
     return { canceled: false, path: filePath }
   }
   partedExports.delete(key)
-  await atomicWriteFile(filePath, await joinPdfs(job.parts))
+  await atomicWriteFile(filePath, await joinedPdf(job.parts))
   return { canceled: false, path: filePath }
+}
+
+/// Rejects when the window that lays out the pages dies, as for lack of memory:
+/// what it was asked for then never answers.
+function untilGone(contents: WebContents): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    contents.once('render-process-gone', (_event, { reason }) =>
+      reject(new Error(`The window that prints the pages ended (${reason}).`)),
+    )
+  })
 }
 
 async function renderHtmlPdf(request: WorkbookExportPdfRequest): Promise<Buffer> {
@@ -127,10 +152,13 @@ async function renderHtmlPdf(request: WorkbookExportPdfRequest): Promise<Buffer>
     show: false,
     webPreferences: { sandbox: true, javascript: false },
   })
-  try {
+  const pdf = async (): Promise<Buffer> => {
     await writeFile(htmlPath, withTemplateFontFaces(request.html, sheetsTemplateFontsDir()), 'utf8')
     await window.loadFile(htmlPath)
-    return await renderPdf(window.webContents, request)
+    return renderPdf(window.webContents, request)
+  }
+  try {
+    return await Promise.race([pdf(), untilGone(window.webContents)])
   } finally {
     window.destroy()
     await rm(workDir, { recursive: true, force: true })
@@ -158,9 +186,11 @@ export async function printWorkbook(
       : {}),
     webPreferences: { sandbox: true, javascript: false },
   })
+  const gone = untilGone(window.webContents)
+  gone.catch(() => undefined)
   try {
     await writeFile(htmlPath, withTemplateFontFaces(request.html, sheetsTemplateFontsDir()), 'utf8')
-    await window.loadFile(htmlPath)
+    await Promise.race([window.loadFile(htmlPath), gone])
     if (process.platform === 'win32' && request.deviceName === undefined) {
       window.show()
       window.focus()
@@ -186,11 +216,14 @@ export async function printWorkbook(
       })
       return printPdfViaCups(printed, printOpts)
     }
-    const outcome = await new Promise<{ success: boolean; failureReason: string }>((resolve) => {
-      window.webContents.print(printOpts, (success, failureReason) =>
-        resolve({ success, failureReason }),
-      )
-    })
+    const outcome = await Promise.race([
+      new Promise<{ success: boolean; failureReason: string }>((resolve) => {
+        window.webContents.print(printOpts, (success, failureReason) =>
+          resolve({ success, failureReason }),
+        )
+      }),
+      gone,
+    ])
     if (outcome.success) return { ok: true }
     return outcome.failureReason === 'Print job canceled'
       ? { ok: false }
@@ -207,20 +240,7 @@ export async function printWorkbook(
 /// print and PDF export use (range, scale, paper, margins and gridlines already
 /// applied by the renderer), rendered exactly as the PDF export renders it.
 export async function buildPrintJobPdf(request: WorkbookExportPdfRequest): Promise<Uint8Array> {
-  const workDir = await mkdtemp(join(tmpdir(), 'ai-excel-print-layout-'))
-  const htmlPath = join(workDir, 'print.html')
-  const window = new BrowserWindow({
-    show: false,
-    webPreferences: { sandbox: true, javascript: false },
-  })
-  try {
-    await writeFile(htmlPath, withTemplateFontFaces(request.html, sheetsTemplateFontsDir()), 'utf8')
-    await window.loadFile(htmlPath)
-    return await renderPdf(window.webContents, request)
-  } finally {
-    window.destroy()
-    await rm(workDir, { recursive: true, force: true })
-  }
+  return renderHtmlPdf(request)
 }
 
 interface TemplatePair {

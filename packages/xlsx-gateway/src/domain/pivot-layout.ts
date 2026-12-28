@@ -1,3 +1,4 @@
+import { MAX_GRID_ROWS } from '../shared/grid-bounds'
 import { allowedByValueFilter, matchesLabelFilter, type PivotFilterDef } from './pivot-filters'
 import { evaluatePivotFormula, parsePivotFormula } from './pivot-formula'
 import { groupValue, type PivotFieldGrouping } from './pivot-grouping'
@@ -55,7 +56,7 @@ export type PivotLayoutErrorCode =
 
 const MESSAGES: Record<PivotLayoutErrorCode, string> = {
   sourceNeedsRows: 'The pivot source needs a header row plus data rows.',
-  sourceRowLimit: 'The pivot source is limited to 10,000 data rows.',
+  sourceRowLimit: 'The pivot source is limited to 1,048,575 data rows.',
   sourceColLimit: 'The pivot source is limited to 200 columns.',
   headerBlank: 'Every source header cell must be non-blank.',
   headerDuplicate: 'Source header names must be unique.',
@@ -63,10 +64,10 @@ const MESSAGES: Record<PivotLayoutErrorCode, string> = {
   calcFieldNameClash: 'The calculated field "{name}" cannot share a name with a source header.',
   calcFieldNameDuplicate: 'Calculated field names must be unique.',
   valueFilterFieldMissing: 'The value filter references value field {index}, which does not exist.',
-  tooManyRowItems: 'The pivot has more than 10,000 row items.',
+  tooManyRowItems: 'The pivot has more row items than a sheet has rows.',
   tooManyColItems: 'The pivot has more than 1,000 column items.',
   tooManyColLines: 'The pivot has more than 1,000 column lines.',
-  tooManyRowLines: 'The pivot has more than 20,000 row lines.',
+  tooManyRowLines: 'The pivot has more row lines than a sheet has rows.',
   needsValues: 'The pivot needs one values entry.',
   pageItemMissing: 'Report filter item "{item}" is not a member of field "{label}".',
   baseFieldMissing: 'The "show values as" mode of a value field needs a base field.',
@@ -165,7 +166,8 @@ export interface ResolvedShowAsBase {
 
 export { AGG_CAPTIONS } from './pivot-value-modes'
 
-export const PIVOT_SOURCE_ROW_LIMIT = 10_001
+/// A source is as long as a sheet can be; the header row is one of them.
+export const PIVOT_SOURCE_ROW_LIMIT = MAX_GRID_ROWS
 export const PIVOT_SOURCE_COL_LIMIT = 200
 
 /**
@@ -333,7 +335,7 @@ export function buildPivotLayout(
     sortGroupedLevel(colLevelItems[level]!, fieldIdx, colLevelSortKeys[level]!),
   )
   const rowItems = levelItems[0] ?? []
-  if (levelItems.some((items) => items.length > 10_000)) {
+  if (levelItems.some((items) => items.length >= MAX_GRID_ROWS)) {
     throw new PivotLayoutError('tooManyRowItems')
   }
   if (colLevelItems.some((items) => items.length > 1_000)) {
@@ -828,7 +830,7 @@ export function buildPivotLayout(
     eachMemberBelow(path, levelItems, memberIndexes, comboKeys, rowChildren, visit)
   }
   emitLevel([], [], 0)
-  if (rowLines.length > 20_000) throw new PivotLayoutError('tooManyRowLines')
+  if (rowLines.length >= MAX_GRID_ROWS) throw new PivotLayoutError('tooManyRowLines')
   matrix.push([
     ...rowFieldsArray.map((_, i) => (i === 0 ? labels.grandTotal : '')),
     ...valueCells([]),

@@ -19,7 +19,6 @@ import {
   type PaperGeometry,
   type PrintVisualSnapshot,
   type PrintWorksheet,
-  type SheetPrintPageRecord,
 } from './pcPrintModules'
 
 const { assemblePrintHtml, layoutSheetPrint } = pcPrintHtml
@@ -48,7 +47,7 @@ export interface PageJob {
   /** Content scale (fit-to-page resolved). */
   readonly scale: number
   readonly paper: PaperGeometry
-  /** The pages, `batchPages` at a time; to be gone through once. */
+  /** The pages, `batchPages` at a time. */
   batches(batchPages: number): Generator<PageBatch, void, undefined>
 }
 
@@ -61,12 +60,9 @@ export function planPageJob(input: PageJobInput): PageJob {
     input.sheetName,
     input.pictures,
     input.visuals,
-    { breaks: input.breaks, now: input.now, maxCells: Number.POSITIVE_INFINITY },
+    { breaks: input.breaks, now: input.now },
   )
   const pages = laid.pages.map((record) => record.page)
-  // A record keeps its markup once it was asked for.
-  const records: SheetPrintPageRecord[] = [...laid.pages]
-  const job = { ...laid, pages: records }
   return {
     pages,
     scale: laid.scale,
@@ -75,10 +71,7 @@ export function planPageJob(input: PageJobInput): PageJob {
       const size = Math.max(1, Math.floor(batchPages))
       for (let first = 0; first < pages.length; first += size) {
         const end = Math.min(pages.length, first + size)
-        const { html } = assemblePrintHtml([job], (jobPage) => jobPage > first && jobPage <= end)
-        for (let index = first; index < end; index += 1) {
-          records[index] = { page: pages[index] as PrintPage, body: '' }
-        }
+        const { html } = assemblePrintHtml([laid], (jobPage) => jobPage > first && jobPage <= end)
         yield { pages: pages.slice(first, end), html }
       }
     },

@@ -10,9 +10,11 @@ function imported(text: string) {
         values = next
       },
     }),
+    ...{ getSheetId: () => 's1', getSheet: () => ({ getUnitId: () => 'u' }) },
+    ...{ getMaxRows: () => 1000, getMaxColumns: () => 26 },
   }
   const workbook = {
-    getActiveSheet: () => worksheet,
+    ...{ getActiveSheet: () => worksheet, getSheetBySheetId: () => worksheet },
     getActiveRange: () => ({ getRow: () => 0, getColumn: () => 0 }),
   }
   const context = {

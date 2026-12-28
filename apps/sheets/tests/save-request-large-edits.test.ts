@@ -6,6 +6,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 
+import { packCells } from '../src/shared/cell-list'
 import { workbookSaveRequestSchema } from '../src/shared/desktop-api'
 import type { DesktopApi, WorkbookSaveRequest } from '../src/shared/desktop-api'
 
@@ -56,6 +57,8 @@ const EMPTY: WorkbookSaveRequest = {
 
 /** The request as the main process gets it, or the error that refuses the save. */
 async function save(changes: Partial<WorkbookSaveRequest>): Promise<WorkbookSaveRequest> {
+  // What Electron adds to a preload's process.
+  Object.assign(process, { getSystemMemoryInfo: () => ({ total: 16 * 1024 * 1024 }) })
   await import('../src/preload/index')
   const answer = new Error('the main process has the request')
   invoke.mockReset().mockRejectedValue(answer)
@@ -69,6 +72,9 @@ describe('a save with an edit that covers a whole sheet', () => {
     { sheetId: 's1', kind: 'remove-rows', index: 1, count: SHEET_ROWS - 1 },
     { sheetId: 's1', kind: 'insert-rows', index: 0, count: SHEET_ROWS },
     { sheetId: 's1', kind: 'move-rows', index: 1, count: SHEET_ROWS - 2, before: SHEET_ROWS },
+    { sheetId: 's1', kind: 'set-row-size', start: 0, end: SHEET_ROWS - 1, size: 30 },
+    { sheetId: 's1', kind: 'set-rows-hidden', start: 1, end: SHEET_ROWS - 1, hidden: true },
+    { sheetId: 's1', kind: 'set-rows-outline', start: 1, end: SHEET_ROWS - 1, level: 1 },
   ] as const)('takes $kind', async (op) => {
     expect((await save({ structuralOps: [op] })).structuralOps).toEqual([op])
   })
@@ -86,8 +92,49 @@ describe('a save with an edit that covers a whole sheet', () => {
     )
   })
 
+  it('takes a sort of every row', async () => {
+    const area = { startRow: 0, startColumn: 0, endRow: SHEET_ROWS - 1, endColumn: 9 }
+    const from = Array.from({ length: SHEET_ROWS }, (_, index) => SHEET_ROWS - 1 - index)
+    const op = { sheetId: 's1', kind: 'reorder-rows', area, from } as const
+    const [taken] = (await save({ structuralOps: [op] })).structuralOps
+    expect(taken).toMatchObject({ kind: 'reorder-rows', area })
+    expect((taken as unknown as typeof op).from).toHaveLength(SHEET_ROWS)
+  })
+
+  it('takes a format, one value, a formula and values of their own for a whole column', async () => {
+    const range = {
+      sheetId: 's1',
+      startRow: 0,
+      endRow: SHEET_ROWS - 1,
+      startColumn: 2,
+      endColumn: 2,
+    }
+    const values = packCells(Array.from({ length: SHEET_ROWS }, (_, index) => index))
+    const bulkConstantFills = [
+      { ...range, value: 'x' },
+      { ...range, value: null, formula: '=A1*2' },
+      { ...range, value: null, values },
+    ]
+    const rangeStyles = [
+      { ...range, style: { bold: true } },
+      { ...range, styleReset: true as const, wholeColumns: true as const },
+    ]
+    const formulaColumns = [{ sheetId: 's1', column: 2, row: 0, count: SHEET_ROWS, values }]
+    const taken = await save({ bulkConstantFills, rangeStyles, formulaColumns })
+    expect(taken).toMatchObject({ bulkConstantFills, rangeStyles, formulaColumns })
+  })
+
   it('still refuses more rows than a sheet has', async () => {
     const op = { sheetId: 's1', kind: 'remove-rows', index: 0, count: SHEET_ROWS + 1 } as const
     await expect(save({ structuralOps: [op] })).rejects.toThrow()
+    const beyond = { sheetId: 's1', kind: 'set-rows-hidden', start: 1, end: SHEET_ROWS } as const
+    await expect(save({ structuralOps: [{ ...beyond, hidden: true }] })).rejects.toThrow()
+    const upwards = { ...beyond, start: 5, end: 4, hidden: true }
+    await expect(save({ structuralOps: [upwards] })).rejects.toThrow()
+  })
+
+  it('refuses a format for a range that has none', async () => {
+    const range = { sheetId: 's1', startRow: 0, endRow: 1, startColumn: 2, endColumn: 2 }
+    await expect(save({ rangeStyles: [range] })).rejects.toThrow()
   })
 })

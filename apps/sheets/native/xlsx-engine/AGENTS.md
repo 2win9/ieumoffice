@@ -129,6 +129,13 @@
   - 인쇄 가운데 맞춤, 시작 쪽 번호, 인쇄 순서, 메모 인쇄는 세션 모델이 읽지 않는다. 내보내기가 시트 파트에서 `</sheetData>` 뒤만 따로 읽어 옮긴다(`read_print_extras`). 칸을 다시 훑지 않도록 압축을 풀면서 그 자리만 찾고, 못 읽으면 기본값으로 둔다. 시작 쪽 번호가 없으면 `continue`를 적는다(적지 않으면 판독기가 시트마다 1쪽부터 센다).
   - 옮기지 않는 것: 머리글 그림, 시트 보호 암호, 와일드카드·색·상위 N 필터 조건, 채우기 무늬.
   - 시험: `ods_export::tests` 전체, `ods_styles::tests` 전체, `ods_print::tests` 전체, `odf_formula::tests`의 `to_odf` 시험들, `main.rs`의 `convert_to_ods_reports_the_package_it_wrote`.
+- **큰 시트를 통째로 읽기(결정 0290).** 읽기만 한다. 저장과 변환의 결과는 그대로다.
+  - `read_block`(`block.rs`)은 행 묶음 하나를 열별로 묶어 준다. 숫자·글·서식 번호를 칸마다 객체로 만들지 않고 열마다 배열로 적고, 열에 담지 못하는 칸(글자별 서식, 배열 수식 등)만 따로 적는다. 요청을 받는 줄과 떨어진 스레드에서 읽고 답도 직접 쓴다. 세션을 닫을 때는 그 스레드가 끝나기를 기다린다.
+  - 색인한 칸은 묶음마다 파일을 만들지 않고 시트마다 파일 하나에 이진으로 이어 쓴다(`chunks.rs`, `ChunkPlace`). `read_range`·`find_cells`·`filter_rows`가 돌려주는 값은 전과 같다.
+  - 속성이 `r`·`s`·`t`뿐이고 내용이 `<v>` 하나인 칸은 XML 이벤트를 거치지 않고 바이트에서 바로 읽는다(`plain_cells.rs`). 하나라도 다르면 전의 길로 읽는다.
+  - 칸 수(`storedCellCount`, `valueCellCount`)와 값이 있는 범위는 열 때 한 번 훑으며 센다. 그래서 큰 문서에서도 늘 있다. 원본은 정해 둔 수를 넘으면 세지 않았다.
+  - 조건부 서식 "평균 초과·미만"의 연산자를 알려 준다(`worksheet.rs`의 `average_operator`). 차트의 저장된 값은 점이 든 만큼 자리를 펴서, 4,096점이 넘는 차트도 빈 칸 자리를 지킨다.
+  - 시험: `block::tests`·`chunks::tests`·`plain_cells::tests` 전체, `apps/sheets/tests/block-load.test.ts`(실제 실행 파일).
 
 ## 테스트
 

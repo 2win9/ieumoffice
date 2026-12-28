@@ -569,6 +569,7 @@ export const ru = {
   dlgFrReplaceAll: 'Заменить все',
   dlgFrMatches: '{position} из {count}',
   dlgFrNoMatch: 'Совпадений не найдено',
+  dlgFrSearching: 'Поиск…',
   dlgFrReplacedAll: 'Заменено: {count}',
   dlgFrReplaceFailed: 'Не удалось заменить: {count}',
   dlgFrResultSheet: 'Лист',
