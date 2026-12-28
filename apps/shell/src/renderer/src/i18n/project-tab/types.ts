@@ -9,6 +9,8 @@ import type { en as settings } from './settings/en'
 import type { en as shared } from './shared/en'
 import type { en as shell } from './shell/en'
 import type { en as suggest } from './suggest/en'
+import type { en as work } from './work/en'
+import type { en as workPanel } from './workPanel/en'
 
 /** The keys of each part of the project tab, as its English file has them */
 export interface ProjectTabKeys {
@@ -31,6 +33,10 @@ export interface ProjectTabKeys {
   proposal: keyof typeof proposal
   /** the line under the tab strip after a save */
   notice: keyof typeof notice
+  /** documents handed to the AI: the plan, how far they are, its questions */
+  work: keyof typeof work
+  /** the same in the AI panel and the settings; drafting the instructions */
+  workPanel: keyof typeof workPanel
 }
 
 export type ProjectTabGroup = keyof ProjectTabKeys

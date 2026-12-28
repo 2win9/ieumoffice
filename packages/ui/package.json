@@ -10,6 +10,7 @@
     "./ai-panel-prefs": "./src/ai-panel-prefs.ts",
     "./doc-zoom-pref": "./src/doc-zoom-pref.ts",
     "./icons": "./src/icons.tsx",
+    "./project-skill": "./src/project-skill.ts",
     "./measurement": "./src/measurement.ts",
     "./korean-markdown": "./src/korean-markdown.ts",
     "./clipboard-picture": "./src/clipboard-picture.ts",
