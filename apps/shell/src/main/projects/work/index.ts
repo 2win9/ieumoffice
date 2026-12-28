@@ -71,8 +71,8 @@ export interface ProjectWorkDeps {
   windowHoldsDrive(window: number): boolean
   /** The window was given Drive content */
   markWindow(window: number): void
-  /** The mark on the tab, notifications, keeping the PC awake */
-  attention?: { happened(event: WorkEvent): void; changed(projectId: ProjectId): void }
+  /** Told once, after it is on disk */
+  happened?(event: WorkEvent): void
   clock?: QueueDeps['clock']
   log(message: string, error?: unknown): void
 }
@@ -130,13 +130,10 @@ export class ProjectWork {
       records: new WorkRecords({ dir: join(deps.userData, 'project-work'), writeFile, log }),
       ...{ platform, newId, log },
       now: () => clock.now(),
-      changed: (projectId) => {
-        deps.changed(projectId)
-        deps.attention?.changed(projectId)
-      },
+      changed: deps.changed,
       happened: (event) => {
         happenings.happened(event)
-        deps.attention?.happened(event)
+        deps.happened?.(event)
       },
     })
     this.tasks = new WorkTasks(this.board)
@@ -331,6 +328,17 @@ export class ProjectWork {
   async removed(projectId: ProjectId): Promise<void> {
     await this.load()
     await Promise.all([this.rules.dropDraft(projectId), this.queue.forget(projectId)])
+  }
+
+  /** null: the document is not there any more */
+  documentName(projectId: ProjectId, id: string): string | null {
+    return this.board.find(projectId, id)?.job.name ?? null
+  }
+
+  /** The projects in which a document is being written */
+  writing(): ProjectId[] {
+    const counts = Object.entries(this.board.counts())
+    return counts.flatMap(([projectId, { writing }]) => (writing > 0 ? [projectId] : []))
   }
 
   /** How many documents closing the app would stop */

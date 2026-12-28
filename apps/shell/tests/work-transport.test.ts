@@ -13,7 +13,7 @@ import type { WorkStop } from '@genoffice/project-store/work-api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorkTransport, type WorkTransportOptions } from '../src/main/projects/work/transport'
 import type { RunTurn } from '../src/main/projects/work/types'
-import { keySettings, scripted, texts, type Step } from './helpers/work-fakes'
+import { keySettings, say, scripted, texts, type Step } from './helpers/work-fakes'
 
 const callbacks = () => {
   const said: string[] = []
@@ -265,6 +265,7 @@ describe('why a turn failed', () => {
         apiKey: '',
         model: 'm',
         kind: 'local',
+        modelProfiles: { m: { contextLength: 4096, contextSource: 'server' } },
       },
     ]
     const model = scripted([])
@@ -274,5 +275,14 @@ describe('why a turn failed', () => {
     expect(cb.onError).toHaveBeenCalledOnce()
     expect(model.requests).toHaveLength(0)
     expect(transport.failure()).toMatchObject({ why: 'failed', reason: 'model' })
+
+    // a window nobody reported is no reason to refuse
+    delete settings.customEndpoints[0]!.modelProfiles
+    const asked = scripted([say('fine')])
+    const other = open(asked.runTurn, { settings: () => settings })
+    other.stream({ ...request, system: 'x'.repeat(40_000) }, callbacks())
+    await other.idle()
+    expect(other.failure()).toBeNull()
+    expect(asked.requests).toHaveLength(1)
   })
 })

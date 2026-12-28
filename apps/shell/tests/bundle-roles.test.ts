@@ -240,3 +240,31 @@ describe('a document that has a password now', () => {
     expect(await world.service.aligner.unconfirmed(world.id)).toEqual({})
   })
 })
+
+describe('a document the person asked the AI for', () => {
+  it('is a made one at once, and lets no other document join by itself', async () => {
+    world.write('자료.md', 'x')
+    await world.add()
+    const plan = world.write('계획.md', 'x')
+    await world.service.documentMade(plan, [world.path('자료.md')], true)
+    expect(world.bundle().documents).toEqual([
+      { path: '계획.md', role: 'made', by: 'app', madeFrom: ['자료.md'] },
+    ])
+    await world.service.documentSaved(world.path('자료.md'))
+    await world.service.documentMade(world.write('다른.md', ''), [])
+    expect(rolesNow()).toEqual({ '계획.md': 'made app' })
+    await world.make('자료.md')
+    await world.service.documentSaved(world.path('다른.md'))
+    expect(rolesNow()).toHaveProperty(['다른.md'], 'made app')
+  })
+
+  it('takes the place of what stood for an earlier document of that name', async () => {
+    world.write('계획.md', 'x')
+    await world.add()
+    const role = { path: '계획.md', role: 'reference' } as const
+    await world.service.setRoles(world.id, [role])
+    rmSync(world.path('계획.md'))
+    await world.service.documentMade(world.write('계획.md', 'new'), [], true)
+    expect(rolesNow()).toEqual({ '계획.md': 'made app' })
+  })
+})
