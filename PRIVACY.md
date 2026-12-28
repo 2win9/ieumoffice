@@ -477,7 +477,7 @@ and no Drive search, so what it reads goes to the AI provider and nowhere else.
   the chat and another for writing the documents. If they belong to two
   companies, **both get content of your documents**. The app says so when you
   pick them.
-- **A draft of the instructions.** When you press **Draft with AI**, the first
+- **A draft of the instructions.** When you press **Make a draft**, the first
   8,000 characters of each document you ticked (up to ten) go to the AI used for
   the chat, once. Nothing is written into the instructions until you add it.
 
