@@ -57,6 +57,7 @@ export function createLazyWorkbookState(file: WorkbookFile): LazyWorkbookState {
     appliedDvSheets: new Set(),
     decorationsPendingSheets: new Set(),
     hyperlinkTargets: new Map(),
+    hyperlinkAreas: new Map(),
     frozenStripKeys: new Map(),
     filterOrigins: new Map(),
     restoredFilterSpans: new Map(),
