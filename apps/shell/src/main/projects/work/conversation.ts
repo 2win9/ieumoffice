@@ -92,10 +92,12 @@ export class WorkConversation {
     },
   ): Promise<ProjectChatRef> {
     const title = path.split('/').at(-1) ?? path
-    const report: Message = said
-      ? { role: 'assistant', text: said }
-      : this.lineOf({ note: 'made', id, path })
-    const messages: Message[] = [...(asked ? [{ role: 'user' as const, text: asked }] : []), report]
+    // an editor shows no line of the app: without words the message would stand there unanswered
+    const report = said || workNoteText(this.deps.language(), { note: 'made', id, path })
+    const messages: Message[] = [
+      ...(asked ? [{ role: 'user' as const, text: asked }] : []),
+      { role: 'assistant', text: report },
+    ]
     const sender: ChatSender = { editor: EDITOR_OF[format], docPath }
     const { chatId } = await this.deps.chats.addTaskChat(projectId, title, messages, sender)
     const ref = { projectId, chatId }

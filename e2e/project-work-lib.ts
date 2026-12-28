@@ -243,6 +243,27 @@ export const press = (tab: Page, name: string | RegExp) =>
     .first()
     .click()
 
+/** What a screen reader calls the thing that has the keyboard */
+export const focused = (tab: Page): Promise<string> =>
+  tab.evaluate(() => {
+    const now = document.activeElement
+    const by = document.getElementById(now?.getAttribute('aria-labelledby')?.split(' ')[0] ?? '')
+    const label = by ?? (now as HTMLInputElement | null)?.labels?.[0] ?? now
+    return (now?.getAttribute('aria-label') ?? label?.textContent ?? '').trim()
+  })
+
+/** Presses Tab until the thing with this name has the keyboard */
+export async function tabTo(tab: Page, name: RegExp): Promise<void> {
+  const passed: string[] = []
+  for (let presses = 0; presses < 80; presses++) {
+    await tab.keyboard.press('Tab')
+    const now = await focused(tab)
+    if (name.test(now)) return
+    passed.push(now)
+  }
+  throw new Error(`Tab does not reach ${name}: ${passed.join(' | ')}`)
+}
+
 export const chatLine = (tab: Page, text: string) => tab.locator('.work-line', { hasText: text })
 
 export const notice = (tab: Page) => tab.locator('.work-notices')

@@ -170,6 +170,21 @@ describe('from a message to the documents', () => {
     expect(JSON.stringify(await app.messages(chatId!))).not.toContain('write it')
   })
 
+  it('leaves no message unanswered in the chat of a document whose last words were cut off', async () => {
+    app.model = async (turn) => {
+      if (turn.results) turn.fail({ error: 'gone', errorCode: 'network' })
+      else turn.call('write_document', { content: '# Plan', more: false })
+    }
+    await app.request(['Plan'], { said: 'A plan, please' })
+    await app.until(isDone(1))
+    await app.untilNotes(2)
+    const chatId = await app.chats.chatForDocument(app.id, join(app.root, 'Plan.md'))
+    expect((await app.messages(chatId!)).map(({ role, text }) => [role, text])).toEqual([
+      ['user', 'A plan, please'],
+      ['assistant', 'Plan.md 문서를 만들었습니다.'],
+    ])
+  })
+
   it('makes them documents of the person where they picked nothing yet, and others not', async () => {
     await app.request([{ name: 'Plan', from: ['old.md'] }])
     await app.until(isDone(1))

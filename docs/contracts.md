@@ -656,7 +656,7 @@ metadata:
 - 읽을 때 깨진 줄은 건너뛰고, 파일이 크면 끝 8 MiB만 읽는다.
 - 파일은 첫 어시스턴트 답이 올 때 만든다. 대화를 지우면 두 파일을 운영체제 휴지통으로 옮긴다.
 - **다른 PC의 대화**: 대화 정보의 `origin`이나 메시지 하나라도의 `origin`이 이 PC의 값과 다른 대화. 처음 믿음 확인의 대상이 되고, 목록에 "다른 PC"가 붙는다.
-- **앱이 맡아 쓴 문서의 대화(결정 0301)**: `kind`가 `task`이고 제목은 그 문서의 이름이다. 사람이 보낸 메시지와 AI의 짧은 보고로 시작한다. `kind`를 모르는 예전 앱에는 보통 대화로 보인다.
+- **앱이 맡아 쓴 문서의 대화(결정 0301)**: `kind`가 `task`이고 제목은 그 문서의 이름이다. 사람이 보낸 메시지와 AI의 짧은 보고로 시작한다. AI의 말 없이 끝난 문서에는 앱이 "… 문서를 만들었습니다" 한 문장을 보고 대신 적는다. `kind`를 모르는 예전 앱에는 보통 대화로 보인다.
 - **앱이 적은 줄(결정 0301)**: 맡긴 문서의 진행을 알리는 줄이다. `role`은 `assistant`, 본문은 비어 있고, `tools`에 이름이 `project_work`인 기록 하나가 있다. `summary`는 적을 때의 화면 언어로 쓴 문장이고 `output`은 JSON이다. `note`가 `started`(`count`), `made`(`id`, 폴더 안 `path`, `.hwp` 대신 `.hwpx`로 만들었으면 `asHwpx`), `asking`(`id`, `name`, `count`), `stopped`(`count`, 까닭 `stop`), `all-made`(`count`), `answer-failed` 가운데 하나다. 이 앱은 `output`을 읽어 화면 언어로 다시 쓰고, 이 줄을 모르는 예전 앱은 `summary` 한 줄을 도구 기록으로 보인다. 이 앱은 이 줄을 모델에게 보내지 않는다.
 
 **이 PC에만 두는 것.** 고정·최근 목록, 믿음 기록(프로젝트 id마다 `use`·`without`과, 앱이 마지막으로 보거나 쓴 `instructions.md`·`memory.md`·`AGENTS.md`·`CLAUDE.md`·`bundle.json`의 해시), 문서마다 고른 프로젝트와 마지막 대화, "프로젝트 없이"로 바꾼 문서, 프로젝트별 설정(기억 쌓기, 루트 `AGENTS.md`·`CLAUDE.md` 읽기), `installId`는 폴더가 아니라 데이터 폴더의 `app-settings.json`(`projects`)에 있다. 앱만 읽고 쓴다. 예전 판이 적은 `homeProjectId`(홈 AI 질문에서 마지막으로 고른 프로젝트)는 남겨 두고 쓰지 않는다.

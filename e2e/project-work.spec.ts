@@ -12,6 +12,7 @@ import {
   boxesOf,
   chatLine,
   finish,
+  focused,
   handOver,
   instructionsIn,
   newProject,
@@ -23,6 +24,7 @@ import {
   shotFailure,
   startApp,
   stateOf,
+  tabTo,
   turnAi,
   until,
   type StartOptions,
@@ -247,6 +249,55 @@ test.describe.serial('one app', () => {
       await expect(item.locator('.tab-mark')).toHaveCount(0)
       await expect(chatLine(world.tab, '새 문서 3개를 모두 만들었습니다.')).toBeVisible()
     })
+  })
+
+  test('the keyboard alone goes through the plan and a question', async () => {
+    const { tab, dir } = world
+    const [asks, other] = ['초대장.md', '포스터.md'] as const
+    ai.writers.set(asks, (turn) => {
+      const [answers] = turn.results
+      if (answers === undefined) return call('ask_questions', QUESTION)
+      if (turn.results.length > 1) return '초대장을 만들었습니다.'
+      return call('write_document', { content: answers, more: false })
+    })
+    ai.talk.push(
+      call('project_make_documents', {
+        documents: [
+          { name: '초대장', format: 'md', what: '초대' },
+          { name: '포스터', format: 'md', what: '알림' },
+          { name: '빼는 문서', format: 'md', what: '없음' },
+        ],
+      }),
+      '맡겼습니다.',
+    )
+    const { keyboard } = tab
+    await tab.locator('.kb-ask textarea').focus()
+    await keyboard.insertText('문서를 만들어 줘')
+    await keyboard.press('Enter')
+    await expect(tab.locator('.work-planned')).toHaveCount(3)
+    await tabTo(tab, /^빼기: 빼는 문서/)
+    await keyboard.press('Enter')
+    await expect(tab.locator('.work-planned')).toHaveCount(2)
+    // the row before it has the keyboard now
+    expect(await focused(tab)).toBe(`빼기: ${other}`)
+    await tabTo(tab, /^동시에|^차례로/)
+    await keyboard.press('ArrowUp')
+    await tabTo(tab, /^시작$/)
+    await keyboard.press('Enter')
+    await until(tab, asks, 'asking')
+    await tabTo(tab, new RegExp(`^답하기: ${asks}`))
+    await keyboard.press('Enter')
+    await expect(tab.getByRole('heading', { name: asks })).toBeFocused()
+    await tabTo(tab, /^어디에 모이나요/)
+    await keyboard.insertText('후문')
+    await tabTo(tab, /^예$/)
+    await keyboard.press('Space')
+    await tabTo(tab, /^답하고 계속$/)
+    await keyboard.press('Enter')
+    for (const name of [asks, other]) await until(tab, name, 'done')
+    const text = await textOf(join(dir, asks), WORK)
+    expect(text).toContain('어디에 모이나요?: 후문')
+    expect(text).toContain('점심을 주나요?: 예')
   })
 
   test('stopping, going on, giving up and taking that back', async () => {
