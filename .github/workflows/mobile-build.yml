@@ -156,6 +156,9 @@ jobs:
           (cd plugins/tauri-plugin-ieum-mobile/hear && cargo test --locked)
 
       - name: Typecheck and test mobile packages
+        env:
+          # the phone's type check needs over 4 GB, more than Node takes by itself
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           npm run typecheck -w @genoffice/mobile-bridge
           npm run test -w @genoffice/mobile-bridge
