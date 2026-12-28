@@ -694,6 +694,8 @@ import {
   handleRibbonCommand as dispatchRibbonCommand,
   type RibbonCommandContext,
 } from './ribbon-actions'
+import { takeUpLostFocus } from './ribbon-focus'
+import { commitTypingInPlace, createTypingFirst } from './ribbon-typing'
 import {
   handleApplyHeaderFooter as handleApplyHeaderFooterImpl,
   handleExportPdf as handleExportPdfImpl,
@@ -843,6 +845,7 @@ import { TimelineFieldPicker, TimelinePanels, type TimelineUiState } from './Tim
 import type { DefinedNameAction, DefinedNameRow } from './NameManagerDialog'
 import {
   clearVisualSelection,
+  focusSelectedVisual,
   convertibleType,
   getChartElementSelection,
   installWorkbookVisuals,
@@ -2096,6 +2099,15 @@ export function App({
   // The format pane follows the chart selection; deselecting closes it.
   useEffect(() => {
     if (!selectedVisual) setChartDialog(null)
+  }, [selectedVisual])
+  // Deleted, or left with Escape: the object took the focus with it.
+  const hadVisualRef = useRef(false)
+  useEffect(() => {
+    const isLeft = hadVisualRef.current && selectedVisual === null
+    hadVisualRef.current = selectedVisual !== null
+    if (!isLeft) return undefined
+    const frame = requestAnimationFrame(() => takeUpLostFocus(focusSheet))
+    return () => cancelAnimationFrame(frame)
   }, [selectedVisual])
 
   // ── One-time migration: import legacy localStorage history into project-store ──
@@ -5821,21 +5833,28 @@ export function App({
     dispatchRibbonCommand({ ...ctx, runOps: runOpsUnlessSaving }, command)
   }
 
+  const [typingFirst] = useState(() =>
+    createTypingFirst(isCellEditing, () => commitTypingInPlace(univerRef.current)),
+  )
   function handleRibbonCommand(command: string): void {
+    typingFirst(command, () => runRibbonCommand(command))
+  }
+
+  function runRibbonCommand(command: string): void {
     const state = lazyWorkbookRef.current
     const grid = univerRef.current
     if (grid && isLoadingRest(state)) {
       const selected = (): boolean => rangesAreLoaded(grid, state, commandRanges(grid, undefined))
       if (ribbonNeedsRest(command, selected)) {
         void afterLoading({ runtime: grid, lazyWorkbookRef, setMessage }, () =>
-          handleRibbonCommand(command),
+          runRibbonCommand(command),
         )
         return
       }
     }
     if (grid && state?.live?.isAtWork && ribbonTakesResults(command)) {
       void afterCalculating({ runtime: grid, lazyWorkbookRef, setMessage }, () =>
-        handleRibbonCommand(command),
+        runRibbonCommand(command),
       )
       return
     }
@@ -6561,6 +6580,13 @@ export function App({
       opts?.onInitialRangeLoaded?.()
     }
     return true
+  }
+
+  /** The keyboard goes on where the work is: the selected object, the open cell editor or the grid. */
+  function focusSheet(): void {
+    if (!focusSelectedVisual()) {
+      univerRef.current?.univer.__getInjector().get(ILayoutService).focus()
+    }
   }
 
   // A workbook loaded into an already-mounted view (the prewarmed spare) can
@@ -7349,6 +7375,7 @@ export function App({
         onCommand={handleRibbonCommand}
         presenting={presenting}
         onIsCellEditing={isCellEditing}
+        onFocusSheet={focusSheet}
         zoomPercent={zoomPercent}
         statusBarFuncs={statusBarFuncs}
         onToggleStatusBarFunc={toggleStatusBarStat}
