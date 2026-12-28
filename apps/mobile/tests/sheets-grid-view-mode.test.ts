@@ -243,7 +243,7 @@ describe('view mode on the grid', () => {
   }, 180_000)
 
   it('blocks any other undo and redo in view mode (a tablet keyboard Ctrl+Z, say)', async () => {
-    const { runtime, commands, guard, sheet } = boot(false)
+    const { runtime, commands, guard, sheet, state } = boot(false)
     sheet.getRange(2, 1).setValue('edited')
     sheet.getRange(3, 1).setValue('second')
     await runtime.univerAPI.undo()
@@ -252,6 +252,8 @@ describe('view mode on the grid', () => {
 
     expect(await attempt(commands, 'univer.command.undo')).toBe(false)
     expect(sheet.getRange(2, 1).getValue()).toBe('edited')
+    // and what a save writes is still there
+    expect(journalSize(state.editJournal)).toBe(1)
     expect(await attempt(commands, 'univer.command.redo')).toBe(false)
     expect(sheet.getRange(3, 1).getValue()).toBeNull()
 

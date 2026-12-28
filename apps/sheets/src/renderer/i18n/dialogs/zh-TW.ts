@@ -549,6 +549,7 @@ export const zhTW = {
   dlgFrReplaceAll: '全部取代',
   dlgFrMatches: '第 {position} 項，共 {count} 項',
   dlgFrNoMatch: '找不到相符項目',
+  dlgFrSearching: '正在搜尋…',
   dlgFrReplacedAll: '已取代 {count} 處',
   dlgFrReplaceFailed: '{count} 處無法取代',
   dlgFrResultSheet: '工作表',

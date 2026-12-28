@@ -382,11 +382,11 @@ impl WorkbookSessions {
 impl WorkbookSession {
     /// Waits (bounded) for chunk `chunk_index` to be indexed. Ok(None) when
     /// indexing has not reached it yet; Ok(Some(None)) when it holds no data.
-    fn chunk_path(
+    fn chunk_place(
         &self,
         sheet_index: usize,
         chunk_index: usize,
-    ) -> Result<Option<Option<PathBuf>>, SidecarError> {
+    ) -> Result<Option<Option<chunks::ChunkPlace>>, SidecarError> {
         let runtime = &self.runtimes[sheet_index];
         let (lock, condition) = &*runtime.state;
         let last_row = self.sheets[sheet_index]
@@ -411,17 +411,17 @@ impl WorkbookSession {
         if !ready(&index) {
             return Ok(None);
         }
-        Ok(Some(index.chunk_files.get(&chunk_index).cloned()))
+        Ok(Some(index.chunks.get(&chunk_index).cloned()))
     }
 
     fn chunk_matches(
         &self,
         sheet_index: usize,
-        path: &Path,
+        place: &chunks::ChunkPlace,
         matcher: &FindMatcher,
         look_in: FindLookIn,
     ) -> Result<Vec<FindCellsMatch>, SidecarError> {
-        let chunk = chunks::read_chunk(path, 0..=usize::MAX, false)?;
+        let chunk = chunks::read_chunk(place, 0..=usize::MAX, false)?;
         let sheet_id = &self.sheets[sheet_index].id;
         Ok(chunk
             .cells
@@ -480,11 +480,11 @@ impl WorkbookSession {
             if chunk_index > first_chunk && Instant::now() >= deadline {
                 return Ok(paused(true));
             }
-            let Some(path) = self.chunk_path(sheet_index, chunk_index)? else {
+            let Some(place) = self.chunk_place(sheet_index, chunk_index)? else {
                 return Ok(paused(false));
             };
-            let Some(path) = path else { continue };
-            let mut hits = self.chunk_matches(sheet_index, &path, matcher, look_in)?;
+            let Some(place) = place else { continue };
+            let mut hits = self.chunk_matches(sheet_index, &place, matcher, look_in)?;
             hits.retain(|hit| accepts(hit));
             hits.sort_by_key(|hit| (hit.row, hit.column));
             for hit in hits {

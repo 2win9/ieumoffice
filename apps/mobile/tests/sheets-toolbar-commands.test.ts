@@ -144,6 +144,7 @@ describe('the sheets edit toolbar commands', () => {
     seed(sheet)
     workbook.setActiveRange(sheet.getRange('A1:A3'))
     toolbar.run('autofn:SUM')
+    await settle()
     expect(sheet.getRange('A4').getFormula()).toBe('=SUM(A1:A3)')
     toolbar.run('insert-sheet')
     await settle()

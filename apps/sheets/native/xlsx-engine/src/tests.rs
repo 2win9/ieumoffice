@@ -1225,60 +1225,27 @@ fn trusted_dimension_still_counts_stored_cells() {
     );
 }
 
-/// Counting on trusted dimensions is paid for by one workbook-wide budget:
-/// the sheet that exhausts it and every later sheet report no count.
+/// A sheet whose dimension is trusted is counted like any other, whatever way
+/// its cells are written and however many there are.
 #[test]
-fn stored_cell_budget_is_shared_across_sheets() {
-    let sheet = |cells: usize| {
-        let row = (1..=cells)
-            .map(|column| {
-                format!(
-                    r#"<c r="{}1"><v>1</v></c>"#,
-                    (b'A' + column as u8 - 1) as char
-                )
-            })
-            .collect::<String>();
-        format!(
-            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:Z1000"/><sheetData><row r="1">{row}</row></sheetData></worksheet>"#
-        )
-    };
-    let (_dir, path) = open_fixture(&[
-        ("xl/worksheets/sheet1.xml", &sheet(4)),
-        ("xl/worksheets/sheet2.xml", &sheet(3)),
-        ("xl/worksheets/sheet3.xml", &sheet(2)),
-    ]);
+fn cells_of_a_trusted_dimension_are_all_counted() {
+    let plain = (1..=3_000)
+        .map(|row| format!(r#"<row r="{row}"><c r="A{row}"><v>1</v></c><c r="B{row}" s="1"/></row>"#))
+        .collect::<String>();
+    let sheet = format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:Z5000"/><sheetData>{plain}<row><c/><c t="inlineStr"><is><t>text</t></is></c>
+<c><f t="shared" si="0"/></c><c s='2'></c></row></sheetData></worksheet>"#
+    );
+    let (_dir, path) = open_fixture(&[("xl/worksheets/sheet1.xml", &sheet)]);
     let mut archive = ZipArchive::new(File::open(&path).unwrap()).unwrap();
-    let colors = ColorContext::default();
-    let mut budget = 5usize;
-    let first = read_sheet_dimensions(
-        &mut archive,
-        "xl/worksheets/sheet1.xml",
-        &colors,
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(first.stored_cell_count, Some(4));
-    assert_eq!(budget, 1);
-    let second = read_sheet_dimensions(
-        &mut archive,
-        "xl/worksheets/sheet2.xml",
-        &colors,
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(second.stored_cell_count, None);
-    assert_eq!(second.value_cell_count, None);
-    assert_eq!(second.value_extent, None);
-    assert_eq!((second.row_count, second.column_count), (1_000, 26));
-    assert_eq!(budget, 0);
-    let third = read_sheet_dimensions(
-        &mut archive,
-        "xl/worksheets/sheet3.xml",
-        &colors,
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(third.stored_cell_count, None);
+    let part = "xl/worksheets/sheet1.xml";
+    let dimensions = read_sheet_dimensions(&mut archive, part, &ColorContext::default()).unwrap();
+    assert_eq!((dimensions.row_count, dimensions.column_count), (5_000, 26));
+    let (_, cells) = visuals::read_worksheet_without_cells(&mut archive, part).unwrap();
+    assert_eq!(cells.stored, 6_003);
+    assert_eq!(cells.with_value, 3_002);
+    // The row without a number is the one after its predecessor.
+    assert_eq!(cells.value_extent, (3_001, 3));
 }
 
 /// A malformed dimension ref degrades to "measure the sheet", not a
@@ -3621,6 +3588,30 @@ fn formula_cfvos_and_legacy_databar_extents() {
     // Only dataBar rules carry extents.
     assert_eq!(icons.min_length, None);
     assert_eq!(icons.max_length, None);
+}
+
+/// An average rule has its comparison in two flags; one that counts standard
+/// deviations gets none.
+#[test]
+fn average_rules_name_their_comparison() {
+    let rules = conditional_rules_of(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>
+<conditionalFormatting sqref="B2:B9"><cfRule type="aboveAverage" dxfId="0" priority="1"/><cfRule type="aboveAverage" dxfId="0" priority="2" equalAverage="1"/><cfRule type="aboveAverage" dxfId="0" priority="3" aboveAverage="0"/><cfRule type="aboveAverage" dxfId="0" priority="4" aboveAverage="0" equalAverage="1"/><cfRule type="aboveAverage" dxfId="0" priority="5" stdDev="2"/><cfRule type="cellIs" dxfId="0" priority="6" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>
+</worksheet>"#,
+    );
+    let operators: Vec<_> = rules.iter().map(|rule| rule.operator.as_deref()).collect();
+    assert_eq!(
+        operators,
+        [
+            Some("greaterThan"),
+            Some("greaterThanOrEqual"),
+            Some("lessThan"),
+            Some("lessThanOrEqual"),
+            None,
+            Some("equal"),
+        ]
+    );
 }
 
 /// The x14 twin overrides the 2006 extents (its defaults are 0/100) and

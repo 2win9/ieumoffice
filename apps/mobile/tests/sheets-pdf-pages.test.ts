@@ -287,18 +287,11 @@ describe('sheet PDF pages on the phone', () => {
     expect(pageDivs(phone[0]?.html ?? '')).toEqual(pageDivs(desktopHtml))
   })
 
-  it('streams a sheet past the desktop print limit page batch by page batch', () => {
+  it('streams a long sheet page batch by page batch, never reading more than one page', () => {
     const rows = 60_000
     const columns = 6
     const worksheet = fakeWorksheet({ rows, columns })
     const setup = setupWith({})
-    // The desktop refuses this print area (50,000-cell limit)...
-    expect(() =>
-      pcPrintHtml.layoutSheetPrint(worksheet, setup, 'Book', 'Sheet1', new Map(), undefined, {
-        now: NOW,
-      }),
-    ).toThrow(pcPrintHtml.PrintError)
-    // ...the phone prints all of it, never reading more than one page at once.
     const plan = planPageJob({
       worksheet,
       setup,

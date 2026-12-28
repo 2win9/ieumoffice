@@ -125,7 +125,7 @@ describe('print and PDF workbook readiness coordination', () => {
       getActiveRange: () => null,
       getSheets: () => [worksheet],
       getSheetBySheetId: () => worksheet,
-      getSnapshot: () => ({ sheets: {} }),
+      getWorkbook: () => ({ getSnapshot: () => ({ sheets: {} }) }),
     }
     const runtime = {
       univerAPI: { getActiveWorkbook: () => workbook },
@@ -380,7 +380,7 @@ describe('headless export (outPath): every sheet, formulas settled', () => {
       getSheets: () => [sheet1, sheet2, hidden],
       getSheetBySheetId: (id: string) =>
         id === 'sheet-1' ? sheet1 : id === 'sheet-2' ? sheet2 : hidden,
-      getSnapshot: () => snapshot,
+      getWorkbook: () => ({ getSnapshot: () => snapshot }),
     }
     const runtime = {
       univerAPI: {

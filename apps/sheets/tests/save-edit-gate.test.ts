@@ -29,6 +29,7 @@ import '@univerjs/sheets/facade'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import type { WorkbookFile } from '../src/shared/desktop-api'
+import { UNDO_WIDE_EDIT_MUTATION, WIDE_EDIT_MUTATION } from '../src/renderer/app-constants'
 import {
   createEditJournal,
   journalSize,
@@ -393,6 +394,17 @@ describe('a workbook edit during a save', () => {
     ).toBe(false)
     expect(refusals).toBe(1)
     expect(log).toEqual([])
+  })
+
+  it('refuses a wide edit, which is not recorded cell by cell', () => {
+    const deps = {
+      isAddedSheet: () => false,
+      activeSheetId: () => 'sheet-1',
+      isCellEditing: () => false,
+    }
+    for (const id of [WIDE_EDIT_MUTATION, UNDO_WIDE_EDIT_MUTATION]) {
+      expect(refusedWhileSaving(id, {}, deps)).toBe(true)
+    }
   })
 
   it('pasting text into an open cell is typing', () => {

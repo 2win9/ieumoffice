@@ -433,16 +433,16 @@ impl WorkbookSession {
         let index = lock
             .lock()
             .map_err(|_| SidecarError::Io("Worksheet index lock was poisoned.".into()))?;
-        let paths: Vec<_> = (start / CHUNK_ROW_COUNT..=end / CHUNK_ROW_COUNT)
-            .filter_map(|chunk| index.chunk_files.get(&chunk).cloned())
+        let places: Vec<_> = (start / CHUNK_ROW_COUNT..=end / CHUNK_ROW_COUNT)
+            .filter_map(|chunk| index.chunks.get(&chunk).cloned())
             .collect();
         drop(index);
         let mut cells = vec![FilterCell::default(); end - start + 1];
-        for path in paths {
+        for place in places {
             if cancelled.load(Ordering::Acquire) {
                 return Err(SidecarError::Cancelled);
             }
-            for cell in chunks::read_chunk(&path, column..=column, false)?.cells {
+            for cell in chunks::read_chunk(&place, column..=column, false)?.cells {
                 if cell.row >= start && cell.row <= end {
                     cells[cell.row - start] = filter_cell(cell.value, cell.style_index);
                 }
