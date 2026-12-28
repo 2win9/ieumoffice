@@ -10,6 +10,7 @@ import {
   cycledObjects,
   hancomAltClickObject,
   hancomPictureObjectKey,
+  hancomTableObjectKey,
   isResolvableBodyObject,
   objectsAtPoint,
   pointHitsVisibleText,
@@ -33,6 +34,7 @@ interface Ref {
 
 const picture: Ref = { sec: 0, ppi: 1, ci: 0, type: 'image' }
 const textBox: Ref = { sec: 0, ppi: 3, ci: 0, type: 'shape' }
+const table: Ref = { sec: 0, ppi: 2, ci: 0, type: 'table' }
 
 /** The page layout's entry for an object, in the engine's names. */
 const control = (ref: Ref, extra: Record<string, unknown> = {}) => ({
@@ -54,12 +56,20 @@ function key(init: Partial<KeyboardEvent>) {
 function handler(selected: Ref | null, options: { enabled?: string[]; props?: object } = {}) {
   let current = selected
   const props: Record<string, { treatAsChar: boolean; textWrap: string }> = {}
+  const isTable = () => current?.type === 'table'
   const ih = {
     gridStepMm: 3,
     ieumGridStepSet: false,
     stepsSeen: [] as { what: string; key: string; step: number }[],
     cursor: {
-      isInPictureObjectSelection: () => current !== null,
+      isInTableObjectSelection: isTable,
+      enterTableObjectSelectionDirect: vi.fn(
+        (sec: number, ppi: number, ci: number, cellPath?: unknown[]) => {
+          current = { sec, ppi, ci, type: 'table', cellPath }
+        },
+      ),
+      exitTableObjectSelection: vi.fn(),
+      isInPictureObjectSelection: () => current !== null && !isTable(),
       getSelectedPictureRef: () => current,
       getSelectedPictureRefs: () => (current ? [current] : []),
       enterPictureObjectSelectionDirect: vi.fn(
@@ -79,10 +89,23 @@ function handler(selected: Ref | null, options: { enabled?: string[]; props?: ob
         controls: [
           control(textBox),
           control(picture),
-          { type: 'table', secIdx: 0, paraIdx: 2, controlIdx: 0 },
+          control(table),
+          // one in a cell of that table, as the engine lists it
+          {
+            type: 'table',
+            secIdx: 0,
+            paraIdx: 0,
+            controlIdx: 0,
+            stableIndex: [0, 2, 0, 1, 0, 0],
+            parentParaIdx: 2,
+            cellPath: [{ controlIndex: 0, cellIndex: 1, cellParaIndex: 0 }],
+          },
         ],
       })),
+      getTableCellBboxes: () => [{ pageIndex: 0 }],
     },
+    getSelectedTableRef: () => current,
+    renderTableObjectSelection: vi.fn(),
     findPictureBbox: () => ({ pageIndex: 0 }),
     exitPictureObjectSelectionIfNeeded: vi.fn(),
     renderPictureObjectSelection: vi.fn(),
@@ -149,17 +172,28 @@ describe("a selected object's Hancom keys (개체를 선택한 상태에서)", (
 
   it('go through the objects of the page in document order with Tab and Shift+Tab', () => {
     const ih = handler(picture)
-    expect(hancomPictureObjectKey(ih, key({ key: 'Tab', code: 'Tab' }))).toBe(true)
+    const press = (shiftKey = false) => {
+      const e = key({ key: 'Tab', code: 'Tab', shiftKey })
+      // a selected table's keys come before a picture's, as in the studio's key handling
+      return hancomTableObjectKey(ih, e) || hancomPictureObjectKey(ih, e)
+    }
+    // the tables too, as in Hancom Hangul 2024, but not the one in a cell of the other
+    expect(press()).toBe(true)
+    expect(ih.current()).toMatchObject({ ppi: 2, type: 'table' })
+    expect(ih.eventBus.emit).toHaveBeenCalledWith('table-object-selection-changed', true)
+    expect(press()).toBe(true)
     expect(ih.current()).toMatchObject({ ppi: 3, type: 'shape' })
-    // round the end, past the table
-    expect(hancomPictureObjectKey(ih, key({ key: 'Tab', code: 'Tab' }))).toBe(true)
-    expect(ih.current()).toMatchObject({ ppi: 1, type: 'image' })
-    expect(hancomPictureObjectKey(ih, key({ key: 'Tab', code: 'Tab', shiftKey: true }))).toBe(true)
-    expect(ih.current()).toMatchObject({ ppi: 3 })
+    expect(ih.eventBus.emit).toHaveBeenCalledWith('table-object-selection-changed', false)
     expect(ih.eventBus.emit).toHaveBeenCalledWith('picture-object-selection-changed', true)
+    // round the end
+    expect(press()).toBe(true)
+    expect(ih.current()).toMatchObject({ ppi: 1, type: 'image' })
+    expect(press(true)).toBe(true)
+    expect(press(true)).toBe(true)
+    expect(ih.current()).toMatchObject({ ppi: 2, type: 'table' })
   })
 
-  it('cycle body objects only: no tables, lines, master page decorations or header objects', () => {
+  it('cycle body objects only: no lines, master page decorations or header objects', () => {
     const objects = cycledObjects([
       control({ sec: 0, ppi: 9, ci: 0, type: 'image' }),
       control({ sec: 0, ppi: 2, ci: 1, type: 'shape' }),
@@ -175,6 +209,7 @@ describe("a selected object's Hancom keys (개체를 선택한 상태에서)", (
       [2, 0, 'group'],
       [2, 1, 'shape'],
       [3, 0, 'shape'],
+      [5, 0, 'table'],
       [9, 0, 'image'],
     ])
   })
@@ -360,6 +395,14 @@ describe('Alt+click (help: 개체 선택, <Alt>로 선택)', () => {
     expect(hancomAltClickObject(ih, altClick(60, 60))).toBe(true)
     expect(ih.current()).toMatchObject({ type: 'shape' })
     expect(ih.textarea.focus).toHaveBeenCalled()
+  })
+
+  it('selects a table as an object from inside its cells', () => {
+    const ih = clickable(null)
+    const drawn = control(table, { x: 0, y: 0, w: 100, h: 100, plane: 2, zOrder: 0 })
+    ih.wasm.getPageControlLayout = vi.fn(() => ({ controls: [drawn] }))
+    expect(hancomAltClickObject(ih, altClick(60, 60))).toBe(true)
+    expect(ih.current()).toMatchObject({ type: 'table', ppi: table.ppi, ci: table.ci })
   })
 
   it('leaves a plain click, another modifier and an empty spot to the studio', () => {

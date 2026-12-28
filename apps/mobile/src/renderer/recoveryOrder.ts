@@ -1,7 +1,16 @@
-import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
+import {
+  MobileCommandError,
+  type MobileClient,
+  type MobileDocSession,
+} from '@genoffice/mobile-bridge/transport'
 
 /** What writes a recovery copy; the spreadsheet editor has a command of its own. */
-const WRITES = new Set(['mobile_recovery_write', 'mobile_sheets_write_recovery'])
+const WRITES = new Set([
+  'mobile_recovery_write',
+  'mobile_sheets_write_recovery',
+  'mobile_recovery_begin',
+  'mobile_recovery_append',
+])
 const DISCARD = 'mobile_recovery_discard'
 /** What writes a document. These delete its recovery copy on the native side. */
 const SAVES = new Set(['mobile_save_file_bytes', 'mobile_sheets_save_to_original'])
@@ -10,6 +19,21 @@ const SAVES_AS = new Set(['mobile_save_as_file_bytes', 'mobile_sheets_save_as'])
 const ANY = ''
 
 type KnownSession = Pick<MobileDocSession, 'sessionId' | 'docKey'>
+
+/**
+ * The copy was begun before a save or a deletion of its document. That is no failure to write it.
+ * A command error, as `invokeMobileCommand` lets no other error through as it is.
+ */
+export class RecoveryOutdated extends MobileCommandError {
+  constructor() {
+    super({
+      code: 'INTERNAL_ERROR',
+      messageKey: 'mobile.recovery.outdated',
+      detail: 'the recovery copy is out of date',
+    })
+    this.name = 'RecoveryOutdated'
+  }
+}
 
 export interface OrderedRecovery {
   /** The client whose recovery copies and saves come in the order they were asked for. */
@@ -55,7 +79,7 @@ export function orderRecovery(client: MobileClient): OrderedRecovery {
       await Promise.allSettled(saves)
     }
     if (begun < Math.max(outdated.get(docKey) ?? 0, outdated.get(ANY) ?? 0)) {
-      throw new Error('the recovery copy is out of date')
+      throw new RecoveryOutdated()
     }
     return inTurn(docKey, run)
   }

@@ -178,6 +178,29 @@ describe('wide edits', { timeout: 60_000 }, () => {
     await thereAndBack(before, book.picture())
   })
 
+  it('sort: a link goes with its cell, one that covers a range stays as the save leaves it', async () => {
+    book = await openBook({ sheets: [usualSheet()] })
+    const target = 'https://example.com/'
+    const ranged = { ...span(4, 5, 1), target }
+    book.state.hyperlinkTargets.set(
+      's1',
+      new Map([
+        ['2:0', target],
+        ['4:1', target],
+      ]),
+    )
+    book.state.hyperlinkAreas.set('s1', new Map([['4:1', ranged]]))
+    await book.run('sheet.command.sort-range', {
+      ...book.at(),
+      range: span(0, LAST, 0, 3),
+      orderRules: [{ type: 'desc', colIndex: 0 }],
+      hasTitle: false,
+    })
+    expect([...book.state.hyperlinkTargets.get('s1')!.keys()]).toEqual([`${LAST - 2}:0`, '4:1'])
+    await book.undo()
+    expect([...book.state.hyperlinkTargets.get('s1')!.keys()]).toEqual(['2:0', '4:1'])
+  })
+
   it('move cells: formulas elsewhere follow, and links and merges go along', async () => {
     const sheet = usualSheet()
     book = await openBook({

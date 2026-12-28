@@ -42,7 +42,7 @@ export const en = {
   splitColsDec: 'Decrease columns',
   splitColsInc: 'Increase columns',
   splitEqualHeight: 'Split row heights evenly',
-  splitMergeFirst: 'Merge cell before splitting',
+  splitMergeFirst: 'Merge cells before splitting',
   splitApply: 'Split',
   menuLabel: 'Selected cell actions',
   menuMerge: 'Merge',

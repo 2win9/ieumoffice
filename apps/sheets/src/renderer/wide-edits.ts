@@ -917,9 +917,11 @@ export function installWideEdits(ctx: WideEditContext): WideEdits {
     const now = new Map(from.map((source, at) => [source, startRow + at]))
     const links = state.hyperlinkTargets.get(sheetId)
     if (links) {
+      // A link that covers a range stays, as the save leaves it (xlsx-reorder.ts).
+      const ranged = state.hyperlinkAreas.get(sheetId)
       const moved = [...links].map(([key, link]) => {
         const [row = 0, column = 0] = key.split(':').map(Number)
-        const inside = column >= startColumn && column <= endColumn
+        const inside = column >= startColumn && column <= endColumn && !ranged?.has(key)
         return [`${inside ? (now.get(row) ?? row) : row}:${column}`, link] as const
       })
       links.clear()

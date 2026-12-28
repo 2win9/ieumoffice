@@ -72,6 +72,7 @@ import {
   journalSuppression,
   type LazyWorkbookState,
   type UniverRuntime,
+  type HyperlinkArea,
 } from '../src/renderer/univer-state'
 import { installWideEdits, type WideEdits } from '../src/renderer/wide-edits'
 import { installWideMoves } from '../src/renderer/wide-moves'
@@ -180,6 +181,7 @@ export async function openBook(options: BookOptions = {}) {
     formulaMode,
     flags: { preloadComplete: true, preloadRunning: false },
     hyperlinkTargets: new Map<string, Map<string, string>>(),
+    hyperlinkAreas: new Map<string, Map<string, HyperlinkArea>>(),
     formulaText: new Map(),
     sharedFormulaGroups: new Map(),
     sheetProtections: new Map(data.map(({ id }) => [id, { protected: false }])),

@@ -8,6 +8,24 @@ export const CANVAS_COLORS = {
     chip: 'rgba(0,0,0,0.55)',
     label: '#ffffff',
   },
+  /** the outline of the selection handles, and the edge of a white selection frame: dark next to
+   * white reads on any slide */
+  selectionEdge: '#232425',
+  /** the path a part eraser has swept and the loop Lasso Select is drawing; grey reads on any slide */
+  inkGesture: {
+    eraser: 'rgba(128,128,128,0.45)',
+    lasso: 'rgba(96,96,104,0.95)',
+  },
+  /** the motion path of the picked effect: grey line, green where it starts, red where it ends, as PowerPoint draws it */
+  motionPath: {
+    line: 'rgba(96,96,104,0.95)',
+    start: '#2e9e46',
+    end: '#d23b30',
+    point: '#000000',
+    control: '#ffffff',
+  },
+  /** View Gridlines: the sides of a table's cells that have no line of their own */
+  tableGridline: 'rgba(128,128,136,0.75)',
 } as const
 
 /**

@@ -50,7 +50,7 @@ export const crosses = (a: CellSpan, b: CellSpan): boolean =>
   a.startColumn <= b.endColumn &&
   a.endColumn >= b.startColumn
 
-const common = (a: CellSpan, b: CellSpan): CellSpan => ({
+export const commonCells = (a: CellSpan, b: CellSpan): CellSpan => ({
   startRow: Math.max(a.startRow, b.startRow),
   endRow: Math.min(a.endRow, b.endRow),
   startColumn: Math.max(a.startColumn, b.startColumn),
@@ -179,7 +179,7 @@ function cutAslant(a: CellSpan, from: CellSpan, down: number, right: number): Ce
   const over = shifted(from, down, right)
   if (!crosses(a, over)) return a
   const [taken, covered] = [edgesIn(a, from), edgesIn(a, over)]
-  const along = (): CellSpan => shifted(common(a, from), down, right)
+  const along = (): CellSpan => shifted(commonCells(a, from), down, right)
   if (isInside(a, over)) return taken.length > 0 ? along() : null
   if (covered.length === 0) return a
   if (taken.length > 0) {
@@ -364,7 +364,7 @@ export function movedFormula(
             let cells: CellSpan | null = reference
             const part = across && leaves && goes && crosses(reference, range)
             if (part || (across && leaves && isInside(reference, range))) {
-              cells = shifted(common(reference, range), down, right)
+              cells = shifted(commonCells(reference, range), down, right)
               target = toSheet
             } else if (leaves && covers(reference, range)) {
               cells = across ? without(reference, range) : movedRange(reference, move)

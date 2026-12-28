@@ -1169,6 +1169,9 @@ export const workbookRangeResultSchema = z
           .object({
             row: z.number().int().nonnegative(),
             column: z.number().int().nonnegative(),
+            /// The last cell of a link that covers a range; absent on one cell.
+            endRow: z.number().int().nonnegative().optional(),
+            endColumn: z.number().int().nonnegative().optional(),
             target: z.string(),
           })
           .strict(),

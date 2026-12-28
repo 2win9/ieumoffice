@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createEditJournal, toSaveHyperlinkEdits } from '../src/renderer/edit-journal'
 import type { CellMove } from '../src/renderer/moved-cells'
 import { linksIn, moveLinks, putLinks } from '../src/renderer/moved-links'
+import type { HyperlinkArea } from '../src/renderer/univer-state'
 
 const span = (startRow: number, endRow: number, startColumn: number, endColumn = startColumn) => ({
   ...{ startRow, endRow, startColumn, endColumn },
@@ -23,6 +24,7 @@ function book() {
       ],
       ['s2', new Map([['0:0', 'https://other.example/']])],
     ]),
+    hyperlinkAreas: new Map<string, Map<string, HyperlinkArea>>(),
   }
 }
 
@@ -70,6 +72,26 @@ describe('moved links', () => {
     expect(linksIn(state, 's2', [span(0, 2, 0)])).toEqual([
       { row: 1, column: 0, target: 'https://a.example/' },
     ])
+  })
+
+  it('go with every cut cell of a link that covers a range, and stay on the others', () => {
+    const state = book()
+    const target = 'https://a.example/'
+    // The file links A2:A5; A1:A3 are cut.
+    state.hyperlinkAreas.set('s1', new Map([['1:0', { ...span(1, 4, 0), target }]]))
+    const had = linksIn(state, 's1', [span(0, 2, 0, 2)])
+    moveLinks(state, cut, 's1', 's1')
+    expect(linksIn(state, 's1', [span(0, 9, 0, 9)])).toEqual(
+      expect.arrayContaining([
+        { row: 1, column: 2, target },
+        { row: 2, column: 2, target },
+        { row: 3, column: 0, target },
+        { row: 4, column: 0, target },
+      ]),
+    )
+    expect(linksIn(state, 's1', [span(0, 9, 0, 9)])).toHaveLength(4)
+    putLinks(state, 's1', [span(0, 2, 0, 2)], had)
+    expect(toSaveHyperlinkEdits(state.editJournal)).toEqual([])
   })
 
   it('are no edit when put back as the file has them', () => {

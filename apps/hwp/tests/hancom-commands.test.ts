@@ -18,6 +18,7 @@ import {
   installHancomMainKeys,
   installHancomMenuItems,
   runEasyFormula,
+  studioCommandIds,
   withHancomLabel,
 } from '../studio-plugin/hancom-keys.mjs'
 
@@ -331,30 +332,39 @@ describe('쪽 번호 매기기 (Ctrl+N,P)', () => {
 })
 
 describe('the menu items of the new commands', () => {
-  it('go right after their studio neighbours, once', () => {
+  it('go right beside their studio neighbours, once', () => {
+    const studio = [
+      'page:new-page-num',
+      'page:x',
+      'edit:find-again',
+      'insert:symbols',
+      'table:cell-props',
+      'table:delete-row-col',
+      'table:cell-width-equal',
+      'table:transpose-copy',
+      'table:block-formula',
+      'file:print',
+    ]
     const { document } = new JSDOM(
-      [
-        '<div class="md-item" data-cmd="page:new-page-num"></div><div class="md-item" data-cmd="page:x"></div>',
-        '<div class="md-item" data-cmd="edit:find-again"></div>',
-        '<div class="md-item" data-cmd="insert:symbols"></div>',
-        '<div class="md-item" data-cmd="table:transpose-copy"></div>',
-        '<div class="md-item" data-cmd="table:cell-width-equal"></div>',
-        '<div class="md-item" data-cmd="file:print"></div>',
-      ].join(''),
+      studio.map((id) => `<div class="md-item" data-cmd="${id}"></div>`).join(''),
     ).window
     installHancomMenuItems(document, 'ko')
     installHancomMenuItems(document, 'ko')
-    for (const [id, after, name] of MENU_ITEMS) {
+    for (const [id, anchor, name] of MENU_ITEMS) {
       const items = document.querySelectorAll(`.md-item[data-cmd="${id}"]`)
       expect(items, id).toHaveLength(1)
-      expect((items[0].previousElementSibling as HTMLElement).dataset.cmd).toBe(after)
+      // "^" puts one before its neighbour
+      const side = anchor.startsWith('^') ? 'nextElementSibling' : 'previousElementSibling'
+      expect((items[0][side] as HTMLElement).dataset.cmd).toBe(anchor.replace('^', ''))
       expect(items[0].querySelector('.md-label')?.textContent).toBe(name)
     }
   })
 
   it('name only commands there are', () => {
+    // the studio's own are looked for in its source (rhwp-patches.test.ts, missingHancomCommands)
     const ids = new Set(hancomCommands('en').map((c) => c.id))
-    for (const [id] of MENU_ITEMS) expect(ids).toContain(id)
+    for (const [id] of MENU_ITEMS) if (id.startsWith('ieum:')) expect(ids).toContain(id)
+    expect(studioCommandIds()).toEqual(expect.arrayContaining(['table:split', 'table:delete']))
   })
 })
 

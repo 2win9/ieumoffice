@@ -930,10 +930,10 @@ describe('the studio source the build fetched', () => {
     'src/command/shortcut-map.ts',
     'src/ui/hyperlink-dialog.ts',
     'src/ui/options-dialog.ts',
-    'src/ui/table-cell-props-dialog.ts',
     'src/ui/style-dialog.ts',
     'src/ui/para-shape-dialog.ts',
     'src/ui/symbols-dialog.ts',
+    'src/ui/context-menu.ts',
     'src/style.css',
     'src/ui/toolbar.ts',
     'src/command/registry.ts',
@@ -1033,6 +1033,31 @@ describe('the studio source the build fetched', () => {
       .join('\n')
     expect(missingHancomCommands(sources)).toEqual([])
   })
+
+  it.skipIf(!existsSync(studio))('settles a cell after what is pasted into it or taken out', () => {
+    const source = readFileSync(join(studio, 'src', 'core', 'wasm-bridge.ts'), 'utf8')
+    const bridge = applyPatch('studio-cell-edits', source)
+    const method = (name: string) => {
+      const from = bridge.search(new RegExp(`^  ${name}\\(`, 'm'))
+      return bridge.slice(from, bridge.indexOf('\n  }\n', from))
+    }
+    const through = {
+      pasteIntoCell: ['pasteInternalInCell', 'pasteInternalInCellByPath'],
+      pasteHtmlIntoCell: ['pasteHtmlInCell', 'pasteHtmlInCellByPath'],
+      takeOutOfCell: [
+        'deleteRangeInCellByPath',
+        'deleteCellTableControlByPath',
+        'deleteCellPictureControlByPath',
+        'deleteCellShapeControlByPath',
+      ],
+    }
+    for (const [step, names] of Object.entries(through)) {
+      for (const name of names)
+        expect(method(name), name).toContain(`${step}(this, sec, parentPara,`)
+    }
+    // a batch the modules begin inside another one leaves that open
+    expect(bridge).toContain('if (!batchable || this.isInBatch) {')
+  })
 })
 
 describe('rhwp Hangul-key patches', () => {
@@ -1082,7 +1107,7 @@ describe('rhwp Hangul-key patches', () => {
     const patched = applyPatch('studio-hancom-commands', source)
     expect(patched).toContain("import { getLocale } from '@/i18n/core.ts';")
     expect(patched).toContain(
-      `import { hancomCommands, installHancomMainKeys, installHancomMenuItems, installHanjaKey, installStyleKeyHints } from '${HANCOM_KEYS_MODULE}';`,
+      `import { hancomCommands, installCellAddress, installHancomMainKeys, installHancomMenuItems, installHanjaKey, installStyleKeyHints } from '${HANCOM_KEYS_MODULE}';`,
     )
     // the studio parts the new commands build on are handed over; the module imports none
     expect(patched).toContain(
@@ -1090,16 +1115,21 @@ describe('rhwp Hangul-key patches', () => {
     )
     expect(patched).toContain("import { ModalDialog } from '@/ui/dialog';")
     expect(patched).toContain("import { FindDialog, navigateToSearchHit } from '@/ui/find-dialog';")
-    expect(patched).toContain("import { CellBorderBgDialog } from '@/ui/cell-border-bg-dialog';")
+    expect(patched).toContain("import { TableCreateDialog } from '@/ui/table-create-dialog';")
     expect(patched).toContain("import { showToast } from '@/ui/toast';")
     expect(patched).toContain(
       '  InsertTextCommand, InsertTabCommand, ModalDialog, FindDialog, navigateToSearchHit,\n' +
-        '  CellBorderBgDialog, TableCellPropsDialog, showToast,\n}));',
+        '  TableCreateDialog, showToast,\n' +
+        '  commandOf: (id) => registry.get(id),\n}));',
     )
     expect(patched.indexOf('registry.registerAll(hancomCommands(getLocale(), {')).toBeGreaterThan(
       patched.indexOf('registry.registerAll(toolCommands);'),
     )
     expect(patched).toContain('installHancomMenuItems(document, getLocale());')
+    // the caret's cell in the status bar
+    expect(patched).toContain(
+      'installCellAddress(document, eventBus, () => inputHandler, getLocale());',
+    )
     // the main process asks the editor about Ctrl+Shift+S and Ctrl+Shift+H through it
     expect(patched).toContain('installHancomMainKeys(window, () => inputHandler, dispatcher);')
     // the Hanja key on a word already typed
@@ -1141,71 +1171,6 @@ describe('rhwp Hangul-key patches', () => {
     expect(patched).toContain(
       'return JSON.parse((this.doc as any).setTableCellExtents(sec, parentPara, controlIdx, vertical, JSON.stringify(extents)));',
     )
-  })
-
-  it('puts a new row below a merged cell after the merge, in both insert paths', () => {
-    const source = [
-      "import { t } from '../../i18n/index.ts';",
-      'function applyTableInsertRowColumn() {',
-      '  switch (mode) {',
-      "          case 'row-below':",
-      '            if (nested) wasm.insertTableRowByPath(pos.sectionIndex, pos.parentParaIndex!, pos.cellPath!, cellInfo.row, true);',
-      '            else wasm.insertTableRow(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, cellInfo.row, true);',
-      '            break;',
-      '  }',
-      '}',
-      'const commands = [',
-      '  {',
-      "    id: 'table:insert-row-below',",
-      "    label: t('command.table.insertRowBelow.registryLabel'),",
-      '    canExecute: inTable,',
-      '    execute(services) {',
-      "      applyTableInsertRowColumn(services, 'row-below', 1);",
-      '    },',
-      '  },',
-      '];',
-      '',
-    ].join('\n')
-    const patched = applyPatch('studio-merged-row-below', source)
-    expect(patched).toContain(`import { insertRowBelow } from '${HANCOM_KEYS_MODULE}';`)
-    expect(patched).toContain(
-      'const afterRow = cellInfo.row + Math.max(1, cellInfo.rowSpan || 1) - 1 + i;',
-    )
-    expect(patched).toContain('wasm.mergeTableCells(')
-    expect(patched).toContain('wasm.mergeTableCellsByPath(')
-    expect(patched).toContain('      insertRowBelow(services);')
-    expect(patched).not.toContain('applyTableInsertRowColumn(services')
-  })
-
-  it('hand the equal-size stubs to the app’s own equalizer', () => {
-    const source = [
-      "import { t } from '../../i18n/index.ts';",
-      '// HWP/HWPX cannot persist independent per-row or per-column geometry. Keep',
-      '// commands that require that representation unavailable at command routing.',
-      'const localTableGeometryCanPersist = () => false;',
-      '',
-      '  {',
-      "    id: 'table:cell-height-equal',",
-      "    label: t('command.table.cellHeightEqual.label'),",
-      "    shortcutLabel: 'H',",
-      '    canExecute: localTableGeometryCanPersist,',
-      '    execute() {},',
-      '  },',
-      '  {',
-      "    id: 'table:cell-width-equal',",
-      "    label: t('command.table.cellWidthEqual.label'),",
-      "    shortcutLabel: 'W',",
-      '    canExecute: localTableGeometryCanPersist,',
-      '    execute() {},',
-      '  },',
-      '',
-    ].join('\n')
-    const patched = applyPatch('studio-hancom-equal-cells', source)
-    expect(patched).toContain(`import { equalizeTableCells } from '${HANCOM_KEYS_MODULE}';`)
-    expect(patched).not.toContain('localTableGeometryCanPersist')
-    expect(patched).toContain('    canExecute: inTableOrCellSelection,')
-    expect(patched).toContain("      equalizeTableCells(services, 'height', getLocale() === 'ko');")
-    expect(patched).toContain("      equalizeTableCells(services, 'width', getLocale() === 'ko');")
   })
 
   it('hand the sequences to the module, the second key first and the IME path too', () => {
@@ -1290,6 +1255,77 @@ describe('rhwp Hangul-key patches', () => {
   })
 })
 
+describe('the cells of a block', () => {
+  it('are pasted with what the studio marks its copies with and finds in those of Hangul', () => {
+    const source = [
+      "import { matchShortcut, defaultShortcuts } from '@/command/shortcut-map';",
+      '  if (this.cursor.isInCellSelectionMode()) {',
+      '    e.preventDefault();',
+      '    const ctx = this.cursor.getCellTableContext();',
+      'export async function writeTextHtmlToClipboard(text: string, html: string): Promise<void> {',
+      '  if (this.isFormMode?.()) return;',
+      '',
+      '  // 개체/표 선택 모드 해제 후 붙여넣기 진행',
+    ].join('\n')
+    const patched = applyPatch('studio-cell-block-paste', source)
+    expect(patched).toContain(
+      `import { hancomCopyCells, hancomPasteCells, useStudioClipboard } from '${HANCOM_KEYS_MODULE}';`,
+    )
+    expect(patched).toContain(
+      [
+        'useStudioClipboard({',
+        '  mark: prepareRhwpInternalClipboardHtml,',
+        '  isCurrent: hasCurrentRhwpClipboardMarker,',
+        '  modelOf: extractHwpJsonModel,',
+        '  unknownIn: unsupportedHwpJsonControls,',
+        '});',
+      ].join('\n'),
+    )
+    expect(patched.indexOf('hancomPasteCells(this, e)')).toBeLessThan(
+      patched.indexOf('개체/표 선택 모드 해제'),
+    )
+  })
+
+  it('are emptied by the module, in the edit the studio has for it', () => {
+    const source = [
+      "import { WasmBridge } from '@/core/wasm-bridge';",
+      '        let changed = false;',
+      '        for (const cellIdx of block.cellIndices) {',
+      '          // A block can start in an editable cell and span protected cells.',
+      '          if (properties.cellProtect) continue;',
+      '          if (block.cellPath) {',
+      '            const headJson = JSON.stringify(withCellPathTarget(block.cellPath, cellIdx));',
+      '            const paraCount = wasm.getCellParagraphCountByPath(block.sec, block.ppi, headJson);',
+      '            const lastPara = Math.max(0, paraCount - 1);',
+      '            const lastJson = JSON.stringify(withCellPathTarget(block.cellPath, cellIdx, lastPara));',
+      '            const lastLen = wasm.getCellParagraphLengthByPath(block.sec, block.ppi, lastJson);',
+      '            if (paraCount <= 1 && lastLen === 0) continue;',
+      '            wasm.deleteRangeInCellByPath(block.sec, block.ppi, headJson, 0, 0, lastPara, lastLen);',
+      '          } else {',
+      '            const paraCount = wasm.getCellParagraphCount(block.sec, block.ppi, block.ci, cellIdx);',
+      '            const lastPara = Math.max(0, paraCount - 1);',
+      '            const lastLen = wasm.getCellParagraphLength(block.sec, block.ppi, block.ci, cellIdx, lastPara);',
+      '            if (paraCount <= 1 && lastLen === 0) continue;',
+      '            wasm.deleteRangeInCell(block.sec, block.ppi, block.ci, cellIdx, 0, 0, lastPara, lastLen);',
+      '          }',
+      '          changed = true;',
+      '        }',
+      '        // [Task #2370] 이미 빈 칸만 골랐으면 문서가 그대로다 → 기록하지 않는다.',
+      '        if (!changed) return null;',
+    ].join('\n')
+    const patched = applyPatch('studio-cell-block-empty', source)
+    expect(patched).toContain(`import { emptyBlockCells } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched).toContain(
+      '          if (properties.cellProtect) continue;\n          ieumCells.push(cellIdx);\n        }',
+    )
+    expect(patched).toContain('        if (!emptyBlockCells(wasm, block, ieumCells)) return null;')
+    // the studio's own guard stays in front
+    expect(patched).toContain('if (properties.cellProtect) continue;')
+    expect(patched).not.toContain('deleteRangeInCell')
+    expect(STUDIO_PATCHES).toContain('studio-cell-block-empty')
+  })
+})
+
 describe('a format given to a cell block', () => {
   it('carries the block, so undo brings it back', () => {
     const source = [
@@ -1312,108 +1348,6 @@ describe('a format given to a cell block', () => {
         "    this.executeOperation({ kind: 'command', command: cmd });",
     )
     expect(STUDIO_PATCHES).toContain('studio-cell-block-format-undo')
-  })
-})
-
-describe('the table/cell properties dialog on a cell block', () => {
-  it('hands what its cell tab wrote to the module, in the same apply', () => {
-    const source = [
-      "import { t as i18nText } from '../i18n/index.ts';",
-      '',
-      '    const applyProps = () => {',
-      '      const { cellPath } = this.tableCtx;',
-      '      if ((cellPath?.length ?? 0) > 1) {',
-      '        this.wasm.setCellPropertiesByPath(sec, ppi, cellPath!, this.cellIdx, newCellProps as Partial<CellProperties>);',
-      '',
-    ].join('\n')
-    const patched = applyPatch('studio-hancom-cell-props-block', source)
-    expect(patched).toContain(
-      `import { hancomBlockCellProps, keepUntouchedLengths } from '${HANCOM_KEYS_MODULE}';`,
-    )
-    expect(patched).toContain(
-      '      hancomBlockCellProps(this, newCellProps);\n' +
-        '      keepUntouchedLengths(newCellProps, this.cellProps);\n' +
-        '      keepUntouchedLengths(newTableProps, this.tableProps);\n' +
-        '      const { cellPath } = this.tableCtx;\n' +
-        '      if ((cellPath?.length ?? 0) > 1) {\n' +
-        '        this.wasm.setCellPropertiesByPath(',
-    )
-    // after the border/fill patch, which rewrites the lines just above
-    const order = STUDIO_PATCHES.indexOf('studio-hancom-cell-props-block')
-    expect(order).toBeGreaterThan(STUDIO_PATCHES.indexOf('studio-table-props-border-bg'))
-  })
-
-  it('fails when the apply is gone', () => {
-    expect(() =>
-      applyPatch(
-        'studio-hancom-cell-props-block',
-        "import { t as i18nText } from '../i18n/index.ts';\n",
-      ),
-    ).toThrow(/exactly one occurrence/)
-  })
-
-  it('keeps patternType 0 (horizontal hatch) distinct from -1 (none) in table border/bg patch', () => {
-    const source = [
-      "import { t as i18nText } from '../i18n/index.ts';",
-      '      // 표 선택 시에만 테두리·배경 탭 표시 (셀 선택 시 별도 "셀 테두리/배경" 대화상자 사용)',
-      "      ...(this.mode === 'table' ? [",
-      "    if (this.mode === 'table' && this.borderTarget === 'table' && this.borderEdits) {",
-      "    if (this.mode === 'table' && this.bgTarget === 'table' && this.bgColorRadio) {",
-      '    const applyProps = () => {',
-      '      const { cellPath } = this.tableCtx;',
-    ].join('\n')
-    const patched = applyPatch('studio-table-props-border-bg', source)
-    const start = patched.indexOf('function ieumKeepUnchangedTableLook(')
-    const end = patched.indexOf('\n      // ieum: from a cell too')
-    const js = ts.transpileModule(patched.slice(start, end), {
-      compilerOptions: { target: ts.ScriptTarget.ES2022 },
-    }).outputText
-    const keep = new Function(`${js}\nreturn ieumKeepUnchangedTableLook;`)() as (
-      next: Record<string, unknown>,
-      now: Record<string, unknown>,
-    ) => void
-
-    // solid fill with no pattern (-1) changed to horizontal hatch (0) must be sent as 0, not stripped or reset to -1
-    const toHatch: Record<string, unknown> = {
-      fillType: 'solid',
-      fillColor: '#ffffff',
-      patternColor: '#000000',
-      patternType: 0,
-    }
-    keep(toHatch, {
-      fillType: 'solid',
-      fillColor: '#ffffff',
-      patternColor: '#000000',
-      patternType: -1,
-    })
-    expect(toHatch.fillType).toBe('solid')
-    expect(toHatch.patternType).toBe(0)
-
-    // unchanged horizontal hatch (0) is stripped
-    const sameHatch: Record<string, unknown> = {
-      fillType: 'solid',
-      fillColor: '#ffffff',
-      patternColor: '#000000',
-      patternType: 0,
-    }
-    keep(sameHatch, {
-      fillType: 'solid',
-      fillColor: '#ffffff',
-      patternColor: '#000000',
-      patternType: 0,
-    })
-    expect(sameHatch).toEqual({})
-
-    // changed solid fill with no pattern keeps -1
-    const toSolid: Record<string, unknown> = {
-      fillType: 'solid',
-      fillColor: '#ffff00',
-      patternColor: '#000000',
-      patternType: -1,
-    }
-    keep(toSolid, { fillType: 'none' })
-    expect(toSolid.fillType).toBe('solid')
-    expect(toSolid.patternType).toBe(-1)
   })
 })
 
@@ -1453,31 +1387,133 @@ describe('the character and paragraph dialogs on a cell block', () => {
   })
 })
 
-describe("Hangul's plain drag of a horizontal table border", () => {
-  it('asks the module first and lets the border go below the next line', () => {
+describe("a table line dragged Hangul's way (studio-hancom-line-drag)", () => {
+  const source = [
+    "import { showToast } from '@/ui/toast';",
+    '  if (affectedCellIndices.length === 0) return;',
+    '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
+    '    borderOriginalPos,',
+    '    minResizePos: resizeBounds.min,',
+    '  const newPos = clampResizePosition(rawNewPos, {',
+    '    min: this.resizeDragState.minResizePos,',
+    '    max: this.resizeDragState.maxResizePos,',
+    '  });',
+    '  const newPos = clampResizePosition(rawNewPos, {',
+    '    min: state.minResizePos,',
+    '    max: state.maxResizePos,',
+    '  });',
+    '  // 지속 가능한 geometry만 구성한다. 일반 세로 경계는 셀 선택 상태와',
+    '',
+  ].join('\n')
+
+  it('has the module say how far the line may go and what the drag does', () => {
+    const patched = applyPatch('studio-hancom-line-drag', source)
+    expect(patched).toContain(
+      `import { hancomDragCell, hancomDragLine, hancomDragPosition } from '${HANCOM_KEYS_MODULE}';`,
+    )
+    // the cell the line was grabbed at stays with the drag
+    expect(patched).toContain(
+      '    ieumCell: hancomDragCell(this, edge, affectedCellIndices, pageX, pageY),',
+    )
+    // while it is dragged and at its end, by the keys held
+    expect(patched).toContain('hancomDragPosition(this, this.resizeDragState, rawNewPos, e);')
+    expect(patched).toContain('hancomDragPosition(this, state, rawNewPos, e);')
+    expect(patched).not.toContain('clampResizePosition(')
+    // the studio's own updates are what is left when the module does not take the drag
+    expect(patched.indexOf('  if (hancomDragLine(this, state, deltaHwpUnit, e)) {')).toBeLessThan(
+      patched.indexOf('  // 지속 가능한 geometry만'),
+    )
+    expect(STUDIO_PATCHES).toContain('studio-hancom-line-drag')
+  })
+
+  it("picks the table on its left and upper edge, where no cell's line ends", () => {
+    const patched = applyPatch('studio-hancom-line-drag', source)
+    expect(patched).toContain(
+      '  if (affectedCellIndices.length === 0) {\n' +
+        '    selectTableObjectFromResize.call(this, { ...this.cachedTableRef });',
+    )
+  })
+})
+
+describe('Shift with the mouse in a table (studio-hancom-table-shift-mouse)', () => {
+  it('drags a line, in a cell block too, and a click in another cell makes a cell block', () => {
     const source = [
-      "import { showToast } from '@/ui/toast';",
-      '  return {',
-      '    min: prev === undefined ? -Infinity : prev + minSizePx,',
-      '    max: next === undefined ? Infinity : next - minSizePx,',
-      '  };',
-      '  const inCellSel = this.cursor.isInCellSelectionMode();',
-      "  if (state.edge.type === 'col' && inCellSel && range) {",
-      '    updates = [];',
-      '  } else {',
-      '  }',
+      "import { shouldStartPersistentTableResize } from './table-resize-updates';",
+      '    if (shouldStartPersistentTableResize(e.button, e.shiftKey) && this.tableResizeRenderer) {',
+      '      const ctx = this.cursor.getCellTableContext();',
+      '  // 머리말/꼬리말 편집 모드에서 본문 영역 클릭 → 편집 모드 탈출',
+      '  if (this.cursor.isInHeaderFooter()) {',
+      '  if (shouldStartPersistentTableResize(e.button, e.shiftKey) && this.tableResizeRenderer) {',
+      '    const resizeHit = resolveTableResizeHit(this, pageIdx, pageX, pageY);',
       '',
     ].join('\n')
-    const patched = applyPatch('studio-hancom-row-drag', source)
-    expect(patched).toContain(`import { hancomRowDragUpdates } from '${HANCOM_KEYS_MODULE}';`)
-    expect(patched).toContain(
-      "    max: next === undefined || edge.type === 'row' ? Infinity : next - minSizePx,",
+    const patched = applyPatch('studio-hancom-table-shift-mouse', source)
+    expect(patched).toContain(`import { hancomShiftClickCell } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched.indexOf('  if (hancomShiftClickCell(this, e)) return;')).toBeLessThan(
+      patched.indexOf('  if (this.cursor.isInHeaderFooter()) {'),
     )
+    expect(patched.match(/if \(e\.button === 0 && this\.tableResizeRenderer\) \{/g)).toHaveLength(2)
+    expect(patched).not.toContain('shouldStartPersistentTableResize(e.button')
+    expect(STUDIO_PATCHES).toContain('studio-hancom-table-shift-mouse')
+  })
+})
+
+describe('the cells of a cell block (studio-cell-block-range)', () => {
+  it('are what lies between its two ends, not widened by a cell merged past them', () => {
+    const source = [
+      "import { excludedCellKey, includeMergedCells, positionInParentCell, selectCellIndicesInRange } from './cell-block-format';",
+      '    const range = includeMergedCells(anchors, cells);',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-cell-block-range', source)
+    expect(patched).toContain(`import { blockRange } from '${HANCOM_KEYS_MODULE}';`)
     expect(patched).toContain(
-      '  const ieumRowDrag = hancomRowDragUpdates(this, state, deltaHwpUnit, e.altKey);',
+      '    const range = blockRange(cells, this.cellAnchor!, this.cellFocus!);',
     )
-    expect(patched).toContain("  } else if (state.edge.type === 'col' && inCellSel && range) {")
-    expect(STUDIO_PATCHES).toContain('studio-hancom-row-drag')
+    expect(patched).not.toContain('includeMergedCells')
+    expect(STUDIO_PATCHES).toContain('studio-cell-block-range')
+  })
+})
+
+describe('the right-click menus of a table', () => {
+  it('have submenus and take the keys Hangul has in them (studio-context-menu)', () => {
+    const source = [
+      "import { formatShortcutLabel } from '@/engine/navigation-keymap';",
+      "  type: 'command' | 'separator';",
+      '    for (const item of items) {',
+      '    this.escHandler = (e: KeyboardEvent) => {',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-context-menu', source)
+    expect(patched).toContain(
+      `import { contextMenuKey, fillContextMenu } from '${HANCOM_KEYS_MODULE}';`,
+    )
+    expect(patched).toContain("  type: 'command' | 'separator' | 'menu';")
+    expect(patched).toContain('  items?: ContextMenuItem[];')
+    // the module makes the rows, the studio's own loop has nothing left
+    expect(patched.indexOf('    fillContextMenu(menu, items, {')).toBeLessThan(
+      patched.indexOf('    for (const item of [] as ContextMenuItem[]) {'),
+    )
+    expect(patched).toContain('      if (contextMenuKey(menu, e)) return;')
+    expect(STUDIO_PATCHES).toContain('studio-context-menu')
+  })
+
+  it('are the caret’s, the block’s and the table’s, after the click moved the caret', () => {
+    const source = [
+      "import { emitHeaderFooterModeChanged } from './header-footer-mode';",
+      '    this.contextMenu.show(e.clientX, e.clientY, this.getTableObjectContextMenuItems());',
+      '    ? this.getTableContextMenuItems()',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-table-context-menu', source)
+    expect(patched).toContain(
+      `import { hancomTableMenu, rightClickInTable } from '${HANCOM_KEYS_MODULE}';`,
+    )
+    expect(patched).toContain("hancomTableMenu('object', this.getTableObjectContextMenuItems())")
+    expect(patched).toContain(
+      '    ? hancomTableMenu(rightClickInTable(this, hit), this.getTableContextMenuItems())',
+    )
+    expect(STUDIO_PATCHES).toContain('studio-table-context-menu')
   })
 })
 
@@ -1513,20 +1549,6 @@ describe('the box over a syllable being composed (studio-steady-composition)', (
     expect(patched).not.toContain('textContent = text')
     expect(patched.indexOf('if (this.isCompMode)')).toBeLessThan(patched.indexOf('blinkTimer = 1'))
     expect(STUDIO_PATCHES).toContain('studio-steady-composition')
-  })
-})
-
-describe('a dragged vertical table border (studio-hancom-column-drag)', () => {
-  it('asks the module how far it may go', () => {
-    const source = [
-      "import { showToast } from '@/ui/toast';",
-      '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
-      '',
-    ].join('\n')
-    const patched = applyPatch('studio-hancom-column-drag', source)
-    expect(patched).toContain(`import { hancomColumnDragBounds } from '${HANCOM_KEYS_MODULE}';`)
-    expect(patched).toContain('  const resizeBounds = hancomColumnDragBounds(')
-    expect(STUDIO_PATCHES).toContain('studio-hancom-column-drag')
   })
 })
 

@@ -63,7 +63,9 @@ function partMedia(archive: PackageArchive, partPath: string): Map<string, strin
 
 /** A layout/master part's theme with its colour map in place, and the master it hangs off. */
 function partThemeChain(archive: PackageArchive, partPath: string, xml: string) {
-  const isMaster = partPath.includes('/slideMasters/')
+  // a notes or handout master stands alone like a slide master: its own theme, no layer above it
+  const isMaster = /\/(?:slide|notes|handout)Masters\//.test(partPath)
+
   let masterPath: string | undefined = isMaster ? partPath : undefined
   if (!isMaster) {
     for (const rel of archive.readRels(partPath).values()) {
@@ -73,11 +75,14 @@ function partThemeChain(archive: PackageArchive, partPath: string, xml: string) 
       }
     }
   }
+
   let theme: Theme | undefined
+  let themePath: string | undefined
   if (masterPath) {
     for (const rel of archive.readRels(masterPath).values()) {
       if (rel.type.endsWith('/theme')) {
-        const themeXml = archive.readText(resolveTarget(masterPath, rel.target))
+        themePath = resolveTarget(masterPath, rel.target)
+        const themeXml = archive.readText(themePath)
         if (themeXml) theme = parseTheme(themeXml)
         break
       }
@@ -85,16 +90,23 @@ function partThemeChain(archive: PackageArchive, partPath: string, xml: string) 
   }
   const masterXml = !isMaster && masterPath ? archive.readText(masterPath) : undefined
   if (theme) theme.clrMap = isMaster ? parseClrMap(xml) : parseClrMap(masterXml ?? undefined, xml)
-  return { isMaster, masterPath, masterXml, theme }
+  return { isMaster, masterPath, masterXml, theme, themePath }
 }
 
 export function isMasterPartPath(path: string): boolean {
-  return /\/(?:slideLayouts|slideMasters)\//.test(path)
+  return /\/(?:slideLayouts|slideMasters|notesMasters|handoutMasters)\//.test(path)
 }
 
 export function partTheme(archive: PackageArchive, partPath: string): Theme | undefined {
   const xml = archive.readText(partPath)
   return xml ? partThemeChain(archive, partPath, xml).theme : undefined
+}
+
+/** The theme part behind a slide, a layout or a master. */
+export function partThemePath(archive: PackageArchive, partPath: string): string | undefined {
+  if (!isMasterPartPath(partPath)) return archive.resolveSlideChain(partPath).themePath
+  const xml = archive.readText(partPath)
+  return xml ? partThemeChain(archive, partPath, xml).themePath : undefined
 }
 
 /**

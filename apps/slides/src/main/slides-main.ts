@@ -20,10 +20,12 @@ import {
 } from 'electron'
 import type { WebContents } from 'electron'
 import { execFile } from 'node:child_process'
-import { readFile, writeFile, mkdir, open } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, open, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { compressOps } from './picture-compress'
+import { animationItems } from './anim-targets'
 import { cleanupExpiredGeneratedPages } from './generated-page-temp'
 import { buildExportImagePaths } from './export-images'
 import {
@@ -86,10 +88,13 @@ import {
   type RecoveryOpenUntitledRequest,
 } from '@genoffice/electron-utils'
 import {
+  animationsOf,
+  equationLatex,
   resolveGroupChildId,
   runTxn,
   type Op,
   type OpRecord,
+  type OpTarget,
   type TxnRequest,
   type TxnResult,
   mapScriptOps,
@@ -98,6 +103,7 @@ import { matchesElementRef } from '@genoffice/pptx-engine/identity'
 import { buildPagePptx, parsePageSpec } from '@genoffice/pipelines/slides'
 import { fillMissingRunFonts, parseFontRoles } from './ai-default-fonts'
 import { sniffImageMime } from './media-mime'
+import { streamPart } from './media-stream'
 import {
   newPasteCascade,
   pageKey,
@@ -118,20 +124,23 @@ import { ProjectStore } from '@genoffice/project-store'
 import {
   copyElementData,
   findGroupChild,
-  patchBodyPrAutofit,
   getElementLink,
   getSlideLinks,
   getRunLinks,
   readHeaderFooter,
   createBlankPptx,
   setSlideSize,
+  setViewSettings,
   copySlide,
   type SlideBundle,
   listSlideLayouts,
   editChartElement,
   getChartElementData,
+  listReplaceableFonts,
   materializeSlide,
+  patchSlideXml,
   listMasterParts,
+  newObject,
   parseMasterPart,
   EMU_PER_PT,
   slideDurableId,
@@ -139,8 +148,21 @@ import {
   getSlideNotes,
   getSlideTransition,
   getSlideAdvanceTime,
+  getSlideTransitionOptions,
+  animTargets,
+  mediaCallSpids,
+  narrationSpids,
+  setSlideAnimations,
+  readSlideSoundBytes,
+  readSlideTransitionSoundBytes,
+  readSlideTransitionSoundXml,
+  elementAltText,
+  findGroupMember,
+  isSupportedImageExt,
+  pageMasterPath,
+  pictureEffectBase,
+  readThemeScheme,
   elementSpid,
-  getSlideAnimations,
   listEmbeddedFonts,
   openPptx,
   mergeSlideFromPptx,
@@ -151,7 +173,6 @@ import {
   parseTheme,
   reparseDeck,
   savePptx,
-  savePptxToFile,
   commitSaved,
   builtinLayoutInfos,
   ensureBuiltinLayout,
@@ -163,19 +184,30 @@ import {
   type ElementClipboardItem,
   type OpenedPptx,
   type Paragraph,
+  type Part,
   type Slide,
+  type TableElement,
   type TextElement,
 } from '@genoffice/pptx-engine'
 import {
+  closeFilesOf,
+  deckFileHash,
+  keepInMemory,
+  moveToSaved,
+  openPptxFile,
+  openRecoveryCopy,
+  savePptxToFile,
+  writeRecoveryCopy,
+  type SavedDeck,
+} from '@genoffice/pptx-engine/package-file'
+import {
   buildRenderSlide,
-  layoutText,
-  makeViewport,
   EMU_PER_PX_96,
   imageDpiFromBytes,
   type RenderSlide,
-  type RenderTextLayout,
 } from '@genoffice/pptx-render'
-import { DEFAULT_PICTURE_DPI, pictureFrame } from './picture-frame'
+import { DEFAULT_PICTURE_DPI, pictureFrame, pictureNaturalSize } from './picture-frame'
+import { fitNewBox, lastingRefs, refitBoxes } from './refit-boxes'
 import { refineComplexWidths, shapedMetricsReady } from './shaped-metrics'
 import { cfbKind, isCfbHeader } from './cfb-sniff'
 import {
@@ -202,6 +234,9 @@ import type {
   AddChartOp,
   AddCommentOp,
   AddElementOp,
+  EquationRef,
+  InsertEquationOp,
+  InsertObjectOp,
   AddImageBytesOp,
   AddInkOp,
   ReplacePictureBytesOp,
@@ -212,6 +247,7 @@ import type {
   PasteSlideOp,
   PasteSlideResult,
   CopySlidesOp,
+  DeckView,
   DeleteSlidesOp,
   DuplicateSlidesOp,
   MoveSlidesOp,
@@ -221,6 +257,11 @@ import type {
   AddSmartArtOp,
   AddTableOp,
   ApplyThemeOp,
+  ClipboardContents,
+  ElementTarget,
+  NativeClipboardOp,
+  ReplaceFontOp,
+  SlidesApi,
   HeaderFooterOp,
   SetLinkOp,
   CopyElementsOp,
@@ -229,11 +270,19 @@ import type {
   DeleteElementsOp,
   EditBackgroundOp,
   EditFillOp,
+  FillSpec,
   GradientFillSpec,
   EditFillImageOp,
   EditStrokeOp,
+  StrokeEdit,
   FlipElementOp,
+  CompressPicturesOp,
   EditPictureSrcRectOp,
+  EditPictureSrcRectsOp,
+  FormatPictureOp,
+  PictureTargetRef,
+  SetAltTextOp,
+  SetEffectsOp,
   GroupElementsOp,
   UngroupElementOp,
   BatchEditTransformOp,
@@ -243,18 +292,12 @@ import type {
   EditConnectorEndpointsOp,
   SetShapeGeometryOp,
   SetElementFontOp,
+  SetTextLanguageOp,
   SetElementParagraphFormatOp,
   FindReplaceOp,
-  TableMergeIpcOp,
   SetSlideLayoutOp,
   SetSlideSizeOp,
-  MasterEditTextOp,
-  MasterEditTransformOp,
-  MasterEditFillOp,
-  MasterEditStrokeOp,
-  MasterDeleteElementOp,
-  MasterAddElementOp,
-  MasterEnterResult,
+  MasterInsertObjectOp,
   PrintSlidesOp,
   EditPictureOpacityOp,
   ExportImagesOp,
@@ -267,9 +310,7 @@ import type {
   PasteElementsOp,
   DuplicateElementsOp,
   EditTableCellOp,
-  EditTableStyleOp,
   EditChartOp,
-  SetTableColWidthOp,
   SetTableRowHeightOp,
   SetTableCellAnchorOp,
   TableStructureIpcOp,
@@ -279,6 +320,11 @@ import type {
   SetNotesOp,
   SetSlideHiddenOp,
   SetTransitionOp,
+  SetTransitionOptionsOp,
+  SetTransitionSoundOp,
+  ShowTiming,
+  TransitionInfo,
+  TransitionSound,
   AddSectionOp,
   RenameSectionOp,
   RemoveSectionOp,
@@ -290,12 +336,12 @@ import type {
   ApplyTxnResult,
   AnimationItem,
   ShapeKey,
-  SetEffectsPatch,
 } from '../shared/ipc'
 import { DECK_LINK_PROTOCOLS } from '../shared/run-link'
 import { planSlideDuplicates, planSlideMoves } from '../shared/slide-selection'
 
-import { tm } from './i18n-main'
+import { tm, uiLangTag } from './i18n-main'
+import { textLanguageEdits } from './text-language'
 import { tiffToPng } from './tiff-decode'
 import {
   attachedIds,
@@ -306,12 +352,16 @@ import {
   carryHistoryForReplacement,
   dialogParent,
   endHistoryBatch,
+  adoptDeckFonts,
+  deckFontsOf,
+  dropFontMetrics,
   getFontMetrics,
   hostWindowFor,
   resetFontMetrics,
   journalOps,
   makeMediaResolver,
   markMetaDirty,
+  playedMedia,
   pushHistory,
   rebuildSlide,
   readSlideMedia,
@@ -319,10 +369,12 @@ import {
   registerAiSnapshot,
   restoreAiSnapshot,
   restoreSnapshot,
+  stepHistory,
   settleStaleHistoryBatch,
   runtime,
   scheduleDeckBroadcast,
   scheduleHistoryNotify,
+  sessionParts,
   setActiveSlidesWebContents,
   sessions,
   openPasswordOf,
@@ -334,11 +386,20 @@ import {
 } from './session-state'
 import { registerAiIpc, registerSlidesOnlyAiIpc } from './ai-ipc'
 import { followTemplateSelection, inheritTemplateSelection } from './template-selection-ipc'
-import { listPrivateFontFaces, getPrivateFontData, registerEmbeddedFonts } from './fonts'
+import { listPrivateFontFaces, getPrivateFontData, rejectPrivateFaces } from './fonts'
 import { listMetafileFonts } from './metafile-fonts'
+import { openFailure, openFailureReason } from './open-failure'
 import { initFontStore, installLocalFontFiles } from './font-store'
 import { initTemplateFonts, registerTemplateFontsIpc } from './template-fonts'
 import { registerTemplateCoverIpc } from './template-cover'
+import { registerTableIpc } from './table-ipc'
+import { registerMasterIpc } from './master-ipc'
+import { registerObjectsIpc } from './objects-ipc'
+import { registerShowIpc } from './show-ipc'
+import { registerActionsIpc } from './actions-ipc'
+import { AV_MIME, hiddenMediaIds, registerMediaIpc } from './media-ipc'
+import { registerThemeColorsIpc } from './theme-colors-ipc'
+import { registerViewIpc } from './view-ipc'
 
 /** One slide, copied from any deck open in this process, waiting to be pasted into another. */
 let slideClipboard: { bundles: SlideBundle[]; pngs?: string[] } | null = null
@@ -385,6 +446,25 @@ const gradientFillTo = (
   g: GradientFillSpec['gradient'],
 ): { l: number; t: number; r: number; b: number } | undefined =>
   g.center ? { l: g.center.x, t: g.center.y, r: 1 - g.center.x, b: 1 - g.center.y } : undefined
+
+/** IPC fill → the `fill` of a setFill op */
+function fillPatch(fill: FillSpec): unknown {
+  if (typeof fill === 'string' || 'alpha' in fill) return fill
+  if ('scheme' in fill) {
+    const { hex: _shown, ...scheme } = fill
+    return scheme
+  }
+  const { gradient } = fill
+  const path = gradientPathKind(gradient)
+  const fillTo = path && gradientFillTo(gradient)
+  return {
+    stops: gradientStops(gradient),
+    ...(path
+      ? { path, ...(fillTo ? { fillTo } : {}) }
+      : { angle: Math.round((gradient.angleDeg ?? 0) * 60000) }),
+  }
+}
+
 export { registerAiIpc } from './ai-ipc'
 
 /** standalone: path queued before window creation (argv/open-file) */
@@ -476,7 +556,7 @@ function trackSlidesWebContents(wc: WebContents): void {
   })
   wc.once('destroyed', () => {
     releaseSlidesRecovery(wc.id)
-    sessions.delete(wc.id)
+    showDeck(wc.id, undefined)
     pendingByWc.delete(wc.id)
     lastSlidePaste.delete(wc.id)
     closeSaveWaiters.get(wc.id)?.(false)
@@ -497,6 +577,40 @@ let elementClipboard: {
   token: string
   senderId: number
 } | null = null
+
+/** Every part of what was copied */
+function copiedParts(): Set<Part> {
+  const bundles = slideClipboard?.bundles ?? []
+  const chains = bundles.flatMap(({ chain }) => (chain ? [chain] : []))
+  const copied = [...bundles, ...chains, ...(elementClipboard?.items ?? [])]
+  return new Set(copied.flatMap(({ parts }) => Object.values(parts ?? {})))
+}
+
+/** Every part that an open deck or what was copied still needs */
+function keptParts(): Set<Part> {
+  const kept = copiedParts()
+  for (const session of new Set(sessions.values()))
+    for (const part of sessionParts(session)) kept.add(part)
+  return kept
+}
+
+/** The view shows this deck from now on, or none. The file of a large one is open all the time. */
+function showDeck(wcId: number, session: Session | undefined): void {
+  const before = sessions.get(wcId)
+  if (session) sessions.set(wcId, session)
+  else sessions.delete(wcId)
+  if (before && before !== session) closeFilesOf(sessionParts(before), keptParts())
+}
+
+/** What was copied before may have been the last to need the file of a deck. */
+function copy(change: () => void): void {
+  const before = copiedParts()
+  change()
+  closeFilesOf(before, keptParts())
+}
+
+/** What the disk has of a deck. A deck is told by the directory of its package, not read for it. */
+const deckDiskState = (path: string, hash?: string) => recordDiskState(path, hash, deckFileHash)
 
 /** Shell hook: a view opened a file (including ⌘O inside a tab) — used to update tab titles and de-duplicate paths */
 let slidesOpenedHook: ((wc: WebContents, path: string) => void) | null = null
@@ -559,7 +673,7 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
   await writeDeckFile(session, filePath)
   followTemplateSelection(session, session.path, filePath)
   session.path = filePath
-  session.diskState = (await recordDiskState(filePath)) ?? undefined
+  session.diskState = (await deckDiskState(filePath)) ?? undefined
   await pushRecent(filePath)
   syncAttachedPaths(session, filePath)
   commitSaved(session.opened)
@@ -778,13 +892,15 @@ async function writeSessionCopy(session: Session, ignoreBackoff: boolean): Promi
   }
   try {
     // a plain deck streams to a temp file in the copy folder, as a save does,
-    // instead of assembling the whole package in memory every 30s; a password
-    // deck has to be encrypted as one buffer (its plaintext never hits the disk)
+    // instead of assembling the whole package in memory every 30s, and leaves
+    // out the pictures and films that a large deck still has in its own file;
+    // a password deck has to be encrypted as one buffer (its plaintext never
+    // hits the disk)
     const result =
       password === null
         ? await recoveryStore.writeCopyStreamed(
             identity,
-            (tempPath) => savePptxToFile(session.opened, tempPath),
+            (tempPath) => writeRecoveryCopy(session.opened, tempPath, session.path || undefined),
             options,
           )
         : await recoveryStore.writeCopy(
@@ -975,7 +1091,7 @@ const openDecisionByWc = new Map<number, RecoveryOpenFileRequest>()
 const pendingUntitledCopyByWc = new Map<number, Promise<void>>()
 
 /**
- * The bytes to open for `path`: the original, or its recovery copy. A copy
+ * The recovery copy to open instead of `path`, or null for the original. A copy
  * whose question is open is asked about first (the shared per-file prompt:
  * the deck's name, Esc restores, a line when the file is newer); "restore"
  * chosen in the launch list, or the shell's decision for a restored tab,
@@ -983,21 +1099,19 @@ const pendingUntitledCopyByWc = new Map<number, Promise<void>>()
  * opens unsaved; only a save writes the original. A headless export never
  * asks and opens the file.
  */
-async function recoveredOpenBytes(
+async function chosenRecoveryCopy(
   wcId: number,
   path: string,
-  original: Uint8Array,
   password?: string,
-): Promise<{ bytes: Uint8Array; recovered: boolean }> {
-  const keep = { bytes: original, recovered: false }
-  if (isHeadlessMode()) return keep
+): Promise<Buffer | null> {
+  if (isHeadlessMode()) return null
   const identity = fileRecoveryId(path)
   const forced = openDecisionByWc.get(wcId)
   const decided = forced !== undefined && resolve(forced.filePath) === resolve(path)
   if (decided) openDecisionByWc.delete(wcId)
   let copy: Buffer | null = null
   if (decided) {
-    if (forced.decision === 'original') return keep
+    if (forced.decision === 'original') return null
     copy = await recoveryStore.readCopy(identity)
     if (copy) recoveryStore.markCopyLoaded(identity)
   } else {
@@ -1010,18 +1124,33 @@ async function recoveredOpenBytes(
     })
     if (answer.action === 'restore') copy = answer.bytes
   }
-  if (!copy) return keep
   // an encrypted deck's copy is encrypted with the same password (a copy the
   // current password cannot open is left alone, not opened)
-  if (isEncryptedOoxml(copy)) {
-    if (password === undefined) return copyNotOpened(identity, keep)
+  if (copy && isEncryptedOoxml(copy)) {
+    if (password === undefined) return copyNotOpened(identity, null)
     try {
-      return { bytes: new Uint8Array(await decryptOfficeFile(copy, password)), recovered: true }
+      return await decryptOfficeFile(copy, password)
     } catch {
-      return copyNotOpened(identity, keep)
+      return copyNotOpened(identity, null)
     }
   }
-  return { bytes: new Uint8Array(copy), recovered: true }
+  return copy
+}
+
+/** Opens a recovery copy. The pictures and films of a large deck are not in it but in the deck. */
+async function openDeckCopy(copy: Buffer, deck?: string): Promise<OpenedPptx> {
+  const { opened, missing } = await openRecoveryCopy(copy, deck)
+  if (missing) {
+    const parent = dialogParent()
+    const options = {
+      type: 'warning' as const,
+      buttons: [tm('legacyPptOk')],
+      message: tm('copyPartsMissingTitle'),
+      detail: tm('copyPartsMissingBody', { n: missing }),
+    }
+    void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))
+  }
+  return opened
 }
 
 /**
@@ -1087,6 +1216,7 @@ async function queueUntitledCopy(
     askPathOnFirstSave: true,
     suggestedName: request.saveAsDefaultPath ?? `${title || tm('untitledDeck')}.pptx`,
     recoveryId,
+    recoveredFrom: request.saveAsDefaultPath,
     password,
   })
 }
@@ -1233,21 +1363,21 @@ async function writeDeckFile(
     if (snapshot.change !== null) {
       protectionWrites.add(session)
       try {
-        const targetState = sourcePath === filePath ? null : await recordDiskState(filePath)
+        const targetState = sourcePath === filePath ? null : await deckDiskState(filePath)
         const data = deckFileBytes(await savePptx(session.opened), snapshot.password)
         await atomicWriteVia(filePath, (tmp) => writeFile(tmp, data, { mode: 0o600 }), {
           requireRename: true,
           beforeReplace: async () => {
             if (
               sourcePath &&
-              (!sourceHash || (await recordDiskState(sourcePath))?.hash !== sourceHash)
+              (!sourceHash || (await deckDiskState(sourcePath))?.hash !== sourceHash)
             ) {
               throw new Error(
                 'The presentation changed on disk. Reopen it before changing its password.',
               )
             }
             if (sourcePath !== filePath) {
-              const current = await recordDiskState(filePath)
+              const current = await deckDiskState(filePath)
               if ((current?.hash ?? null) !== (targetState?.hash ?? null)) {
                 throw new Error('The save destination changed on disk')
               }
@@ -1266,6 +1396,7 @@ async function writeDeckFile(
               }
             }
             copyMarks.delete(session)
+            keepInMemory(filePath, keptParts())
           },
         })
         state.commit(snapshot)
@@ -1284,20 +1415,28 @@ async function writeDeckFile(
       // savePptxToFile truncates the path it streams into, so the deck goes out
       // through a sibling temp renamed over `filePath` once the stream finished:
       // a save that dies mid-way leaves the previous deck on disk (genoffice#2123)
-      await atomicWriteVia(filePath, (tmp) => savePptxToFile(session.opened, tmp))
+      let saved: SavedDeck
+      let written: string
+      await atomicWriteVia(
+        filePath,
+        async (tmp) => {
+          written = tmp
+          saved = await savePptxToFile(session.opened, tmp)
+        },
+        { beforeReplace: () => moveToSaved(saved, written, filePath, keptParts()) },
+      )
       return
     }
-    await atomicWriteFile(
-      filePath,
-      deckFileBytes(await savePptx(session.opened), snapshot.password),
-    )
+    const bytes = deckFileBytes(await savePptx(session.opened), snapshot.password)
+    keepInMemory(filePath, keptParts())
+    await atomicWriteFile(filePath, bytes)
   })
 }
 
-/** Register the deck's usable embedded fonts before layout; new faces invalidate cached metrics. */
+/** Register the deck's usable embedded fonts before layout. */
 function adoptEmbeddedFonts(opened: OpenedPptx): void {
   try {
-    if (registerEmbeddedFonts(listEmbeddedFonts(opened.archive))) resetFontMetrics()
+    adoptDeckFonts(opened, listEmbeddedFonts(opened.archive))
   } catch {
     // Embedded fonts are best-effort: a malformed fntdata must never block opening
   }
@@ -1305,7 +1444,7 @@ function adoptEmbeddedFonts(opened: OpenedPptx): void {
   // Office-private faces (Yu Gothic UI, MS PGothic…) on the renderer's private-font list before
   // the EMF/WMF previews rasterize.
   try {
-    const metrics = getFontMetrics()
+    const metrics = getFontMetrics(opened)
     for (const f of listMetafileFonts(opened.archive))
       metrics.displayFamily?.({
         fontFamily: f.family,
@@ -1345,7 +1484,7 @@ async function openAndBuild(
     if (id === wc.id || !existing.path || resolve(existing.path) !== wanted) continue
     // the deck is already open: its live content wins over any recovery decision
     openDecisionByWc.delete(wc.id)
-    sessions.set(wc.id, existing)
+    showDeck(wc.id, existing)
     scheduleHistoryNotify(existing)
     await pushRecent(path)
     slidesOpenedHook?.(wc, path)
@@ -1357,30 +1496,28 @@ async function openAndBuild(
       ...(existing.openPassword?.status.protected ? { encrypted: true } : {}),
     }
   }
-  const raw = unlocked?.bytes ?? (await readFile(path))
-  // the split-view save guard's baseline: the file's disk state as this copy
-  // read it (hashed in parallel; the parse below takes far longer)
-  const diskStatePromise = recordDiskState(path, unlocked ? undefined : raw)
-  // a 0-byte .pptx is an empty deck, not a corrupt one: open the blank template
-  // under the file's own path so Save writes back to it
-  const { bytes, recovered } = await recoveredOpenBytes(
-    wc.id,
-    path,
-    raw.length === 0 ? await createBlankPptx() : new Uint8Array(raw),
-    unlocked?.password,
-  )
+  const { size: length } = await stat(path)
+  const copy = await chosenRecoveryCopy(wc.id, path, unlocked?.password)
+  const recovered = copy !== null
   await shapedMetricsReady() // Lay out only after complex-script shaped metrics are ready, avoiding an init race falling back to estimation
   let opened: OpenedPptx
   try {
-    opened = await openPptx(bytes)
+    if (copy) opened = await openDeckCopy(copy, path)
+    else if (unlocked) opened = await openPptx(unlocked.bytes)
+    // a 0-byte .pptx is an empty deck, not a corrupt one: open the blank template
+    // under the file's own path so Save writes back to it
+    else if (length === 0) opened = await openPptx(await createBlankPptx({ lang: uiLangTag() }))
+    else opened = await openPptxFile(path)
   } catch (error) {
     // an unreadable copy: the open fails as before, and the copy is no tab's
     if (recovered) copyNotOpened(fileRecoveryId(path), undefined)
     throw error
   }
   adoptEmbeddedFonts(opened)
-  const diskState = await diskStatePromise
-  sessions.set(wc.id, {
+  // the split-view save guard's baseline: the file's disk state as this copy read it
+  const fromFile = !copy && !unlocked && length > 0
+  const diskState = await deckDiskState(path, fromFile ? opened.deck.originalHash : undefined)
+  showDeck(wc.id, {
     path,
     opened,
     fitWidthPx,
@@ -1398,7 +1535,11 @@ async function openAndBuild(
   slidesOpenedHook?.(wc, path)
   let slides = buildAllRenderSlides(opened, fitWidthPx)
   // If the first layout pass had complex-script misses (Arabic/Thai etc.), re-lay out once with renderer-measured widths
-  if (await refineComplexWidths(wc)) slides = buildAllRenderSlides(opened, fitWidthPx)
+  // (or it would not load a face the text was measured with)
+  const refused = (srcs: string[]): void => {
+    if (rejectPrivateFaces(srcs, deckFontsOf(opened))) dropFontMetrics()
+  }
+  if (await refineComplexWidths(wc, refused)) slides = buildAllRenderSlides(opened, fitWidthPx)
   if (recovered) {
     // An open shows the deck as clean; the deck-changed message right after it
     // makes the renderer ask the session, which answers "unsaved".
@@ -1474,12 +1615,6 @@ function deckDefaultFont(opened: OpenedPptx): string | undefined {
   }
 }
 
-function findEl(slide: Slide, sourceId: string): TextElement | undefined {
-  const el = slide.elements.find((e) => matchesElementRef(e, sourceId))
-  if (el && (el.type === 'text' || el.type === 'shape')) return el as TextElement
-  return undefined
-}
-
 // The single funnel for non-dry transactions in this module: every applied
 // batch lands in the session's op journal (collab groundwork).
 function journaledTxn(
@@ -1495,6 +1630,49 @@ function journaledTxn(
   return r
 }
 
+/** The objects a text pick of the ribbon reaches: those named, and members of the groups named. */
+type TextTargets = Pick<
+  SetElementFontOp,
+  'slideIndex' | 'sourceIds' | 'members' | 'cells' | 'groupId'
+>
+
+const textTargetOps = (at: TextTargets) => [
+  ...at.sourceIds.map((id) => ({
+    target: { slide: at.slideIndex, el: id },
+    ...(at.groupId ? { group: at.groupId } : {}),
+    ...(at.cells ? { cells: at.cells } : {}),
+  })),
+  ...(at.members ?? []).map((m) => ({
+    target: { slide: at.slideIndex, el: m.sourceId },
+    group: m.groupId,
+  })),
+]
+
+/** The slide as it is drawn once the boxes of those objects follow their text (refitBoxes). */
+function refitTargets(session: Session, at: TextTargets): RenderSlide | null {
+  const drawn = refitBoxes(
+    session,
+    at.slideIndex,
+    at.sourceIds,
+    rebuildSlide(session, at.slideIndex),
+    { groupId: at.groupId },
+  )
+  const groups = [...new Set((at.members ?? []).map((m) => m.groupId))]
+  return groups.length ? refitBoxes(session, at.slideIndex, groups, drawn) : drawn
+}
+
+/** Ops that change the text of a box or the room it has. */
+/** Presses of one arrow key that follow within this time are one undo step */
+const NUDGE_RUN_MS = 1000
+const REFIT_OPS = new Set([
+  'setText',
+  'setFont',
+  'setParagraphFormat',
+  'setTextBodyProps',
+  'setTransform',
+  'addElement',
+  'addSmartArt',
+])
 /**
  * AI batch surface core, shared by the `slides:apply-txn` IPC handler and the
  * shell's MCP slides bridge (one implementation so both stay behaviorally
@@ -1541,8 +1719,8 @@ export function applySessionTxn(session: Session, req: ApplyTxnOp): ApplyTxnResu
   // close could discard the edit. Element-level ops set their own flags; this
   // covers the archive-only ones.
   markMetaDirty(session)
-  // Post-pass mirroring the dedicated shims (autofit/reparse are render concerns and live
-  // outside the executor): text ops get autofit resize + fontScale write-back, level changes
+  // Post-pass mirroring the dedicated shims (refitting and reparsing are render concerns and
+  // live outside the executor): boxes whose text or room changed are refitted, level changes
   // materialize, and XML-patching ops reparse the page so the final render reflects them.
   // Slides are re-found by the executor-stamped durable id: a numeric target.slide drifts
   // when a later structural op (deleteSlide/moveSlide/duplicateSlide) shifts pages.
@@ -1561,11 +1739,7 @@ export function applySessionTxn(session: Session, req: ApplyTxnOp): ApplyTxnResu
       renderedByIdx.delete(idx)
       continue
     }
-    const id = o.target?.el
-    if (!id || o.group) continue
-    if (o.op !== 'setText' && o.op !== 'setFont' && o.op !== 'setParagraphFormat') continue
-    if (o.op === 'setText' && (rec.after as { levelDirty?: boolean } | undefined)?.levelDirty)
-      continue
+    if (!REFIT_OPS.has(o.op)) continue
     if (
       o.op === 'setParagraphFormat' &&
       (o.format as { indentDelta?: number } | undefined)?.indentDelta
@@ -1574,10 +1748,16 @@ export function applySessionTxn(session: Session, req: ApplyTxnOp): ApplyTxnResu
       renderedByIdx.delete(idx)
       continue
     }
-    let rendered = renderedByIdx.has(idx) ? renderedByIdx.get(idx)! : rebuildSlide(session, idx)
-    rendered = applyAutofitResize(session, idx, id, rendered)
-    rendered = syncAutofitScale(session, idx, id, rendered)
-    renderedByIdx.set(idx, rendered)
+    const rendered = renderedByIdx.has(idx) ? renderedByIdx.get(idx)! : rebuildSlide(session, idx)
+    const refs = [o.target?.el, ...(rec.created ?? [])].filter((ref) => ref != null)
+    renderedByIdx.set(
+      idx,
+      refitBoxes(session, idx, refs, rendered, {
+        ...(o.group ? { groupId: String(o.group) } : {}),
+        // a box an op gives a size keeps it, and its text is made to fit
+        ...(o.op === 'setTransform' || o.op.startsWith('add') ? { only: 'shrink' } : {}),
+      }),
+    )
   }
   return {
     applied: true,
@@ -1591,108 +1771,6 @@ export function applySessionTxn(session: Session, req: ApplyTxnOp): ApplyTxnResu
     ...(r.failures?.length ? { failures: compact(r.failures) } : {}),
     slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
   }
-}
-
-/**
- * spAutoFit (autofit='resize', "resize shape to fit text"): after a text change, the box height
- * grows/shrinks with the content and is written back to cy; a wrap="none" body (PowerPoint's
- * click-to-type text box) also follows its widest line in cx. rendered = the rebuilt result
- * after this change; when the size changed, update the transform and rebuild once more.
- * Top-level elements only (group children use a different coordinate system, skip).
- */
-function applyAutofitResize(
-  session: Session,
-  slideIndex: number,
-  sourceId: string,
-  rendered: RenderSlide | null,
-): RenderSlide | null {
-  if (!rendered) return rendered
-  const slide = session.opened.deck.slides[slideIndex]
-  const el = slide ? findEl(slide, sourceId) : undefined
-  if (!el?.text || el.text.autofit !== 'resize') return rendered
-  const node = rendered.nodes.find((n) => n.sourceId === el.id)
-  if (!node || (node.type !== 'shape' && node.type !== 'text') || !node.text) return rendered
-  const text = node.text
-  const needH = text.contentHeight + text.insets.t + text.insets.b
-  const needW = !text.wrap && !text.vert ? nowrapContentWidth(text) : node.box.w
-  if (Math.abs(needH - node.box.h) < 1 && Math.abs(needW - node.box.w) < 1) return rendered
-  const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-  const scale = session.fitWidthPx / baseWidthPx
-  const toEmu = (px: number) => Math.max(Math.round((px / scale) * EMU_PER_PX_96), 1)
-  // A nowrap box grows around its alignment: right-aligned text keeps the right edge, centered keeps the center
-  const align = text.lines[0]?.align
-  const shiftX =
-    align === 'right' ? node.box.w - needW : align === 'center' ? (node.box.w - needW) / 2 : 0
-  el.transform = {
-    ...el.transform,
-    offset: {
-      ...el.transform.offset,
-      x: el.transform.offset.x + Math.round((shiftX / scale) * EMU_PER_PX_96),
-      cx: toEmu(needW),
-      cy: toEmu(needH),
-    },
-  }
-  el.dirtyTransform = true
-  return rebuildSlide(session, slideIndex)
-}
-
-/** Box width a nowrap body needs: widest laid-out line plus the insets (an empty body keeps the insets alone). */
-function nowrapContentWidth(text: RenderTextLayout): number {
-  let left = Infinity
-  let right = -Infinity
-  for (const line of text.lines)
-    for (const run of line.runs) {
-      left = Math.min(left, run.x)
-      right = Math.max(right, run.x + run.widthPx)
-    }
-  const content = right > left ? right - left : 0
-  return content + text.insets.l + text.insets.r
-}
-
-/**
- * normAutofit fontScale write-back: when the shrink ratio the layout actually used after a text
- * edit (≤ the stored cap, shrink-only) differs from the stored model value, sync the model and
- * patch the bodyPr attribute — only then does PowerPoint show the same size on open.
- * Triggered only by text edits (resize gestures do not write: the layout cap locks the stored
- * value, and writing back during a gesture would ratchet one way); top-level elements only.
- */
-function syncAutofitScale(
-  session: Session,
-  slideIndex: number,
-  sourceId: string,
-  rendered: RenderSlide | null,
-): RenderSlide | null {
-  if (!rendered) return rendered
-  const slide = session.opened.deck.slides[slideIndex]
-  const el = slide ? findEl(slide, sourceId) : undefined
-  if (!el?.text || el.text.autofit !== 'shrink') return rendered
-  const node = rendered.nodes.find((n) => n.sourceId === el.id)
-  if (!node || (node.type !== 'shape' && node.type !== 'text') || !node.text) return rendered
-  // The plain render honors the stored fontScale as-is (PowerPoint-on-open semantics);
-  // after a text edit, re-run the layout with the autofit ladder enabled to find the
-  // ratio PowerPoint would now use (still capped at the stored value).
-  const refit = layoutText({
-    body: el.text,
-    boxWidthPx: node.box.w,
-    boxHeightPx: node.box.h,
-    metrics: getFontMetrics(),
-    vp: makeViewport(session.opened.deck.size, session.fitWidthPx),
-    refitAutofit: true,
-  })
-  const effective = refit.fontScale
-  const effectiveRed = refit.lnSpcReduction ?? 0
-  if (
-    Math.abs(effective - (el.text.fontScale ?? 1)) < 0.005 &&
-    Math.abs(effectiveRed - (el.text.lnSpcReduction ?? 0)) < 0.005
-  )
-    return rendered
-  el.text.fontScale = effective
-  if (effectiveRed) el.text.lnSpcReduction = effectiveRed
-  else delete el.text.lnSpcReduction
-  el.anchor.originalXml = patchBodyPrAutofit(el.anchor.originalXml, effective, effectiveRed)
-  slide!.structureDirty = true
-  // The render above used the pre-edit stored scale; redo it at the written-back value
-  return rebuildSlide(session, slideIndex) ?? rendered
 }
 
 /** Legacy fixed color schemes (AI tools/old files still pass these keys; kept as fallback). */
@@ -1797,8 +1875,10 @@ export function registerSlidesIpc(): void {
   // Screen recording: source dispatch for the renderer's navigator.mediaDevices.getDisplayMedia.
   // macOS prefers the system picker (with its permission flow), falling back to the first screen.
   void app.whenReady().then(() => {
-    electronSession.defaultSession.protocol.handle('genoffice-slide-media', (request) => {
-      const media = readSlideMedia(request.url)
+    electronSession.defaultSession.protocol.handle('genoffice-slide-media', async (request) => {
+      const played = playedMedia(request.url)
+      if (played) return streamPart(played.part, played.mime, request.headers.get('Range'))
+      const media = await readSlideMedia(request.url)
       if (!media) return new Response(null, { status: 404 })
       return new Response(media.body as BodyInit, {
         headers: {
@@ -1831,17 +1911,22 @@ export function registerSlidesIpc(): void {
     }
   })
 
-  ipcMain.handle('slides:private-font-faces', () => listPrivateFontFaces())
-  ipcMain.handle('slides:private-font-data', (_e, id: string) => getPrivateFontData(id))
+  const fontsAt = (e: Electron.IpcMainInvokeEvent) => deckFontsOf(sessions.get(e.sender.id)?.opened)
+  ipcMain.handle('slides:private-font-faces', (e) => listPrivateFontFaces(fontsAt(e)))
+  ipcMain.handle('slides:private-font-data', (e, id: string) => getPrivateFontData(id, fontsAt(e)))
+  ipcMain.handle('slides:private-font-rejected', (e, srcs: string[]) => {
+    if (!rejectPrivateFaces(srcs, fontsAt(e))) return
+    dropFontMetrics()
+    layOutAgain()
+  })
 
   initFontStore()
   initTemplateFonts()
   registerTemplateFontsIpc()
   registerTemplateCoverIpc()
-  // Fonts changed (local install): rebuild every open session with a fresh
-  // registry and push the relaid-out slides + a re-sync ping to all attached windows.
-  const afterFontsChanged = (): void => {
-    resetFontMetrics()
+  // Fonts changed: rebuild every open session and push the relaid-out slides + a re-sync ping
+  // to all attached windows.
+  const layOutAgain = (): void => {
     const seen = new Set<Session>()
     for (const [wcId, session] of sessions) {
       if (seen.has(session)) continue
@@ -1855,6 +1940,11 @@ export function registerSlidesIpc(): void {
       void wcId
     }
     for (const wc of webContents.getAllWebContents()) wc.send('slides:fonts-changed')
+  }
+  // Local install: a fresh registry finds the new files
+  const afterFontsChanged = (): void => {
+    resetFontMetrics()
+    layOutAgain()
   }
   ipcMain.handle('slides:font-install-local', async () => {
     const r = await showOpenDialogWithMemory(dialog, dialogParent(), {
@@ -1891,6 +1981,49 @@ export function registerSlidesIpc(): void {
     }
     return r
   }
+  /** An arrow key's transaction: in the step of the press before it when that was the same, just now */
+  const nudgeTxn = (session: Session, what: string, req: TxnRequest): TxnResult | null => {
+    const last = session.nudge
+    const goesOn =
+      what === last?.what &&
+      Date.now() - last.at < NUDGE_RUN_MS &&
+      session.undoStack.at(-1) === last.step
+    const r = goesOn ? journaledTxn(session, 'edit', req) : sessionTxn(session, req)
+    if (!r?.applied) return null
+    const step = session.undoStack.at(-1)
+    session.nudge = step && { what, at: Date.now(), step }
+    return r
+  }
+  registerTableIpc(sessionTxn)
+  registerViewIpc()
+  registerMasterIpc({
+    txn: sessionTxn,
+    more: (session, req) => journaledTxn(session, 'edit', req),
+    nudge: nudgeTxn,
+    insert: (session, slide, op, part) => insertObjectOp(session, slide, op, { part }),
+    stroke: (stroke) => strokePatch(stroke),
+    fill: fillPatch,
+  })
+  registerObjectsIpc(sessionTxn)
+  registerShowIpc(sessionTxn)
+  registerMediaIpc(sessionTxn, async (options) => {
+    const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
+    return r.canceled ? null : (r.filePath ?? null)
+  })
+  registerActionsIpc(sessionTxn, async (options) => {
+    const r = await showOpenDialogWithMemory(dialog, dialogParent(), options)
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  })
+  registerThemeColorsIpc({
+    txn: sessionTxn,
+    redraw: (session, fitWidthPx) => {
+      // Resolved colors are kept with the elements: the deck is read again, in memory
+      session.opened = reparseDeck(session.opened)
+      markMetaDirty(session)
+      session.fitWidthPx = fitWidthPx
+      return buildAllRenderSlides(session.opened, fitWidthPx)
+    },
+  })
 
   ipcMain.handle('slides:open', async (e, fitWidthPx: number) => {
     const parent = dialogParent()
@@ -1929,31 +2062,32 @@ export function registerSlidesIpc(): void {
     // a recovery copy the shell asked this view to open may still be loading
     await pendingUntitledCopyByWc.get(e.sender.id)
     const queued = pendingByWc.get(e.sender.id) ?? pendingOpenPath
-    if (queued && existsSync(queued)) {
-      const dropQueued = () => {
+    if (queued) {
+      // Clear the queue only after a successful open: a file that did not open stays queued for
+      // this view (retry button, mid-flight renderer reload), and no other view picks it up
+      pendingByWc.set(e.sender.id, queued)
+      if (pendingOpenPath === queued) pendingOpenPath = null
+      if (!existsSync(queued)) return openFailure(queued, 'missing')
+      try {
+        // A legacy .ppt (possibly misnamed .pptx) can never parse, and an encrypted
+        // deck whose prompt was cancelled will not open: the user was told, or chose it
+        const prepared = await preparePptxOpen(queued)
+        if (prepared === 'rejected') return openFailure(queued, 'declined')
+        const result = await openAndBuild(
+          e.sender,
+          queued,
+          fitWidthPx,
+          prepared === 'plain' ? undefined : prepared,
+        )
         if (pendingByWc.get(e.sender.id) === queued) pendingByWc.delete(e.sender.id)
-        if (pendingOpenPath === queued) pendingOpenPath = null
+        return result
+      } catch (error) {
+        console.warn('[slides] deck did not open:', error)
+        return openFailure(queued, openFailureReason(error))
       }
-      // A legacy .ppt (possibly misnamed .pptx) can never parse, and an encrypted
-      // deck whose prompt was cancelled will not open: tell the user and drop it,
-      // or every relaunch restores a blank tab
-      const prepared = await preparePptxOpen(queued)
-      if (prepared === 'rejected') {
-        dropQueued()
-        return null
-      }
-      // Clear the queue only after a successful open: keep it on parse failure or a mid-flight renderer reload, so a remount can retry
-      const result = await openAndBuild(
-        e.sender,
-        queued,
-        fitWidthPx,
-        prepared === 'plain' ? undefined : prepared,
-      )
-      dropQueued()
-      return result
     }
     // A new tab that starts with a given deck (a conversion's result, T17): taken once, unsaved
-    const seeded = await openSlidesSeed(e.sender, fitWidthPx, deckDefaultFont)
+    const seeded = await openSlidesSeed(e.sender, fitWidthPx, deckDefaultFont, openDeckCopy)
     if (seeded) {
       // a restored recovery copy: its content now lives in this tab
       const restored = sessions.get(e.sender.id)
@@ -1986,6 +2120,8 @@ export function registerSlidesIpc(): void {
   ipcMain.handle('slides:edit-text', (e, op: EditTextOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
+    // A change of level reparses the slide inside the op
+    const refs = lastingRefs(session.opened.deck.slides[op.slideIndex], [op.sourceId])
     pushHistory(session)
     const r = journaledTxn(session, 'edit', {
       ops: [
@@ -2001,15 +2137,9 @@ export function registerSlidesIpc(): void {
       session.undoStack.pop()
       return null
     }
-    const levelDirty = (r.records?.[0]?.after as { levelDirty?: boolean } | undefined)?.levelDirty
-    if (op.groupId || levelDirty) return rebuildSlide(session, op.slideIndex)
-    const rendered = applyAutofitResize(
-      session,
-      op.slideIndex,
-      op.sourceId,
-      rebuildSlide(session, op.slideIndex),
-    )
-    return syncAutofitScale(session, op.slideIndex, op.sourceId, rendered)
+    return refitBoxes(session, op.slideIndex, refs, rebuildSlide(session, op.slideIndex), {
+      groupId: op.groupId,
+    })
   })
 
   // Shim over the canonical setFont op: one per_op transaction covers the whole
@@ -2027,29 +2157,53 @@ export function registerSlidesIpc(): void {
       italic: op.italic,
       underline: op.underline,
       color: op.color,
+      colorScheme: op.colorScheme,
       highlight: op.highlight,
+      cap: op.cap,
       letterSpacingPt: op.letterSpacingPt,
+      kernPt: op.kernPt,
+      underlineStyle: op.underlineStyle,
+      underlineColor: op.underlineColor,
+      strikeStyle: op.strikeStyle,
+      baselinePct: op.baselinePct,
+      latinFontFamily: op.latinFontFamily,
+      eaFontFamily: op.eaFontFamily,
+      csFontFamily: op.csFontFamily,
     }
     pushHistory(session)
     const r = journaledTxn(session, 'edit', {
       isolation: 'per_op',
-      ops: op.sourceIds.map((id) => ({
-        op: 'setFont',
-        target: { slide: op.slideIndex, el: id },
-        font,
-        ...(op.groupId ? { group: op.groupId } : {}),
-      })),
+      ops: textTargetOps(op).map((at) => ({ op: 'setFont', ...at, font })),
     })
     if (!r.applied) {
       session.undoStack.pop() // All non-text elements (images etc.): nothing happened, pop the just-pushed history
       return null
     }
-    let rendered = rebuildSlide(session, op.slideIndex)
-    for (const id of op.sourceIds) {
-      rendered = applyAutofitResize(session, op.slideIndex, id, rendered)
-      rendered = syncAutofitScale(session, op.slideIndex, id, rendered)
+    return refitTargets(session, op)
+  })
+
+  ipcMain.handle('slides:set-text-language', (e, op: SetTextLanguageOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const { slides } = session.opened.deck
+    const edits = textLanguageEdits(slides, op)
+    if (!edits.length) return null
+    const touched = new Set(edits.map((edit) => edit.target!.slide as number))
+    pushHistory(session)
+    // per_op keeps a copy of the slide for every edit: only when one object will not take it
+    const all = journaledTxn(session, 'edit', { ops: edits })
+    if (
+      !all.applied &&
+      !journaledTxn(session, 'edit', { isolation: 'per_op', ops: edits }).applied
+    ) {
+      session.undoStack.pop()
+      return null
     }
-    return rendered
+    return buildSlideUpdate(
+      session,
+      slides.map((s) => s.path),
+      [...touched],
+    )
   })
 
   // Shim over the canonical setParagraphFormat op (same per_op selection semantics as setFont).
@@ -2067,21 +2221,22 @@ export function registerSlidesIpc(): void {
       bulletSizePct: op.bulletSizePct,
       bulletColor: op.bulletColor,
       lineSpacingPct: op.lineSpacingPct,
+      lineSpacingPt: op.lineSpacingPt,
+      marLEmu: op.marLEmu,
+      indentEmu: op.indentEmu,
       spaceBeforePt: op.spaceBeforePt,
       spaceAfterPt: op.spaceAfterPt,
       align: op.align,
       rtl: op.rtl,
+      eaLnBrk: op.eaLnBrk,
+      latinLnBrk: op.latinLnBrk,
+      hangingPunct: op.hangingPunct,
       indentDelta: op.indentDelta,
     }
     pushHistory(session)
     const r = journaledTxn(session, 'edit', {
       isolation: 'per_op',
-      ops: op.sourceIds.map((id) => ({
-        op: 'setParagraphFormat',
-        target: { slide: op.slideIndex, el: id },
-        format,
-        ...(op.groupId ? { group: op.groupId } : {}),
-      })),
+      ops: textTargetOps(op).map((at) => ({ op: 'setParagraphFormat', ...at, format })),
     })
     if (!r.applied) {
       session.undoStack.pop()
@@ -2089,15 +2244,11 @@ export function registerSlidesIpc(): void {
     }
     if (op.indentDelta) {
       // Level changes affect inherited defaults; bake into bytes then reparse
+      const refs = lastingRefs(session.opened.deck.slides[op.slideIndex], op.sourceIds)
       materializeSlide(session.opened, op.slideIndex)
-      return rebuildSlide(session, op.slideIndex)
+      return refitBoxes(session, op.slideIndex, refs, rebuildSlide(session, op.slideIndex))
     }
-    let rendered = rebuildSlide(session, op.slideIndex)
-    for (const id of op.sourceIds) {
-      rendered = applyAutofitResize(session, op.slideIndex, id, rendered)
-      rendered = syncAutofitScale(session, op.slideIndex, id, rendered)
-    }
-    return rendered
+    return refitTargets(session, op)
   })
 
   // px→EMU (inverting the viewport scale) for one setTransform. In-group editing: the
@@ -2157,6 +2308,19 @@ export function registerSlidesIpc(): void {
     // transformPreview (later frames would skip pushHistory and the eventual commit
     // would lose its undo step) and must not clear the redo stack.
     if (runTxn(session.opened, { dryRun: true, ops: [payload] }).failures?.length) return null
+    const sizeOf = (): string => {
+      const s = session.opened.deck.slides[op.slideIndex]
+      const el = op.groupId
+        ? s && findGroupChild(s, op.groupId, resolveGroupChildId(s, op.groupId, op.sourceId))?.child
+        : s?.elements.find((x) => matchesElementRef(x, op.sourceId))
+      return el ? `${el.transform.offset.cx}x${el.transform.offset.cy}` : ''
+    }
+    // The preview frames of a gesture have already put the new size into the model
+    const before = session.transformPreview ? '' : sizeOf()
+    if (before) session.previewFrom = parseInt(before, 10)
+    // The text of a table grows once, at the end: whole points would add up to nothing on the way
+    const grown = op.scaleText && !op.preview && payload.box.cx / (session.previewFrom || Infinity)
+    const ops = [grown ? { ...payload, scaleText: Math.min(100, Math.max(0.01, grown)) } : payload]
     // Undo semantics for preview gestures: one whole drag = one undo step.
     // The first preview pushes a pre-gesture snapshot; later previews and the final commit do not.
     let pushed = false
@@ -2176,9 +2340,7 @@ export function registerSlidesIpc(): void {
     }
     // Journal only the settled commit: preview frames would flood the ring with
     // intermediate boxes (undo coalesces the gesture the same way via transformPreview).
-    const r = op.preview
-      ? runTxn(session.opened, { ops: [payload] })
-      : journaledTxn(session, 'edit', { ops: [payload] })
+    const r = op.preview ? runTxn(session.opened, { ops }) : journaledTxn(session, 'edit', { ops })
     if (!r.applied) {
       // Apply-time failure (e.g. a group-child slice that validation cannot see):
       // unwind everything this call did, including the preview flag it set — a stuck
@@ -2193,7 +2355,9 @@ export function registerSlidesIpc(): void {
       }
       return null
     }
-    return rebuildSlide(session, op.slideIndex)
+    const rendered = rebuildSlide(session, op.slideIndex)
+    if (op.preview || sizeOf() === before) return rendered
+    return refitBoxes(session, op.slideIndex, [op.sourceId], rendered, { groupId: op.groupId })
   })
 
   // Escape mid-resize: the preview frames live in the model and their undo snapshot is the
@@ -2211,7 +2375,7 @@ export function registerSlidesIpc(): void {
     return rebuildSlide(session, op.slideIndex)
   })
 
-  // A multi-selection nudge/rotate: every item commits exactly like edit-transform,
+  // An arrow-key nudge or a multi-selection rotate: every item commits exactly like edit-transform,
   // the whole batch is one undo step (PowerPoint undoes the action, not each shape).
   ipcMain.handle('slides:edit-transform-multi', (e, op: EditTransformMultiOp) => {
     const session = sessions.get(e.sender.id)
@@ -2223,8 +2387,15 @@ export function registerSlidesIpc(): void {
       ops.push(payload)
     }
     if (!ops.length) return null
-    const r = sessionTxn(session, { ops })
-    return r ? rebuildSlide(session, op.slideIndex) : null
+    const ids = op.items.map((item) => item.sourceId)
+    const r = op.nudge
+      ? nudgeTxn(session, [op.nudge, op.slideIndex, ...ids].join(' '), { ops })
+      : sessionTxn(session, { ops })
+    if (!r) return null
+    const rendered = rebuildSlide(session, op.slideIndex)
+    if (!op.resized) return rendered
+    const { groupId } = op.items[0]!
+    return refitBoxes(session, op.slideIndex, ids, rendered, groupId ? { groupId } : {})
   })
 
   // Connector endpoint drag: box+flip re-derived from the two endpoints;
@@ -2304,19 +2475,12 @@ export function registerSlidesIpc(): void {
       return { error: r.failures?.[0]?.error ?? 'the transaction could not be applied' }
     }
     let rendered = rebuildSlide(session, op.slideIndex)
-    for (const rec of r.records ?? []) {
-      const o = rec.op
-      const id = o.target?.el
-      if (!id || o.group || !rendered) continue
-      if (o.op === 'setText') {
-        // Level changes rematerialized inside the op; autofit would fight the reparse
-        if ((rec.after as { levelDirty?: boolean } | undefined)?.levelDirty) continue
-        rendered = applyAutofitResize(session, op.slideIndex, id, rendered)
-        rendered = syncAutofitScale(session, op.slideIndex, id, rendered)
-      } else if (o.op === 'setFont' || o.op === 'setParagraphFormat') {
-        rendered = applyAutofitResize(session, op.slideIndex, id, rendered)
-        rendered = syncAutofitScale(session, op.slideIndex, id, rendered)
-      }
+    for (const { op: o } of r.records ?? []) {
+      if (o.op !== 'setText' && o.op !== 'setFont' && o.op !== 'setParagraphFormat') continue
+      if (!o.target?.el) continue
+      rendered = refitBoxes(session, op.slideIndex, [o.target.el], rendered, {
+        ...(o.group ? { groupId: String(o.group) } : {}),
+      })
     }
     return rendered ? { slide: rendered } : null
   })
@@ -2577,9 +2741,9 @@ export function registerSlidesIpc(): void {
         inheritTemplateSelection(old, replaceSession)
         // the same tab's document: an untitled deck keeps its recovery slot
         if (old && !old.path && old.recoveryId) replaceSession.recoveryId = old.recoveryId
-        sessions.set(e.sender.id, replaceSession)
         // Re-point windows that shared the old session, or they diverge onto a dead deck
-        if (old) for (const id of attachedIds(old)) sessions.set(id, replaceSession)
+        for (const id of [e.sender.id, ...(old ? attachedIds(old) : [])])
+          showDeck(id, replaceSession)
         nameGeneratedDeck(replaceSession, deckName)
         scheduleDeckBroadcast(replaceSession)
         return {
@@ -2596,14 +2760,14 @@ export function registerSlidesIpc(): void {
 
   ipcMain.handle(
     'slides:new-blank',
-    async (e, fitWidthPx: number, size?: unknown): Promise<OpenResult> => {
+    async (e, fitWidthPx: number, size?: unknown, grid?: unknown): Promise<OpenResult> => {
       // the second pane of an untitled deck the shell split (decision 0228): the deck itself,
       // not a new one, as a saved deck's second pane attaches by its path
       const from = sessionShares.get(e.sender.id)
       sessionShares.delete(e.sender.id)
       const shared = from === undefined ? undefined : sessions.get(from)
       if (shared) {
-        sessions.set(e.sender.id, shared)
+        showDeck(e.sender.id, shared)
         scheduleHistoryNotify(shared)
         return {
           path: shared.path,
@@ -2612,13 +2776,16 @@ export function registerSlidesIpc(): void {
           defaultFont: deckDefaultFont(shared.opened),
         }
       }
-      const opened = await openPptx(await createBlankPptx())
+      const opened = await openPptx(await createBlankPptx({ lang: uiLangTag() }))
       // the renderer's saved default size; anything a .pptx cannot store keeps the template
       const side = (v: unknown): v is number =>
         typeof v === 'number' && Number.isInteger(v) && v >= 914400 && v <= 51206400
       const s = size as { cx?: unknown; cy?: unknown } | undefined
       if (s && side(s.cx) && side(s.cy)) setSlideSize(opened, s.cx, s.cy)
-      sessions.set(e.sender.id, { path: '', opened, fitWidthPx, undoStack: [], redoStack: [] })
+      const g = grid as { snapToGrid?: unknown; gridSpacingEmu?: unknown } | undefined
+      if (g && typeof g.snapToGrid === 'boolean' && typeof g.gridSpacingEmu === 'number')
+        setViewSettings(opened, { snapToGrid: g.snapToGrid, gridSpacing: g.gridSpacingEmu })
+      showDeck(e.sender.id, { path: '', opened, fitWidthPx, undoStack: [], redoStack: [] })
       scheduleHistoryNotify(sessions.get(e.sender.id)!)
       return {
         path: '',
@@ -2666,6 +2833,120 @@ export function registerSlidesIpc(): void {
     return rebuilt ? { slide: rebuilt, sourceId: r.records![0]!.created![0]! } : null
   })
 
+  /** The op for an object drawn in the pixels of the canvas. */
+  const insertObjectOp = (
+    session: Session,
+    slide: Slide,
+    drawn: MasterInsertObjectOp,
+    target: OpTarget,
+  ): Op => {
+    const scale = drawn.fitWidthPx / (session.opened.deck.size.cx / EMU_PER_PX_96)
+    const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
+    const { kind, name, flipH, flipV, wrap } = drawn
+    const offset = {
+      x: toEmu(drawn.xPx),
+      y: toEmu(drawn.yPx),
+      cx: toEmu(drawn.wPx),
+      cy: toEmu(drawn.hPx),
+    }
+    const box = kind === 'textbox' ? newObject(session.opened, slide, { kind, offset, wrap }) : null
+    return {
+      op: 'insertObject',
+      target,
+      kind,
+      offset: box ? fitNewBox(session, box) : offset,
+      ...(name ? { name } : {}),
+      ...(flipH ? { flipH } : {}),
+      ...(flipV ? { flipV } : {}),
+      ...(wrap ? { wrap } : {}),
+    }
+  }
+
+  ipcMain.handle('slides:insert-object', (e, op: InsertObjectOp) => {
+    const session = sessions.get(e.sender.id)
+    const at = session?.opened.deck.slides[op.slideIndex]
+    if (!session || !at) return null
+    const r = sessionTxn(session, {
+      ops: [insertObjectOp(session, at, op, { slide: op.slideIndex })],
+    })
+    const slide = r && rebuildSlide(session, op.slideIndex)
+    return slide ? { slide, sourceId: r.records![0]!.created![0]! } : null
+  })
+
+  ipcMain.handle('slides:new-object-look', (e, slideIndex: number | null, kind: string) => {
+    const session = sessions.get(e.sender.id)
+    const slide =
+      slideIndex == null ? session?.masterEdit?.slide : session?.opened.deck.slides[slideIndex]
+    if (!session || !slide) return null
+    const offset = { x: 0, y: 0, cx: 914400, cy: 914400 }
+    const el = newObject(session.opened, slide, { kind, offset })
+    if (!el) return null
+    const alone = { ...slide, elements: [el], decorations: [] }
+    const { nodes } = buildRenderSlide(alone, session.opened.deck.size, {
+      fitWidthPx: session.fitWidthPx,
+      media: makeMediaResolver(session.opened, slide.path),
+      metrics: getFontMetrics(session.opened),
+    })
+    return nodes[0]?.type === 'shape' ? nodes[0] : null
+  })
+
+  ipcMain.handle('slides:set-object-default', (e, slideIndex: number, sourceId: string) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return false
+    const target = { slide: slideIndex, el: sourceId }
+    if (!sessionTxn(session, { ops: [{ op: 'setObjectDefault', target }] })) return false
+    markMetaDirty(session)
+    return true
+  })
+
+  ipcMain.handle('slides:insert-equation', (e, op: InsertEquationOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const scale = op.fitWidthPx / (session.opened.deck.size.cx / EMU_PER_PX_96)
+    const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
+    const r = sessionTxn(session, {
+      ops: [
+        {
+          op: 'insertEquation',
+          target: { slide: op.slideIndex },
+          latex: op.latex,
+          box: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
+        },
+      ],
+    })
+    if (!r) return null
+    const sourceId = r.records![0]!.created![0]!
+    const drawn = rebuildSlide(session, op.slideIndex)
+    // PowerPoint fits the box to the equation and leaves it centred where the box was asked for
+    refitBoxes(session, op.slideIndex, [sourceId], drawn)
+    const el = session.opened.deck.slides[op.slideIndex]?.elements.find((x) =>
+      matchesElementRef(x, sourceId),
+    )
+    if (el) {
+      const { offset } = el.transform
+      const x = Math.round(toEmu(op.xPx + op.wPx / 2) - offset.cx / 2)
+      const y = Math.round(toEmu(op.yPx + op.hPx / 2) - offset.cy / 2)
+      el.transform = { ...el.transform, offset: { ...offset, x, y } }
+      el.dirtyTransform = true
+    }
+    const slide = rebuildSlide(session, op.slideIndex)
+    return slide ? { slide, sourceId } : null
+  })
+
+  ipcMain.handle('slides:equation-latex', (e, at: EquationRef) => {
+    const slide = sessions.get(e.sender.id)?.opened.deck.slides[at.slideIndex]
+    if (!slide) return null
+    const el = at.groupId
+      ? findGroupChild(slide, at.groupId, resolveGroupChildId(slide, at.groupId, at.sourceId))
+          ?.child
+      : slide.elements.find((x) => matchesElementRef(x, at.sourceId))
+    const text = at.cell
+      ? (el as TableElement | undefined)?.rows?.[at.cell.row]?.[at.cell.col]?.text
+      : (el as TextElement | undefined)?.text
+    const run = text?.paragraphs[at.para]?.runs[at.run]
+    return run?.rawXml ? equationLatex(run) : null
+  })
+
   // Shim over the canonical op (see @genoffice/pptx-ops): the op owns validation/mutation/journal;
   // the shim keeps session lookup, undo bookkeeping, and RenderSlide rebuilding.
   ipcMain.handle('slides:delete-element', (e, op: DeleteElementOp) => {
@@ -2697,36 +2978,31 @@ export function registerSlidesIpc(): void {
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
-  // Shim over the canonical setStroke op: pt→EMU/angle conversion is surface translation
-  // and stays here; validation/mutation/journal live in the op.
+  // pt→EMU/angle conversion is surface translation and stays here
+  const strokePatch = (stroke: StrokeEdit | null) => {
+    const { widthPt, gradient, ...asIs } = stroke ?? {}
+    return (
+      stroke && {
+        ...asIs,
+        ...(widthPt !== undefined ? { widthEmu: Math.round(widthPt * EMU_PER_PT) } : {}),
+        ...(gradient
+          ? { gradient: { stops: gradient.stops, angle: Math.round(gradient.angleDeg * 60000) } }
+          : {}),
+      }
+    )
+  }
+
+  // Shim over the canonical setStroke op; validation/mutation/journal live in the op.
   ipcMain.handle('slides:edit-stroke', (e, op: EditStrokeOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
-    const patch = op.stroke
-      ? {
-          color: op.stroke.color,
-          widthEmu: Math.round(op.stroke.widthPt * EMU_PER_PT),
-          ...(op.stroke.dash ? { dash: op.stroke.dash } : {}),
-          ...(op.stroke.cap ? { cap: op.stroke.cap } : {}),
-          ...(op.stroke.join ? { join: op.stroke.join } : {}),
-          ...(op.stroke.compound ? { compound: op.stroke.compound } : {}),
-          ...(op.stroke.gradient
-            ? {
-                gradient: {
-                  stops: op.stroke.gradient.stops,
-                  angle: Math.round(op.stroke.gradient.angleDeg * 60000),
-                },
-              }
-            : {}),
-        }
-      : null
     pushHistory(session)
     const r = journaledTxn(session, 'edit', {
       ops: [
         {
           op: 'setStroke',
           target: { slide: op.slideIndex, el: op.sourceId },
-          stroke: patch,
+          stroke: strokePatch(op.stroke),
           ...(op.groupId ? { group: op.groupId } : {}),
         },
       ],
@@ -2757,34 +3033,244 @@ export function registerSlidesIpc(): void {
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
+  const srcRectOps = (
+    session: Session,
+    slideIndex: number,
+    fitWidthPx: number | undefined,
+    items: EditPictureSrcRectsOp['items'],
+  ): TxnRequest['ops'] => {
+    const scale = fitWidthPx ? fitWidthPx / (session.opened.deck.size.cx / EMU_PER_PX_96) : 0
+    const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
+    return items.flatMap((item): TxnRequest['ops'] => {
+      const target = { slide: slideIndex, el: item.sourceId }
+      const box =
+        item.boxPx && scale
+          ? {
+              x: toEmu(item.boxPx.x),
+              y: toEmu(item.boxPx.y),
+              cx: toEmu(item.boxPx.w),
+              cy: toEmu(item.boxPx.h),
+            }
+          : null
+      if (!item.groupId) {
+        return [{ op: 'setPictureSrcRect', target, srcRect: item.srcRect, ...(box ? { box } : {}) }]
+      }
+      // a member: crop and frame go into its own bytes inside the group, the frame in its own axes
+      return [
+        {
+          op: 'setPictureSrcRect',
+          target,
+          group: item.groupId,
+          srcRect: item.srcRect,
+          ...(item.frame ? { frame: item.frame } : {}),
+        },
+      ]
+    })
+  }
+
   ipcMain.handle('slides:edit-picture-src-rect', (e, op: EditPictureSrcRectOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
-    let box: { x: number; y: number; cx: number; cy: number } | undefined
-    if (op.boxPx && op.fitWidthPx) {
-      const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-      const scale = op.fitWidthPx / baseWidthPx
-      const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
-      box = {
-        x: toEmu(op.boxPx.x),
-        y: toEmu(op.boxPx.y),
-        cx: toEmu(op.boxPx.w),
-        cy: toEmu(op.boxPx.h),
-      }
-    }
     const r = sessionTxn(session, {
-      ops: [
-        {
-          op: 'setPictureSrcRect',
-          target: { slide: op.slideIndex, el: op.sourceId },
-          srcRect: op.srcRect,
-          ...(box ? { box } : {}),
-        },
-      ],
+      ops: srcRectOps(session, op.slideIndex, op.fitWidthPx, [op]),
     })
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
+  ipcMain.handle('slides:edit-picture-src-rects', (e, op: EditPictureSrcRectsOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session || !Array.isArray(op.items) || op.items.length === 0) return null
+    const r = sessionTxn(session, {
+      ops: srcRectOps(session, op.slideIndex, op.fitWidthPx, op.items),
+    })
+    return r ? rebuildSlide(session, op.slideIndex) : null
+  })
+
+  // Both reparse the slide, so the answer names the object's new id
+  const reparsedEdit = (
+    e: Electron.IpcMainInvokeEvent,
+    slideIndex: number,
+    op: TxnRequest['ops'][number],
+  ) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const r = sessionTxn(session, { ops: [op] })
+    const rebuilt = r && rebuildSlide(session, slideIndex)
+    return rebuilt
+      ? { slide: rebuilt, sourceId: (r.records![0]!.after as { elementId: string }).elementId }
+      : null
+  }
+  ipcMain.handle('slides:format-picture', (e, op: FormatPictureOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    let patch = op.patch
+    if (op.sizeFromImage && patch.size) {
+      const { opened } = session
+      const el = opened.deck.slides[op.slideIndex]?.elements.find((x) => x.id === op.sourceId)
+      const natural =
+        el?.type === 'picture'
+          ? pictureNaturalSize(opened.archive.readBytes(el.mediaRef), (bytes) => {
+              try {
+                const s = nativeImage.createFromBuffer(Buffer.from(bytes)).getSize()
+                return s.width > 0 && s.height > 0 ? s : null
+              } catch {
+                return null
+              }
+            })
+          : null
+      if (natural) {
+        const cy = Math.round((patch.size.cx * natural.height) / natural.width)
+        patch = { ...patch, size: { cx: patch.size.cx, cy } }
+      }
+    }
+    const targets = op.targets ?? [{ sourceId: op.sourceId }]
+    const r = sessionTxn(session, {
+      ops: [
+        {
+          op: 'formatPicture',
+          target: { slide: op.slideIndex, el: targets[0]!.sourceId },
+          targets: targets.map((t) => ({
+            el: t.sourceId,
+            ...(t.groupId ? { group: t.groupId } : {}),
+            ...(t.baked ? { baked: t.baked } : {}),
+            ...(t.imageEffects !== undefined ? { imageEffects: t.imageEffects } : {}),
+          })),
+          patch,
+        },
+      ],
+    })
+    const rebuilt = r && rebuildSlide(session, op.slideIndex)
+    if (!rebuilt) return null
+    const after = r.records![0]!.after as {
+      elementId: string
+      targets: Array<{ elementId: string; groupId?: string }>
+    }
+    return {
+      slide: rebuilt,
+      sourceId: after.elementId,
+      targets: after.targets.map((t) => ({
+        sourceId: t.elementId,
+        ...(t.groupId ? { groupId: t.groupId } : {}),
+      })),
+    }
+  })
+  // The image a picture's effects are worked out from, and the effects it has now
+  ipcMain.handle('slides:picture-effect-source', (e, op: PictureTargetRef) => {
+    const session = sessions.get(e.sender.id)
+    const slide = session?.opened.deck.slides[op.slideIndex]
+    if (!session || !slide) return null
+    const el = op.groupId
+      ? findGroupMember(slide, op.groupId, op.sourceId)?.chain.at(-1)
+      : slide.elements.find((x) => x.id === op.sourceId)
+    if (!el || el.type !== 'picture') return null
+    const base = pictureEffectBase(el)
+    const bytes = session.opened.archive.readBytes(base.path)
+    const ext = base.path.split('.').pop()!.toLowerCase()
+    if (!bytes || !isSupportedImageExt(ext)) return null
+    return {
+      base64: Buffer.from(bytes).toString('base64'),
+      ext,
+      effects: base.burnIn ? null : (el.imgEffects ?? null),
+    }
+  })
+  ipcMain.handle('slides:compress-pictures', (e, op: CompressPicturesOp) => {
+    const session = sessions.get(e.sender.id)
+    const me = session?.masterEdit
+    if (!session) return null
+    const { opened } = session
+    // the open master is a live model: the swaps land on it, so its ids stay
+    const partOf = (partPath: string, page: boolean) => {
+      const slide = me?.partPath === partPath ? me.slide : parseMasterPart(opened.archive, partPath)
+      if (!slide) return []
+      const { elements, bodyPrefix, background } = slide
+      return [{ part: partPath, slide, elements, ...(page ? { bodyPrefix, background } : {}) }]
+    }
+    const handout = pageMasterPath(opened.archive, 'handout')
+    // the whole file takes its layouts, slide masters and handout master too; never the notes master
+    const parts = op.sourceIds
+      ? me
+        ? partOf(me.partPath, true)
+        : []
+      : [
+          ...listMasterParts(opened.archive).flatMap((p) => partOf(p.partPath, true)),
+          ...(handout ? partOf(handout, false) : []),
+        ]
+    const { ops, before, after } = compressOps(
+      [...opened.deck.slides, ...parts],
+      (path) => opened.archive.readBytes(path),
+      {
+        ...op,
+        // in Slide Master view the selection is on the open layout or master
+        ...(me ? { slideIndex: opened.deck.slides.length } : {}),
+        pageSize: opened.deck.size,
+      },
+      {
+        size: (bytes) => {
+          const image = nativeImage.createFromBuffer(Buffer.from(bytes))
+          return image.isEmpty() ? null : image.getSize()
+        },
+        dpi: (bytes) => imageDpiFromBytes(bytes),
+        opaque: (bytes) => {
+          const bgra = nativeImage.createFromBuffer(Buffer.from(bytes)).toBitmap()
+          for (let i = 3; i < bgra.length; i += 4) if (bgra[i] !== 255) return false
+          return bgra.length > 0
+        },
+        render: (bytes, plan, quality) => {
+          let image = nativeImage.createFromBuffer(Buffer.from(bytes))
+          if (plan.crop) image = image.crop(plan.crop)
+          image = image.resize({ ...plan.size, quality: 'best' })
+          return new Uint8Array(quality === null ? image.toPNG() : image.toJPEG(quality))
+        },
+      },
+    )
+    if (!ops.length) return { changed: 0, savedBytes: 0, slides: null }
+    // the ops name elements by the ids of this parse, so the same models take them
+    const touched = new Map(
+      parts
+        .filter((p) => ops.some((o) => 'part' in o.target && o.target.part === p.part))
+        .map((p) => [p.part, p.slide] as const),
+    )
+    const r = sessionTxn(session, { ops, ...(touched.size ? { parts: touched } : {}) })
+    if (!r) return null
+    if (touched.size) markMetaDirty(session)
+    const master = me
+      ? listMasterParts(session.opened.archive).flatMap((p) => {
+          const slide =
+            p.partPath === me.partPath
+              ? me.slide
+              : parseMasterPart(session.opened.archive, p.partPath)
+          if (!slide) return []
+          const rendered = buildRenderSlide(slide, session.opened.deck.size, {
+            fitWidthPx: session.fitWidthPx,
+            media: makeMediaResolver(session.opened),
+            metrics: getFontMetrics(),
+            now: new Date(),
+          })
+          return [{ partPath: p.partPath, slide: rendered }]
+        })
+      : undefined
+    return {
+      changed: ops.length,
+      savedBytes: Math.max(0, before - after),
+      slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
+      ...(touched.size ? { reparsed: true } : {}),
+      ...(master ? { master } : {}),
+    }
+  })
+  ipcMain.handle('slides:get-alt-text', (e, op: { slideIndex: number; sourceId: string }) => {
+    const el = sessions
+      .get(e.sender.id)
+      ?.opened.deck.slides[op.slideIndex]?.elements.find((x) => x.id === op.sourceId)
+    return el ? elementAltText(el) : ''
+  })
+
+  ipcMain.handle('slides:set-alt-text', (e, op: SetAltTextOp) =>
+    reparsedEdit(e, op.slideIndex, {
+      op: 'setElementAltText',
+      target: { slide: op.slideIndex, el: op.sourceId },
+      text: op.text,
+    }),
+  )
   ipcMain.handle('slides:group-elements', (e, op: GroupElementsOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
@@ -2869,7 +3355,7 @@ export function registerSlidesIpc(): void {
     } else {
       const common: Record<string, unknown> =
         op.kind === 'solid'
-          ? { kind: 'solid', color: op.color }
+          ? { kind: 'solid', ...(op.scheme ? { scheme: op.scheme } : { color: op.color }) }
           : op.kind === 'gradient'
             ? {
                 kind: 'gradient',
@@ -3036,21 +3522,7 @@ export function registerSlidesIpc(): void {
   ipcMain.handle('slides:edit-fill', (e, op: EditFillOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
-    const fill =
-      typeof op.fill === 'string'
-        ? op.fill
-        : {
-            stops: gradientStops(op.fill.gradient),
-            ...((pk) =>
-              pk
-                ? {
-                    path: pk,
-                    ...((ft) => (ft ? { fillTo: ft } : {}))(gradientFillTo(op.fill.gradient)),
-                  }
-                : { angle: Math.round((op.fill.gradient.angleDeg ?? 0) * 60000) })(
-              gradientPathKind(op.fill.gradient),
-            ),
-          }
+    const fill = fillPatch(op.fill)
     pushHistory(session)
     const r = journaledTxn(session, 'edit', {
       ops: [
@@ -3102,7 +3574,7 @@ export function registerSlidesIpc(): void {
       bundles.push(bundle)
     }
     const pngs = op.pngs?.length === bundles.length ? op.pngs : undefined
-    slideClipboard = { bundles, ...(pngs ? { pngs } : {}) }
+    copy(() => (slideClipboard = { bundles, ...(pngs ? { pngs } : {}) }))
     // Marker so plain ⌘V knows the latest copy was a slide (element copies / external copies overwrite it)
     clipboard.writeBuffer('io.genoffice.slides.slide', Buffer.from('1'))
     return true
@@ -3273,214 +3745,6 @@ export function registerSlidesIpc(): void {
     return { layouts, size: { ...session.opened.deck.size } }
   })
 
-  // ── Master edit view ───────────────────────────────────────────────
-  // Exception to the fidelity rule: only parts the user actively changed in master view are
-  // written back, using the same byte surgery as slides. Every commit writes the entry + fully
-  // reparses all slides — inheritance takes effect immediately, and each undo snapshot's
-  // (slides model, entries) pair stays self-consistent (rendering and file don't diverge after
-  // undo).
-  const buildMasterRenderSlide = (session: Session): RenderSlide | null => {
-    const me = session.masterEdit
-    if (!me) return null
-    return buildRenderSlide(me.slide, session.opened.deck.size, {
-      fitWidthPx: session.fitWidthPx,
-      media: makeMediaResolver(session.opened),
-      metrics: getFontMetrics(),
-    })
-  }
-
-  // Master edits run as part-addressed op transactions seeded with the live
-  // master slide: ops mutate me.slide itself (parse-time ids stay stable for
-  // the renderer's selection/editing state — a fresh parse would re-mint them)
-  // and the executor's flush serializes that same object to the entry.
-  const masterTxn = (session: Session, me: { partPath: string; slide: Slide }, op: Op) =>
-    sessionTxn(session, { ops: [op], parts: new Map([[me.partPath, me.slide]]) })
-
-  const masterEditDone = (session: Session): RenderSlide | null => {
-    markMetaDirty(session)
-    return buildMasterRenderSlide(session)
-  }
-
-  ipcMain.handle('slides:master-enter', (e, fitWidthPx: number): MasterEnterResult | null => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    session.fitWidthPx = fitWidthPx
-    const items: MasterEnterResult['items'] = []
-    for (const p of listMasterParts(session.opened.archive)) {
-      const slide = parseMasterPart(session.opened.archive, p.partPath)
-      if (!slide) continue
-      const rendered = buildRenderSlide(slide, session.opened.deck.size, {
-        fitWidthPx,
-        media: makeMediaResolver(session.opened),
-        metrics: getFontMetrics(),
-      })
-      items.push({ partPath: p.partPath, kind: p.kind, name: p.name, slide: rendered })
-      if (!session.masterEdit) session.masterEdit = { partPath: p.partPath, slide }
-    }
-    return items.length ? { items } : null
-  })
-
-  ipcMain.handle('slides:master-open', (e, partPath: string) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const slide = parseMasterPart(session.opened.archive, partPath)
-    if (!slide) return null
-    session.masterEdit = { partPath, slide }
-    return buildMasterRenderSlide(session)
-  })
-
-  ipcMain.handle('slides:master-close', (e) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    session.masterEdit = null
-    // Edits were materialized one by one; here we only fetch the full render tree
-    return buildAllRenderSlides(session.opened, session.fitWidthPx)
-  })
-
-  ipcMain.handle('slides:master-edit-text', (e, op: MasterEditTextOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const r = masterTxn(session, me, {
-      op: 'setText',
-      target: { part: me.partPath, el: op.sourceId },
-      paragraphs: op.paragraphs,
-    })
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  ipcMain.handle('slides:master-edit-transform', (e, op: MasterEditTransformOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const el = me.slide.elements.find((x) => x.id === op.sourceId)
-    if (!el) return null
-    const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-    const scale = op.fitWidthPx / baseWidthPx
-    const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
-    if (op.preview) {
-      // Previews are not persisted: mutate the live master slide only (the final
-      // commit at drag end goes through the op executor against the entry bytes)
-      if (!session.transformPreview) {
-        pushHistory(session)
-        session.transformPreview = true
-      }
-      el.transform = {
-        ...el.transform,
-        offset: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
-        rot: Math.round(op.rotationDeg * 60000),
-      }
-      return buildMasterRenderSlide(session)
-    }
-    const payload = {
-      op: 'setTransform',
-      target: { part: me.partPath, el: op.sourceId },
-      box: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
-      rotDeg: op.rotationDeg,
-    }
-    const seed = new Map([[me.partPath, me.slide]])
-    let r: TxnResult | null
-    if (session.transformPreview) {
-      // The gesture's first preview frame already pushed the undo step
-      session.transformPreview = false
-      const applied = journaledTxn(session, 'edit', { ops: [payload], parts: seed })
-      r = applied.applied ? applied : null
-    } else {
-      r = sessionTxn(session, { ops: [payload], parts: seed })
-    }
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  ipcMain.handle('slides:master-edit-fill', (e, op: MasterEditFillOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const fill =
-      typeof op.fill === 'string'
-        ? op.fill
-        : {
-            stops: gradientStops(op.fill.gradient),
-            ...((pk) =>
-              pk
-                ? {
-                    path: pk,
-                    ...((ft) => (ft ? { fillTo: ft } : {}))(gradientFillTo(op.fill.gradient)),
-                  }
-                : { angle: Math.round((op.fill.gradient.angleDeg ?? 0) * 60000) })(
-              gradientPathKind(op.fill.gradient),
-            ),
-          }
-    const r = masterTxn(session, me, {
-      op: 'setFill',
-      target: { part: me.partPath, el: op.sourceId },
-      fill,
-    })
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  ipcMain.handle('slides:master-edit-stroke', (e, op: MasterEditStrokeOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const r = masterTxn(session, me, {
-      op: 'setStroke',
-      target: { part: me.partPath, el: op.sourceId },
-      stroke: op.stroke
-        ? { color: op.stroke.color, widthEmu: Math.round(op.stroke.widthPt * EMU_PER_PT) }
-        : null,
-    })
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  ipcMain.handle('slides:master-delete-element', (e, op: MasterDeleteElementOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const r = masterTxn(session, me, {
-      op: 'deleteElement',
-      target: { part: me.partPath, el: op.sourceId },
-    })
-    if (!r) return null
-    return masterEditDone(session)
-  })
-
-  // Insert a text box / preset shape / line onto the current master or layout
-  // part. Pixel geometry converts like slides:add-element; the op is the same
-  // part-addressed addElement the slide path runs, so undo/journal/save all
-  // behave like the other master edits.
-  ipcMain.handle('slides:master-add-element', (e, op: MasterAddElementOp) => {
-    const session = sessions.get(e.sender.id)
-    const me = session?.masterEdit
-    if (!session || !me) return null
-    const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-    const scale = op.fitWidthPx / baseWidthPx
-    const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
-    const r = masterTxn(session, me, {
-      op: 'addElement',
-      target: { part: me.partPath },
-      kind: op.kind,
-      offset: { x: toEmu(op.xPx), y: toEmu(op.yPx), cx: toEmu(op.wPx), cy: toEmu(op.hPx) },
-      ...(op.paragraphs?.length ? { paragraphs: op.paragraphs as Paragraph[] } : {}),
-      ...(op.fillColor ? { fill: op.fillColor } : {}),
-      ...(op.stroke
-        ? {
-            stroke: {
-              color: op.stroke.color,
-              widthEmu: Math.round(op.stroke.widthPt * EMU_PER_PT),
-            },
-          }
-        : {}),
-      ...(op.bodyPr ? { bodyPr: op.bodyPr } : {}),
-    })
-    const sourceId = r?.records?.[0]?.created?.[0]
-    if (!r || !sourceId) return null
-    return { slide: masterEditDone(session), sourceId }
-  })
-
   ipcMain.handle('slides:edit-picture-opacity', (e, op: EditPictureOpacityOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
@@ -3641,27 +3905,6 @@ export function registerSlidesIpc(): void {
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
-  ipcMain.handle('slides:table-merge', (e, op: TableMergeIpcOp) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const r = sessionTxn(session, {
-      ops: [
-        {
-          op: 'tableMerge',
-          target: { slide: op.slideIndex, el: op.sourceId },
-          kind: op.kind,
-          row: op.row,
-          col: op.col,
-        },
-      ],
-    })
-    if (!r) return null
-    const rebuilt = rebuildSlide(session, op.slideIndex)
-    return rebuilt
-      ? { slide: rebuilt, sourceId: (r.records![0]!.after as { elementId: string }).elementId }
-      : null
-  })
-
   ipcMain.handle('slides:table-structure', (e, op: TableStructureIpcOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
@@ -3718,46 +3961,24 @@ export function registerSlidesIpc(): void {
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
 
-  ipcMain.handle('slides:set-table-col-width', (e, op: SetTableColWidthOp) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-    const scale = op.fitWidthPx / baseWidthPx
-    const r = sessionTxn(session, {
-      ops: [
-        {
-          op: 'setTableColWidth',
-          target: { slide: op.slideIndex, el: op.sourceId },
-          col: op.col,
-          wEmu: (op.wPx / scale) * EMU_PER_PX_96,
-        },
-      ],
-    })
-    return r ? rebuildSlide(session, op.slideIndex) : null
-  })
-
-  ipcMain.handle('slides:edit-table-style', (e, op: EditTableStyleOp) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return null
-    const slide = session.opened.deck.slides[op.slideIndex]
-    if (!slide) return null
-    // A reparse regenerates element ids: look up the new id by element index; the renderer uses it to keep the selection
-    const elIdx = slide.elements.findIndex((el) => matchesElementRef(el, op.sourceId))
-    pushHistory(session)
-    const { slideIndex, sourceId, ...style } = op
-    const r = journaledTxn(session, 'edit', {
-      ops: [{ op: 'setTableStyle', target: { slide: slideIndex, el: sourceId }, ...style }],
-    })
-    if (!r.applied) {
-      session.undoStack.pop()
-      return null
-    }
-    // The patch is written on anchor.originalXml; a materialize reparse is needed before it shows in the render model
-    const rebuilt = rebuildSlideWithReparse(session, op.slideIndex)
-    if (!rebuilt) return null
-    const newId = session.opened.deck.slides[op.slideIndex]?.elements[elIdx]?.id ?? null
-    return { slide: rebuilt, sourceId: newId }
-  })
+  ipcMain.handle(
+    'slides:set-table-cell-vert',
+    (e, op: Parameters<SlidesApi['setTableCellVert']>[0]) => {
+      const session = sessions.get(e.sender.id)
+      if (!session) return null
+      const r = sessionTxn(session, {
+        ops: [
+          {
+            op: 'setTableCellTextDirection',
+            target: { slide: op.slideIndex, el: op.sourceId },
+            cells: op.cells,
+            vert: op.vert,
+          },
+        ],
+      })
+      return r ? rebuildSlide(session, op.slideIndex) : null
+    },
+  )
 
   ipcMain.handle('slides:edit-chart', async (e, op: EditChartOp) => {
     const session = sessions.get(e.sender.id)
@@ -3830,25 +4051,7 @@ export function registerSlidesIpc(): void {
     return getChartElementData(slide, sourceId)
   })
 
-  // Selection Pane: show/hide (reparses the slide, so every element id changes) and rename
-  ipcMain.handle(
-    'slides:set-element-hidden',
-    (e, op: { slideIndex: number; sourceId: string; hidden: boolean }) => {
-      const session = sessions.get(e.sender.id)
-      if (!session) return null
-      const r = sessionTxn(session, {
-        ops: [
-          {
-            op: 'setElementHidden',
-            target: { slide: op.slideIndex, el: op.sourceId },
-            hidden: op.hidden,
-          },
-        ],
-      })
-      return r ? rebuildSlide(session, op.slideIndex) : null
-    },
-  )
-
+  // Selection Pane: rename (its other edits are in objects-ipc.ts)
   ipcMain.handle(
     'slides:set-element-name',
     (e, op: { slideIndex: number; sourceId: string; name: string }) => {
@@ -3984,82 +4187,56 @@ export function registerSlidesIpc(): void {
     return rebuildSlide(session, op.slideIndex)
   })
 
-  ipcMain.handle(
-    'slides:set-text-anchor',
-    (e, op: { slideIndex: number; sourceId: string; anchor: 'top' | 'middle' | 'bottom' }) => {
-      const session = sessions.get(e.sender.id)
-      if (!session) return null
-      const r = sessionTxn(session, {
-        ops: [
-          {
-            op: 'setTextAnchor',
-            target: { slide: op.slideIndex, el: op.sourceId },
-            anchor: op.anchor,
-          },
-        ],
-      })
-      return r ? rebuildSlide(session, op.slideIndex) : null
-    },
-  )
+  ipcMain.handle('slides:set-text-anchor', (e, op: Parameters<SlidesApi['setTextAnchor']>[0]) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const r = sessionTxn(session, {
+      ops: textTargetOps({ ...op, sourceIds: op.sourceIds ?? [op.sourceId] }).map((at) => ({
+        op: 'setTextAnchor',
+        ...at,
+        anchor: op.anchor,
+      })),
+    })
+    return r ? rebuildSlide(session, op.slideIndex) : null
+  })
 
   ipcMain.handle(
     'slides:set-text-body-props',
-    (
-      e,
-      op: {
-        slideIndex: number
-        sourceId: string
-        props: {
-          vert?: 'horz' | 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
-          autofit?: 'none' | 'shrink' | 'resize'
-          insets?: Partial<{ l: number; t: number; r: number; b: number }>
-          wrap?: boolean
-        }
-      },
-    ) => {
+    (e, op: Parameters<SlidesApi['setTextBodyProps']>[0]) => {
       const session = sessions.get(e.sender.id)
       if (!session) return null
+      const targets = op.targets ?? [{ sourceId: op.sourceId }]
+      const at = {
+        slideIndex: op.slideIndex,
+        sourceIds: targets.filter((t) => !t.groupId).map((t) => t.sourceId),
+        members: targets.filter((t): t is Required<ElementTarget> => !!t.groupId),
+      }
       const r = sessionTxn(session, {
-        ops: [
-          {
-            op: 'setTextBodyProps',
-            target: { slide: op.slideIndex, el: op.sourceId },
-            props: op.props,
-          },
-        ],
+        ops: textTargetOps(at).map((o) => ({ op: 'setTextBodyProps', ...o, props: op.props })),
       })
       if (!r) return null
-      // Autofit must take effect immediately on toggle, not only on the next text edit:
-      // 'resize' fits the shape height to the content now, 'shrink' runs the ladder and
-      // writes the used fontScale back into bodyPr (a bare <a:normAutofit/> opens at
-      // 100% in PowerPoint). Insets/wrap/vert changes re-fit under the same rules.
-      const rendered = applyAutofitResize(
-        session,
-        op.slideIndex,
-        op.sourceId,
-        rebuildSlide(session, op.slideIndex),
-      )
-      return syncAutofitScale(session, op.slideIndex, op.sourceId, rendered)
+      // Autofit takes effect as soon as it is chosen, not at the next text edit; insets, wrapping,
+      // columns and direction change the room text has, so they refit the box too
+      return refitTargets(session, at)
     },
   )
 
-  ipcMain.handle(
-    'slides:set-effects',
-    (e, op: { slideIndex: number; sourceId: string; effects: SetEffectsPatch }) => {
-      const session = sessions.get(e.sender.id)
-      if (!session) return null
-      const r = sessionTxn(session, {
-        ops: [
-          {
-            op: 'setEffects',
-            target: { slide: op.slideIndex, el: op.sourceId },
-            effects: op.effects,
-          },
-        ],
-      })
-      return r ? rebuildSlide(session, op.slideIndex) : null
-    },
-  )
+  ipcMain.handle('slides:set-effects', (e, op: SetEffectsOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const targets = op.targets ?? [{ sourceId: op.sourceId }]
+    const r = sessionTxn(session, {
+      // one member that takes no effects does not hold back the rest of the selection
+      ...(targets.length > 1 ? { isolation: 'per_op' as const } : {}),
+      ops: targets.map((t) => ({
+        op: 'setEffects',
+        target: { slide: op.slideIndex, el: t.sourceId },
+        effects: op.effects,
+        ...(t.groupId ? { group: t.groupId } : {}),
+      })),
+    })
+    return r ? rebuildSlide(session, op.slideIndex) : null
+  })
 
   // Our marker still present = the last copy came from this app -> use internal element paste
   // (on macOS custom formats don't appear in availableFormats, so check via readBuffer)
@@ -4071,21 +4248,34 @@ export function registerSlidesIpc(): void {
     }
   }
 
-  ipcMain.handle('slides:clipboard-external', () => {
-    if (slideClipboard && clipboardMarker('io.genoffice.slides.slide')) return { kind: 'slide' }
-    if (elementClipboard && elementClipboardMarkerMatches(elementClipboard.token))
-      return { kind: 'internal' }
-    const img = clipboard.readImage()
-    if (!img.isEmpty()) return { kind: 'image', base64: img.toPNG().toString('base64'), ext: 'png' }
-    const text = clipboard.readText()
-    if (text.trim()) return { kind: 'text', text }
+  const ownSlideCopy = () => !!slideClipboard && clipboardMarker('io.genoffice.slides.slide')
+  const ownElementCopy = () =>
+    !!elementClipboard && elementClipboardMarkerMatches(elementClipboard.token)
+
+  ipcMain.handle('slides:clipboard-external', (_e, only?: 'image' | 'text') => {
+    if (!only && ownSlideCopy()) return { kind: 'slide' }
+    if (!only && ownElementCopy()) return { kind: 'internal' }
+    if (only !== 'text') {
+      const img = clipboard.readImage()
+      if (!img.isEmpty())
+        return { kind: 'image', base64: img.toPNG().toString('base64'), ext: 'png' }
+    }
+    if (only !== 'image') {
+      const text = clipboard.readText()
+      if (text.trim()) return { kind: 'text', text }
+    }
     return { kind: 'none' }
   })
 
+  ipcMain.handle('slides:clipboard-contents', (): ClipboardContents => ({
+    source: ownSlideCopy() ? 'slide' : ownElementCopy() ? 'elements' : 'external',
+    image: !clipboard.readImage().isEmpty(),
+    text: clipboard.readText().trim().length > 0,
+  }))
+
   // Menu-enable probe: is there anything a paste would act on? (no image decode)
   ipcMain.handle('slides:clipboard-probe', () => {
-    if (slideClipboard && clipboardMarker('io.genoffice.slides.slide')) return true
-    if (elementClipboard && elementClipboardMarkerMatches(elementClipboard.token)) return true
+    if (ownSlideCopy() || ownElementCopy()) return true
     if (clipboard.availableFormats().some((f) => f.startsWith('image/'))) return true
     return clipboard.readText().trim().length > 0
   })
@@ -4101,12 +4291,8 @@ export function registerSlidesIpc(): void {
       .map((el) => copyElementData(session.opened, slide, el))
     if (items.length) {
       const token = isElementClipboardToken(op.clipboardToken) ? op.clipboardToken : randomUUID()
-      elementClipboard = {
-        items,
-        cascade: newPasteCascade(op.cut ? null : pageKey(e.sender.id, op.slideIndex)),
-        token,
-        senderId: e.sender.id,
-      }
+      const cascade = newPasteCascade(op.cut ? null : pageKey(e.sender.id, op.slideIndex))
+      copy(() => (elementClipboard = { items, cascade, token, senderId: e.sender.id }))
       // Write our marker to the OS clipboard: an external copy overwrites it, so at paste time it tells whether internal or external is newer
       clipboard.writeBuffer(ELEMENT_CLIPBOARD_FORMAT, Buffer.from(token))
     }
@@ -4474,42 +4660,6 @@ export function registerSlidesIpc(): void {
     },
   )
 
-  // Double-click playback: read the media bytes of an audio/video element (embedded converts to dataUrl, external links return as-is)
-  const AV_MIME: Record<string, string> = {
-    mp4: 'video/mp4',
-    m4v: 'video/mp4',
-    // Chromium refuses to even load video/quicktime, but demuxes QuickTime bytes
-    // fine through the ISO-BMFF path when served as video/mp4
-    mov: 'video/mp4',
-    webm: 'video/webm',
-    avi: 'video/x-msvideo',
-    mp3: 'audio/mpeg',
-    wav: 'audio/wav',
-    m4a: 'audio/mp4',
-    aac: 'audio/aac',
-    ogg: 'audio/ogg',
-  }
-  ipcMain.handle('slides:media-data', (e, slideIndex: number, sourceId: string) => {
-    const session = sessions.get(e.sender.id)
-    const slide = session?.opened.deck.slides[slideIndex]
-    if (!session || !slide) return null
-    const el = slide.elements.find((x) => x.id === sourceId)
-    if (!el || el.type !== 'picture') return null
-    const media = (
-      el as { media?: { kind: 'video' | 'audio'; target?: string; external?: boolean } }
-    ).media
-    if (!media?.target) return null
-    if (media.external) return { kind: media.kind, dataUrl: media.target }
-    const bytes = session.opened.archive.readBytes(media.target)
-    if (!bytes) return null
-    const ext = media.target.split('.').pop()?.toLowerCase() ?? ''
-    const mime = AV_MIME[ext] ?? (media.kind === 'video' ? 'video/mp4' : 'audio/mpeg')
-    return {
-      kind: media.kind,
-      dataUrl: `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`,
-    }
-  })
-
   // Media recorded by the renderer (screen-recording webm) or dropped on the canvas: placed like an inserted file
   ipcMain.handle('slides:add-media-bytes', async (event, op: AddMediaBytesOp) => {
     const session = sessions.get(event.sender.id)
@@ -4684,8 +4834,8 @@ export function registerSlidesIpc(): void {
       session.undoStack.pop()
       return { error: r.failures?.[0]?.error ?? 'applyTheme failed' }
     }
-    const after = r.records![0]!.after as { patched: number; remapped: number }
-    if (after.patched === 0 && after.remapped === 0) {
+    const after = r.records![0]!.after as { patched: number }
+    if (after.patched === 0) {
       // Nothing matched the spec; the op only baked pending edits — not an undo step
       session.undoStack.pop()
       return null
@@ -4700,6 +4850,31 @@ export function registerSlidesIpc(): void {
     return buildAllRenderSlides(session.opened, op.fitWidthPx)
   })
 
+  ipcMain.handle('slides:list-replaceable-fonts', (e) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return []
+    return listReplaceableFonts(session.opened, session.opened.deck.slides.map(patchSlideXml))
+  })
+
+  // Entry surgery like apply-theme: the deck reparses in memory so resolved fonts refresh
+  ipcMain.handle('slides:replace-font', (e, op: ReplaceFontOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const payload = { op: 'replaceFont', from: op.from, to: op.to }
+    const plan = runTxn(session.opened, { ops: [payload], dryRun: true })
+    if (plan.failures?.length) return { error: plan.failures[0]!.error }
+    pushHistory(session)
+    const r = journaledTxn(session, 'edit', { ops: [payload] })
+    if (!r.applied) {
+      session.undoStack.pop()
+      return { error: r.failures?.[0]?.error ?? 'replaceFont failed' }
+    }
+    session.opened = reparseDeck(session.opened)
+    markMetaDirty(session)
+    session.fitWidthPx = op.fitWidthPx
+    return buildAllRenderSlides(session.opened, op.fitWidthPx)
+  })
+
   ipcMain.handle('slides:set-transition', (e, op: SetTransitionOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return false
@@ -4708,21 +4883,136 @@ export function registerSlidesIpc(): void {
       op.slideIndex === -1 ? slides.map((_, i) => i) : slides[op.slideIndex] ? [op.slideIndex] : []
     if (idxs.length === 0) return false
     const r = sessionTxn(session, {
-      ops: idxs.map((i) => ({ op: 'setTransition', target: { slide: i }, kind: op.kind })),
+      ops: idxs.map((i) => ({
+        op: 'setTransition',
+        target: { slide: i },
+        kind: op.kind,
+        ...(op.variant ? { variant: op.variant } : {}),
+      })),
     })
     return r !== null
   })
 
-  ipcMain.handle('slides:get-transition', (e, slideIndex: number) => {
-    const session = sessions.get(e.sender.id)
-    const slide = session?.opened.deck.slides[slideIndex]
-    return slide ? getSlideTransition(slide) : 'none'
+  // left out for a slide without one
+  const transitionSound = (slide: Slide): { sound?: TransitionSound } => {
+    const sound = readSlideTransitionSoundXml(slide.bodySuffix)
+    if (sound.kind === 'none') return {}
+    return {
+      sound:
+        sound.kind === 'file'
+          ? { kind: 'file', name: sound.name, loop: sound.loop }
+          : { kind: 'stop' },
+    }
+  }
+
+  ipcMain.handle('slides:get-transition-info', (e, slideIndex: number): TransitionInfo => {
+    const slide = sessions.get(e.sender.id)?.opened.deck.slides[slideIndex]
+    return slide
+      ? {
+          kind: getSlideTransition(slide),
+          ...getSlideTransitionOptions(slide),
+          advanceMs: getSlideAdvanceTime(slide),
+          ...transitionSound(slide),
+        }
+      : { kind: 'none', variant: null, durationMs: null, advanceOnClick: true, advanceMs: null }
   })
 
-  // Saved auto-advance times per page (read only; the show's "use saved timings" mode)
-  ipcMain.handle('slides:get-advance-times', (e): Array<number | null> => {
+  ipcMain.handle('slides:get-show-timings', (e): ShowTiming[] =>
+    (sessions.get(e.sender.id)?.opened.deck.slides ?? []).map((slide) => {
+      const { advanceOnClick, ...options } = getSlideTransitionOptions(slide)
+      const called = mediaCallSpids(slide)
+      const narration = new Set(narrationSpids(slide))
+      const targets = called.length ? animTargets(slide) : null
+      const hidden = hiddenMediaIds(slide)
+      return {
+        advanceMs: getSlideAdvanceTime(slide),
+        advanceOnClick,
+        transition: { kind: getSlideTransition(slide), ...options },
+        ...transitionSound(slide),
+        ...(targets
+          ? { mediaCallIds: called.flatMap((spid) => targets.get(spid)?.el.id ?? []) }
+          : {}),
+        ...(hidden.length ? { hiddenMediaIds: hidden } : {}),
+        ...(narration.size
+          ? {
+              narrationIds: slide.elements
+                .filter((el) => narration.has(elementSpid(el) ?? -1))
+                .map((el) => el.id),
+            }
+          : {}),
+      }
+    }),
+  )
+
+  ipcMain.handle('slides:set-transition-options', (e, op: SetTransitionOptionsOp) => {
     const session = sessions.get(e.sender.id)
-    return session ? session.opened.deck.slides.map((slide) => getSlideAdvanceTime(slide)) : []
+    if (!session?.opened.deck.slides[op.slideIndex]) return false
+    const target = { slide: op.slideIndex }
+    const { variant, durationMs, advanceOnClick, advanceMs } = op
+    const r = sessionTxn(session, {
+      ops: [
+        ...(variant !== undefined || durationMs !== undefined || advanceOnClick !== undefined
+          ? [{ op: 'setTransitionOptions', target, variant, durationMs, advanceOnClick }]
+          : []),
+        ...(advanceMs !== undefined ? [{ op: 'setAdvanceTime', target, ms: advanceMs }] : []),
+      ],
+    })
+    return r !== null
+  })
+
+  ipcMain.handle('slides:apply-transition-to-all', (e, slideIndex: number) => {
+    const session = sessions.get(e.sender.id)
+    const slides = session?.opened.deck.slides
+    // no other slide to give it to: nothing is written, and the caller is told so
+    if (!session || !slides?.[slideIndex] || slides.length < 2) return false
+    // copied as the file has it, so a direction the model does not list stays what it is
+    const r = sessionTxn(session, {
+      ops: slides.flatMap((_, i) =>
+        i === slideIndex ? [] : [{ op: 'copyTransition', target: { slide: i }, from: slideIndex }],
+      ),
+    })
+    return r !== null
+  })
+
+  ipcMain.handle('slides:set-transition-sound', (e, op: SetTransitionSoundOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session?.opened.deck.slides[op.slideIndex]) return false
+    const r = sessionTxn(session, {
+      ops: [
+        {
+          op: 'setTransitionSound',
+          target: { slide: op.slideIndex },
+          ...(op.sound !== undefined ? { sound: op.sound } : { loop: op.loop }),
+        },
+      ],
+    })
+    return r !== null
+  })
+
+  ipcMain.handle('slides:pick-sound-file', async (_e, title: string) => {
+    const r = await showOpenDialogWithMemory(dialog, dialogParent(), {
+      title,
+      properties: ['openFile' as const],
+      filters: [{ name: 'WAV', extensions: ['wav'] }],
+    })
+    if (r.canceled || !r.filePaths[0]) return null
+    const bytes = await readFile(r.filePaths[0])
+    return { name: basename(r.filePaths[0]), wavBase64: bytes.toString('base64') }
+  })
+
+  const soundUrl = (bytes: Uint8Array, ext: string): string =>
+    `data:${AV_MIME[ext] ?? 'audio/wav'};base64,${Buffer.from(bytes).toString('base64')}`
+
+  ipcMain.handle('slides:get-transition-sound-url', (e, slideIndex: number) => {
+    const session = sessions.get(e.sender.id)
+    const bytes = session && readSlideTransitionSoundBytes(session.opened, slideIndex)
+    return bytes ? soundUrl(bytes, 'wav') : null
+  })
+
+  ipcMain.handle('slides:get-effect-sound-url', (e, slideIndex: number, rId: string) => {
+    const session = sessions.get(e.sender.id)
+    const sound = session && readSlideSoundBytes(session.opened, slideIndex, rId)
+    return sound ? soundUrl(sound.bytes, sound.ext) : null
   })
 
   // Rehearsal timing save: batch-write each page's auto-advance time (<p:transition advTm>, ms)
@@ -4743,15 +5033,7 @@ export function registerSlidesIpc(): void {
   })
 
   // ── Shape animations (<p:timing>; the spid <-> temporary element id mapping happens here) ──
-  ipcMain.handle('slides:get-animations', (e, slideIndex: number): AnimationItem[] => {
-    const session = sessions.get(e.sender.id)
-    const slide = session?.opened.deck.slides[slideIndex]
-    if (!slide) return []
-    const bySpid = new Map<number, (typeof slide.elements)[number]>()
-    for (const el of slide.elements) {
-      const spid = elementSpid(el)
-      if (spid != null && !bySpid.has(spid)) bySpid.set(spid, el)
-    }
+  const playItems = (session: Session, slide: Slide, slideIndex: number): AnimationItem[] => {
     const typeLabel: Record<string, string> = {
       text: tm('labelTextBox'),
       shape: tm('labelShape'),
@@ -4761,25 +5043,36 @@ export function registerSlidesIpc(): void {
       chart: tm('labelChart'),
       passthrough: tm('labelObject'),
     }
-    const out: AnimationItem[] = []
-    for (const a of getSlideAnimations(slide)) {
-      const el = bySpid.get(a.spid)
-      if (!el) continue // Leftover animations whose target shape was deleted are not echoed back
-      out.push({
-        sourceId: el.id,
-        targetName: el.name || typeLabel[el.type] || tm('labelObject'),
-        effect: a.effect,
-        trigger: a.trigger,
-        durationMs: a.durationMs,
-        delayMs: a.delayMs,
-        // a modelled directional effect carries its own direction; a top wipe must not
-        // come back to the player as a bare 'wipe' and play bottom-up
-        ...(a.direction != null ? { direction: a.direction } : {}),
-        ...(a.motionPath != null ? { motionPath: a.motionPath } : {}),
-        ...(a.paragraph != null ? { paragraph: a.paragraph } : {}),
-      })
-    }
-    return out
+    return animationItems(
+      slide,
+      (el) => el?.name || typeLabel[el?.type ?? ''] || tm('labelObject'),
+      {
+        colors: readThemeScheme(session.opened)?.colors,
+        render: (alone) =>
+          buildRenderSlide(alone, session.opened.deck.size, {
+            fitWidthPx: session.fitWidthPx,
+            media: makeMediaResolver(session.opened, slide.path),
+            metrics: getFontMetrics(session.opened),
+            slideNo: slideIndex + 1,
+          }),
+      },
+    )
+  }
+
+  ipcMain.handle('slides:get-animations', (e, slideIndex: number): AnimationItem[] => {
+    const session = sessions.get(e.sender.id)
+    const slide = session?.opened.deck.slides[slideIndex]
+    return session && slide ? playItems(session, slide, slideIndex) : []
+  })
+
+  ipcMain.handle('slides:preview-animations', (e, op: SetAnimationsOp): AnimationItem[] => {
+    const session = sessions.get(e.sender.id)
+    const slide = session?.opened.deck.slides[op.slideIndex]
+    if (!session || !slide) return []
+    // written into a slide of its own, which is then forgotten
+    const trial = { ...slide }
+    setSlideAnimations(trial, animationsOf(slide, op.items).anims)
+    return playItems(session, trial, op.slideIndex)
   })
 
   // Pairing keys for Morph transitions: sourceId changes on every reparse, so match across pages by cNvPr id/name
@@ -4995,9 +5288,10 @@ export function registerSlidesIpc(): void {
   })
 
   // System clipboard while text-editing (menu commands are echoed back by the renderer per context)
-  ipcMain.handle('slides:native-clipboard', (e, op: 'cut' | 'copy' | 'paste') => {
+  ipcMain.handle('slides:native-clipboard', (e, op: NativeClipboardOp) => {
     if (op === 'cut') e.sender.cut()
     else if (op === 'copy') e.sender.copy()
+    else if (op === 'pasteAndMatchStyle') e.sender.pasteAndMatchStyle()
     else e.sender.paste()
   })
 
@@ -5040,7 +5334,7 @@ export function registerSlidesIpc(): void {
       session.redoStack.length = 0
       restoreSnapshot(session, {
         slides: opened.deck.slides,
-        entries: new Map(opened.archive.entries),
+        entries: new Map(opened.archive.entries.parts()),
         size: { ...opened.deck.size },
         metaDirty: true,
       })
@@ -5062,30 +5356,22 @@ export function registerSlidesIpc(): void {
     )
   })
 
-  ipcMain.handle('slides:undo', (e) => {
-    const session = sessions.get(e.sender.id)
-    // Undo disabled in master view: the masterEdit.slide model cannot roll back with snapshots (v1 trade-off; undoable after exiting)
-    if (!session || session.masterEdit) return null
-    settleStaleHistoryBatch(session)
-    if (session.undoStack.length === 0) return null
-    session.redoStack.push(takeSnapshot(session))
-    restoreSnapshot(session, session.undoStack.pop()!)
-    scheduleHistoryNotify(session)
-    scheduleDeckBroadcast(session)
-    return buildAllRenderSlides(session.opened, session.fitWidthPx)
-  })
+  for (const [channel, by] of [
+    ['slides:undo', -1],
+    ['slides:redo', 1],
+  ] as const)
+    ipcMain.handle(channel, (e) => {
+      const session = sessions.get(e.sender.id)
+      // the master views have an undo of their own (slides:master-step)
+      if (!session || session.masterEdit || !stepHistory(session, by)) return null
+      return buildAllRenderSlides(session.opened, session.fitWidthPx)
+    })
 
-  ipcMain.handle('slides:redo', (e) => {
+  ipcMain.on('slides:note-view', (e, view: DeckView) => {
     const session = sessions.get(e.sender.id)
-    if (!session || session.masterEdit) return null
-    settleStaleHistoryBatch(session)
-    if (session.redoStack.length === 0) return null
-    session.undoStack.push(takeSnapshot(session))
-    restoreSnapshot(session, session.redoStack.pop()!)
-    scheduleHistoryNotify(session)
-    scheduleDeckBroadcast(session)
-    return buildAllRenderSlides(session.opened, session.fitWidthPx)
+    if (session) session.view = view
   })
+  ipcMain.handle('slides:history-view', (e) => sessions.get(e.sender.id)?.view ?? null)
 
   ipcMain.handle('slides:is-dirty', (e, contentOnly?: unknown) => {
     const session = sessions.get(e.sender.id)
@@ -5169,7 +5455,7 @@ export function registerSlidesIpc(): void {
         slidesOpenedHook?.(e.sender, target)
       }
       // the saved bytes are the new baseline for the split-view guard
-      session.diskState = (await recordDiskState(session.path)) ?? undefined
+      session.diskState = (await deckDiskState(session.path)) ?? undefined
       recoveryCopiesSaved(session, previousPath)
       // Bake the saved patches back into the in-memory model (clears dirty, syncs
       // anchor.originalXml with disk) — a full reopen would re-read and unzip the
@@ -5217,7 +5503,7 @@ export function registerSlidesIpc(): void {
       followTemplateSelection(session, '', written)
       await pushRecent(written)
       slidesOpenedHook?.(e.sender, written)
-      session.diskState = (await recordDiskState(written)) ?? undefined
+      session.diskState = (await deckDiskState(written)) ?? undefined
       recoveryCopiesSaved(session, '')
       commitSaved(session.opened)
       if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
@@ -5262,7 +5548,7 @@ export function registerSlidesIpc(): void {
       await writeDeckFile(session, target, true)
       followTemplateSelection(session, session.path, target)
       session.path = target
-      session.diskState = (await recordDiskState(target)) ?? undefined
+      session.diskState = (await deckDiskState(target)) ?? undefined
       await pushRecent(target)
       syncAttachedPaths(session, target)
       commitSaved(session.opened)
@@ -5777,7 +6063,7 @@ export function createSlidesView(openPath?: string | null): WebContentsView {
   trackSlidesWebContents(view.webContents)
   armVibrancy(view)
   // The renderer calls consumePendingOpen on mount; use that to avoid a did-finish-load timing race
-  if (openPath && existsSync(openPath)) pendingByWc.set(view.webContents.id, openPath)
+  if (openPath) pendingByWc.set(view.webContents.id, openPath)
   // mode=tab: the shell's tab strip owns the traffic lights / caption buttons,
   // so the ribbon must not reserve space for them
   void view.webContents.loadURL(rendererUrl(runtime.rendererDevUrl, 'slides', { mode: 'tab' }))

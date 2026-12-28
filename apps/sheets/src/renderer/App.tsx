@@ -19,6 +19,7 @@ import {
   showJournalBeyondData,
   matrixBounds,
   modelCellValue,
+  fileHyperlinkAt,
   navigateToAnchor,
   workbookStructureLocked,
   queueFormulaRecalc,
@@ -4752,11 +4753,11 @@ export function App({
         const target =
           journaled !== undefined
             ? journaled
-            : state.hyperlinkTargets.get(worksheet.getSheetId())?.get(`${row}:${column}`)
+            : fileHyperlinkAt(state, worksheet.getSheetId(), row, column)
         if (target?.startsWith('http')) {
           void window.desktopApi.openExternal(target)
         } else if (target?.startsWith('#')) {
-          navigateToAnchor(runtime, target.slice(1), setMessage)
+          navigateToAnchor(runtime, target.slice(1), setMessage, state.file.definedNames)
         }
       },
     )
@@ -6045,7 +6046,7 @@ export function App({
     const column = range.getColumn()
     const journaled = hyperlinkEditAt(state.editJournal, sheetId, row, column)
     if (journaled !== undefined) return journaled
-    return state.hyperlinkTargets.get(sheetId)?.get(`${row}:${column}`) ?? null
+    return fileHyperlinkAt(state, sheetId, row, column) ?? null
   }
 
   async function openLazyWorkbook(
@@ -6148,6 +6149,7 @@ export function App({
       appliedDvSheets: new Set(),
       decorationsPendingSheets: new Set(),
       hyperlinkTargets: new Map(),
+      hyperlinkAreas: new Map(),
       frozenStripKeys: new Map(),
       filterOrigins: new Map(),
       restoredFilterSpans: new Map(),

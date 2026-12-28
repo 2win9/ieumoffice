@@ -519,6 +519,11 @@ Nothing in this list is uploaded by the app.
 
 - **Your documents**, wherever you save them, together with the helper files
   some editors keep next to a document.
+- **What you record in a slide deck** (Slide Show > Record, Insert > Audio >
+  Record Audio): the microphone is open only while you record, with "Recording"
+  and the time on screen. The sound goes **into the deck** when you choose to
+  keep it, so whoever you give the deck to gets the sound with it. A recording
+  you do not keep is not stored anywhere.
 - **Your Hangul References library** (`hwp-bibliography.json` in the data
   folder): bibliographic entries, tags, memos and verification flags you added,
   imported or saved as candidates. It is stored locally on your PC with no cloud

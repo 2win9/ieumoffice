@@ -1897,11 +1897,19 @@ function parseRangeResult(input: unknown): WorkbookRangeResult {
       !isRecord(link) ||
       !isNonnegativeInteger(link.row) ||
       !isNonnegativeInteger(link.column) ||
+      (link.endRow !== undefined && !isNonnegativeInteger(link.endRow)) ||
+      (link.endColumn !== undefined && !isNonnegativeInteger(link.endColumn)) ||
       typeof link.target !== 'string'
     ) {
       throw new Error('Invalid workbook hyperlink response.')
     }
-    return { row: link.row, column: link.column, target: link.target }
+    return {
+      row: link.row,
+      column: link.column,
+      ...(link.endRow === undefined ? {} : { endRow: link.endRow }),
+      ...(link.endColumn === undefined ? {} : { endColumn: link.endColumn }),
+      target: link.target,
+    }
   })
   const conditionalRules = input.conditionalRules.map(parseConditionalRule)
   if (

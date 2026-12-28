@@ -42,20 +42,20 @@
  *   last row or column stays, and a refusal is told. The bridge gains the two sizing calls the
  *   studio has no path call for. (The studio's list of document-changing bridge calls,
  *   core/mutation-method-registry.ts, is read only by its own tests, which the build does not
- *   compile; it is left as it is.) Split and attach are the studio's own; captions, formulas,
- *   transposing, order and wrap leave the document alone and say why. A table in a text box is
+ *   compile; it is left as it is.) Attach is the studio's own; captions, formulas, transposing by
+ *   the clipboard and order leave the document alone and say why. A table in a text box is
  *   a table to F5 too (the studio had the cell block for tables in cells only). A selected
  *   inner table is not dragged or moved by the arrow keys (the move takes the outer table's
  *   numbers); its size handles work.
  *
- * studio-hancom-shortcuts, studio-hancom-labels, studio-hancom-commands,
- * studio-hancom-equal-cells, studio-hancom-chords
+ * studio-hancom-shortcuts, studio-hancom-labels, studio-hancom-commands, studio-hancom-chords
  *   A Hangul tab takes Hancom Hangul's keys (decision 0060). The table of them and
  *   the commands rhwp lacks live in studio-plugin/hancom-keys.mjs; these patches
  *   only hook it in. The studio's shortcut table is adapted in place, its command
  *   registry shows the new keys next to the menu items, the new commands are
- *   registered (with the studio parts they build on) and put into the menus, its
- *   two stub "equal cell size" commands hand over to the app's own equalizer, and
+ *   registered (with the studio parts they build on) and put into the menus, most of its
+ *   table commands give way to the app's under the same names (table-commands.mjs, its two
+ *   stubs for equal cell sizes among them), and
  *   its key handler hands the Ctrl+N/K/Q/M/G sequences, the keys that depend on
  *   the caret (the easy table formulas, Ctrl+Enter/Ctrl+Backspace in a cell, a cell
  *   block's letters, Enter and F3, and the format keys that act on the whole block)
@@ -67,25 +67,15 @@
  *   beside it and trades places with it on a press. The patch only registers the commands, puts
  *   them into the View menu and opens the window function the app calls.
  *
- * studio-hancom-cell-props-block
- *   The studio's 표/셀 속성 writes its cell tab into the cell the caret is in, even when
- *   it was opened on a cell block. Hangul writes it into every selected cell. The
- *   dialog's apply hands what it wrote to studio-plugin/hancom-keys.mjs
- *   (hancomBlockCellProps), which writes what the user changed into the other cells
- *   of the block, in the same undo step.
- *
- * studio-hancom-row-drag
- *   Hangul's plain drag of a horizontal table border sizes the row above it and the table
- *   (help: 표 크기 조절); Alt+drag lets the row below give way. The studio did the latter on a
- *   plain drag and capped it by the row below's stored height, about 1 mm in any table. The
- *   drag end asks studio-plugin/hancom-keys.mjs (hancomRowDragUpdates) first, and the drag may
- *   go below the next line.
- *
- * studio-hancom-column-drag
- *   A vertical table border dragged with the mouse stopped only 0.7 mm from the next one, so a
- *   cell could get thinner than its own margins and its letters ran into the next cell. Hangul
- *   keeps the cell's left and right margins and 1 mm. The drag's bounds go through
- *   studio-plugin/hancom-keys.mjs (hancomColumnDragBounds), as the size keys' plans do.
+ * studio-hancom-line-drag, studio-hancom-table-shift-mouse
+ *   A table line dragged with the mouse, as Hancom Hangul 2024 does it: it moves between the cells on
+ *   its two sides, with Ctrl it sizes what lies before it and the table, with Shift one cell alone,
+ *   and in a cell block the block's cells. The studio knew the first way only and worked rows out
+ *   from the heights they store, which are lower than their text: a row moved about 1 mm and no
+ *   further. How far the line goes and what the drag does is asked of studio-plugin/hancom-keys.mjs
+ *   (hancomDragPosition, hancomDragLine). A click on the table's left or upper edge picks the table,
+ *   as one on the other two edges does. Shift+click in another cell of the caret's table makes a
+ *   cell block (hancomShiftClickCell), where the studio selected the text through the cells.
  *
  * studio-typing-undo-step
  *   Undo took back typing in pieces: the studio joined a letter to the step before it only within
@@ -123,6 +113,20 @@
  *   fallback of its own that undo knows of; it still misses a caret the app moves without a
  *   click, so the app's stays the one in use and hands its text to the studio's undo record.
  *
+ * studio-cell-block-empty
+ *   Delete, Ctrl+E and Ctrl+X on a cell block went by the letters alone and left the pictures,
+ *   equations, notes and fields of the cells. Hangul 2024 takes everything out; the cells are
+ *   emptied by emptyCells of studio-plugin/table-structure.mjs, still in the studio's one undo step
+ *   and still not the protected ones.
+ *
+ * studio-cell-edits
+ *   What was pasted into a cell or taken out of one left the paragraphs at the heights they had: the
+ *   table came out lower than in Hangul or ran off its page, the room of deleted paragraphs stayed
+ *   empty, and a row stayed as tall as the picture that is gone. The bridge's pastes and what takes
+ *   paragraphs, pictures, shapes and tables out go through studio-plugin/cell-edits.mjs and
+ *   takeOutOfCell of hancom-keys.mjs, in a batch, and a batch inside another one is now part of it.
+ *   The studio undoes each of them by a snapshot.
+ *
  * studio-cell-block-format-undo
  *   Undoing a character or paragraph format given to a cell block dropped the block, so the
  *   next key went into the text. Hangul 2024 keeps the block there (and, like the studio,
@@ -145,23 +149,18 @@
  *   It also gains setTableCellExtents of patch 0027, which places cells at given starts
  *   and ends along one axis: Hangul's H/W and Shift+↑/↓ (studio-plugin/table-sizes.mjs).
  *
- * studio-merged-row-below
- *   "Insert row below" in a merged cell takes the cell's last row, so the new row lands
- *   below the merge instead of growing it. A caret in a plain cell inside another merge
- *   keeps that cell's row, because Hangul grows the merge there.
+ * studio-cell-block-range
+ *   A cell block holds the cells that start between its two ends, as in Hangul. The studio widened
+ *   it over every cell merged past it, so a row picked with F8 or by dragging came with the rows a
+ *   merged cell reaches into, and a colour or a height went to all of them.
  *
- * studio-cell-block-lines
- *   Deleting rows or columns with a cell block takes every one the block holds, not the
- *   caret's alone, and splitting a block into rows splits all its columns (issue #1036).
- *
- * studio-table-props-border-bg, studio-table-props-menu-label
- *   The studio's 표/셀 속성 dialog shows the table's border and fill tabs only with the
- *   table object selected, so from a cell (where the menu opens it) a table's own fill,
- *   such as a black one, could not be changed. Like Hangul, the dialog has them from a cell
- *   too, and the cell menu names it 표/셀 속성. The dialog used to send the border and fill
- *   it showed on every OK, and the engine gives those to the table and to every cell: an
- *   untouched OK wiped each cell's own lines and fill. It now sends only what changed
- *   (vendor/rhwp-core patch 0021 then keeps the rest of each cell's look).
+ * studio-context-menu, studio-table-context-menu
+ *   Hangul has a right-click menu of its own for the caret in a cell, for a cell block and for a
+ *   selected table, with submenus, and a right click in a cell puts the caret there. The studio
+ *   had one flat list of thirty entries for the first two, which worked on the cell the caret was
+ *   in and not on the one that was clicked. The menus are studio-plugin/table-menus.mjs, made
+ *   from the studio's list so that what other patches put into it stays; the rows, submenus and
+ *   keys of every right-click menu are studio-plugin/context-menu.mjs.
  *
  * studio-memo-command, studio-memo-view-commands, studio-memo-markers,
  * studio-memo-pointer-menu, studio-memo-menu-items
@@ -363,6 +362,7 @@
  *   when only Hangul was measured: a page without digits or marks has no per-letter replies.
  */
 
+import { CELL_EDITS_MODULE } from '../studio-plugin/cell-edits.mjs'
 import { CLIPBOARD_HTML_MODULE } from '../studio-plugin/clipboard-html.mjs'
 import { AGENT_PLUGIN_ID, EASY_WORDS_COMMAND } from '../studio-plugin/agent-plugin.mjs'
 import { HANCOM_KEYS_MODULE, studioCommandIds } from '../studio-plugin/hancom-keys.mjs'
@@ -408,6 +408,9 @@ export const FORMAT_COPY_MODULE = '@ieum/format-copy'
 
 /** Module specifier the studio-clipboard-objects patch imports; build-studio.mjs aliases it. */
 export { CLIPBOARD_HTML_MODULE }
+
+/** Module specifier the studio-cell-edits patch imports; build-studio.mjs aliases it. */
+export { CELL_EDITS_MODULE }
 
 /** Module specifier the studio-pc-fonts patch imports; build-studio.mjs aliases it. */
 export { PC_FONTS_MODULE }
@@ -1117,10 +1120,9 @@ const PATCHES = {
           "import { InsertTextCommand, InsertTabCommand } from '@/engine/command';\n" +
           "import { ModalDialog } from '@/ui/dialog';\n" +
           "import { FindDialog, navigateToSearchHit } from '@/ui/find-dialog';\n" +
-          "import { CellBorderBgDialog } from '@/ui/cell-border-bg-dialog';\n" +
-          "import { TableCellPropsDialog } from '@/ui/table-cell-props-dialog';\n" +
+          "import { TableCreateDialog } from '@/ui/table-create-dialog';\n" +
           "import { showToast } from '@/ui/toast';\n" +
-          `import { hancomCommands, installHancomMainKeys, installHancomMenuItems, installHanjaKey, installStyleKeyHints } from '${HANCOM_KEYS_MODULE}';`,
+          `import { hancomCommands, installCellAddress, installHancomMainKeys, installHancomMenuItems, installHanjaKey, installStyleKeyHints } from '${HANCOM_KEYS_MODULE}';`,
       },
       // the new commands, with the studio parts they build on, and their menu items
       {
@@ -1129,9 +1131,12 @@ const PATCHES = {
           'registry.registerAll(toolCommands);\n' +
           'registry.registerAll(hancomCommands(getLocale(), {\n' +
           '  InsertTextCommand, InsertTabCommand, ModalDialog, FindDialog, navigateToSearchHit,\n' +
-          '  CellBorderBgDialog, TableCellPropsDialog, showToast,\n' +
+          '  TableCreateDialog, showToast,\n' +
+          '  commandOf: (id) => registry.get(id),\n' +
           '}));\n' +
           'installHancomMenuItems(document, getLocale());\n' +
+          "// the caret's cell in the status bar, as Hangul shows it\n" +
+          'installCellAddress(document, eventBus, () => inputHandler, getLocale());\n' +
           "// Ctrl+1..0 beside the toolbar's style names while its list is in use\n" +
           'installStyleKeyHints(document);\n' +
           '// the keys the main process takes first and hands back for the table (decision 0060)\n' +
@@ -1589,156 +1594,6 @@ const PATCHES = {
   // first row. The engine's insertTableRow extends a merge it crosses; using the last
   // row makes the new row sit below it. A caret in a plain cell inside another merge
   // still uses that cell's row, as Hangul does.
-  'studio-merged-row-below': {
-    file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]commands[\\/]table\.ts$/,
-    edits: [
-      {
-        find: "import { t } from '../../i18n/index.ts';",
-        replace:
-          "import { t } from '../../i18n/index.ts';\n" +
-          `import { insertRowBelow } from '${HANCOM_KEYS_MODULE}';`,
-      },
-      {
-        find: [
-          "          case 'row-below':",
-          '            if (nested) wasm.insertTableRowByPath(pos.sectionIndex, pos.parentParaIndex!, pos.cellPath!, cellInfo.row, true);',
-          '            else wasm.insertTableRow(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, cellInfo.row, true);',
-          '            break;',
-        ].join('\n'),
-        replace: [
-          "          case 'row-below': {",
-          '            const afterRow = cellInfo.row + Math.max(1, cellInfo.rowSpan || 1) - 1 + i;',
-          '            const lastCol = cellInfo.col + Math.max(1, cellInfo.colSpan || 1) - 1;',
-          '            if (nested) wasm.insertTableRowByPath(pos.sectionIndex, pos.parentParaIndex!, pos.cellPath!, afterRow, true);',
-          '            else wasm.insertTableRow(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, afterRow, true);',
-          '            if (lastCol > cellInfo.col) {',
-          '              if (nested) wasm.mergeTableCellsByPath(pos.sectionIndex, pos.parentParaIndex!, pos.cellPath!, afterRow + 1, cellInfo.col, afterRow + 1, lastCol);',
-          '              else wasm.mergeTableCells(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, afterRow + 1, cellInfo.col, afterRow + 1, lastCol);',
-          '            }',
-          '            break;',
-          '          }',
-        ].join('\n'),
-      },
-      {
-        find: "      applyTableInsertRowColumn(services, 'row-below', 1);",
-        replace: '      insertRowBelow(services);',
-      },
-    ],
-  },
-  // 줄/칸 지우기 and 셀 나누기 on a cell block (issue #1036). The delete commands read the caret
-  // alone, so a block of several rows lost one; the split went through the engine's range call,
-  // which splits only the rightmost column right when it makes rows.
-  'studio-cell-block-lines': {
-    file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]commands[\\/]table\.ts$/,
-    edits: [
-      {
-        find: "import { t } from '../../i18n/index.ts';",
-        replace:
-          "import { t } from '../../i18n/index.ts';\n" +
-          `import { deleteCellBlockLines, splitCellBlock } from '${HANCOM_KEYS_MODULE}';`,
-      },
-      {
-        find: [
-          '  mode: TableDeleteRowColumnMode,',
-          '): void {',
-          '  const ctx = currentTableCellContext(services);',
-          '  if (!ctx) return;',
-          '  const { ih, pos, cellInfo } = ctx;',
-        ].join('\n'),
-        replace: [
-          '  mode: TableDeleteRowColumnMode,',
-          '): void {',
-          '  const ctx = currentTableCellContext(services);',
-          '  if (!ctx) return;',
-          '  const { ih, pos, cellInfo } = ctx;',
-          '  if (deleteCellBlockLines(services, mode)) {',
-          '    restoreEditorFocus(ih);',
-          '    return;',
-          '  }',
-        ].join('\n'),
-      },
-      {
-        find: [
-          '              if (isNestedPath(cellPath)) {',
-          '                wasm.splitTableCellsInRangeByPath(',
-          '                  sec, ppi, cellPath,',
-          '                  range.startRow, range.startCol, range.endRow, range.endCol,',
-          '                  nRows, mCols, equalHeight,',
-          '                );',
-          '              } else {',
-          '                wasm.splitTableCellsInRange(',
-          '                  sec, ppi, ci,',
-          '                  range.startRow, range.startCol, range.endRow, range.endCol,',
-          '                  nRows, mCols, equalHeight,',
-          '                );',
-          '              }',
-        ].join('\n'),
-        replace:
-          '              splitCellBlock(wasm, { sec, ppi, ci }, range, nRows, mCols, equalHeight);',
-      },
-    ],
-  },
-  'studio-hancom-equal-cells': {
-    file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]commands[\\/]table\.ts$/,
-    edits: [
-      {
-        find: "import { t } from '../../i18n/index.ts';",
-        replace:
-          "import { t } from '../../i18n/index.ts';\n" +
-          "import { getLocale } from '@/i18n/core.ts';\n" +
-          `import { equalizeTableCells } from '${HANCOM_KEYS_MODULE}';`,
-      },
-      {
-        // the stub commands were disabled because a per-row/column boundary cannot be
-        // stored; equalizing the rows/columns of the selection can, through deltas
-        find: [
-          '// HWP/HWPX cannot persist independent per-row or per-column geometry. Keep',
-          '// commands that require that representation unavailable at command routing.',
-          'const localTableGeometryCanPersist = () => false;',
-          '',
-        ].join('\n'),
-        replace: '',
-      },
-      {
-        find: [
-          '  {',
-          "    id: 'table:cell-height-equal',",
-          "    label: t('command.table.cellHeightEqual.label'),",
-          "    shortcutLabel: 'H',",
-          '    canExecute: localTableGeometryCanPersist,',
-          '    execute() {},',
-          '  },',
-          '  {',
-          "    id: 'table:cell-width-equal',",
-          "    label: t('command.table.cellWidthEqual.label'),",
-          "    shortcutLabel: 'W',",
-          '    canExecute: localTableGeometryCanPersist,',
-          '    execute() {},',
-          '  },',
-        ].join('\n'),
-        replace: [
-          '  {',
-          "    id: 'table:cell-height-equal',",
-          "    label: t('command.table.cellHeightEqual.label'),",
-          "    shortcutLabel: 'H',",
-          '    canExecute: inTableOrCellSelection,',
-          '    execute(services) {',
-          "      equalizeTableCells(services, 'height', getLocale() === 'ko');",
-          '    },',
-          '  },',
-          '  {',
-          "    id: 'table:cell-width-equal',",
-          "    label: t('command.table.cellWidthEqual.label'),",
-          "    shortcutLabel: 'W',",
-          '    canExecute: inTableOrCellSelection,',
-          '    execute(services) {',
-          "      equalizeTableCells(services, 'width', getLocale() === 'ko');",
-          '    },',
-          '  },',
-        ].join('\n'),
-      },
-    ],
-  },
   'studio-hancom-chords': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-keyboard\.ts$/,
     edits: [
@@ -2151,149 +2006,114 @@ const PATCHES = {
       },
     ],
   },
-  'studio-table-props-border-bg': {
-    file: /[\\/]rhwp-studio[\\/]src[\\/]ui[\\/]table-cell-props-dialog\.ts$/,
+  'studio-hancom-line-drag': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-table\.ts$/,
     edits: [
       {
-        find: "import { t as i18nText } from '../i18n/index.ts';",
-        replace: [
-          "import { t as i18nText } from '../i18n/index.ts';",
-          '',
-          '/**',
-          " * ieum: the table's border and fill go to the engine only when the dialog changed them.",
-          ' * The engine hands what it gets to the table and to every cell, so sending the values the',
-          " * dialog merely showed would overwrite each cell's own lines and fill. The dialog shows a",
-          ' * fill it cannot edit (gradient, picture) as none; HWP patternType is -1 for none and',
-          ' * 0..5 for hatch patterns (rhwp v0.9.1 #8978).',
-          ' */',
-          'function ieumKeepUnchangedTableLook(next: Record<string, unknown>, now: TableProperties): void {',
-          "  const sides = ['borderLeft', 'borderRight', 'borderTop', 'borderBottom'] as const;",
-          "  const color = (value: unknown) => String(value ?? '').toLowerCase();",
-          '  const pattern = (value: unknown) => {',
-          '    const n = Number(value);',
-          '    return Number.isFinite(n) && n >= 0 ? n : -1;',
-          '  };',
-          '  const sameLine = (a: any, b: any) =>',
-          '    !!a && !!b && a.type === b.type && a.width === b.width && color(a.color) === color(b.color);',
-          '  if (sides.every((side) => sameLine(next[side], (now as any)[side]))) {',
-          '    for (const side of sides) delete next[side];',
-          '  }',
-          '  if (next.fillType === undefined) return;',
-          "  const wasSolid = now.fillType === 'solid';",
-          "  const unchanged = next.fillType === 'none'",
-          '    ? !wasSolid',
-          '    : wasSolid &&',
-          '      color(next.fillColor) === color(now.fillColor) &&',
-          '      pattern(next.patternType) === pattern(now.patternType) &&',
-          '      (pattern(next.patternType) < 0 || color(next.patternColor) === color(now.patternColor));',
-          '  if (unchanged) {',
-          "    for (const key of ['fillType', 'fillColor', 'patternColor', 'patternType']) delete next[key];",
-          "  } else if (next.fillType === 'solid' && pattern(next.patternType) < 0) {",
-          '    next.patternType = -1;',
-          '  }',
-          '}',
-        ].join('\n'),
-      },
-      // Hangul's 표/셀 속성 opened from a cell has the table's border and fill tabs too
-      {
-        find:
-          '      // 표 선택 시에만 테두리·배경 탭 표시 (셀 선택 시 별도 "셀 테두리/배경" 대화상자 사용)\n' +
-          "      ...(this.mode === 'table' ? [",
+        find: "import { showToast } from '@/ui/toast';",
         replace:
-          "      // ieum: from a cell too, like Hangul's 표/셀 속성 (the cells' own look stays in 셀 테두리/배경)\n" +
-          '      ...(true ? [',
+          "import { showToast } from '@/ui/toast';\n" +
+          `import { hancomDragCell, hancomDragLine, hancomDragPosition } from '${HANCOM_KEYS_MODULE}';`,
       },
-      {
-        find: "    if (this.mode === 'table' && this.borderTarget === 'table' && this.borderEdits) {",
-        replace: "    if (this.borderTarget === 'table' && this.borderEdits) {",
-      },
-      {
-        find: "    if (this.mode === 'table' && this.bgTarget === 'table' && this.bgColorRadio) {",
-        replace: "    if (this.bgTarget === 'table' && this.bgColorRadio) {",
-      },
-      {
-        find: '    const applyProps = () => {\n' + '      const { cellPath } = this.tableCtx;',
-        replace:
-          '    ieumKeepUnchangedTableLook(newTableProps, this.tableProps);\n' +
-          '    const applyProps = () => {\n' +
-          '      const { cellPath } = this.tableCtx;',
-      },
-    ],
-  },
-  'studio-hancom-cell-props-block': {
-    file: /[\\/]rhwp-studio[\\/]src[\\/]ui[\\/]table-cell-props-dialog\.ts$/,
-    edits: [
-      {
-        find: "import { t as i18nText } from '../i18n/index.ts';",
-        replace:
-          "import { t as i18nText } from '../i18n/index.ts';\n" +
-          `import { hancomBlockCellProps, keepUntouchedLengths } from '${HANCOM_KEYS_MODULE}';`,
-      },
-      // the other cells of a block take the cell tab too, in the same undo step
       {
         find: [
-          '      const { cellPath } = this.tableCtx;',
-          '      if ((cellPath?.length ?? 0) > 1) {',
-          '        this.wasm.setCellPropertiesByPath(',
+          '  if (affectedCellIndices.length === 0) return;',
+          '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
         ].join('\n'),
         replace: [
-          '      hancomBlockCellProps(this, newCellProps);',
-          '      keepUntouchedLengths(newCellProps, this.cellProps);',
-          '      keepUntouchedLengths(newTableProps, this.tableProps);',
-          '      const { cellPath } = this.tableCtx;',
-          '      if ((cellPath?.length ?? 0) > 1) {',
-          '        this.wasm.setCellPropertiesByPath(',
+          "  // ieum: no cell ends at the table's left or upper edge; a click there picks the table, as",
+          '  // on the other two',
+          '  if (affectedCellIndices.length === 0) {',
+          '    selectTableObjectFromResize.call(this, { ...this.cachedTableRef });',
+          '    return;',
+          '  }',
+          '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
+        ].join('\n'),
+      },
+      {
+        find: '    borderOriginalPos,\n    minResizePos: resizeBounds.min,',
+        replace: [
+          '    borderOriginalPos,',
+          '    ieumCell: hancomDragCell(this, edge, affectedCellIndices, pageX, pageY),',
+          '    minResizePos: resizeBounds.min,',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  const newPos = clampResizePosition(rawNewPos, {',
+          '    min: this.resizeDragState.minResizePos,',
+          '    max: this.resizeDragState.maxResizePos,',
+          '  });',
+        ].join('\n'),
+        replace:
+          '  const newPos = hancomDragPosition(this, this.resizeDragState, rawNewPos, e); // ieum',
+      },
+      {
+        find: [
+          '  const newPos = clampResizePosition(rawNewPos, {',
+          '    min: state.minResizePos,',
+          '    max: state.maxResizePos,',
+          '  });',
+        ].join('\n'),
+        replace: '  const newPos = hancomDragPosition(this, state, rawNewPos, e); // ieum',
+      },
+      {
+        find: '  // 지속 가능한 geometry만 구성한다. 일반 세로 경계는 셀 선택 상태와',
+        replace: [
+          "  // ieum: Hangul's ways to drag a line, by the keys held and the cell block",
+          '  if (hancomDragLine(this, state, deltaHwpUnit, e)) {',
+          '    this.cleanupResizeDrag();',
+          '    return;',
+          '  }',
+          '',
+          '  // 지속 가능한 geometry만 구성한다. 일반 세로 경계는 셀 선택 상태와',
         ].join('\n'),
       },
     ],
   },
-  'studio-hancom-row-drag': {
-    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-table\.ts$/,
+  // Shift held on a table line starts a drag there too, of one cell's edge or the block's, and
+  // Shift+click in another cell makes a cell block. In a cell block the studio took Shift for a
+  // larger block on the lines as well; in the cells it still does.
+  'studio-hancom-table-shift-mouse': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-mouse\.ts$/,
     edits: [
       {
-        find: "import { showToast } from '@/ui/toast';",
-        replace:
-          "import { showToast } from '@/ui/toast';\n" +
-          `import { hancomRowDragUpdates } from '${HANCOM_KEYS_MODULE}';`,
-      },
-      // a horizontal border may go past the next line: the table grows below it
-      {
-        find: '    max: next === undefined ? Infinity : next - minSizePx,',
-        replace:
-          "    max: next === undefined || edge.type === 'row' ? Infinity : next - minSizePx,",
-      },
-      {
-        find: "  if (state.edge.type === 'col' && inCellSel && range) {",
+        find: "import { shouldStartPersistentTableResize } from './table-resize-updates';",
         replace: [
-          "  // ieum: Hangul's plain drag of a horizontal border sizes the row above and the table",
-          '  const ieumRowDrag = hancomRowDragUpdates(this, state, deltaHwpUnit, e.altKey);',
-          '  if (ieumRowDrag) {',
-          '    updates = ieumRowDrag;',
-          '    if (updates.length === 0) {',
-          '      this.cleanupResizeDrag();',
-          '      return;',
-          '    }',
-          "  } else if (state.edge.type === 'col' && inCellSel && range) {",
+          "import { shouldStartPersistentTableResize } from './table-resize-updates';",
+          `import { hancomShiftClickCell } from '${HANCOM_KEYS_MODULE}';`,
         ].join('\n'),
       },
-    ],
-  },
-  'studio-hancom-column-drag': {
-    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-table\.ts$/,
-    edits: [
       {
-        find: "import { showToast } from '@/ui/toast';",
-        replace:
-          "import { showToast } from '@/ui/toast';\n" +
-          `import { hancomColumnDragBounds } from '${HANCOM_KEYS_MODULE}';`,
+        find: [
+          '    if (shouldStartPersistentTableResize(e.button, e.shiftKey) && this.tableResizeRenderer) {',
+          '      const ctx = this.cursor.getCellTableContext();',
+        ].join('\n'),
+        replace: [
+          '    if (e.button === 0 && this.tableResizeRenderer) { // ieum: with Shift too',
+          '      const ctx = this.cursor.getCellTableContext();',
+        ].join('\n'),
       },
       {
-        find: '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
+        find: [
+          '  // 머리말/꼬리말 편집 모드에서 본문 영역 클릭 → 편집 모드 탈출',
+          '  if (this.cursor.isInHeaderFooter()) {',
+        ].join('\n'),
         replace: [
-          '  const resizeBounds = hancomColumnDragBounds(',
-          '    this, edge, affectedCellIndices, borderOriginalPos,',
-          '    computeResizePositionBounds(this, edge, pageBboxes),',
-          '  );',
+          '  if (hancomShiftClickCell(this, e)) return;',
+          '',
+          '  // 머리말/꼬리말 편집 모드에서 본문 영역 클릭 → 편집 모드 탈출',
+          '  if (this.cursor.isInHeaderFooter()) {',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  if (shouldStartPersistentTableResize(e.button, e.shiftKey) && this.tableResizeRenderer) {',
+          '    const resizeHit = resolveTableResizeHit(this, pageIdx, pageX, pageY);',
+        ].join('\n'),
+        replace: [
+          '  if (e.button === 0 && this.tableResizeRenderer) { // ieum: with Shift too',
+          '    const resizeHit = resolveTableResizeHit(this, pageIdx, pageX, pageY);',
         ].join('\n'),
       },
     ],
@@ -2379,12 +2199,80 @@ const PATCHES = {
       },
     ],
   },
-  'studio-table-props-menu-label': {
-    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
-    // the cell menu opens the whole 표/셀 속성 dialog; Hangul names it so
-    find: "      { type: 'command', commandId: 'table:cell-props', label: t('menu.context.cellProperties') },",
-    replace:
-      "      { type: 'command', commandId: 'table:cell-props', label: `${t('command.table.cellProps.label')}(P)...` },",
+  'studio-cell-block-range': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]cursor\.ts$/,
+    edits: [
+      {
+        find: 'import { excludedCellKey, includeMergedCells, positionInParentCell,',
+        replace:
+          `import { blockRange } from '${HANCOM_KEYS_MODULE}';\n` +
+          'import { excludedCellKey, positionInParentCell,',
+      },
+      {
+        find: '    const range = includeMergedCells(anchors, cells);',
+        replace: '    const range = blockRange(cells, this.cellAnchor!, this.cellFocus!);',
+      },
+    ],
+  },
+  'studio-context-menu': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]ui[\\/]context-menu\.ts$/,
+    edits: [
+      {
+        find: "import { formatShortcutLabel } from '@/engine/navigation-keymap';",
+        replace:
+          "import { formatShortcutLabel } from '@/engine/navigation-keymap';\n" +
+          `import { contextMenuKey, fillContextMenu } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: "  type: 'command' | 'separator';",
+        replace:
+          "  type: 'command' | 'separator' | 'menu';\n" +
+          "  // ieum: the entries of a submenu, and a key to show in place of the command's own\n" +
+          '  items?: ContextMenuItem[];\n' +
+          '  shortcut?: string;',
+      },
+      // the studio's own rows are not made; what follows the loop places and shows the menu
+      {
+        find: '    for (const item of items) {',
+        replace: [
+          '    fillContextMenu(menu, items, {',
+          '      registry: this.registry,',
+          '      dispatcher: this.dispatcher,',
+          '      printShortcut: formatShortcutLabel,',
+          '      close: () => this.hide(),',
+          '    });',
+          '    for (const item of [] as ContextMenuItem[]) {',
+        ].join('\n'),
+      },
+      {
+        find: '    this.escHandler = (e: KeyboardEvent) => {',
+        replace:
+          '    this.escHandler = (e: KeyboardEvent) => {\n' +
+          '      if (contextMenuKey(menu, e)) return;',
+      },
+    ],
+  },
+  'studio-table-context-menu': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-mouse\.ts$/,
+    edits: [
+      {
+        find: "import { emitHeaderFooterModeChanged } from './header-footer-mode';",
+        replace:
+          "import { emitHeaderFooterModeChanged } from './header-footer-mode';\n" +
+          `import { hancomTableMenu, rightClickInTable } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: '    this.contextMenu.show(e.clientX, e.clientY, this.getTableObjectContextMenuItems());',
+        replace:
+          '    this.contextMenu.show(e.clientX, e.clientY,\n' +
+          "      hancomTableMenu('object', this.getTableObjectContextMenuItems()));",
+      },
+      {
+        find: '    ? this.getTableContextMenuItems()',
+        replace:
+          '    ? hancomTableMenu(rightClickInTable(this, hit), this.getTableContextMenuItems())',
+      },
+    ],
   },
   'studio-pc-fonts': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
@@ -2567,7 +2455,8 @@ const PATCHES = {
   },
   // Paste onto a cell block fills the selected cells (hancom-keys.mjs); the key handler
   // keeps the block for Ctrl+V, and the paste event asks the module before the studio
-  // pastes at the caret. Menu "paste" comes through the same event.
+  // pastes at the caret. Menu "paste" comes through the same event. The module gets the studio's
+  // marks of copied HTML and its readers of what Hancom's program puts there.
   'studio-cell-block-paste': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-keyboard\.ts$/,
     edits: [
@@ -2575,7 +2464,20 @@ const PATCHES = {
         find: "import { matchShortcut, defaultShortcuts } from '@/command/shortcut-map';",
         replace:
           "import { matchShortcut, defaultShortcuts } from '@/command/shortcut-map';\n" +
-          `import { hancomCopyCells, hancomPasteCells } from '${HANCOM_KEYS_MODULE}';`,
+          `import { hancomCopyCells, hancomPasteCells, useStudioClipboard } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: 'export async function writeTextHtmlToClipboard(text: string, html: string): Promise<void> {',
+        replace: [
+          'useStudioClipboard({',
+          '  mark: prepareRhwpInternalClipboardHtml,',
+          '  isCurrent: hasCurrentRhwpClipboardMarker,',
+          '  modelOf: extractHwpJsonModel,',
+          '  unknownIn: unsupportedHwpJsonControls,',
+          '});',
+          '',
+          'export async function writeTextHtmlToClipboard(text: string, html: string): Promise<void> {',
+        ].join('\n'),
       },
       {
         // the menu's Copy reaches the block here; Ctrl+C never does, its text is already written
@@ -2602,6 +2504,204 @@ const PATCHES = {
           '  if (hancomPasteCells(this, e)) return;',
           '',
           '  // 개체/표 선택 모드 해제 후 붙여넣기 진행',
+        ].join('\n'),
+      },
+    ],
+  },
+  // What is pasted into a cell or taken out of one leaves its paragraphs and rows where Hangul has them
+  // (cell-edits.mjs), whoever asks the bridge for it
+  'studio-cell-edits': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]wasm-bridge\.ts$/,
+    edits: [
+      {
+        find: "import { RecoveryCipher } from '../recovery/recovery-crypto';",
+        replace: [
+          "import { RecoveryCipher } from '../recovery/recovery-crypto';",
+          `import { pasteHtmlIntoCell, pasteIntoCell } from '${CELL_EDITS_MODULE}';`,
+          `import { takeOutOfCell } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (!batchable) {',
+          '      return fn();',
+          '    }',
+          '    this.doc.beginBatch();',
+          '    try {',
+          '      return fn();',
+          '    } finally {',
+          '      this.doc.endBatch();',
+          '    }',
+          '  }',
+        ].join('\n'),
+        replace: [
+          '    if (!batchable || this.isInBatch) {',
+          '      return fn();',
+          '    }',
+          '    this.doc.beginBatch();',
+          '    this.isInBatch = true;',
+          '    try {',
+          '      return fn();',
+          '    } finally {',
+          '      this.isInBatch = false;',
+          '      this.doc.endBatch();',
+          '    }',
+          '  }',
+          '',
+          '  /** Whether a batch is open; the modules leave what needs a layout to whoever began it. */',
+          '  isInBatch = false;',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (path) return this.doc.pasteInternalInCellByPathLogical(sec, parentPara, path, charOffset);',
+          '    return this.doc.pasteInternalInCell(sec, parentPara, controlIdx, cellIdx, cellParaIdx, charOffset);',
+        ].join('\n'),
+        replace: [
+          '    const doc = this.doc;',
+          '    const cell = { controlIndex: controlIdx, cellIndex: cellIdx, cellParaIndex: cellParaIdx };',
+          '    return pasteIntoCell(this, sec, parentPara, [cell], () => path',
+          '      ? doc.pasteInternalInCellByPathLogical(sec, parentPara, path, charOffset)',
+          '      : doc.pasteInternalInCell(sec, parentPara, controlIdx, cellIdx, cellParaIdx, charOffset));',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (atCaret && this.cellHasInlineCaretSlots(sec, parentPara, pathJson)) return this.doc.pasteInternalInCellByPathLogical(sec, parentPara, pathJson, charOffset);',
+          '    return (this.doc as any).pasteInternalInCellByPath(sec, parentPara, pathJson, charOffset);',
+        ].join('\n'),
+        replace: [
+          '    const doc = this.doc;',
+          '    const logical = atCaret && this.cellHasInlineCaretSlots(sec, parentPara, pathJson);',
+          '    return pasteIntoCell(this, sec, parentPara, JSON.parse(pathJson), () => logical',
+          '      ? doc.pasteInternalInCellByPathLogical(sec, parentPara, pathJson, charOffset)',
+          '      : doc.pasteInternalInCellByPath(sec, parentPara, pathJson, charOffset));',
+        ].join('\n'),
+      },
+      {
+        find: '    return this.doc.pasteHtmlInCell(sec, parentPara, controlIdx, cellIdx, cellParaIdx, charOffset, html);',
+        replace: [
+          '    const doc = this.doc;',
+          '    const cell = { controlIndex: controlIdx, cellIndex: cellIdx, cellParaIndex: cellParaIdx };',
+          '    return pasteHtmlIntoCell(this, sec, parentPara, [cell], () =>',
+          '      doc.pasteHtmlInCell(sec, parentPara, controlIdx, cellIdx, cellParaIdx, charOffset, html));',
+        ].join('\n'),
+      },
+      {
+        find: '    return (this.doc as any).pasteHtmlInCellByPath(sec, parentPara, pathJson, charOffset, html);',
+        replace: [
+          '    const doc = this.doc;',
+          '    return pasteHtmlIntoCell(this, sec, parentPara, JSON.parse(pathJson), () =>',
+          '      doc.pasteHtmlInCellByPath(sec, parentPara, pathJson, charOffset, html));',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (atCaret) return this.doc.deleteRangeInCellByPathLogical(sec, parentPara, pathJson, startPara, startOffset, endPara, endOffset);',
+          '    return (this.doc as any).deleteRangeInCellByPath(sec, parentPara, pathJson, startPara, startOffset, endPara, endOffset);',
+        ].join('\n'),
+        replace: [
+          '    const doc = this.doc;',
+          '    const take = () => atCaret',
+          '      ? doc.deleteRangeInCellByPathLogical(sec, parentPara, pathJson, startPara, startOffset, endPara, endOffset)',
+          '      : doc.deleteRangeInCellByPath(sec, parentPara, pathJson, startPara, startOffset, endPara, endOffset);',
+          '    // letters of one paragraph: the engine wraps it anew and lowers the row itself',
+          '    if (startPara === endPara && !this.cellHasInlineCaretSlots(sec, parentPara, pathJson)) return take();',
+          '    return takeOutOfCell(this, sec, parentPara, JSON.parse(pathJson), take);',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    return JSON.parse(',
+          '      this.doc.deleteCellTableControlByPath(',
+          '        sec, parentPara, JSON.stringify(cellPath), innerControlIdx,',
+          '      ),',
+          '    );',
+        ].join('\n'),
+        replace: [
+          '    const doc = this.doc;',
+          '    return JSON.parse(takeOutOfCell(this, sec, parentPara, cellPath, () =>',
+          '      doc.deleteCellTableControlByPath(sec, parentPara, JSON.stringify(cellPath), innerControlIdx)));',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    return JSON.parse(',
+          '      (this.doc as any).deleteCellPictureControlByPath(',
+          '        sec, parentPara, JSON.stringify(cellPath), innerControlIdx,',
+          '      )',
+          '    );',
+        ].join('\n'),
+        replace: [
+          '    const doc = this.doc;',
+          '    return JSON.parse(takeOutOfCell(this, sec, parentPara, cellPath, () =>',
+          '      doc.deleteCellPictureControlByPath(sec, parentPara, JSON.stringify(cellPath), innerControlIdx)));',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    return JSON.parse((this.doc as any).deleteCellShapeControlByPath(',
+          '      sec, parentPara, JSON.stringify(cellPath), innerControlIdx,',
+          '    ));',
+        ].join('\n'),
+        replace: [
+          '    const doc = this.doc;',
+          '    return JSON.parse(takeOutOfCell(this, sec, parentPara, cellPath, () =>',
+          '      doc.deleteCellShapeControlByPath(sec, parentPara, JSON.stringify(cellPath), innerControlIdx)));',
+        ].join('\n'),
+      },
+    ],
+  },
+  // Delete, Ctrl+E and Ctrl+X on a cell block take the pictures, notes and equations of its cells out
+  // too, as Hangul does; the studio's own goes by the letters alone and leaves them
+  'studio-cell-block-empty': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import { WasmBridge } from '@/core/wasm-bridge';",
+        replace:
+          "import { WasmBridge } from '@/core/wasm-bridge';\n" +
+          `import { emptyBlockCells } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: [
+          '        let changed = false;',
+          '        for (const cellIdx of block.cellIndices) {',
+          '          // A block can start in an editable cell and span protected cells.',
+        ].join('\n'),
+        replace: [
+          '        const ieumCells: number[] = [];',
+          '        for (const cellIdx of block.cellIndices) {',
+          '          // A block can start in an editable cell and span protected cells.',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '          if (block.cellPath) {',
+          '            const headJson = JSON.stringify(withCellPathTarget(block.cellPath, cellIdx));',
+          '            const paraCount = wasm.getCellParagraphCountByPath(block.sec, block.ppi, headJson);',
+          '            const lastPara = Math.max(0, paraCount - 1);',
+          '            const lastJson = JSON.stringify(withCellPathTarget(block.cellPath, cellIdx, lastPara));',
+          '            const lastLen = wasm.getCellParagraphLengthByPath(block.sec, block.ppi, lastJson);',
+          '            if (paraCount <= 1 && lastLen === 0) continue;',
+          '            wasm.deleteRangeInCellByPath(block.sec, block.ppi, headJson, 0, 0, lastPara, lastLen);',
+          '          } else {',
+          '            const paraCount = wasm.getCellParagraphCount(block.sec, block.ppi, block.ci, cellIdx);',
+          '            const lastPara = Math.max(0, paraCount - 1);',
+          '            const lastLen = wasm.getCellParagraphLength(block.sec, block.ppi, block.ci, cellIdx, lastPara);',
+          '            if (paraCount <= 1 && lastLen === 0) continue;',
+          '            wasm.deleteRangeInCell(block.sec, block.ppi, block.ci, cellIdx, 0, 0, lastPara, lastLen);',
+          '          }',
+          '          changed = true;',
+          '        }',
+          '        // [Task #2370] 이미 빈 칸만 골랐으면 문서가 그대로다 → 기록하지 않는다.',
+          '        if (!changed) return null;',
+        ].join('\n'),
+        replace: [
+          '          ieumCells.push(cellIdx);',
+          '        }',
+          '        // [Task #2370] 이미 빈 칸만 골랐으면 문서가 그대로다 → 기록하지 않는다.',
+          '        if (!emptyBlockCells(wasm, block, ieumCells)) return null;',
         ].join('\n'),
       },
     ],
@@ -4745,7 +4845,6 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-hancom-labels',
   'studio-hancom-commands',
   'studio-split-window',
-  'studio-hancom-equal-cells',
   'studio-hancom-chords',
   'studio-hancom-page-number',
   'studio-head-level',
@@ -4761,17 +4860,15 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-format-copy',
   'studio-format-copy-state',
   'studio-single-cell-resize',
-  'studio-merged-row-below',
-  'studio-cell-block-lines',
   'studio-clipboard-objects',
-  'studio-table-props-border-bg',
-  'studio-hancom-cell-props-block',
   'studio-hancom-block-format-dialogs',
-  'studio-hancom-row-drag',
-  'studio-hancom-column-drag',
+  'studio-hancom-line-drag',
+  'studio-hancom-table-shift-mouse',
   'studio-typing-undo-step',
   'studio-steady-composition',
-  'studio-table-props-menu-label',
+  'studio-cell-block-range',
+  'studio-context-menu',
+  'studio-table-context-menu',
   'studio-memo-command',
   'studio-memo-view-commands',
   'studio-memo-markers',
@@ -4782,6 +4879,8 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-easy-words-context-menu',
   'studio-toc-index-context-menu',
   'studio-cell-block-paste',
+  'studio-cell-block-empty',
+  'studio-cell-edits',
   'studio-cell-block-format-undo',
   'studio-note-text',
   'studio-note-typing',
@@ -4961,6 +5060,7 @@ export const hancomHooks = [
       'isInCellSelectionMode(): boolean',
       'getCellTableContext()',
       'getSelectedCellRange(): CellBlockRange | null',
+      'getResolvedCellSelection(): { range: CellBlockRange; cellIndices: number[]; cells: CellInfo[] } | null',
       'enterCellSelectionMode(',
       'advanceCellSelectionPhase(',
       'expandCellSelection(deltaRow: number, deltaCol: number): void',
@@ -4971,11 +5071,17 @@ export const hancomHooks = [
       'exitCellSelectionMode(',
       'moveToCellByIndex(',
       'moveTo(pos: DocumentPosition): void',
+      'resetPreferredX(): void',
+      'updateRect(strict = false): void',
       'clearSelection(): void',
       'isProtectedCellSelectionMode(): boolean',
       'getExcludedCells(): Set<string>',
       'hasSelection(): boolean',
       'captureCellSelection(): CellBlockSelectionState | null',
+      'restoreCellSelection(state: CellBlockSelectionState): boolean',
+      // a table picked as an object: Tab and Alt+click among the page's objects, Enter into it
+      'enterTableObjectSelectionDirect(',
+      'exitTableObjectSelection(): void',
     ],
   },
   {
@@ -4996,6 +5102,9 @@ export const hancomHooks = [
       'private selectionRenderer',
       'private cellSelectionRenderer: CellSelectionRenderer | null',
       'private updateCaret(skipScroll',
+      // a cell block's moving end is kept in view (table-keys.mjs)
+      "private scrollCaretIntoView(rect: import('@/core/types').CursorRect): void",
+      'private emitCursorFormatState(): void',
       'clearSelectedCellBlock(',
       'isFormMode(): boolean',
       'hasCopiedFormat(): boolean { return this.formatCopyState !== null; }',
@@ -5021,6 +5130,9 @@ export const hancomHooks = [
       'private dragRafId = 0;',
       'private cleanupPictureResizeDrag(): void {',
       'private renderPictureObjectSelection(): void {',
+      'renderTableObjectSelection(',
+      'private fieldMarker: FieldMarkerRenderer;',
+      'exitCellSelectionMode(): void {',
       'private setObjectProperties(ref:',
       'private container: HTMLElement,',
       'private eventBus: EventBus,',
@@ -5136,13 +5248,57 @@ export const hancomHooks = [
       'getDocumentInfo(): DocumentInfo {',
     ],
   },
-  // the studio parts the studio-hancom-commands patch hands to the new commands
+  // what the table commands read and write (table-read.mjs, table-structure.mjs, table-create.mjs)
+  // and how copied cells are laid down and their contents taken (table-paste.mjs)
+  {
+    file: 'src/core/wasm-bridge.ts',
+    needles: [
+      'copyTableCellRangeByPath(sec: number, para: number, pathJson: string,',
+      'copySelectionInCell(sec: number, parentPara: number, controlIdx: number, cellIdx: number, startCellPara: number',
+      'pasteInternalInCell(sec: number, parentPara: number, controlIdx: number, cellIdx: number, cellParaIdx: number, charOffset: number',
+      'pasteControl(sec: number, para: number, charOffset: number): string {',
+      'pasteHwpJson(sec: number, para: number, charOffset: number, json: string): string {',
+      'pasteHtml(sec: number, para: number, charOffset: number, html: string): string {',
+      'setCharShapeIdInCell(sec: number, parentPara: number, controlIdx: number, cellIdx: number, cellParaIdx: number, startOffset: number, endOffset: number, charShapeId: number)',
+      'setCellParaShapeId(sec: number, parentPara: number, controlIdx: number, cellIdx: number, cellParaIdx: number, paraShapeId: number)',
+      'deleteRangeInCellByPath(sec: number, parentPara: number, pathJson: string, startPara: number, startOffset: number, endPara: number, endOffset: number, atCaret = false)',
+      'saveSnapshot(): number {',
+      'restoreSnapshot(id: number): void {',
+      'discardSnapshot(id: number): void {',
+      '  resizeTableCells(\n',
+      '  splitTableCellsInRange(\n',
+      '  splitTableCellInto(\n',
+      '  setCellZoneProperties(\n',
+      'getTableProperties(sec: number, parentPara: number, controlIdx: number): TableProperties {',
+      'getTablePropertiesByPath(sec: number, parentPara: number, cellPath: CellPathLike): TableProperties {',
+      '  createTableEx(options: {',
+      '  createTableInCellByPath(\n',
+      'deleteTableRow(sec: number, parentPara: number, controlIdx: number, rowIdx: number)',
+      'deleteTableColumn(sec: number, parentPara: number, controlIdx: number, colIdx: number)',
+      'splitTable(sec: number, parentPara: number, controlIdx: number, atRow: number)',
+      '  splitTableByPath(\n',
+      'getPageInfo(pageNum: number): PageInfo {',
+      'getPageControlLayout(pageNum: number)',
+    ],
+  },
+  // the studio parts the studio-hancom-commands patch hands to the new commands. The table dialogs
+  // (dialog-form.mjs) lean on the shell's keys and on the names of its parts too
   {
     file: 'src/ui/dialog.ts',
     needles: [
       'export abstract class ModalDialog',
       'protected abstract createBody(): HTMLElement;',
       'protected abstract onConfirm(): void | boolean;',
+      'protected dialog!: HTMLDivElement;',
+      'protected onTabKey(_e: KeyboardEvent): boolean',
+      'protected onDialogKey(_e: KeyboardEvent): boolean',
+      'protected shouldConfirmOnEnter(_target: HTMLElement): boolean',
+      'protected isTopmostDialog(): boolean',
+      "this.overlay.className = 'modal-overlay';",
+      "this.dialog.className = 'dialog-wrap';",
+      "titleBar.className = 'dialog-title';",
+      "footer.className = 'dialog-footer';",
+      "confirmBtn.className = 'dialog-btn dialog-btn-primary';",
     ],
   },
   {
@@ -5163,35 +5319,24 @@ export const hancomHooks = [
       'export class ApplyParaFormatCommand',
     ],
   },
-  // the drag state hancomRowDragUpdates reads at the end of a border drag
+  // the drag state hancomDragLine reads while a table line is dragged and at the end of it
   {
     file: 'src/engine/input-handler-table.ts',
     needles: [
       'tableRef: { ...this.cachedTableRef },',
+      '    bboxes: this.cachedCellBboxes,',
       '    affectedCellIndices,',
       "const rawNewPos = state.edge.type === 'row' ? pageY : pageX;",
       'const deltaHwpUnit = Math.round(deltaPagePx * 75);',
     ],
   },
-  // a cell block's L/C/B/F open the studio's own border/background dialog on its tab
+  // the grid of squares under the toolbar's 표 button, whose last line opens the app's dialog
   {
-    file: 'src/ui/cell-border-bg-dialog.ts',
-    needles: ['export class CellBorderBgDialog', 'private switchTab(idx: number)'],
-  },
-  // the table-object L/C keys open 표/셀 속성 on its border/background tab, and a block's
-  // 표/셀 속성 reads what the dialog showed and where (hancomBlockCellProps)
-  {
-    file: 'src/ui/table-cell-props-dialog.ts',
+    file: 'src/ui/table-create-dialog.ts',
     needles: [
-      'export class TableCellPropsDialog',
-      'private tabs: HTMLButtonElement[] = [];',
-      'private switchTab(idx: number)',
-      'btn.dataset.tab = def.id;',
-      'private cellProps!: CellProperties;',
-      'private tableCtx: { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[] };',
-      'private cellIdx: number;',
-      "private mode: 'table' | 'cell';",
-      'private services: CommandServices | undefined;',
+      'export class TableCreateDialog',
+      'onApply: ((rows: number, cols: number, options?: TableCreateOptions) => void) | null',
+      '      this.showInputDialog();',
     ],
   },
   // the studio parts the studio-format-copy patches hand to the app's module

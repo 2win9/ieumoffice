@@ -397,9 +397,14 @@ pub(crate) fn index_worksheet(
                                 .map(|location| format!("#{location}")),
                         };
                         if let Some(target) = target {
+                            let end = parse_area_reference(&reference)
+                                .map(|area| (area.end_row, area.end_column))
+                                .filter(|&end| end != (row, column));
                             hyperlinks.push(HyperlinkRecord {
                                 row,
                                 column,
+                                end_row: end.map(|(row, _)| row),
+                                end_column: end.map(|(_, column)| column),
                                 target,
                             });
                         }
