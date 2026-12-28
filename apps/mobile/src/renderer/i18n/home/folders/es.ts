@@ -14,6 +14,8 @@ export const es = {
     'No se encuentra esta carpeta. Si la moviste o la borraste, vuelve a vincularla.',
   homeFolderLost: 'No se puede acceder a la carpeta. Vuelve a vincularla.',
   homeFolderMenu: 'Menú de {name}',
+  homeFolderRenameHint:
+    'Solo cambia el nombre que se muestra en la aplicación. La carpeta del dispositivo sigue llamándose «{name}».',
   homeFolderRemove: 'Quitar',
   homeFolderRemoveTitle: '¿Quitar la carpeta «{name}»?',
   homeFolderRemoveBody:

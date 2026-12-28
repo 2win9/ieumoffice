@@ -12,6 +12,7 @@ export const ar = {
   homeFolderLostMissing: 'تعذّر العثور على هذا المجلد. إذا نقلته أو حذفته، فاربطه مرة أخرى.',
   homeFolderLost: 'تعذّر الوصول إلى المجلد. اربطه مرة أخرى.',
   homeFolderMenu: 'قائمة {name}',
+  homeFolderRenameHint: 'يتغيّر الاسم المعروض في التطبيق فقط. يبقى اسم المجلد على جهازك «{name}».',
   homeFolderRemove: 'إزالة',
   homeFolderRemoveTitle: 'هل تريد إزالة المجلد "{name}"؟',
   homeFolderRemoveBody:
