@@ -565,6 +565,7 @@ export const cs = {
   dlgFrReplaceAll: 'Nahradit vše',
   dlgFrMatches: '{position} z {count}',
   dlgFrNoMatch: 'Nebyly nalezeny žádné shody',
+  dlgFrSearching: 'Hledání…',
   dlgFrReplacedAll: 'Nahrazeno {count} výskytů',
   dlgFrReplaceFailed: '{count} se nepodařilo nahradit',
   dlgFrResultSheet: 'List',

@@ -3,7 +3,7 @@
  * the App component passes a VisualActionContext built fresh per call so
  * refs and state never go stale.
  */
-import { columnLabel, parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   hasNumericYearAxis,
   recommendCharts,
@@ -23,6 +23,7 @@ import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { IRenderManagerService, Vector2 } from '@univerjs/engine-render'
 import { SheetSkeletonManagerService } from '@univerjs/preset-sheets-core'
 import type { WorkbookVisualObject } from '../shared/desktop-api'
+import { areaRef, chartedArea } from './chart-source'
 import {
   readLiveRangeValues,
   reconcileAdapterFromUniver,
@@ -150,11 +151,7 @@ function insertDemoChartFromSelection(
     ctx.setMessage(t('appUnsupportedChartType', { kind: chartKind }))
     return
   }
-  const startRow = range.getRow()
-  const startColumn = range.getColumn()
-  const dataRange =
-    `${columnLabel(startColumn)}${startRow + 1}` +
-    `:${columnLabel(startColumn + range.getWidth() - 1)}${startRow + range.getHeight()}`
+  const dataRange = areaRef(chartedArea(null, worksheet, range.getRange()))
   try {
     reconcileAdapterFromUniver(runtime, ctx.adapterRef.current)
     syncLiveRangeValuesToAdapter(worksheet, dataRange, ctx.adapterRef.current)
@@ -232,20 +229,13 @@ export async function handleInsertChart(
   }
   const sheetId = worksheet.getSheetId()
   if (isSheetRemoved(state.editJournal, sheetId)) return
-  const startRow = range.getRow()
-  const startColumn = range.getColumn()
-  const endColumn = startColumn + range.getWidth() - 1
-  const endRow = startRow + range.getHeight() - 1
+  const area = chartedArea(state, worksheet, range.getRange())
+  const { startRow, endRow, startColumn, endColumn } = area
   // Sidecar-backed read: the Univer grid returns empty for cells outside
   // the streamed window on partially loaded workbooks.
   let values: (string | number | boolean | null | undefined)[][]
   try {
-    values = await readChartGridValues(
-      state,
-      runtime,
-      sheetId,
-      `${columnLabel(startColumn)}${startRow + 1}:${columnLabel(endColumn)}${endRow + 1}`,
-    )
+    values = await readChartGridValues(state, runtime, sheetId, areaRef(area))
   } catch (error) {
     ctx.setMessage(error instanceof Error ? error.message : t('appChartNeedsNumericColumn'))
     return
@@ -670,13 +660,14 @@ export async function insertAiChartVisual(
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const target = workbook?.getSheetBySheetId(op.sheetId)
   if (!workbook || !target) throw new Error(`Unknown sheet: ${op.sheetId}`)
-  const values = await readChartGridValues(state, runtime, op.sheetId, op.dataRange)
+  const dataRange = areaRef(chartedArea(state, target, parseRange(op.dataRange)))
+  const values = await readChartGridValues(state, runtime, op.sheetId, dataRange)
   const visual: WorkbookVisualObject = buildChartVisual({
     id: `added-chart-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,
     sheetId: op.sheetId,
     sheetName: target.getSheetName(),
     chartType: op.chartType,
-    dataRange: op.dataRange,
+    dataRange,
     title: op.title,
     anchorCell: op.anchorCell,
     columns: op.columns,
@@ -830,16 +821,12 @@ export async function handleRecommendedCharts(
     ctx.setMessage(t('appSelectDataRangeFirst'))
     return null
   }
-  const startRow = range.getRow()
-  const startColumn = range.getColumn()
-  const endColumn = startColumn + range.getWidth() - 1
-  const endRow = startRow + range.getHeight() - 1
-  const rangeText = `${columnLabel(startColumn)}${startRow + 1}:${columnLabel(endColumn)}${endRow + 1}`
+  const area = areaRef(chartedArea(state, worksheet, range.getRange()))
   let values: (string | number | boolean | null | undefined)[][]
   try {
     values = state
-      ? await readChartGridValues(state, runtime, worksheet.getSheetId(), rangeText)
-      : readLiveRangeValues(worksheet, rangeText)
+      ? await readChartGridValues(state, runtime, worksheet.getSheetId(), area)
+      : readLiveRangeValues(worksheet, area)
   } catch (error) {
     ctx.setMessage(error instanceof Error ? error.message : t('appChartNeedsNumericColumn'))
     return null

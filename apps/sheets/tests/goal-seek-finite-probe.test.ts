@@ -13,15 +13,16 @@ function fixture(initial: number) {
   let value = initial
   let onEnd: (() => void) | undefined
   const changing = {
-    getValue: () => value,
-    getCellData: () => ({ v: value, t: CellValueType.NUMBER }),
+    // The look of the cell: a rate shown as a percentage, a number cut short.
+    getValue: () => `${(value * 100).toFixed(0)}%`,
+    getCellDatas: () => [[{ v: value, t: CellValueType.NUMBER }]],
     getFormula: () => '',
     setValue: vi.fn((next: number) => {
       value = next
       queueMicrotask(() => onEnd?.())
     }),
   }
-  const target = { getValue: () => value, getFormula: () => '=A1' }
+  const target = { getCellDatas: () => [[{ v: value }]], getFormula: () => '=A1' }
   const runtime = {
     univerAPI: {
       getActiveWorkbook: () => ({

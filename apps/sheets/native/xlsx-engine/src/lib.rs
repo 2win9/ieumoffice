@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Read, Seek, Write};
+use std::io::{BufReader, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -14,6 +14,7 @@ use uuid::Uuid;
 use zip::ZipArchive;
 
 pub mod archive;
+pub mod block;
 pub mod convert;
 pub mod filter;
 pub mod find;
@@ -52,6 +53,7 @@ mod ods_pivot;
 mod ods_print;
 mod ods_rules;
 mod ods_styles;
+mod plain_cells;
 mod refs;
 mod sparklines;
 mod table_styles;
@@ -306,7 +308,6 @@ impl WorkbookSessions {
         let mut runtimes = Vec::with_capacity(declarations.len());
         let mut visual_sources = Vec::with_capacity(declarations.len());
         let mut sheet_names = Vec::with_capacity(declarations.len());
-        let mut stored_cell_budget = STORED_CELL_COUNT_BUDGET;
 
         for declaration in declarations {
             // One poll per worksheet rather than between reads: a
@@ -325,12 +326,7 @@ impl WorkbookSessions {
                 })?;
             let worksheet_path = normalize_worksheet_path(target)?;
             let source_xml_bytes = zip_entry(&mut archive, &worksheet_path)?.size();
-            let dimensions = read_sheet_dimensions(
-                &mut archive,
-                &worksheet_path,
-                &color_context,
-                &mut stored_cell_budget,
-            )?;
+            let dimensions = read_sheet_dimensions(&mut archive, &worksheet_path, &color_context)?;
             let tables = read_sheet_tables(
                 &mut archive,
                 &worksheet_path,
@@ -363,7 +359,7 @@ impl WorkbookSessions {
                     })
                 })
                 .collect();
-            let worksheet_without_cells =
+            let (worksheet_without_cells, cells) =
                 visuals::read_worksheet_without_cells(&mut archive, &worksheet_path)?;
             let protection = read_sheet_protection(&worksheet_without_cells)?;
             let sparklines = read_sheet_sparklines(&worksheet_without_cells)?;
@@ -426,10 +422,10 @@ impl WorkbookSessions {
                 row_count,
                 column_count,
                 source_xml_bytes,
-                stored_cell_count: dimensions.stored_cell_count,
-                value_cell_count: dimensions.value_cell_count,
-                value_row_count: dimensions.value_extent.map(|(rows, _)| rows),
-                value_column_count: dimensions.value_extent.map(|(_, columns)| columns),
+                stored_cell_count: Some(cells.stored),
+                value_cell_count: Some(cells.with_value),
+                value_row_count: Some(cells.value_extent.0),
+                value_column_count: Some(cells.value_extent.1),
                 column_widths: dimensions.column_widths,
                 default_row_height: dimensions.default_row_height,
                 default_row_height_fixed: dimensions.default_row_height_fixed,
@@ -522,6 +518,7 @@ impl WorkbookSessions {
                 visuals: visual_objects.clone(),
                 cache_directory: cache_directory.path().to_path_buf(),
                 cancelled: Arc::new(AtomicBool::new(false)),
+                block_readers: Vec::new(),
             },
         );
         // The session now owns the directory; Close reclaims it. Committing
@@ -706,6 +703,8 @@ struct WorkbookSession {
     visuals: Vec<VisualObject>,
     cache_directory: PathBuf,
     cancelled: Arc<AtomicBool>,
+    /// Block reads under way beside the request loop (block.rs).
+    block_readers: Vec<JoinHandle<()>>,
 }
 
 impl WorkbookSession {
@@ -899,7 +898,7 @@ impl WorkbookSession {
             .map(|row| row.min(range.end_row))
             .unwrap_or(0);
         let last_chunk = last_available_row / CHUNK_ROW_COUNT;
-        let paths = if indexed_through_row.is_none() || last_available_row < range.start_row {
+        let places = if indexed_through_row.is_none() || last_available_row < range.start_row {
             Vec::new()
         } else if let Some(rows) = sparse_rows {
             let mut previous = None;
@@ -910,20 +909,20 @@ impl WorkbookSession {
                     if previous.replace(chunk) == Some(chunk) {
                         return None;
                     }
-                    index.chunk_files.get(&chunk).cloned()
+                    index.chunks.get(&chunk).cloned()
                 })
                 .collect::<Vec<_>>()
         } else {
             (first_chunk..=last_chunk)
-                .filter_map(|chunk| index.chunk_files.get(&chunk).cloned())
+                .filter_map(|chunk| index.chunks.get(&chunk).cloned())
                 .collect::<Vec<_>>()
         };
         drop(index);
 
         let mut cells = Vec::new();
         let mut rows = Vec::new();
-        for path in paths {
-            let chunk = chunks::read_chunk(&path, range.start_column..=range.end_column, true)?;
+        for place in places {
+            let chunk = chunks::read_chunk(&place, range.start_column..=range.end_column, true)?;
             cells.extend(chunk.cells.into_iter().filter(|cell| {
                 contains_row(cell.row)
                     && cell.column >= range.start_column
@@ -1001,6 +1000,12 @@ impl WorkbookSession {
                 let _ = handle.join();
             }
         }
+        for reader in self.block_readers.drain(..) {
+            let _ = reader.join();
+        }
+        // The indexes hold the cache files open, and Windows keeps a folder
+        // whose files are.
+        self.runtimes.clear();
         if self.cache_directory.exists() {
             fs::remove_dir_all(&self.cache_directory)?;
         }
@@ -1029,7 +1034,7 @@ struct SheetIndex {
     indexed_through_row: Option<usize>,
     complete: bool,
     error: Option<String>,
-    chunk_files: HashMap<usize, PathBuf>,
+    chunks: HashMap<usize, chunks::ChunkPlace>,
     merges: Vec<MergedRange>,
     hyperlinks: Vec<HyperlinkRecord>,
     conditional_rules: Vec<ConditionalRule>,

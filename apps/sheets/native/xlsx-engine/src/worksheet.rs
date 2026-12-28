@@ -3,6 +3,9 @@
 //! setup and header/footer text into the session's `SheetIndex`.
 
 use super::*;
+use crate::chunks::{StoredCell, StoredRuns, StoredValue};
+use crate::plain_cells::{PlainCell, take_plain_cells};
+use std::borrow::Cow;
 
 /// The worksheet extension carrying x14 data validations. Excel parks
 /// cross-sheet rules in an extension of its own; the x14 conditional
@@ -47,9 +50,13 @@ pub(crate) fn index_worksheet(
     let mut cell_shared_si: Option<u32> = None;
     let mut cell_shared_ref: Option<MergedRange> = None;
     let mut chunk_index = 0;
-    let mut chunk = ChunkData::default();
+    let mut chunk =
+        chunks::ChunkWriter::new(cache_directory.join(format!("sheet-{sheet_index}.bin")));
     let mut pending_formulas: Vec<CellRecord> = Vec::new();
     let mut latest_row = 0;
+    // Right after a row began or a cell ended: plain cells may come next.
+    let mut before_cells = false;
+    let mut plain_builder = CellBuilder::default();
     let mut merges = Vec::new();
     let mut hyperlinks = Vec::new();
     let mut cf_ranges: Vec<MergedRange> = Vec::new();
@@ -102,37 +109,56 @@ pub(crate) fn index_worksheet(
         if cancelled.load(Ordering::Acquire) {
             return Ok(());
         }
+        if std::mem::take(&mut before_cells) {
+            take_plain_cells(&mut reader, |cell| {
+                plain_builder.start(&cell, current_row, next_column);
+                next_column = plain_builder.column + 1;
+                latest_row = latest_row.max(plain_builder.row);
+                turn_to_row(
+                    plain_builder.row,
+                    &mut chunk_index,
+                    &mut chunk,
+                    &mut pending_formulas,
+                    state,
+                )?;
+                if let Some(cell) =
+                    plain_builder.finish(shared_strings, styled_xfs, rich_image_cells)
+                {
+                    chunk.push_cell(&cell)?;
+                    if cell.formula.is_some() {
+                        pending_formulas.push(cell.record()?);
+                    }
+                }
+                Ok::<_, SidecarError>(())
+            })?;
+        }
         match reader.read_event_into(&mut buffer)? {
             Event::Start(element) | Event::Empty(element)
                 if element.local_name().as_ref() == "row" =>
             {
-                current_row = attribute_value(&reader, &element, "r")?
+                let attributes = attribute_values(&element, ROW_ATTRIBUTES)?;
+                current_row = attributes[0]
+                    .as_deref()
                     .and_then(|value| value.parse::<usize>().ok())
                     .filter(|value| *value > 0)
                     .map(|value| value - 1)
                     .unwrap_or(if first_row { 0 } else { current_row + 1 });
                 first_row = false;
                 next_column = 0;
-                if let Some(property) = row_property(&reader, &element, current_row)? {
-                    let row_chunk = property.row / CHUNK_ROW_COUNT;
-                    if row_chunk != chunk_index {
-                        flush_chunk(
-                            sheet_index,
-                            chunk_index,
-                            &mut chunk,
-                            &mut pending_formulas,
-                            cache_directory,
-                            state,
-                            row_chunk.saturating_mul(CHUNK_ROW_COUNT).saturating_sub(1),
-                        )?;
-                        chunk_index = row_chunk;
-                    }
-                    chunk.rows.push(property);
+                before_cells = true;
+                if let Some(property) = row_property(&attributes, current_row) {
+                    turn_to_row(
+                        property.row,
+                        &mut chunk_index,
+                        &mut chunk,
+                        &mut pending_formulas,
+                        state,
+                    )?;
+                    chunk.push_row(property);
                 }
             }
             Event::Start(element) if element.local_name().as_ref() == "c" => {
-                let builder =
-                    CellBuilder::from_element(&reader, &element, current_row, next_column)?;
+                let builder = CellBuilder::from_element(&element, current_row, next_column)?;
                 next_column = builder.column + 1;
                 cell_builder = Some(builder);
             }
@@ -140,27 +166,21 @@ pub(crate) fn index_worksheet(
                 // Self-closing cells carry no value but may carry a style
                 // (borders, fills); keep them like any other cell.
                 {
-                    let builder =
-                        CellBuilder::from_element(&reader, &element, current_row, next_column)?;
+                    let mut builder =
+                        CellBuilder::from_element(&element, current_row, next_column)?;
                     next_column = builder.column + 1;
+                    before_cells = true;
                     latest_row = latest_row.max(builder.row);
-                    let cell_chunk = builder.row / CHUNK_ROW_COUNT;
-                    if cell_chunk != chunk_index {
-                        flush_chunk(
-                            sheet_index,
-                            chunk_index,
-                            &mut chunk,
-                            &mut pending_formulas,
-                            cache_directory,
-                            state,
-                            cell_chunk.saturating_mul(CHUNK_ROW_COUNT).saturating_sub(1),
-                        )?;
-                        chunk_index = cell_chunk;
-                    }
-                    if let Some(cell) =
-                        builder.finish(shared_strings, styled_xfs, rich_image_cells)?
+                    turn_to_row(
+                        builder.row,
+                        &mut chunk_index,
+                        &mut chunk,
+                        &mut pending_formulas,
+                        state,
+                    )?;
+                    if let Some(cell) = builder.finish(shared_strings, styled_xfs, rich_image_cells)
                     {
-                        chunk.cells.push(cell);
+                        chunk.push_cell(&cell)?;
                     }
                 }
             }
@@ -336,29 +356,23 @@ pub(crate) fn index_worksheet(
                 in_text = false;
             }
             Event::End(element) if element.local_name().as_ref() == "c" => {
-                if let Some(builder) = cell_builder.take() {
+                before_cells = true;
+                if let Some(mut builder) = cell_builder.take() {
                     latest_row = latest_row.max(builder.row);
-                    let cell_chunk = builder.row / CHUNK_ROW_COUNT;
-                    if cell_chunk != chunk_index {
-                        flush_chunk(
-                            sheet_index,
-                            chunk_index,
-                            &mut chunk,
-                            &mut pending_formulas,
-                            cache_directory,
-                            state,
-                            cell_chunk.saturating_mul(CHUNK_ROW_COUNT).saturating_sub(1),
-                        )?;
-                        chunk_index = cell_chunk;
-                    }
+                    turn_to_row(
+                        builder.row,
+                        &mut chunk_index,
+                        &mut chunk,
+                        &mut pending_formulas,
+                        state,
+                    )?;
                     let shared_follower = builder.shared_follower;
-                    if let Some(cell) =
-                        builder.finish(shared_strings, styled_xfs, rich_image_cells)?
+                    if let Some(cell) = builder.finish(shared_strings, styled_xfs, rich_image_cells)
                     {
+                        chunk.push_cell(&cell)?;
                         if cell.formula.is_some() && !shared_follower {
-                            pending_formulas.push(cell.clone());
+                            pending_formulas.push(cell.record()?);
                         }
-                        chunk.cells.push(cell);
                     }
                 }
             }
@@ -883,11 +897,9 @@ pub(crate) fn index_worksheet(
             }
             Event::Eof => {
                 flush_chunk(
-                    sheet_index,
                     chunk_index,
                     &mut chunk,
                     &mut pending_formulas,
-                    cache_directory,
                     state,
                     latest_row,
                 )?;
@@ -1038,15 +1050,43 @@ fn dv_rule_attributes<R: std::io::BufRead>(
     })
 }
 
+/// How an average rule compares a cell with the average of its range. None
+/// for one that counts standard deviations, which the grid cannot show.
+fn average_operator<R: std::io::BufRead>(
+    reader: &Reader<R>,
+    element: &BytesStart<'_>,
+) -> Result<Option<String>, SidecarError> {
+    if attribute_value(reader, element, "stdDev")?.is_some_and(|value| value != "0") {
+        return Ok(None);
+    }
+    let above = attribute_value(reader, element, "aboveAverage")?
+        .is_none_or(|value| value == "1" || value == "true");
+    let equal = attribute_value(reader, element, "equalAverage")?
+        .is_some_and(|value| value == "1" || value == "true");
+    let operator = match (above, equal) {
+        (true, false) => "greaterThan",
+        (true, true) => "greaterThanOrEqual",
+        (false, false) => "lessThan",
+        (false, true) => "lessThanOrEqual",
+    };
+    Ok(Some(operator.to_owned()))
+}
+
 pub(crate) fn parse_cf_rule<R: std::io::BufRead>(
     reader: &Reader<R>,
     element: &BytesStart<'_>,
     ranges: &[MergedRange],
 ) -> Result<ConditionalRule, SidecarError> {
+    let rule_type = attribute_value(reader, element, "type")?.unwrap_or_else(|| "unknown".into());
+    let operator = if rule_type == "aboveAverage" {
+        average_operator(reader, element)?
+    } else {
+        attribute_value(reader, element, "operator")?
+    };
     Ok(ConditionalRule {
         ranges: ranges.to_vec(),
-        rule_type: attribute_value(reader, element, "type")?.unwrap_or_else(|| "unknown".into()),
-        operator: attribute_value(reader, element, "operator")?,
+        rule_type,
+        operator,
         formulas: Vec::new(),
         text: attribute_value(reader, element, "text")?,
         dxf_index: attribute_value(reader, element, "dxfId")?
@@ -1161,71 +1201,95 @@ pub(crate) fn margin_attribute<R: std::io::BufRead>(
         .filter(|value| value.is_finite() && (0.0..=10.0).contains(value)))
 }
 
-pub(crate) fn row_property<R: std::io::BufRead>(
-    reader: &Reader<R>,
-    element: &BytesStart<'_>,
-    row: usize,
-) -> Result<Option<RowProperty>, SidecarError> {
+/// What a `<row>` can carry, in the order `row_property` takes them apart.
+const ROW_ATTRIBUTES: [&str; 8] = [
+    "r",
+    "ht",
+    "customHeight",
+    "hidden",
+    "outlineLevel",
+    "collapsed",
+    "s",
+    "customFormat",
+];
+
+fn row_property(attributes: &[Option<Cow<'_, str>>; 8], row: usize) -> Option<RowProperty> {
+    let [
+        _,
+        height,
+        custom_height,
+        hidden,
+        outline_level,
+        collapsed,
+        style,
+        custom_format,
+    ] = attributes.each_ref().map(Option::as_deref);
+    let is_on = |value: Option<&str>| matches!(value, Some("1" | "true"));
     // ht is reported with or without customHeight="1", so the renderer can
     // use Excel's laid-out height as a floor (re-measuring with substitute
     // fonts clipped wrapped CJK rows on Windows). customHeight distinguishes
     // a user-fixed height (clip like Excel) from an auto-fit result the
     // renderer may still grow past.
-    let height = attribute_value(reader, element, "ht")?
+    let height = height
         .and_then(|value| value.parse::<f64>().ok())
         .filter(|value| *value >= 0.0);
-    let custom_height = attribute_value(reader, element, "customHeight")?
-        .is_some_and(|value| value == "1" || value == "true");
-    let hidden = attribute_value(reader, element, "hidden")?
-        .is_some_and(|value| value == "1" || value == "true");
-    let outline_level = attribute_value(reader, element, "outlineLevel")?
+    let hidden = is_on(hidden);
+    let outline_level = outline_level
         .and_then(|value| value.parse::<u8>().ok())
         .map(|value| value.min(7))
         .filter(|value| *value > 0);
-    let collapsed = attribute_value(reader, element, "collapsed")?
-        .is_some_and(|value| value == "1" || value == "true");
+    let collapsed = is_on(collapsed);
     // <row s=> only styles the row when customFormat is set (spec: without it
     // the attribute is leftover noise Excel ignores). xf 0 is the default.
-    let style_index = attribute_value(reader, element, "s")?
+    let style_index = style
         .and_then(|value| value.parse::<usize>().ok())
-        .filter(|value| *value > 0)
-        .filter(|_| {
-            matches!(
-                attribute_value(reader, element, "customFormat")
-                    .ok()
-                    .flatten()
-                    .as_deref(),
-                Some("1") | Some("true")
-            )
-        });
+        .filter(|value| *value > 0 && is_on(custom_format));
     if height.is_none() && !hidden && outline_level.is_none() && !collapsed && style_index.is_none()
     {
-        return Ok(None);
+        return None;
     }
-    Ok(Some(RowProperty {
+    Some(RowProperty {
         row,
         height,
-        custom_height: custom_height && height.is_some(),
+        custom_height: is_on(custom_height) && height.is_some(),
         hidden,
         outline_level,
         collapsed,
         style_index,
-    }))
+    })
+}
+
+/// Writes the chunk out when `row` lies in another one.
+fn turn_to_row(
+    row: usize,
+    chunk_index: &mut usize,
+    chunk: &mut chunks::ChunkWriter,
+    pending_formulas: &mut Vec<CellRecord>,
+    state: &Arc<(Mutex<SheetIndex>, Condvar)>,
+) -> Result<(), SidecarError> {
+    let row_chunk = row / CHUNK_ROW_COUNT;
+    if row_chunk != *chunk_index {
+        flush_chunk(
+            *chunk_index,
+            chunk,
+            pending_formulas,
+            state,
+            row_chunk.saturating_mul(CHUNK_ROW_COUNT).saturating_sub(1),
+        )?;
+        *chunk_index = row_chunk;
+    }
+    Ok(())
 }
 
 pub(crate) fn flush_chunk(
-    sheet_index: usize,
     chunk_index: usize,
-    chunk: &mut ChunkData,
+    chunk: &mut chunks::ChunkWriter,
     pending_formulas: &mut Vec<CellRecord>,
-    cache_directory: &Path,
     state: &Arc<(Mutex<SheetIndex>, Condvar)>,
     indexed_through_row: usize,
 ) -> Result<(), SidecarError> {
-    let path = cache_directory.join(format!("sheet-{sheet_index}-chunk-{chunk_index}.bin"));
-    let has_data = !chunk.cells.is_empty() || !chunk.rows.is_empty();
     let outline_rows: Vec<RowOutlineEntry> = chunk
-        .rows
+        .rows()
         .iter()
         .filter(|row| row.outline_level.is_some() || row.collapsed)
         .map(|row| RowOutlineEntry {
@@ -1235,17 +1299,13 @@ pub(crate) fn flush_chunk(
             hidden: row.hidden,
         })
         .collect();
-    if has_data {
-        chunks::write_chunk(&path, chunk)?;
-        chunk.cells.clear();
-        chunk.rows.clear();
-    }
+    let written = chunk.finish()?;
     let (lock, condition) = &**state;
     let mut index = lock
         .lock()
         .map_err(|_| SidecarError::Io("Worksheet index lock was poisoned.".into()))?;
-    if has_data {
-        index.chunk_files.insert(chunk_index, path);
+    if let Some(place) = written {
+        index.chunks.insert(chunk_index, place);
     }
     index.outline_rows.extend(outline_rows);
     if !pending_formulas.is_empty() {
@@ -1262,13 +1322,41 @@ pub(crate) fn flush_chunk(
     Ok(())
 }
 
+/// What `<c t=>` says the value is.
+#[derive(Clone, Copy, Default)]
+enum CellType {
+    SharedString,
+    InlineString,
+    /// A formula's text (`str`) or an error (`e`).
+    Text,
+    Boolean,
+    /// `n`, no type, or one nobody knows.
+    #[default]
+    Number,
+}
+
+impl CellType {
+    fn of(name: Option<&str>) -> Self {
+        match name {
+            Some("s") => Self::SharedString,
+            Some("inlineStr") => Self::InlineString,
+            Some("str") | Some("e") => Self::Text,
+            Some("b") => Self::Boolean,
+            _ => Self::Number,
+        }
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct CellBuilder {
     row: usize,
     column: usize,
     style_index: Option<usize>,
-    cell_type: Option<String>,
+    cell_type: CellType,
     raw_value: String,
     formula: String,
+    /// `formula` as the formula bar shows it.
+    shown_formula: String,
     array_ref: Option<String>,
     /// Formula inherited from a shared-formula master (`<f t="shared" si/>`).
     shared_follower: bool,
@@ -1278,92 +1366,104 @@ pub(crate) struct CellBuilder {
 }
 
 impl CellBuilder {
-    fn from_element<R: std::io::BufRead>(
-        reader: &Reader<R>,
+    fn from_element(
         element: &BytesStart<'_>,
         fallback_row: usize,
         fallback_column: usize,
     ) -> Result<Self, SidecarError> {
-        // <c r=> is optional: an unaddressed cell sits one right of its predecessor.
-        // A malformed one degrades the same way instead of failing the whole open.
-        let (row, column) = match attribute_value(reader, element, "r")? {
-            Some(address) => parse_address(&address).unwrap_or((fallback_row, fallback_column)),
-            None => (fallback_row, fallback_column),
-        };
-        Ok(Self {
-            row,
-            column,
-            style_index: attribute_value(reader, element, "s")?
-                .and_then(|value| value.parse::<usize>().ok()),
-            cell_type: attribute_value(reader, element, "t")?,
-            raw_value: String::new(),
-            formula: String::new(),
-            array_ref: None,
-            shared_follower: false,
-            inline_text: String::new(),
-            inline_runs: Vec::new(),
-            current_run: None,
-        })
+        let [address, style, cell_type] = attribute_values(element, ["r", "s", "t"])?;
+        let mut builder = Self::default();
+        builder.place(address.as_deref(), fallback_row, fallback_column);
+        builder.style_index = style.and_then(|value| value.parse::<usize>().ok());
+        builder.cell_type = CellType::of(cell_type.as_deref());
+        Ok(builder)
     }
 
-    fn finish(
-        self,
-        shared_strings: &[SharedString],
+    /// `<c r=>` is optional: an unaddressed cell sits one right of its
+    /// predecessor. A malformed one degrades the same way instead of failing
+    /// the whole open.
+    fn place(&mut self, address: Option<&str>, fallback_row: usize, fallback_column: usize) {
+        (self.row, self.column) = address
+            .and_then(|address| parse_address(address).ok())
+            .unwrap_or((fallback_row, fallback_column));
+    }
+
+    /// Takes over a plain cell, in place of the one before it: a new builder
+    /// for each would allocate its texts anew.
+    fn start(&mut self, cell: &PlainCell<'_>, fallback_row: usize, fallback_column: usize) {
+        self.place(cell.address, fallback_row, fallback_column);
+        self.style_index = cell.style.and_then(|value| value.parse::<usize>().ok());
+        self.cell_type = CellType::of(cell.kind);
+        self.formula.clear();
+        self.formula.push_str(cell.formula.unwrap_or_default());
+        self.raw_value.clear();
+        self.raw_value.push_str(cell.value.unwrap_or_default());
+    }
+
+    /// The cell as the cache keeps it; None for one that shows nothing.
+    fn finish<'a>(
+        &'a mut self,
+        shared_strings: &'a [SharedString],
         styled_xfs: &[bool],
         rich_image_cells: &HashSet<(usize, usize)>,
-    ) -> Result<Option<CellRecord>, SidecarError> {
-        let picture = rich_image_cells.contains(&(self.row, self.column));
+    ) -> Option<StoredCell<'a>> {
+        let picture =
+            !rich_image_cells.is_empty() && rich_image_cells.contains(&(self.row, self.column));
         let formula = if picture || self.formula.is_empty() {
             None
         } else {
-            Some(format!("={}", strip_future_function_markers(&self.formula)))
+            self.shown_formula.clear();
+            self.shown_formula.push('=');
+            self.shown_formula
+                .push_str(&strip_future_function_markers(&self.formula));
+            Some(self.shown_formula.as_str())
         };
+        let raw_value = &mut self.raw_value;
         let mut rich = None;
-        let value = match self.cell_type.as_deref() {
+        let value = match self.cell_type {
             // Resolved pictures replace cached text/errors and the renderer's
             // unsupported DISPIMG formula; the source XML remains untouched.
             _ if picture => None,
             // Empty <v/> or a stale index degrades to a valueless styled cell;
             // erroring here used to blank the whole sheet.
-            Some("s") => match self
-                .raw_value
+            CellType::SharedString => match raw_value
                 .parse::<usize>()
                 .ok()
                 .and_then(|index| shared_strings.get(index))
             {
                 Some(shared) => {
-                    rich = shared.runs.clone();
-                    Some(CellValue::String(shared.text.clone()))
+                    rich = shared.runs.as_deref();
+                    Some(StoredValue::String(&shared.text))
                 }
                 None => None,
             },
-            Some("inlineStr") => {
-                let mut inline_runs = self.inline_runs;
-                for run in &mut inline_runs {
+            CellType::InlineString => {
+                for run in &mut self.inline_runs {
                     normalize_cell_text(&mut run.text);
                 }
-                rich = qualify_runs(inline_runs);
-                let mut inline_text = self.inline_text;
-                normalize_cell_text(&mut inline_text);
-                Some(CellValue::String(inline_text))
+                let runs = qualify_runs(std::mem::take(&mut self.inline_runs));
+                if let Some(runs) = runs {
+                    self.inline_runs = runs;
+                    rich = Some(self.inline_runs.as_slice());
+                }
+                normalize_cell_text(&mut self.inline_text);
+                Some(StoredValue::String(&self.inline_text))
             }
-            Some("str") | Some("e") => {
-                let mut raw_value = self.raw_value;
-                normalize_cell_text(&mut raw_value);
-                Some(CellValue::String(raw_value))
+            CellType::Text => {
+                normalize_cell_text(raw_value);
+                Some(StoredValue::String(raw_value))
             }
-            Some("b") => Some(CellValue::Boolean(self.raw_value == "1")),
-            _ if self.raw_value.trim().is_empty() => None,
+            CellType::Boolean => Some(StoredValue::Boolean(raw_value == "1")),
+            CellType::Number if raw_value.trim().is_empty() => None,
             // Real-world exporters write stray non-numeric values without a
             // type attribute (or pad them with whitespace — Excel still
             // reads those as numbers); degrade to text instead of failing
             // the sheet.
-            _ => match self.raw_value.trim().parse::<f64>() {
-                Ok(number) => Some(CellValue::Number(number)),
+            CellType::Number => match raw_value.trim().parse::<f64>() {
+                Ok(number) => Some(StoredValue::Number(number)),
                 Err(_) => {
-                    let mut raw_value = self.raw_value;
-                    normalize_cell_text(&mut raw_value);
-                    Some(CellValue::String(raw_value))
+                    normalize_cell_text(raw_value);
+                    Some(StoredValue::String(raw_value))
                 }
             },
         };
@@ -1372,24 +1472,20 @@ impl CellBuilder {
             .style_index
             .is_some_and(|index| styled_xfs.get(index).copied().unwrap_or(true));
         if value.is_none() && formula.is_none() && !styled {
-            return Ok(None);
+            return None;
         }
         // A <c> without s= uses cellXfs[0] (the Normal xf), which may differ
         // from the renderer's built-in default font.
         let style_index = Some(self.style_index.unwrap_or(0));
-        Ok(Some(CellRecord {
+        Some(StoredCell {
             row: self.row,
             column: self.column,
             value,
-            array_ref: if formula.is_some() {
-                self.array_ref
-            } else {
-                None
-            },
+            array_ref: formula.and(self.array_ref.as_deref()),
             formula,
             style_index,
-            rich,
-        }))
+            rich: rich.map(StoredRuns::Runs),
+        })
     }
 }
 
@@ -1398,14 +1494,15 @@ impl CellBuilder {
 /// shows the markers. Strip them outside string literals, quoted sheet names,
 /// and structured references so the formula bar and engine see the plain names
 /// — the save side restores the markers on edited cells.
-pub(crate) fn strip_future_function_markers(formula: &str) -> String {
-    let has_marker = formula.as_bytes().windows(6).any(|window| {
-        window.eq_ignore_ascii_case(b"_xlfn.")
-            || window.eq_ignore_ascii_case(b"_xlws.")
-            || window.eq_ignore_ascii_case(b"_xlpm.")
-    });
+pub(crate) fn strip_future_function_markers(formula: &str) -> Cow<'_, str> {
+    let has_marker = formula.contains('_')
+        && formula.as_bytes().windows(6).any(|window| {
+            window.eq_ignore_ascii_case(b"_xlfn.")
+                || window.eq_ignore_ascii_case(b"_xlws.")
+                || window.eq_ignore_ascii_case(b"_xlpm.")
+        });
     if !has_marker {
-        return formula.to_owned();
+        return Cow::Borrowed(formula);
     }
     let bytes = formula.as_bytes();
     let mut out = String::with_capacity(formula.len());
@@ -1506,7 +1603,7 @@ pub(crate) fn strip_future_function_markers(formula: &str) -> String {
         index += character.len_utf8();
     }
     out.push_str(&formula[copied_from..]);
-    out
+    Cow::Owned(out)
 }
 
 fn formula_name_end(formula: &str, start: usize) -> usize {

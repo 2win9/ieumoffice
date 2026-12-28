@@ -35,6 +35,7 @@ vi.mock('electron', () => ({
       windows.push(this.record)
       const record = this.record
       this.webContents = {
+        once: () => undefined,
         printToPDF: async (opts: unknown) => {
           record.printToPdf.push(opts)
           return Buffer.from('%PDF-job')

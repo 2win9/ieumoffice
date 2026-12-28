@@ -58,6 +58,7 @@ const apart = (op: string, range: string, why: string): Error =>
 export function settleBatchReads(
   operations: readonly WorkbookOperation[],
   readCell: CellReader,
+  maxRangeCells?: number,
 ): readonly WorkbookOperation[] {
   if (!operations.some((op, index) => index > 0 && READERS.has(op.op))) return operations
   // cells written so far, and ranges whose new content only the apply step knows
@@ -182,7 +183,7 @@ export function settleBatchReads(
       op.op === 'set_range' ||
       op.op === 'clear_range'
     ) {
-      noteAll(expandToPrimitiveOps([op]))
+      noteAll(expandToPrimitiveOps([op], undefined, maxRangeCells))
     } else if (op.op === 'fill_range') {
       bulk.push({ sheetId: op.sheetId, bounds: parseRange(op.target) })
     } else if (op.op === 'copy_range' || op.op === 'move_range') {

@@ -12,7 +12,10 @@
  * grid/sheetPictures.ts, which mobileGrid.ts wires.
  */
 import type { WorkbookFile } from '../../../../../../sheets/src/shared/desktop-api'
-import { createEditJournal } from '../../../../../../sheets/src/renderer/edit-journal'
+import {
+  createEditJournal,
+  nothingReplaced,
+} from '../../../../../../sheets/src/renderer/edit-journal'
 import type {
   LazyWorkbookState,
   UniverRuntime,
@@ -65,7 +68,8 @@ export function createLazyWorkbookState(file: WorkbookFile): LazyWorkbookState {
       file.sheets.filter((sheet) => sheet.showFormulas).map((sheet) => sheet.id),
     ),
     formulaMode: opensInFormulaMode(cellCounts),
-    editJournal: createEditJournal(),
+    // `replaced` is for the undo (undo-journal.ts).
+    editJournal: Object.assign(createEditJournal(), { replaced: nothingReplaced() }),
     flags: { preloadComplete: false, preloadRunning: false },
     closure: { status: 'idle', pinned: new Map() },
     formulaText: new Map(),

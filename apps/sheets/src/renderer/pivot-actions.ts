@@ -58,6 +58,7 @@ import {
   applyGrownPivotOutput,
   pivotConfigToOpParts,
   pivotPageRows,
+  pivotSource,
   readPivotSourceGrid,
   type PivotRelayoutTarget,
 } from './workbook-ops'
@@ -254,7 +255,7 @@ export function refreshPivotTables(ctx: PivotActionContext, sheetId: string): nu
   if (sheetMeta.pivotTables.length === 0) {
     throw new Error(t('appSheetNoPivot'))
   }
-  if (!state.formulaMode || !state.flags.preloadComplete) {
+  if (!state.flags.preloadComplete) {
     throw new Error(t('appPivotNeedsFullLoad'))
   }
   const target = workbook.getSheetBySheetId(sheetId)
@@ -272,7 +273,7 @@ export function refreshPivotTables(ctx: PivotActionContext, sheetId: string): nu
       throw new Error(t('appPivotSourceSheetMissing', { name: definition.sourceSheet }))
     }
     const sourceValues = readPivotSourceGrid(
-      sourceSheet.getRange(definition.sourceRef),
+      pivotSource(workbook.getWorkbook(), sourceSheet, sourceSheet.getRange(definition.sourceRef)),
       ctx.lazyWorkbookRef.current?.file.date1904 === true,
       pivotSourceValueFields(definition),
     )
@@ -683,17 +684,12 @@ export function pivotFieldMembers(ctx: PivotActionContext, fieldIndex: number): 
   const context = ctx.pivotEditContextRef.current
   const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
   const sourceSheet = context ? workbook?.getSheetBySheetId(context.sourceSheetId) : undefined
-  if (!context || !sourceSheet) return []
+  if (!context || !workbook || !sourceSheet) return []
   const grid = readPivotSourceGrid(
-    sourceSheet.getRange(context.sourceRange),
+    pivotSource(workbook.getWorkbook(), sourceSheet, sourceSheet.getRange(context.sourceRange)),
     ctx.lazyWorkbookRef.current?.file.date1904 === true,
   )
-  const members: string[] = []
-  for (const row of grid.slice(1)) {
-    const label = String(row[fieldIndex] ?? '')
-    if (!members.includes(label)) members.push(label)
-  }
-  return members
+  return [...new Set(grid.slice(1).map((row) => String(row[fieldIndex] ?? '')))]
 }
 
 /// Applies a layout from the Fields pane to the pivot locked in the edit
@@ -1488,7 +1484,7 @@ export function applySlicerSelection(
   const state = ctx.lazyWorkbookRef.current
   const runtime = ctx.univerRef.current
   if (!state || !runtime) return t('appOpenXlsxFirst')
-  if (!state.formulaMode || !state.flags.preloadComplete) {
+  if (!state.flags.preloadComplete) {
     return t('appSlicerNeedsFullLoad')
   }
   const workbook = runtime.univerAPI.getActiveWorkbook()
@@ -1505,7 +1501,7 @@ export function applySlicerSelection(
   if (!sourceSheet) return t('appPivotSourceSheetMissing', { name: definition.sourceSheet })
   try {
     const sourceValues = readPivotSourceGrid(
-      sourceSheet.getRange(definition.sourceRef),
+      pivotSource(workbook.getWorkbook(), sourceSheet, sourceSheet.getRange(definition.sourceRef)),
       ctx.lazyWorkbookRef.current?.file.date1904 === true,
       pivotSourceValueFields(definition),
     )

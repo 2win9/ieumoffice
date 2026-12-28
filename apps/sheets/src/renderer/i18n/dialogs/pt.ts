@@ -568,6 +568,7 @@ export const pt = {
   dlgFrReplaceAll: 'Substituir tudo',
   dlgFrMatches: '{position} de {count}',
   dlgFrNoMatch: 'Nenhuma correspondência encontrada',
+  dlgFrSearching: 'Pesquisando…',
   dlgFrReplacedAll: '{count} ocorrência(s) substituída(s)',
   dlgFrReplaceFailed: 'Não foi possível substituir {count}',
   dlgFrResultSheet: 'Planilha',

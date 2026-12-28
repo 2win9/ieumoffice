@@ -565,6 +565,7 @@ export const ms = {
   dlgFrReplaceAll: 'Ganti Semua',
   dlgFrMatches: '{position} daripada {count}',
   dlgFrNoMatch: 'Tiada padanan ditemui',
+  dlgFrSearching: 'Mencari…',
   dlgFrReplacedAll: '{count} kejadian diganti',
   dlgFrReplaceFailed: '{count} tidak dapat diganti',
   dlgFrResultSheet: 'Helaian',

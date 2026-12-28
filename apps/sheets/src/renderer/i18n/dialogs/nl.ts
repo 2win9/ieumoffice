@@ -567,6 +567,7 @@ export const nl = {
   dlgFrReplaceAll: 'Alles vervangen',
   dlgFrMatches: '{position} van {count}',
   dlgFrNoMatch: 'Geen overeenkomsten gevonden',
+  dlgFrSearching: 'Zoeken…',
   dlgFrReplacedAll: '{count} exemplaren vervangen',
   dlgFrReplaceFailed: '{count} konden niet worden vervangen',
   dlgFrResultSheet: 'Blad',

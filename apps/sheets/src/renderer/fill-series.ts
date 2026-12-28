@@ -15,9 +15,6 @@ export interface FillSeriesOptions {
   readonly date1904?: boolean
 }
 
-/// Longest run a single-cell selection with a stop value may extend to.
-export const FILL_SERIES_OPEN_ENDED_LIMIT = 10_000
-
 const DAY_MS = 86_400_000
 /// Excel 1900-system serial 0 = 1899-12-30 (valid for serials >= 61).
 const SERIAL_EPOCH_MS = Date.UTC(1899, 11, 30)
@@ -221,8 +218,8 @@ export interface FillSeriesWrite {
 
 /// Plans the writes for a selection whose raw values are `grid` (row-major).
 /// Lines whose first cell is not a number are skipped; seeds stay untouched
-/// unless a trend replaces them. `extent` lengthens a single-cell selection
-/// with a stop value along the fill direction.
+/// unless a trend replaces them. `extent` is how far a single-cell selection
+/// with a stop value may run along the fill direction.
 export function planFillSeries(
   grid: readonly (readonly FillSeriesCell[])[],
   options: FillSeriesOptions,
