@@ -33,6 +33,7 @@ const STOPS: Record<StopReason, WorkKey> = {
   'app-closed': 'stopClosed',
   'ai-off': 'stopAiOff',
   folder: 'stopFolder',
+  gone: 'stopFolder',
   drive: 'stopDrive',
   limit: 'stopLimit',
   connection: 'stopConnection',

@@ -22,6 +22,10 @@ export function workNoteText(lang: Lang, note: WorkNote): string {
       return text(lang, 'asking', { name: note.name, count: note.count })
     case 'all-made':
       return text(lang, 'allMade', { count: note.count })
+    case 'changed':
+      return note.path.split('/').at(-1) ?? note.path
+    case 'waits':
+      return note.name
     case 'answer-failed':
       return text(lang, 'answerFailed')
   }

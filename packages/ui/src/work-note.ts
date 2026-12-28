@@ -1,5 +1,10 @@
 import type { ChatMessage, ToolActivity } from '@genoffice/project-store'
-import { WORK_NOTE_TOOL, type WorkNote, type WorkStop } from '@genoffice/project-store/work-api'
+import {
+  WORK_NOTE_TOOL,
+  type WaitsForDocument,
+  type WorkNote,
+  type WorkStop,
+} from '@genoffice/project-store/work-api'
 
 /**
  * Lines the app wrote into a project's chat (`WorkNote`): how far the documents are that the
@@ -31,6 +36,7 @@ function isStop(value: unknown): boolean {
     'app-closed': () => true,
     'ai-off': () => true,
     folder: () => true,
+    gone: () => true,
     drive: () => true,
     limit: isRun,
     connection: isRun,
@@ -40,11 +46,21 @@ function isStop(value: unknown): boolean {
   return typeof why === 'string' && Object.hasOwn(fits, why) && fits[why as WorkStop['why']]()
 }
 
+const WAITS: ReadonlySet<unknown> = new Set<WaitsForDocument>([
+  'unsaved',
+  'held',
+  'detached',
+  'ai-busy',
+  'recovery',
+  'same-document',
+])
+
 /** The chat file lies in the person's folder: another app, or a newer one, may have written it */
 function noteOf(raw: unknown): WorkNote | null {
   if (!raw || typeof raw !== 'object') return null
-  const { note, id, name, path, count, stop } = raw as Record<string, unknown>
-  const counted = Number.isSafeInteger(count) && (count as number) >= 0
+  const { note, id, name, path, count, stop, made, left, ...rest } = raw as Record<string, unknown>
+  const isCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0
+  const counted = isCount(count)
   const fits: Record<WorkNote['note'], boolean> = {
     started: counted,
     made: isText(id) && isText(path),
@@ -52,6 +68,8 @@ function noteOf(raw: unknown): WorkNote | null {
     stopped: counted && isStop(stop),
     'all-made': counted,
     'answer-failed': true,
+    changed: isText(id) && isText(path) && isCount(made) && isCount(left),
+    waits: isText(id) && isText(name) && WAITS.has(rest.for),
   }
   return typeof note === 'string' && Object.hasOwn(fits, note) && fits[note as WorkNote['note']]
     ? (raw as WorkNote)

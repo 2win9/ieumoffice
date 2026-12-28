@@ -11,7 +11,13 @@
  * window from the IPC sender and never trusts a path or an id it did not give out.
  */
 import type { ProjectId, ProjectIdArgs } from './folder-api.js'
-import type { BundleDone, ProposedShared, SharedKind } from './bundle-api.js'
+import type { BundleDone, DocumentRefusal, ProposedShared, SharedKind } from './bundle-api.js'
+
+/**
+ * `edit` changes a document that exists, `copy` changes a copy of one under a new name and
+ * leaves the original as it is
+ */
+export type WorkHow = 'new' | 'edit' | 'copy'
 
 export type WorkFormat = 'hwpx' | 'hwp' | 'docx' | 'xlsx' | 'pptx' | 'md'
 
@@ -27,6 +33,7 @@ export const WORK_LIMITS = {
   nameChars: 120,
   whatChars: 4_000,
   from: 20,
+  summaryChars: 80,
   /** Files read for a draft of the instructions */
   draftFiles: 10,
   draftPicked: 5,
@@ -49,6 +56,8 @@ interface StoppedRun {
 
 export type WorkStop =
   | { why: 'person' | 'app-closed' | 'ai-off' | 'folder' }
+  /** The document to change is not there any more */
+  | { why: 'gone' }
   /** Holds Drive content, which this connection does not get */
   | { why: 'drive' }
   /** The limit of the connection is used up: every document written with it stops */
@@ -58,11 +67,30 @@ export type WorkStop =
   /** This document only */
   | { why: 'failed'; reason: 'no-document' | 'build' | 'model'; detail?: string }
 
+/** What keeps a document that exists from being changed for now; it goes on by itself after */
+export type WaitsForDocument =
+  /** Changes nobody saved yet */
+  | 'unsaved'
+  /** Another program has it open */
+  | 'held'
+  /** Open in a window of its own */
+  | 'detached'
+  /** An AI answers in its tab */
+  | 'ai-busy'
+  /** A recovery copy the person has to decide about */
+  | 'recovery'
+  /** Other work changes the same document */
+  | 'same-document'
+
 export type WorkState =
   | {
       kind: 'waiting'
       /** `turn`: comes after it in the order; `after`: needs it; absent: starts at any moment */
-      for?: { how: 'turn' | 'after'; name: string } | { how: 'memory' | 'connection' }
+      for?:
+        | { how: 'turn' | 'after'; name: string }
+        | { how: 'memory' | 'connection' }
+        /** `ready`: its changes are made and wait for the document to be free */
+        | { how: WaitsForDocument; ready: boolean }
     }
   | {
       kind: 'writing'
@@ -74,10 +102,23 @@ export type WorkState =
   /** `started`: it was being written, else it had not begun */
   | { kind: 'stopped'; stop: WorkStop; started: boolean }
   /** `path` is folder-relative; `seen`: the person opened it since */
-  | { kind: 'done'; path: string; seen: boolean }
+  | { kind: 'done'; path: string; seen: boolean; changed?: ChangedCount }
+
+/** For a document that existed. Nothing changed: `made` and `left` are 0 */
+export interface ChangedCount {
+  made: number
+  /** Places the person changed meanwhile, where theirs stayed */
+  left: number
+}
 
 export interface PlannedDocument {
   id: string
+  /** Absent: `new` */
+  how?: WorkHow
+  /** The document to change or to copy, folder-relative; not for `new` */
+  base?: string
+  /** What will be different, in one short line of the AI */
+  summary?: string
   /** File name with its extension */
   name: string
   format: WorkFormat
@@ -113,8 +154,13 @@ export interface WorkValue {
   keptFromAi?: true
 }
 
+/** Why a document that was asked for is not changed (or not copied) */
+export type CannotChange = 'reference' | 'tracked' | 'hides' | DocumentRefusal
+
 export interface WorkPlan {
   id: string
+  /** Asked for, and not possible */
+  cannot?: { id: string; path: string; how: 'edit' | 'copy'; why: CannotChange }[]
   /** In the order of writing */
   documents: PlannedDocument[]
   /** Taken off by the person, may come back */
@@ -192,6 +238,8 @@ export interface WorkSnapshot {
   } | null
   /** Documents taken off by [Give up] that [Undo] brings back */
   dropped: number
+  /** Documents whose sources read differently since: folder-relative paths */
+  stale?: { path: string; sources: string[] }[]
   settings: WorkSettings
 }
 
@@ -216,9 +264,17 @@ export type WorkStart =
 
 /** One document as the AI asks for it; main checks everything */
 export interface RequestedDocument {
+  /** `new` when absent */
+  how?: string
+  /** The document to change or to copy: a path of the file list */
+  path?: string
+  /** Not for `edit`: it keeps its name */
   name: string
+  /** Only for `new` */
   format: string
   what: string
+  /** What the person reads in the plan and beside the changes */
+  summary?: string
   from?: string[]
   /** Names of documents of the same request */
   after?: string[]
@@ -261,6 +317,8 @@ export type WorkNote =
   | { note: 'asking'; id: string; name: string; count: number }
   | { note: 'stopped'; count: number; stop: WorkStop }
   | { note: 'all-made'; count: number }
+  | { note: 'changed'; id: string; path: string; made: number; left: number }
+  | { note: 'waits'; id: string; name: string; for: WaitsForDocument }
   | { note: 'answer-failed' }
 
 // ────────────────────────────────────────────────────────────

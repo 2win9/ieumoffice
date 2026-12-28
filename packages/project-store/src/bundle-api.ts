@@ -410,7 +410,15 @@ export interface ChangeRun {
   at: string
   /** As they were named at that time; an item may be gone since */
   shared: { id: string; name: string }[]
+  /** `was` is '' for a line that was added, `now` for one that was removed */
   places: { where: PlaceWhere; before: string; was: string; now: string; after: string }[]
+  /** Set when an AI changed the document, and not an alignment */
+  byAi?: {
+    /** What is different, in its one short line */
+    summary: string
+    /** Places the person changed meanwhile: theirs stayed */
+    left: { id: string; where: PlaceWhere; now: string; wanted: string }[]
+  }
 }
 
 export interface ChangeList {

@@ -23,6 +23,10 @@ function noteText(lang: Lang, note: WorkNote): string {
     }
     case 'all-made':
       return tx('lineAllMade', { count: note.count })
+    case 'changed':
+      return nameOf(note.path)
+    case 'waits':
+      return note.name
     case 'answer-failed':
       return tx('lineAnswerFailed')
   }

@@ -22,6 +22,7 @@ const STOPPED: Record<WorkStop['why'], string> = {
   'app-closed': 'the app was closed',
   'ai-off': 'the person turned AI off',
   folder: 'the project folder cannot be used',
+  gone: 'the document to change is not there any more',
   drive: 'it holds Google Drive content that this AI connection does not get',
   failed: 'it could not be made',
 }
@@ -31,6 +32,12 @@ const WAITS = {
   after: 'it needs another document first',
   memory: 'this PC is short of memory',
   connection: 'this AI connection writes one document at a time',
+  unsaved: 'the person has not saved their changes to it',
+  held: 'another program has it open',
+  detached: 'it is open in a window of its own',
+  'ai-busy': 'an AI answers in its tab',
+  recovery: 'the person has to decide about a recovery copy of it',
+  'same-document': 'other work changes the same document',
 } as const
 
 const STEPS: Record<Extract<WorkState, { kind: 'writing' }>['step'], string> = {
