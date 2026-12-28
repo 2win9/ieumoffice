@@ -83,7 +83,7 @@ test('sheets: a formula cell goes on calculating after it was formatted', async 
     await cells('select', 1)
     await sheets.locator('button[aria-label="Increase Indent"]').click()
     await cells('select', 2)
-    await sheets.locator('button[aria-label="Bold"]').first().click()
+    await sheets.locator('button[data-tip="Bold"]').first().click()
     await cells('select', 3)
     await cells('type over', 3)
     await sheets.keyboard.press('Control+z')
