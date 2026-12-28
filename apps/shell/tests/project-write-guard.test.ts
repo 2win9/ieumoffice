@@ -141,6 +141,25 @@ describe('data writes', () => {
     expect(readFileSync(join(outside, 'victim.jsonl'), 'utf8')).toBe('keep')
   })
 
+  it('changes no file that has a second hard link, nor takes in its text', async () => {
+    await guard.updateData(root, 'instructions.md', () => 'mine')
+    writeFileSync(join(outside, 'victim.md'), 'private')
+    try {
+      linkSync(join(outside, 'victim.md'), join(root, '.ieumoffice', 'memory.md'))
+    } catch {
+      return
+    }
+    const seen: unknown[] = []
+    await expect(
+      guard.updateData(root, 'memory.md', (current) => {
+        seen.push(current)
+        return `${current}!`
+      }),
+    ).rejects.toBeInstanceOf(ProjectWriteRefused)
+    expect(seen).toEqual([])
+    expect(readFileSync(join(outside, 'victim.md'), 'utf8')).toBe('private')
+  })
+
   it('serializes writes to one file in arrival order', async () => {
     const order: string[] = []
     const first = guard.updateData(root, 'memory.md', async (current) => {
