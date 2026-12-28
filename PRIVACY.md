@@ -452,7 +452,8 @@ What the app writes into the project folder, and nowhere else in your folders:
   documents have in common, with up to ten old values each; which documents
   are kept in line; and the places you left as they are, as fingerprints).
 - New documents the AI makes in a project are saved in that folder, without
-  replacing any file.
+  replacing any file. For each document you hand over in the project's tab, a
+  chat is added to `chats/` with your message and the AI's short report.
 - Documents you align. When you press **Align**, **Take back** or **Undo taking
   back** in the project's tab, the app changes those characters in the
   documents you picked. Nothing else changes a document there: not opening the
@@ -461,6 +462,24 @@ What the app writes into the project folder, and nowhere else in your folders:
 - The `.ieumoffice` folder is created only when something has to be written,
   not when you merely pick the folder. Moving or copying the folder takes all
   of this with it. Anyone who can open the folder can read it.
+
+**Handing over documents.** In a project's own tab you can ask for several new
+documents at once. The app writes them in the background, also while you look at
+something else, and stops when the app closes. Each document is a run of its
+own: the AI provider gets the project's context as in the table above, your
+message, what to write, the values of this work, your answers to its questions,
+and the text of the files it searches or reads. If you asked for a conclusion,
+one more request goes out after the last document. Such a run can read only this
+project's files. It has no web search, no reading of web pages, no MCP servers
+and no Drive search, so what it reads goes to the AI provider and nowhere else.
+
+- **Another AI for writing.** In the project's settings you can pick one AI for
+  the chat and another for writing the documents. If they belong to two
+  companies, **both get content of your documents**. The app says so when you
+  pick them.
+- **A draft of the instructions.** When you press **Draft with AI**, the first
+  8,000 characters of each document you ticked (up to ten) go to the AI used for
+  the chat, once. Nothing is written into the instructions until you add it.
 
 Things to know:
 
@@ -493,7 +512,8 @@ Things to know:
 What stays on this PC only, in `app-settings.json` in the data folder: the
 list of your projects (paths, pinned, last used), your answer to the check
 above with fingerprints of the instructions, memory and shared content the app
-last saw, which project each document uses, and the random installation value.
+last saw, which project each document uses, how you hand over documents in each
+project (the AIs you picked included), and the random installation value.
 
 Also on this PC only, in the data folder, and never uploaded by the app:
 
@@ -509,6 +529,15 @@ Also on this PC only, in the data folder, and never uploaded by the app:
   fingerprints of the documents, whether a document hides something from AI,
   values one document writes differently, and the last 200 proposals per project an AI
   made. It holds no other text of your documents.
+- **Documents you handed over** (`project-work`): your message, what each document
+  should say, the text written so far, the AI's questions and your answers, and
+  which files were read, as plain files. The text and the answers are deleted
+  once the document is made; the rest once you have opened every new document. A
+  document that has been stopped for 60 days is dropped when the app starts, and
+  removing the project from the list deletes all of it.
+- **What came from Google Drive** (`project-drive-marks.json`): which project chats
+  and which documents the app made hold content of Drive files, so that a free
+  connection does not get it later. Only identifiers and file paths.
 
 ## Whether your content is used for AI training
 
