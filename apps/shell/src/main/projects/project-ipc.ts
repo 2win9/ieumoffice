@@ -599,8 +599,14 @@ export function registerProjectFolderIpc(deps: ProjectIpcDeps): ProjectIpcContro
       running.add(sender)
       deps.noteRun?.(sender, true)
     },
-    readContext: (sender, raw) =>
-      svc().guide.readContext(projectIdOf(raw), askingOf(windowOf(sender), record(raw).hiding)),
+    readContext: (sender, raw) => {
+      const projectId = projectIdOf(raw)
+      const win = windowOf(sender)
+      const asking = askingOf(win, record(raw).hiding)
+      return win.kind === 'project'
+        ? svc().guide.readContext(projectId, asking, { overview: true })
+        : svc().guide.readContext(projectId, asking)
+    },
     openScope: (sender, raw) => svc().tools.openScope(sender, raw),
     closeScope: (sender, raw) => svc().tools.closeScope(sender, raw),
 

@@ -24,6 +24,7 @@ import {
   type ProjectMemoryEditResult,
   type ProjectMemoryOp,
   type ProjectNotice,
+  type ProjectOverview,
   type ProjectSelection,
   type ProjectSettings,
   type ProjectSharedContext,
@@ -73,8 +74,10 @@ import {
   memoryHeader,
   type MemoryOpResult,
 } from './memory'
+import { documentsNow, type FilesOverview, type HandedDocument } from './overview'
 import {
   canonicalPath,
+  comparablePath,
   folderRefusal,
   isInsideFolder,
   locationRefusal,
@@ -147,11 +150,15 @@ export interface ContextFilesRequest {
   id: ProjectId
   root: string
   visibility: ProjectAiVisibility
+  /** Asks for the short list: whether the person makes this document. Never for an editor */
+  isMade?: (relPath: string) => boolean
 }
 
 export interface ContextFiles {
   files: ProjectFileEntry[]
   omitted: number
+  /** Only with `isMade` */
+  overview?: FilesOverview
 }
 
 /** The AI window a request's context is read for, as main sees it */
@@ -161,6 +168,17 @@ export interface ContextAsking {
   docPath: string | null
   /** Its document hides something from AIs right now, saved or not; null: nobody could say */
   hiding: boolean | null
+}
+
+/** A run without a window has no document of its own, like the project's tab */
+const NO_WINDOW: ContextAsking = { kind: 'home', docPath: null, hiding: false }
+
+interface ContextReading {
+  asking: ContextAsking | undefined
+  /** The short file list and the documents as they stand now */
+  overview: boolean
+  /** Nobody sees the notices: they stay for the next window, and no use is recorded */
+  unseen: boolean
 }
 
 export interface ProjectGuideDeps {
@@ -189,6 +207,8 @@ export interface ProjectGuideDeps {
     project: { id: ProjectId; root: string },
     asking: ContextAsking,
   ) => Promise<ProjectSharedContext>
+  /** The documents handed to the app in a project, as they stand now */
+  workNow?: (id: ProjectId) => readonly HandedDocument[] | Promise<readonly HandedDocument[]>
   /** At most one write of a project's use time per this long; default `PROJECT_TOUCH_WRITE_MS` */
   touchWriteMs?: number
 }
@@ -958,8 +978,29 @@ export class ProjectGuide {
    * root agent files are left out. A file changed outside the app gives one
    * "changed" notice, then its new hash is recorded. Shared content comes only as
    * `sharedForAi` allows it to the window that asks (`asking`; without it, none does).
+   * `overview` is for the project's own tab only.
    */
-  async readContext(id: ProjectId, asking?: ContextAsking): Promise<ProjectContextResult> {
+  readContext(
+    id: ProjectId,
+    asking?: ContextAsking,
+    { overview = false }: { overview?: boolean } = {},
+  ): Promise<ProjectContextResult> {
+    return this.contextOf(id, { asking, overview, unseen: false })
+  }
+
+  /**
+   * The same for a run that no window shows, as the project's tab would get it. Nobody would
+   * see that a file changed outside the app: the notice stays for the next window. Such a run
+   * writes no memory.
+   */
+  readContextWithoutWindow(id: ProjectId): Promise<ProjectContextResult> {
+    return this.contextOf(id, { asking: NO_WINDOW, overview: true, unseen: true })
+  }
+
+  private async contextOf(
+    id: ProjectId,
+    { asking, overview, unseen }: ContextReading,
+  ): Promise<ProjectContextResult> {
     const settings = this.read()
     const entry = this.entry(id, settings)
     if (!entry) return { status: 'unknown' }
@@ -979,7 +1020,9 @@ export class ProjectGuide {
       const assembled = await this.guard.holdData(root, BUNDLE_FILE, async () => {
         const known = this.read().trust[id] ?? record
         const found = assembleTrustedContext(await readHashedTexts(root), known, switches)
-        if (Object.keys(found.hashUpdates).length > 0) this.recordHashes(id, found.hashUpdates)
+        if (!unseen && Object.keys(found.hashUpdates).length > 0) {
+          this.recordHashes(id, found.hashUpdates)
+        }
         return found
       })
       instructions = assembled.instructions
@@ -990,14 +1033,20 @@ export class ProjectGuide {
 
     const unwritable = this.unwritable.has(id)
     if (unwritable) notices.push({ kind: 'unwritable' })
-    notices.push(...this.takeSyncNotice(id, root))
+    if (!unseen) notices.push(...this.takeSyncNotice(id, root))
 
     let files: ContextFiles = { files: [], omitted: 0 }
-    if (this.deps.contextFiles) {
-      const visibility = await this.aiVisibility(id)
-      if (visibility) files = await this.deps.contextFiles({ id, root, visibility })
+    let documents: ProjectOverview | undefined
+    const visibility = this.deps.contextFiles ? await this.aiVisibility(id) : null
+    if (this.deps.contextFiles && visibility) {
+      const request = { id, root, visibility }
+      if (overview) {
+        const isMade = await this.madeDocumentsOf(id)
+        files = await this.deps.contextFiles({ ...request, isMade })
+        documents = files.overview && (await this.overviewOf(files.overview, visibility, id))
+      } else files = await this.deps.contextFiles(request)
     }
-    this.touch(id)
+    if (!unseen) this.touch(id)
     const file = await readProjectFile(root)
     return {
       status: 'ok',
@@ -1010,10 +1059,39 @@ export class ProjectGuide {
         ...(shared ? { shared } : {}),
         files: files.files,
         filesOmitted: files.omitted,
-        canRemember: switches.memoryEnabled && trust === 'use' && !unwritable,
-        notices,
+        ...(documents ? { overview: documents } : {}),
+        canRemember: switches.memoryEnabled && trust === 'use' && !unwritable && !unseen,
+        notices: unseen ? [] : notices,
       },
     }
+  }
+
+  private keyOf(relPath: string): string {
+    return comparablePath(relPath, this.platform)
+  }
+
+  /** Whether a document is one the person makes, by the roles in `bundle.json` */
+  private async madeDocumentsOf(id: ProjectId): Promise<(relPath: string) => boolean> {
+    const documents = (await this.readBundle(id))?.bundle.documents ?? []
+    const made = documents.filter(({ role }) => role === 'made')
+    const keys = new Set(made.map(({ path }) => this.keyOf(path)))
+    return (relPath) => keys.has(this.keyOf(relPath))
+  }
+
+  private async overviewOf(
+    { made, ...overview }: FilesOverview,
+    visibility: ProjectAiVisibility,
+    id: ProjectId,
+  ): Promise<ProjectOverview> {
+    let handed: readonly HandedDocument[] = []
+    try {
+      handed = (await this.deps.workNow?.(id)) ?? []
+    } catch (error) {
+      console.warn(`[projects] work of ${id} left out of a request:`, error)
+    }
+    const isVisible = (relPath: string) => visibility.isVisible(relPath)
+    const documents = documentsNow(made, handed, isVisible, (path) => this.keyOf(path))
+    return { ...overview, documents }
   }
 
   /**

@@ -15,6 +15,8 @@ const PROJECT_TOOLS = [
   'project_read',
   'project_remember',
   'project_propose_shared',
+  'project_make_documents',
+  'project_rule',
 ]
 
 const toolResult = (name: string, output: string): AgentMessage => ({

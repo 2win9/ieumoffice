@@ -26,6 +26,7 @@ import type {
   ChatSkillChip,
   ToolActivity,
 } from './types.js'
+import type { WorkState } from './work-api.js'
 
 // ────────────────────────────────────────────────────────────
 // Ids and fixed names
@@ -139,6 +140,8 @@ export interface ProjectChatInfo {
    * outside the folder are never listed here; their last chat id lives in settings.
    */
   documents: string[]
+  /** The chat of a document the app wrote (`work-api`); absent: a chat a person began */
+  kind?: 'task'
 }
 
 /**
@@ -370,6 +373,31 @@ export interface ProjectSharedContext {
   withheld: boolean
 }
 
+/** A document of the project as it stands, for the AI that hands out the work */
+export interface ProjectDocumentNow {
+  /** Folder-relative; for one that is not made yet the name it will have */
+  path: string
+  /** Absent for a document the person makes and the app does nothing with */
+  work?: WorkState
+}
+
+/** What the project's own tab and runs without a window get beside the file names */
+export interface ProjectOverview {
+  /**
+   * `files` holds the documents the person makes and the most recent others only. False in a
+   * small project, where it holds every file
+   */
+  short: boolean
+  /** The documents the person makes and those handed to the app, as they stand now */
+  documents: ProjectDocumentNow[]
+  /** Files right in each folder, the fullest first ('' is the project folder); [] unless `short` */
+  folders: { path: string; files: number }[]
+  foldersOmitted: number
+  /** How many Hangul and how many Word documents the whole project has */
+  hangulDocuments: number
+  wordDocuments: number
+}
+
 /** What a send carries for the chosen project; read just before the send and fixed for that request */
 export interface ProjectContextBundle {
   projectId: ProjectId
@@ -388,6 +416,8 @@ export interface ProjectContextBundle {
   files: ProjectFileEntry[]
   /** Files left out of `files` past the limit ("N more, use the search tool") */
   filesOmitted: number
+  /** Never in the context of an editor or of home */
+  overview?: ProjectOverview
   /** Whether `project_remember` is offered (memory on, trust `use`, folder writable) */
   canRemember: boolean
   notices: ProjectNotice[]
@@ -406,8 +436,10 @@ export const PROJECT_TOOL_NAMES = {
   search: 'project_search',
   read: 'project_read',
   remember: 'project_remember',
-  /** Only in the AI panel of a project's own tab */
+  /** These three only in the AI panel of a project's own tab */
   proposeShared: 'project_propose_shared',
+  makeDocuments: 'project_make_documents',
+  proposeRule: 'project_rule',
 } as const
 
 export type ProjectToolName = (typeof PROJECT_TOOL_NAMES)[keyof typeof PROJECT_TOOL_NAMES]
