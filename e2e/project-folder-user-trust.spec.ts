@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, parse } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -10,7 +10,6 @@ import {
   projectTab,
   queueBoxAnswers,
   queuePicks,
-  queueTurns,
   recorded,
   removeRun,
   scratch,
@@ -21,7 +20,7 @@ import {
 
 /**
  * A first-time user adds folders someone else prepared, makes mistakes, and
- * lets the AI create a document in the project (decision 0088). The AI and the
+ * asks the AI for a new document in the project (decision 0088). The AI and the
  * native dialogs are stubs (project-folder-user-lib.ts); the texts the app put
  * in its message boxes are logged so a person can judge them.
  */
@@ -207,7 +206,7 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
     }
   })
 
-  test('mistakes: drive root, user folder, empty and duplicate names; AI creates a document', async () => {
+  test('mistakes: drive root, user folder, empty and duplicate names; who makes a new document', async () => {
     test.setTimeout(240_000)
     const run = `mistakes-${Date.now()}`
     const ud = await scratch(run, 'userdata')
@@ -298,7 +297,7 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
         await shot(page, 'm07-invalid-name')
       })
 
-      await test.step('9. 프로젝트 탭의 AI가 새 문서를 만들고, 홈에는 프로젝트가 없다', async () => {
+      await test.step('9. 프로젝트 탭의 AI는 새 문서를 앱에 맡기고, 홈에는 프로젝트가 없다', async () => {
         await openProjects(page)
         await page.locator('.nav-item', { hasText: 'AI 질문' }).first().click()
         await expect(page.locator('.kb-ask')).toBeVisible()
@@ -307,54 +306,14 @@ test.describe('project folder, someone else’s folder and mistakes', () => {
         const tab = await projectTab(app, '2학기 운영 보고서')
         await expect(tab.locator('.project-ai .ai-project-chat-menu')).toBeVisible()
         await expect(tab.locator('.project-ai .kb-ask-headbar')).toHaveCount(0)
-        await queueTurns(app, [
-          {
-            toolCalls: [
-              {
-                id: 'c1',
-                name: 'create_document',
-                input: {
-                  title: '10월 회의록',
-                  format: 'md',
-                  content: '# 10월 회의록\n\n- 안건 1\n',
-                },
-              },
-            ],
-          },
-          { text: '회의록을 만들었습니다.' },
-        ])
         const before = (await recorded(app)).streams.length
         await send(tab, '10월 회의록 초안을 새 문서로 만들어 줘')
-        await waitStreams(app, before + 2)
-        await tab.waitForTimeout(1500)
-        await shot(tab, 'm09-ask-created-document')
-        const projDir = join(docs, '2학기 운영 보고서')
-        const files = await readdir(projDir)
-        expect(files).toContain('10월 회의록.md')
-        // the step is done and says where the file went; no "save as" for it
-        const firstAnswer = tab.locator('.kb-ask-assistant').first()
-        await expect(firstAnswer.locator('.kb-ask-tool-note.is-done')).toContainText(
-          '프로젝트 폴더에 저장함: 10월 회의록.md',
-        )
-        await expect(firstAnswer.locator('.kb-ask-actions')).toHaveCount(0)
-        // the same title again: a second file, not an overwrite
-        await queueTurns(app, [
-          {
-            toolCalls: [
-              {
-                id: 'c2',
-                name: 'create_document',
-                input: { title: '10월 회의록', format: 'md', content: '# 다른 내용\n' },
-              },
-            ],
-          },
-          { text: '하나 더 만들었습니다.' },
-        ])
-        const b2 = (await recorded(app)).streams.length
-        await send(tab, '하나 더')
-        await waitStreams(app, b2 + 2)
-        await page.waitForTimeout(1000)
-        expect((await readdir(projDir)).filter((f) => f.startsWith('10월 회의록')).length).toBe(2)
+        const streams = await waitStreams(app, before + 1)
+        // what is written then, project-work.spec.ts walks through: its model is no stub of a window
+        const { tools } = JSON.parse(streams[before]!) as { tools: { name: string }[] }
+        const names = tools.map(({ name }) => name)
+        expect(names).toContain('project_make_documents')
+        expect(names).not.toContain('create_document')
       })
     } finally {
       await closeAndSaveVideo(launched, 'pf-user-mistakes')
