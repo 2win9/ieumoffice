@@ -27,6 +27,7 @@ import type { ContextTab } from './components/context-tabs'
 import type { SlidesViewMode } from './components/ribbon-shared'
 import type { CustomShow } from './slideshow-utils'
 import type { ShowSetup } from './show-auto-advance'
+import type { ChartSelection } from './chart-pick'
 import type { TableCellSelection } from './table-selection'
 import type { TableRibbon } from './use-table-tools'
 import type { TextRibbon } from './use-text-tools'
@@ -214,6 +215,9 @@ export interface ActionCtx {
   setEditingCell: Set<EditingCellState | null>
   tableSelection: TableCellSelection | null
   setTableSelection: Set<TableCellSelection | null>
+  /** the series or data point picked inside the selected chart */
+  chartPick: ChartSelection | null
+  setChartPick: Set<ChartSelection | null>
   enteredGroupId: string | null
   setEnteredGroupId: Set<string | null>
   enteredGroupNode: GroupRenderNode | null

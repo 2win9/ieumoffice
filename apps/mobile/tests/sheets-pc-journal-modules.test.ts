@@ -35,6 +35,7 @@ describe('the desktop code behind the phone edit journal', () => {
     // itself (`live`, `partial`, waiting commands, table stripes laid again), which the phone does
     // not. Carried over: an undo puts the journal back (undo-journal.ts), what follows inserted and
     // deleted lines (line-changes.ts), sizes of any number of lines, and the kind of a typed value.
+    // 2026-12-28: an edit names the formulas it leaves with an old result. Carried over.
     expect(
       blockDigest(
         'App.tsx',
@@ -42,7 +43,7 @@ describe('the desktop code behind the phone edit journal', () => {
         'const structuralDisposable =',
       ),
       'App.tsx journalDisposable',
-    ).toBe('6002a0dd34ca835af366c05f444ca76ac323859abb1f323330d56c52b4d2eaaf')
+    ).toBe('7c8adab1f5fa4fae266eb0ced9923b5531ce6d273f5907460d3a0247dbb39e90')
     expect(
       blockDigest(
         'App.tsx',

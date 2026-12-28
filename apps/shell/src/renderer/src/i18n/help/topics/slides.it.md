@@ -63,6 +63,7 @@ Il menu cambia in base al punto in cui fai clic destro:
 ## Contenuti
 
 - Caselle di testo, forme (riempimento/contorno/ombra), immagini (ritaglio/sostituzione), tabelle, grafici (a colonne/a barre/a linee/a torta..., dati modificabili).
+- Scheda **Progettazione Grafico**: compare quando è selezionato un grafico. **Layout rapido** dispone in un colpo titolo, legenda ed etichette, e **Cambia Tipo di Grafico** cambia il tipo. Nel grafico selezionato, un clic su una barra o una linea sceglie la serie, un altro clic solo quell’elemento, a cui dare un colore proprio.
 - Master e layout: unificano caratteri, segnaposto e sfondi; le nuove diapositive ereditano il layout scelto.
 - I colori e i caratteri del tema seguono il tema.
 

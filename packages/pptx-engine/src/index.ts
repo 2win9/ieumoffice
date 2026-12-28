@@ -172,6 +172,7 @@ import {
   type NewChartKind,
   type NewChartOptions,
 } from './chart-insert'
+import { hasOfficeStyle } from './chart-office-style'
 export {
   chartLabelSpec,
   comboSubKind,
@@ -4584,9 +4585,13 @@ export function editChartElement(
   const dataLabelSpec =
     patch.dataLabelSpec ?? (patch.dataLabels === undefined ? chartLabelSpec(existing) : undefined)
   const valAxisTickOut = patch.valAxisTickOut ?? !!existing.valAxis?.majorTickOut
-  const catAxisTickOut = patch.catAxisTickOut ?? !!existing.catAxis?.majorTickOut
+  const officeStyle = hasOfficeStyle(archive.readText(chartPath) ?? '')
+  // another kind of chart with that look has the axis PowerPoint draws for it
+  const newLook = officeStyle && patch.kind != null && patch.kind !== derivedKind
+  const catAxisTickOut =
+    patch.catAxisTickOut ?? (newLook ? undefined : !!existing.catAxis?.majorTickOut)
   const catAxisHidden = patch.catAxisHidden ?? !!existing.catAxis?.hidden
-  const catAxisLineHidden = patch.catAxisLineHidden ?? !!existing.catAxis?.lineHidden
+  const catAxisLineHidden = patch.catAxisLineHidden ?? (!newLook && !!existing.catAxis?.lineHidden)
   const dropLines = patch.dropLines ?? !!existing.dropLines
   const hiLowLines = patch.hiLowLines ?? !!existing.hiLowLines
   const gridlines = patch.gridlines ?? !!existing.valAxis?.gridColor
@@ -4688,7 +4693,8 @@ export function editChartElement(
     ...(catMinorGridlines ? { catMinorGridlines } : {}),
     ...(dataLabels && dataLabelSpec ? { dataLabelSpec } : {}),
     ...(valAxisTickOut ? { valAxisTickOut } : {}),
-    ...(catAxisTickOut ? { catAxisTickOut } : {}),
+    ...(catAxisTickOut || (officeStyle && catAxisTickOut === false) ? { catAxisTickOut } : {}),
+    ...(officeStyle ? { officeStyle } : {}),
     ...(catAxisHidden ? { catAxisHidden } : {}),
     ...(catAxisLineHidden ? { catAxisLineHidden } : {}),
     ...(dropLines ? { dropLines } : {}),

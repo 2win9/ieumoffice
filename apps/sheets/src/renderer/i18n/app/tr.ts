@@ -294,6 +294,8 @@ export const tr = {
   appSaveSecondCanceled:
     'İkinci kaydetme aşaması iptal edildi — yapı kaydedildi; pivot tablolar, tablolar ve tanımlı adlar henüz yazılmadı.',
   appSavedTwoPhase: 'Kaydedildi.',
+  appFormulaKeptOldResult:
+    'Bazı formüller yeniden hesaplanamadı ve hâlâ önceki sonuçlarını gösteriyor ({cells}). Bu dosyayı yazdırmadan veya göndermeden önce bunları denetleyin.',
   appSavedFormulasStale:
     'Kaydedildi. Bazı formüller yeniden hesaplanamadı ve önceki sonuçlarını koruyor; Excel dosyayı açtığında bunları yeniden hesaplar.',
   appSaveSecondFailed:

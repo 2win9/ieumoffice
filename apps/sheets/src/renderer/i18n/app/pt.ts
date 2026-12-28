@@ -307,6 +307,8 @@ export const pt = {
   appSaveSecondCanceled:
     'A segunda fase de salvamento foi cancelada — a estrutura foi salva; Tabelas Dinâmicas/tabelas/nomes definidos ainda não foram gravados.',
   appSavedTwoPhase: 'Salvo.',
+  appFormulaKeptOldResult:
+    'Algumas fórmulas não puderam ser recalculadas e ainda mostram os resultados anteriores ({cells}). Confira-as antes de imprimir ou enviar este arquivo.',
   appSavedFormulasStale:
     'Salvo. Algumas fórmulas não puderam ser recalculadas e mantêm os resultados anteriores; o Excel as recalcula ao abrir o arquivo.',
   appSaveSecondFailed:

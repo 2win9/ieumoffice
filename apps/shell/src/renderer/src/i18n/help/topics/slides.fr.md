@@ -63,6 +63,7 @@ Le menu dépend de l’endroit du clic droit:
 ## Contenu
 
 - Zones de texte, formes (remplissage/contour/ombre), images (rogner/remplacer), tableaux, graphiques (colonnes/barres/lignes/secteurs…, données modifiables).
+- Onglet **Création de graphique** : apparaît quand un graphique est sélectionné. **Disposition rapide** dispose en une fois le titre, la légende et les étiquettes, et **Modifier le type de graphique** change de type. Dans le graphique sélectionné, un clic sur une barre ou une ligne choisit sa série, un second clic ce seul élément, auquel vous pouvez donner sa propre couleur.
 - Masques et dispositions: unifier polices, espaces réservés et arrière-plans; les nouvelles diapositives héritent de la disposition choisie.
 - Les couleurs et polices du thème suivent le thème.
 

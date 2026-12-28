@@ -63,6 +63,7 @@ Nabídka závisí na místě, kde jste klikli pravým tlačítkem:
 ## Obsah
 
 - Textová pole, tvary (výplň/obrys/stín), obrázky (oříznutí/náhrada), tabulky, grafy (sloupcový/pákový/čárový/kruhový..., s editovatelnými daty).
+- Karta **Návrh grafu**: zobrazí se po výběru grafu. **Rychlé rozložení** najednou rozmístí název, legendu a popisky a **Změnit typ grafu** změní druh. Ve vybraném grafu kliknutí na sloupec nebo čáru vybere řadu, další kliknutí jen tento jeden prvek, kterému lze dát vlastní barvu.
 - Předlohy a rozvržení: sjednocují písma, zástupné symboly a pozadí; nové snímky dědí zvolené rozvržení.
 - Barvy a písma motivu se řídí motivem.
 

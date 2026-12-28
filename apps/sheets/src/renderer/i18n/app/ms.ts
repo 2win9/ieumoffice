@@ -290,6 +290,8 @@ export const ms = {
   appSaveSecondCanceled:
     'Fasa simpanan kedua dibatalkan — struktur telah disimpan; Jadual Pangsi/jadual/nama tertakrif belum ditulis.',
   appSavedTwoPhase: 'Disimpan.',
+  appFormulaKeptOldResult:
+    'Sesetengah formula tidak dapat dikira semula dan masih memaparkan hasil sebelumnya ({cells}). Semak sebelum mencetak atau menghantar fail ini.',
   appSavedFormulasStale:
     'Disimpan. Sesetengah formula tidak dapat dikira semula dan mengekalkan hasil sebelumnya; Excel mengiranya semula apabila fail dibuka.',
   appSaveSecondFailed:

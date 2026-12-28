@@ -17,6 +17,7 @@ import {
   maxRelationshipIdNumber,
 } from './xml-utils'
 import type { Part } from './parts'
+import { withOfficeStyle } from './chart-office-style'
 import { relsPathFor, resolveTarget, type PackageArchive } from './zip'
 import { appendRawElements, type OpenedPptx } from './index'
 import { nextCNvPrId } from './insert'
@@ -219,6 +220,8 @@ export interface NewChartOptions extends ChartStyleOptions {
   /** 3-D columns and bars: the solid each series is drawn as (c:ser/c:shape); a series
    *  without an entry is a box */
   seriesShapes?: Array<ChartBarShape | undefined>
+  /** The look PowerPoint gives a new chart (chart-office-style.ts); false leaves the file bare */
+  officeStyle?: boolean
   /** Several chart types over one set of categories, as a file had them: a rebuild keeps
    *  each series in its type. Takes the place of what `kind` would write */
   plots?: ChartPlotSpec[]
@@ -990,7 +993,13 @@ export function buildChartSpaceXml(opts: NewChartOptions, externalDataRId?: stri
       ? `<c:externalData r:id="${externalDataRId}"><c:autoUpdate val="0"/></c:externalData>`
       : '') +
     '</c:chartSpace>'
-  return injectSeriesColors(xml, opts)
+  const colored = injectSeriesColors(xml, opts)
+  if (!opts.officeStyle) return colored
+  return withOfficeStyle(colored, {
+    ...(opts.textColor ? { color: opts.textColor } : {}),
+    ...(opts.textSizePt ? { sizePt: opts.textSizePt } : {}),
+    ...(opts.catAxisTickOut === undefined ? {} : { catTicks: opts.catAxisTickOut }),
+  })
 }
 
 /**

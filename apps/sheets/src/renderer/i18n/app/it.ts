@@ -310,6 +310,8 @@ export const it = {
   appSaveSecondCanceled:
     'La seconda fase di salvataggio è stata annullata — la struttura è salvata; tabelle pivot/tabelle/nomi definiti non sono ancora stati scritti.',
   appSavedTwoPhase: 'Salvato.',
+  appFormulaKeptOldResult:
+    'Non è stato possibile ricalcolare alcune formule, che mostrano ancora i risultati precedenti ({cells}). Controllale prima di stampare o inviare il file.',
   appSavedFormulasStale:
     'Salvato. Non è stato possibile ricalcolare alcune formule, che mantengono i risultati precedenti; Excel le ricalcola all’apertura del file.',
   appSaveSecondFailed:

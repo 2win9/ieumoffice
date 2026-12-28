@@ -510,7 +510,12 @@ register({
       ...(op.gridlines === true ? { gridlines: true } : {}),
       ...(typeof op.gapWidthPct === 'number' ? { gapWidthPct: op.gapWidthPct } : {}),
       ...(typeof op.overlapPct === 'number' ? { overlapPct: op.overlapPct } : {}),
+      ...(op.catGridlines === true ? { catGridlines: true } : {}),
       ...(op.catAxisTickOut === true ? { catAxisTickOut: true } : {}),
+      ...(typeof op.legendPos === 'string'
+        ? { legendPos: op.legendPos as NewChartOptions['legendPos'] }
+        : {}),
+      officeStyle: op.officeStyle !== false,
     })
     if (!r) throw new GuidedError('op "addChart": the chart could not be inserted.')
     return { op, created: [r.elementId] }

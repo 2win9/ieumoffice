@@ -33,7 +33,7 @@ const childrenOf = (el: SlideElement | undefined): SlideElement[] =>
   (el as { children?: SlideElement[] } | undefined)?.children ?? []
 
 /** Where a member sits in its group, index by index: the re-read gives every object a new id */
-function memberPlace(group: SlideElement, memberId: string): number[] | null {
+export function memberPlace(group: SlideElement, memberId: string): number[] | null {
   const children = childrenOf(group)
   for (let i = 0; i < children.length; i++) {
     if (children[i]!.id === memberId) return [i]

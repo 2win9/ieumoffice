@@ -286,6 +286,8 @@ export const vi = {
   appSaveSecondCanceled:
     'Giai đoạn lưu thứ hai đã bị hủy — cấu trúc đã được lưu; PivotTable/bảng/tên đã xác định vẫn chưa được ghi.',
   appSavedTwoPhase: 'Đã lưu.',
+  appFormulaKeptOldResult:
+    'Một số công thức không thể tính lại và vẫn hiển thị kết quả trước đó ({cells}). Hãy kiểm tra trước khi in hoặc gửi tệp này.',
   appSavedFormulasStale:
     'Đã lưu. Một số công thức không tính lại được và vẫn giữ kết quả trước đó; Excel sẽ tính lại khi mở tệp.',
   appSaveSecondFailed:

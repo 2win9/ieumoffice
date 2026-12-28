@@ -8805,6 +8805,29 @@ body.show-curtain::after {
 .rb-menu-wide {
   min-width: 180px;
 }
+/* more entries than a window is high */
+.rb-menu-long {
+  max-height: min(560px, calc(100vh - 150px));
+  overflow-y: auto;
+}
+.rb-menu-long > * {
+  flex-shrink: 0;
+}
+.rb-menu-cat {
+  padding: 8px 10px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.rb-menu-cat:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.rb-menu-subhead {
+  padding: 4px 10px 2px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
 
 .rb-menu-wide button {
   display: flex;
@@ -10134,6 +10157,21 @@ body.show-curtain::after {
 /* Change chart type dialog */
 .chart-type-modal {
   width: min(460px, 92vw);
+}
+.chart-type-body {
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.chart-type-cat {
+  margin: 12px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.chart-type-sub {
+  margin: 8px 0 4px;
+  font-size: 11px;
+  color: var(--text-dim);
 }
 .chart-type-grid {
   display: grid;

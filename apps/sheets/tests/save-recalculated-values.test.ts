@@ -81,7 +81,8 @@ vi.mock('@genoffice/ai-provider/subscription', async (importOriginal) => ({
   sharedSubscriptionStatuses: () => ({}),
 }))
 
-import { t } from '../src/renderer/i18n/locale'
+import { setModuleLang, t } from '../src/renderer/i18n/locale'
+import { keptFormulasReached, queueKeptFormulaNotice } from '../src/renderer/kept-formula-notice'
 import {
   buildWorkbook,
   calculatesOnOpen,
@@ -499,6 +500,90 @@ describe('the sheet on screen follows edits made on another one', () => {
       await show('Check')
       await vi.waitUntil(() => checkValue() === 37, { timeout: 20_000 })
       expect(book.shown('Check', 'A2')).toBe(37)
+    },
+    TIMEOUT,
+  )
+})
+
+describe('an amount in words next to the amount', () => {
+  /** A quote saved by Korean Excel: the amount, and the amount in words. */
+  const QUOTE: FixtureSheet[] = [
+    [
+      'Quote',
+      {
+        A1: 1000000,
+        B1: { f: 'NUMBERSTRING(A1,1)', v: '일백만' },
+        C1: { f: '"금 "&B1&"원정"', v: '금 일백만원정' },
+        D1: { f: 'DOLLAR(A1)', v: '₩1,000,000' },
+        E1: { f: 'DOLLAR(G1)', v: '₩7' },
+        F1: { f: 'DOLLAR(INDIRECT("G1"))', v: '₩7' },
+        G1: 7,
+      },
+    ],
+  ]
+  const cell = (row: number, column: number) => ({
+    sheetId: 'sheet-1',
+    startRow: row,
+    endRow: row,
+    startColumn: column,
+    endColumn: column,
+  })
+  afterEach(() => setModuleLang('en'))
+
+  it.each<CalculatedBy>(['grid', 'closure'])(
+    'follows an edit on screen and in the saved file, calculated by the %s',
+    async (by) => {
+      const book = await open(QUOTE, by)
+      book.type('Quote', 'A1', 2000000)
+      await book.settled()
+      expect(book.shown('Quote', 'B1')).toBe('이백만')
+      expect(book.shown('Quote', 'C1')).toBe('금 이백만원정')
+      await book.save()
+      expect(await savedCell(book.bytes(), 1, 'B1')).toBe('str:이백만')
+      expect(await savedCell(book.bytes(), 1, 'C1')).toBe('str:금 이백만원정')
+      expect(await savedFormula(book.bytes(), 1, 'B1')).toBe('NUMBERSTRING(A1,1)')
+    },
+    TIMEOUT,
+  )
+
+  it(
+    'says so where only the sidecar calculates, which has no such function',
+    async () => {
+      const book = await open(QUOTE, 'sidecar')
+      book.type('Quote', 'A1', 2000000)
+      await book.save()
+      expect(await savedCell(book.bytes(), 1, 'B1')).toBe('str:일백만')
+      expect(book.messages).toContain(t('appSavedFormulasStale'))
+    },
+    TIMEOUT,
+  )
+
+  it.each<CalculatedBy>(['grid', 'closure'])(
+    'names the cells that keep an old result, calculated by the %s',
+    async (by) => {
+      const book = await open(QUOTE, by)
+      const reached = (row: number, column: number) =>
+        keptFormulasReached(book.runtime, book.state, [cell(row, column)]).map(
+          (kept) => kept.formula,
+        )
+      expect(reached(0, 0)).toEqual(['=DOLLAR(A1)'])
+      expect(reached(0, 6)).toEqual(['=DOLLAR(G1)'])
+      expect(reached(5, 5)).toEqual([])
+
+      const told: string[] = []
+      const edit = async () => {
+        queueKeptFormulaNotice(
+          book.runtime,
+          { current: book.state },
+          'sheet-1',
+          [{ row: 0, column: 0 }],
+          (message) => told.push(message),
+        )
+        await new Promise((resolve) => setTimeout(resolve, 1_000))
+      }
+      await edit()
+      await edit()
+      expect(told).toEqual([t('appFormulaKeptOldResult', { cells: 'D1' })])
     },
     TIMEOUT,
   )
