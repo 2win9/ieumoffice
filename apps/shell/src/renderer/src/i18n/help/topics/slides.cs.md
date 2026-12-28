@@ -79,7 +79,10 @@ Nabídka závisí na místě, kde jste klikli pravým tlačítkem:
 
 - **Exportovat jako PDF**: rastrování stránka po stránce ve skrytém okně, s ukazatelem průběhu a časovým limitem pro velké prezentace.
 - Export obrázků: PNG na stránku.
-- Prezentace na celou obrazovku tam, kde ji verze poskytuje.
+- **Exportovat jako video (MP4)** (nabídka Soubor): vytvoří video s přechody, animacemi, videi a zvuky. Může použít nahraný komentář a časování.
+- **Prezentace**: prezentujte na celé obrazovce. V místní nabídce zvolte pero nebo zvýrazňovač a na konci rozhodněte, zda kresby zůstanou na snímcích. Nastavení v **Nastavit prezentaci** (opakování, výběr snímků, přechod) se ukládá do souboru.
+- **Záznam** (karta **Prezentace**): při prezentaci nahrajte hlas a čas každého snímku. Když nahrávku ponecháte, zvuk se uloží do dokumentu. Nikam se neodesílá.
+- Karta **Přehrávání**: zobrazí se po výběru videa nebo zvuku. Lze je oříznout, nastavit hlasitost, opakování a spuštění nebo přehrávat přes všechny snímky.
 
 ## Ukládání
 

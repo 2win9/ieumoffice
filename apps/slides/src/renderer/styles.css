@@ -5982,6 +5982,23 @@ body.vib .slide-list {
   color: var(--text-secondary);
 }
 
+.modal.export-video-dialog {
+  width: 380px;
+}
+
+.export-video-bar {
+  height: 6px;
+  margin: 12px 0 4px;
+  border-radius: 3px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.export-video-bar > div {
+  height: 100%;
+  background: var(--accent);
+}
+
 /* ── Animation pane (reuses the comments-pane skeleton) ───────────────── */
 
 .anim-pane .comments-list {

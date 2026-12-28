@@ -260,6 +260,7 @@ import { usePictureTools } from './use-picture-tools'
 import { useMediaTools } from './use-media-tools'
 import type { NarrationTake } from './narration/use-recording'
 import { RecordAudioDialog } from './components/RecordAudioDialog'
+import { ExportVideoDialog } from './components/ExportVideoDialog'
 import { MediaPreview } from './components/MediaPreview'
 import { defaultNewGrid } from './use-grid-guides'
 import { useViewTools } from './use-view-tools'
@@ -641,6 +642,7 @@ export function App() {
   /** A recorded show, waiting for the same */
   const [pendingRecording, setPendingRecording] = useState<NarrationTake | null>(null)
   const [recordAudioOpen, setRecordAudioOpen] = useState(false)
+  const [exportVideoOpen, setExportVideoOpen] = useState(false)
   const [showRuler, setShowRuler] = useState(false)
   const [formatRequest, setFormatRequest] = useState<'size' | 'textbox' | null>(null)
   // PowerPoint model: the notes pane is SHOWN by default (type in place); the
@@ -2614,6 +2616,7 @@ export function App() {
       else if (cmd === 'save-as') void saveAs()
       // macOS has no File ribbon tab, so these only exist in the menu
       else if (cmd === 'export-pdf') void exportPdf()
+      else if (cmd === 'export-video') setExportVideoOpen(true)
       else if (cmd === 'export-images') void exportImages('png')
       else if (cmd === 'export-images-jpg') void exportImages('jpg')
       else if (cmd === 'print') setPrintDlgOpen(true)
@@ -3655,6 +3658,7 @@ export function App() {
         onOpenPassword={() => void window.slidesApi.passwordStatus().then(setPasswordDialog)}
         onOpenLanguage={() => void openLanguageDialog()}
         onExportPdf={() => void exportPdf()}
+        onExportVideo={() => setExportVideoOpen(true)}
         onPrint={(dest) => {
           setPrintDlgInitialDest(dest)
           setPrintDlgOpen(true)
@@ -5138,6 +5142,15 @@ export function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {exportVideoOpen && (
+        <ExportVideoDialog
+          onCreate={(opts, onProgress, signal) =>
+            fileActions.exportVideo(ctxRef.current, opts, onProgress, signal)
+          }
+          onClose={() => setExportVideoOpen(false)}
+        />
       )}
 
       {recordAudioOpen && (

@@ -77,7 +77,10 @@ Menu berubah mengikut tempat anda klik kanan:
 
 - **Eksport sebagai PDF**: penukaran kepada imej halaman demi halaman dalam tingkap tersembunyi, dengan penunjuk kemajuan dan pemerhati masa HAD untuk persembahan yang besar.
 - Eksport imej: PNG bagi setiap halaman.
-- Pertunjukan skrin penuh, jika versi ini menyediakannya.
+- **Eksport sebagai video (MP4)** (menu Fail): menghasilkan video dengan peralihan, animasi, video dan bunyi. Narasi dan masa yang dirakam boleh digunakan.
+- **Tayangan Slaid**: bentangkan pada skrin penuh. Pilih pen atau penyerlah daripada menu klik kanan, dan tentukan pada akhirnya sama ada lukisan dikekalkan pada slaid. Tetapan dalam **Sediakan Tayangan Slaid** (ulangan, slaid yang ditunjukkan, cara bergerak) disimpan dalam fail.
+- **Rakam** (tab **Tayangan Slaid**): rakam suara dan masa setiap slaid semasa membentang. Jika disimpan, bunyinya dimasukkan ke dalam dokumen. Bunyi tidak dihantar ke mana-mana.
+- Tab **Main balik**: muncul apabila video atau bunyi dipilih. Pangkas, tetapkan kelantangan, ulangan dan cara mula, atau main merentas semua slaid.
 
 ## Simpanan
 

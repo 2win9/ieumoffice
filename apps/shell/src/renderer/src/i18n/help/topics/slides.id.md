@@ -79,7 +79,10 @@ Menu menyesuaikan tempat Anda klik:
 
 - **Ekspor sebagai PDF**: rasterisasi halaman demi halaman di jendela tersembunyi, dengan progres dan pengawas waktu untuk dek besar.
 - Ekspor gambar: PNG per halaman.
-- Presentasi layar penuh bila versi ini menyediakannya.
+- **Ekspor sebagai video (MP4)** (menu File): membuat video berisi transisi, animasi, video, dan suara. Narasi dan waktu yang direkam dapat digunakan.
+- **Peragaan Slide**: presentasikan layar penuh. Pilih pena atau stabilo dari menu klik kanan, lalu tentukan di akhir apakah coretan disimpan di slide. Pengaturan di **Siapkan Peragaan Slide** (pengulangan, slide yang ditampilkan, cara berpindah) disimpan dalam file.
+- **Rekam** (tab **Peragaan Slide**): rekam suara dan waktu setiap slide saat presentasi. Jika disimpan, suaranya masuk ke dokumen. Suara tidak dikirim ke mana pun.
+- Tab **Pemutaran**: muncul saat video atau suara dipilih. Pangkas, atur volume, pengulangan, dan cara mulai, atau putar di seluruh slide.
 
 ## Menyimpan
 

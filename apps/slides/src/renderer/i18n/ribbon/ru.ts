@@ -34,6 +34,7 @@ export const ru = {
   ribbonFileSave: 'Сохранить',
   ribbonFileSaveAs: 'Сохранить как…',
   ribbonFileExportPdf: 'Экспорт в PDF…',
+  ribbonFileExportVideo: 'Экспорт в видео (MP4)…',
   ribbonFilePrint: 'Печать…',
   ribbonFileExportImages: 'Экспорт в PNG…',
   ribbonFileExportImagesJpg: 'Экспорт в JPG…',
