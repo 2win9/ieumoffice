@@ -104,6 +104,8 @@ export interface MobileGrid {
   readonly edits: EditHold
   /** What a protected sheet refuses. */
   readonly protection: Pick<ProtectionGuard, 'refusal'>
+  /** Puts what is being typed into its cell and closes the editor there; false: it was refused. */
+  readonly commitTyping: () => Promise<boolean>
   /** True while a save runs or a data-validation answer is pending (PR #734). */
   isBusy(): boolean
   /** Surfaces the busy refusal notice matching `isBusy()`. */
@@ -193,35 +195,33 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
     if (validation.waiting()) notice(translateMobile(options.lang, 'sheetsValidationPendingEdit'))
     else options.onEditHeld?.()
   }
-  const edits = createEditHold(
-    async () => {
-      let stop = () => {}
-      const stopped = new Promise<void>((resolve) => {
-        stop = () => {
-          // the answers still out are only told when they come; the edits go on
-          validation.abandon()
-          resolve()
-        }
-      })
-      // shown only when the answer is not there at once
-      let hide = () => {}
-      const shown = setTimeout(() => {
-        if (!validation.waiting()) return
-        const message = translateMobile(options.lang, 'sheetsValidationChecking')
-        hide = options.onRuleWait?.(message, stop) ?? hide
-      })
-      try {
-        return (
-          (await commitOpenCell(openCell, composition, stopped)) &&
-          (await validation.settled(stopped))
-        )
-      } finally {
-        clearTimeout(shown)
-        hide()
+  const commitTyping = async () => {
+    let stop = () => {}
+    const stopped = new Promise<void>((resolve) => {
+      stop = () => {
+        // the answers still out are only told when they come; the edits go on
+        validation.abandon()
+        resolve()
       }
-    },
-    () => validation.settled(),
-  )
+    })
+    // shown only when the answer is not there at once
+    let hide = () => {}
+    const shown = setTimeout(() => {
+      if (!validation.waiting()) return
+      const message = translateMobile(options.lang, 'sheetsValidationChecking')
+      hide = options.onRuleWait?.(message, stop) ?? hide
+    })
+    try {
+      return (
+        (await commitOpenCell(openCell, composition, stopped)) &&
+        (await validation.settled(stopped))
+      )
+    } finally {
+      clearTimeout(shown)
+      hide()
+    }
+  }
+  const edits = createEditHold(commitTyping, () => validation.settled())
   const viewGuard = installViewModeGuard(runtime, {
     initialView: viewMode,
     held: busy,
@@ -282,6 +282,7 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
     runtime,
     lazyWorkbookRef,
     edits,
+    commitTyping,
     protection,
     isBusy: busy,
     refuseBusy,
