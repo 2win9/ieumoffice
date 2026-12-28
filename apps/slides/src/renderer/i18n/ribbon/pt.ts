@@ -385,6 +385,8 @@ export const pt = {
   ribbonZoomJumpTip: 'Inserir um botão de navegação que salta para um slide durante a apresentação',
   ribbonCurrentSlideSuffix: ' (atual)',
   ribbonGroupComments: 'Comentários',
+  ribbonGroupAccessibility: 'Acessibilidade',
+  ribbonAccessibilityTip: 'Encontra o que não chega a quem não vê os slides ou vê mal',
   ribbonComment: 'Comentário',
   ribbonNewCommentTip: 'Novo comentário no slide atual (salvo no pptx, visível no PowerPoint)',
   ribbonInsertTextBoxTip: 'Inserir uma caixa de texto',

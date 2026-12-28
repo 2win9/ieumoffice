@@ -38,6 +38,7 @@ import {
   commitSaved,
   deleteSlide,
   deleteSlideComment,
+  resolveSlideComment,
   duplicateSlide,
   insertBlankSlide,
   insertSlideWithLayout,
@@ -1237,6 +1238,10 @@ register({
   },
 })
 
+const isCommentRef = (ref: unknown): ref is { authorId: number; idx: number } =>
+  typeof (ref as { authorId?: unknown } | undefined)?.authorId === 'number' &&
+  typeof (ref as { idx?: unknown } | undefined)?.idx === 'number'
+
 register({
   name: 'addComment',
   validate(op, ctx) {
@@ -1245,16 +1250,42 @@ register({
       throw new GuidedError('op "addComment" needs "text".')
     if (typeof op.author !== 'string' || !op.author)
       throw new GuidedError('op "addComment" needs "author".')
+    if (op.parent !== undefined && !isCommentRef(op.parent))
+      throw new GuidedError(
+        'op "addComment": "parent" is the comment this one answers, {"authorId": …, "idx": …}.',
+      )
   },
   apply(op, ctx): OpRecord {
     const { index } = resolveSlide(ctx, op)
     const added = addSlideComment(ctx.opened, index, {
       author: String(op.author),
       text: String(op.text),
+      ...(isCommentRef(op.parent) ? { parent: op.parent } : {}),
     })
     if (!added)
-      throw new GuidedError(`op "addComment": the comment could not be added to slide ${index}.`)
+      throw new GuidedError(
+        op.parent
+          ? `op "addComment": there is no such comment to answer on slide ${index}.`
+          : `op "addComment": the comment could not be added to slide ${index}.`,
+      )
     return { op, after: added }
+  },
+})
+
+register({
+  name: 'resolveComment',
+  validate(op, ctx) {
+    resolveSlide(ctx, op)
+    if (!isCommentRef(op)) throw new GuidedError('op "resolveComment" needs "authorId" and "idx".')
+  },
+  apply(op, ctx): OpRecord {
+    const { index } = resolveSlide(ctx, op)
+    const ref = { authorId: op.authorId as number, idx: op.idx as number }
+    if (!resolveSlideComment(ctx.opened, index, ref, op.resolved !== false))
+      throw new GuidedError(
+        `op "resolveComment": no threaded comment (author ${op.authorId}, #${op.idx}) on slide ${index}; comments of the older kind cannot be resolved.`,
+      )
+    return { op }
   },
 })
 

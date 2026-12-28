@@ -389,6 +389,8 @@ export const es = {
     'Insertar un botón de navegación que salta a una diapositiva durante la presentación',
   ribbonCurrentSlideSuffix: ' (actual)',
   ribbonGroupComments: 'Comentarios',
+  ribbonGroupAccessibility: 'Accesibilidad',
+  ribbonAccessibilityTip: 'Busca lo que no llega a quienes no ven las diapositivas o las ven mal',
   ribbonComment: 'Comentario',
   ribbonNewCommentTip:
     'Nuevo comentario en la diapositiva actual (guardado en pptx, visible en PowerPoint)',

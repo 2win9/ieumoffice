@@ -385,6 +385,8 @@ export const ko = {
   ribbonZoomJumpTip: '지정한 슬라이드로 이동하는 탐색 단추 삽입(슬라이드 쇼 중 클릭 시 이동)',
   ribbonCurrentSlideSuffix: '(현재 슬라이드)',
   ribbonGroupComments: '메모',
+  ribbonGroupAccessibility: '접근성',
+  ribbonAccessibilityTip: '눈으로 볼 수 없거나 잘 보이지 않는 사람에게 전해지지 않는 것을 찾습니다',
   ribbonComment: '메모',
   ribbonNewCommentTip: '현재 슬라이드에 새 메모 추가(pptx에 저장, PowerPoint에서 표시 가능)',
   ribbonInsertTextBoxTip: '텍스트 상자 삽입',

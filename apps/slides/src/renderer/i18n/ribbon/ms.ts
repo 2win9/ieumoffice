@@ -383,6 +383,9 @@ export const ms = {
   ribbonZoomJumpTip: 'Sisipkan butang navigasi yang melompat ke slaid semasa tayangan',
   ribbonCurrentSlideSuffix: ' (semasa)',
   ribbonGroupComments: 'Komen',
+  ribbonGroupAccessibility: 'Kebolehcapaian',
+  ribbonAccessibilityTip:
+    'Mencari perkara yang tidak sampai kepada orang yang tidak dapat melihat slaid atau sukar melihatnya',
   ribbonComment: 'Komen',
   ribbonNewCommentTip:
     'Komen baharu pada slaid semasa (disimpan dalam pptx, kelihatan dalam PowerPoint)',

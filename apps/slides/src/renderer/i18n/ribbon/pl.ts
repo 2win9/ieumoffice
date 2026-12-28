@@ -384,6 +384,9 @@ export const pl = {
   ribbonZoomJumpTip: 'Wstaw przycisk nawigacji przechodzący do slajdu podczas pokazu',
   ribbonCurrentSlideSuffix: ' (bieżący)',
   ribbonGroupComments: 'Komentarze',
+  ribbonGroupAccessibility: 'Ułatwienia dostępu',
+  ribbonAccessibilityTip:
+    'Znajduje to, co nie dociera do osób, które nie widzą slajdów lub widzą je słabo',
   ribbonComment: 'Komentarz',
   ribbonNewCommentTip:
     'Nowy komentarz na bieżącym slajdzie (zapisany w pptx, widoczny w programie PowerPoint)',

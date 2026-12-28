@@ -388,6 +388,9 @@ export const de = {
     'Navigationsschaltfläche einfügen, die während der Präsentation zu einer Folie springt',
   ribbonCurrentSlideSuffix: ' (aktuell)',
   ribbonGroupComments: 'Kommentare',
+  ribbonGroupAccessibility: 'Barrierefreiheit',
+  ribbonAccessibilityTip:
+    'Findet, was Menschen nicht erreicht, die die Folien nicht oder schlecht sehen',
   ribbonComment: 'Kommentar',
   ribbonNewCommentTip:
     'Neuer Kommentar auf der aktuellen Folie (in pptx gespeichert, in PowerPoint sichtbar)',

@@ -372,6 +372,8 @@ export const zhTW = {
   ribbonZoomJumpTip: '插入跳至指定頁的導覽按鈕（放映時按一下跳頁）',
   ribbonCurrentSlideSuffix: '（目前頁）',
   ribbonGroupComments: '註解',
+  ribbonGroupAccessibility: '協助工具',
+  ribbonAccessibilityTip: '找出無法看見或看不清投影片的人接收不到的內容',
   ribbonComment: '註解',
   ribbonNewCommentTip: '在目前頁新增註解（寫入 pptx，PowerPoint 中可見）',
   ribbonInsertTextBoxTip: '插入文字方塊',

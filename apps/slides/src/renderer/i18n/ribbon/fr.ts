@@ -391,6 +391,9 @@ export const fr = {
     'Insérer un bouton de navigation qui accède à une diapositive pendant le diaporama',
   ribbonCurrentSlideSuffix: ' (actuelle)',
   ribbonGroupComments: 'Commentaires',
+  ribbonGroupAccessibility: 'Accessibilité',
+  ribbonAccessibilityTip:
+    'Repère ce qui n’atteint pas les personnes qui ne voient pas ou voient mal les diapositives',
   ribbonComment: 'Commentaire',
   ribbonNewCommentTip:
     'Nouveau commentaire sur la diapositive actuelle (enregistré dans le pptx, visible dans PowerPoint)',

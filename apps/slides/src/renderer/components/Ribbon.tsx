@@ -47,6 +47,7 @@ import {
   IconPageSize,
   IconRedo,
   IconSave,
+  IconAccessibility,
   IconAutoCorrect,
   IconLanguage,
   IconLasso,
@@ -966,6 +967,8 @@ export function Ribbon({
   commentsOpen,
   onToggleComments,
   onNewComment,
+  accessibilityOpen,
+  onToggleAccessibility,
   commentCount,
   onInsertIcon,
   onInsertChart,
@@ -2155,6 +2158,21 @@ export function Ribbon({
                 <div className="ribbon-sep" />
               </>
             )}
+            <Group label={t('ribbonGroupAccessibility')}>
+              <button
+                className={`rb-big ${accessibilityOpen ? 'active' : ''}`}
+                disabled={!hasDoc}
+                aria-pressed={accessibilityOpen}
+                onClick={onToggleAccessibility}
+                data-tip={t('ribbonAccessibilityTip')}
+              >
+                <span className="rb-big-icon">
+                  <IconAccessibility size={BIG} />
+                </span>
+                <span>{t('paneA11yPane')}</span>
+              </button>
+            </Group>
+            <div className="ribbon-sep" />
             <Group label={t('ribbonGroupComments')}>
               <button
                 className="rb-big"

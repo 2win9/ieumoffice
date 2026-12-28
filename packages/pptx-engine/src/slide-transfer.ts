@@ -8,6 +8,7 @@
 /// a layout in the destination, which is what PowerPoint's "use destination theme"
 /// paste does.
 
+import { commentAuthorsOf, type CommentAuthors } from './comments'
 import { partBytes, sameParts, type Part } from './parts'
 import { PackageArchive, relsPathFor, resolveTarget, type Relationship } from './zip'
 import { hasContentTypeOverride, maxRelationshipIdNumber } from './xml-utils'
@@ -47,6 +48,8 @@ export interface SlideBundle {
   /** source deck's slide size, so the caller can warn about a mismatch */
   readonly slideSize?: { cx: number; cy: number }
   readonly chain?: SlideBundleChain
+  /** the author lists its comments go by */
+  readonly authors?: CommentAuthors
 }
 
 const textOf = (part: Part): string => Buffer.from(partBytes(part)).toString('utf8')
@@ -137,6 +140,8 @@ export function collectSlideBundle(
     rels.push({ id: rel.id, type: rel.type, target: absolute })
   }
 
+  const authors = commentAuthorsOf(archive, slidePath)
+
   let slideSize: { cx: number; cy: number } | undefined
   try {
     slideSize = archive.readPresentation().size
@@ -163,6 +168,7 @@ export function collectSlideBundle(
   return {
     slideXml,
     rels,
+    ...(authors ? { authors } : {}),
     parts,
     contentTypes,
     layoutName,
