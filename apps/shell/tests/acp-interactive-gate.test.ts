@@ -1,21 +1,22 @@
 /**
- * Every `ai:stream` handler hands the ACP callbacks over only for a turn of the
- * person's conversation (decision 0192). The handlers need a running Electron
- * main process, so this reads their source: without the condition a one-off
- * text request would run on Antigravity again and nothing else would notice.
+ * Every path of a screen's model turn hands the ACP callbacks over only for a
+ * turn of the person's conversation (decision 0192). Two of them need a running
+ * Electron main process, so this reads the source: without the condition a
+ * one-off text request would run on Antigravity again and nothing else would
+ * notice.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const HANDLERS = [
-  'apps/docs/src/main/docs-main.ts',
+const SOURCES = [
+  'apps/docs/src/main/ai-turn.ts',
   'apps/sheets/src/main/sheets-main.ts',
   'apps/slides/src/main/ai-stream.ts',
 ]
 
-describe('the ACP callbacks of the ai:stream handlers', () => {
-  it.each(HANDLERS)('%s passes them only for an interactive request', (path) => {
+describe('the ACP callbacks of a model turn', () => {
+  it.each(SOURCES)('%s passes them only for an interactive request', (path) => {
     const source = readFileSync(resolve(__dirname, '../../..', path), 'utf8')
     const given = [...source.matchAll(/onAcpNativeDone: \(\) =>/g)]
     expect(given).toHaveLength(1)
