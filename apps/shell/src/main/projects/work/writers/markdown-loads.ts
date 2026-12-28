@@ -1,7 +1,7 @@
 /**
  * Markdown that loads something when the document is opened or made: pictures, web pages,
  * styles and scripts. The address of a picture is a way out of the PC for what the model
- * read, a picture of this PC or of a network folder a way into the document. The prompt asks
+ * read, a picture of this PC a way into the document. The prompt asks
  * for none of them; this is what the app holds to. A link the person has to click stays.
  */
 
