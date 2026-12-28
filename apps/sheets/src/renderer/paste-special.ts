@@ -7,7 +7,8 @@
  * resolved from Univer's copy cache (or the clipboard's plain text when the
  * copy came from another app), cells are transformed here, and one
  * SetRangeValuesCommand writes the block, so it undoes in one step and
- * reaches the edit journal like any paste.
+ * reaches the edit journal like any paste. A great block is one wide change
+ * (wide-grid.ts).
  *
  * Limits: Operation works on values (a formula in the source or target
  * contributes its cached value; Excel would wrap the formulas). A transposed
@@ -38,6 +39,7 @@ import {
 import { COPY_TYPE, ISheetClipboardService } from '@univerjs/sheets-ui'
 
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { linesOf } from './cell-tiles'
 import {
   extractExternalHtmlFormulas,
   resolveExternalFormulaAt,
@@ -47,6 +49,9 @@ import { indexedFormulaText } from './formula-view'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import { formulaKeepsCache } from './univer-sync'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import { highestOf } from './value-reach'
+import type { WideEdits } from './wide-edits'
+import { looksOf, writeCells } from './wide-grid'
 
 export const PASTE_SPECIAL_OPEN_SHELL_COMMAND = 'paste-special-open'
 
@@ -77,8 +82,9 @@ export interface PasteSpecialOptions {
   readonly link: boolean
 }
 
-/// Source cell as the transform sees it: `v`/`t` are the displayed (computed)
-/// value, `f` the materialized formula text, `s` the composed style object.
+/// Source cell as the transform sees it: `v`/`t` are the value it holds (what
+/// it shows is rounded, or a text with a format of its own), `f` the
+/// materialized formula text, `s` the composed style object.
 export type SourceCell = Pick<ICellData, 'v' | 't' | 'f' | 'p' | 's'> | null
 
 export type CellGrid<T> = readonly (readonly T[])[]
@@ -191,7 +197,7 @@ export function pasteSpecialAvailability(source: PasteSpecialSource): PasteSpeci
 
 export function transposeGrid<T>(grid: CellGrid<T>): T[][] {
   const rows = grid.length
-  const cols = rows === 0 ? 0 : Math.max(...grid.map((row) => row.length))
+  const cols = rows === 0 ? 0 : highestOf(grid.map((row) => row.length))
   const out: T[][] = []
   for (let c = 0; c < cols; c++) {
     const line: T[] = []
@@ -374,7 +380,7 @@ export function buildPasteGrid(
 ): { rows: number; columns: number; cells: (ICellData | null)[][] } {
   const grid = options.transpose && !options.link ? transposeGrid(source) : source
   const srcRows = grid.length
-  const srcCols = srcRows === 0 ? 0 : Math.max(...grid.map((row) => row.length))
+  const srcCols = srcRows === 0 ? 0 : highestOf(grid.map((row) => row.length))
   if (srcRows === 0 || srcCols === 0) return { rows: 0, columns: 0, cells: [] }
   const tile =
     target.rows % srcRows === 0 &&
@@ -426,6 +432,7 @@ export function buildPasteGrid(
 /// Clipboard plain text → grid; quoted fields follow the TSV writer's rules.
 export function parseClipboardText(text: string): string[][] {
   const normalized = text.replace(/\r\n|\r/g, '\n').replace(/\n$/, '')
+  if (!normalized.includes('"')) return normalized.split('\n').map((line) => line.split('\t'))
   const rows: string[][] = []
   let row: string[] = []
   let field = ''
@@ -552,10 +559,10 @@ function readSourceGrid(
   const worksheet = workbook.getSheetBySheetId(source.subUnitId)
   if (!worksheet) return null
   const resolveShared = sharedFormulaResolverFor(runtime, source.subUnitId)
+  const lookAt = looksOf(worksheet)
   return source.rows.map((row) =>
     source.cols.map((column) => {
       const raw = worksheet.getCellRaw(row, column)
-      const shown = worksheet.getCell(row, column)
       const indexed = indexedFormulaText(
         lazyWorkbookRef?.current ?? null,
         source.subUnitId,
@@ -567,16 +574,12 @@ function readSourceGrid(
         (raw?.si ? resolveShared(row, column, raw.si) : null) ??
         (indexed && !formulaKeepsCache(indexed) ? indexed : null) ??
         null
-      const style = worksheet.getComposedCellStyleByCellData(row, column, raw)
-      const cell: SourceCell =
-        raw || shown
-          ? {
-              v: shown?.v ?? raw?.v ?? null,
-              t: shown?.t ?? raw?.t ?? null,
-              f,
-              p: raw?.p ?? null,
-              s: style && Object.keys(style).length > 0 ? style : null,
-            }
+      const { style } = lookAt(row, column)
+      const s = style && Object.keys(style).length > 0 ? style : null
+      const cell: SourceCell = raw
+        ? { v: heldValue(raw), t: raw.t ?? null, f, p: raw.p ?? null, s }
+        : f || s
+          ? { v: null, t: null, f, p: null, s }
           : null
       return { cell, row, column }
     }),
@@ -592,11 +595,12 @@ export async function applyPasteSpecial(
   source: PasteSpecialSource,
   options: PasteSpecialOptions,
   lazyWorkbookRef?: { readonly current: LazyWorkbookState | null },
+  edits?: WideEdits | null,
 ): Promise<PasteSpecialResult> {
   if (source.kind === 'none') return { ok: false, reason: 'nothing' }
   if (!needsOwnLayer(options) || (source.kind === 'internal' && source.cut)) {
     const id = UNIVER_DELEGATE[options.type] ?? UNIVER_DELEGATE.all!
-    await runtime.univerAPI.executeCommand(id)
+    await runtime.univerAPI.executeCommand(id, {})
     return { ok: true }
   }
   const injector = runtime.univer.__getInjector()
@@ -655,7 +659,10 @@ export async function applyPasteSpecial(
       startColumn,
       rows: selection.getHeight(),
       columns: selection.getWidth(),
-      cellAt: (row, column) => targetSheet.getCell(row, column),
+      cellAt: (row, column) => {
+        const raw = targetSheet.getCellRaw(row, column)
+        return raw && { ...raw, v: heldValue(raw) }
+      },
     },
     relocate,
     linkSheetName,
@@ -665,6 +672,24 @@ export async function applyPasteSpecial(
   const endColumn = startColumn + built.columns - 1
   const unitId = fWorkbook.getId()
   const subUnitId = targetSheet.getSheetId()
+  const range = { startRow, startColumn, endRow, endColumn }
+  const select = (): PasteSpecialResult => {
+    injector.get(ICommandService).syncExecuteCommand(SetSelectionsOperation.id, {
+      unitId,
+      subUnitId,
+      type: SelectionMoveType.MOVE_END,
+      selections: [{ range, primary: null }],
+    })
+    return { ok: true }
+  }
+  const written = writeCells(
+    { runtime, state: lazyWorkbookRef?.current ?? null, edits },
+    { unitId, subUnitId },
+    linesOf(range),
+    (down, right) => built.cells[down]?.[right],
+    (down, right) => built.cells[down]?.[right]?.s,
+  )
+  if (written) return select()
   // Like Univer's paste, grow the sheet instead of refusing the block.
   const rowCount = targetSheet.getRowCount()
   if (endRow >= rowCount) {
@@ -694,7 +719,6 @@ export async function applyPasteSpecial(
       ;(value[startRow + r] ??= {})[startColumn + c] = cell
     })
   })
-  const range = { startRow, startColumn, endRow, endColumn }
   if (Object.keys(value).length > 0) {
     await runtime.univerAPI.executeCommand(SetRangeValuesCommand.id, {
       unitId,
@@ -703,11 +727,9 @@ export async function applyPasteSpecial(
       value,
     })
   }
-  injector.get(ICommandService).syncExecuteCommand(SetSelectionsOperation.id, {
-    unitId,
-    subUnitId,
-    type: SelectionMoveType.MOVE_END,
-    selections: [{ range, primary: null }],
-  })
-  return { ok: true }
+  return select()
 }
+
+/// Only the text of a cell with several formats is kept in its document.
+const heldValue = ({ v, p }: ICellData): ICellData['v'] =>
+  v ?? p?.body?.dataStream.replace(/\r\n$/, '').replace(/\r/g, '\n') ?? null

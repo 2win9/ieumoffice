@@ -136,7 +136,6 @@ export const pt = {
   appDeleteChart: 'Excluir Gráfico',
   appMoreSeries: '+{count} séries…',
   appMoreItems: '+{count} itens…',
-  appTruncationNote: 'Primeiros {shown} de {total}',
   appGoToButtonTitle: 'Ir para (⌘G)',
   appPivotChartHintIn: 'Criar um Gráfico Dinâmico a partir da Tabela Dinâmica atual',
   appPivotChartHintOut:
@@ -352,6 +351,8 @@ export const pt = {
   appSortRangeTooLarge:
     'Este intervalo é grande demais para ser classificado ou movido de uma vez — selecione menos células.',
   appDialogCancel: 'Cancelar',
+  appArrayFormulaStays:
+    'As células que pertencem a uma fórmula de matriz não podem ser movidas nem classificadas.',
   appPivotSheetNoMove:
     'Esta planilha contém uma Tabela Dinâmica — mover intervalos ainda não é suportado.',
   appMergeOverTable:
@@ -422,16 +423,18 @@ export const pt = {
     'Tabelas Dinâmicas em planilhas adicionadas nesta sessão ainda não são suportadas — salve primeiro.',
   appPivotSourceNeedsRows:
     'A origem da Tabela Dinâmica precisa de uma linha de cabeçalho e linhas de dados.',
-  appPivotSourceRowLimit: 'A origem da Tabela Dinâmica é limitada a 10.000 linhas de dados.',
+  appPivotSourceRowLimit: 'A origem da Tabela Dinâmica é limitada a 1.048.575 linhas de dados.',
+  appPivotNoRoom:
+    'A Tabela Dinâmica não cabe nesse ponto da planilha. Escolha uma célula mais acima ou outra planilha.',
   appPivotSourceColLimit: 'A origem da Tabela Dinâmica é limitada a 200 colunas.',
   appPivotHeaderBlank: 'Nenhuma célula de cabeçalho da origem pode estar vazia.',
   appPivotHeaderDuplicate: 'Os nomes dos cabeçalhos da origem devem ser exclusivos.',
   appPivotFieldNotHeader: 'O campo "{label}" não é um cabeçalho da origem.',
-  appPivotTooManyRowItems: 'A Tabela Dinâmica tem mais de 10.000 itens de linha.',
+  appPivotTooManyRowItems: 'A Tabela Dinâmica tem mais de 1.048.575 itens de linha.',
   appPivotTooManyColItems: 'A Tabela Dinâmica tem mais de 1.000 itens de coluna.',
   appPivotTooManyColLines: 'A Tabela Dinâmica tem mais de 1.000 linhas de layout de coluna.',
   appPivotNeedsValues: 'A Tabela Dinâmica precisa de um campo de valores.',
-  appPivotTooManyRowLines: 'A Tabela Dinâmica tem mais de 20.000 linhas de layout de linha.',
+  appPivotTooManyRowLines: 'A Tabela Dinâmica tem mais de 1.048.575 linhas de layout de linha.',
   appPivotOverlapSource:
     'A saída da Tabela Dinâmica sobreporia o intervalo de origem — escolha outra célula de destino.',
   appPivotOverlapExisting:
@@ -531,6 +534,7 @@ export const pt = {
   appRowBelowStreaming:
     'A linha abaixo ainda está sendo carregada por streaming — tente novamente em instantes.',
   appAutofnInserted: '{fn} inserido abaixo da seleção.',
+  appAutofnNoRoom: 'Não há linha vazia abaixo dos dados para o resultado.',
   appSortedCustom: 'Classificado pelos seus níveis personalizados.',
   appDedupeNeedsFullLoad:
     'Remover duplicatas requer o modo de carregamento completo — esta pasta de trabalho é muito grande e é carregada parcialmente por streaming.',
@@ -584,6 +588,7 @@ export const pt = {
   appPdfNeedsFullLoad:
     'A exportação de PDF requer a pasta de trabalho totalmente carregada — aguarde o carregamento terminar.',
   appPdfRendering: 'Renderizando o PDF…',
+  appPdfPages: 'Criando o PDF… {done} de {total} páginas',
   appPdfCanceled: 'Exportação de PDF cancelada.',
   appPdfExported: '{path} exportado.',
   appPdfExportFailed: 'Não foi possível exportar o PDF.',
@@ -642,6 +647,10 @@ export const pt = {
     'O arquivo foi alterado no disco por outro programa — salvamento cancelado; reabra o arquivo e tente novamente.',
   appSaveErrTargetLocked:
     'Não foi possível substituir o arquivo — parece bloqueado por outro programa (aberto no Excel ou em verificação/sincronização). Feche-o lá e salve novamente.',
+  appSaveErrProcessEnded:
+    'O programa que grava a pasta de trabalho terminou antes do fim, talvez por falta de memória. O arquivo não mudou: feche outros programas e salve novamente.',
+  appSheetTooLargeToSave:
+    'Uma planilha desta pasta de trabalho passa de {limit} MB descompactada. As alterações feitas nela não podem ser salvas.',
   appSaveErrStylesheetLimited:
     'A folha de estilos desta pasta de trabalho não tem a estrutura básica; as alterações de estilo não podem ser salvas.',
   appSaveErrPackageGuard:
@@ -654,11 +663,13 @@ export const pt = {
     'Este tipo de gráfico não suporta essa edição; salvamento cancelado — desfaça a alteração do gráfico.',
   appSaveErrMoveOverlap:
     'Uma fórmula, um intervalo formatado, uma forma ou uma tabela atravessa as linhas movidas; salvamento cancelado — desfaça a movimentação.',
+  appSaveErrPushedOff:
+    'As linhas ou colunas inseridas empurram células em uso para além do fim da planilha; salvamento cancelado — desfaça a inserção.',
   appFromTextCsvTitle: 'Importar um arquivo CSV/texto para a seleção atual',
   appCsvImported: '{rows} linhas × {columns} colunas importadas do arquivo para {cell}.',
   appCsvEmpty: 'O arquivo CSV não contém dados.',
   appCsvTooLarge:
-    'CSV grande demais — com mais de 50.000 células, use "Abrir" como nova pasta de trabalho.',
+    'O CSV não cabe nesta planilha. Use «Abrir» para carregá-lo como uma nova pasta de trabalho.',
   appCsvImportFailed: 'Falha ao importar o CSV.',
   appNoNotesOnSheet: 'Não há comentários na planilha atual.',
   appNotePrevTitle: 'Ir para o comentário anterior',
@@ -711,10 +722,12 @@ export const pt = {
   appCopyLoadingRange: 'Carregando {range} para copiar…',
   appCopyValuesOnly:
     '{range} copiado apenas como valores ({cells} células): os estilos só são mantidos até {max} células.',
+  appCopyPlainElsewhere:
+    '{cells} células copiadas: outros programas recebem só os valores, sem formatos. Nesta pasta de trabalho, os formatos e as fórmulas também são colados.',
   appSheetStillIndexing: 'A planilha ainda está sendo indexada — tente novamente em instantes.',
   appPrintNothing: 'A planilha não tem nada para imprimir.',
   appPrintTooLarge:
-    'O intervalo de impressão é muito grande — defina uma área de impressão menor na guia Layout da Página.',
+    'Há páginas demais para imprimir de uma vez. Imprima um intervalo de páginas por vez ou exporte para PDF.',
   appPrintBadArea: 'Área de impressão inválida "{area}".',
   appPrintBadTitles: 'Títulos de impressão inválidos "{titles}".',
   appPrintTitlesLimit: 'Os títulos de impressão repetem no máximo 21 linhas.',
@@ -1218,6 +1231,11 @@ export const pt = {
   appCalcManualOn: 'Cálculo manual ativado — use Calcular agora.',
   appCalcAutoOn: 'Cálculo automático ativado.',
   appRecalculated: 'Recalculado.',
+  appCalculating: 'Calculando… faltam {count} fórmulas.',
+  appWaitsForLoad: 'Isso será feito assim que a pasta de trabalho inteira for carregada.',
+  appWaitsForResults: 'Isso será feito assim que o cálculo terminar.',
+  appFormulaNotHere:
+    'Esta pasta de trabalho é grande demais para caber inteira na memória, por isso esta fórmula não pode ser calculada aqui. O Excel a calcula ao abrir o arquivo.',
   appCalculateNowTitle: 'Recalcular toda a pasta de trabalho',
   appCalculateSheetTitle: 'Recalcular apenas a planilha ativa',
   appCalculateNow: 'Calcular Agora',

@@ -93,20 +93,20 @@ describe('printing selected pages (genoffice#2788)', () => {
     expect(job.html).not.toContain(`R${first.rowEnd + 1}C1`)
   })
 
-  it('builds the same page as a whole-job print, and each body once', () => {
+  it('builds the same page as a whole-job print, and reads it once', () => {
     const ws = worksheet(300, 12)
     const document = layout(ws.sheet)
     const whole = assemblePrintHtml([layout(worksheet(300, 12).sheet)])
     const pageCount = document.pages.length
     expect(pageCount).toBeGreaterThan(2)
+    ws.reset()
     const last = assemblePrintHtml([document], (page) => page === pageCount)
+    const { page, body } = document.pages[pageCount - 1]!
+    const pageCells = (page.rowEnd - page.rowStart + 1) * (page.colEnd - page.colStart + 1)
+    expect(ws.cellsRead()).toBe(2 * 2 * pageCells)
     // the last page's markup appears verbatim in the whole job
-    const body = document.pages[pageCount - 1]!.body
     expect(whole.html).toContain(body)
     expect(last.html).toContain(body)
-    ws.reset()
-    void document.pages[pageCount - 1]!.body
-    expect(ws.cellsRead()).toBe(0)
   })
 
   it('keeps title rows inside the print area right-aligned as numbers', () => {

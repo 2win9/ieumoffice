@@ -67,23 +67,22 @@ export interface PcUniverSync {
   }>
 }
 
+interface PcCellCounts {
+  readonly gridCells: number
+  readonly storedCells: number
+  readonly valueCells: number
+}
+
 export interface PcLoadBudget {
-  workbookCellCounts(sheets: WorkbookFile['sheets']): {
-    readonly gridCells: number
-    readonly storedCells: number
-    readonly valueCells: number
-  }
-  opensInFormulaMode(counts: {
-    readonly gridCells: number
-    readonly storedCells: number
-    readonly valueCells: number
-  }): boolean
+  workbookCellCounts(sheets: WorkbookFile['sheets']): PcCellCounts
+  opensInFormulaMode(counts: PcCellCounts): boolean
+  fitsFullLoad(counts: PcCellCounts): boolean
 }
 
 export interface PcFullLoad {
   startFullLoad(
     runtime: UniverRuntime,
-    lazyWorkbookRef: LazyRef,
+    lazyWorkbookRef: ReadonlyLazyRef,
     setMessage: SetMessage,
   ): Promise<void>
 }

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
+import { fillsToWrite, formulaResultsToWrite } from '../../sheets/src/shared/cell-list'
 import type { WorkbookSaveRequest } from '../../sheets/src/shared/desktop-api'
 
 const captured: { request: unknown }[] = []
@@ -36,7 +37,10 @@ function functionText(source: string, exported: boolean): string {
 /** The body after the signature (the `): Promise<...> {` line). */
 function bodyOf(text: string): string {
   const open = text.indexOf('>> {\n')
-  return text.slice(open + 5)
+  // The desktop writes a large workbook in a process of its own.
+  return text
+    .slice(open + 5)
+    .replace('saveWorkbook(session.sheetXmlBytes, {', 'saveWorkbookViaSidecar({')
 }
 
 type Saver = (request: unknown) => Promise<unknown>
@@ -53,7 +57,13 @@ function desktopWriteWorkbookTo(saver: Saver): WriteWorkbookTo {
   const js = ts.transpileModule(text, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText
-  return new Function('saveWorkbookViaSidecar', `${js}\nreturn writeWorkbookTo`)(saver)
+  const given = {
+    fillsToWrite,
+    formulaResultsToWrite,
+    saveWorkbook: (_sheetXmlBytes: number, saverRequest: unknown) => saver(saverRequest),
+  }
+  const names = Object.keys(given)
+  return new Function(...names, `${js}\nreturn writeWorkbookTo`)(...Object.values(given))
 }
 
 const session = {
