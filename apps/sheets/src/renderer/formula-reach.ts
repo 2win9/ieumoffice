@@ -62,9 +62,7 @@ export function readsInText(
   const segments = splitFormulaForRewrite(text)
   for (let at = 0; at < segments.length; at += 2) {
     for (const match of segments[at]!.matchAll(FORMULA_REFERENCE_PATTERN)) {
-      const [, before, qualifier, token = ''] = match
-      // [1]Sheet1!A1 is in another workbook.
-      if (before === ']') continue
+      const [, , qualifier, token = ''] = match
       const name = qualifier?.startsWith("'")
         ? qualifier.slice(1, -1).replaceAll("''", "'")
         : qualifier

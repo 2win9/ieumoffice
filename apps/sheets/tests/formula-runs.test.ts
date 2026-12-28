@@ -113,6 +113,21 @@ describe('FormulaRuns', () => {
     expect([...runs.runs()]).toEqual([filled(1, 1, 1000, '=A2*2')])
   })
 
+  it('takes a formula that reads a named sheet along with its row, and back', () => {
+    const runs = new FormulaRuns()
+    const [plain, named] = [filled(1, 0, 6, '=A1*2'), filled(2, 0, 6, '=Rates!B1*A1')]
+    runs.put(1, [plain])
+    runs.put(2, [named])
+    const range = { startRow: 1, endRow: 3, startColumn: 0, endColumn: 2 }
+    runs.reorder(range, [3, 1, 2])
+    expect([0, 1, 2, 3, 4].map((row) => runs.textAt(row, 2))).toEqual([
+      ...['=Rates!B1*A1', '=Rates!B4*A2', '=Rates!B2*A3', '=Rates!B3*A4', '=Rates!B5*A5'],
+    ])
+    expect([...runs.runs()][0]).toEqual(plain)
+    runs.reorder(range, [2, 3, 1])
+    expect([...runs.runs()]).toEqual([plain, named])
+  })
+
   describe('shift', () => {
     const made = (): FormulaRuns => {
       const runs = new FormulaRuns()
