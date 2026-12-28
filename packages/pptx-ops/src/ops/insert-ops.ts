@@ -21,6 +21,7 @@ import {
   addPicture,
   addSmartArt,
   addTable,
+  addTableGrid,
   clearNarration,
   convertTextToDiagram,
   convertTextToSmartArt,
@@ -50,6 +51,7 @@ import {
   type NewChartKind,
   type NewChartOptions,
   type NewElementOptions,
+  type NewTableCellSpec,
   type NewTableOptions,
   type Paragraph,
   type Slide,
@@ -449,9 +451,33 @@ register({
         'op "addTable": "cellProps" must be a row-major array of per-cell {gridSpan?,rowSpan?,hMerge?,vMerge?,anchor?}.',
       )
     }
+    if (op.cells !== undefined) {
+      const rows = op.cells
+      if (
+        !Array.isArray(rows) ||
+        rows.length !== op.rows ||
+        rows.some((row) => !Array.isArray(row) || row.length !== op.cols) ||
+        op.colWidthsEmu === undefined ||
+        op.rowHeightsEmu === undefined
+      ) {
+        throw new GuidedError(
+          'op "addTable": "cells" lists every cell of every row (covered ones too), and needs "colWidthsEmu" and "rowHeightsEmu".',
+        )
+      }
+    }
   },
   apply(op, ctx): OpRecord {
     const { index } = resolveSlide(ctx, op)
+    if (op.cells) {
+      const own = addTableGrid(ctx.opened, index, {
+        offset: reqRect(op),
+        colWidthsEmu: op.colWidthsEmu as number[],
+        rowHeightsEmu: op.rowHeightsEmu as number[],
+        cells: op.cells as NewTableCellSpec[][],
+      })
+      if (!own) throw new GuidedError('op "addTable": the table could not be inserted.')
+      return { op, created: [own.elementId] }
+    }
     const r = addTable(ctx.opened, index, {
       rows: op.rows as number,
       cols: op.cols as number,

@@ -1902,19 +1902,25 @@ const TITLE_SHRINK_STEPS: Array<[number, number]> = [
   [0.9, 0],
 ]
 
+/** The steps text is shrunk by, from its full size down (see fitText). */
+export const shrinkSteps = (title = false): TextShrink[] =>
+  (title ? TITLE_SHRINK_STEPS : SHRINK_STEPS).map(([fontScale, lnSpcReduction]) => ({
+    fontScale,
+    lnSpcReduction,
+  }))
+
 /**
  * The ratio PowerPoint gives a box that shrinks its text once the box or its text has been
  * edited: the first step at which the text fits, starting at full size each time, so text grows
  * back when there is room again. Blank lines at the end do not count, blank lines at the start do.
  */
 export function fitText(input: TextLayoutInput, title = false): TextShrink {
-  const steps = title ? TITLE_SHRINK_STEPS : SHRINK_STEPS
-  for (const [fontScale, lnSpcReduction] of steps) {
+  const steps = shrinkSteps(title)
+  for (const { fontScale, lnSpcReduction } of steps) {
     const body: TextBody = { ...input.body, autofit: 'shrink', fontScale, lnSpcReduction }
     if (textFits({ ...input, body })) return { fontScale, lnSpcReduction }
   }
-  const [fontScale, lnSpcReduction] = steps[steps.length - 1]!
-  return { fontScale, lnSpcReduction }
+  return steps[steps.length - 1]!
 }
 
 /** What adding up the lines may lose to rounding; PowerPoint turns down 0.03pt too much. */

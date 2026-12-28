@@ -199,6 +199,8 @@ describe('what a selection is copied as', () => {
     expect(html).toMatch(/^<span style="[^"]*font-size: 18pt/)
     expect(html).toContain('color: rgb(255, 0, 0)')
     expect(html).toContain('Georgia')
+    // what tells it from the text of another program when it is pasted
+    expect(html).toContain('data-typed')
   })
 })
 

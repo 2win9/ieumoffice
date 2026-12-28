@@ -37,6 +37,9 @@ import { bulletRunText } from './bullet-presets'
 import { autocorrectEdit, autocorrectPrefs, replaceEntries } from './autocorrect'
 import { caretMoved, giveFormat, leaveMark, settleMark } from './caret-format'
 import { EditHistory } from './edit-history'
+import { LiveFit } from './live-fit'
+import { pasteIntoText } from './paste-into-text'
+import { readPastedHtml, type PastedHtml } from './paste-html'
 import { breakLine, holdLastLine, keepLineLook, refitLines, respace } from './edit-lines'
 import { endOf, MARK, placeOf, selectPoints } from './editor-points'
 import { isCaretAtEditorEdge, parseTsvGrid, type CellNavDir } from './table-selection'
@@ -85,6 +88,8 @@ interface Props {
   onDragExitCell?: (paragraphs: EditParagraph[] | null, ev: MouseEvent) => boolean
   /** Pasting tabular (TSV) text into a table cell: spread across neighboring cells */
   onPasteTableGrid?: (paragraphs: EditParagraph[] | null, grid: string[][]) => void
+  /** What is pasted is no text (a table, a picture, objects of a slide): it is for the slide */
+  onPasteObjects?: () => void
   /** Double-click on an equation: the host offers to change it (paragraph and run as the model has them) */
   onEditEquation?: (para: number, run: number) => void
 }
@@ -829,6 +834,7 @@ export function selectionMarkup(root: HTMLElement): { html: string; text: string
       const span = document.createElement('span')
       const { color, fontFamily, fontSize } = root.style
       Object.assign(span.style, { color, fontFamily, fontSize })
+      span.dataset.typed = '' // see OWN_COPY
       node.replaceWith(span)
       span.append(node)
     }
@@ -981,6 +987,7 @@ export function TextEditOverlay({
   onSelectAllCells,
   onDragExitCell,
   onPasteTableGrid,
+  onPasteObjects,
   onEditEquation,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null)
@@ -1135,6 +1142,22 @@ export function TextEditOverlay({
     if (standby ? document.activeElement === ref.current : populatedIdRef.current !== node.id)
       open()
   }, [node, norm, caretPoint, selectAll, clear, standby])
+
+  const shrinks =
+    !standby &&
+    node.text?.autofit === 'shrink' &&
+    flow === 'level' &&
+    !turn &&
+    columnCount === 1 &&
+    !isTableCell
+  useEffect(() => {
+    const div = ref.current
+    if (!shrinks || !div) return
+    const { fontScale, lnSpcReduction = 0 } = node.text!
+    const title = /^(?:title|ctrTitle)$/.test(node.placeholder ?? '')
+    const fit = new LiveFit(div, box.h, { fontScale, lnSpcReduction }, title)
+    return () => fit.close()
+  }, [shrinks, node.id])
 
   // The first letter is on its way to an editor that stands by; the text is edited from here on
   const beginRef = useRef<(() => void) | null>(null)
@@ -1357,14 +1380,28 @@ export function TextEditOverlay({
           commit()
         }}
         onPaste={(e) => {
-          if (!onPasteTableGrid) return
-          const text = e.clipboardData?.getData('text/plain')
-          if (!text || !text.includes('\t')) return
-          e.preventDefault()
-          if (exitingRef.current) return
-          exitingRef.current = true
-          savedSel = null
-          onPasteTableGrid(changedParagraphs() ?? null, parseTsvGrid(text))
+          const { currentTarget: div, clipboardData } = e
+          const text = clipboardData?.getData('text/plain') ?? ''
+          const html = standby ? '' : (clipboardData?.getData('text/html') ?? '')
+          const outside = html && !OWN_COPY.test(html) ? readPastedHtml(html) : null
+          const cells = outside?.tables.length && !outside.paragraphs.length
+          if (onPasteTableGrid && text && (text.includes('\t') || cells)) {
+            e.preventDefault()
+            if (exitingRef.current) return
+            exitingRef.current = true
+            savedSel = null
+            onPasteTableGrid(changedParagraphs() ?? null, parseTsvGrid(text))
+            return
+          }
+          if (standby) return
+          if (onPasteObjects && (outside?.tables.length ? !isTableCell : !outside && !text)) {
+            e.preventDefault()
+            onPasteObjects()
+          } else if (outside?.paragraphs.length) {
+            e.preventDefault()
+            // a cell holds no table: there the words of one are text
+            pasteOutside(div, outside.tables.length ? plainParagraphs(text) : outside)
+          }
         }}
         onCopy={(e) => {
           const picked = selectionMarkup(e.currentTarget)
@@ -2344,6 +2381,31 @@ function enterTyped(root: HTMLElement): boolean {
     refreshEditorBullet(item, root)
   }
   return true
+}
+
+/** The marks selectionMarkup leaves in what is copied out of this editor, in any window of the app */
+const OWN_COPY = /<[^>]+ data-(?:run-container|src-run|src-para|typed)\b/
+
+const plainParagraphs = (text: string): Pick<PastedHtml, 'paragraphs' | 'whole'> => ({
+  paragraphs: text
+    .trimEnd()
+    .split(/\r\n?|\n/)
+    .map((line) => ({ runs: [{ text: line }] })),
+  whole: false,
+})
+
+/** Puts in what another program copied, in one step of the history */
+function pasteOutside(root: HTMLElement, content: Pick<PastedHtml, 'paragraphs' | 'whole'>): void {
+  leaveMark()
+  releaseFragmentsAtEdit(root)
+  autocorrecting = true
+  try {
+    pasteIntoText(root, content, (block) => refreshEditorBullet(block, root))
+  } finally {
+    autocorrecting = false
+  }
+  adoptTextBesideFields(root)
+  openHistory?.take('insertFromPaste')
 }
 
 /** Takes the bullet of a paragraph off, as an edit of the text it stands before. */

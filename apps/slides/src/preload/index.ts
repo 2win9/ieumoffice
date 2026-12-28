@@ -65,6 +65,7 @@ import type {
   SetLinkOp,
   AiSettings,
   CopyElementsOp,
+  PasteContentOp,
   PasteElementsOp,
   DuplicateElementsOp,
   EditTableCellOp,
@@ -343,8 +344,9 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:set-text-body-props', op),
   clipboardContents: () => ipcRenderer.invoke('slides:clipboard-contents'),
   setEffects: (op: SetEffectsOp) => ipcRenderer.invoke('slides:set-effects', op),
-  clipboardExternal: (only?: 'image' | 'text') =>
+  clipboardExternal: (only?: 'image' | 'text' | 'html') =>
     ipcRenderer.invoke('slides:clipboard-external', only),
+  pasteContent: (op: PasteContentOp) => ipcRenderer.invoke('slides:paste-content', op),
   groupElements: (op: GroupElementsOp) => ipcRenderer.invoke('slides:group-elements', op),
   ungroupElement: (op: UngroupElementOp) => ipcRenderer.invoke('slides:ungroup-element', op),
   batchEditTransform: (op: BatchEditTransformOp) =>
