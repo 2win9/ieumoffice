@@ -36,9 +36,10 @@ const RULES = `You write one new document for a person. The app runs you in the 
 const DRAFT_HEAD_CHARS = 20_000
 const DRAFT_TAIL_CHARS = 100_000
 
+/** Of a text only: the writers of sheets and slides say themselves what is kept */
 function draftText(draft: unknown): string {
-  const content = (draft as { content?: unknown } | null)?.content
-  const text = typeof content === 'string' ? content : (JSON.stringify(draft) ?? '')
+  const text = (draft as { content?: unknown } | null)?.content
+  if (typeof text !== 'string') return ''
   const left = text.length - DRAFT_HEAD_CHARS - DRAFT_TAIL_CHARS
   if (left <= 0) return text
   return `${text.slice(0, DRAFT_HEAD_CHARS)}\n[... ${left} characters of the draft are not shown here ...]\n${text.slice(-DRAFT_TAIL_CHARS)}`
