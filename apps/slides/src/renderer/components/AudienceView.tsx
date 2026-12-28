@@ -172,7 +172,13 @@ export function AudienceView() {
       } else if (ev.type === 'laser') {
         setLaser(ev.x < 0 ? null : { x: ev.x, y: ev.y })
       } else if (ev.type === 'stroke-start') {
-        setStrokes((ss) => [...ss, { color: ev.color, points: [ev.x, ev.y] }])
+        setStrokes((ss) => [
+          ...ss,
+          { tool: ev.tool ?? 'pen', color: ev.color, points: [ev.x, ev.y] },
+        ])
+      } else if (ev.type === 'set') {
+        // what the slide now on screen has: sent with every page turn
+        setStrokes(ev.strokes)
       } else if (ev.type === 'stroke-move') {
         setStrokes((ss) => {
           const last = ss[ss.length - 1]
@@ -266,7 +272,6 @@ export function AudienceView() {
     if (shownRef.current !== sync.idx) {
       shownRef.current = sync.idx
       if (!to) finish()
-      setStrokes([])
       setLaser(null)
     }
     // player.seek has a stable reference
@@ -351,7 +356,13 @@ export function AudienceView() {
               </div>
             </div>
           )}
-          <InkLayer strokes={strokes} laser={laser} width={fitW} height={fitH} />
+          <InkLayer
+            strokes={strokes}
+            laser={laser}
+            laserColor={sync.laserColor}
+            width={fitW}
+            height={fitH}
+          />
         </div>
       )}
       {!sync.ended && (sync.black || sync.white) && (

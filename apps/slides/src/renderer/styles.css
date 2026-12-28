@@ -6227,6 +6227,11 @@ button.selection-pane-twisty.open {
   outline-offset: 1px;
 }
 
+.ctx-swatch.on {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 1px;
+}
+
 .ctx-swatch-none {
   background: var(--surface);
 }
@@ -7627,8 +7632,132 @@ body.show-curtain::after {
   user-select: none;
 }
 
+.slideshow.ss-pointer-hidden {
+  cursor: none;
+}
+
+/* a link under the resting pointer sets its own cursor inline */
+.slideshow.ss-pointer-idle,
+.slideshow.ss-pointer-idle * {
+  cursor: none !important;
+}
+
+/* the pen, the eraser and the laser lie over the slide: with one in hand a press is theirs */
+.slideshow .ss-ink-input {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  touch-action: none;
+}
+
+.slideshow .ss-ink-pen,
+.slideshow .ss-ink-highlighter {
+  cursor: crosshair;
+}
+
+.slideshow .ss-ink-eraser {
+  cursor: cell;
+}
+
+.slideshow .ss-ink-laser {
+  cursor: none;
+}
+
+/* The show's own buttons, faint until the mouse is on them and gone with the resting pointer */
+.slideshow .ss-bar {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 7;
+  display: flex;
+  gap: 6px;
+  line-height: 0;
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+
+.slideshow .ss-bar:hover {
+  opacity: 1;
+}
+
+.slideshow .ss-bar.idle {
+  opacity: 0;
+}
+
+.slideshow .ss-bar-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--slides-show-line-25);
+  border-radius: 50%;
+  background: var(--slides-show-pill-bg);
+  color: var(--slides-show-ink);
+  cursor: pointer;
+}
+
+.slideshow .ss-bar-btn.on {
+  background: var(--slides-pv-accent);
+  border-color: var(--slides-pv-accent);
+}
+
+/* Show Media Controls */
+.slideshow .ss-media-bar {
+  position: absolute;
+  z-index: 6;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--slides-show-pill-bg);
+  color: var(--slides-show-ink);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.slideshow .ss-media-bar button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.slideshow .ss-media-bar input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  accent-color: var(--slides-show-ink);
+}
+
+.slideshow .ss-media-bar .ss-media-volume {
+  flex: 0 0 52px;
+}
+
+.slideshow .ss-media-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .slideshow .ss-frame {
   line-height: 0;
+}
+
+/* Highlight click: the object's box shown inverted for a moment, over the slide */
+.ss-action-flash {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  background: var(--slides-show-white);
+  mix-blend-mode: difference;
 }
 
 /* A page transition is composited on this canvas, laid over the stage of the page entered */
@@ -8075,8 +8204,13 @@ body.show-curtain::after {
   line-height: 0;
 }
 
-.presenter .pv-stagebox.pv-tool-pen {
+.presenter .pv-stagebox.pv-tool-pen,
+.presenter .pv-stagebox.pv-tool-highlighter {
   cursor: crosshair;
+}
+
+.presenter .pv-stagebox.pv-tool-eraser {
+  cursor: cell;
 }
 
 .presenter .pv-stagebox.pv-tool-laser {
@@ -8327,6 +8461,7 @@ body.show-curtain::after {
 .rb-shape-gallery {
   width: 264px;
   max-height: 320px;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
@@ -8859,38 +8994,143 @@ body.show-curtain::after {
   margin-top: 6px;
 }
 
-/* Set Up Slide Show: stacked advance choices, the seconds field indented under its radio */
-.sus-options {
+/* Action Settings */
+.modal.action-settings-dlg label.dlg-radio {
+  margin-top: 8px;
+}
+
+.action-settings-dlg .dlg-indent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.action-settings-dlg .action-sound-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.action-settings-dlg .action-sound-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.action-settings-dlg .action-show-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: 13px;
+}
+
+.action-settings-dlg .action-show-name {
+  overflow-wrap: anywhere;
+}
+
+.action-settings-dlg .action-show-return {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.action-show-dlg .action-slide-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.action-show-dlg .action-show-list {
+  min-width: 280px;
+  max-height: 220px;
+  margin-bottom: 10px;
+}
+
+/* Set Up Slide Show: how it is shown and with what on the left, which slides and how they move on the right */
+.modal.sus-dlg {
+  width: 640px;
+}
+
+.sus-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 28px;
+}
+
+.sus-dlg fieldset {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 12px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: none;
 }
 
-.sus-legend {
+.sus-dlg legend {
+  padding: 0;
+  margin-bottom: 8px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-dim);
 }
 
-.modal .sus-indent {
-  margin: 0 0 0 24px;
-}
-
-.modal label.sus-seconds {
+.modal.sus-dlg label.dlg-check {
   margin: 0;
 }
 
-.modal .sus-seconds input {
-  width: 96px;
+.sus-row,
+.sus-color {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
 }
 
+.sus-color span:first-child {
+  flex: 1;
+}
+
+.sus-color .fp-color-well-wrap {
+  flex: none;
+  width: 72px;
+}
+
+.sus-row .dlg-radio {
+  flex: none;
+  white-space: nowrap;
+}
+
+.modal .sus-row input[type='text'] {
+  width: 52px;
+  margin: 0;
+}
+
+.modal .sus-row input[aria-invalid='true'],
 .modal .sus-seconds input[aria-invalid='true'] {
   border-color: var(--danger);
 }
 
-.modal .sus-session {
-  margin: 12px 0 16px;
+.modal .sus-row select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.modal .sus-indent {
+  margin: 0 0 0 20px;
+}
+
+.modal label.sus-seconds {
+  margin: 0 0 6px;
+}
+
+.modal .sus-seconds input {
+  width: 96px;
 }
 
 .dlg-danger {

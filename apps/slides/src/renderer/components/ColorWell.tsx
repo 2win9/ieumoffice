@@ -32,21 +32,17 @@ export function ColorWell({
 }): React.JSX.Element {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
-  useEscOverlay(open)
+  // over a dialog, Escape closes the palette and leaves the dialog
+  useEscOverlay(open, () => setOpen(false), true)
   const wrapRef = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     if (!open) return
     const onDown = (event: MouseEvent): void => {
       if (!wrapRef.current?.contains(event.target as Node)) setOpen(false)
     }
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
-    }
     window.addEventListener('pointerdown', onDown, true)
-    window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('pointerdown', onDown, true)
-      window.removeEventListener('keydown', onKey)
     }
   }, [open])
   return (

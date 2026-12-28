@@ -15,6 +15,7 @@ import type {
   GetLayoutsResult,
   LinkTargetOp,
   MasterPartItem,
+  ObjectActions,
   PasteSlideMode,
   SectionInfo,
 } from '../shared/ipc'
@@ -24,6 +25,7 @@ import type { PathPointMenuRow } from './motion-path-edit'
 import type { ContextTab } from './components/context-tabs'
 import type { SlidesViewMode } from './components/ribbon-shared'
 import type { CustomShow } from './slideshow-utils'
+import type { ShowSetup } from './show-auto-advance'
 import type { TableCellSelection } from './table-selection'
 import type { TableRibbon } from './use-table-tools'
 import type { TextRibbon } from './use-text-tools'
@@ -71,6 +73,9 @@ export interface SlideShowState {
   customOrder?: number[]
   rehearse?: boolean
 }
+
+/** Presenter View: like a show, on two displays when there are two */
+export type PresenterState = Omit<SlideShowState, 'rehearse'>
 
 export type CtxMenuState =
   | { kind: 'element'; x: number; y: number; targetId: string; cell?: { row: number; col: number } }
@@ -123,6 +128,13 @@ export interface AnimPainterState {
 export interface CutoutTargetState {
   sourceId: string
   dataUrl: string
+}
+
+/** Action Settings open on an object; `groupId` is the top-level group it is a member of */
+export interface ActionDialogState {
+  sourceId: string
+  groupId?: string
+  initial: ObjectActions
 }
 
 export interface LinkDialogState {
@@ -242,8 +254,12 @@ export interface ActionCtx {
   // Show / presenter / rehearse
   slideShow: SlideShowState | null
   setSlideShow: Set<SlideShowState | null>
-  presenter: { startAt: number } | null
-  setPresenter: Set<{ startAt: number } | null>
+  presenter: PresenterState | null
+  setPresenter: Set<PresenterState | null>
+  /** How the show runs: Set Up Show of the file, and what was chosen for this session */
+  showSetup: ShowSetup
+  setShowSetup: Set<ShowSetup>
+  customShows: CustomShow[]
   setCustomShows: Set<CustomShow[]>
   setCustomShowDlgOpen: Set<boolean>
   pendingRehearse: number[] | null
@@ -276,6 +292,7 @@ export interface ActionCtx {
     preview: boolean,
   ) => void
   linkDialog: LinkDialogState | null
+  setActionDialog: Set<ActionDialogState | null>
   setLinkDialog: Set<LinkDialogState | null>
   redactDialog: RedactDialogState | null
   setRedactDialog: Set<RedactDialogState | null>

@@ -41,23 +41,16 @@ import { useEscOverlay } from '../esc-overlay'
 import {
   IconComment,
   IconCursor,
-  IconCustomShow,
   IconEraser,
-  IconHideSlide,
   IconNavPane,
   IconPageColor,
   IconPageSize,
-  IconPlayCurrent,
-  IconPlayFromStart,
-  IconPresenterView,
-  IconRecord,
   IconRedo,
-  IconRehearse,
   IconSave,
   IconAutoCorrect,
   IconLanguage,
+  IconLasso,
   IconLock,
-  IconSetupShow,
   IconMergeShapes,
   IconUndo,
   IconSwitchRowCol,
@@ -103,6 +96,8 @@ import { EffectsMenu } from './RibbonPictureMenus'
 import { DropButton, RibbonPictureTab } from './RibbonPictureTab'
 import { RibbonTableDesignTab, RibbonTableLayoutTab } from './RibbonTableTabs'
 import { RibbonTransitionsTab } from './RibbonTransitionsTab'
+import { EraserButton } from './EraserButton'
+import { RibbonShowTab } from './RibbonShowTab'
 import { RibbonViewTab } from './RibbonViewTab'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
 import { fitGallery } from './gallery-fit'
@@ -495,16 +490,6 @@ const CHART_COLOR_SCHEME_UI: Array<{ key: string; label: StringKey; colors: stri
   { key: 'cool', label: 'ribbonSchemeCool', colors: ['#0070C0', '#00B0F0', '#00B0A0', '#7030A0'] },
   { key: 'mono', label: 'ribbonSchemeMono', colors: ['#404040', '#666666', '#888888', '#AAAAAA'] },
 ]
-
-function DisabledBig({ icon, label }: { icon: ReactNode; label: string }) {
-  const { t } = useI18n()
-  return (
-    <button className="rb-big" disabled data-tip={t('ribbonNotSupported', { name: label })}>
-      <span className="rb-big-icon">{icon}</span>
-      <span>{label}</span>
-    </button>
-  )
-}
 
 /** per-tab priority for responsive collapse: when the ribbon
  * body overflows, these groups (in order) fold into a single dropdown button */
@@ -945,16 +930,11 @@ export function Ribbon({
   onInsertTable,
   transitions,
   animations,
-  onSlideShow,
-  onPresenterView,
-  onCustomShow,
-  onRehearse,
-  onSetUpShow,
-  showSetupActive,
-  currentHidden,
-  onToggleHidden,
+  show,
   inkTool,
   onInkTool,
+  inkEraser,
+  onInkEraser,
   inkPen,
   onInkPen,
   inkHighlighter,
@@ -980,6 +960,7 @@ export function Ribbon({
   onInsertWordArt,
   onInsertField,
   onOpenLink,
+  onOpenAction,
   onOpenZoom,
   hasSections,
   slideCount,
@@ -1449,11 +1430,12 @@ export function Ribbon({
     onNewComment,
     onOpenHeaderFooter,
     onOpenLink,
+    onOpenAction,
     onParagraphFormat,
     onPaste,
     onResetLayout,
     onSetLayout,
-    onSlideShow,
+    onSlideShow: show.onSlideShow,
     onTextColor,
     onTextToggle,
     onToggleAi,
@@ -1791,19 +1773,33 @@ export function Ribbon({
                     </span>
                     <span>{t('ribbonGroupSelect')}</span>
                   </button>
-                  <button
-                    className={`rb-big ${inkTool === 'eraser' ? 'active' : ''}`}
-                    disabled={!hasDoc}
-                    data-tip={t('ribbonEraserTip')}
-                    onClick={() => {
+                  <EraserButton
+                    rb={tabCtx}
+                    hasDoc={hasDoc}
+                    on={inkTool === 'eraser'}
+                    kind={inkEraser}
+                    onToggle={() => {
                       setPenFlyout(null)
                       onInkTool('eraser')
                     }}
+                    onKind={(kind) => {
+                      setPenFlyout(null)
+                      onInkEraser(kind)
+                    }}
+                  />
+                  <button
+                    className={`rb-big ${inkTool === 'lasso' ? 'active' : ''}`}
+                    disabled={!hasDoc}
+                    data-tip={t('ribbonLassoSelectTip')}
+                    onClick={() => {
+                      setPenFlyout(null)
+                      onInkTool('lasso')
+                    }}
                   >
                     <span className="rb-big-icon">
-                      <IconEraser size={BIG} />
+                      <IconLasso size={BIG} />
                     </span>
-                    <span>{t('ribbonEraser')}</span>
+                    <span>{t('ribbonLassoSelect')}</span>
                   </button>
                 </Group>
                 <div className="ribbon-sep" />
@@ -2028,91 +2024,7 @@ export function Ribbon({
         ) : tab === 'animations' ? (
           <RibbonAnimationsTab rb={tabCtx} tab={animations} />
         ) : tab === 'slideShow' ? (
-          <>
-            <Group label={t('ribbonGroupStartShow')}>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={() => onSlideShow(true)}
-                data-tip={t('ribbonFromBeginningTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconPlayFromStart size={BIG} />
-                </span>
-                <span>{t('ribbonFromBeginning')}</span>
-              </button>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={() => onSlideShow(false)}
-                data-tip={t('ribbonFromCurrentTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconPlayCurrent size={BIG} />
-                </span>
-                <span>{t('ribbonFromCurrent')}</span>
-              </button>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={() => onPresenterView(true)}
-                data-tip={t('ribbonPresenterViewTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconPresenterView size={BIG} />
-                </span>
-                <span>{t('ribbonPresenterView')}</span>
-              </button>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={onCustomShow}
-                data-tip={t('ribbonCustomShowTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconCustomShow size={BIG} />
-                </span>
-                <span>{t('ribbonCustomShow')}</span>
-              </button>
-            </Group>
-            <div className="ribbon-sep" />
-            <Group label={t('ribbonGroupSetUp')}>
-              <button
-                className={`rb-big ${showSetupActive ? 'active' : ''}`}
-                disabled={!hasDoc}
-                onClick={onSetUpShow}
-                data-tip={t('ribbonSetUpShowTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconSetupShow size={BIG} />
-                </span>
-                <span>{t('ribbonSetUpShow')}</span>
-              </button>
-              <button
-                className={`rb-big ${currentHidden ? 'active' : ''}`}
-                disabled={!hasDoc}
-                onClick={onToggleHidden}
-                data-tip={currentHidden ? t('ribbonUnhideSlideTip') : t('ribbonHideSlideTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconHideSlide size={BIG} />
-                </span>
-                <span>{t('ribbonHideSlide')}</span>
-              </button>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
-                onClick={onRehearse}
-                data-tip={t('ribbonRehearseTip')}
-              >
-                <span className="rb-big-icon">
-                  <IconRehearse size={BIG} />
-                </span>
-                <span>{t('ribbonRehearse')}</span>
-              </button>
-              <DisabledBig icon={<IconRecord size={BIG} />} label={t('ribbonRecord')} />
-            </Group>
-          </>
+          <RibbonShowTab hasDoc={hasDoc} tab={show} />
         ) : tab === 'review' ? (
           <>
             <Group label={documentPasswordText(lang).title}>

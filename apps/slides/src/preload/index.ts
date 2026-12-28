@@ -38,6 +38,12 @@ import type {
   ApplyTxnOp,
   AddImageBytesOp,
   AddInkOp,
+  ActionFileLabels,
+  AddInkToSlidesOp,
+  SetActionsOp,
+  DeckShowSetup,
+  ReplaceInkOp,
+  StoredCustomShow,
   AddMediaBytesOp,
   ReplacePictureBytesOp,
   AddSmartArtOp,
@@ -467,6 +473,23 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:apply-transition-to-all', slideIndex),
   getShowTimings: () => ipcRenderer.invoke('slides:get-show-timings'),
   getShowSetup: () => ipcRenderer.invoke('slides:get-show-setup'),
+  setShowSetup: (setup: DeckShowSetup) => ipcRenderer.invoke('slides:set-show-setup', setup),
+  getCustomShows: () => ipcRenderer.invoke('slides:get-custom-shows'),
+  getActions: (slideIndex: number, sourceId: string, groupId?: string) =>
+    ipcRenderer.invoke('slides:get-actions', slideIndex, sourceId, groupId),
+  setActions: (op: SetActionsOp) => ipcRenderer.invoke('slides:set-actions', op),
+  getSlideActions: (slideIndex: number) =>
+    ipcRenderer.invoke('slides:get-slide-actions', slideIndex),
+  getActionSoundUrl: (slideIndex: number, rId: string) =>
+    ipcRenderer.invoke('slides:get-action-sound-url', slideIndex, rId),
+  pickActionFile: (kind: 'file' | 'presentation', labels: { title: string; filter: string }) =>
+    ipcRenderer.invoke('slides:pick-action-file', kind, labels),
+  openActionFile: (target: string, labels: ActionFileLabels) =>
+    ipcRenderer.invoke('slides:open-action-file', target, labels),
+  setCustomShows: (shows: StoredCustomShow[]) =>
+    ipcRenderer.invoke('slides:set-custom-shows', shows),
+  addInkToSlides: (op: AddInkToSlidesOp) => ipcRenderer.invoke('slides:add-ink-to-slides', op),
+  replaceInk: (op: ReplaceInkOp) => ipcRenderer.invoke('slides:replace-ink', op),
   getTransitionSoundUrl: (slideIndex: number) =>
     ipcRenderer.invoke('slides:get-transition-sound-url', slideIndex),
   getEffectSoundUrl: (slideIndex: number, rId: string) =>

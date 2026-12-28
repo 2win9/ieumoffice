@@ -894,6 +894,14 @@ register({
     if (s.type != null && !['speaker', 'window', 'kiosk'].includes(s.type)) {
       throw new GuidedError('op "setShowSetup": "setup.type" is "speaker", "window" or "kiosk".')
     }
+    for (const name of ['penColor', 'laserColor'] as const) {
+      if (s[name] != null && !/^[0-9A-Fa-f]{6}$/.test(s[name])) {
+        throw new GuidedError(`op "setShowSetup": "setup.${name}" is RRGGBB.`)
+      }
+    }
+    if (s.mediaControls !== undefined && typeof s.mediaControls !== 'boolean') {
+      throw new GuidedError('op "setShowSetup": "setup.mediaControls" must be true or false.')
+    }
   },
   apply(op, ctx): OpRecord {
     const s = op.setup as ShowSetup
