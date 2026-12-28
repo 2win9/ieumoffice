@@ -14,6 +14,35 @@ export interface Bundle {
 /** Several reasons to ask again that come together (a tab shown, its window active) are one */
 const TOGETHER_MS = 60
 
+/**
+ * Calls `read` after `subscribe` told of a change and whenever the page is looked at
+ * again, once for what comes together. Returns what ends it.
+ */
+export function whenChanged(
+  subscribe: (soon: () => void) => (() => void) | undefined,
+  read: () => void,
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const soon = (): void => {
+    timer ??= setTimeout(() => {
+      timer = undefined
+      read()
+    }, TOGETHER_MS)
+  }
+  const onVisible = (): void => {
+    if (document.visibilityState === 'visible') soon()
+  }
+  const stop = subscribe(soon)
+  window.addEventListener('focus', soon)
+  document.addEventListener('visibilitychange', onVisible)
+  return () => {
+    clearTimeout(timer)
+    stop?.()
+    window.removeEventListener('focus', soon)
+    document.removeEventListener('visibilitychange', onVisible)
+  }
+}
+
 /** What main knows of a project's documents, read again whenever it may have changed */
 export function useBundle(projectId: ProjectId): Bundle {
   const [answer, setAnswer] = useState<Pick<Bundle, 'snapshot' | 'state'>>({
@@ -47,27 +76,16 @@ export function useBundle(projectId: ProjectId): Bundle {
   }, [projectId])
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const soon = (): void => {
-      timer ??= setTimeout(() => {
-        timer = undefined
-        void reload()
-      }, TOGETHER_MS)
-    }
-    const onVisible = (): void => {
-      if (document.visibilityState === 'visible') soon()
-    }
     void reload()
-    const stop = window.projectBundleApi?.onChanged((event) => {
-      if (event.projectId === projectId) soon()
-    })
-    window.addEventListener('focus', soon)
-    document.addEventListener('visibilitychange', onVisible)
+    const stop = whenChanged(
+      (soon) =>
+        window.projectBundleApi?.onChanged((event) => {
+          if (event.projectId === projectId) soon()
+        }),
+      () => void reload(),
+    )
     return () => {
-      clearTimeout(timer)
-      stop?.()
-      window.removeEventListener('focus', soon)
-      document.removeEventListener('visibilitychange', onVisible)
+      stop()
       // an answer on its way belongs to a screen that is gone
       shown.current = asked.current + 1
       asked.current = shown.current

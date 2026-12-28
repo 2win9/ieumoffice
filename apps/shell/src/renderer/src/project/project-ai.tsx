@@ -22,6 +22,9 @@ export interface ProjectAi {
   /** counts what was asked for while the notice is due: the panel, where it stands, unfolds */
   noticeAsked: number
   askNotice: () => void
+  /** the same for the way to connect an AI, asked for by what needs one */
+  connectAsked: number
+  askConnect: () => void
   openSettings: () => void
 }
 
@@ -33,6 +36,8 @@ export function ProjectAiProvider({ children }: { children: ReactNode }): ReactE
   const notice = useFirstConnectionNotice(connection.statuses)
   const [noticeAsked, setNoticeAsked] = useState(0)
   const askNotice = useCallback(() => setNoticeAsked((n) => n + 1), [])
+  const [connectAsked, setConnectAsked] = useState(0)
+  const askConnect = useCallback(() => setConnectAsked((n) => n + 1), [])
   const { settings, due: noticeDue, acknowledge: acknowledgeNotice } = notice
   const value = useMemo<ProjectAi>(
     () => ({
@@ -42,9 +47,20 @@ export function ProjectAiProvider({ children }: { children: ReactNode }): ReactE
       acknowledgeNotice,
       noticeAsked,
       askNotice,
+      connectAsked,
+      askConnect,
       openSettings: () => void window.aiOffice.openAiModelSettings().catch(() => undefined),
     }),
-    [connection, settings, noticeDue, acknowledgeNotice, noticeAsked, askNotice],
+    [
+      connection,
+      settings,
+      noticeDue,
+      acknowledgeNotice,
+      noticeAsked,
+      askNotice,
+      connectAsked,
+      askConnect,
+    ],
   )
   return <ProjectAiContext.Provider value={value}>{children}</ProjectAiContext.Provider>
 }

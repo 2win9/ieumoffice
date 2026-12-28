@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { useDismissablePopover } from '@genoffice/ui'
+import { useProjectTabText } from '../i18n/project-tab'
 
 export interface RowMenuItem {
   key: string
@@ -86,5 +87,42 @@ export function RowMenu({ at, label, items, onClose }: RowMenuProps): ReactEleme
       </div>
     </div>,
     document.body,
+  )
+}
+
+/** Opens the menu of a row, below itself */
+export function MoreButton({
+  name,
+  tabIndex,
+  open,
+  onMenu,
+}: {
+  /** the document of the row */
+  name: string
+  tabIndex: number
+  open: boolean
+  onMenu: (at: MenuPoint) => void
+}): ReactElement {
+  const tx = useProjectTabText('documents')
+  return (
+    <button
+      type="button"
+      className="project-icon-button"
+      tabIndex={tabIndex}
+      aria-label={tx('menu', { name })}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      onClick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect()
+        const rightToLeft = document.documentElement.dir === 'rtl'
+        onMenu({ x: rightToLeft ? box.right : box.left, y: box.bottom + 4 })
+      }}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+        <circle cx="3.2" cy="8" r="1.35" />
+        <circle cx="8" cy="8" r="1.35" />
+        <circle cx="12.8" cy="8" r="1.35" />
+      </svg>
+    </button>
   )
 }

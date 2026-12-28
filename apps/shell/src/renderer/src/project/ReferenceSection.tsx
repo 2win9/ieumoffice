@@ -4,6 +4,7 @@ import { IconChevronRight } from '@genoffice/ui/icons'
 import { useProjectTabText } from '../i18n/project-tab'
 import { DocumentRows, type DocumentRowsProps } from './document-rows'
 import { sectionDrop, type DraggedDocument } from './section-drop'
+import { plainItem } from './work/made-items'
 
 /** Rows of this section; the folder's other files are in the settings */
 const SHOWN = 5
@@ -39,7 +40,12 @@ export function ReferenceSection(props: ReferenceSectionProps): ReactElement {
         <h2 id="project-reference">{tx('reference')}</h2>
         <p>{drop.waiting ? tx('referenceDrop') : tx('referenceLead')}</p>
       </div>
-      <DocumentRows {...props} rows={rows} role="reference" labelledBy="project-reference">
+      <DocumentRows
+        {...props}
+        rows={rows.map(plainItem)}
+        role="reference"
+        labelledBy="project-reference"
+      >
         {rows.length === 0 && others === 0 && (
           <p className="project-empty">{tx('referenceEmpty')}</p>
         )}
