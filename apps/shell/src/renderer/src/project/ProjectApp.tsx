@@ -108,7 +108,8 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
   const mayPick = !!snapshot && !snapshot.newer && !snapshot.unwritable
   const plan = work.snapshot?.plan ?? null
   // there is something to look at before any document was picked
-  const hasWork = !!plan || (work.snapshot?.documents.length ?? 0) > 0
+  const hasWork =
+    !!plan || (work.snapshot?.documents.length ?? 0) > 0 || (work.snapshot?.dropped ?? 0) > 0
   const firstPick =
     view.kind === 'documents' && !!snapshot?.firstTime && !skipped && mayPick && !hasWork
   // the plan was started or thrown away, or AI was turned off

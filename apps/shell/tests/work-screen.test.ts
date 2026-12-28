@@ -307,6 +307,13 @@ describe('a project whose documents were not picked yet', () => {
     expect(page.rows()).toEqual(['work:plan'])
   })
 
+  it('stays there while what was given up can be taken back', async () => {
+    page.bundle.snapshot = snapshotOf({ firstTime: true, made: [] })
+    await page.show(workOf([], { dropped: 2 }))
+    expect(page.title()).toBeUndefined()
+    expect(page.button(tx('undo'))).toBeTruthy()
+  })
+
   it('does not show the picking before it knows', async () => {
     page.bundle.snapshot = snapshotOf({ firstTime: true, made: [] })
     let answer: (snapshot: WorkSnapshot) => void = () => undefined

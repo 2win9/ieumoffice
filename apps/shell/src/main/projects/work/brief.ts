@@ -68,7 +68,7 @@ export function workPrompt(job: DocumentJob, parts: BriefParts): string {
     )
   if (job.values.length > 0)
     sections.push(
-      '### Values of this work\nWhere the document needs one of these, write it as given.\n' +
+      '### Values of this work\nWhere the document needs one of these, use this value. Dates, times and amounts stand here in a plain form: write them as documents in its language do.\n' +
         fenced('work-values', list(job.values.map((value) => oneLine(value)))),
     )
   if (parts.siblings.length > 0)
