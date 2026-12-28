@@ -38,6 +38,11 @@ import {
   voiceIsRecordingIn,
 } from '../../../voice/src/main/voice-main'
 import { canonicalPath } from './tab-manager'
+import {
+  mayCloseDespiteWork,
+  workClosingCalledOff,
+  workWindowClosed,
+} from './projects/work/ask-before-closing'
 import { releaseClosedRenderer } from './renderer-disposal'
 import { cancelUpdateRestart } from './update-restart'
 import type { DetachedTab } from './tab-manager'
@@ -147,6 +152,10 @@ const DEFAULT_SIZE: Record<string, { width: number; height: number }> = {
 
 /** where the pointer sits inside a freshly torn-off window's title bar */
 const TEAR_GRAB = { dx: 120, dy: 14 }
+
+export function detachedWindows(): BrowserWindow[] {
+  return [...detached.values()].map((rec) => rec.window)
+}
 
 export function isDetachedEditorWindow(win: BrowserWindow): boolean {
   for (const rec of detached.values()) if (rec.window === win) return true
@@ -638,8 +647,16 @@ export function createDetachedEditorWindow(options: {
       try {
         // a denied close vetoes any quit that was in flight: the sheets close
         // guard must prompt again on later closes instead of silently proceeding
-        if (await confirmDetachedClose(rec)) tearDown()
-        else {
+        // the work handed to the AI is asked about first when this is the last
+        // window, and at the end when it became the last one meanwhile
+        if (
+          (await mayCloseDespiteWork(win)) &&
+          (await confirmDetachedClose(rec)) &&
+          (await mayCloseDespiteWork(win))
+        ) {
+          tearDown()
+        } else {
+          workClosingCalledOff()
           resetSheetsShuttingDown()
           // so is a "Restart & Install" waiting on that quit
           cancelUpdateRestart()
@@ -650,6 +667,7 @@ export function createDetachedEditorWindow(options: {
         }
       } catch (err) {
         console.error('[shell] detached window close prompt failed:', err)
+        workClosingCalledOff()
         resetSheetsShuttingDown()
         cancelUpdateRestart()
         resumeDiscardedCopies()
@@ -663,6 +681,7 @@ export function createDetachedEditorWindow(options: {
     if (torn?.rec === rec) torn = null
     detached.delete(wcId)
     onChanged()
+    workWindowClosed()
   })
   return win
 }

@@ -43,6 +43,8 @@ export interface TabSummary {
   filePath?: string
   /** the project a `project` tab shows */
   projectId?: string
+  /** a project's tab with something to look at: a question, a stop, or all is made */
+  marked?: boolean
   /** sound is being recorded in it right now, or the recording is paused */
   recording?: boolean
 }
