@@ -144,7 +144,8 @@ fn inspect_hwpx_zip(bytes: &[u8]) -> HwpInspection {
     }
 }
 
-/// Inspects an HWP/HWPX file on open and strips HWP5 tracked-changes copy when present.
+/// Inspects an HWP/HWPX file on open and takes its record of tracked changes out when it
+/// keeps one: the editor gets the document as it reads now (decision 0027).
 pub fn prepare_hwp_for_open(bytes: Vec<u8>, format: MobileDocFormat) -> MobileResult<PreparedHwpOpen> {
     let info = inspect_hwp_container(&bytes, format);
     if !info.valid {
@@ -163,6 +164,18 @@ pub fn prepare_hwp_for_open(bytes: Vec<u8>, format: MobileDocFormat) -> MobileRe
     {
         return Ok(PreparedHwpOpen {
             bytes: stripped,
+            tracking_dropped: true,
+            encrypted: false,
+            distribution: false,
+        });
+    }
+    if format == MobileDocFormat::Hwpx
+        && !info.encrypted
+        && !info.distribution
+        && let hwp5_wasm::HwpxNow::Current(now) = hwp5_wasm::hwpx_now(&bytes)
+    {
+        return Ok(PreparedHwpOpen {
+            bytes: now,
             tracking_dropped: true,
             encrypted: false,
             distribution: false,
