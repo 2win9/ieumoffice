@@ -1,6 +1,7 @@
 import { Editor } from '@tiptap/core'
 import { undo } from '@tiptap/pm/history'
 import { buildBlankDocx, parseDocx, saveDocx, type Run } from '@genoffice/docx-engine'
+import JSZip from 'jszip'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
@@ -274,5 +275,73 @@ describe('saving typed RTL text', () => {
       rtl: true,
       sizeHalfPoints: 40,
     })
+  })
+})
+
+// Word draws an rtl run in its w:cs face alone (Word 16: Courier New in the Latin
+// slots of such a run is ignored)
+describe('the font of typed RTL text', () => {
+  const pick = (face: string) => {
+    editor.commands.selectAll()
+    editor.chain().setMark('docTextStyle', { fontAscii: face }).run()
+  }
+  const csFace = () => editor.state.doc.child(0).firstChild!.marks[0]!.attrs.csFont
+
+  async function save(source: Uint8Array, edit: () => void) {
+    const parsed = await parseDocx(source)
+    open(blocksToPmDoc(parsed.blocks))
+    edit()
+    const plan = pmDocToSavePlan(editor.state.doc.toJSON() as PmNode, parsed.blocks)
+    const bytes = await saveDocx(parsed, plan.saveBlocks)
+    const xml = await (await JSZip.loadAsync(bytes)).file('word/document.xml')!.async('string')
+    return { bytes, fonts: [...xml.matchAll(/<w:rFonts ([^>]*)\/>/g)].map((m) => m[1]) }
+  }
+
+  it('reaches the slot Word reads, when picked and when picked again after a reopen', async () => {
+    const first = await save(await buildBlankDocx({ wordDefaults: true }), () => {
+      type(`${HELLO}.`)
+      pick('Courier New')
+      expect(csFace()).toBe('Courier New')
+    })
+    expect(first.fonts).toEqual(['w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"'])
+
+    const second = await save(first.bytes, () => {
+      pick('Tahoma')
+      expect(csFace()).toBe('Tahoma')
+    })
+    expect(second.fonts).toHaveLength(1)
+    expect(second.fonts[0]).toContain('w:cs="Tahoma"')
+  })
+
+  it('is the one the text was typed in', async () => {
+    const { fonts } = await save(await buildBlankDocx(), () => {
+      editor.commands.setMark('docTextStyle', { fontAscii: 'Tahoma' })
+      type(`${HELLO} abc`)
+    })
+    expect(fonts).toEqual([
+      'w:ascii="Tahoma" w:hAnsi="Tahoma" w:cs="Tahoma"',
+      'w:ascii="Tahoma" w:hAnsi="Tahoma"',
+    ])
+  })
+
+  it('stays the document default when none was picked', async () => {
+    const { fonts } = await save(await buildBlankDocx({ wordDefaults: true }), () => type(HELLO))
+    expect(fonts).toEqual([])
+  })
+
+  it("leaves a file run's own slots alone when only its text is edited", async () => {
+    const run = (rPr: string, text: string) => `<w:r><w:rPr>${rPr}</w:rPr><w:t>${text}</w:t></w:r>`
+    const source = await buildDocx({
+      bodyXml:
+        '<w:p><w:pPr><w:bidi/></w:pPr>' +
+        run('<w:rFonts w:ascii="Tahoma" w:hAnsi="Tahoma"/><w:rtl/>', HELLO) +
+        run('<w:rFonts w:ascii="Tahoma" w:hAnsi="Tahoma" w:cs="David"/><w:rtl/>', WORLD) +
+        '</w:p>',
+    })
+    const { fonts } = await save(source, () => type(WORLD))
+    expect(fonts).toEqual([
+      'w:ascii="Tahoma" w:hAnsi="Tahoma"',
+      'w:ascii="Tahoma" w:hAnsi="Tahoma" w:cs="David"',
+    ])
   })
 })

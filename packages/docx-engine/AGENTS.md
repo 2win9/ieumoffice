@@ -61,6 +61,7 @@ docx 한 파일의 읽기와 쓰기 전부를 맡는다.
   - `watermark.ts`: `readWatermarkShape`가 작은따옴표 속성, `v:fill color`, `v:shape opacity` 폴백과 `z-index`가 생략된 워터마크의 `behind: true`를 처리한다.
   - `parse.ts`: `blipEffectsOf`가 `a:alphaModFix`를 읽고, `hfImages`·`hfGroupPictures`가 머리글 DrawingML 그림의 `effects`·`a:xfrm rot` 및 VML `position:\s*absolute` 공백·불투명도를 읽으며, `vmlImageMeta`가 공백 허용·`imageRelH`/`imageRelV`·VML washout/opacity를 읽는다.
   - 시험: `tests/watermark-opacity-layout.test.ts`.
+- **새 문서의 히브리어·아랍어 글꼴(2026-12-28 저장소 주인 허락).** `buildBlankDocx({ wordDefaults: true })`의 `docDefaults`에 `w:cs="Arial"`을 넣는다. Word 16의 새 문서가 테마(`minorBidi`)로 쓰는 글꼴이다. 없으면 `w:rtl`이 붙은 글(이슈 #1156)을 Word가 Times New Roman으로 그린다. 변환기가 쓰는 `wordDefaults` 없는 틀은 그대로다. `blank.ts`. 시험 `tests/blank-template.test.ts`의 "names a complex-script font only for a document Word would create".
 - `compare.ts`: 외부 PR #715의 속도 개선은 원본 #3040에, #714의 개선은 원본 #3039에 들어갔다. 스냅샷을 받아올 때 원본 `compare.ts`를 그대로 받으면 된다. 시험은 `tests/compare.test.ts`에 있다.
 
 ## 테스트
