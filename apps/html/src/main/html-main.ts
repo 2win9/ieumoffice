@@ -74,7 +74,7 @@ import {
   withDocumentWriteLock,
   type OverwriteGuard,
 } from '@genoffice/electron-utils/atomic-write'
-import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
 import type { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import {
@@ -1186,6 +1186,7 @@ async function renderHtmlDocx(
 
 /** The Word export to a path already chosen (its dialog, Save As or the command line). */
 async function writeHtmlDocx(
+  owner: number,
   html: string,
   docPath: string | undefined,
   target: string,
@@ -1197,6 +1198,7 @@ async function writeHtmlDocx(
   try {
     const docx = await renderHtmlDocx(html, docPath, workDir)
     await writeFile(target, docx)
+    noteDocumentMade({ path: target, webContentsId: owner })
     openExportedDocx(target)
     return { ok: true, path: target }
   } catch (err) {
@@ -1222,6 +1224,7 @@ export async function htmlToDocxBytes(html: string): Promise<Uint8Array> {
 
 /** The ODT export: the Word export's bytes converted by docxToOdt, a change report confirmed. */
 async function writeHtmlOdt(
+  owner: number,
   html: string,
   docPath: () => string | undefined,
   win: BrowserWindow | undefined,
@@ -1247,12 +1250,16 @@ async function writeHtmlOdt(
     prepare: async (path) => !docxExportPrepareHook || docxExportPrepareHook(path),
     write: (path, bytes) => writeFile(path, bytes),
   })
-  if ('path' in outcome) openExportedDocx(outcome.path)
+  if ('path' in outcome) {
+    noteDocumentMade({ path: outcome.path, webContentsId: owner })
+    openExportedDocx(outcome.path)
+  }
   return outcome
 }
 
 /** The PDF export to a path already chosen (its dialog, Save As or the command line). */
 async function writeHtmlPdf(
+  owner: number,
   html: string,
   docPath: string | undefined,
   target: string,
@@ -1260,6 +1267,7 @@ async function writeHtmlPdf(
   const workDir = await mkdtemp(join(tmpdir(), 'genoffice-html-pdf-'))
   try {
     await writeFile(target, await renderPrintPdf(html, docPath, workDir))
+    noteDocumentMade({ path: target, webContentsId: owner })
     openExportedPdf(target)
     return { ok: true, path: target }
   } catch (err) {
@@ -1859,10 +1867,11 @@ function registerHtmlIpc(): void {
             BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
           const exported =
             exportAs === 'pdf'
-              ? await writeHtmlPdf(html, pathAtRequest, target)
+              ? await writeHtmlPdf(e.sender.id, html, pathAtRequest, target)
               : exportAs === 'docx'
-                ? await writeHtmlDocx(html, pathAtRequest, target)
+                ? await writeHtmlDocx(e.sender.id, html, pathAtRequest, target)
                 : await writeHtmlOdt(
+                    e.sender.id,
                     html,
                     () => pathAtRequest,
                     win,
@@ -2098,6 +2107,7 @@ function registerHtmlIpc(): void {
               ),
               // screen path: the statuses of the process-wide subscription service decide the route
               context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+              owner: { senderId: e.sender.id },
               signal,
             },
           ),
@@ -2168,7 +2178,12 @@ function registerHtmlIpc(): void {
               configuredDefaultSaveDir(app),
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
-      return writeHtmlDocx(request.html, savePathByWc.get(e.sender.id), picked.filePath)
+      return writeHtmlDocx(
+        e.sender.id,
+        request.html,
+        savePathByWc.get(e.sender.id),
+        picked.filePath,
+      )
     },
   )
 
@@ -2188,6 +2203,7 @@ function registerHtmlIpc(): void {
           ? request.outPath
           : null
       return writeHtmlOdt(
+        e.sender.id,
         request.html,
         () => savePathByWc.get(e.sender.id),
         win,
@@ -2231,7 +2247,7 @@ function registerHtmlIpc(): void {
               configuredDefaultSaveDir(app),
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
-      return writeHtmlPdf(request.html, savePathByWc.get(e.sender.id), picked.filePath)
+      return writeHtmlPdf(e.sender.id, request.html, savePathByWc.get(e.sender.id), picked.filePath)
     },
   )
 
@@ -2347,6 +2363,7 @@ function registerHtmlIpc(): void {
       try {
         const { html, skipped } = await inlineImagesForSingleFile(request.html, docPath)
         await writeFile(picked.filePath, html, 'utf8')
+        noteDocumentMade({ path: picked.filePath, webContentsId: e.sender.id })
         if (!isHeadlessMode()) shell.showItemInFolder(picked.filePath)
         return skipped.length
           ? { ok: true, path: picked.filePath, skipped }

@@ -33,6 +33,7 @@ import {
 } from '@genoffice/print-layout'
 import printLayoutWorkerPath from './print-layout-worker?modulePath'
 import { atomicWriteFile, writeJsonAtomic } from './atomic-write'
+import { noteDocumentMade } from './document-saved'
 import { printPdfViaCups, type CupsPrintJob } from './print-cups'
 import { printJobOptions, printOutcome, type PrintDuplex } from './print-job'
 import {
@@ -1009,7 +1010,7 @@ export function registerPrintLayoutIpc<E = unknown>(
       signal.throwIfAborted()
       const jobPdf = await handlers.buildJobPdf(event, req.editor as E | undefined)
       signal.throwIfAborted()
-      return saveArrangedPdf({
+      const saved = await saveArrangedPdf({
         ...common,
         jobPdf,
         options: options.options,
@@ -1018,6 +1019,8 @@ export function registerPrintLayoutIpc<E = unknown>(
         signal,
         onProgress: progressTo(event.sender),
       })
+      if ('path' in saved) noteDocumentMade({ path, webContentsId: event.sender.id })
+      return saved
     })
   })
 
@@ -1041,7 +1044,7 @@ export function registerPrintLayoutIpc<E = unknown>(
       signal.throwIfAborted()
       const jobPdf = await handlers.buildJobPdf(event, req.editor as E | undefined)
       signal.throwIfAborted()
-      return saveArrangedImages({
+      const saved = await saveArrangedImages({
         ...common,
         jobPdf,
         options: options.options,
@@ -1051,6 +1054,10 @@ export function registerPrintLayoutIpc<E = unknown>(
         signal,
         onProgress: progressTo(event.sender),
       })
+      for (const made of 'paths' in saved ? saved.paths : []) {
+        noteDocumentMade({ path: made, webContentsId: event.sender.id })
+      }
+      return saved
     })
   })
 

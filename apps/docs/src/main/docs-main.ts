@@ -222,7 +222,7 @@ import {
 } from './ai-run'
 import { cancelAiTurn, runAiTurn } from './ai-turn'
 import { overwriteDocument, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
-import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
 import { Worker } from 'node:worker_threads'
 import hwpExportWorkerPath from './hwp-export-worker?modulePath'
@@ -4824,7 +4824,12 @@ export function registerAiIpc(): void {
             mediaUrls: resolved,
             requirements: String(op.requirements ?? ''),
           },
-          { mediaRoots: docsMediaRoots(event.sender.id), context: screenToolContext(), signal },
+          {
+            mediaRoots: docsMediaRoots(event.sender.id),
+            context: screenToolContext(),
+            owner: { senderId: event.sender.id },
+            signal,
+          },
         )
       }),
     ),
@@ -4871,7 +4876,12 @@ export function registerAiIpc(): void {
               aspectRatio: op?.aspectRatio ? String(op.aspectRatio) : undefined,
               ...(model ? { model } : {}),
             },
-            { mediaRoots: docsMediaRoots(event.sender.id), context: screenToolContext(), signal },
+            {
+              mediaRoots: docsMediaRoots(event.sender.id),
+              context: screenToolContext(),
+              owner: { senderId: event.sender.id },
+              signal,
+            },
           ),
         ),
       )
@@ -6432,7 +6442,10 @@ export function registerDocsIpc(): void {
         )
         const data = await withInternalLinks(printed, links)
         await atomicWriteFile(filePath, data)
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath)) {
+          noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         // path is already authorized, so the renderer can retry chunked to the same target
@@ -6499,6 +6512,7 @@ export function registerDocsIpc(): void {
       try {
         const filePath = join(dir, fileName)
         await atomicWriteFile(filePath, Buffer.from(String(pngBase64), 'base64'))
+        noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -6529,6 +6543,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(await inlineLazyMediaInHtml(html, readLazyMedia), 'utf8'),
         )
+        noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
         openGeneratedFile(filePath)
         return { ok: true, path: filePath }
       } catch (err) {
@@ -6589,7 +6604,10 @@ export function registerDocsIpc(): void {
           },
           stillOpen: () => !tornDownWcIds.has(wcId),
           write: (path, bytes) => atomicWriteFile(path, Buffer.from(bytes)),
-          open: openGeneratedFile,
+          open: (path) => {
+            noteDocumentMade({ path, webContentsId: wcId })
+            openGeneratedFile(path)
+          },
         },
         {
           docx: new Uint8Array(docx),
@@ -6635,6 +6653,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(markdown.split(`${MARKDOWN_MEDIA_DIR_TOKEN}/`).join(`${mediaDir}/`), 'utf8'),
         )
+        noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
         openGeneratedFile(filePath)
         return { ok: true, path: filePath, imagesDropped: images.length - written }
       } catch (err) {
@@ -6713,7 +6732,10 @@ export function registerDocsIpc(): void {
         }
         if (Array.isArray(links) && links.length > 0) addPdfInternalLinks(merged, links)
         await atomicWriteFile(filePath, Buffer.from(await merged.save()))
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath)) {
+          noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -6898,6 +6920,7 @@ export async function createAiDocument(
       const placed = await placeAiDocument(ownerWebContentsId, `${title}.pdf`, bytes)
       const filePath = placed ?? uniquePathIn(defaultSaveDir(), `${title}.pdf`)
       if (!placed) await writeFile(filePath, bytes)
+      noteAiDocument(ownerWebContentsId, filePath)
       openGeneratedFile(filePath)
       return { ok: true, path: filePath }
     }
@@ -6906,6 +6929,7 @@ export async function createAiDocument(
       const placed = await placeAiDocument(ownerWebContentsId, fileName, Buffer.from(content))
       const filePath = placed ?? uniquePathIn(defaultSaveDir(), fileName)
       if (!placed) await writeFile(filePath, content, 'utf8')
+      noteAiDocument(ownerWebContentsId, filePath)
       openGeneratedFile(filePath)
       return { ok: true, path: filePath }
     }
@@ -6913,6 +6937,11 @@ export async function createAiDocument(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
+}
+
+function noteAiDocument(ownerWebContentsId: number | undefined, path: string): void {
+  if (ownerWebContentsId === undefined) return
+  noteDocumentMade({ path, webContentsId: ownerWebContentsId, byAi: true })
 }
 
 /** A made document into the asking view's project folder (spec 6); null without a project */

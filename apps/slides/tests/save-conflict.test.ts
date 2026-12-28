@@ -346,6 +346,20 @@ describe('telling the rest of the app of a save', () => {
     expect(await told()).toEqual([{ path: moved, webContentsId: WC, auto: false }])
   })
 
+  it('tells the shell whether a path was opened or the deck was saved to it', async () => {
+    const heard: string[] = []
+    setSlidesOpenedHook((_wc, path, how) => heard.push(`${how} ${path}`))
+    const path = makeDeckFile()
+    await openDeck(path)
+    const copy = join(dir, 'copy of it.pptx')
+    // Save As reaches every window that shows the deck; the hidden ones here are none
+    await untitledDeck()
+    showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: copy })
+    expect((await saveDeck()).ok).toBe(true)
+    expect(heard[0]).toBe(`opened ${path}`)
+    expect(heard.at(-1)).toBe(`saved ${copy}`)
+  })
+
   it('a first save the project folder took', async () => {
     await untitledDeck()
     const path = join(dir, 'made.pptx')

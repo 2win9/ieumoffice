@@ -37,7 +37,11 @@ export function registerGenerateImageIpc(): void {
               transparentBackground: request.transparent === true,
               referenceImageUrls: [reference],
             },
-            { context: { path: 'screen', statuses: sharedSubscriptionStatuses() }, signal },
+            {
+              context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+              owner: { senderId: sender.id },
+              signal,
+            },
           ),
         )
         const picture = made.url ? await fetchImageBytes(made.url) : null

@@ -42,7 +42,7 @@ import {
 } from '../shared/gosu-build'
 import { atomicWriteFile, copyFileReplacing } from './atomic-write'
 import { atomicWriteVia, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
-import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 import { hwp5PasswordKind, transformHwp5Password } from './hwp5-password'
 import { hwpxPasswordKind, transformHwpxPassword } from './hwpx-password'
@@ -158,9 +158,9 @@ interface RuntimePaths {
    * could be opened. Without a shell a built document can only go into an
    * empty tab.
    */
-  openUntitledCopy?: (path: string, title: string) => number | null
+  openUntitledCopy?: (path: string, title: string, askedBy: number) => number | null
   /** an untitled tab now shows a built document: its tab takes the document's name */
-  nameUntitledTab?: (webContentsId: number, title: string) => void
+  nameUntitledTab?: (webContentsId: number, title: string, askedBy: number) => void
 }
 
 let runtime: RuntimePaths = { preloadPath: '' }
@@ -1030,6 +1030,7 @@ function registerHwpIpc(): void {
         fieldKindsByWc.delete(wcId)
         return { ok: true, mode: 'current', name, format, bytes }
       }
+      noteDocumentMade({ path: resolved, webContentsId: wcId, byAi: true })
       if (runtime.openGeneratedPath?.(resolved)) {
         return { ok: true, mode: 'new-tab', name, format }
       }
@@ -1082,6 +1083,7 @@ function registerHwpIpc(): void {
         if (!target) return { ok: true, canceled: true }
         const pdf = await printJobToPdf(printJob, printWindow)
         await atomicWriteFile(target, pdf)
+        noteDocumentMade({ path: target, webContentsId: wcId })
         // a headless export stays silent: no tab, no file manager window
         if (isHeadlessMode()) return { ok: true, path: target }
         try {
@@ -1537,6 +1539,7 @@ function registerHwpIpc(): void {
           pending.path,
           Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
         )
+        noteDocumentMade({ path: pending.path, webContentsId: wcId })
         // Intentionally leave savePathByWc, openPathByWc, dirtyByWc, writtenByWc,
         // recovery, and fileSavedHook completely untouched.
         return done({
@@ -2066,7 +2069,7 @@ async function placeBuiltDocument(sender: WebContents, raw: unknown): Promise<Bu
     // nothing changes for the tab until its editor shows the result (settleBuiltDocument)
     const commit = pendingCurrent.hold(wcId, () => {
       markBuiltInto(wcId, request.name)
-      runtime.nameUntitledTab?.(wcId, title)
+      runtime.nameUntitledTab?.(wcId, title, wcId)
     })
     return { ok: true, mode: 'current', name: request.name, commit }
   }
@@ -2075,7 +2078,7 @@ async function placeBuiltDocument(sender: WebContents, raw: unknown): Promise<Bu
     // the tab knows whether the person edited the earlier result; it loads the new one only if not
     if (target && !target.isDestroyed() && (await askToReplaceBuilt(target, request))) {
       untitledCopyByWc.set(earlierId, { name: request.name, format: 'hwpx', built: true })
-      runtime.nameUntitledTab?.(earlierId, title)
+      runtime.nameUntitledTab?.(earlierId, title, wcId)
       return { ok: true, mode: 'replaced', tab: earlierId, name: request.name }
     }
   }
@@ -2092,7 +2095,7 @@ async function placeBuiltDocument(sender: WebContents, raw: unknown): Promise<Bu
     await rm(dir, { recursive: true, force: true }).catch(() => {})
     return { ok: false, error: 'hwp: the built document could not be written for its tab' }
   }
-  const tab = runtime.openUntitledCopy(path, title)
+  const tab = runtime.openUntitledCopy(path, title, wcId)
   const contents = tab === null ? undefined : webContents.fromId(tab)
   if (tab === null || !contents) {
     await rm(dir, { recursive: true, force: true }).catch(() => {})

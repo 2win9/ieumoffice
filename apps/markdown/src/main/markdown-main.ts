@@ -60,7 +60,7 @@ import {
   withDocumentWriteLock,
   type OverwriteGuard,
 } from '@genoffice/electron-utils/atomic-write'
-import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
 import {
   copyImageIntoOwnedAssets,
@@ -1373,6 +1373,7 @@ function registerMarkdownIpc(): void {
           try {
             const pdf = await printMarkdownPdf(pdfHtml)
             await writeFile(target, pdf)
+            noteDocumentMade({ path: target, webContentsId: e.sender.id })
             openExportedPdf(target)
             return done({ ok: true, path: target, exported: 'pdf' })
           } catch (err) {
@@ -1529,6 +1530,7 @@ function registerMarkdownIpc(): void {
             {
               mediaRoots: documentMediaRoots(markdownFilePath(e.sender.id), undefined),
               context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+              owner: { senderId: e.sender.id },
               signal,
             },
           ),
@@ -1673,6 +1675,7 @@ function registerMarkdownIpc(): void {
             let target = join(dir, `${safeName}.docx`)
             for (let n = 2; existsSync(target); n++) target = join(dir, `${safeName}-${n}.docx`)
             await writeFile(target, bytes)
+            noteDocumentMade({ path: target, webContentsId: e.sender.id })
             shell.showItemInFolder(target)
             return { ok: true, path: target }
           }
@@ -1684,6 +1687,7 @@ function registerMarkdownIpc(): void {
             safeName,
             bytes,
           )
+          noteDocumentMade({ path: target, webContentsId: e.sender.id })
           docxExportedHook?.(target)
           return { ok: true, path: target }
         }
@@ -1705,6 +1709,7 @@ function registerMarkdownIpc(): void {
             )
         if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
         await writeFile(picked.filePath, bytes)
+        noteDocumentMade({ path: picked.filePath, webContentsId: e.sender.id })
         return { ok: true, path: picked.filePath }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -1749,7 +1754,10 @@ function registerMarkdownIpc(): void {
           confirmOdtReport(report, (options) =>
             win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options),
           ),
-        write: (path, bytes) => writeFile(path, bytes),
+        write: async (path, bytes) => {
+          await writeFile(path, bytes)
+          noteDocumentMade({ path, webContentsId: e.sender.id })
+        },
       })
     },
   )
@@ -1808,6 +1816,7 @@ function registerMarkdownIpc(): void {
           return { ok: true, canceled: true }
         }
         await writeFile(target, bytes)
+        noteDocumentMade({ path: target, webContentsId: e.sender.id })
         // opened in a Hangul tab (shell) or shown in its folder, like the PDF copy
         openExportedPdf(target)
         return { ok: true, path: target }
@@ -1847,6 +1856,7 @@ function registerMarkdownIpc(): void {
       try {
         const pdf = await printMarkdownPdf(request.html)
         await writeFile(picked.filePath, pdf)
+        noteDocumentMade({ path: picked.filePath, webContentsId: e.sender.id })
         openExportedPdf(picked.filePath)
         return { ok: true, path: picked.filePath }
       } catch (err) {

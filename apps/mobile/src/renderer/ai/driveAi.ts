@@ -88,6 +88,17 @@ export async function driveDocumentRefusal(
   return (await fromDrive().catch(() => true)) ? refusal : null
 }
 
+/** The same for a picture made from the open document, which goes to a provider of its own */
+export async function drivePictureRefusal(
+  client: MobileClient,
+  sessionId: string,
+  picture: MobileCurrentModel,
+  settings: MobileAiSettingsSnapshot,
+): Promise<string | null> {
+  const refusal = await driveDocumentRefusal(client, sessionId, picture, settings)
+  return refusal && REFUSALS[refusal]
+}
+
 const TYPES: Readonly<Record<string, string>> = {
   docx: 'document',
   hwp: 'hwp',

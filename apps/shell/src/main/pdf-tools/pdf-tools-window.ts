@@ -31,6 +31,7 @@ import {
   showSaveDialogWithMemory,
 } from '@genoffice/electron-utils'
 import { fileHasUnsavedChanges } from '@genoffice/electron-utils/unsaved-files'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { writePdfAtomically } from '../../../../pdf/src/main/atomic-write'
 import { auditPdfSpace, compressPdfV2Bytes } from '../../../../pdf/src/main/compress'
 import { uniqueGeneratedPdfPath } from '../../../../pdf/src/main/generated-output'
@@ -193,6 +194,11 @@ let running = false
 /** this window's inputs and outputs by id; cleared when it closes */
 const inputs = new Map<string, PickedInput>()
 const results = new Map<string, string>()
+/** A file a task wrote, made of the files the person picked for it */
+function keepResult(id: string, path: string): void {
+  results.set(id, path)
+  noteDocumentMade({ path, sources: [...inputs.values()].map((input) => input.path) })
+}
 /** memory-only unlocked passwords & decrypted bytes; cleared on window close */
 const unlockedSecrets = new Map<string, UnlockedSecret>()
 /** pending target-missed compress outputs awaiting user confirmation */
@@ -731,7 +737,7 @@ async function confirmSavePartial(pendingId: unknown, save: unknown): Promise<Pd
   if (await fileHasUnsavedChanges(target)) return { ok: false, error: 'unsaved-target' }
   await writePdfAtomically(target, pending.bytes)
   const id = randomUUID()
-  results.set(id, target)
+  keepResult(id, target)
   return {
     ok: true,
     outputs: [{ id, name: basename(target), size: pending.bytes.length }],
@@ -909,7 +915,7 @@ async function runPdfToImagesOne(
     const outputs: { id: string; name: string; size: number }[] = []
     for (const img of val.images) {
       const id = randomUUID()
-      results.set(id, img.file)
+      keepResult(id, img.file)
       const st = await stat(img.file).catch(() => ({ size: 0 }))
       outputs.push({ id, name: basename(img.file), size: st.size })
     }
@@ -954,7 +960,7 @@ async function runPdfToImagesOne(
     const outputs: { id: string; name: string; size: number }[] = []
     for (const p of exported.writtenPaths) {
       const id = randomUUID()
-      results.set(id, p)
+      keepResult(id, p)
       const st = await stat(p).catch(() => ({ size: 0 }))
       outputs.push({ id, name: basename(p), size: st.size })
     }
@@ -1025,7 +1031,7 @@ async function runConvertFromPdfOne(
   }
   const st = await stat(outPath).catch(() => ({ size: 0 }))
   const id = randomUUID()
-  results.set(id, outPath)
+  keepResult(id, outPath)
   return {
     ok: true,
     output: { id, name: basename(outPath), size: st.size },
@@ -1133,7 +1139,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
       if (await fileHasUnsavedChanges(target)) return { ok: false, error: 'unsaved-target' }
       await writePdfAtomically(target, made!)
       const id = randomUUID()
-      results.set(id, target)
+      keepResult(id, target)
       const notice = usedInputs.some((s) => s.encrypted && s.unlocked)
         ? ('unlocked-unencrypted' as const)
         : undefined
@@ -1187,7 +1193,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
             }
             const st = await stat(target).catch(() => ({ size: 0 }))
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return { status: 'ok', outputs: [{ id, name: basename(target), size: st.size }] }
           }
 
@@ -1264,7 +1270,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
               return { status: 'skipped', reason: 'same-as-source' }
             await writePdfAtomically(target, comp.bytes)
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return {
               status: comp.targetMissed ? 'target-not-met' : 'ok',
               outputs: [{ id, name: basename(target), size: comp.bytes.length }],
@@ -1294,7 +1300,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
             const target = uniqueOutputFile(outDir, suggested, taken)
             await writePdfAtomically(target, val.bytes)
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return {
               status: 'ok',
               outputs: [{ id, name: basename(target), size: val.bytes.length }],
@@ -1312,7 +1318,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
             const target = uniqueOutputFile(outDir, suggested, taken)
             await writePdfAtomically(target, res.bytes)
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return {
               status: 'ok',
               outputs: [{ id, name: basename(target), size: res.bytes.length }],
@@ -1336,7 +1342,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
               return { status: 'skipped', reason: 'same-as-source' }
             await writePdfAtomically(target, made[0]!)
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return {
               status: 'ok',
               outputs: [{ id, name: basename(target), size: made[0]!.length }],
@@ -1396,7 +1402,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
         sendProgress(contents, { done: 1, total: 1 })
         const st = await stat(target).catch(() => ({ size: 0 }))
         const id = randomUUID()
-        results.set(id, target)
+        keepResult(id, target)
         return { ok: true, outputs: [{ id, name: basename(target), size: st.size }] }
       }
 
@@ -1430,7 +1436,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
         })
         await writePdfAtomically(target, merged.bytes)
         const id = randomUUID()
-        results.set(id, target)
+        keepResult(id, target)
         return { ok: true, outputs: [{ id, name: basename(target), size: merged.bytes.length }] }
       } finally {
         await rm(workDir, { recursive: true, force: true }).catch(() => {})
@@ -1524,7 +1530,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
       if (await fileHasUnsavedChanges(target)) return { ok: false, error: 'unsaved-target' }
       await writePdfAtomically(target, val.bytes)
       const id = randomUUID()
-      results.set(id, target)
+      keepResult(id, target)
       return {
         ok: true,
         outputs: [{ id, name: basename(target), size: val.bytes.length }],
@@ -1572,7 +1578,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
       if (await fileHasUnsavedChanges(target)) return { ok: false, error: 'unsaved-target' }
       await writePdfAtomically(target, comp.bytes)
       const id = randomUUID()
-      results.set(id, target)
+      keepResult(id, target)
       return {
         ok: true,
         outputs: [{ id, name: basename(target), size: comp.bytes.length }],
@@ -1735,7 +1741,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
     for (let i = 0; i < made.length; i++) {
       await writePdfAtomically(targets[i]!, made[i]!)
       const id = randomUUID()
-      results.set(id, targets[i]!)
+      keepResult(id, targets[i]!)
       outputs.push({ id, name: basename(targets[i]!), size: made[i]!.length })
     }
     return {
@@ -2385,7 +2391,7 @@ async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
       for (const { target, bytes } of pending) {
         await writePdfAtomically(target, bytes)
         const id = randomUUID()
-        results.set(id, target)
+        keepResult(id, target)
         written.push({ id, name: basename(target), size: bytes.length })
       }
       files.push({

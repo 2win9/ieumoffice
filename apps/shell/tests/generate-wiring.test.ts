@@ -62,10 +62,10 @@ describe('the shell wiring', () => {
     const index = src('../src/main/index.ts')
     const setup = index.slice(index.indexOf('configureGenerateWindow({'))
     expect(setup).toMatch(
-      /openGenerateTargetTab\(handoff\)[\s\S]*?driveService\?\.trackMaterials\(\s*contents,\s*handoff\.materials\.map\(\(material\) => material\.path\),?\s*\)/,
+      /openGenerateTargetTab\(handoff\)[\s\S]*?driveService\?\.documents\.madeOf\(\s*contents,\s*handoff\.materials\.map\(\(material\) => material\.path\),?\s*\)/,
     )
     expect(setup).toMatch(
-      /openConversionResult\(doc\)[\s\S]*?driveService\?\.trackMaterials\(contents, doc\.sources\)/,
+      /openConversionResult\(doc\)[\s\S]*?driveService\?\.documents\.madeOf\(contents, doc\.sources\)/,
     )
     const drive = src('../src/main/drive/drive-ipc.ts')
     // the copies of opened Drive files, the downloads the attach button made, and the

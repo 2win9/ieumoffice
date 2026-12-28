@@ -51,6 +51,20 @@ async function tab(
   }
 }
 
+describe('the answer to a plan', () => {
+  it('says what the person can change there, and that the rest is said in the chat', async () => {
+    const { make } = await tab()
+    const { output } = await make({ documents: [PLAN] })
+    expect(output).toMatch(/a plan with 1 document\b.*Nothing is written before they start it/)
+    expect(output).toMatch(/they can take documents off and change the shared values\./)
+    expect(output).toMatch(
+      /name, format or contents .* cannot be changed there: .* tell you in this chat, .* over anew/,
+    )
+    const { make: begin } = await tab({ answer: { status: 'started', count: 1 } })
+    expect((await begin({ documents: [PLAN] })).output).not.toContain('plan')
+  })
+})
+
 const names = (skill: { tools: { name: string }[] }) => skill.tools.map(({ name }) => name)
 
 describe('who has the two tools', () => {

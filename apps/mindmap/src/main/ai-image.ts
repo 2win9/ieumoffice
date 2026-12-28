@@ -90,6 +90,7 @@ export function registerMindmapImageIpc(options: MindmapImageIpcOptions): void {
             mediaRoots: documentMediaRoots(options.filePathOf(e.sender.id), options.pastedImageDir),
             // screen path: the statuses of the process-wide subscription service decide the route
             context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+            owner: { senderId: e.sender.id },
             signal,
           },
         ),

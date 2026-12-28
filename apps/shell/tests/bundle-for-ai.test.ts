@@ -83,7 +83,10 @@ async function expectNoneOf(values: string[], asking?: ContextAsking): Promise<v
       ]),
     ),
   )
-  const said = JSON.stringify([await context(asking), proposals])
+  // An id holds the time it was made at, and those digits can happen to read like a year.
+  const said = JSON.stringify([await context(asking), proposals], (key, value) =>
+    key === 'proposalId' ? undefined : value,
+  )
   for (const value of values) expect(said).not.toContain(value)
 }
 

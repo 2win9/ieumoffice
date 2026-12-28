@@ -57,6 +57,8 @@ export function createDriveRunGuard(deps: {
   solarFreeTrains?: (() => boolean) | undefined
   /** whether work without a window holds Drive content; without this it may */
   taskHoldsDrive?: ((taskId: string) => boolean) | undefined
+  /** the window is about to be told what is in a Drive file */
+  markWindow?: ((window: number) => void) | undefined
 }): {
   check: AiRunGuard
   /** the window was given these files: a Drive one marks it until it closes */
@@ -90,16 +92,24 @@ export function createDriveRunGuard(deps: {
     return path !== null && deps.isDrivePath(path)
   }
   return {
-    check({ senderId, taskId, provider, model }) {
+    check({ senderId, taskId, provider, model, files = [] }) {
       // read at every send: turning the consents off lets the next one through
       const kind = isFreeAi(provider, model)
         ? 'free-ai'
         : provider === FREE_PARTNER_ID && deps.solarFreeTrains?.() === true
           ? 'solar-free'
           : null
-      if (!kind) return null
+      const hasDriveFile = files.some(deps.isDrivePath)
+      if (!kind) {
+        // what the other provider says of the file is given to the window
+        if (hasDriveFile && senderId !== undefined) deps.markWindow?.(senderId)
+        return null
+      }
       const holds =
-        senderId === undefined ? (deps.taskHoldsDrive?.(taskId) ?? true) : holdsMaterials(senderId)
+        hasDriveFile ||
+        (senderId === undefined
+          ? (deps.taskHoldsDrive?.(taskId) ?? true)
+          : holdsMaterials(senderId))
       return holds ? deps.refusal(kind) : null
     },
     trackMaterials(contents, paths) {

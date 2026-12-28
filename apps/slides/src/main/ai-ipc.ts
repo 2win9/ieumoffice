@@ -408,7 +408,12 @@ export function registerSlidesOnlyAiIpc(): void {
               imageSize: op.imageSize ? String(op.imageSize) : undefined,
               transparentBackground: op.transparentBackground === true,
             },
-            { mediaRoots: slidesMediaRoots(event.sender.id), context: screenToolContext(), signal },
+            {
+              mediaRoots: slidesMediaRoots(event.sender.id),
+              context: screenToolContext(),
+              owner: { senderId: event.sender.id },
+              signal,
+            },
           ),
         (error) => ({ error, errorCode: 'unavailable' as const }),
       )
@@ -427,7 +432,12 @@ export function registerSlidesOnlyAiIpc(): void {
               mediaUrls: (op.mediaUrls ?? []).map(String),
               requirements: String(op.requirements ?? ''),
             },
-            { mediaRoots: slidesMediaRoots(event.sender.id), context: screenToolContext(), signal },
+            {
+              mediaRoots: slidesMediaRoots(event.sender.id),
+              context: screenToolContext(),
+              owner: { senderId: event.sender.id },
+              signal,
+            },
           ),
         (error) => ({ error, errorCode: 'unavailable' as const }),
       )

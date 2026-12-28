@@ -151,8 +151,10 @@ describe('shell wiring (src/main/index.ts needs a running Electron, so the text 
     const drive = src('../src/main/drive/drive-ipc.ts').replace(/\s+/g, ' ')
     expect(drive).toMatch(/sharedPathGrants\(\)\.onRead\(\(wcId, path\) => \{.*?trackMaterials\(/)
     expect(drive).toMatch(/if \(page\.ok\) runGuard\.mark\(event\.sender\)/)
+    expect(drive).toContain('runGuard.trackMaterials(event.sender, res.paths)')
+    expect(drive).toMatch(/found\.hits\.length > 0\) runGuard\.mark\(event\.sender\)/)
     expect(between('openCopy: (path, title, source) =>', 'queueHandoff:')).toContain(
-      'driveService?.trackMaterials(contents, [source])',
+      'driveService?.documents.madeOf(contents, [source])',
     )
   })
 })

@@ -16,6 +16,7 @@ import {
 } from 'electron'
 import { configuredDefaultSaveDir, showSaveDialogWithMemory } from '@genoffice/electron-utils'
 import { atomicWriteFile } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import {
   ensurePrintLayoutIpc,
   imageSaveDialogSpec,
@@ -225,6 +226,7 @@ export function registerWhiteboardExportIpc(
       try {
         for (let i = 0; i < validated.length; i++) {
           await atomicWriteFile(targetPaths[i]!, asBuffer(validated[i]!.bytes!))
+          noteDocumentMade({ path: targetPaths[i]!, webContentsId: e.sender.id })
         }
         return { ok: true, paths: targetPaths }
       } catch (err) {
@@ -249,6 +251,7 @@ export function registerWhiteboardExportIpc(
       try {
         const pdf = await renderWhiteboardPdf(req.pages, req.suggestedName)
         await atomicWriteFile(outPath, asBuffer(pdf))
+        noteDocumentMade({ path: outPath, webContentsId: e.sender.id })
         return { ok: true, paths: [outPath] }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }

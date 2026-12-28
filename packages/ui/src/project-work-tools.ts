@@ -192,7 +192,9 @@ export async function handOverDocuments(
         ok: true,
         output:
           `The person now sees a plan with ${countOf(result.count)}. Nothing is written before ` +
-          'they start it there, and they may change it. Do not wait for it.',
+          'they start it there. In the plan they can take documents off and change the shared ' +
+          'values. The name, format or contents of a document cannot be changed there: for that ' +
+          'they tell you in this chat, and you hand the documents over anew. Do not wait for it.',
       }
     case 'started': {
       const { count, proposalId } = result

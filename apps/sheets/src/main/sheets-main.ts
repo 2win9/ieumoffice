@@ -120,7 +120,7 @@ import {
 import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 import { documentPasswordText } from '@genoffice/ui/document-password-strings'
 import { atomicWriteVia, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
-import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import {
   installProxyRoutingDispatcher,
   redactProxyUrl,
@@ -3079,10 +3079,9 @@ function sanitizeAutoRenameBase(raw: string): string | null {
 }
 
 /** shell hook: a tab opened a workbook (dialog or queued path) — used for tab titles/dedupe */
-let workbookOpenedHook: ((wc: WebContents, path: string) => void) | null = null
-export function setSheetsWorkbookOpenedHook(
-  fn: ((wc: WebContents, path: string) => void) | null,
-): void {
+type WorkbookFileHook = (wc: WebContents, path: string, how: 'opened' | 'saved') => void
+let workbookOpenedHook: WorkbookFileHook | null = null
+export function setSheetsWorkbookOpenedHook(fn: WorkbookFileHook | null): void {
   workbookOpenedHook = fn
 }
 
@@ -4227,6 +4226,7 @@ export function registerSheetsIpc(): void {
             {
               mediaRoots: sheetsMediaRoots(event.sender.id),
               context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+              owner: { senderId: event.sender.id },
               signal,
             },
           ),
@@ -4411,7 +4411,7 @@ export function registerSheetsIpc(): void {
     }
     // an unsaved new workbook's tab already shows the untitled name; its temp
     // backing path must not become a recent file
-    if (!prepared.unsavedNew) workbookOpenedHook?.(event.sender, path)
+    if (!prepared.unsavedNew) workbookOpenedHook?.(event.sender, path, 'opened')
     // a password workbook keeps no recovery copy: say so once in this tab
     if (prepared.password !== undefined) showUnprotectableNotice(event.sender)
     return result
@@ -4860,7 +4860,10 @@ export function registerSheetsIpc(): void {
     const result = await exportPdf(event, request, request.saveAsPath)
     // a job sent in parts writes its file with the last one
     const written = !request.part || request.part.last
-    if (!result.canceled && result.path && written) openGeneratedFile(result.path)
+    if (!result.canceled && result.path && written) {
+      noteDocumentMade({ path: result.path, webContentsId: event.sender.id })
+      openGeneratedFile(result.path)
+    }
     return result
   })
 
@@ -4939,6 +4942,7 @@ export function registerSheetsIpc(): void {
       Buffer.from(request.content, 'utf8'),
     ])
     await atomicWriteFile(targetPath, csvBytes)
+    noteDocumentMade({ path: targetPath, webContentsId: event.sender.id })
     // An export can land on a CSV session's own source file; refresh the
     // digest so the next Save does not read this write as an external change.
     const writtenSha = await sha256File(targetPath).catch(() => undefined)
@@ -5030,6 +5034,7 @@ export function registerSheetsIpc(): void {
       }
     }
     if (outcome.status === 'exported') {
+      noteDocumentMade({ path: outcome.path, webContentsId: event.sender.id })
       return { canceled: false, path: outcome.path, ...outcome.result }
     }
     if (outcome.status === 'unreadable') {
@@ -5068,6 +5073,7 @@ export function registerSheetsIpc(): void {
           const placed = await runtime.writeNewDocument?.(event.sender.id, fileName, bytes)
           const filePath = placed ?? uniquePathIn(configuredDefaultSaveDir(app), fileName)
           if (!placed) await atomicWriteFile(filePath, bytes)
+          noteDocumentMade({ path: filePath, webContentsId: event.sender.id, byAi: true })
           openGeneratedFile(filePath)
           return { ok: true, path: filePath }
         }
@@ -5078,6 +5084,7 @@ export function registerSheetsIpc(): void {
           const placed = await runtime.writeNewDocument?.(event.sender.id, fileName, buffer)
           const filePath = placed ?? uniquePathIn(configuredDefaultSaveDir(app), fileName)
           if (!placed) await atomicWriteFile(filePath, buffer)
+          noteDocumentMade({ path: filePath, webContentsId: event.sender.id, byAi: true })
           openGeneratedFile(filePath)
           return { ok: true, path: filePath }
         }
@@ -5525,7 +5532,7 @@ export function registerSheetsIpc(): void {
     // save after converting an .xls/.csv import). A CSV session's user-visible
     // file is the original .csv, not the temp copy the xlsx save landed on.
     const savedPath = (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath
-    workbookOpenedHook?.(event.sender, savedPath)
+    workbookOpenedHook?.(event.sender, savedPath, 'saved')
     // The file on disk now carries these edits: the saved document's copy goes,
     // and so does the copy the session wrote under its own identity (an
     // untitled workbook's, or a restored file's when Save As went elsewhere).
@@ -5689,7 +5696,7 @@ export function registerSheetsIpc(): void {
       entry.sessions.set(validatedSessionId, { ...session, path: target })
       event.sender.send(IPC_CHANNELS.workbookRenamed, basename(target))
       // Same contract as open/save: shell updates the tab title and recents
-      workbookOpenedHook?.(event.sender, target)
+      workbookOpenedHook?.(event.sender, target, 'saved')
       return { renamed: true, name: basename(target) }
     },
   )

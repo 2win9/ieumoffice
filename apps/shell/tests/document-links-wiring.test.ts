@@ -91,7 +91,7 @@ describe('the records follow the app', () => {
   })
 
   it('the slides hook, which also fires on open, counts only a save happening now', () => {
-    const at = index.indexOf('setSlidesOpenedHook((wc, path) => {')
+    const at = index.indexOf('setSlidesOpenedHook((wc, path, how) => {')
     const hook = index.slice(at, index.indexOf('\n  })', at))
     expect(hook).toContain('noteDocumentSaved(wc, path, { mayBeOpen: true })')
   })

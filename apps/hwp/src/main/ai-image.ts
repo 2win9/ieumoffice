@@ -92,6 +92,7 @@ export function registerHwpImageIpc(options: HwpImageIpcOptions): void {
             ),
             // screen path: the statuses of the process-wide subscription service decide the route
             context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+            owner: { senderId: e.sender.id },
             signal,
           },
         ),
@@ -119,6 +120,7 @@ export function registerHwpImageIpc(options: HwpImageIpcOptions): void {
           { mediaUrls, requirements: String(op?.requirements ?? '') },
           {
             context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+            owner: { senderId: e.sender.id },
             signal,
           },
         )

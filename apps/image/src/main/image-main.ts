@@ -244,8 +244,9 @@ async function save(view: ViewState, token: unknown, bytes: unknown): Promise<Sa
   }
   if (view.identity) store().deleteCopy(view.identity, 'saved')
   view.dirty = false
-  showFile(view, filePath)
+  // before the tab takes the new name: the shell compares the two
   fileSavedHook?.(view.contents, filePath)
+  showFile(view, filePath)
   return { ok: true, filePath, sizeBytes: bytes.length }
 }
 

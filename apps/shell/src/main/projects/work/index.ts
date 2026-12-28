@@ -240,6 +240,10 @@ export class ProjectWork {
     return this.marks.hasDocument(path)
   }
 
+  markFromDrive(path: string): Promise<void> {
+    return this.marks.markDocument(path)
+  }
+
   taskHoldsDrive(taskId: string): boolean {
     return this.tasks.holdsDrive(taskId)
   }
