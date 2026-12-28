@@ -8,7 +8,9 @@ export function nodeHost(script: string): HostProcess {
   return {
     pid: () => child.pid,
     onSpawn: (handler) => void child.on('spawn', handler),
-    send: (task) => void child.send(task),
+    // A process can be gone before its end is told. Electron drops such a message; Node throws
+    // unless somebody takes the error.
+    send: (task) => void child.send(task, () => {}),
     onMessage: (handler) => void child.on('message', (message) => handler(message as Message)),
     onExit: (handler) => void child.on('exit', handler),
     kill: () => void child.kill('SIGKILL'),
