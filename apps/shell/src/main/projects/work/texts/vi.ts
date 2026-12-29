@@ -23,6 +23,8 @@ export const vi: WorkTexts = {
       '{name} có nội dung có thể khôi phục. Hãy mở tài liệu và chọn cách xử lý, sau đó AI sẽ tiếp tục.',
     waitsSameDocument: '{name} đang đợi một việc khác trên cùng tài liệu hoàn tất.',
     answerFailed: 'Không viết được câu trả lời cuối.',
+    reflectOne: 'Cập nhật theo thay đổi trong {name}',
+    reflectMany: 'Cập nhật theo thay đổi trong các tệp nguồn: {count}',
   },
   shell: {
     closingMessage: 'AI vẫn đang viết tài liệu.',

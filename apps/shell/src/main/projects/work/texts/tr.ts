@@ -24,6 +24,8 @@ export const tr: WorkTexts = {
       '“{name}” içinde kurtarılabilecek içerik var. Belgeyi açıp ne yapılacağına karar verin, ardından AI devam eder.',
     waitsSameDocument: '“{name}” aynı belgedeki başka bir işin bitmesini bekliyor.',
     answerFailed: 'Kapanış yanıtı yazılamadı.',
+    reflectOne: '{name} dosyasındaki değişiklikleri yansıt',
+    reflectMany: 'Kaynak dosyalardaki değişiklikleri yansıt: {count}',
   },
   shell: {
     closingMessage: 'AI hâlâ belge yazıyor.',

@@ -3,14 +3,13 @@ import { join } from 'node:path'
 import type { AiTurnCaller } from '../../../../../docs/src/main/ai-turn'
 import type { Lang } from '@genoffice/i18n'
 import type { ProjectChatRef, ProjectId } from '@genoffice/project-store'
-import type { BundleDone } from '@genoffice/project-store/bundle-api'
 import type { WorkFormat } from '@genoffice/project-store/work-api'
 import { settingsWith } from '../../../shared/project-ai-pick'
 import { projectsSettingsReader } from '../../app-settings'
 import type { atomicWriteFile } from '../../atomic-write'
 import type { ScopeOwner } from '../../knowledge-base'
 import type { Reviser } from '../bundle/revise/reviser'
-import type { BundleService } from '../bundle/service'
+import type { BundleService, ReadFolder } from '../bundle/service'
 import type { ProjectChatStore } from '../chat-store'
 import type { HandedDocument } from '../overview'
 import type { CloudOnlyResolver, VisibleFileLister } from '../project-files'
@@ -18,6 +17,8 @@ import type { ProjectGuide } from '../project-guide'
 import type { ProjectFolderTools } from '../project-tools'
 import type { NewDocumentPlacer } from '../new-documents'
 import { connectionOf, lostTo, type AiNow } from './ai'
+import { createApply } from './apply'
+import { Bases } from './bases'
 import { WorkBoard } from './board'
 import { createClosing } from './closing'
 import { WorkConversation } from './conversation'
@@ -26,30 +27,29 @@ import type { WorkEvent } from './events'
 import { GoneDocuments } from './gone'
 import { WorkHappenings } from './happenings'
 import { createLanding } from './landing'
+import { WorkNotices, type OpenTab } from './notices'
 import { createOpenReading } from './open-reading'
 import { WorkQueue, type QueueDeps } from './queue'
-import { WorkRecords } from './records'
+import { WorkRecords, type StoredJob } from './records'
+import { reflectionOf } from './reflect'
 import { createProjectRules, type ProjectRules } from './rules'
 import { createRunner } from './runner'
 import { WorkService } from './service'
 import { WorkSettingsStore } from './settings'
+import { SourceChanges } from './source-changes'
+import { SourceTexts } from './source-texts'
+import { Sources, type SourceReader } from './sources'
+import { TakenUp } from './taken-up'
 import { WorkTasks } from './tasks'
+import { withSources } from './told-sources'
 import { createWorkTransport } from './transport'
-import type {
-  ApplyChanges,
-  BaseOf,
-  CreateWriter,
-  DocumentJob,
-  HeldBy,
-  MakeDeps,
-  MayChange,
-  RunTurn,
-} from './types'
+import type { CreateWriter, DocumentJob, MakeDeps, RunTurn } from './types'
 import { WorkValues } from './values'
 import { settingsOfRun, type WorkAiDeps } from './work-loop'
 import { BuildFailed } from './writers/build-failed'
+import { WrittenDocuments } from './written'
 
-/** All parts of the work put together (decision 0287, stage 2). No Electron here */
+/** All parts of the work put together (decisions 0287 and 0301). No Electron here */
 
 export interface ProjectWorkDeps {
   /** The app's data folder */
@@ -70,13 +70,8 @@ export interface ProjectWorkDeps {
   /** Those that are missing are not offered */
   writers: Partial<Record<WorkFormat, CreateWriter>>
   make: MakeDeps
-  mayChange: MayChange
-  /** Makes a reference document one the person makes */
-  toMade(projectId: ProjectId, path: string): Promise<BundleDone>
-  heldBy: HeldBy
-  baseOf: BaseOf
   reviser: Reviser
-  apply: ApplyChanges
+  sourceReader: SourceReader
   memory(): { freeMB: number; totalMB: number }
   language(): Lang
   isAnswering(ref: ProjectChatRef): boolean
@@ -88,6 +83,12 @@ export interface ProjectWorkDeps {
   changed(projectId: ProjectId): void
   /** A file was written into a project: the recent files, the index and the lists follow */
   documentWritten(path: string): void
+  /** Tabs that show a document now, without windows of their own */
+  openTabs(): readonly OpenTab[]
+  /** Shows the changed places of a document in the project's tab */
+  showChanges(projectId: ProjectId, id: string, path: string): void
+  /** The lines above the open documents are other ones now */
+  noticesChanged(): void
   /** A file that is a copy of one in Google Drive */
   isDriveCopy(path: string): boolean
   windowHoldsDrive(window: number): boolean
@@ -113,17 +114,24 @@ const newId = () => randomBytes(12).toString('base64url')
 export class ProjectWork {
   readonly service: WorkService
   readonly rules: ProjectRules
+  /** The lines above open documents the work changes */
+  readonly notices: WorkNotices
   private readonly board: WorkBoard
   private readonly queue: WorkQueue
   private readonly conversation: WorkConversation
   private readonly marks: DriveMarks
   private readonly tasks: WorkTasks
   private readonly gone: GoneDocuments
+  private readonly bases: Bases
+  private readonly sources: Sources
   private loading: Promise<void> | null = null
 
   constructor(private readonly deps: ProjectWorkDeps) {
-    const { chats, guide, language, log, platform, tools, writeFile } = deps
+    const { bundles, chats, guide, language, log, platform, tools, writeFile } = deps
     const clock = deps.clock ?? CLOCK
+    const after = (ms: number, call: () => void) => clock.after(ms, call)
+    const rootOf = (projectId: ProjectId) => guide.projectRoot(projectId)
+    const dir = join(deps.userData, 'project-work')
     const settings = new WorkSettingsStore(
       deps.settingsPath,
       projectsSettingsReader(deps.settingsPath),
@@ -150,20 +158,51 @@ export class ProjectWork {
       closing: (...args) => closing(...args),
     })
     this.board = new WorkBoard({
-      records: new WorkRecords({ dir: join(deps.userData, 'project-work'), writeFile, log }),
+      records: new WorkRecords({ dir, writeFile, log }),
       ...{ platform, newId, log },
       now: () => clock.now(),
-      changed: deps.changed,
+      changed: (projectId) => {
+        void this.bases.tidy(projectId, (id) => this.isOpen(projectId, id))
+        this.tabsChanged()
+        deps.changed(projectId)
+      },
       happened: (event) => {
+        this.notices.happened(event)
+        this.tabsChanged()
         happenings.happened(event)
         deps.happened?.(event)
       },
     })
     this.tasks = new WorkTasks(this.board)
     this.gone = new GoneDocuments({
-      ...{ board: this.board, guide, log },
+      ...{ board: this.board, guide, log, after },
       stop: (projectId, id) => this.queue.stop({ why: 'gone' }, { projectId, id }),
-      after: (ms, call) => clock.after(ms, call),
+    })
+    this.notices = new WorkNotices({
+      ...{ board: this.board, guide },
+      tabs: deps.openTabs,
+      stop: (projectId, id) => this.queue.stop({ why: 'person' }, { projectId, id }),
+      check: deps.showChanges,
+    })
+    const texts = new SourceTexts({ dir, writeFile, log })
+    const reader = deps.sourceReader
+    this.sources = new Sources({
+      ...{ texts, reader },
+      ...{ platform, rootOf, after, log },
+      isDriveFile: (path) => this.isDriveFile(path),
+      changed: deps.changed,
+    })
+    const changes = new SourceChanges({
+      ...{ sources: this.sources, texts, reader, rootOf },
+      isVisible: async (projectId, path) =>
+        (await guide.aiVisibility(projectId))?.isVisible(path) ?? false,
+    })
+    const mayChange = (root: string, path: string, how: 'edit' | 'copy') =>
+      bundles().revisions.mayChange(root, path, how)
+    this.bases = new Bases({ dir, writeFile, rootOf, mayChange, log })
+    const written = new WrittenDocuments({
+      ...{ board: this.board, marks: this.marks, sources: this.sources, guide, bundles, log },
+      documentWritten: deps.documentWritten,
     })
 
     const ai: WorkAiDeps = {
@@ -175,22 +214,36 @@ export class ProjectWork {
     const closing = createClosing({ ...ai, openReading })
     this.queue = new WorkQueue({
       board: this.board,
-      run: createRunner({
-        ...ai,
-        openReading,
-        siblings: (job) => this.siblingsOf(job),
-        writers: withAll(deps.writers),
-        make: deps.make,
-        baseOf: (job) => this.baseOf(job),
-        reviser: deps.reviser,
-      }),
+      run: withSources(
+        createRunner({
+          ...ai,
+          openReading,
+          siblings: (job) => this.siblingsOf(job),
+          writers: withAll(deps.writers),
+          make: deps.make,
+          baseOf: this.bases.baseOf,
+          reviser: deps.reviser,
+        }),
+        {
+          ...{ sources: this.sources, changes, rootOf, log },
+          noteGiven: (id, paths) => this.noteGiven(id, paths),
+          markDrive: (id) => this.tasks.markDrive(id),
+        },
+      ),
       ...createLanding({
         guide,
         placer: deps.placer,
-        landed: (job, path) => this.landed(job, path),
+        landed: (job, path) => written.made(job, path),
       }),
-      heldBy: deps.heldBy,
-      apply: deps.apply,
+      heldBy: (projectId, path) => bundles().revisions.heldBy(projectId, path),
+      apply: createApply({
+        revisions: () => bundles().revisions,
+        baseOf: (job) => this.bases.kept(job),
+        holdsDrive: (job) => written.holdsDrive(job),
+        markDrive: (projectId, path) =>
+          this.marks.markDocument(join(rootOf(projectId)!, ...path.split('/'))),
+        landed: (job, path, isWritten) => written.changed(job, path, isWritten),
+      }),
       connectionOf: (picked) => connectionOf(deps.ai(), picked),
       lostTo: (picked) => lostTo(deps.ai(), picked),
       memory: deps.memory,
@@ -199,7 +252,7 @@ export class ProjectWork {
     })
     this.rules = createProjectRules({
       ...{ guide, newId },
-      state: deps.bundles().state,
+      state: bundles().state,
       listFiles: deps.listFiles,
       resolveCloudOnly: deps.resolveCloudOnly,
       read: (projectId, relPath) => tools.readPath(`draft:${projectId}`, projectId, relPath, 0),
@@ -226,16 +279,18 @@ export class ProjectWork {
       marks: this.marks,
       rules: this.rules,
       values: new WorkValues({
-        bundles: deps.bundles(),
+        bundles: bundles(),
         isTrusted: (projectId) => guide.trustState(projectId) === 'use',
         ...{ language, newId },
       }),
       request: {
         formats: new Set(Object.keys(deps.writers) as WorkFormat[]),
-        mayChange: deps.mayChange,
-        ...{ newId, platform },
+        ...{ mayChange, newId, platform },
       },
-      toMade: deps.toMade,
+      sources: this.sources,
+      reflection: (...about) => reflectionOf({ changes, newId, language }, ...about),
+      takenUp: new TakenUp({ board: this.board, bundles, log }),
+      toMade: (projectId, path) => bundles().setRoles(projectId, [{ path, role: 'made' }]),
       ai: deps.ai,
       windowHoldsDrive: deps.windowHoldsDrive,
       log,
@@ -245,9 +300,27 @@ export class ProjectWork {
   /** What this PC kept of the work. Nothing starts from it; every request waits for it */
   load(): Promise<void> {
     return (this.loading ??= Promise.all([this.marks.load(), this.queue.load()]).then(
-      () => undefined,
+      () => void this.sweep(),
       (error: unknown) => this.deps.log('[work] the work of before could not be read', error),
     ))
+  }
+
+  /** What an earlier run of the app left of work that is over by now */
+  private async sweep(): Promise<void> {
+    for (const projectId of await this.bases.projects()) {
+      // nobody can say what a record that was not read still needs
+      if (this.board.isLocked(projectId)) continue
+      const isOpen = (id: string) => this.isOpen(projectId, id)
+      await this.bases.sweep(projectId, isOpen)
+      await this.sources.sweep(projectId, isOpen)
+    }
+  }
+
+  /** The work is not over, and was not taken off for good */
+  private isOpen(projectId: ProjectId, id: string): boolean {
+    return this.board
+      .entries()
+      .some((one) => one.projectId === projectId && one.job.id === id && !isDone(one.job))
   }
 
   // ────────────────────────── for the project guide ──────────────────────────
@@ -330,6 +403,11 @@ export class ProjectWork {
       )
       if (from && to) await this.board.moved(projectId, from, to)
     }
+    // also of projects in which no work is left
+    for (const { id, relPath } of this.deps.bundles().roles.holdersOf(newPath)) {
+      const from = guide.documentRelativePath(id, oldPath)
+      if (from) await this.sources.moved(id, from, relPath)
+    }
   }
 
   /** Files may have been deleted, renamed or moved outside the app */
@@ -344,6 +422,21 @@ export class ProjectWork {
    */
   documentFreed(): void {
     this.queue.documentFreed()
+  }
+
+  /** The project's tab read its documents */
+  documentsRead(projectId: ProjectId, folder: ReadFolder): Promise<void> {
+    return this.sources.look(projectId, folder)
+  }
+
+  /** The app is about to align a document, or to take that back (see `Sources.aligning`) */
+  aligning(projectId: ProjectId, path: string): Promise<() => Promise<void>> {
+    return this.sources.aligning(projectId, path)
+  }
+
+  /** Tabs were opened or closed, or the work in them is another now */
+  tabsChanged(): void {
+    if (this.notices.update()) this.deps.noticesChanged()
   }
 
   /** An AI run in a window ended */
@@ -377,6 +470,7 @@ export class ProjectWork {
   async removed(projectId: ProjectId): Promise<void> {
     await this.load()
     await Promise.all([this.rules.dropDraft(projectId), this.queue.forget(projectId)])
+    await this.sources.forget(projectId)
   }
 
   /** null: the document is not there any more */
@@ -403,7 +497,7 @@ export class ProjectWork {
   /** The app ends. Every program is told to end before this returns */
   close(): Promise<void> {
     this.conversation.close()
-    return Promise.all([this.queue.close(), this.rules.close()]).then(() => undefined)
+    return Promise.all([this.queue.close(), this.rules.close()]).then(() => this.sources.idle())
   }
 
   // ────────────────────────── a document ──────────────────────────
@@ -413,39 +507,9 @@ export class ProjectWork {
     const others = new Set(order?.jobs.filter((job) => job.id !== id).map((job) => job.id))
     return this.queue.snapshot(projectId).documents.filter((document) => others.has(document.id))
   }
-
-  /**
-   * The document an `edit` or a `copy` begins with. Its text goes to a model like that of a file
-   * a run reads, so Drive content in it is noted before anybody has it
-   */
-  private async baseOf(job: DocumentJob): Promise<Uint8Array | null> {
-    const { projectId, base } = job
-    const root = this.deps.guide.projectRoot(projectId)
-    if (root === null || base === undefined) return null
-    const bytes = await this.deps.baseOf(job)
-    if (bytes) await this.noteGiven(job.id, [join(root, ...base.split('/'))])
-    return bytes
-  }
-
-  /** Its file is there. The mark comes first: without it the file could go where it must not */
-  private async landed(job: DocumentJob, path: string): Promise<void> {
-    const { deps } = this
-    const entry = this.board.find(job.projectId, job.id)
-    if (entry && this.board.holdsDrive(entry)) {
-      await this.marks.markDocument(path)
-    }
-    try {
-      deps.documentWritten(path)
-      const root = deps.guide.projectRoot(job.projectId)
-      const sources = [...new Set([...job.from, ...(entry?.job.read ?? [])])]
-      if (root === null) return
-      const files = sources.map((source) => join(root, ...source.split('/')))
-      await deps.bundles().documentMade(path, files, true)
-    } catch (error) {
-      deps.log('[work] the project did not take a new document in', error)
-    }
-  }
 }
+
+const isDone = ({ state }: StoredJob): boolean => state.kind === 'done'
 
 /** A request for a format without a writer is refused; a record of a newer app may still hold one */
 function withAll(

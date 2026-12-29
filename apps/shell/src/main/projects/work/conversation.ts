@@ -134,6 +134,8 @@ export class WorkConversation {
   }
 
   private async add(ref: ProjectChatRef, message: Message): Promise<void> {
+    // work that was asked for in no conversation
+    if (!ref.chatId) return
     const key = keyOf(ref)
     const held = this.held.get(key)
     if (held) return void held.messages.push(message)

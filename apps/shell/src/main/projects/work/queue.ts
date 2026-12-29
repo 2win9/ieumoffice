@@ -6,7 +6,7 @@ import type {
   WorkSnapshot,
   WorkStop,
 } from '@genoffice/project-store/work-api'
-import type { WorkEntry } from './board'
+import type { BeginOptions, WorkEntry } from './board'
 import { WorkErrands, type Errand } from './errands'
 import type { WorkEvent } from './events'
 import { DocumentHolds } from './holds'
@@ -49,11 +49,7 @@ export interface QueueDeps extends Omit<RunsDeps, 'now'> {
   }
 }
 
-export interface StartOptions {
-  /** Values of this work the AI may know, one line each */
-  values: string[]
-  ai: WorkAi | null
-}
+export type StartOptions = Omit<BeginOptions, 'planId'>
 
 const isAlive = ({ state }: StoredJob) => state.kind === 'writing' || state.kind === 'waiting'
 
@@ -116,11 +112,7 @@ export class WorkQueue {
   }
 
   /** Starts work; with `planId` it was the project's plan */
-  async start(
-    projectId: ProjectId,
-    work: AskedWork,
-    options: StartOptions & { planId?: string },
-  ): Promise<void> {
+  async start(projectId: ProjectId, work: AskedWork, options: BeginOptions): Promise<void> {
     const { chatId, documents } = work
     if (documents.length === 0) return
     this.deps.board.begin(projectId, work, options)

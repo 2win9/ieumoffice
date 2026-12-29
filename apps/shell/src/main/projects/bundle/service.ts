@@ -82,6 +82,7 @@ export interface BundleServiceDeps extends Pick<
   | 'openPathsOf'
   | 'reopenFile'
   | 'chooseExportPath'
+  | 'aligning'
   | 'log'
   | 'writeFile'
 > {
@@ -113,6 +114,14 @@ export interface BundleServiceDeps extends Pick<
   language(): Lang
   /** Something shown of the project may be another thing now */
   changed(projectId: ProjectId): void
+  /** The project's tab asked, and its documents were read: the folder as it is now */
+  documentsRead?(projectId: ProjectId, folder: ReadFolder): void
+}
+
+/** The files an AI may see, and the documents the person makes, folder-relative */
+export interface ReadFolder {
+  files: readonly VisibleFile[]
+  made: readonly string[]
 }
 
 export interface BundleService {
@@ -169,6 +178,14 @@ export interface BundleService {
    * person asked for it by name
    */
   documentMade(path: string, sources: readonly string[], isAsked?: boolean): Promise<void>
+  /** An AI changed the document for its project, from these files too (all folder-relative) */
+  documentChanged(id: ProjectId, path: string, sources: readonly string[]): Promise<void>
+  /**
+   * The person has a document changed whose role nobody decided: it is one they make from now
+   * on. `isNew` when it was none before, which `letGo` takes back
+   */
+  takeUp(id: ProjectId, path: string): Promise<BundleDone & { isNew: boolean }>
+  letGo(id: ProjectId, path: string): Promise<BundleDone>
   /** A document or a folder was renamed or moved inside the app: once for a folder */
   moved(oldPath: string, newPath: string): Promise<void>
   /** The project's name, its rules or its place in the list changed */
@@ -285,6 +302,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       deps.fileWritten(path)
     },
     chooseExportPath: deps.chooseExportPath,
+    ...(deps.aligning && { aligning: deps.aligning }),
     log,
     writeFile: deps.writeFile,
   })
@@ -537,8 +555,16 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       project.owesTell = true
       void end.then(() => tell(id))
     }
+    void end.then(() => tellRead(id, reading))
     const snapshot = found && (await snapshotOf(id, found))
     return snapshot ? { ...snapshot, counting: isCounting } : { status: 'missing' }
+  }
+
+  const tellRead = (id: ProjectId, { found, failure }: ProjectReading): void => {
+    if (!found || failure) return
+    const { bundle, files } = found.folder
+    const made = bundle.documents.filter(({ role }) => role === 'made').map(({ path }) => path)
+    deps.documentsRead?.(id, { files, made })
   }
 
   // ────────────────────────── shared content ──────────────────────────
@@ -979,6 +1005,12 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       if (id) refresh(id)
     }, undefined)
 
+  const documentChanged: BundleService['documentChanged'] = (id, path, sources) =>
+    inTurn(async () => {
+      await roles.changed(id, path, sources)
+      refresh(id)
+    }, undefined)
+
   const moved: BundleService['moved'] = (oldPath, newPath) =>
     inTurn(async () => {
       deps.filesChanged()
@@ -1068,6 +1100,9 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     onMarksChanged: (listener) => aligner.onMarksChanged(listener),
     documentSaved,
     documentMade,
+    documentChanged,
+    takeUp: (id, path) => andRefresh(id, roles.takeUp(id, path)),
+    letGo: (id, path) => andRefresh(id, roles.letGo(id, path)),
     moved,
     projectChanged: refresh,
     left(id) {

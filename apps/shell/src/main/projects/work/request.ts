@@ -176,7 +176,7 @@ async function baseOfCall(
 }
 
 /** One line for the person */
-function summaryOf(text: string): string {
+export function summaryOf(text: string): string {
   const line = Array.from(text.replace(/\s+/g, ' ').trim())
   const { summaryChars } = WORK_LIMITS
   return line.length <= summaryChars

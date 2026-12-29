@@ -7,10 +7,12 @@ type Now = (path: string) => string
 
 function document<T extends AskedDocument>(one: T, now: Now): T {
   const from = one.from.map(now)
-  if (one.base === undefined) return { ...one, from }
+  const sourceChanges = one.sourceChanges?.map((change) => ({ ...change, path: now(change.path) }))
+  const moved = { ...one, from, ...(sourceChanges && { sourceChanges }) }
+  if (one.base === undefined) return moved
   const base = now(one.base)
   // a document that is changed is called what its file is called
-  return { ...one, from, base, ...(one.how === 'edit' && { name: nameIn(base) }) }
+  return { ...moved, base, ...(one.how === 'edit' && { name: nameIn(base) }) }
 }
 
 export const movedPlan = (plan: StoredPlan, now: Now): StoredPlan => ({

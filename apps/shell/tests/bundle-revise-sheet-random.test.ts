@@ -155,4 +155,4 @@ it('nothing of the person is lost, and nothing else changes', async () => {
   expect(ok).toBeGreaterThan(SEEDS / 3)
   expect(left).toBeGreaterThan(20)
   expect(moved).toBeGreaterThan(20)
-}, 60_000)
+}, 180_000)

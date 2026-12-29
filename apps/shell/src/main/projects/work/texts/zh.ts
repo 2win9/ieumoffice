@@ -22,6 +22,8 @@ export const zh: WorkTexts = {
     waitsRecovery: '{name} 有可恢复的内容，正在等待。打开文档并作出选择后会继续。',
     waitsSameDocument: '{name} 正在等待针对同一文档的其他任务完成。',
     answerFailed: '未能写出最后的回答。',
+    reflectOne: '反映 {name} 中的更改',
+    reflectMany: '反映 {count} 份资料中的更改',
   },
   shell: {
     closingMessage: 'AI 还在撰写文档。',

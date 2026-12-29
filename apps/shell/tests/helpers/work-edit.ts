@@ -59,7 +59,7 @@ export async function runEdit(
 ): Promise<EditRun> {
   const model = scripted(steps)
   const { report, drafts, steps: told, reads } = fakeReport(extra)
-  const { run } = runnerOf(model, { baseOf: async () => base, ...deps })
+  const { run } = runnerOf(model, { baseOf: async () => base ?? { cannot: 'gone' }, ...deps })
   const outcome = await run(job, report, new AbortController().signal)
   const { format } = job
   return {

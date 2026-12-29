@@ -24,6 +24,8 @@ export const ja: WorkTexts = {
       '{name} に復元できる内容があるため待っています。文書を開いてどうするか決めると続けます。',
     waitsSameDocument: '{name} は、同じ文書に対する別の作業が終わるのを待っています。',
     answerFailed: '最後の回答を書けませんでした。',
+    reflectOne: '{name} の変更を反映',
+    reflectMany: '{count} 件の資料の変更を反映',
   },
   shell: {
     closingMessage: 'AI がまだ文書を作成しています。',

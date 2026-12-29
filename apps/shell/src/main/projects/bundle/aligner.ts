@@ -75,6 +75,11 @@ export interface AlignerDeps {
   reopenFile(path: string): Promise<'ok' | 'stuck' | 'none'>
   /** The file changed: lists and the search index read it again */
   noteWritten(path: string): void
+  /**
+   * Asked right before other shared values are written into a document, or are taken back out;
+   * what it answers with is called right after that
+   */
+  aligning?(projectId: ProjectId, relPath: string): Promise<() => Promise<void>>
   /** Asks the person where to save a copy; null when they changed their mind */
   chooseExportPath(suggestedName: string): Promise<string | null>
   /** Never gets text of a document */

@@ -27,6 +27,8 @@ export const it: WorkTexts = {
       'In {name} ci sono contenuti da recuperare. Apri il documento e decidi cosa farne, poi l’IA continuerà.',
     waitsSameDocument: '{name} attende la fine di un altro lavoro sullo stesso documento.',
     answerFailed: 'Non è stato possibile scrivere la risposta finale.',
+    reflectOne: 'Riportare le modifiche di {name}',
+    reflectMany: 'Riportare le modifiche dei file di origine: {count}',
   },
   shell: {
     closingMessage: 'L’IA sta ancora scrivendo documenti.',

@@ -22,6 +22,8 @@ export const ko: WorkTexts = {
     waitsRecovery: '{name}에 복구할 내용이 있어 기다립니다. 문서를 열어 정하면 이어서 합니다.',
     waitsSameDocument: '{name} 문서를 고치는 다른 일이 끝나기를 기다립니다.',
     answerFailed: '마무리 답을 쓰지 못했습니다.',
+    reflectOne: '{name}에서 바뀐 내용을 반영',
+    reflectMany: '자료 {count}개에서 바뀐 내용을 반영',
   },
   shell: {
     closingMessage: '문서를 아직 쓰고 있습니다.',

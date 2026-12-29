@@ -20,6 +20,7 @@ import type {
 } from '@genoffice/project-store/work-api'
 import type { AiTurnCaller } from '../../../../../docs/src/main/ai-turn'
 import type { CliRunner } from '../../mcp/cli-runner'
+import type { FileVersion } from '../bundle/types'
 
 /**
  * What the parts of the work share. Nothing in this folder imports Electron: windows,
@@ -76,6 +77,8 @@ export interface SourceChange {
   path: string
   /** Lines that went, each behind `-`, and lines that came, behind `+`; kept short by who makes it */
   difference: string
+  /** Which version of the file it leads to, and the hash of its text; absent: nobody could say */
+  now?: { version: FileVersion; hash: string }
 }
 
 export interface AnsweredQuestion {
@@ -139,10 +142,11 @@ export type RunOutcome =
   | { kind: 'parked' }
 
 /**
- * The bytes of `job.base` as they were when its work began, the same for every run of it: the
- * numbers of the lines belong to them. null: the document is not there any more
+ * The bytes of `job.base` as they were when its work began, the same for every run that goes on
+ * from a draft: the numbers of the lines belong to them. `cannot`: the document may not be
+ * changed (or copied) any more, or it is gone. Rejects when they could not be kept
  */
-export type BaseOf = (job: DocumentJob) => Promise<Uint8Array | null>
+export type BaseOf = (job: DocumentJob) => Promise<Uint8Array | { cannot: CannotChange }>
 
 /** What became of the changes of one document */
 export type Applied =

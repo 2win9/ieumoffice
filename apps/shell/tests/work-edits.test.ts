@@ -97,7 +97,8 @@ describe('a document that is not free', () => {
       await world.change(['a=a.docx', 'b=b.docx'])
       expect(world.states()).toEqual({ a: 'waiting', b: 'writing' })
       expect(waits('a')).toEqual({ how: reason, ready: false })
-      expect(world.timers).toEqual([])
+      // nobody tells that a recovery copy was decided about: that one is looked at again as well
+      expect(world.timers).toHaveLength(reason === 'recovery' ? 1 : 0)
       expect(world.board.counts().p).toMatchObject({ writing: 1 })
       await world.freed()
       expect(waits('a')).toEqual({ how: reason, ready: false })

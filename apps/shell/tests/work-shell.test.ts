@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PROJECT_WORK_CHANNELS, PROJECT_WORK_EVENTS } from '@genoffice/project-store/work-api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { reviserOver } from '../src/main/projects/bundle/revise/reviser'
+import { SameThread } from './helpers/bundle-reader'
 import { settingsFor, WorkApp, writes } from './helpers/work-app'
 import { untilStopped } from './helpers/work-fakes'
 
@@ -75,6 +77,9 @@ beforeEach(async () => {
     projects: () => app as never,
     projectIpc: () => null,
     bundles: () => app.service,
+    reviser: () => reviserOver(new SameThread()),
+    index: () => null,
+    noticesChanged: () => {},
     placer: {
       write: async (at: { root: string }, name: string, bytes: Uint8Array) => {
         const path = join(at.root, name)
@@ -289,6 +294,14 @@ describe('index.ts (read as text: it needs a running Electron)', () => {
     const drive = between('driveService = registerDriveIpc({', '\n  })')
     expect(drive).toContain('madeFromDrive: (path) => projectWork.isFromDrive(path)')
     expect(drive).toContain('taskHoldsDrive: (taskId) => projectWork.taskHoldsDrive(taskId)')
+    const bundles = between('new ProjectBundles({', '\n})')
+    expect(bundles).toContain('projectWork.documentsRead(projectId, folder)')
+    expect(bundles).toContain('projectWork.aligning(projectId, path)')
+    expect(bundles).toContain('aiNotices: () => projectWork.notices')
+    expect(bundles).toContain('projectWork.runSheet(')
+    const work = between('new ShellProjectWork({', '\n})')
+    expect(work).toContain('reviser: () => projectBundles.reviser')
+    expect(work).toContain('noticesChanged: () => projectBundles.saveNotices.update()')
     const services = between('function projectFolderServices()', '\n}\n')
     expect(services).toContain('workNow: (projectId) => projectWork.now(projectId)')
     expect(services).toContain('noteGiven: (owner, paths) => projectWork.noteGiven(owner, paths)')

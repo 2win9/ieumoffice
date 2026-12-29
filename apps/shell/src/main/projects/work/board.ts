@@ -47,6 +47,16 @@ export interface WorkEntry {
   dropped: boolean
 }
 
+export interface BeginOptions {
+  /** Values of this work the AI may know, one line each */
+  values: string[]
+  ai: WorkAi | null
+  /** The plan it was */
+  planId?: string
+  /** Of the documents, by id: those that became ones the person makes with this start */
+  takenUp?: ReadonlySet<string>
+}
+
 interface Dropped {
   /** As it was before, for when nothing of it is left */
   order: StoredOrder
@@ -91,10 +101,11 @@ function afterStart({ plan, orders }: WorkRecord, now: number): WorkRecord {
 
 /** What the work on a document keeps of the plan. One that is written anew forgets its base */
 function asked(document: AskedDocument): AskedDocument {
-  const { id, name, format, what, from, after, how, base, summary } = document
+  const { id, name, format, what, from, after, how, base, summary, sourceChanges } = document
   return {
     ...{ id, name, format, what, from, after },
     ...((how === 'edit' || how === 'copy') && { how, base, summary }),
+    ...(sourceChanges && { sourceChanges }),
   }
 }
 
@@ -293,7 +304,7 @@ export class WorkBoard {
   begin(
     projectId: ProjectId,
     work: AskedWork,
-    { values, ai, planId }: { values: string[]; ai: WorkAi | null; planId?: string },
+    { values, ai, planId, takenUp }: BeginOptions,
   ): StoredOrder {
     const { documents, chatId, said, answer, drive } = work
     const order: StoredOrder = {
@@ -310,6 +321,7 @@ export class WorkBoard {
         begun: false,
         answered: [],
         read: [],
+        ...(takenUp?.has(document.id) && { takenUp: true as const }),
       })),
     }
     const project = this.projectOf(projectId)
@@ -494,10 +506,12 @@ export class WorkBoard {
 
 /** What a run and the file's landing get to know of a document */
 export function jobOf({ projectId, order, job }: WorkEntry): DocumentJob {
-  const { id, name, format, what, from, ai, answered, draft, how, base, summary } = job
+  const { id, name, format, what, from, ai, answered, draft } = job
+  const { how, base, summary, sourceChanges } = job
   return {
     ...{ id, projectId, name, format, what, from, ai, answered },
     ...(base !== undefined && { how, base, summary }),
+    ...(sourceChanges && { sourceChanges }),
     said: order.said,
     values: order.values,
     ...(draft !== undefined && { draft }),

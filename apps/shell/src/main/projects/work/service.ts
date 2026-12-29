@@ -29,12 +29,15 @@ import {
 import type { WorkBoard } from './board'
 import type { WorkConversation } from './conversation'
 import type { DriveMarks } from './drive-marks'
+import { samePath } from './line'
 import { lookedAtAgain, withCannot, withWay } from './plan-edits'
 import type { WorkQueue } from './queue'
-import type { AskedWork, StoredPlan } from './records'
+import type { AskedDocument, AskedWork, StoredPlan } from './records'
 import { checkRequest, type RequestDeps } from './request'
 import type { ProjectRules } from './rules'
 import type { WorkSettingsStore } from './settings'
+import type { Sources } from './sources'
+import type { TakenUp } from './taken-up'
 import type { WorkValues } from './values'
 
 /**
@@ -53,6 +56,10 @@ export interface ServiceDeps {
   settings: WorkSettingsStore
   rules: ProjectRules
   request: RequestDeps
+  sources: Pick<Sources, 'stale' | 'keepAsIs'>
+  /** The one document of a plan that brings a `stale` one up to date; null when it is not */
+  reflection(projectId: ProjectId, path: string): Promise<(AskedDocument & { base: string }) | null>
+  takenUp: Pick<TakenUp, 'start' | 'waiting' | 'takenOff' | 'back'>
   /** Makes a reference document one the person makes */
   toMade(projectId: ProjectId, path: string): Promise<BundleDone>
   ai(): AiNow
@@ -115,7 +122,20 @@ export class WorkService {
 
   /** null: the project is not on the list */
   open(projectId: ProjectId): WorkSnapshot | null {
-    return this.isListed(projectId) ? this.deps.queue.snapshot(projectId) : null
+    if (!this.isListed(projectId)) return null
+    const stale = this.staleOf(projectId)
+    return { ...this.deps.queue.snapshot(projectId), ...(stale.length > 0 && { stale }) }
+  }
+
+  /** Without those that are being changed: what comes of it is not known yet */
+  private staleOf(projectId: ProjectId): NonNullable<WorkSnapshot['stale']> {
+    const jobs = this.deps.board.record(projectId).orders.flatMap((order) => order.jobs)
+    const isChanging = (path: string) =>
+      jobs.some(
+        ({ how, base, state }) =>
+          how === 'edit' && base !== undefined && samePath(base, path) && state.kind !== 'done',
+      )
+    return this.deps.sources.stale(projectId).filter(({ path }) => !isChanging(path))
   }
 
   counts(): Record<ProjectId, WorkCounts> {
@@ -284,15 +304,6 @@ export class WorkService {
     return found
   }
 
-  /** Nothing notices yet that the sources of a document changed, so no document is `stale` */
-  async reflect(_projectId: ProjectId, _path: string): Promise<WorkStart> {
-    return { status: 'gone' }
-  }
-
-  async keepAsIs(_projectId: ProjectId, _path: string): Promise<BundleDone> {
-    return { status: 'missing' }
-  }
-
   start(
     projectId: ProjectId,
     { planId, mode, ask }: { planId: string; mode: WorkMode; ask: boolean },
@@ -318,9 +329,46 @@ export class WorkService {
       const { status } = await values.take(projectId, changes.items)
       if (status !== 'ok') return { status: status === 'missing' ? 'missing' : 'unwritable' }
       const told = await values.told(projectId, changes.items, plan.values)
-      const isStarted = await queue.startPlan(projectId, planId, { values: told, ai: gate.ai })
+      const asked = plan.documents.filter(({ id }) => !plan.off.includes(id))
+      const takenUp = await this.deps.takenUp.start(projectId, asked)
+      if (!takenUp) return { status: 'unwritable' }
+      const options = { values: told, ai: gate.ai, takenUp }
+      const isStarted = await queue.startPlan(projectId, planId, options)
+      // what the work did to them before is no news any more
+      for (const { how, base } of isStarted ? asked : []) {
+        if (how === 'edit' && base !== undefined) await board.seen(projectId, base)
+      }
       return { status: isStarted ? 'ok' : 'gone' }
     })
+  }
+
+  // ────────────────────────── sources that changed ──────────────────────────
+
+  /** A plan that brings what is different in its sources into the document. It takes the place of any other */
+  reflect(projectId: ProjectId, path: string): Promise<WorkStart> {
+    return this.inTurn(projectId, async () => {
+      const problem = await this.folderProblem(projectId)
+      if (problem) return { status: problem }
+      const document = await this.deps.reflection(projectId, path)
+      if (!document) return { status: 'gone' }
+      const { id, base } = document
+      const why = await this.whyNot(projectId, base, 'edit')
+      const cannot = why && [{ id, path: base, how: 'edit' as const, why, document }]
+      await this.deps.board.propose(projectId, {
+        // no message of the person's is behind it
+        ...{ chatId: (await this.firstChat(projectId)) ?? '', said: '', values: [] },
+        documents: cannot ? [] : [document],
+        ...(cannot && { cannot }),
+        ...this.planFlags(projectId),
+      })
+      return { status: 'ok' }
+    })
+  }
+
+  async keepAsIs(projectId: ProjectId, path: string): Promise<BundleDone> {
+    if (!this.isListed(projectId)) return { status: 'missing' }
+    await this.deps.sources.keepAsIs(projectId, path)
+    return { status: 'ok' }
   }
 
   discardPlan(projectId: ProjectId): Promise<void> {
@@ -401,11 +449,15 @@ export class WorkService {
   }
 
   async remove(projectId: ProjectId, id?: string): Promise<void> {
-    await this.deps.queue.remove(projectId, id)
+    const { queue, takenUp } = this.deps
+    const before = takenUp.waiting(projectId)
+    await queue.remove(projectId, id)
+    await takenUp.takenOff(projectId, before)
   }
 
-  undoRemove(projectId: ProjectId): Promise<void> {
-    return this.deps.queue.undoRemove(projectId)
+  async undoRemove(projectId: ProjectId): Promise<void> {
+    await this.deps.takenUp.back(projectId)
+    await this.deps.queue.undoRemove(projectId)
   }
 
   async answer(projectId: ProjectId, id: string, given: unknown): Promise<WorkStart> {

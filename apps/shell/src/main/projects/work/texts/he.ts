@@ -22,6 +22,8 @@ export const he: WorkTexts = {
     waitsRecovery: 'ב-{name} יש תוכן לשחזור. פתחו את המסמך והחליטו מה לעשות בו, וה-AI ימשיך.',
     waitsSameDocument: '{name} ממתין לסיום עבודה אחרת על אותו מסמך.',
     answerFailed: 'לא ניתן היה לכתוב את התשובה המסכמת.',
+    reflectOne: 'שילוב השינויים מתוך {name}',
+    reflectMany: 'שילוב השינויים מקובצי המקור: {count}',
   },
   shell: {
     closingMessage: 'ה-AI עדיין כותב מסמכים.',

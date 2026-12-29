@@ -134,7 +134,8 @@ export class ChangedDocuments {
 
       const takenBack = await copies.beginTakingBack(projectId, run, now)
       if (!takenBack) return refused('no-copy')
-      const replaced = await writer.replace(ask, now.hash, { bytes, hash: run.beforeHash })
+      const next = { bytes, hash: run.beforeHash }
+      const replaced = await writer.replace(ask, now.hash, next, !run.ai)
       if (!replaced.written) {
         if (replaced.untouched) await copies.abandonTakingBack(projectId, takenBack)
         else copies.leaveTakingBack(takenBack)
@@ -166,7 +167,8 @@ export class ChangedDocuments {
       const bytes = await copies.bytesBeforeTakingBack(projectId, takenBack)
       if (!bytes || !(await copies.beginUndo(projectId, takenBack))) return refused('no-copy')
 
-      const replaced = await writer.replace(ask, now.hash, { bytes, hash: takenBack.hash })
+      const next = { bytes, hash: takenBack.hash }
+      const replaced = await writer.replace(ask, now.hash, next, !run.ai)
       if (!replaced.written) {
         if (replaced.untouched) await copies.abandonUndo(projectId, takenBack)
         else copies.leaveUndo(takenBack)

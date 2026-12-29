@@ -291,10 +291,8 @@ export class Alignment {
       moved: made.moved,
     })
     if (!run) return { why: 'no-copy' }
-    const replaced = await writer.replace(ask, look.hash, {
-      bytes: made.after,
-      hash: made.afterHash,
-    })
+    const next = { bytes: made.after, hash: made.afterHash }
+    const replaced = await writer.replace(ask, look.hash, next, true)
     if (!replaced.written) {
       if (replaced.untouched) await copies.drop(projectId, run)
       else copies.leave(run)

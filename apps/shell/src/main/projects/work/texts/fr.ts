@@ -26,6 +26,8 @@ export const fr: WorkTexts = {
       '{name} contient des données à récupérer. Ouvrez le document et choisissez quoi en faire, puis l’IA continuera.',
     waitsSameDocument: '{name} attend la fin d’un autre travail sur le même document.',
     answerFailed: 'La réponse finale n’a pas pu être rédigée.',
+    reflectOne: 'Reprendre les modifications de {name}',
+    reflectMany: 'Reprendre les modifications des fichiers sources : {count}',
   },
   shell: {
     closingMessage: 'L’IA rédige encore des documents.',
