@@ -214,6 +214,38 @@ function commentLines(memos: readonly Memo[]): string[] {
   return lines
 }
 
+/**
+ * Header and footer text. The body walk and the engine's plain-text export both
+ * leave it out, so a reader that only joins those two never sees it.
+ */
+function headerFooterEntries(doc: HwpDocument): Entry[] {
+  const entries: Entry[] = []
+  const seen = new Set<string>()
+  for (let section = 0; section < doc.getSectionCount(); section++) {
+    for (const isHeader of [true, false]) {
+      for (const applyTo of [0, 1, 2]) {
+        const key = `${section}:${isHeader ? 1 : 0}:${applyTo}`
+        if (seen.has(key)) continue
+        try {
+          const header = JSON.parse(doc.getHeaderFooter(section, isHeader, applyTo)) as {
+            exists?: boolean
+            text?: string
+          }
+          if (!header.exists) continue
+          seen.add(key)
+          const text = String(header.text ?? '')
+            .replace(/\t+$/g, '')
+            .trim()
+          if (text) entries.push(lineEntry(text))
+        } catch {
+          // a section without that header or footer
+        }
+      }
+    }
+  }
+  return entries
+}
+
 /** The body of the document, paragraph by paragraph, each followed by the tables it holds. */
 function bodyEntries(doc: HwpDocument, hidden?: Hidden): Entry[] {
   const entries: Entry[] = []
@@ -398,7 +430,11 @@ export async function hwpToText(bytes: Uint8Array): Promise<string> {
       flat,
       ranges.length > 0 ? concealerOf(ranges) : undefined,
     )
-    return [...lines, ...commentLines(memos)].join('\n')
+    const conceal = ranges.length > 0 ? concealerOf(ranges) : undefined
+    const headers = headerFooterEntries(doc).map((entry) =>
+      conceal ? conceal(entry.text) : entry.text,
+    )
+    return [...headers, ...lines, ...commentLines(memos)].join('\n')
   } catch (thrown) {
     if (thrown instanceof RedactionMarkError) throw thrown
     throw engineError(thrown)

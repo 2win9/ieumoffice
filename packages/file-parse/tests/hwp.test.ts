@@ -194,6 +194,27 @@ describe('hwp and hwpx to text', () => {
   it('reads an empty document as empty text', async () => {
     expect(await hwpToText(build(['']).exportHwp())).toBe('')
   })
+
+  it('includes header and footer text the body walk does not reach', async () => {
+    const fixture = readFileSync(
+      new URL('../../../apps/hwp/tests/fixtures/header-picture-and-text.hwpx', import.meta.url),
+    )
+    const text = await hwpToText(fixture)
+    expect(text).toContain('BODY_TEST')
+    expect(text).toContain('HEADER01')
+  })
+
+  it('includes footer text from a document the engine wrote', async () => {
+    const doc = build(['본문만'])
+    const created = JSON.parse(
+      doc.createHeaderFooter(JSON.stringify({ sectionIdx: 0, isHeader: false, applyTo: 0 })),
+    ) as { ok: boolean }
+    expect(created.ok).toBe(true)
+    doc.insertTextInHeaderFooter(0, 0, 0, 0, 0, '꼬리말 내용')
+    const text = await hwpToText(doc.exportHwp())
+    expect(text).toContain('본문만')
+    expect(text).toContain('꼬리말 내용')
+  })
 })
 
 describe('hwp and hwpx memos', () => {
