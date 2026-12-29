@@ -22,7 +22,7 @@ const MONTH_NAMES = new Set(
 
 /// Date.parse passes over words it does not know: "A-1" is a day in January to it.
 const DATE_WORDS =
-  /^(?:[年月日tz]|[ap]m|gmt|utc|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?)$/u
+  /^(?:[年月日tz]|fy|sept|[ap]m|gmt|utc|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?)$/u
 
 function isDateLabel(label: string): boolean {
   if (!/[-/年]/u.test(label) || Number.isNaN(Date.parse(label))) return false

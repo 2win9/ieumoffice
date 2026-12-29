@@ -60,6 +60,8 @@ describe('recommendCharts', () => {
     for (const labels of [
       ['2026-01-05', '2026-01-06', '2026-01-07'],
       ['Jan-24', 'Feb-24', 'Mar-24'],
+      ['Aug-24', 'Sept-24', 'Oct-24'],
+      ['FY-2024', 'FY-2025', 'FY-2026'],
       ['Mon 3/2/2026', 'Tue 3/3/2026', 'Wed 3/4/2026'],
     ])
       expect(first(labels), labels[0]).toEqual({ kind: 'line', reason: 'time' })
