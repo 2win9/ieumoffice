@@ -113,6 +113,7 @@ export function fillSeriesLine(
   seeds: readonly number[],
   length: number,
   options: FillSeriesOptions,
+  openEnded = false,
 ): number[] {
   const start = seeds[0]
   if (start === undefined || length <= 0) return []
@@ -144,6 +145,7 @@ export function fillSeriesLine(
     values.push(...seeds.slice(1))
     while (values.length < length) {
       const next = (values[values.length - 1] ?? start) + inferred
+      if (openEnded && next === values[values.length - 1]) break
       if (passesStop(next, stop, inferred >= 0)) break
       values.push(next)
     }
@@ -160,6 +162,7 @@ export function fillSeriesLine(
         current *= step
         break
       case 'date':
+        if (openEnded && step === 0) return values
         // Month/year steps count from the start so a clamped month end
         // (Jan 31 -> Feb 29) does not shorten every later month.
         current =
@@ -168,6 +171,8 @@ export function fillSeriesLine(
             : stepDate(current, options.dateUnit, step, options.date1904 ?? false)
         break
     }
+    // An unbounded run at a fixed point would overwrite the rest of the sheet.
+    if (openEnded && type !== 'date' && current === previous) break
     // Direction comes from the actual movement, so a negative growth seed
     // (-1, -2, -4, …) still stops on its way down.
     if (!Number.isFinite(current) || passesStop(current, stop, current >= previous)) break
@@ -244,7 +249,7 @@ export function planFillSeries(
       seeds.push(value)
     }
     if (seeds.length === 0) continue
-    const values = fillSeriesLine(seeds, length, options)
+    const values = fillSeriesLine(seeds, length, options, openEnded)
     const keep = options.trend ? 0 : options.type === 'autofill' ? seeds.length : 1
     const tail = values.slice(keep)
     if (tail.length === 0) continue
