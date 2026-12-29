@@ -612,7 +612,6 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
       }
     }
     const rangeLabel = `${columnLabel(bounds.startColumn)}${bounds.startRow + 1}:${columnLabel(bounds.endColumn)}${bounds.endRow + 1}`
-    const stats = opts.stats ? sheetStats(wb, meta, result, rows, formulas, rangeLabel) : undefined
     const rowsTotal = opts.range ? requestedHeight : Math.max(meta.rowCount, requestedHeight)
     const shownRows =
       opts.maxRows !== undefined && opts.maxRows < rows.length ? rows.slice(0, opts.maxRows) : rows
@@ -632,15 +631,16 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
     }
     const pick = <T>(byAddress: Record<string, T>): Record<string, T> =>
       Object.fromEntries(Object.entries(byAddress).filter(([k]) => inScope(k)))
+    const selectedRows = keptColumns
+      ? shownRows.map((r) => keptColumns.map((c) => r[c - bounds.startColumn] ?? null))
+      : shownRows
     const read: SheetRead = {
       sheet: meta.name,
       range:
         shownRows.length < requestedHeight
           ? `${columnLabel(bounds.startColumn)}${bounds.startRow + 1}:${columnLabel(bounds.endColumn)}${lastRow + 1}`
           : rangeLabel,
-      rows: keptColumns
-        ? shownRows.map((r) => keptColumns.map((c) => r[c - bounds.startColumn] ?? null))
-        : shownRows,
+      rows: selectedRows,
       formulas: pick(formulas),
       truncated: truncated || shownRows.length < rowsTotal,
       rowsShown: shownRows.length,
@@ -666,7 +666,19 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
       read.cells = cells
       read.matches = matches
     }
-    if (stats) read.stats = stats
+    if (opts.stats) {
+      // --range and --cols narrow the counted cells; --max-rows only clips the listed rows.
+      const statsRows = keptColumns
+        ? rows.map((r) => keptColumns.map((c) => r[c - bounds.startColumn] ?? null))
+        : rows
+      const statsFormulas = Object.fromEntries(
+        Object.entries(formulas).filter(([address]) => {
+          const a = parseAddress(address)
+          return !keptColumns || keptColumns.includes(a.column)
+        }),
+      )
+      read.stats = sheetStats(wb, meta, result, statsRows, statsFormulas, rangeLabel)
+    }
     if (opts.formats) {
       const formats: Record<string, CellFormat> = {}
       // xf 0 is the workbook default; a style only counts where it differs from it
