@@ -254,6 +254,7 @@ import {
 } from '../shared/desktop-api'
 import { fillsToWrite, formulaResultsToWrite } from '../shared/cell-list'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
+import { OPENABLE_LINK_PROTOCOLS } from '../shared/link-protocols'
 import {
   aiRunBlockChunk,
   aiSettingsFromStored,
@@ -5642,9 +5643,9 @@ export function registerSheetsIpc(): void {
 
   ipcMain.handle(IPC_CHANNELS.openExternal, async (event, url: unknown) => {
     sessionFor(event)
-    const validatedUrl = safeExternalUrl(url)
+    const validatedUrl = safeExternalUrl(url, { allowedProtocols: OPENABLE_LINK_PROTOCOLS })
     if (!validatedUrl) {
-      throw new Error('Only http(s) links can be opened.')
+      throw new Error('Only http(s) and mailto links can be opened.')
     }
     await shell.openExternal(validatedUrl)
   })
