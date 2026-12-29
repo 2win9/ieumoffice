@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { app, dialog, type BrowserWindow, type MessageBoxOptions } from 'electron'
 import { fetchWithSsrfGuard, readBodyCapped } from '@genoffice/electron-utils'
 import type { Lang } from '@genoffice/i18n'
@@ -19,6 +20,8 @@ export const WEB_OPEN_SCHEME = 'ieumoffice'
 const MAX_DOCUMENTS = 20
 const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
 const DOWNLOAD_TIMEOUT_MS = 60_000
+/** Downloads at a time: each is held in memory until it is saved */
+const DOWNLOADS_AT_ONCE = 3
 const SHOWN_ADDRESS_CHARS = 120
 const MAX_NAME_CHARS = 75
 
@@ -42,6 +45,19 @@ const SIGNATURE_OF: Readonly<Record<string, Signature>> = {
 
 export function isWebOpenLink(arg: string): boolean {
   return arg.toLowerCase().startsWith(`${WEB_OPEN_SCHEME}:`)
+}
+
+/**
+ * The link this launch came with, and nothing else of the command line. A
+ * program that hands a link to Windows without escaping its quotes lets the
+ * page end the argument and add options of its own (`--headless-export … --out
+ * …`), so a launch by a link keeps the link alone. `argv` is changed in place:
+ * every later reader of `process.argv` sees the same.
+ */
+export function takeLaunchLink(argv: string[]): string | undefined {
+  const link = argv.find(isWebOpenLink)
+  if (link !== undefined) argv.splice(1, argv.length, link)
+  return link
 }
 
 /** The https addresses a link names, or null when any part of the link is not acceptable */
@@ -82,8 +98,9 @@ function decoded(text: string): string {
 function shownAddress(address: string): string {
   const url = new URL(address)
   const rest = decoded(url.pathname + url.search).replace(UNSAFE_CHARS, '')
-  const line = url.host + rest
-  return line.length > SHOWN_ADDRESS_CHARS ? `${line.slice(0, SHOWN_ADDRESS_CHARS)}…` : line
+  // the site is never cut: its end is what tells bank.kr from bank.kr.evil.example
+  const room = Math.max(0, SHOWN_ADDRESS_CHARS - url.host.length)
+  return url.host + (rest.length > room ? `${rest.slice(0, room)}…` : rest)
 }
 
 /** "Cancel" is the default and what closing the dialog means */
@@ -173,6 +190,19 @@ export async function fetchWebDocument(
   }
 }
 
+/**
+ * Mark a saved document as downloaded from the web, as browsers do: Office then
+ * opens it in Protected View. Windows only, and best effort (a FAT drive has no
+ * place for the mark). The address is left out.
+ */
+export async function markFromWeb(
+  path: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  if (platform !== 'win32') return
+  await writeFile(`${path}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {})
+}
+
 export interface WebOpenDeps {
   lang(): Lang
   window(): BrowserWindow | null
@@ -220,18 +250,21 @@ export function createWebOpen(deps: WebOpenDeps): WebOpen {
       return
     }
     if ((await ask(webOpenDialogOptions(lang, addresses))) !== 1) return
-    const documents = await Promise.all(
-      addresses.map((address) => fetchWebDocument(address, deps.fetchImpl)),
-    )
     const paths: string[] = []
     const failed: string[] = []
-    // one at a time and in the link's order: two documents may share a name
-    for (const [i, document] of documents.entries()) {
-      try {
-        if (!document) throw new Error('not a document')
-        paths.push(await deps.save(document.name, document.bytes))
-      } catch {
-        failed.push(shownAddress(addresses[i]!))
+    for (let at = 0; at < addresses.length; at += DOWNLOADS_AT_ONCE) {
+      const batch = addresses.slice(at, at + DOWNLOADS_AT_ONCE)
+      const documents = await Promise.all(
+        batch.map((address) => fetchWebDocument(address, deps.fetchImpl)),
+      )
+      // saved one at a time and in the link's order: two documents may share a name
+      for (const [i, document] of documents.entries()) {
+        try {
+          if (!document) throw new Error('not a document')
+          paths.push(await deps.save(document.name, document.bytes))
+        } catch {
+          failed.push(shownAddress(batch[i]!))
+        }
       }
     }
     if (paths.length > 0) deps.openPaths(paths)

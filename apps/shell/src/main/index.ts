@@ -215,7 +215,13 @@ import { createDocPicker } from './doc-picker/doc-picker-window'
 import { createConnectorPicker } from './connector-picker/picker-window'
 import { handleDroppedFiles, type DroppedFilesDeps } from './dropped-files'
 import { collectLaunchPaths } from './launch-paths'
-import { createWebOpen, isWebOpenLink, listenForWebOpenLinks } from './web-open'
+import {
+  createWebOpen,
+  isWebOpenLink,
+  listenForWebOpenLinks,
+  markFromWeb,
+  takeLaunchLink,
+} from './web-open'
 
 import {
   buildDocsMenu,
@@ -950,6 +956,9 @@ if (!app.isPackaged) {
   // the Store gives its package an id of its own
   app.setAppUserModelId(PRODUCT_APP_ID)
 }
+
+// before anything reads an option: a launch by a web page's link has none (web-open.ts)
+const launchLink = takeLaunchLink(process.argv)
 
 /**
  * `--headless-export <file> --to <format> --out <path> [--json]`: one document, no
@@ -12201,11 +12210,14 @@ const webOpen = createWebOpen({
   lang: () => currentLang(),
   window: () => shellWindow,
   reveal: revealShellWindow,
-  save: writeInDefaultSaveFolder,
+  save: async (name, bytes) => {
+    const path = await writeInDefaultSaveFolder(name, bytes)
+    await markFromWeb(path)
+    return path
+  },
   openPaths: openLaunchPaths,
 })
 listenForWebOpenLinks(webOpen)
-const launchLink = process.argv.find(isWebOpenLink)
 if (launchLink) webOpen.receive(launchLink)
 
 app.on('second-instance', (_event, argv, _cwd, additionalData) => {

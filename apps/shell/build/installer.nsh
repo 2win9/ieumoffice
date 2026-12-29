@@ -311,11 +311,13 @@ Var pid
 ; electron-builder writes for the Windows file associations.
 !define GENOFFICE_CAPABILITIES_KEY "Software\IeumOffice\Capabilities"
 
-; Document links from web pages, ieumoffice://open?url=... (src/main/web-open.ts)
+; Document links from web pages, ieumoffice://open?url=... (src/main/web-open.ts).
+; "--" ends Chromium's own options, so a link cannot add one; the Store package
+; says the same in msstore/AppxManifest.xml.
 !macro GenOfficeRegisterWebOpenScheme
   WriteRegStr SHELL_CONTEXT "Software\Classes\ieumoffice" "" "URL:${PRODUCT_NAME}"
   WriteRegStr SHELL_CONTEXT "Software\Classes\ieumoffice" "URL Protocol" ""
-  WriteRegStr SHELL_CONTEXT "Software\Classes\ieumoffice\shell\open\command" "" '"$appExe" "%1"'
+  WriteRegStr SHELL_CONTEXT "Software\Classes\ieumoffice\shell\open\command" "" '"$appExe" "--" "%1"'
 !macroend
 
 !macro GenOfficeUnregisterWebOpenScheme

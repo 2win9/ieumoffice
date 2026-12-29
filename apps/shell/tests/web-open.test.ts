@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { LANGS } from '@genoffice/i18n'
 import type { MessageBoxOptions } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
@@ -13,7 +14,9 @@ import {
   documentNameOf,
   fetchWebDocument,
   isWebOpenLink,
+  markFromWeb,
   parseWebOpenLink,
+  takeLaunchLink,
   webOpenDialogOptions,
 } from '../src/main/web-open'
 import { WEB_OPEN_STRINGS } from '../src/main/web-open-strings'
@@ -51,6 +54,40 @@ describe('parseWebOpenLink', () => {
   it('tells its links from other arguments', () => {
     expect(isWebOpenLink('IEUMOFFICE://open?url=x')).toBe(true)
     expect(isWebOpenLink('C:/a/ieumoffice.docx')).toBe(false)
+  })
+})
+
+describe('takeLaunchLink', () => {
+  it('drops every option that came with a link, wherever it stands', () => {
+    const page = link('https://a.kr/1.hwp')
+    for (const argv of [
+      ['app.exe', '--', page],
+      ['app.exe', page, '--headless-export', 'C:/a.docx', '--to', 'pdf', '--out', 'C:/b.pdf'],
+      ['app.exe', '--reveal-ai-secrets', '--', 'ieumoffice:', '--headless-render-pages', 'x'],
+    ]) {
+      const wanted = argv.find(isWebOpenLink)
+      expect(takeLaunchLink(argv)).toBe(wanted)
+      expect(argv).toEqual(['app.exe', wanted])
+    }
+  })
+
+  it('leaves any other launch as it is', () => {
+    const argv = ['app.exe', '--headless-export', 'C:/a.docx', '--to', 'pdf']
+    expect(takeLaunchLink(argv)).toBeUndefined()
+    expect(argv).toHaveLength(5)
+  })
+
+  it('runs before the app reads any option', () => {
+    const main = readFileSync(resolve(import.meta.dirname, '../src/main/index.ts'), 'utf8')
+    const taken = main.indexOf('takeLaunchLink(process.argv)')
+    expect(taken).toBeGreaterThan(0)
+    for (const reader of [
+      'parseHeadlessExportArgv(process.argv)',
+      'parseHeadlessRenderPagesArgv(process.argv)',
+      'process.argv.includes(REVEAL_FLAG)',
+      'collectLaunchPaths(process.argv)',
+    ])
+      expect(main.indexOf(reader), reader).toBeGreaterThan(taken)
   })
 })
 
@@ -156,6 +193,31 @@ describe('createWebOpen', () => {
     expect(asked[1]!.detail).toBe('93.184.216.34/bad')
   })
 
+  it('holds three downloads at a time and keeps the order of the link', async () => {
+    let running = 0
+    let most = 0
+    const opened: string[][] = []
+    const webOpen = createWebOpen({
+      lang: () => 'ko',
+      window: () => null,
+      reveal: () => {},
+      save: async (name) => name,
+      openPaths: (paths) => opened.push([...paths]),
+      ask: async () => 1,
+      fetchImpl: (async (url: unknown) => {
+        most = Math.max(most, ++running)
+        await new Promise((r) => setTimeout(r, 5))
+        running--
+        return hwp(`${new URL(String(url)).pathname.slice(1)}.hwp`)
+      }) as unknown as typeof fetch,
+    })
+    webOpen.start()
+    webOpen.receive(link(...Array.from({ length: 8 }, (_, i) => `${HOST}/${i}`)))
+    await vi.waitFor(() => expect(opened).toHaveLength(1))
+    expect(opened[0]).toEqual(Array.from({ length: 8 }, (_, i) => `${i}.hwp`))
+    expect(most).toBe(3)
+  })
+
   it('keeps a link that arrives before the window, and asks once for a burst', async () => {
     const { webOpen, asked } = setup(0)
     webOpen.receive(link(`${HOST}/1`))
@@ -174,6 +236,14 @@ describe('the question and the registration', () => {
     expect(options.detail?.split('\n')[0]).toBe('a.kr/초.hwp?x=')
   })
 
+  it('never cuts the site, however long it is', () => {
+    const host = `${'bank.kr.'.repeat(20)}evil.example`
+    const shown = webOpenDialogOptions('en', [`https://${host}/a.hwp`]).detail!.split('\n')[0]
+    expect(shown).toBe(`${host}…`)
+    const long = webOpenDialogOptions('en', [`https://a.kr/${'x'.repeat(300)}`]).detail!
+    expect(long.split('\n')[0]).toHaveLength(121)
+  })
+
   it('has every text in every language', () => {
     for (const lang of LANGS)
       for (const text of Object.values(WEB_OPEN_STRINGS[lang])) expect(text, lang).toBeTruthy()
@@ -185,7 +255,32 @@ describe('the question and the registration', () => {
     expect(read('electron-builder.cjs')).toContain(`PACKAGED_APP_NAME = '${WEB_OPEN_SCHEME}'`)
     const nsh = read('build/installer.nsh')
     expect(nsh).toContain(`"Software\\Classes\\${WEB_OPEN_SCHEME}" "URL Protocol" ""`)
+    // "--" keeps Chromium from reading what follows as an option
+    expect(nsh).toContain(`${WEB_OPEN_SCHEME}\\shell\\open\\command" "" '"$appExe" "--" "%1"'`)
+    expect(read('build/msstore/AppxManifest.xml')).toContain(
+      `<uap3:Protocol Name="${WEB_OPEN_SCHEME}" Parameters="&quot;--&quot; &quot;%1&quot;" />`,
+    )
     expect(nsh).toContain('!insertmacro GenOfficeRegisterWebOpenScheme')
     expect(nsh).toContain('!insertmacro GenOfficeUnregisterWebOpenScheme')
+  })
+})
+
+describe('markFromWeb', () => {
+  it.runIf(process.platform === 'win32')('marks the file as Windows browsers do', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'web-open-'))
+    try {
+      const path = join(dir, 'a.hwp')
+      writeFileSync(path, 'x')
+      await markFromWeb(path)
+      expect(readFileSync(`${path}:Zone.Identifier`, 'utf8')).toContain('ZoneId=3')
+      expect(readFileSync(path, 'utf8')).toBe('x')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('does nothing elsewhere and never fails a saved document', async () => {
+    await expect(markFromWeb('/no/such/folder/a.hwp', 'linux')).resolves.toBeUndefined()
+    await expect(markFromWeb('/no/such/folder/a.hwp', 'win32')).resolves.toBeUndefined()
   })
 })

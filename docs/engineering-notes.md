@@ -447,6 +447,10 @@
 - **스캐너에서 [다음]을 누르면 앱이 꺼지고 찍은 쪽이 모두 사라진다(Android, 앱이 스캐너 뒤에서 내려간 경우).** `MlKitContext has not been initialized`. 스캐너 결과는 우리 앱 안의 ML Kit 창(`GmsDocumentScanningDelegateActivity`)을 거쳐 온다. 앱이 내려갔으면 시스템이 새 프로세스를 띄워 `MainActivity`보다 그 창을 먼저 만드는데, 그 생성자가 초기화되지 않은 ML Kit을 부른다. 우리는 `MlKitInitProvider`를 빼 두었으므로 아무도 초기화하지 않는다. → `ScannerReturn.kt`가 그 창을 만들기 바로 전에만 초기화한다. 늦게 초기화하는 라이브러리가 자기 Activity나 Service를 매니페스트에 더하면, 그것이 새 프로세스에서 맨 먼저 만들어질 때도 되는지 본다(`adb shell am kill <앱>`으로 재현).
 - **모바일에서 그림을 만드는 일마다 4초씩 멈춘 듯 기다린다(Android: 스캔본 글자 인식, 한글·워드 PDF 내보내기).** 화면에 움직이는 것이 없으면 `canvas.toBlob`이 그림 크기와 상관없이 4.0초 걸린다(Galaxy S21, 웹뷰 159). 화면 쪽 `OffscreenCanvas.convertToBlob`도 같다. 인코딩이 한가할 때 하는 일로 잡히는데 그릴 것이 없으면 그때가 오지 않아, 시간 초과로만 시작하는 것으로 보인다. PC Chromium에서는 나타나지 않는다. → 끝날 때까지 `requestAnimationFrame`을 이어 거는 `canvasToBlob`(`apps/mobile/src/renderer/tools/engine/canvasBlob.ts`)을 쓴다. 같은 기기에서 0.08초였다. 워커의 `convertToBlob`(0.16초)은 괜찮다. 앱이 뒤로 가 있으면 프레임이 오지 않아 전처럼 4초 뒤에 끝난다. `toBlob`이 PC 코드 안에 있으면 그 호출을 `withFrames`로 감싼다(마인드맵의 저장과 내보내기). 아직 감싸지 않은 곳은 `docs/tracking/findings.md`에 있다.
 
+## 웹 페이지의 문서 링크 (결정 0310)
+
+- **앱 주소(`ieumoffice://…`)로 켜진 실행에 링크가 적지 않은 옵션이 붙어 온다.** Windows는 등록된 명령의 `%1`에 주소를 글자 그대로 끼워 넣는다. 브라우저는 따옴표를 `%22`로 바꾸지만 그러지 않는 프로그램도 있어, 링크가 인자를 끝내고 옵션을 덧붙일 수 있다. → `takeLaunchLink`가 `index.ts` 맨 앞에서 링크만 남긴다. 새 실행 옵션을 읽는 코드는 그 아래에 둔다(`tests/web-open.test.ts`가 순서를 본다). 앱 주소를 등록하는 명령에는 `"--"`를 넣는다.
+
 ## 업데이트
 
 - **"다시 시작 및 설치" 뒤 앱이 꺼졌는데 새 버전이 깔리지 않았다.** 조용한 NSIS 설치 프로그램은 모든 사용자용 설치의 관리자 승인을 받지 못했거나, 설치 폴더의 프로세스(관리자 권한으로 띄운 앱 등)를 끝내지 못하면 창 없이 끝난다. → 다음 실행이 `update-install-attempt.json`으로 알아채고 한 번 더 시도하게 한다(결정 0071). 신고자에게는 `%APPDATA%\IeumOffice\update-log.txt`를 받는다. 기록에는 앱이 무엇을 띄웠는지까지만 있고, 설치 프로그램 안에서 일어난 일은 없다. 새 버전의 실행 줄 끝에 `, reopened by the installer`가 있으면 설치 프로그램이 앱을 다시 연 것이고, 없으면 사용자가 직접 켠 것이다.

@@ -300,3 +300,4 @@
 | [0307](0307-change-documents-in-a-project.md)                 | 프로젝트의 AI는 있는 문서를 사람이 본 계획으로만, 글과 줄만 고친다                                                | 2026-12-29 |
 | [0308](0308-text-effects-from-letter-outlines.md)             | 휜 글과 글의 효과는 글자의 윤곽으로 그린다                                                                        | 2026-12-29 |
 | [0309](0309-3d-models-and-screenshots.md)                     | 3D 모델은 PowerPoint에서 잰 카메라로 그리고, 스크린샷은 창의 제 크기로 찍는다                                     | 2026-12-29 |
+| [0310](0310-open-documents-from-a-web-link.md)                | 웹 페이지의 링크로 문서를 연다. 링크는 주소만 나르고, 받기 전에 늘 묻는다                                         | 2026-12-30 |
