@@ -278,6 +278,16 @@ export function printAreasFromFormula(formula: string | undefined): string[] {
   for (const part of splitAreas(formula)) {
     if (/#REF!/i.test(part)) continue
     const reference = plainReference(part).toUpperCase()
+    for (const endpoint of reference.split(':')) {
+      const cell = /^([A-Z]{1,3})([0-9]{1,7})$/.exec(endpoint)
+      if (
+        !cell ||
+        columnIndex(cell[1]!) >= 16_384 ||
+        Number(cell[2]) < 1 ||
+        Number(cell[2]) > 1_048_576
+      )
+        return []
+    }
     if (/^[A-Z]{1,3}[0-9]{1,7}$/.test(reference)) {
       areas.push(`${reference}:${reference}`)
       continue
