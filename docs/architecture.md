@@ -351,7 +351,7 @@ apps/shell/src/main/project-work.ts   창, 변환기, 드라이브, 알림, 절�
 3. 실행을 시작하며 `bases.ts`가 지금 바이트를 `project-work/<프로젝트 id>/<일 id>.base`에 두고, `told-sources.ts`가 AI에게 줄 자료의 달라진 줄을 셈하고 드라이브 표시를 본다.
 4. `writers/edit.ts`가 두 도구를 준다. 문서를 번호 붙은 줄로 보이고(`revise/view.ts`), 바꾸기를 받을 때마다 `Reviser.revise`로 바탕에 해 본다. 읽기와 바꾸기는 맞추기와 같은 워커 스레드에서 한다(`WorkerPool` 하나를 `reader.ts`와 `reviser.ts`가 나눠 쓴다).
 5. `copy`는 이렇게 만든 바이트를 새 문서처럼 `landing.ts`로 쓴다. `edit`은 바꾸기 목록만 기록에 남기고(`ready`), 연결과 자리를 놓은 뒤 `apply.ts`가 `Revisions.land`를 부른다. 문서가 비어 있지 않으면 2번처럼 기다린다.
-6. `land`는 문서의 쓰기 잠금 안에서 지금 파일을 읽어 바탕과 짝짓고(`match.ts`, `place.ts`), 사람이 고친 곳을 빼고 새 바이트를 만들어 확인한 뒤, 사본과 기록을 남기고 `DocumentWriter.replace`로 바꿔치기한다. 바꿔치기 직전에 파일이 또 바뀌었으면 처음부터 세 번까지 다시 한다. 그 뒤 탭을 다시 연다. 일 id를 기록(`<id>.work.json`)에 남겨 두 번 넣지 않는다.
+6. `land`는 지금 파일을 읽어 바탕과 짝짓고(`match.ts`, `place.ts`), 사람이 고친 곳을 빼고 새 바이트를 만들어 확인한다. 엑셀의 명령어는 몇 분이 걸릴 수 있어 이 일은 쓰기 잠금을 놓고 한다. 그다음 잠금 안에서 써도 되는지와 해시를 다시 보고, 사본과 기록을 남기고 `DocumentWriter.replace`로 바꿔치기한다. 그사이 파일이 바뀌었으면 처음부터 세 번까지 다시 한다. [AI가 쓴 글로 바꾸기](`takeLeft`)도 같다. 그 뒤 탭을 다시 연다. 일 id를 기록(`<id>.work.json`)에 남겨 두 번 넣지 않는다.
 7. `written.ts`가 읽은 자료를 재료에 더하고 `sources.ts`에 넘긴다. 프로젝트 탭이 문서를 읽을 때마다 그 자료들을 색인의 글과 견준다.
 
 형식마다 문단과 표 줄을 더하고 빼는 것은 `bundle/files/lines/`에 있다. 엑셀의 글과 숫자는 그 자리에서 바꾸고, 식·빈 칸·행은 `writers/sheet-command.ts`가 앱에 든 명령어(`sheet apply`)를 임시 폴더의 사본에 돌린 뒤 `sheet-prove.ts`가 결과를 견준다.

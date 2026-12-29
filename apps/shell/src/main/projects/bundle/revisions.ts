@@ -73,6 +73,20 @@ export type Landed =
 type Project = { id: ProjectId; root: string }
 type Answer<T> = { answer: T }
 type Written = { run: StoredRun; hash: string }
+/** One version of a document */
+type Version = { bytes: Uint8Array; hash: string }
+/**
+ * What the changes make of one version. It is worked out before the write lock is taken: the
+ * command for a workbook may take minutes, and a save of the person would wait for it
+ */
+type Drafted = { now: Version; revised: Extract<Revised, { status: 'ok' | 'nothing' }> }
+type Takeable = StoredLeft & { take: NonNullable<StoredLeft['take']> }
+/**
+ * `reads`: the place as it is now, when that is not what the person was shown; null when it says
+ * what the AI wanted already
+ */
+type Taken = Extract<Revised, { status: 'ok' }> | { reads: StoredLeft | null }
+type DraftedLeft = { now: Version; left: Takeable; taken: Taken }
 
 /** A document that is saved again and again is one another program works on */
 const TRIES = 3
@@ -149,7 +163,7 @@ export class Revisions {
    */
   async land(ask: LandAsk): Promise<Landed> {
     const { projectId, workId } = ask
-    const { copies, writer } = this.parts
+    const { copies } = this.parts
     for (let tries = 0; tries < TRIES; tries++) {
       const project = this.project(projectId)
       if (!project) return { status: 'stop', stop: { why: 'folder' } }
@@ -158,40 +172,47 @@ export class Revisions {
         const landing = await copies.landingOf(projectId, workId)
         return landing ? doneWith(landing, ask.path) : GONE
       }
-      const landed = await writer.inTurn(document.path, () => this.landOnce(ask, project, document))
+      const landed = await this.landOnce(ask, askOf(project, document))
       if (landed) return landed
     }
     return { status: 'wait', for: 'held' }
   }
 
   /** Null: somebody saved the document meanwhile, and it is to be read again */
-  private async landOnce(
-    ask: LandAsk,
-    project: Project,
-    document: BundleDocument,
-  ): Promise<Landed | null> {
-    const { projectId, workId } = ask
-    const { copies, marks, writer } = this.parts
-    const { path } = document
-    let written: Answer<Landed> | Written | null
-    try {
-      written = await writer.locked(path, () => this.write(ask, askOf(project, document)))
-    } catch (error) {
-      // only what comes before the write rejects
+  private async landOnce(asked: LandAsk, ask: StandingAsk): Promise<Landed | null> {
+    const { writer } = this.parts
+    const { path } = ask.document
+    // only what comes before the write rejects
+    const untouched = (error: unknown): Answer<Landed> => {
       this.deps.log('[bundle] a document could not be changed', error)
-      return failed('the document could not be written')
+      return { answer: failed('the document could not be written') }
     }
-    if (!written) return null
-    if ('answer' in written) return written.answer
+    const drafted = await this.draft(asked, ask).catch(untouched)
+    if ('answer' in drafted) return drafted.answer
+    return writer.inTurn(path, async () => {
+      const written = await writer
+        .locked(path, () => this.write(asked, ask, drafted))
+        .catch(untouched)
+      if (!written) return null
+      return 'answer' in written ? written.answer : this.landed(asked, ask, written)
+    })
+  }
 
+  /** After the lock was let go. Null as for `landOnce` */
+  private async landed(
+    { workId }: LandAsk,
+    ask: StandingAsk,
+    written: Written,
+  ): Promise<Landed | null> {
+    const { copies, marks, writer } = this.parts
+    const { projectId, document } = ask
     const { run, hash } = written
-    const shown = await writer.showAnew(path, hash)
-    const held =
-      shown.stuck && !shown.overwritten && (await this.takeOut(project, document, written))
+    const shown = await writer.showAnew(document.path, hash)
+    const held = shown.stuck && !shown.overwritten && (await this.takeOut(ask, written))
     // the text of a save is from before: nothing of this run is in the document
     const isIn = !shown.overwritten && !held
     await (isIn ? copies.finish(projectId, run) : copies.drop(projectId, run))
-    marks.changed(path)
+    marks.changed(document.path)
     if (held && held !== 'overwritten') return held
     if (!isIn) return null
     await followKept(this.deps, projectId, run.path, run.moved)
@@ -205,13 +226,12 @@ export class Revisions {
    * they had come a moment later. Null when nobody did
    */
   private async takeOut(
-    project: Project,
-    document: BundleDocument,
+    ask: StandingAsk,
     { run, hash }: Written,
   ): Promise<Landed | 'overwritten' | null> {
-    const { path } = document
-    const why = await standing(this.deps, askOf(project, document))
-    const before = why && (await this.parts.copies.bytesOf(project.id, run))
+    const { path } = ask.document
+    const why = await standing(this.deps, ask)
+    const before = why && (await this.parts.copies.bytesOf(ask.projectId, run))
     if (!before) return null
     const put = await this.parts.writer.putBack(path, hash, before)
     if (put === 'failed') return null
@@ -248,27 +268,52 @@ export class Revisions {
     return doneWith(landing, relPath)
   }
 
-  /**
-   * Inside the document's write lock. Null: it changed meanwhile, and is to be read again. The
-   * record of a run that was written is finished by the caller
-   */
-  private async write(asked: LandAsk, ask: StandingAsk): Promise<Answer<Landed> | Written | null> {
-    const { projectId, document } = ask
-    const { path, relPath, ext } = document
+  /** What there is to say before anything is worked out or written, or null */
+  private async answerBefore(asked: LandAsk, ask: StandingAsk): Promise<Answer<Landed> | null> {
     const before = await this.before(asked, ask)
     if (before) return { answer: before }
     const why = await standing(this.deps, ask)
-    if (why) return { answer: await this.refusal(path, why) }
-    const now = await readWithHash(path)
-    if (!now) return { answer: await this.refusal(path, 'locked') }
+    return why && { answer: await this.refusal(ask.document.path, why) }
+  }
 
-    const { base, changes, summary, workId } = asked
+  /** The changes in the document as it is now. Only its reading takes the write lock */
+  private async draft(asked: LandAsk, ask: StandingAsk): Promise<Answer<Landed> | Drafted> {
+    const { writer } = this.parts
+    const { path, ext } = ask.document
+    const now = await writer.inTurn(path, () =>
+      writer.locked(
+        path,
+        async () => (await this.answerBefore(asked, ask)) ?? (await readWithHash(path)),
+      ),
+    )
+    if (!now) return { answer: await this.refusal(path, 'locked') }
+    if ('answer' in now) return now
+    const { base, changes } = asked
     const revised = await this.deps.reviser.revise({ ext, base, now: now.bytes, changes })
+    if (revised.status === 'ok' || revised.status === 'nothing') return { now, revised }
     if (revised.status === 'refused') return { answer: await this.refusal(path, revised.why) }
-    if (revised.status !== 'ok' && revised.status !== 'nothing') {
-      this.logUnfit(revised)
-      return { answer: failed('the changes do not fit the document') }
-    }
+    this.logUnfit(revised)
+    return { answer: failed('the changes do not fit the document') }
+  }
+
+  /**
+   * Inside the document's write lock. Null: it is not the version of the draft any more. The
+   * record of a run that was written is finished by the caller
+   */
+  private async write(
+    asked: LandAsk,
+    ask: StandingAsk,
+    { now, revised }: Drafted,
+  ): Promise<Answer<Landed> | Written | null> {
+    const { projectId, document } = ask
+    const { path, relPath } = document
+    const answer = await this.answerBefore(asked, ask)
+    if (answer) return answer
+    const hash = await this.deps.reader.hashOf(path)
+    if (hash === null) return { answer: await this.refusal(path, 'locked') }
+    if (hash !== now.hash) return null
+
+    const { summary, workId } = asked
     const isWritten = revised.status === 'ok'
     const left = revised.left.map(storedLeft)
     const hashes = { beforeHash: now.hash, afterHash: isWritten ? revised.afterHash : now.hash }
@@ -318,24 +363,41 @@ export class Revisions {
     if (!project) return { status: 'missing' }
     const document = await this.documentAt(project.root, named)
     if (!document) return { status: 'refused', why: 'gone' }
-    return this.parts.writer.inTurn(document.path, () =>
-      this.takeOnce(askOf(project, document), runId, leftId),
-    )
+    for (let tries = 0; tries < TRIES; tries++) {
+      const taken = await this.takeOnce(askOf(project, document), runId, leftId)
+      if (taken) return taken
+    }
+    return { status: 'refused', why: 'changed-since' }
   }
 
-  private async takeOnce(ask: StandingAsk, runId: string, leftId: string): Promise<TakeLeftResult> {
+  /** Null as for `landOnce` */
+  private async takeOnce(
+    ask: StandingAsk,
+    runId: string,
+    leftId: string,
+  ): Promise<TakeLeftResult | null> {
+    const { writer } = this.parts
+    const { path } = ask.document
+    const untouched = (error: unknown): Answer<TakeLeftResult> => {
+      this.deps.log('[bundle] a place could not be changed', error)
+      return refusedFor('write-failed')
+    }
+    const drafted = await this.draftLeft(ask, runId, leftId).catch(untouched)
+    if ('answer' in drafted) return drafted.answer
+    return writer.inTurn(path, async () => {
+      const written = await writer
+        .locked(path, () => this.writeLeft(ask, runId, drafted))
+        .catch(untouched)
+      if (!written) return null
+      return 'answer' in written ? written.answer : this.tookLeft(ask, written)
+    })
+  }
+
+  /** After the lock was let go */
+  private async tookLeft(ask: StandingAsk, { run, hash }: Written): Promise<TakeLeftResult> {
     const { copies, marks, writer } = this.parts
     const { projectId } = ask
     const { path, relPath } = ask.document
-    let written: Answer<TakeLeftResult> | Written
-    try {
-      written = await writer.locked(path, () => this.writeLeft(ask, runId, leftId))
-    } catch (error) {
-      this.deps.log('[bundle] a place could not be changed', error)
-      return { status: 'refused', why: 'write-failed' }
-    }
-    if ('answer' in written) return written.answer
-    const { run, hash } = written
     const shown = await writer.showAnew(path, hash)
     await (shown.overwritten ? copies.drop(projectId, run) : copies.finish(projectId, run))
     marks.changed(path)
@@ -344,36 +406,73 @@ export class Revisions {
     return { status: 'ok', ...(shown.stuck && { reopen: 'stuck' as const }) }
   }
 
-  /** Inside the document's write lock. The record of the new run is finished by the caller */
-  private async writeLeft(
+  /** A place that is left still, in a document that may be written now */
+  private async leftOf(
     ask: StandingAsk,
     runId: string,
     leftId: string,
-  ): Promise<Answer<TakeLeftResult> | Written> {
+  ): Promise<Answer<TakeLeftResult> | { from: StoredRun; left: Takeable; joins: boolean }> {
     const { projectId, root, document } = ask
-    const { path, relPath, ext } = document
-    const { copies, marks, writer } = this.parts
     const why = await standing(this.deps, ask)
     if (why) return refusedFor(why)
-    const { runs } = await marks.recordsOf(projectId, root, relPath)
+    const { runs } = await this.parts.marks.recordsOf(projectId, root, document.relPath)
     const index = runs.findIndex(({ id }) => id === runId)
     const from = runs[index]
     const left = from?.ai?.left.find(({ id }) => id === leftId)
     if (!from || !left?.take) return { answer: { status: 'nothing' } }
-    const copy = await copies.bytesOf(projectId, from)
-    if (!copy) return refusedFor('no-copy')
-    const now = await readWithHash(path)
-    if (!now) return refusedFor('locked')
+    const joins = !runs.slice(0, index).some(hasChanged)
+    return { from, left: { ...left, take: left.take }, joins }
+  }
 
-    const taken = await this.taken(ext, copy, now.bytes, { ...left, take: left.take })
+  /** The text in the document as it is now. Only its reading takes the write lock */
+  private async draftLeft(
+    ask: StandingAsk,
+    runId: string,
+    leftId: string,
+  ): Promise<Answer<TakeLeftResult> | DraftedLeft> {
+    const { copies, writer } = this.parts
+    const { path, ext } = ask.document
+    const read = await writer.inTurn(path, () =>
+      writer.locked(path, async () => {
+        const found = await this.leftOf(ask, runId, leftId)
+        if ('answer' in found) return found
+        const copy = await copies.bytesOf(ask.projectId, found.from)
+        if (!copy) return refusedFor('no-copy')
+        const now = await readWithHash(path)
+        return now ? { left: found.left, copy, now } : refusedFor('locked')
+      }),
+    )
+    if ('answer' in read) return read
+    const { left, copy, now } = read
+    const taken = await this.taken(ext, copy, now.bytes, left)
+    if ('reads' in taken || taken.status === 'ok') return { left, now, taken }
+    if (taken.status === 'refused') return refusedFor(taken.why)
+    this.logUnfit(taken)
+    return refusedFor('check-failed')
+  }
+
+  /**
+   * Inside the document's write lock. Null as for `write`. The record of the new run is finished
+   * by the caller
+   */
+  private async writeLeft(
+    ask: StandingAsk,
+    runId: string,
+    { left, now, taken }: DraftedLeft,
+  ): Promise<Answer<TakeLeftResult> | Written | null> {
+    const { projectId, document } = ask
+    const { path, relPath } = document
+    const { copies, writer } = this.parts
+    const leftId = left.id
+    const found = await this.leftOf(ask, runId, leftId)
+    if ('answer' in found) return found
+    const { from, joins } = found
+    const hash = await this.deps.reader.hashOf(path)
+    if (hash === null) return refusedFor('locked')
+    if (hash !== now.hash || found.left.now !== left.now) return null
     if ('reads' in taken) {
       await copies.changeLeft(projectId, from, leftId, taken.reads)
       return taken.reads ? refusedFor('changed-since') : { answer: { status: 'ok' } }
-    }
-    if (taken.status !== 'ok') {
-      if (taken.status === 'refused') return refusedFor(taken.why)
-      this.logUnfit(taken)
-      return refusedFor('check-failed')
     }
     const run = await copies.begin(projectId, {
       path: relPath,
@@ -384,28 +483,25 @@ export class Revisions {
       places: taken.made,
       moved: taken.moved,
       ai: { summary: from.ai!.summary, left: [] },
-      takes: { run: runId, left: leftId, joins: !runs.slice(0, index).some(hasChanged) },
+      takes: { run: runId, left: leftId, joins },
     })
     if (!run) return refusedFor('no-copy')
     const after = { bytes: taken.after, hash: taken.afterHash }
     const replaced = await writer.replace(ask, now.hash, after)
     if (!replaced.written) {
       await this.letGo(projectId, run, replaced)
-      return refusedFor(replaced.why)
+      return replaced.why === 'changed-since' ? null : refusedFor(replaced.why)
     }
     return { run, hash: after.hash }
   }
 
-  /**
-   * The document with a left text in it. `reads`: the place as it is now, when that is not what
-   * the person was shown; null when it says what the AI wanted already.
-   */
+  /** The document with a left text in it */
   private async taken(
     ext: string,
     copy: Uint8Array,
     now: Uint8Array,
-    left: StoredLeft & { take: NonNullable<StoredLeft['take']> },
-  ): Promise<Revised | { reads: StoredLeft | null }> {
+    left: Takeable,
+  ): Promise<Revised | Taken> {
     const { reviser } = this.deps
     const { take } = left
     const revised = await reviser.revise({ ext, base: copy, now, changes: [take.change] })
