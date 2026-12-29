@@ -7,7 +7,7 @@
  */
 
 import type { PiiKind } from './detectors-ko'
-import type { PseudonymVault } from './vault'
+import { canonicalKey, type PseudonymVault } from './vault'
 
 export type LocalCalcQuery =
   | { op: 'age'; tag: string; asOf?: string }
@@ -66,7 +66,12 @@ export function evaluatePrivateField(
       const a = vault.resolve(query.tagA)
       const b = vault.resolve(query.tagB)
       if (!a || !b) return { ok: false, error: 'one or both tags are unknown' }
-      return { ok: true, value: a.value.trim() === b.value.trim() }
+      return {
+        ok: true,
+        value:
+          a.value.trim() === b.value.trim() ||
+          (a.kind === b.kind && canonicalKey(a.kind, a.value) === canonicalKey(b.kind, b.value)),
+      }
     }
     case 'count': {
       const items = vault.listMarkers()
