@@ -283,6 +283,23 @@ function stripBomAndControlChars(text) {
   return withoutBom.replace(UNSAFE_CONTROL_RE, '').replace(/\r\n?/g, '\n')
 }
 
+/**
+ * The text of an imported file: UTF-16 when it says so, UTF-8 when the bytes are valid UTF-8,
+ * otherwise the Korean Windows encoding, which older Korean services and programs write.
+ */
+function decodeImportBytes(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  for (const encoding of ['utf-8', 'euc-kr']) {
+    try {
+      return new TextDecoder(encoding, { fatal: true }).decode(bytes)
+    } catch {
+      // Not in this encoding.
+    }
+  }
+  return new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+}
+
 function decodeImportInput(input, options = {}) {
   const maxBytes = resolveLimit(options.maxBytes, MAX_IMPORT_BYTES)
   const maxEntries = resolveLimit(options.maxEntries, MAX_IMPORT_ENTRIES)
@@ -300,7 +317,7 @@ function decodeImportInput(input, options = {}) {
         actualBytes,
       }
     }
-    rawText = new TextDecoder('utf-8', { fatal: false }).decode(input)
+    rawText = decodeImportBytes(input)
   } else if (typeof input === 'string') {
     actualBytes = utf8ByteLength(input)
     if (actualBytes > maxBytes) {
