@@ -1,8 +1,9 @@
 import type { Lang } from '@genoffice/i18n'
+import { createTauriMobileTransport } from '@genoffice/mobile-bridge/transport'
 import { DeviceInputEventType } from '@univerjs/engine-render'
 import type { WorkbookFile } from '../../../../../../sheets/src/shared/desktop-api'
 import { disposeFormulaStreamHold } from '../../../../../../sheets/src/renderer/formula-stream-hold'
-import { setModuleLang } from '../../../../../../sheets/src/renderer/i18n/locale'
+import { setModuleLang, t } from '../../../../../../sheets/src/renderer/i18n/locale'
 import {
   applyUniverLocale,
   univerLocaleFor,
@@ -21,8 +22,8 @@ import { installPinchZoom } from './pinchZoom'
 import { installSheetWheelScroll } from './wheelScroll'
 import { installConditionalFormatPaint } from './conditionalFormatPaint'
 import { installViewportStreaming, openLazyWorkbookOnPhone, type SheetView } from './lazyWorkbook'
-import { pcUniverSync } from './pcGridModules'
-import { installNoAutoFillOptions } from './autoFillOptions'
+import { pcPasteSpecial, pcUniverSync } from './pcGridModules'
+import { installNoOptionButtons } from './autoFillOptions'
 import { installSheetPictures } from './sheetPictures'
 import { installEditJournal } from '../journal/editJournal'
 import { createDoubleTapEdit } from './doubleTapEdit'
@@ -122,6 +123,8 @@ export interface MobileGrid {
   dispose(): void
 }
 
+const transport = createTauriMobileTransport()
+
 let liveGrid: MobileGrid | null = null
 
 /**
@@ -141,7 +144,15 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
   document.body.appendChild(element)
   // before Univer, whose shortcuts listen on the window too
   const iosTyping = installIosTyping()
-  const runtime = createMobileUniver({ container: element, darkMode: options.darkMode })
+  const runtime = createMobileUniver({
+    container: element,
+    darkMode: options.darkMode,
+    clipboard: {
+      readText: () => transport.invoke<string>('mobile_clipboard_text', { text: null }),
+      rowsOf: pcPasteSpecial.parseClipboardText,
+      onNothing: () => notice(t('dlgPasteSpecialNothing')),
+    },
+  })
   iosTyping.attach(runtime)
   // Sheet plugins start with the first workbook unit, and the installers below
   // resolve their services; the desktop boots on a blank workbook the same way
@@ -161,8 +172,8 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
   const disposeWheel = installSheetWheelScroll(element, runtime)
   // The rendered sheet's pictures, read-only (decision 0194 narrowed: no charts or shapes).
   const pictures = installSheetPictures(runtime, lazyWorkbookRef)
-  // Univer's desktop fill-options button: off screen and too small on the phone.
-  const disposeAutoFillOptions = installNoAutoFillOptions(runtime)
+  // Univer's desktop fill-options and paste-options buttons: too small on the phone, and in the way.
+  const disposeAutoFillOptions = installNoOptionButtons(runtime)
   let lastNotice: string | null = null
   const notice = (message: string) => {
     lastNotice = message

@@ -19,6 +19,7 @@ interface FakeCell {
 
 function fakeGrid(cell: FakeCell, editorText = '', typing = false) {
   const endEditingAsync = vi.fn(async () => true)
+  const isCellEditing = vi.fn(() => false)
   const grid = {
     element: document.createElement('div'),
     typing: () => typing,
@@ -43,12 +44,13 @@ function fakeGrid(cell: FakeCell, editorText = '', typing = false) {
       univerAPI: {
         getActiveWorkbook: () => ({
           endEditingAsync,
+          isCellEditing,
           getSheetBySheetId: () => ({ getRange: () => ({ getCellData: () => cell }) }),
         }),
       },
     },
   } as unknown as MobileGrid
-  return { grid, endEditingAsync }
+  return { grid, endEditingAsync, isCellEditing }
 }
 
 let root: Root | null = null
@@ -159,6 +161,30 @@ describe('the keyboard bar', () => {
     render(grid)
     press(button('cancel'))
     expect(endEditingAsync).toHaveBeenCalledWith(false)
+  })
+
+  it.each([
+    [
+      'puts the keyboard away on a phone on its side, where it covers the sheet',
+      true,
+      false,
+      false,
+    ],
+    ['keeps it there when the text was refused', true, true, true],
+    ['keeps it for the next cell where the sheet can be seen', false, false, true],
+  ])('confirm %s', async (_name, short, refused, focused) => {
+    // what is left of the window above the keyboard (useViewportLayout)
+    vi.stubGlobal('innerHeight', short ? 200 : 480)
+    const { grid, isCellEditing } = fakeGrid({})
+    isCellEditing.mockReturnValue(refused)
+    render(grid)
+    press(button('confirm'))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+    vi.unstubAllGlobals()
+    document.documentElement.removeAttribute('data-short')
+    expect(document.activeElement === editorInput).toBe(focused)
   })
 
   it('a number cell opens on the numeric keyboard; [123] switches back and forth', () => {

@@ -99,6 +99,10 @@ export interface PcFunctionRegistryProbe {
   installSupportedFunctionProbe(runtime: UniverRuntime): Disposable
 }
 
+export interface PcPasteSpecial {
+  parseClipboardText(text: string): string[][]
+}
+
 export interface PcFormulaNewlineDisplay {
   installFormulaNewlineDisplay(runtime: UniverRuntime): Disposable
 }
@@ -180,6 +184,13 @@ export const pcFunctionRegistryProbe = single(
     { eager: true },
   ),
   'function-registry-probe.ts',
+)
+
+export const pcPasteSpecial = single(
+  import.meta.glob<PcPasteSpecial>('../../../../../../sheets/src/renderer/paste-special.ts', {
+    eager: true,
+  }),
+  'paste-special.ts',
 )
 
 export const pcFormulaNewlineDisplay = single(

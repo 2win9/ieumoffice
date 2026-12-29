@@ -25,7 +25,7 @@ import {
 import { SheetSkeletonManagerService, getCoordByOffset } from '@univerjs/sheets-ui'
 import type { UniverRuntime } from '../../../../../../sheets/src/renderer/univer-state'
 import { LONG_PRESS_MS, PressTracker, TAP_SLOP_PX, isLongPress, isTap } from './gestureJudge'
-import { decideHandleGuard, reachPoints, type HandleGuard } from './handleGuard'
+import { decideHandleGuard, dotPoints, reachPoints, type HandleGuard } from './handleGuard'
 import { isHeaderLineSelected, type HeaderAxis } from './headerMenu'
 import { isCellInSelection, isOneCellSelected, selectCell } from './cellSelection'
 import { capturePressSelection, restorePressSelection, type PressSelection } from './pressSelection'
@@ -152,9 +152,16 @@ interface PressGuardResult {
   readonly handleGrabbed: boolean
   /** A handle lies right under the finger, so Univer would not give the press to the cell there. */
   readonly handleUnder: boolean
+  /** The finger is on the dot of a handle, not only within its reach: it is there to drag. */
+  readonly onDot: boolean
 }
 
-const NO_GUARD: PressGuardResult = { switchedOff: [], handleGrabbed: false, handleUnder: false }
+const NO_GUARD: PressGuardResult = {
+  switchedOff: [],
+  handleGrabbed: false,
+  handleUnder: false,
+  onDot: false,
+}
 
 /** One cell and nothing else: what a tap picks, and what the second of two taps opens. */
 interface TappedCell {
@@ -165,7 +172,7 @@ interface TappedCell {
 /**
  * Decides the press's handle guard and switches the losing objects off.
  * Returns the objects to switch back on when the finger lifts, and whether
- * the press landed on a selection handle (so cell long-press stays quiet).
+ * the press landed on the dot of a selection handle (so cell long-press stays quiet).
  * The second tap of two is for the cell: it never takes a handle.
  */
 function guardPress(
@@ -189,19 +196,23 @@ function guardPress(
   const { x, y } = canvasOffset(parts, clientX, clientY)
   // Look past the freeze bars for a handle within reach.
   setEvented(freeze, false)
-  const isHandle = ([px, py]: [number, number]) =>
-    objectKey(scene.pick(Vector2.FromArray([px, py]))).startsWith(FILL_HANDLE_PREFIX)
+  const keyAt = ([px, py]: [number, number]) => objectKey(scene.pick(Vector2.FromArray([px, py])))
+  const isHandle = (point: [number, number]) => keyAt(point).startsWith(FILL_HANDLE_PREFIX)
   let handleUnder: boolean
   let handleNear: boolean
+  let onDot: boolean
   try {
-    handleUnder = isHandle([x, y])
+    const under = keyAt([x, y])
+    handleUnder = under.startsWith(FILL_HANDLE_PREFIX)
     handleNear = handleUnder || reachPoints(x, y).some(isHandle)
+    // The dot is in the middle of what can be touched of it.
+    onDot = handleUnder && dotPoints(x, y).every((point) => keyAt(point) === under)
   } finally {
     setEvented(freeze, true)
   }
   if (secondTap) {
     setEvented(handles, false)
-    return { switchedOff: handles, handleGrabbed: false, handleUnder }
+    return { switchedOff: handles, handleGrabbed: false, handleUnder, onDot: false }
   }
   const guard: HandleGuard = decideHandleGuard({
     clientX,
@@ -210,11 +221,11 @@ function guardPress(
   })
   if (guard === 'freeze-off') {
     setEvented(freeze, false)
-    return { switchedOff: freeze, handleGrabbed: true, handleUnder }
+    return { switchedOff: freeze, handleGrabbed: true, handleUnder, onDot }
   }
   if (guard === 'handles-off') {
     setEvented(handles, false)
-    return { switchedOff: handles, handleGrabbed: false, handleUnder }
+    return { switchedOff: handles, handleGrabbed: false, handleUnder, onDot: false }
   }
   return NO_GUARD
 }
@@ -234,9 +245,11 @@ export function installGestureLayer(
   let longPressFired = false
   // Per-press guards shared between the long-press timer and Android WebView's
   // native `contextmenu` event so one press never opens the menu twice and a
-  // fill/selection handle grab never triggers the menu.
+  // press on the dot of a selection handle never triggers the menu. The rest of
+  // a handle covers most of an ordinary cell: held still there, the cell is meant.
   let menuOpenedInPress = false
   let handleGrabbedInPress = false
+  let onDotInPress = false
   let handleUnderPress = false
   let longPressBlockedInPress = false
   // Android WebView can emit `pointercancel` right before `contextmenu` for a
@@ -323,6 +336,7 @@ export function installGestureLayer(
     longPressFired = false
     menuOpenedInPress = false
     handleGrabbedInPress = false
+    onDotInPress = false
     longPressBlockedInPress = false
     cancelledSuppressContextMenu = false
     tracker.down(event.clientX, event.clientY, now())
@@ -332,13 +346,14 @@ export function installGestureLayer(
       const guarded = guardPress(runtime, event.clientX, event.clientY, tracker.lastDoubleTap)
       switchedOff = guarded.switchedOff
       handleGrabbedInPress = guarded.handleGrabbed
+      onDotInPress = guarded.onDot
       handleUnderPress = guarded.handleUnder
     } catch {
       switchedOff = []
       handleGrabbedInPress = false
       handleUnderPress = false
     }
-    if (handleGrabbedInPress || options.isCellEditing?.()) return
+    if (onDotInPress || options.isCellEditing?.()) return
 
     if (!options.isViewMode()) {
       let foundHeader: ReturnType<typeof headerLineAt>
@@ -391,7 +406,9 @@ export function installGestureLayer(
       menuOpenedInPress = true
       if (wasSelected) putBack()
       options.onCellLongPress?.(cell.row, cell.column, wasSelected)
-      if (wasSelected) putBackSoon(KEEP_AFTER_LONG_PRESS_MS)
+      // The handle Univer took is still held: lifting it would bring back the cell it belongs to.
+      if (!wasSelected && handleGrabbedInPress) keptSelection = capturePressSelection(runtime)
+      if (keptSelection) putBackSoon(KEEP_AFTER_LONG_PRESS_MS)
     })
   }
 
@@ -399,8 +416,7 @@ export function installGestureLayer(
     if (options.isCellEditing?.()) return
     const pointerType = (event as MouseEvent & { pointerType?: string }).pointerType
     if (
-      (pointerId !== null &&
-        (menuOpenedInPress || handleGrabbedInPress || longPressBlockedInPress)) ||
+      (pointerId !== null && (menuOpenedInPress || onDotInPress || longPressBlockedInPress)) ||
       cancelledSuppressContextMenu ||
       (longPressFired && pointerType === 'touch')
     ) {
@@ -520,8 +536,7 @@ export function installGestureLayer(
   }
   const onCancel = (event: PointerEvent) => {
     if (event.pointerId !== pointerId) return
-    cancelledSuppressContextMenu =
-      menuOpenedInPress || handleGrabbedInPress || longPressBlockedInPress
+    cancelledSuppressContextMenu = menuOpenedInPress || onDotInPress || longPressBlockedInPress
     if (longPressFired) {
       suppressNextClickUntil = now() + 450
       if (menuOpenedInPress) putBackSoon()

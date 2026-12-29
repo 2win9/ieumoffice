@@ -441,6 +441,9 @@ export async function runCellMenuAction(
     params = cellsCommandParams('insert', 'entire-row', range)
   } else if (range && action === 'insertCol') {
     params = cellsCommandParams('insert', 'entire-column', range)
+  } else if (action === 'paste') {
+    // Univer's permission check reads `params.value` and throws when there are no params.
+    params = {}
   }
   try {
     return (await runtime.univerAPI.executeCommand(id, params)) === true
