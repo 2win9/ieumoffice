@@ -95,6 +95,21 @@ describe('a document that is changed', () => {
     ])
   })
 
+  it('says that a new web address cannot be written, and takes the rest without it', async () => {
+    const { model, outcome, lines } = await runEdit(
+      mdFile('# Plan', '', 'Lunch is a box.'),
+      [
+        finish({ after: 2, add: ['See https://menu.example/today'] }),
+        finish({ after: 2, add: ['See the menu.'] }),
+        say('ok'),
+      ],
+      { job: editJob('md') },
+    )
+    expect(toolOutputs(model.requests[1])[0]).toContain('a web address or a link that is not in')
+    expect(outcome).toMatchObject({ kind: 'changed' })
+    expect(await lines()).toContain('See the menu.')
+  })
+
   it('says which earlier change a new one does not go with', async () => {
     const ok = { status: 'ok', after: PLAN, afterHash: 'h', made: [], left: [], moved: [] } as const
     const { model, drafts } = await runEdit(

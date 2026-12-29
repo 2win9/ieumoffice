@@ -1,7 +1,7 @@
 import type { AgentToolCall, AgentToolDef, ToolExecution } from '@genoffice/agent-core'
 import type { CannotChange, WorkStop } from '@genoffice/project-store/work-api'
 import type { Reviser } from '../../bundle/revise/reviser'
-import type { Change, DocumentView, Revised } from '../../bundle/revise/types'
+import { LINK_ADDED, type Change, type DocumentView, type Revised } from '../../bundle/revise/types'
 import { fenced } from '../blocks'
 import { failedStop } from '../stops'
 import type { DocumentJob, DocumentWriter, MadeFile } from '../types'
@@ -247,7 +247,9 @@ function editorOf(
         case 'check-failed':
           if (++unproven >= MOST_UNPROVEN) throw new BuildFailed(result.why)
           return refuse(
-            'Nothing of this call was kept: the app could not prove that only these places would change. Send fewer changes at once, or say it in another way.',
+            result.why === LINK_ADDED
+              ? 'Nothing of this call was kept: it holds a web address or a link that is not in the document, so send it again without that.'
+              : 'Nothing of this call was kept: the app could not prove that only these places would change. Send fewer changes at once, or say it in another way.',
           )
         case 'invalid': {
           const reasons = result.why.map(({ change: n, reason }) => {
