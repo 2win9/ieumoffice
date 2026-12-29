@@ -4717,6 +4717,9 @@ function buildScatterNode(
     model.catAxis?.min == null,
     model.catAxis?.max == null,
     true,
+    undefined,
+    false,
+    model.catAxis?.majorUnit,
   )
   const yTicksR = ppTicks(
     model.valAxis?.min ?? yMin - (yMin < 0 ? yPad : 0),
@@ -4724,6 +4727,9 @@ function buildScatterNode(
     model.valAxis?.min == null,
     model.valAxis?.max == null,
     true,
+    undefined,
+    false,
+    model.valAxis?.majorUnit,
   )
 
   const pad = Math.max(4, box.w * 0.01)
