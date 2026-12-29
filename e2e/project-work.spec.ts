@@ -222,7 +222,7 @@ test.describe.serial('one app', () => {
     await test.step('home counts them, and the tab is marked while it is not looked at', async () => {
       await page.locator('.tab-bar .tab-home').click()
       const line = page.locator('.projects-row', { hasText: NAME }).locator('.projects-row-count')
-      await expect(line).toContainText('쓰는 중 2')
+      await expect(line).toContainText('진행 중 2')
       await expect(line).toContainText('새 문서')
     })
 
@@ -590,8 +590,8 @@ test('the app ends in the middle, twice', async () => {
       await expect.poll(async () => (await boxesOf(app)).length).toBe(1)
       const [box] = await boxesOf(app)
       expect(box).toEqual({
-        message: '문서를 아직 쓰고 있습니다.',
-        buttons: ['멈추고 닫기', '계속 쓰기'],
+        message: '맡긴 문서가 아직 끝나지 않았습니다.',
+        buttons: ['멈추고 닫기', '계속하기'],
       })
       expect(ai.underWay()).toEqual([second])
       const gone = app.waitForEvent('close')

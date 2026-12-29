@@ -60,7 +60,7 @@ export const en = {
   leftPlaces: '{count, plural, one {# place} other {# places}} not put in',
   madeCopied: 'Made from a copy of {name}',
 
-  referenceLead: 'Neither aligning nor AI changes them.',
+  referenceLead: 'Aligning never changes them. AI does only after you start it in a plan.',
   sourceChanged: '{name} has changed since',
   sourcesChanged: '{count, plural, one {# source has} other {# sources have}} changed since',
   keepAsIs: 'Leave as it is',

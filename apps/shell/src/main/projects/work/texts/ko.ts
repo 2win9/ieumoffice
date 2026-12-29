@@ -26,11 +26,11 @@ export const ko: WorkTexts = {
     reflectMany: '자료 {count}개에서 바뀐 내용을 반영',
   },
   shell: {
-    closingMessage: '문서를 아직 쓰고 있습니다.',
+    closingMessage: '맡긴 문서가 아직 끝나지 않았습니다.',
     closingDetail:
       '문서 {count}개가 남았습니다. 지금 닫으면 멈추고, 다음에 열 때 이어서 할 수 있습니다.',
     stopAndClose: '멈추고 닫기',
-    keepWriting: '계속 쓰기',
+    keepWriting: '계속하기',
     notifyAsking: '{name}에 물어볼 것이 있습니다.',
     notifyStopped: '멈춘 문서: {names}',
     notifyFinished: '새 문서를 모두 만들었습니다: {names}',

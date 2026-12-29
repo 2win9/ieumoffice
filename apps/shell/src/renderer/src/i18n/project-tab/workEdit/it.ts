@@ -64,7 +64,8 @@ export const it = {
   leftPlaces: '{count, plural, one {# punto non inserito} other {# punti non inseriti}}',
   madeCopied: 'Creato da una copia di {name}',
 
-  referenceLead: 'Né l’uniformazione né l’IA li modificano.',
+  referenceLead:
+    'L’uniformazione non li modifica mai. L’IA li modifica solo dopo che premi [Inizia] in un piano.',
   sourceChanged: '{name} è cambiato da allora',
   sourcesChanged:
     '{count, plural, one {# fonte è cambiata} other {# fonti sono cambiate}} da allora',

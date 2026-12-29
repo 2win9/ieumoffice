@@ -26,10 +26,10 @@ export const zhTW: WorkTexts = {
     reflectMany: '反映 {count} 份資料中的變更',
   },
   shell: {
-    closingMessage: 'AI 還在撰寫文件。',
-    closingDetail: '還剩 {count} 份文件。現在關閉會停止撰寫，下次開啟應用程式時可以繼續。',
+    closingMessage: '還有文件沒有完成。',
+    closingDetail: '還剩 {count} 份文件。現在關閉會停止處理，下次開啟應用程式時可以繼續。',
     stopAndClose: '停止並關閉',
-    keepWriting: '繼續撰寫',
+    keepWriting: '繼續處理',
     notifyAsking: '關於 {name} 有問題要問你。',
     notifyStopped: '已停止：{names}',
     notifyFinished: '新文件已全部完成：{names}',

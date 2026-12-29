@@ -28,11 +28,11 @@ export const pl: WorkTexts = {
     reflectMany: 'Uwzględnij zmiany z plików źródłowych: {count}',
   },
   shell: {
-    closingMessage: 'AI nadal pisze dokumenty.',
+    closingMessage: 'Niektóre dokumenty nie są jeszcze gotowe.',
     closingDetail:
       'Pozostałe dokumenty: {count}. Jeśli zamkniesz teraz, praca nad nimi się zatrzyma. Możesz ją wznowić po następnym otwarciu aplikacji.',
     stopAndClose: 'Zatrzymaj i zamknij',
-    keepWriting: 'Pisz dalej',
+    keepWriting: 'Pracuj dalej',
     notifyAsking: 'Są pytania do dokumentu „{name}”.',
     notifyStopped: 'Zatrzymano: {names}',
     notifyFinished: 'Wszystkie nowe dokumenty są gotowe: {names}',

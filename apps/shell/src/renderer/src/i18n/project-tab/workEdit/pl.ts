@@ -59,7 +59,8 @@ export const pl = {
   leftPlaces: 'Niewstawione miejsca: {count}',
   madeCopied: 'Powstał z kopii pliku {name}',
 
-  referenceLead: 'Ani ujednolicanie, ani AI ich nie zmienia.',
+  referenceLead:
+    'Ujednolicanie nigdy ich nie zmienia. AI zmienia je dopiero, gdy naciśniesz [Rozpocznij] w planie.',
   sourceChanged: 'Od tego czasu zmienił się plik {name}',
   sourcesChanged: 'Od tego czasu zmieniły się materiały: {count}',
   keepAsIs: 'Zostaw bez zmian',

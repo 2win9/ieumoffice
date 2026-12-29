@@ -59,7 +59,7 @@ export const ko = {
   leftPlaces: '넣지 않은 곳 {count}',
   madeCopied: '{name}을(를) 복사해 만듦',
 
-  referenceLead: '맞추기와 AI가 고치지 않습니다.',
+  referenceLead: '맞추기는 고치지 않습니다. AI는 계획에서 [시작]을 누르셔야 고칩니다.',
   sourceChanged: '{name}이(가) 그 뒤에 바뀌었습니다',
   sourcesChanged: '자료 {count}개가 그 뒤에 바뀌었습니다',
   keepAsIs: '그대로 두기',

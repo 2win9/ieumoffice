@@ -61,7 +61,8 @@ export const id = {
   leftPlaces: '{count} tempat tidak dimasukkan',
   madeCopied: 'Dibuat dari salinan {name}',
 
-  referenceLead: 'Penyelarasan dan AI tidak pernah mengubahnya.',
+  referenceLead:
+    'Penyelarasan tidak pernah mengubahnya. AI baru mengubahnya setelah Anda menekan “Mulai” di sebuah rencana.',
   sourceChanged: '{name} berubah setelah itu',
   sourcesChanged: '{count} bahan berubah setelah itu',
   keepAsIs: 'Biarkan apa adanya',

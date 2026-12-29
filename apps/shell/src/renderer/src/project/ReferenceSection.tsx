@@ -25,7 +25,7 @@ export interface ReferenceSectionProps extends Pick<
 export const shownReferences = (rows: readonly DocumentRow[]): readonly DocumentRow[] =>
   rows.slice(0, SHOWN)
 
-/** Files the documents are made from: read, never changed */
+/** The other files, read for the documents: aligning leaves them alone, AI asks first with a plan */
 export function ReferenceSection(props: ReferenceSectionProps): ReactElement {
   const { actions, aiOn } = props
   const tx = useProjectTabText('documents')

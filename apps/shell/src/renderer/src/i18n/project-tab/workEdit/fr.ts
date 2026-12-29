@@ -67,7 +67,8 @@ export const fr = {
   leftPlaces: '{count, plural, one {# endroit non inséré} other {# endroits non insérés}}',
   madeCopied: 'Créé à partir d’une copie de {name}',
 
-  referenceLead: 'Ni l’harmonisation ni l’IA ne les modifient.',
+  referenceLead:
+    'L’harmonisation ne les modifie jamais. L’IA ne les modifie que si vous appuyez sur [Commencer] dans un plan.',
   sourceChanged: '{name} a changé depuis',
   sourcesChanged: '{count, plural, one {# source a changé} other {# sources ont changé}} depuis',
   keepAsIs: 'Laisser tel quel',

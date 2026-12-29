@@ -56,7 +56,7 @@ export const zh = {
   leftPlaces: '{count} 处未写入',
   madeCopied: '由 {name} 复制修改而成',
 
-  referenceLead: '统一内容和 AI 都不会修改它们。',
+  referenceLead: '统一内容时不会修改它们。只有你在计划中点“开始”后，AI 才会修改。',
   sourceChanged: '{name} 在那之后有改动',
   sourcesChanged: '{count} 份资料在那之后有改动',
   keepAsIs: '保持原样',

@@ -31,11 +31,11 @@ export const ms: WorkTexts = {
     reflectMany: 'Terapkan perubahan daripada fail sumber: {count}',
   },
   shell: {
-    closingMessage: 'AI masih menulis dokumen.',
+    closingMessage: 'Beberapa dokumen belum siap.',
     closingDetail:
-      'Dokumen yang tinggal: {count}. Jika anda menutup sekarang, penulisannya terhenti, dan anda boleh meneruskannya apabila membuka aplikasi semula.',
+      'Dokumen yang tinggal: {count}. Jika anda menutup sekarang, kerjanya terhenti, dan anda boleh meneruskannya apabila membuka aplikasi semula.',
     stopAndClose: 'Hentikan dan tutup',
-    keepWriting: 'Terus menulis',
+    keepWriting: 'Teruskan kerja',
     notifyAsking: 'Ada soalan tentang {name}.',
     notifyStopped: 'Terhenti: {names}',
     notifyFinished: 'Semua dokumen baharu sudah dibuat: {names}',

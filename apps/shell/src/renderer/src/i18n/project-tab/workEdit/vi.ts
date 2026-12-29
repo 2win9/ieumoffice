@@ -59,7 +59,8 @@ export const vi = {
   leftPlaces: '{count} chỗ chưa đưa vào',
   madeCopied: 'Soạn từ bản sao của {name}',
 
-  referenceLead: 'Việc thống nhất và AI không bao giờ thay đổi chúng.',
+  referenceLead:
+    'Việc thống nhất không bao giờ thay đổi chúng. AI chỉ thay đổi sau khi bạn nhấn “Bắt đầu” trong một kế hoạch.',
   sourceChanged: '{name} đã thay đổi sau đó',
   sourcesChanged: '{count} tài liệu nguồn đã thay đổi sau đó',
   keepAsIs: 'Giữ nguyên',

@@ -266,7 +266,7 @@ AI 창(아홉 편집기, 프로젝트 탭)
 
 ## 문서 묶음이 지나는 길 (결정 0287)
 
-프로젝트의 문서들이 함께 쓰는 값을 한곳에 두고, 바뀌면 문서마다 옛 값을 찾아 사람이 누를 때 고친다. AI도 문서 엔진도 쓰지 않는다. 찾기와 새 바이트 만들기는 워커 스레드, 판단과 쓰기는 껍데기 앱 뒷단, 화면은 껍데기 렌더러의 프로젝트 탭이다.
+프로젝트의 문서들이 함께 쓰는 값을 한곳에 두고, 바뀌면 문서마다 옛 값을 찾아 사람이 누를 때 고친다. 맞추기에는 AI도 문서 엔진도 쓰지 않는다. 찾기와 새 바이트 만들기는 워커 스레드, 판단과 쓰기는 껍데기 앱 뒷단, 화면은 껍데기 렌더러의 프로젝트 탭이다.
 
 ```
 프로젝트 탭 (껍데기 렌더러 ?mode=project&project=<id>, src/renderer/src/project/)
@@ -281,7 +281,9 @@ apps/shell/src/main/projects/bundle/   (Electron을 가져오지 않는다)
  │   │      values/  날짜·시각·금액·글 찾기와 같은 표기로 쓰기(순수 함수)
  │   ├ suggest.ts · links.ts   되풀이되는 값, 이어진 엑셀 칸
  │   ├ for-ai.ts · proposals.ts   AI 요청에 붙일 공통 내용, AI의 제안
- │   └ aligner.ts → preview.ts · align.ts · revert.ts · standing.ts · document-write.ts · copies.ts · marks.ts
+ │   ├ aligner.ts → preview.ts · align.ts · revert.ts · standing.ts · document-write.ts · copies.ts · marks.ts
+ │   ├ revisions.ts → revise/   AI가 고친 것을 넣기, 넣지 않은 곳(아래 "있는 문서를 고칠 때")
+ │   └ freed.ts    문서가 비었을 수 있다고 알리기(저장, 탭 닫힘, AI가 끝남)
  └ on-save.ts    편집기에서 바꾼 공통 값 알아채기
 apps/shell/src/main/project-bundles.ts   탭·떼어 낸 창·복구 사본·색인·출처 기록을 이어 준다
 ```
@@ -299,7 +301,7 @@ apps/shell/src/main/project-bundles.ts   탭·떼어 낸 창·복구 사본·색
 
 되돌리기도 2·3·6·7번을 같은 코드로 지난다.
 
-**저장에서 알림 줄까지.** 편집기 일곱의 뒷단이 저장에 성공할 때마다 `noteDocumentWritten`(`packages/electron-utils`)으로 경로, 창, 자동 저장인지를 알린다. 공통 내용이 있는 프로젝트의 만드는 문서는 열 때 값이 든 문단을 메모리에 기억해 두고, 사람이 저장했거나 자동 저장된 문서를 떠날 때 다시 읽어 견준다. 말할 것이 있으면 `save-notices.ts`가 그 탭의 편집기 화면을 줄 높이만큼 내리고(`TabManager.setLineAbove`), 껍데기 화면이 빈 자리에 줄을 그린다. 편집기는 이 줄을 모른다.
+**저장에서 알림 줄까지.** 편집기 일곱의 뒷단이 저장에 성공할 때마다 `noteDocumentWritten`(`packages/electron-utils`)으로 경로, 창, 자동 저장인지를 알린다. 공통 내용이 있는 프로젝트의 만드는 문서는 열 때 값이 든 문단을 메모리에 기억해 두고, 사람이 저장했거나 자동 저장된 문서를 떠날 때 다시 읽어 견준다. 말할 것이 있으면 `save-notices.ts`가 그 탭의 편집기 화면을 줄 높이만큼 내리고(`TabManager.setLineAbove`), 껍데기 화면이 빈 자리에 줄을 그린다. 편집기는 이 줄을 모른다. 맡긴 AI가 고치는 문서의 줄(`projects/work/notices.ts`)도 이 길을 쓴다. 한 탭에는 한 줄이고 공통 값의 줄이 먼저다.
 
 **노란 표시.** 편집기가 문서를 연 뒤 `projectFolderApi.alignMarks()`로 자기 문서의 확인하지 않은 자리를 묻고, 새로 쓴 글과 앞뒤 글자로 찾아(`locateAlignMarks`, 엑셀은 칸 주소로) 자기 표시로 그린다.
 
@@ -321,8 +323,12 @@ apps/shell/src/main/projects/work/   (Electron을 가져오지 않는다)
  │   └ runs.ts · errands.ts     도는 실행, 마무리 답의 자리
  ├ runner.ts → work-loop.ts → transport.ts   문서 하나의 실행(AgentLoop)
  │   │   brief.ts · ask.ts · reading.ts       지시문, 질문 카드, 읽기 도구
- │   └ writers/                               text.ts · workbook.ts · slides.ts
- ├ landing.ts                 파일을 폴더에 놓기(writeNewDocument)
+ │   └ writers/                               text.ts · workbook.ts · slides.ts · edit.ts(있는 문서와 복사본)
+ ├ bases.ts · holds.ts · apply.ts   있는 문서의 바탕 바이트, 문서가 비기를 기다리기, 다 고친 것을 넣기
+ ├ sources.ts · source-texts.ts · source-changes.ts   문서를 만든 자료의 그때 글, 바뀌었는지, 무엇이 달라졌는지
+ ├ landing.ts                 새 파일을 폴더에 놓기(writeNewDocument)
+ ├ written.ts                 끝난 문서의 역할·재료·드라이브 표시
+ ├ notices.ts                 고치는 문서의 편집기 위 한 줄
  └ happenings.ts → conversation.ts · closing.ts   대화의 줄, 문서의 대화, 마무리 답
 apps/shell/src/main/project-work.ts   창, 변환기, 드라이브, 알림, 절전, 앱 종료를 이어 준다
 ```
@@ -337,6 +343,18 @@ apps/shell/src/main/project-work.ts   창, 변환기, 드라이브, 알림, 절�
 6. 파일의 해시를 기록에 적은 뒤 `writeNewDocument`로 폴더에 쓴다. 쓰자마자 앱이 꺼져도 다음에 켤 때 해시로 그 파일을 찾아 끝난 것으로 한다.
 7. 드라이브 표시, 최근 파일과 색인, 문서의 역할과 재료(`documentMade`)를 잇는다. 상태가 디스크에 적힌 뒤에 대화의 줄, 문서의 대화, 알림이 따라온다.
 8. 그 메시지의 문서가 모두 끝나고 답할 것이 있으면 마무리 답을 한 번 쓴다.
+
+**있는 문서를 고칠 때 (결정 0307)**
+
+1. `checkRequest`가 고치거나 복사할 문서를 디스크의 이름으로 찾고, `Revisions.mayChange`로 고칠 수 있는지 본다. 하나라도 고치는 것이면 계획이 된다. [시작]을 누르면 `mayChange`를 다시 보고, 역할을 정하지 않은 문서를 만드는 문서로 적는다(`taken-up.ts`).
+2. 자리가 나면 `holds.ts`가 문서가 비었는지 묻는다(`Revisions.heldBy`). 아니면 자리를 쓰지 않고 기다리며 다음 문서로 넘어간다. `bundle/freed.ts`가 저장·탭 닫힘·AI가 끝남을 알리면 다시 묻고, 알려 줄 것이 없는 까닭(다른 프로그램, 복구 사본)은 5초마다 묻는다.
+3. 실행을 시작하며 `bases.ts`가 지금 바이트를 `project-work/<프로젝트 id>/<일 id>.base`에 두고, `told-sources.ts`가 AI에게 줄 자료의 달라진 줄을 셈하고 드라이브 표시를 본다.
+4. `writers/edit.ts`가 두 도구를 준다. 문서를 번호 붙은 줄로 보이고(`revise/view.ts`), 바꾸기를 받을 때마다 `Reviser.revise`로 바탕에 해 본다. 읽기와 바꾸기는 맞추기와 같은 워커 스레드에서 한다(`WorkerPool` 하나를 `reader.ts`와 `reviser.ts`가 나눠 쓴다).
+5. `copy`는 이렇게 만든 바이트를 새 문서처럼 `landing.ts`로 쓴다. `edit`은 바꾸기 목록만 기록에 남기고(`ready`), 연결과 자리를 놓은 뒤 `apply.ts`가 `Revisions.land`를 부른다. 문서가 비어 있지 않으면 2번처럼 기다린다.
+6. `land`는 문서의 쓰기 잠금 안에서 지금 파일을 읽어 바탕과 짝짓고(`match.ts`, `place.ts`), 사람이 고친 곳을 빼고 새 바이트를 만들어 확인한 뒤, 사본과 기록을 남기고 `DocumentWriter.replace`로 바꿔치기한다. 바꿔치기 직전에 파일이 또 바뀌었으면 처음부터 세 번까지 다시 한다. 그 뒤 탭을 다시 연다. 일 id를 기록(`<id>.work.json`)에 남겨 두 번 넣지 않는다.
+7. `written.ts`가 읽은 자료를 재료에 더하고 `sources.ts`에 넘긴다. 프로젝트 탭이 문서를 읽을 때마다 그 자료들을 색인의 글과 견준다.
+
+형식마다 문단과 표 줄을 더하고 빼는 것은 `bundle/files/lines/`에 있다. 엑셀의 글과 숫자는 그 자리에서 바꾸고, 식·빈 칸·행은 `writers/sheet-command.ts`가 앱에 든 명령어(`sheet apply`)를 임시 폴더의 사본에 돌린 뒤 `sheet-prove.ts`가 결과를 견준다.
 
 **물음을 기다리는 실행**은 살려 둔 채 자리만 내놓는다. 답이 오면 자리가 날 때 이어 가고, 실행이 끝나 있으면 기록으로 새로 시작한다. **앱을 닫을 때**는 `ask-before-closing.ts`가 창 닫기 문지기와 `before-quit`에서 먼저 묻고, 마지막 창이 사라졌을 때 멈춘다.
 

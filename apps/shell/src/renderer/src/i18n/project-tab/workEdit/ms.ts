@@ -61,7 +61,8 @@ export const ms = {
   leftPlaces: '{count} tempat tidak dimasukkan',
   madeCopied: 'Dibuat daripada salinan {name}',
 
-  referenceLead: 'Penyelarasan dan AI tidak akan mengubahnya.',
+  referenceLead:
+    'Penyelarasan tidak akan mengubahnya. AI hanya mengubahnya selepas anda menekan “Mula” dalam sesuatu rancangan.',
   sourceChanged: '{name} berubah selepas itu',
   sourcesChanged: '{count} bahan berubah selepas itu',
   keepAsIs: 'Biarkan seadanya',

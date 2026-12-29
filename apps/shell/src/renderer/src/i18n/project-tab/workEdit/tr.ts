@@ -59,7 +59,8 @@ export const tr = {
   leftPlaces: '{count} yer eklenmedi',
   madeCopied: '{name} kopyalanarak hazırlandı',
 
-  referenceLead: 'Güncelleme ve AI bunları hiçbir zaman değiştirmez.',
+  referenceLead:
+    'Güncelleme bunları hiçbir zaman değiştirmez. AI ancak siz bir planda [Başlat] düğmesine basınca değiştirir.',
   sourceChanged: '{name} sonradan değişti',
   sourcesChanged: '{count} kaynak sonradan değişti',
   keepAsIs: 'Olduğu gibi bırak',

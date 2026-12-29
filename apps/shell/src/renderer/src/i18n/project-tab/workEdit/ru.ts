@@ -61,7 +61,8 @@ export const ru = {
   leftPlaces: 'Не внесено мест: {count}',
   madeCopied: 'Создано из копии файла {name}',
 
-  referenceLead: 'Ни обновление, ни ИИ их не меняют.',
+  referenceLead:
+    'При обновлении они никогда не меняются. ИИ меняет их, только когда вы нажмёте [Начать] в плане.',
   sourceChanged: 'Файл {name} с тех пор изменился',
   sourcesChanged: 'С тех пор изменились материалы: {count}',
   keepAsIs: 'Оставить как есть',

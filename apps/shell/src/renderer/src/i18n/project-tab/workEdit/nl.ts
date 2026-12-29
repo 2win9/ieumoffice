@@ -65,7 +65,8 @@ export const nl = {
   leftPlaces: '{count, plural, one {# plek niet ingevoegd} other {# plekken niet ingevoegd}}',
   madeCopied: 'Gemaakt van een kopie van {name}',
 
-  referenceLead: 'Bij het gelijktrekken en door AI worden ze nooit gewijzigd.',
+  referenceLead:
+    'Bij het gelijktrekken worden ze nooit gewijzigd. AI wijzigt ze pas als je in een plan op [Beginnen] klikt.',
   sourceChanged: '{name} is sindsdien gewijzigd',
   sourcesChanged: '{count, plural, one {# bron is} other {# bronnen zijn}} sindsdien gewijzigd',
   keepAsIs: 'Zo laten',

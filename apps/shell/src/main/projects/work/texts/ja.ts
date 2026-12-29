@@ -28,11 +28,11 @@ export const ja: WorkTexts = {
     reflectMany: '{count} 件の資料の変更を反映',
   },
   shell: {
-    closingMessage: 'AI がまだ文書を作成しています。',
+    closingMessage: 'まだ終わっていない文書があります。',
     closingDetail:
-      '残りの文書は {count} 件です。今閉じると作成は停止します。次にアプリを開いたときに再開できます。',
+      '残りの文書は {count} 件です。今閉じると停止します。次にアプリを開いたときに再開できます。',
     stopAndClose: '停止して閉じる',
-    keepWriting: '作成を続ける',
+    keepWriting: '作業を続ける',
     notifyAsking: '{name} について質問があります。',
     notifyStopped: '停止した文書: {names}',
     notifyFinished: '新しい文書がすべてできました: {names}',
