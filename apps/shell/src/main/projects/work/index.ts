@@ -193,14 +193,20 @@ export class ProjectWork {
       isDriveFile: (path) => this.isDriveFile(path),
       changed: deps.changed,
     })
+    const isVisible = async (projectId: ProjectId, path: string) =>
+      (await guide.aiVisibility(projectId))?.isVisible(path) ?? false
     const changes = new SourceChanges({
-      ...{ sources: this.sources, texts, reader, rootOf },
-      isVisible: async (projectId, path) =>
-        (await guide.aiVisibility(projectId))?.isVisible(path) ?? false,
+      ...{ sources: this.sources, texts, reader, rootOf, isVisible },
     })
     const mayChange = (root: string, path: string, how: 'edit' | 'copy') =>
       bundles().revisions.mayChange(root, path, how)
-    this.bases = new Bases({ dir, writeFile, rootOf, mayChange, log })
+    // `job` is as it was when its run began; a rename since is on the board
+    const pathNow = ({ projectId, id, base }: DocumentJob) =>
+      this.board.find(projectId, id)?.job.base ?? base
+    this.bases = new Bases({
+      ...{ dir, writeFile, rootOf, mayChange, isVisible, pathNow, after, log },
+      reviser: deps.reviser,
+    })
     const written = new WrittenDocuments({
       ...{ board: this.board, marks: this.marks, sources: this.sources, guide, bundles, log },
       documentWritten: deps.documentWritten,
@@ -223,6 +229,7 @@ export class ProjectWork {
           writers: withAll(deps.writers),
           make: deps.make,
           baseOf: this.bases.baseOf,
+          stillMay: this.bases.stillMay,
           reviser: deps.reviser,
         }),
         {

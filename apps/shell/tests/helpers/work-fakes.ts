@@ -241,6 +241,7 @@ export function runnerOf(
     } satisfies Record<WorkFormat, unknown>,
     make,
     baseOf: async () => ({ cannot: 'gone' }),
+    stillMay: async () => null,
     reviser: reviserOver(new SameThread()),
     ...deps,
   })

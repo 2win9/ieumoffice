@@ -148,6 +148,12 @@ export type RunOutcome =
  */
 export type BaseOf = (job: DocumentJob) => Promise<Uint8Array | { cannot: CannotChange }>
 
+/**
+ * Why a run may not go on with the bytes it began with, or null: the person may have hidden
+ * something in the document since, and those bytes still show it
+ */
+export type StillMay = (job: DocumentJob) => Promise<CannotChange | null>
+
 /** What became of the changes of one document */
 export type Applied =
   /** `path`: where the document is now, folder-relative. Nothing to change: both counts are 0 */
