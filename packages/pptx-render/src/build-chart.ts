@@ -5001,17 +5001,18 @@ function buildScatterNode(
       }
     })
     const joined = hasLine && !ser.noLine && !bubbles?.length && flat.length >= 4
+    const serLineW = ser.lineWidthPt ? Math.max(1, ptToPx(ser.lineWidthPt, vp.scale)) : lineW
     if (!bubbles?.length)
       pickLine(node, row, at, {
         line: joined,
-        widthPx: lineW,
+        widthPx: serLineW,
         markerR: showMarker ? markerR : 0,
       })
     if (joined) {
       node.polylines.push({
         points: flat,
         color,
-        widthPx: lineW,
+        widthPx: serLineW,
         ...(smooth || ser.smooth ? { smooth: true } : {}),
       })
     }
