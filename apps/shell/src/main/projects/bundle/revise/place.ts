@@ -66,11 +66,15 @@ class Placing {
     return agree ? { cell, key } : null
   }
 
-  /** Whether a row holds what it held and nothing else, its empty cells too */
+  /** Whether a row holds what it held and nothing else, its empty cells and their names too */
   private isUntouched(line: number, key: string): boolean {
-    const own = this.was.rows.get(rowKey(this.was.lines[line]!.table!))!
-    const there = new Set(this.now.rows.get(key))
-    return own.length === there.size && own.every((at) => there.has(this.match.partner(at)))
+    const was = rowKey(this.was.lines[line]!.table!)
+    const isSame = (own: readonly number[] = [], there: readonly number[] = []) =>
+      own.length === there.length && own.every((at) => there.includes(this.match.partner(at)))
+    return (
+      isSame(this.was.rows.get(was), this.now.rows.get(key)) &&
+      isSame(this.was.names.get(was), this.now.names.get(key))
+    )
   }
 
   /** The line of `now` a step is for, and whether it can be made there */

@@ -116,6 +116,14 @@ export class HangulLines {
       const cell = this.cellOf.get(node)
       if (cell) tables.set(unit.id, this.spots.get(cell)!)
     }
+    const cells = new Map(
+      Array.from(this.spots, ([{ stream, head }, spot]) => [`${stream.path} ${head.start}`, spot]),
+    )
+    for (const { unit, runs } of this.file.sources) {
+      const [run] = runs
+      const cell = run && 'fixed' in run ? run.nameOf : undefined
+      if (cell) tables.set(unit.id, cells.get(`${cell.part} ${cell.start}`)!)
+    }
     return { tables, blanks: this.blanks }
   }
 

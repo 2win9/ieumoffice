@@ -23,7 +23,7 @@ export interface BlankCell {
 
 /** What `DocumentText` leaves out and line edits need */
 export interface DocumentLines {
-  /** Unit ids of the paragraphs in table cells */
+  /** Unit ids of the paragraphs in table cells, and of the names cells have as fields */
   tables: ReadonlyMap<string, TableSpot>
   blanks: BlankCell[]
 }

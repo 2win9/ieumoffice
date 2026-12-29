@@ -77,8 +77,8 @@ export class StoryOutline {
   beginsInField = (paragraph: Elem) => this.inField.begins.has(paragraph)
   endsInField = (paragraph: Elem) => this.inField.ends.has(paragraph)
 
-  /** The innermost paragraph around a position */
-  paragraphAt(position: number): Elem | null {
+  /** The innermost element that begins at a position or before it */
+  elementAt(position: number): Elem | undefined {
     let low = 0
     let high = this.elements.length
     while (low < high) {
@@ -86,7 +86,12 @@ export class StoryOutline {
       if (this.elements[middle]!.start <= position) low = middle + 1
       else high = middle
     }
-    let element: Elem | null = this.elements[low - 1] ?? null
+    return this.elements[low - 1]
+  }
+
+  /** The innermost paragraph around a position */
+  paragraphAt(position: number): Elem | null {
+    let element = this.elementAt(position) ?? null
     while (element && (element.end <= position || element.name !== this.rules.paragraph)) {
       element = element.parent
     }
@@ -167,6 +172,8 @@ export class FileLines<File extends Parts> {
   readonly outlines: StoryOutline[]
   /** by the id of the unit */
   readonly units = new Map<string, PlacedUnit>()
+  /** the cells that have a name as fields, by the id of the unit it is */
+  private readonly named = new Map<string, { outline: StoryOutline; cell: Elem }>()
   readonly blanks: PlacedBlank[] = []
 
   constructor(
@@ -182,12 +189,24 @@ export class FileLines<File extends Parts> {
       const piece = source.runs.find((run) => 'part' in run)
       const found = piece && 'part' in piece ? byPart.get(piece.part) : undefined
       const paragraph = piece && 'part' in piece && found?.outline.paragraphAt(piece.start)
+      this.findNamed(source, byPart)
       if (!found || !paragraph) continue
       const { outline, n } = found
       const spot = { story: n, at: paragraph.end }
       this.units.set(source.unit.id, { source, outline, paragraph, spot })
     }
     this.findBlanks()
+  }
+
+  private findNamed(
+    { unit, runs }: UnitSource,
+    byPart: ReadonlyMap<string, { outline: StoryOutline }>,
+  ): void {
+    const [run] = runs
+    const place = run && 'fixed' in run ? run.nameOf : undefined
+    const outline = place && byPart.get(place.part)?.outline
+    const cell = outline?.elementAt(place!.start)
+    if (outline && cell) this.named.set(unit.id, { outline, cell })
   }
 
   private findBlanks(): void {
@@ -252,12 +271,16 @@ export class FileLines<File extends Parts> {
 
   get lines(): DocumentLines {
     const tables = new Map<string, TableSpot>()
-    for (const [id, { outline, paragraph }] of this.units) {
-      const found = outline.gridAt(outline.cellAround(paragraph))
-      if (!found) continue
+    const put = (id: string, outline: StoryOutline, cell: Elem | null) => {
+      const found = outline.gridAt(cell)
+      if (!found) return
       const { grid, row, column } = found
       tables.set(id, { n: this.numberOf(grid), row: row + 1, column })
     }
+    for (const [id, { outline, paragraph }] of this.units) {
+      put(id, outline, outline.cellAround(paragraph))
+    }
+    for (const [id, { outline, cell }] of this.named) put(id, outline, cell)
     return { tables, blanks: this.blanks.map(({ blank }) => blank) }
   }
 }
