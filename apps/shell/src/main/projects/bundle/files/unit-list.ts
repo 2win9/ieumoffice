@@ -109,6 +109,12 @@ export class UnitList {
     this.add(unitSource([{ fixed: text }], { where, manual }))
   }
 
+  /** The name a table cell has as a field; `cell`: where it is written */
+  addCellName(text: string, cell: Span): void {
+    const details = { where: { area: 'field' as const }, manual: 'field' as const }
+    this.add(unitSource([{ fixed: text, nameOf: cell }], details))
+  }
+
   /** Two or more ways to write the same content follow, each between `openBranch` and the next */
   openAlternates(): void {
     this.outer.push({ list: this.current, branches: [] })

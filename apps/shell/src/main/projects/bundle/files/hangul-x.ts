@@ -123,7 +123,9 @@ class HangulText implements XmlHandlers {
       tc: {
         open: (tag) => {
           this.rows.openCell()
-          this.addName(tag.attr('name'))
+          const name = tag.attr('name')
+          const { start, end } = tag
+          if (name && this.deleted === 0) this.list.addCellName(name, { part, start, end })
         },
         close: () => this.rows.closeCell(),
       },

@@ -38,6 +38,8 @@ export interface Line {
   unit?: TextUnit
   blank?: BlankCell
   table?: TableSpot
+  /** Where the cell is that has this name as a field: no text of its row, but it goes with it */
+  names?: TableSpot
 }
 
 export interface OpenDocument {
@@ -47,6 +49,8 @@ export interface OpenDocument {
   lines: Line[]
   /** Lines by table row, as their indexes; `rowKey` names a row */
   rows: Map<string, number[]>
+  /** The names of cells, in the same way */
+  names: Map<string, number[]>
 }
 
 export const rowKey = ({ n, row }: TableSpot): string => `${n} ${row}`
@@ -74,8 +78,10 @@ function fixedReason({ where, manual, editable }: TextUnit): ManualReason | unde
   return where.area === 'comment' || !editable ? 'format' : undefined
 }
 
-function lineOf(at: number, unit: TextUnit, table: TableSpot | undefined): Line {
+function lineOf(at: number, unit: TextUnit, spot: TableSpot | undefined): Line {
   const { where, text } = unit
+  const isName = where.area === 'field'
+  const table = isName ? undefined : spot
   const fixed = fixedReason(unit)
   const view: ViewLine = {
     at,
@@ -84,7 +90,7 @@ function lineOf(at: number, unit: TextUnit, table: TableSpot | undefined): Line 
     ...(table && { table }),
     ...(fixed && { fixed }),
   }
-  return { view, where, text, unit, ...(table && { table }) }
+  return { view, where, text, unit, ...(table && { table }), ...(isName && { names: spot }) }
 }
 
 const blankLine = (at: number, blank: BlankCell): Line => {
@@ -116,9 +122,12 @@ export function linesOf(ext: string, bytes: Uint8Array, { units }: DocumentText)
   return lines
 }
 
-export function rowsOf(lines: readonly Line[]): Map<string, number[]> {
+export function rowsOf(
+  lines: readonly Line[],
+  of: 'table' | 'names' = 'table',
+): Map<string, number[]> {
   const rows = new Map<string, number[]>()
-  lines.forEach(({ table }, n) => {
+  lines.forEach(({ [of]: table }, n) => {
     if (!table) return
     const own = rows.get(rowKey(table))
     if (own) own.push(n)
@@ -140,7 +149,7 @@ export async function openDocument(
   // hidden text would be among the lines
   if (await isHiding(ext, bytes, text)) return { refused: 'hides' }
   const lines = linesOf(ext, bytes, text)
-  return { ext, bytes, text, lines, rows: rowsOf(lines) }
+  return { ext, bytes, text, lines, rows: rowsOf(lines), names: rowsOf(lines, 'names') }
 }
 
 /** The numbered lines of a document; none of them when it may not be changed */
@@ -165,7 +174,8 @@ export function comparable(a: OpenDocument, b: OpenDocument): [MatchLine[], Matc
   const asMatchLines = ({ lines }: OpenDocument): MatchLine[] => {
     const rows = new Map<string, string[]>()
     return lines.map((line) => {
-      const { where, table, view } = line
+      const { where, view } = line
+      const table = line.table ?? line.names
       const cell = cellOf(line)
       const place = [
         where.area,
@@ -180,8 +190,8 @@ export function comparable(a: OpenDocument, b: OpenDocument): [MatchLine[], Matc
       const row = rows.get(cell.row) ?? []
       rows.set(cell.row, row)
       const column = cell.column - 1
-      // a cell may hold several paragraphs
-      row[column] = `${row[column] ?? ''}${view.text}`
+      // a cell may hold several paragraphs, and its name is none of them
+      if (!line.names) row[column] = `${row[column] ?? ''}${view.text}`
       return { ...known, row, column }
     })
   }
@@ -189,7 +199,7 @@ export function comparable(a: OpenDocument, b: OpenDocument): [MatchLine[], Matc
 }
 
 /** The row a line is in and its column, in a table or in a sheet */
-function cellOf({ table, where }: Line): { row: string; column: number } | null {
+function cellOf({ names, table = names, where }: Line): { row: string; column: number } | null {
   if (table) return { row: rowKey(table), column: table.column }
   const cell = where.area === 'cell' && where.cell ? parseCell(where.cell) : null
   return cell && { row: `${where.sheet} ${cell.row}`, column: cell.column }

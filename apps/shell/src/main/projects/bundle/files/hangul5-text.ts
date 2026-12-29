@@ -400,7 +400,11 @@ export class SectionText {
         }
         this.rows.openCell()
         const from = this.list.size
-        if (head) this.addName(stringAt(data, head.body + CELL_NAME, head.end).text)
+        if (head) {
+          const { text } = stringAt(data, head.body + CELL_NAME, head.end)
+          const { start, end } = head
+          this.list.addCellName(text, { part: this.stream.path, start, end })
+        }
         this.readParagraphs(paragraphs)
         this.rows.closeCell()
         if (head) {
