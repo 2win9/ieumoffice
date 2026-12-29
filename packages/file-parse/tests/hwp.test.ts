@@ -191,6 +191,35 @@ describe('hwp and hwpx to text', () => {
     ])
   })
 
+  it('keeps a literal numeric character reference instead of decoding it as a letter', async () => {
+    const doc = build(['코드 &#65; 끝', '값 &#x41; 그대로'])
+    expect((await hwpToText(doc.exportHwp())).split('\n')).toEqual([
+      '코드 &#65; 끝',
+      '값 &#x41; 그대로',
+    ])
+    expect((await hwpToText(doc.exportHwpx())).split('\n')).toEqual([
+      '코드 &#65; 끝',
+      '값 &#x41; 그대로',
+    ])
+  })
+
+  it('still turns the engine’s own numeric references back into characters', async () => {
+    const doc = build(['한글 😀 끝', '빈칸\u00a0여기'])
+    expect(await hwpToText(doc.exportHwp())).toBe('한글 😀 끝\n빈칸\u00a0여기')
+  })
+
+  it('does not fail the read when a numeric reference is outside Unicode', async () => {
+    const bytes = build(['본문']).exportHwp()
+    const spy = vi
+      .spyOn(HwpDocument.prototype, 'getTextFileText')
+      .mockReturnValue(JSON.stringify('본문 &#x110000; 끝'))
+    try {
+      await expect(hwpToText(bytes)).resolves.toContain('본문')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('reads an empty document as empty text', async () => {
     expect(await hwpToText(build(['']).exportHwp())).toBe('')
   })
