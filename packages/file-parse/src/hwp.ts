@@ -441,11 +441,7 @@ export async function hwpToText(bytes: Uint8Array): Promise<string> {
     concealInDocument(doc, ranges)
     const conceal = ranges.length > 0 ? concealerOf(ranges) : undefined
     const flat = JSON.parse(doc.getTextFileText()) as string
-    const lines = withMissingText(
-      bodyEntries(doc),
-      flat,
-      conceal,
-    )
+    const lines = withMissingText(bodyEntries(doc), flat, conceal)
     const headers = headerFooterEntries(doc).map((entry) =>
       conceal ? conceal(entry.text) : entry.text,
     )

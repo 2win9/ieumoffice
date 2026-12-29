@@ -240,9 +240,7 @@ describe('hwp and hwpx to text', () => {
 
   it('includes footer text from a document the engine wrote', async () => {
     const doc = build(['본문만'])
-    const created = JSON.parse(
-      doc.createHeaderFooter(0, false, 0),
-    ) as { ok: boolean }
+    const created = JSON.parse(doc.createHeaderFooter(0, false, 0)) as { ok: boolean }
     expect(created.ok).toBe(true)
     doc.insertTextInHeaderFooter(0, false, 0, 0, 0, '꼬리말 내용')
     const text = await hwpToText(doc.exportHwp())
