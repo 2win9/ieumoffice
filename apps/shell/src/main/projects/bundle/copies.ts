@@ -3,23 +3,32 @@ import { join } from 'node:path'
 import { isValidProjectId, type ProjectId } from '@genoffice/project-store'
 import { samePath } from '../paths'
 import type { AlignerDeps } from './aligner'
-import { bundlePath } from './file'
-import type { ChangedPlace, RewriteResult } from './types'
+import {
+  hasChanged,
+  newestFirst,
+  objectOf,
+  runOf,
+  takenBackOf,
+  type Raw,
+  type StoredLeft,
+  type StoredRun,
+  type TakenBack,
+} from './copy-records'
 
 /**
- * What makes an alignment something to take back: the bytes of the document before it, and a
- * record of what was changed. Both stay on this PC, in `project-copies/<project id>/` of the
- * app's data folder:
+ * What makes a change of a document by the app (an alignment, or what an AI was asked for)
+ * something to take back: the bytes of the document before it, and a record of what was
+ * changed. Both stay on this PC, in `project-copies/<project id>/` of the app's data folder:
  *
- * - `<id>.json` and `<id>.copy`: one alignment of one document. The record is written before
- *   the document is replaced and marked finished after.
+ * - `<id>.json` and `<id>.copy`: one run, which is one change of one document. The record is
+ *   written before the document is replaced and marked finished after.
  * - `<id>.undo.json` and `<id>.copy`: the document as it was before it was taken back, with
- *   the record of the alignment that comes back when that is undone. The copy of that
- *   alignment stays meanwhile.
+ *   the record of the run that comes back when that is undone. The copy of that run stays
+ *   meanwhile.
  *
  * A record that was not marked finished (the app was gone too early) is settled by what the
- * document holds now. While an alignment or a taking back runs, its files are `inWork`: they
- * are neither shown nor settled nor cleaned away.
+ * document holds now. While a run or a taking back is made, its files are `inWork`: they are
+ * neither shown nor settled nor cleaned away.
  */
 
 export const COPIES_KEPT_DAYS = 30
@@ -27,39 +36,10 @@ const COPIES_KEPT_MS = COPIES_KEPT_DAYS * 86_400_000
 const COPIES_DIR = 'project-copies'
 const RECORD_VERSION = 1
 
-type Moved = Extract<RewriteResult, { status: 'ok' }>['moved']
-
-/** One alignment of one document */
-export interface AlignRun {
-  id: string
-  /** Folder-relative */
-  path: string
-  /** ISO 8601; a later run of the same document always has a later one */
-  at: string
-  beforeHash: string
-  afterHash: string
-  /** As they were named then */
-  shared: { id: string; name: string }[]
-  places: ChangedPlace[]
-  /** Paragraph hashes, so that kept places find their paragraph again when this is taken back */
-  moved: Moved
-  finished: boolean
-}
-
-export type NewRun = Omit<AlignRun, 'id' | 'at' | 'finished'> & { before: Uint8Array }
-
-/** A taking back that can itself be undone */
-export interface TakenBack {
-  id: string
-  path: string
-  at: string
-  /** Of the document right before, which is what the copy holds */
-  hash: string
-  run: AlignRun
-}
+export type NewRun = Omit<StoredRun, 'id' | 'at' | 'finished'> & { before: Uint8Array }
 
 interface ProjectRecords {
-  runs: AlignRun[]
+  runs: StoredRun[]
   takenBack: TakenBack[]
 }
 
@@ -69,7 +49,6 @@ export type CopyDeps = Pick<AlignerDeps, 'dataDir' | 'platform' | 'now' | 'newId
 }
 
 const FILE_NAME = /^([A-Za-z0-9_-]{1,64})(\.json|\.undo\.json|\.copy)$/
-const HASH = /^[0-9a-f]{64}$/
 
 const recordName = (id: string) => `${id}.json`
 const undoName = (id: string) => `${id}.undo.json`
@@ -77,59 +56,8 @@ const copyName = (id: string) => `${id}.copy`
 
 const errorCode = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? ''
 
-// ────────────────────────── reading a record ──────────────────────────
-
-type Raw = Record<string, unknown>
-
-const objectOf = (value: unknown): Raw | null =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as Raw) : null
-
-const areStrings = (raw: Raw | null, keys: readonly string[]): boolean =>
-  raw !== null && keys.every((key) => typeof raw[key] === 'string')
-
-const isList = (value: unknown, fits: (entry: Raw | null) => boolean): boolean =>
-  Array.isArray(value) && value.every((entry) => fits(objectOf(entry)))
-
-const isTime = (value: unknown): boolean =>
-  typeof value === 'string' && !Number.isNaN(Date.parse(value))
-
-const isHash = (value: unknown): boolean => typeof value === 'string' && HASH.test(value)
-
-function runOf(value: unknown, id?: string): AlignRun | null {
-  const raw = objectOf(value)
-  if (!raw || typeof raw.id !== 'string' || (id !== undefined && raw.id !== id)) return null
-  const fits =
-    bundlePath(raw.path) === raw.path &&
-    isTime(raw.at) &&
-    isHash(raw.beforeHash) &&
-    isHash(raw.afterHash) &&
-    typeof raw.finished === 'boolean' &&
-    isList(raw.shared, (item) => areStrings(item, ['id', 'name'])) &&
-    isList(raw.moved, (pair) => areStrings(pair, ['from', 'to'])) &&
-    isList(
-      raw.places,
-      (place) =>
-        areStrings(place, ['sharedId', 'before', 'was', 'now', 'after']) &&
-        areStrings(objectOf(place!.where), ['area']) &&
-        areStrings(objectOf(place!.mark), ['now', 'before', 'after']),
-    )
-  if (!fits) return null
-  return raw as unknown as AlignRun
-}
-
-function takenBackOf(value: unknown, id: string): TakenBack | null {
-  const raw = objectOf(value)
-  const run = runOf(raw?.run)
-  if (!raw || !run || raw.id !== id) return null
-  if (bundlePath(raw.path) !== raw.path || !isTime(raw.at) || !isHash(raw.hash)) return null
-  return raw as unknown as TakenBack
-}
-
-const newestFirst = (a: { at: string }, b: { at: string }): number =>
-  Date.parse(b.at) - Date.parse(a.at)
-
 /** SHA-256 worked out away from the main thread: a document may be 200 MB */
-async function hashOfBytes(bytes: Uint8Array): Promise<string> {
+export async function hashOfBytes(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)
   return Buffer.from(digest).toString('hex')
 }
@@ -155,8 +83,8 @@ export class CopyStore {
 
   // ────────────────────────── what there is ──────────────────────────
 
-  /** The alignments of a document that nobody confirmed, newest first */
-  async runsOf(projectId: ProjectId, relPath: string): Promise<AlignRun[]> {
+  /** The runs of a document that nobody confirmed, newest first */
+  async runsOf(projectId: ProjectId, relPath: string): Promise<StoredRun[]> {
     const { runs } = await this.records(projectId)
     return this.of(runs, relPath).sort(newestFirst)
   }
@@ -164,21 +92,28 @@ export class CopyStore {
   async takenBackOf(projectId: ProjectId, relPath: string): Promise<TakenBack | null> {
     const { runs, takenBack } = await this.records(projectId)
     const last = this.of(takenBack, relPath).sort(newestFirst)[0]
-    // aligned again since, and the app was gone before it could take this away
+    // changed again since, and the app was gone before it could take this away
     const isPast = this.of(runs, relPath).some(
-      (run) => last && run.id !== last.run.id && newestFirst(run, last) < 0,
+      (run) => last && run.id !== last.run.id && hasChanged(run) && newestFirst(run, last) < 0,
     )
     return last && !isPast ? last : null
   }
 
-  /** Changed places per document, over all its alignments */
+  /**
+   * Changed places per document, over all its runs. Where there is none, the places an AI's
+   * changes were left at: the person has not seen those either
+   */
   async unconfirmed(projectId: ProjectId): Promise<Record<string, number>> {
     const { runs } = await this.records(projectId)
-    const counts: Record<string, number> = {}
-    for (const { id, path, places } of runs) {
-      if (!this.inWork.has(id)) counts[path] = (counts[path] ?? 0) + places.length
+    const own = runs.filter(({ id }) => !this.inWork.has(id))
+    const count = (numberOf: (run: StoredRun) => number) => {
+      const counts: Record<string, number> = {}
+      for (const run of own) counts[run.path] = (counts[run.path] ?? 0) + numberOf(run)
+      return counts
     }
-    return counts
+    const left = count(({ ai }) => ai?.left.length ?? 0)
+    const changed = count(({ places }) => places.length)
+    return Object.fromEntries(Object.entries(changed).map(([path, n]) => [path, n || left[path]!]))
   }
 
   /** The paragraphs that taking back, or undoing that, may bring into the document, as hashes */
@@ -197,7 +132,7 @@ export class CopyStore {
   }
 
   /** The document as it was before a run; null when the copy is not exactly that any more */
-  async bytesOf(projectId: ProjectId, run: AlignRun): Promise<Uint8Array | null> {
+  async bytesOf(projectId: ProjectId, run: StoredRun): Promise<Uint8Array | null> {
     return this.copyOf(projectId, run.id, run.beforeHash)
   }
 
@@ -208,20 +143,20 @@ export class CopyStore {
     return this.copyOf(projectId, takenBack.id, takenBack.hash)
   }
 
-  // ────────────────────────── an alignment ──────────────────────────
+  // ────────────────────────── a run ──────────────────────────
 
   /**
    * The copy, then the record, both before the document is touched. Null when either could
    * not be made: then the document must stay as it is.
    */
-  async begin(projectId: ProjectId, input: NewRun): Promise<AlignRun | null> {
+  async begin(projectId: ProjectId, input: NewRun): Promise<StoredRun | null> {
     const { before, ...about } = input
     const id = this.deps.newId()
     this.inWork.add(id)
     try {
       const records = await this.records(projectId)
       const at = this.timeAfter(this.of(records.runs, input.path))
-      const run: AlignRun = { ...about, id, at, finished: false }
+      const run: StoredRun = { ...about, id, at, finished: false }
       await this.writeCopy(projectId, id, before, input.beforeHash)
       await this.writeRecord(projectId, recordName(id), run)
       records.runs.push(run)
@@ -234,24 +169,94 @@ export class CopyStore {
     }
   }
 
-  /** The document has its new bytes. What was taken back before cannot be undone any more */
-  async finish(projectId: ProjectId, run: AlignRun): Promise<void> {
+  /**
+   * The document has its new bytes, and what was taken back before cannot be undone any more;
+   * or every place was left as it was, and there is only something to look at
+   */
+  async finish(projectId: ProjectId, run: StoredRun): Promise<void> {
+    if (run.takes) return this.finishTaking(projectId, run, run.takes)
+    await this.markFinished(projectId, run)
+    if (hasChanged(run)) await this.dropTakenBack(projectId, run.path)
+  }
+
+  private async markFinished(projectId: ProjectId, run: StoredRun): Promise<void> {
     run.finished = true
     this.inWork.delete(run.id)
     await this.attempt(() => this.writeRecord(projectId, recordName(run.id), run))
-    await this.dropTakenBack(projectId, run.path)
   }
 
   /** The document was not written */
-  async drop(projectId: ProjectId, run: AlignRun): Promise<void> {
+  async drop(projectId: ProjectId, run: StoredRun): Promise<void> {
     await this.removeRun(projectId, run)
     await this.unlink(projectId, [copyName(run.id)])
     this.inWork.delete(run.id)
   }
 
   /** Nobody can say whether the document was written: `settle` will */
-  leave(run: AlignRun): void {
+  leave(run: StoredRun): void {
     this.inWork.delete(run.id)
+  }
+
+  // ────────────────────────── places an AI's changes were left at ──────────────────────────
+
+  /**
+   * A left place reads differently than it was shown (`now`), or is none any more (null).
+   * Rejects when that could not be written.
+   */
+  async changeLeft(
+    projectId: ProjectId,
+    run: StoredRun,
+    id: string,
+    now: StoredLeft | null,
+  ): Promise<void> {
+    if (!run.ai) return
+    const left = run.ai.left.flatMap((one) => (one.id === id ? (now ?? []) : [one]))
+    if (left.length === 0 && !hasChanged(run)) return this.drop(projectId, run)
+    const next = { ...run, ai: { ...run.ai, left } }
+    await this.writeRecord(projectId, recordName(run.id), next)
+    run.ai = next.ai
+  }
+
+  /** May be done again after it was cut off: a place that is not left any more was taken */
+  private async finishTaking(
+    projectId: ProjectId,
+    run: StoredRun,
+    { run: id, left, joins }: NonNullable<StoredRun['takes']>,
+  ): Promise<void> {
+    const { runs } = await this.records(projectId)
+    const from = runs.find((one) => one.id === id)
+    // taken back or confirmed meanwhile, and this with it
+    if (joins && !from?.ai) return this.drop(projectId, run)
+    await this.dropTakenBack(projectId, run.path)
+    try {
+      if (from?.ai?.left.some((one) => one.id === left)) {
+        if (joins) await this.join(projectId, from, left, run)
+        else await this.changeLeft(projectId, from, left, null)
+      }
+      if (joins) return await this.drop(projectId, run)
+    } catch (error) {
+      this.deps.log('[bundle] a place stays among those that were left', error)
+    }
+    delete run.takes
+    await this.markFinished(projectId, run)
+  }
+
+  private async join(
+    projectId: ProjectId,
+    from: StoredRun,
+    left: string,
+    run: StoredRun,
+  ): Promise<void> {
+    const next: StoredRun = {
+      ...from,
+      // else the person edited it in between, and is asked before that is taken back too
+      ...(from.afterHash === run.beforeHash && { afterHash: run.afterHash }),
+      places: [...from.places, ...run.places],
+      moved: [...from.moved, ...run.moved],
+      ai: { ...from.ai!, left: from.ai!.left.filter(({ id }) => id !== left) },
+    }
+    await this.writeRecord(projectId, recordName(from.id), next)
+    Object.assign(from, next)
   }
 
   // ────────────────────────── taking back ──────────────────────────
@@ -259,7 +264,7 @@ export class CopyStore {
   /** Keeps the document as it is now, before `run` is taken back; null when that failed */
   async beginTakingBack(
     projectId: ProjectId,
-    run: AlignRun,
+    run: StoredRun,
     now: { bytes: Uint8Array; hash: string },
   ): Promise<TakenBack | null> {
     const id = this.deps.newId()
@@ -352,7 +357,10 @@ export class CopyStore {
     for (const run of this.of(runs, relPath)) {
       if (run.finished) continue
       if (hash === run.beforeHash && hash !== run.afterHash) await this.drop(projectId, run)
-      else await this.finish(projectId, run)
+      else {
+        if (run.ai && hasChanged(run) && hash !== run.afterHash) run.ai.guessed = true
+        await this.finish(projectId, run)
+      }
     }
     for (const undo of this.of(takenBack, relPath)) {
       const run = this.of(runs, relPath).find(({ id }) => id === undo.run.id)
@@ -574,7 +582,7 @@ export class CopyStore {
   }
 
   /** The record only: its copy may still be needed */
-  private async removeRun(projectId: ProjectId, run: AlignRun): Promise<void> {
+  private async removeRun(projectId: ProjectId, run: StoredRun): Promise<void> {
     const records = await this.records(projectId)
     records.runs = records.runs.filter(({ id }) => id !== run.id)
     await this.unlink(projectId, [recordName(run.id)])
