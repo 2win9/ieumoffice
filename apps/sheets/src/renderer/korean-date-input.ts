@@ -37,7 +37,8 @@ import { getLang } from './i18n/locale'
 import type { UniverRuntime } from './univer-state'
 
 const HANGUL_WEEKDAY = '(?:일|월|화|수|목|금|토)'
-const WEEKDAY_SUFFIX = `(?:\\s*\\(?\\s*${HANGUL_WEEKDAY}(?:요일)?\\s*\\)?)?`
+const WEEKDAY = `${HANGUL_WEEKDAY}(?:요일)?`
+const WEEKDAY_SUFFIX = `(?:\\s*(?:${WEEKDAY}|\\(\\s*${WEEKDAY}\\s*\\)))?`
 const FULL_DATE = new RegExp(
   `^(\\d{4})\\s*년\\s*(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일${WEEKDAY_SUFFIX}$`,
 )
