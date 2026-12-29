@@ -109,9 +109,10 @@ export function textNumber(source: string): number | null {
  * kin. With a space before it a date or a time is a mere text there.
  */
 export function soughtNumber(text: string): number | null {
-  const isAfterSpace = text.startsWith(' ')
-  const isMoment = [DATE_TEXT, TIME_TEXT, TWELVE_HOUR_TIME].some((form) => form.test(text))
-  return isAfterSpace && isMoment ? null : textNumber(text)
+  if (!text.startsWith(' ')) return textNumber(text)
+  const normalized = halfWidth(text)
+  const isMoment = [DATE_TEXT, TIME_TEXT, TWELVE_HOUR_TIME].some((form) => form.test(normalized))
+  return isMoment ? null : textNumber(normalized)
 }
 
 /**
