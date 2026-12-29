@@ -212,7 +212,7 @@ import {
 import { noteFormulaStreamChunk, requestFullRecalcAfterStream } from './formula-stream-hold'
 import { SharedFormulaLookup, indexedFormulas } from './shared-formula-index'
 import { threadStore } from './threaded-comments'
-import { stopsByDefault } from './data-validation-defaults'
+import { isListLiteral, stopsByDefault } from './data-validation-defaults'
 import type { TableBands } from './table-bands'
 
 export const MINIMUM_SHEET_ROW_COUNT = 1000
@@ -7826,10 +7826,9 @@ export function toUniverDvRule(
         allowBlank: rule.allowBlank,
       }
     }
-    formula1 =
-      literal.startsWith('"') && literal.endsWith('"')
-        ? trimListItems(literal.slice(1, -1))
-        : `=${resolveDvListSource(literal.replace(/^=/, ''), file)}`
+    formula1 = isListLiteral(literal)
+      ? trimListItems(literal.slice(1, -1))
+      : `=${resolveDvListSource(literal.replace(/^=/, ''), file)}`
   } else if (type === 'custom' && formula1 !== undefined) {
     formula1 = `=${formula1.replace(/^=/, '')}`
   }
