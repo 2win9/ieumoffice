@@ -61,6 +61,38 @@ for (const deep of [false, true])
     expect(text.indexOf('Before')).toBeLessThan(text.indexOf('Inner first'))
     expect(text.indexOf('Inner second')).toBeLessThan(text.indexOf('After'))
   })
+it('keeps a multi-row outer table one line per row when a cell holds a nested table', async () => {
+  const dir = tempDir(),
+    input = join(dir, 'nested-grid.docx'),
+    zip = await JSZip.loadAsync(await buildBlankDocx()),
+    xml = await zip.file('word/document.xml')!.async('string')
+  const inner: TableModel = {
+    rows: [
+      [{ paras: ['i11'] }, { paras: ['i12'] }],
+      [{ paras: ['i21'] }, { paras: ['i22'] }],
+    ],
+  }
+  const outer: TableModel = {
+    rows: [
+      [{ paras: ['A'], nestedTables: [inner], nestedTableAnchors: [1] }, { paras: ['B'] }],
+      [{ paras: ['C'] }, { paras: ['D'] }],
+    ],
+  }
+  zip.file(
+    'word/document.xml',
+    xml.replace(
+      /<w:body>[\s\S]*<\/w:body>/,
+      '<w:body>' + generateTableModelXml(outer) + '<w:p/><w:sectPr/></w:body>',
+    ),
+  )
+  writeFileSync(input, await zip.generateAsync({ type: 'nodebuffer' }))
+  const r = await run(['docs', 'read', input, '--full', '--json'])
+  expect(r.code, r.stdout).toBe(0)
+  const item = r.json().detail.items[0]
+  expect(item.table).toMatchObject({ rows: 2, cols: 2 })
+  expect(item.text).toBe('A [i11 | i12 / i21 | i22]  | B\nC | D')
+  expect(item.text.split('\n')).toHaveLength(2)
+})
 it('keeps the preview budget when nested text is present', async () => {
   const { input } = await fixture()
   const r = await run(['docs', 'read', input, '--max-chars', '8', '--json'])
