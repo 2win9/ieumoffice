@@ -24,11 +24,14 @@ function epochMs(date1904: boolean): number {
 }
 
 function serialToDate(serial: number, date1904: boolean): Date {
-  return new Date(epochMs(date1904) + Math.floor(serial) * DAY_MS)
+  const day = Math.floor(serial)
+  // Excel reserves serial 60 for the fictitious leap day of 1900.
+  return new Date(epochMs(date1904) + (day + (!date1904 && day < 60 ? 1 : 0)) * DAY_MS)
 }
 
 function dateToSerial(date: Date, fraction: number, date1904: boolean): number {
-  return (date.getTime() - epochMs(date1904)) / DAY_MS + fraction
+  const days = (date.getTime() - epochMs(date1904)) / DAY_MS
+  return days - (!date1904 && days <= 60 ? 1 : 0) + fraction
 }
 
 function addMonths(serial: number, months: number, date1904: boolean): number {
@@ -205,7 +208,7 @@ export function parseSeriesNumber(
   const utc = iso
     ? parsed.getTime()
     : Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())
-  return (utc - epochMs(date1904)) / DAY_MS
+  return dateToSerial(new Date(utc), 0, date1904)
 }
 
 export type FillSeriesCell = number | string | boolean | null | undefined
