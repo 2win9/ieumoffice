@@ -665,6 +665,7 @@ export {
   readModel3dRotation,
   type Model3dRotation,
 } from './model3d'
+export type { Model3dCamera, Model3dView } from './model3d-view'
 export {
   INK_REL_TYPE,
   INKML_CONTENT_TYPE,
@@ -682,6 +683,7 @@ export {
   addInk,
   setModel3dView,
   model3dPartOf,
+  model3dViewOf,
   solidPng,
   type NewMediaOptions,
   type NewModel3dOptions,

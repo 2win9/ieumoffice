@@ -41,6 +41,14 @@ const workspaceAlias = {
     '../../packages/pptx-engine/src/preset-shape.ts',
   ),
   '@genoffice/pptx-engine/text-warp': resolve(here, '../../packages/pptx-engine/src/text-warp.ts'),
+  '@genoffice/pptx-engine/glb-bounds': resolve(
+    here,
+    '../../packages/pptx-engine/src/glb-bounds.ts',
+  ),
+  '@genoffice/pptx-engine/model3d-view': resolve(
+    here,
+    '../../packages/pptx-engine/src/model3d-view.ts',
+  ),
   '@genoffice/pptx-engine/anim-presets': resolve(
     here,
     '../../packages/pptx-engine/src/anim-presets.ts',

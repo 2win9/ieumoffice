@@ -41,6 +41,7 @@ export const TAB_LABEL: Record<RibbonTab, StringKey> = {
   pictureFormat: 'ribbonTabPictureFormat',
   smartArtDesign: 'ribbonTabSmartArtDesign',
   shapeFormat: 'ribbonTabShapeFormat',
+  model3dFormat: 'ribbonTabModel3d',
 }
 
 /** A text of the app, or one that is not among its own */
@@ -141,6 +142,7 @@ const ROWS: Record<RibbonTab, Row[]> = {
     'ribbonGroupTable',
     ['ribbonGroupTable', 'ribbonTableInsertDialog', 'ribbonTableDraw'],
     'ribbonPicture',
+    'ribbonScreenshot',
     'ribbonIcons',
     'ribbon3dModel',
     'ribbonShapes',
@@ -386,6 +388,12 @@ const ROWS: Record<RibbonTab, Row[]> = {
     'ribbonSmartArtQuickStyles',
     'ribbonSmartArtResetGraphic',
     'ribbonSmartArtConvert',
+  ],
+  model3dFormat: [
+    'ribbonModel3dReset',
+    'ribbonModel3dResetSize',
+    'ribbonModel3dViews',
+    'ribbonModel3dPanZoom',
   ],
 }
 
