@@ -22,6 +22,7 @@
     "@genoffice/docx-engine": "*",
     "@genoffice/drawio-model": "*",
     "@genoffice/epub-engine": "*",
+    "@genoffice/hwp5-wasm": "*",
     "@genoffice/odt-engine": "*",
     "@genoffice/voice-note": "*",
     "@genoffice/whiteboard-engine": "*",

@@ -1553,10 +1553,12 @@ version = "0.1.0"
 dependencies = [
  "cfb 0.15.0",
  "flate2",
+ "quick-xml 0.37.5",
  "serde",
  "serde_json",
  "uuid",
  "wasm-bindgen",
+ "zip",
 ]
 
 [[package]]

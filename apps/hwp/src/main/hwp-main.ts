@@ -944,7 +944,7 @@ function registerHwpIpc(): void {
     const restored = kind !== 'protected' ? await hwpRecoveryOnRead(e.sender, path) : null
     trackedByWc.delete(wcId)
     trackingDroppedByWc.delete(wcId)
-    if (bytesMatchFormat(bytes, 'hwp') && hasTrackedChanges(bytes)) {
+    if (hasTrackedChanges(bytes)) {
       // the editor gets the document as it reads now; one that cannot be had is not saved
       const current = withoutTrackedChanges(bytes)
       if (current) {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { assertZipInflatesWithinLimits } from '@genoffice/docx-engine'
+import { hangulFileAsItReads } from '@genoffice/hwp5-wasm/load'
 import {
   concealedParagraph,
   concealerOf,
@@ -355,7 +356,8 @@ export async function hwpMemosOf(bytes: Uint8Array): Promise<HwpMemo[]> {
  * engine gets them: the content must be what the name says (an HWPX is a zip; an HWP is
  * Hangul 5, Hangul 3, or an HWPX under the old name), and a zip must pass the zip gate.
  * For a caller that opens the document with the engine itself, such as the HWP editor
- * reading the formatting of an attached document. Throws when a check fails.
+ * reading the formatting of an attached document. Text deleted while changes were tracked
+ * is left out of them. Throws when a check fails.
  */
 export async function checkedHwpBytes(bytes: Uint8Array, ext: string): Promise<Uint8Array> {
   const zip = bytes[0] === 0x50 && bytes[1] === 0x4b
@@ -364,13 +366,14 @@ export async function checkedHwpBytes(bytes: Uint8Array, ext: string): Promise<U
   const fits = ext === 'hwpx' ? zip : ext === 'hwp' ? zip || ole || hwp3 : false
   if (!fits) throw new Error(`Content mismatch: the .${ext} file is not a Hangul document`)
   if (zip) await assertZipInflatesWithinLimits(bytes, undefined, hwpxZipOptions)
-  return bytes
+  return hangulFileAsItReads(bytes)
 }
 
 /**
  * The text of an HWP / HWPX document: paragraphs as lines, data tables as " | " rows.
  * The anchor of every hiding memo reads as `{{label}}`; a memo list that cannot be
- * read, or a hiding memo that cannot be placed, throws a RedactionMarkError.
+ * read, or a hiding memo that cannot be placed, throws a RedactionMarkError. Text deleted
+ * while changes were tracked is not part of it.
  */
 export async function hwpToText(bytes: Uint8Array): Promise<string> {
   // HWPX is a zip, and the engine inflates it itself: the gate the other zip formats
@@ -381,7 +384,7 @@ export async function hwpToText(bytes: Uint8Array): Promise<string> {
   let doc: HwpDocument
   try {
     // a copy: the engine may keep or change the buffer it is given
-    doc = new HwpDocument(new Uint8Array(bytes))
+    doc = new HwpDocument(new Uint8Array(hangulFileAsItReads(bytes)))
   } catch (thrown) {
     throw engineError(thrown)
   }

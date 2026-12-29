@@ -39,10 +39,12 @@ function renderPagesScript(): Plugin {
         throw new Error(`${outfile} requires electron, which a Node-mode run cannot load`)
       }
       mkdirSync(outDir, { recursive: true })
-      const wasm = createRequire(resolve(__dirname, 'package.json')).resolve(
-        '@rhwp/core/rhwp_bg.wasm',
+      const { resolve: find } = createRequire(resolve(__dirname, 'package.json'))
+      copyFileSync(find('@rhwp/core/rhwp_bg.wasm'), resolve(outDir, 'rhwp_bg.wasm'))
+      copyFileSync(
+        find('@genoffice/hwp5-wasm/pkg/hwp5_wasm_bg.wasm'),
+        resolve(outDir, 'hwp5_bg.wasm'),
       )
-      copyFileSync(wasm, resolve(outDir, 'rhwp_bg.wasm'))
     },
   }
 }
