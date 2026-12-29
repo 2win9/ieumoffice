@@ -34,7 +34,7 @@ import { markdownToDocx } from '../formats/markdown'
 import { runWorkbookDsl } from '../formats/xlsx-dsl'
 import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { sheetNameFromStem } from '../formats/csv'
-import { readOpsInput } from '../ops-input'
+import { readOpsInput, readOpsStream } from '../ops-input'
 import type { CommandContext, CommandDef } from '../registry'
 import type { TxnResult } from '@genoffice/pptx-ops'
 import { CliError, EXIT, type CommandResult } from '../result'
@@ -343,7 +343,7 @@ async function createPptxFromSpec(
       reason: 'invalid_argument',
     })
   const source = spec === '-' ? 'stdin' : resolveInput(spec, ctx)
-  const text = stripBom(spec === '-' ? readFileSync(0, 'utf-8') : readTextFile(source))
+  const text = stripBom(spec === '-' ? readOpsStream(0, 'stdin') : readTextFile(source))
   const built = await buildDeckFromSpec(
     text,
     source,
