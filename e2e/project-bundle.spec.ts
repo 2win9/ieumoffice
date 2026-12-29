@@ -219,7 +219,7 @@ test('one value changes in every document, without an AI', async () => {
       await row(tab, POST).getByRole('button', { name: /^확인/ }).click()
       await expect(tab.locator('ins', { hasText: '3월 21일 일요일' })).toBeVisible()
       await tab.getByRole('button', { name: '되돌리기', exact: true }).click()
-      await expect(tab.getByText('맞추기를 되돌렸습니다.')).toBeVisible()
+      await expect(tab.getByText('고치기 전으로 되돌렸습니다.')).toBeVisible()
       expect(await readFile(join(dir, POST))).toEqual(before)
     })
 
@@ -438,7 +438,7 @@ test('the keyboard alone goes all the way', async () => {
     await keyboard.press('Enter')
     await tabTo(tab, /^되돌리기$/)
     await keyboard.press('Enter')
-    await expect(tab.getByText('맞추기를 되돌렸습니다.')).toBeVisible()
+    await expect(tab.getByText('고치기 전으로 되돌렸습니다.')).toBeVisible()
     const back = await Promise.all(MADE.map((name) => same(dir, name)))
     expect(back.filter(Boolean)).toHaveLength(1)
 
@@ -767,11 +767,14 @@ for (const name of [REPORT, BUDGET, DECK, NOTICE, POST] as const) {
       await page.waitForTimeout(3_000)
       const text = await textOf(file, WORK)
       if (name === NOTICE || name === POST) {
-        // these see that their file is another one, and ask: the words stay in the editor
-        expect(result).toMatchObject({ changed: 1, reopen: 'stuck' })
-        expect(text).toContain(ALIGNED[name])
+        // these see that their file is another one, and ask: the words stay in the editor, and
+        // the alignment gives way to them
+        expect(result).toMatchObject({ changed: 0, refused: 'unsaved' })
+        expect(text).not.toContain(ALIGNED[name])
         expect((await recorded(app)).boxes).toHaveLength(1)
         await expect(editor.getByText(EDITED).first()).toBeVisible()
+        await save(app, editor, name)
+        await expect.poll(() => textOf(file, WORK)).toContain(EDITED)
       } else {
         // the others write what the person has: the alignment says that it did not come through
         expect(result).toMatchObject({ changed: 0, refused: 'changed-since' })

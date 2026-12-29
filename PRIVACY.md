@@ -457,28 +457,44 @@ What the app writes into the project folder, and nowhere else in your folders:
   `bundle.json` (the shared content: dates, times, amounts and texts your
   documents have in common, with up to ten old values each; which documents
   are kept in line; and the places you left as they are, as fingerprints).
-- New documents the AI makes in a project are saved in that folder, without
-  replacing any file. For each document you hand over in the project's tab, a
-  chat is added to `chats/` with your message and the AI's short report.
+- New documents the AI makes in a project, changed copies of documents
+  included, are saved in that folder, without replacing any file. For each
+  document you hand over in the project's tab, a chat is added to `chats/` with
+  your message and the AI's short report.
 - Documents you align. When you press **Align**, **Take back** or **Undo taking
   back** in the project's tab, the app changes those characters in the
-  documents you picked. Nothing else changes a document there: not opening the
-  project, not the AI, not a change of the shared content. Finding and changing
-  the places happens on your PC and uses no AI.
+  documents you picked. Finding and changing the places happens on your PC and
+  uses no AI.
+- Documents you have the AI change. The app always shows you a plan first, and
+  only the documents in it are changed, after you press **Start**. Where a
+  text was left because you had edited it yourself, it changes when you press
+  **Use what AI wrote** or **Delete this text**.
+- Nothing else changes a document there: not opening the project, not a change
+  of the shared content, not a file that a document was written from.
 - The `.ieumoffice` folder is created only when something has to be written,
   not when you merely pick the folder. Moving or copying the folder takes all
   of this with it. Anyone who can open the folder can read it.
 
-**Handing over documents.** In a project's own tab you can ask for several new
-documents at once. The app writes them in the background, also while you look at
+**Handing over documents.** In a project's own tab you can ask for several
+documents at once: new ones, changes in documents you have, and changed copies
+of them. The app works on them in the background, also while you look at
 something else, and stops when the app closes. Each document is a run of its
 own: the AI provider gets the project's context as in the table above, your
-message, what to write, the values of this work, your answers to its questions,
-and the text of the files it searches or reads. If you asked for a conclusion,
-one more request goes out after the last document. Such a run can read only this
-project's files. It has no web search, no reading of web pages, no MCP servers
-and no Drive search, so what it reads goes to the AI provider and nowhere else.
+message, what to write or change, the values of this work, your answers to its
+questions, and the text of the files it searches or reads. If you asked for a
+conclusion, one more request goes out after the last document. Such a run can
+read only this project's files. It has no web search, no reading of web pages,
+no MCP servers and no Drive search, so what it reads goes to the AI provider and
+nowhere else.
 
+- **Documents the AI changes or copies.** Their text goes to the AI provider,
+  headers, notes, text boxes and comments included. A document with parts hidden
+  from AI or with tracked changes is neither changed nor copied, and the app
+  looks again before every run and before it writes.
+- **When a file changes that a document was written from.** The app notices this
+  on your PC, without AI, and shows it in the document's row. Only when you
+  press **Bring up to date** and then **Start** does the AI provider get the
+  lines that are different.
 - **Another AI for writing.** In the project's settings you can pick one AI for
   the chat and another for writing the documents. If they belong to two
   companies, **both get content of your documents**. The app says so when you
@@ -523,27 +539,43 @@ project (the AIs you picked included), and the random installation value.
 
 Also on this PC only, in the data folder, and never uploaded by the app:
 
-- **Copies of documents you aligned** (`project-copies`). Before the app changes
-  a document, and before it takes a change back, it keeps the whole file as it
-  was, with a record of what was changed (the text around each place included).
-  That is your document content, as plain files. **Done checking** deletes the
-  copies of that document; otherwise the app deletes them when it starts, once
-  they are 30 days old. If you put a password on the document afterwards, the
-  app deletes its copies when it notices. Removing a project from the list, or
-  moving a document to another project, does not delete them earlier.
+- **Copies of documents the app changed** (`project-copies`). Before the app
+  changes a document, for an alignment or because you had the AI change it, and
+  before it takes a change back, it keeps the whole file as it was, with a
+  record of what was changed (the text around each place included, and what the
+  AI wrote where your own text was left). That is your document content, as
+  plain files. **Done checking** deletes the copies of that document; otherwise
+  the app deletes them when it starts, once they are 30 days old. If you put a
+  password on the document afterwards, the app deletes its copies when it
+  notices. Removing a project from the list, or moving a document to another
+  project, does not delete them earlier. For changes made by the AI, a note that
+  they were put in stays for the 30 days, with numbers and fingerprints only.
 - **What the app counted** (`project-bundle-state.json`): numbers, versions and
   fingerprints of the documents, whether a document hides something from AI,
   values one document writes differently, and the last 200 proposals per project an AI
   made. It holds no other text of your documents.
 - **Documents you handed over** (`project-work`): your message, what each document
-  should say, the text written so far, the AI's questions and your answers, and
-  which files were read, as plain files. The text and the answers are deleted
-  once the document is made; the rest once you have opened every new document. A
-  document that has been stopped for 60 days is dropped when the app starts, and
-  removing the project from the list deletes all of it.
+  should say, the text or the changes written so far, the AI's questions and your
+  answers, and which files were read, as plain files. For a document that is
+  changed or copied, also the whole file as it was when the work on it began.
+  That file, the text and the answers are deleted once the document is done; the
+  rest once you have opened or checked every document. A document that has been
+  stopped for 60 days is dropped when the app starts, and removing the project
+  from the list deletes all of it. While a file is made or a workbook changed, a
+  copy is in a temporary folder (`ieumoffice-work-…`); if the app ends before
+  that is over, the folder is deleted when the app starts again.
+- **What documents were written from** (`project-work`, in a folder `sources` for
+  each project): for each document the AI made or changed for you, the text of
+  the files it read for it, up to the first 200,000 characters of each, compressed
+  but not encrypted, and fingerprints. Parts hidden from AI are not in it; a part
+  you hide later stays in the text that was kept before. The app compares this
+  with the files to tell you that one has changed. It is replaced when the AI
+  changes the document again, and deleted when the document is deleted or is no
+  longer one you make in the project, when you take a document that is not done
+  off the work, or when you remove the project from the list.
 - **What came from Google Drive** (`project-drive-marks.json`): which project chats
-  and which documents the app made hold content of Drive files, so that a free
-  connection does not get it later. Only identifiers and file paths.
+  and which documents the app made or changed hold content of Drive files, so
+  that a free connection does not get it later. Only identifiers and file paths.
 
 ## Whether your content is used for AI training
 
