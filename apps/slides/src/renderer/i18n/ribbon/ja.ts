@@ -402,6 +402,7 @@ export const ja = {
   ribbonGroupComments: 'コメント',
   ribbonGroupAccessibility: 'アクセシビリティ',
   ribbonAccessibilityTip: 'スライドが見えない人や見えにくい人に伝わらない部分を探します',
+  ribbonCompareTip: '別のプレゼンテーションと比較し、違いを選んで取り込みます',
   ribbonComment: 'コメント',
   ribbonNewCommentTip: '現在のスライドに新しいコメントを追加（pptx に保存、PowerPoint で表示可能）',
   ribbonInsertTextBoxTip: 'テキストボックスの挿入',

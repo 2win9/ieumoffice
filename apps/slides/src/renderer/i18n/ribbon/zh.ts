@@ -391,6 +391,7 @@ export const zh = {
   ribbonGroupComments: '批注',
   ribbonGroupAccessibility: '无障碍',
   ribbonAccessibilityTip: '查找无法看到或看不清幻灯片的人接收不到的内容',
+  ribbonCompareTip: '与另一份演示文稿比较，并选择要接受的差异',
   ribbonComment: '批注',
   ribbonNewCommentTip: '在当前页新建批注（写入 pptx，PowerPoint 中可见）',
   ribbonInsertTextBoxTip: '插入文本框',

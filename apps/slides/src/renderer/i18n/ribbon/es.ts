@@ -403,6 +403,7 @@ export const es = {
   ribbonGroupComments: 'Comentarios',
   ribbonGroupAccessibility: 'Accesibilidad',
   ribbonAccessibilityTip: 'Busca lo que no llega a quienes no ven las diapositivas o las ven mal',
+  ribbonCompareTip: 'Comparar con otra presentación y aceptar las diferencias que quiera',
   ribbonComment: 'Comentario',
   ribbonNewCommentTip:
     'Nuevo comentario en la diapositiva actual (guardado en pptx, visible en PowerPoint)',

@@ -403,6 +403,8 @@ export const de = {
   ribbonGroupAccessibility: 'Barrierefreiheit',
   ribbonAccessibilityTip:
     'Findet, was Menschen nicht erreicht, die die Folien nicht oder schlecht sehen',
+  ribbonCompareTip:
+    'Mit einer anderen Präsentation vergleichen und gewünschte Unterschiede annehmen',
   ribbonComment: 'Kommentar',
   ribbonNewCommentTip:
     'Neuer Kommentar auf der aktuellen Folie (in pptx gespeichert, in PowerPoint sichtbar)',

@@ -253,28 +253,83 @@ export function addModernComment(
     `<pc:docMk/><pc:sldMk cId="${cId}" sldId="${sldId}"/></pc:sldMkLst>` +
     `<p188:pos x="${pos}" y="${pos}"/>${bodyXml(text)}</p188:cm>`
   if (!part) {
-    let path = `ppt/comments/modernComment_${hex(sldId)}_${hex(cId)}.xml`
-    for (let n = 1; archive.entries.has(path); n++)
-      path = `ppt/comments/modernComment_${hex(sldId)}_${hex(cId)}_${n}.xml`
-    archive.entries.set(path, Buffer.from(`${XMLDECL}<p188:cmLst ${NS}>${cm}</p188:cmLst>`, 'utf8'))
-    addContentTypeOverride(archive, path, MODERN_COMMENTS_CT)
-    appendRelationship(archive, slidePath, MODERN_COMMENTS_REL, `../${path.slice(4)}`)
+    addCommentsPart(
+      archive,
+      slidePath,
+      `${XMLDECL}<p188:cmLst ${NS}>${cm}</p188:cmLst>`,
+      sldId,
+      cId,
+    )
     part = partOf(archive, slidePath)
     return part ? made : null
   }
-  archive.entries.set(
-    part.path,
-    Buffer.from(
-      xml.includes('</p188:cmLst>')
-        ? xml.replace(/<\/p188:cmLst>(?![\s\S]*<\/p188:cmLst>)/, () => `${cm}</p188:cmLst>`)
-        : xml.replace(
-            /<p188:cmLst\b([^>]*)\/>/,
-            (_all, attrs: string) => `<p188:cmLst${attrs}>${cm}</p188:cmLst>`,
-          ),
-      'utf8',
-    ),
-  )
+  archive.entries.set(part.path, Buffer.from(withComment(xml, cm), 'utf8'))
   return made
+}
+
+/** The comments of a slide as its file has them; null when it has none */
+export const modernCommentsXml = (archive: PackageArchive, slidePath: string): string | null => {
+  const part = partOf(archive, slidePath)
+  return part && archive.readText(part.path)
+}
+
+/**
+ * Adds the comments, and the replies, of the same slide in another deck that are not here. `ids`
+ * has the objects they are about by their numbers there. The authors are adopted apart from this.
+ */
+export function addMissingModernComments(
+  opened: OpenedPptx,
+  slidePath: string,
+  theirs: string,
+  ids: ReadonlyMap<string, string>,
+): void {
+  const { archive } = opened
+  const { sldId, cId } = slideMark(opened, slidePath)
+  const here = theirs
+    .replace(/<pc:sldMk\b[^>]*\/>/g, `<pc:sldMk cId="${cId}" sldId="${sldId}"/>`)
+    .replace(
+      /(<ac:(?:sp|pic|graphicFrame|grpSp|cxnSp)Mk\b[^>]*?\sid=")(\d+)"/g,
+      (all, head: string, id: string) => (ids.has(id) ? `${head}${ids.get(id)}"` : all),
+    )
+  const part = partOf(archive, slidePath)
+  if (!part) return addCommentsPart(archive, slidePath, here, sldId, cId)
+  let xml = archive.readText(part.path) ?? ''
+  for (const { xml: cm } of spans(here, CM)) {
+    const id = attr(openTag(cm), 'id')
+    const own = spans(xml, CM).find((c) => attr(openTag(c.xml), 'id') === id)
+    if (!own) {
+      xml = withComment(xml, cm)
+      continue
+    }
+    let thread = own.xml
+    for (const { xml: reply } of spans(cm, REPLY))
+      if (!thread.includes(`id="${attr(openTag(reply), 'id')}"`)) thread = withReply(thread, reply)
+    xml = xml.slice(0, own.start) + thread + xml.slice(own.end)
+  }
+  archive.entries.set(part.path, Buffer.from(xml, 'utf8'))
+}
+
+const withComment = (xml: string, cm: string): string =>
+  xml.includes('</p188:cmLst>')
+    ? xml.replace(/<\/p188:cmLst>(?![\s\S]*<\/p188:cmLst>)/, () => `${cm}</p188:cmLst>`)
+    : xml.replace(
+        /<p188:cmLst\b([^>]*)\/>/,
+        (_all, attrs: string) => `<p188:cmLst${attrs}>${cm}</p188:cmLst>`,
+      )
+
+function addCommentsPart(
+  archive: PackageArchive,
+  slidePath: string,
+  xml: string,
+  sldId: number,
+  cId: number,
+): void {
+  let path = `ppt/comments/modernComment_${hex(sldId)}_${hex(cId)}.xml`
+  for (let n = 1; archive.entries.has(path); n++)
+    path = `ppt/comments/modernComment_${hex(sldId)}_${hex(cId)}_${n}.xml`
+  archive.entries.set(path, Buffer.from(xml, 'utf8'))
+  addContentTypeOverride(archive, path, MODERN_COMMENTS_CT)
+  appendRelationship(archive, slidePath, MODERN_COMMENTS_REL, `../${path.slice(4)}`)
 }
 
 const hasId = (xml: string, idx: number, tags: RegExp): boolean =>

@@ -376,6 +376,20 @@ Marks a threaded comment as resolved; `resolved:false` opens it again. Comments
 of the older kind have no such mark. Whether a remark is settled is for people
 to say, so the model has no such op.
 
+### takeSlideChanges (not-ai-callable)
+
+`{take}`
+
+Review > Compare: brings over what the same slide of another deck has
+differently. `take` is what the app read from that deck.
+
+### takeSlides (not-ai-callable)
+
+`{steps}`
+
+Review > Compare: slides that only the other deck has are pasted, those it does
+not have go, and the others move to where they are there.
+
 ### deleteComment
 
 `{authorId,idx}`

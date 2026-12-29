@@ -248,6 +248,7 @@ const ROWS: Record<RibbonTab, Row[]> = {
     'paneA11yPane',
     'ribbonNewComment',
     'ribbonCommentsPane',
+    'paneCmpPane',
   ],
   view: [
     'ribbonViewNormal',

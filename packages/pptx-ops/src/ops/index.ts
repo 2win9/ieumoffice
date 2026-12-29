@@ -13,6 +13,7 @@ import './merge-ops'
 import './connector-ops'
 import './action-ops'
 import './properties-ops'
+import './compare-ops'
 export {
   patchAppContentsXml,
   readDeckContents,
@@ -20,6 +21,7 @@ export {
   type DeckContents,
   type DeckProperties,
 } from './properties-ops'
+export { takeOps, type SlidePick } from './compare-ops'
 export { listSlideAnimations, type AnimationEntry } from './animation-ops'
 export { animationsOf } from './slide-ops'
 export { equationLatex, equationRun } from '../equation-run'

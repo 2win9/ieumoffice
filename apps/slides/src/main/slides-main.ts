@@ -402,6 +402,7 @@ import { registerTableIpc } from './table-ipc'
 import { registerMasterIpc } from './master-ipc'
 import { paneComments, registerAccessibilityIpc } from './accessibility-ipc'
 import { registerObjectsIpc } from './objects-ipc'
+import { comparedParts, endCompare, registerCompareIpc } from './compare-ipc'
 import { clipboardHtml, registerPasteIpc } from './paste-ipc'
 import { registerSmartArtIpc } from './smartart-ipc'
 import { registerShowIpc } from './show-ipc'
@@ -599,6 +600,7 @@ function copiedParts(): Set<Part> {
 /** Every part that an open deck or what was copied still needs */
 function keptParts(): Set<Part> {
   const kept = copiedParts()
+  for (const part of comparedParts()) kept.add(part)
   for (const session of new Set(sessions.values()))
     for (const part of sessionParts(session)) kept.add(part)
   return kept
@@ -609,7 +611,9 @@ function showDeck(wcId: number, session: Session | undefined): void {
   const before = sessions.get(wcId)
   if (session) sessions.set(wcId, session)
   else sessions.delete(wcId)
-  if (before && before !== session) closeFilesOf(sessionParts(before), keptParts())
+  if (before === session) return
+  endCompare(wcId)
+  if (before) closeFilesOf(sessionParts(before), keptParts())
 }
 
 /** Another part of the app is about to replace this file, which Windows refuses while a deck has
@@ -2020,6 +2024,23 @@ export function registerSlidesIpc(): void {
   })
   registerObjectsIpc(sessionTxn)
   registerAccessibilityIpc(sessionTxn)
+  registerCompareIpc({
+    txn: sessionTxn,
+    pick: async () => {
+      const r = await showOpenDialogWithMemory(dialog, dialogParent(), {
+        properties: ['openFile'],
+        filters: [{ name: 'PowerPoint', extensions: ['pptx'] }],
+      })
+      return r.canceled ? null : (r.filePaths[0] ?? null)
+    },
+    open: async (path) => {
+      const prepared = await preparePptxOpen(path)
+      if (prepared === 'rejected') return null
+      return prepared === 'plain' ? openPptxFile(path) : openPptx(prepared.bytes)
+    },
+    letGo: (parts) => closeFilesOf(parts, keptParts()),
+    touched: markMetaDirty,
+  })
   registerSmartArtIpc(sessionTxn)
   registerPasteIpc(sessionTxn, (session, req) => journaledTxn(session, 'edit', req))
   registerShowIpc(sessionTxn)

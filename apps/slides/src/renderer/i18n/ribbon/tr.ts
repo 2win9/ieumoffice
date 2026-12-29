@@ -395,6 +395,7 @@ export const tr = {
   ribbonGroupAccessibility: 'Erişilebilirlik',
   ribbonAccessibilityTip:
     'Slaytları göremeyen veya güçlükle gören kişilere ulaşmayan şeyleri bulur',
+  ribbonCompareTip: 'Başka bir sunuyla karşılaştırıp istediğiniz farkları kabul edin',
   ribbonComment: 'Yorum',
   ribbonNewCommentTip: "Geçerli slayta yeni yorum (pptx'e kaydedilir, PowerPoint'te görünür)",
   ribbonInsertTextBoxTip: 'Metin kutusu ekle',

@@ -397,6 +397,7 @@ export const ko = {
   ribbonGroupComments: '메모',
   ribbonGroupAccessibility: '접근성',
   ribbonAccessibilityTip: '눈으로 볼 수 없거나 잘 보이지 않는 사람에게 전해지지 않는 것을 찾습니다',
+  ribbonCompareTip: '다른 프레젠테이션과 비교해 다른 점을 골라 가져옵니다',
   ribbonComment: '메모',
   ribbonNewCommentTip: '현재 슬라이드에 새 메모 추가(pptx에 저장, PowerPoint에서 표시 가능)',
   ribbonInsertTextBoxTip: '텍스트 상자 삽입',

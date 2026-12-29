@@ -393,6 +393,7 @@ export const cs = {
   ribbonGroupComments: 'Komentáře',
   ribbonGroupAccessibility: 'Přístupnost',
   ribbonAccessibilityTip: 'Najde to, co se nedostane k lidem, kteří snímky nevidí nebo vidí špatně',
+  ribbonCompareTip: 'Porovnat s jinou prezentací a přijmout vybrané rozdíly',
   ribbonComment: 'Komentář',
   ribbonNewCommentTip:
     'Nový komentář k aktuálnímu snímku (uložen do pptx, viditelný v PowerPointu)',

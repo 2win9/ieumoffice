@@ -27,6 +27,7 @@ import type {
   PageHeaderFooter,
   PageMasterKind,
   PageMasterPlaceholder,
+  DeckComparison,
   SlideComment,
   SlideFacts,
   SectionInfo,
@@ -53,6 +54,7 @@ import type {
   ApplyEditScriptOp,
   ActionTargetOp,
   LinkTargetOp,
+  SlidePick,
 } from '@genoffice/pptx-ops'
 
 // edit payload types moved to the op package; re-exported so IPC consumers keep one import site
@@ -1736,6 +1738,17 @@ export interface ResolveCommentOp extends DeleteCommentOp {
   resolved: boolean
 }
 
+/** The deck beside the open one; `failed` when its file could not be read */
+export interface CompareOpened {
+  name: string
+  failed?: boolean
+}
+
+/** What to take over from the deck beside this one, of the comparison read last */
+export type CompareTakeOp = { all: true } | { all?: false; wanted: SlidePick[] }
+
+export type CompareTaken = SlideUpdate & { sections: SectionInfo[] }
+
 /** What the accessibility check reads of the deck itself */
 export interface AccessibilityFacts {
   slides: SlideFacts[]
@@ -2865,6 +2878,17 @@ export interface SlidesApi {
   /** Delete a comment; returns the page's updated comment list, null on failure */
   deleteComment: (op: DeleteCommentOp) => Promise<PaneComment[] | null>
   accessibilityFacts: () => Promise<AccessibilityFacts | null>
+  /** Review > Compare: asks for the other deck; null when none was picked */
+  comparePick: () => Promise<CompareOpened | null>
+  /** The same with an earlier version of this deck */
+  compareBytes: (bytes: Uint8Array, name: string) => Promise<CompareOpened | null>
+  /** What the two have differently now */
+  compareRead: () => Promise<DeckComparison | null>
+  /** A slide of the other deck */
+  compareSlide: (index: number) => Promise<RenderSlide | null>
+  /** Null when the deck changed since the comparison was read, or nothing could be taken */
+  compareTake: (op: CompareTakeOp) => Promise<CompareTaken | null>
+  compareEnd: () => Promise<void>
   addTitle: (op: AddTitleOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
   /** System clipboard while text-editing (webContents.cut/copy/paste, for menu command echo) */
   nativeClipboard: (op: NativeClipboardOp) => Promise<void>
