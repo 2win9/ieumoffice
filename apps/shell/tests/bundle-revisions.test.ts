@@ -221,6 +221,68 @@ describe('a document that has to be free first', () => {
   })
 })
 
+describe('a document in which the person begins to write while its changes are put in', () => {
+  const begins = (state: 'dirty' | 'busy' = 'dirty') => {
+    world.states.set(path, 'clean')
+    world.onReopen = () => {
+      world.states.set(path, state)
+      return 'stuck'
+    }
+  }
+  const saves = (own: string) => {
+    writeFileSync(path, own)
+    world.states.set(path, 'clean')
+    world.onReopen = null
+  }
+
+  it('holds what it held, and gets them after the save', async () => {
+    begins()
+    expect(await land()).toEqual({ status: 'wait', for: 'unsaved' })
+    // that is what the editor read: its save meets no change it would have to ask about
+    expect(text()).toBe(doc(TEXT))
+    expect(world.copies()).toEqual([])
+    expect(await changes()).toBeNull()
+    saves(doc([...TEXT, 'Mine.']))
+    expect(await land()).toMatchObject({ status: 'done', made: 1 })
+    expect(text()).toBe(doc([...TEXT.with(1, 'Lunch is a buffet.'), 'Mine.']))
+  })
+
+  it('waits as well when an AI began its work in the tab', async () => {
+    begins('busy')
+    expect(await land()).toEqual({ status: 'wait', for: 'ai-busy' })
+    expect(text()).toBe(doc(TEXT))
+  })
+
+  it('has them once when the app ends in between', async () => {
+    begins()
+    const isGone = new Promise<void>((done) => {
+      world.onReopen = () => {
+        done()
+        return new Promise(() => {})
+      }
+    })
+    void land()
+    await isGone
+    world.start()
+    world.onReopen = null
+    expect(await land()).toMatchObject({ status: 'done', made: 1 })
+    expect(text()).toBe(with2('Lunch is a buffet.'))
+    expect((await changes())!.runs).toHaveLength(1)
+  })
+
+  it('keeps what another program saved over them', async () => {
+    begins()
+    const stuck = world.onReopen!
+    world.onReopen = (at) => {
+      writeFileSync(path, doc([...TEXT, 'Theirs.']))
+      world.onReopen = null
+      return stuck(at)
+    }
+    await land()
+    expect(text()).toContain('Theirs.')
+  })
+})
+
 describe('a document saved while its changes are put in', () => {
   it('is read once more, and what the person saved stays', async () => {
     let saves = 0

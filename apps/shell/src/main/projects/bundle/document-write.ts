@@ -163,6 +163,28 @@ export class DocumentWriter {
     }
   }
 
+  /**
+   * Puts back what the document held before the app wrote `was`, though somebody has it open:
+   * that one works on the text of before. 'other': by now it holds something else
+   */
+  async putBack(path: string, was: string, before: Uint8Array): Promise<'ok' | 'other' | 'failed'> {
+    try {
+      await this.locked(path, () =>
+        this.deps.writeFile(path, before, async () => {
+          const stamp = stampOf(path)
+          const hash = await this.deps.reader.hashOf(path)
+          if (hash !== was || stampOf(path) !== stamp) throw new NotNow('changed-since')
+        }),
+      )
+      this.deps.noteWritten(path)
+      return 'ok'
+    } catch (error) {
+      if (error instanceof NotNow) return 'other'
+      this.deps.log('[bundle] a document could not be put back', error)
+      return 'failed'
+    }
+  }
+
   /** After the lock is let go: every tab reads the file anew, before anything slow is done */
   async showAnew(path: string, hash: string): Promise<ShownAnew> {
     const stuck = await this.reopen(path)

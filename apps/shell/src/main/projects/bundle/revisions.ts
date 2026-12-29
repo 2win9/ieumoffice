@@ -172,15 +172,38 @@ export class Revisions {
 
       const { run, hash } = written
       const shown = await writer.showAnew(path, hash)
-      // the text of that save is from before: nothing of this run is in the document
-      if (shown.overwritten) await copies.drop(projectId, run)
+      const held =
+        shown.stuck && !shown.overwritten && (await this.takeOut(project, document, written))
+      // the text of a save is from before: nothing of this run is in the document
+      const isIn = !shown.overwritten && !held
+      await (isIn ? copies.finish(projectId, run) : copies.drop(projectId, run))
       marks.changed(path)
-      if (shown.overwritten) continue
+      if (held && held !== 'overwritten') return held
+      if (!isIn) continue
       await followKept(this.deps, projectId, run.path, run.moved)
       const landing = await copies.landingOf(projectId, workId)
       return { ...doneWith(landing!, run.path), ...(shown.stuck && { reopen: 'stuck' as const }) }
     }
     return { status: 'wait', for: 'held' }
+  }
+
+  /**
+   * Somebody began to write in a tab when the changes were just in the file. It shows the text of
+   * before, and its save would lose them: they are taken out again and wait for that save, as if
+   * they had come a moment later. Null when nobody did
+   */
+  private async takeOut(
+    project: Project,
+    document: BundleDocument,
+    { run, hash }: Written,
+  ): Promise<Landed | 'overwritten' | null> {
+    const { path } = document
+    const why = await standing(this.deps, askOf(project, document))
+    const before = why && (await this.parts.copies.bytesOf(project.id, run))
+    if (!before) return null
+    const put = await this.parts.writer.putBack(path, hash, before)
+    if (put === 'failed') return null
+    return put === 'ok' ? this.refusal(path, why) : 'overwritten'
   }
 
   /** What became of the work when it was put in before, after a crash was settled */
@@ -213,7 +236,10 @@ export class Revisions {
     return doneWith(landing, relPath)
   }
 
-  /** Inside the document's write lock. Null: it changed meanwhile, and is to be read again */
+  /**
+   * Inside the document's write lock. Null: it changed meanwhile, and is to be read again. The
+   * record of a run that was written is finished by the caller
+   */
   private async write(asked: LandAsk, ask: StandingAsk): Promise<Answer<Landed> | Written | null> {
     const { projectId, document } = ask
     const { path, relPath, ext } = document
@@ -261,7 +287,6 @@ export class Revisions {
       if (replaced.why === 'changed-since') return null
       return { answer: await this.refusal(path, replaced.denied ? 'read-only' : replaced.why) }
     }
-    await copies.finish(projectId, run)
     return { run, hash: after.hash }
   }
 
