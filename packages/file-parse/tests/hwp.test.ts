@@ -365,4 +365,29 @@ describe('a document with tracked changes', () => {
     const handed = await checkedHwpBytes(file, 'hwpx')
     expect(new HwpDocument(handed).getTextFileText()).not.toContain('지운 글')
   })
+
+  it('does not read deleted tracked text when the HWP5 module is off', async () => {
+    const file = await withDeletedText(build(['남은 글 지운 글 뒤', '끝']))
+    const previous = process.env.GENOFFICE_HWP5_WASM
+    process.env.GENOFFICE_HWP5_WASM = '0'
+    try {
+      let text = ''
+      try {
+        text = await hwpToText(file)
+      } catch {
+        text = ''
+      }
+      expect(text).not.toContain('지운 글')
+      let handed: Uint8Array | null = null
+      try {
+        handed = await checkedHwpBytes(file, 'hwpx')
+      } catch {
+        handed = null
+      }
+      if (handed) expect(new HwpDocument(handed).getTextFileText()).not.toContain('지운 글')
+    } finally {
+      if (previous === undefined) delete process.env.GENOFFICE_HWP5_WASM
+      else process.env.GENOFFICE_HWP5_WASM = previous
+    }
+  })
 })
