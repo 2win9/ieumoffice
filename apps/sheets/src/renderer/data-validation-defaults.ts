@@ -78,6 +78,11 @@ export function absoluteListSource(formula: string | undefined): ListSource | nu
   }
 }
 
+/** A single Excel string literal may contain doubled quotes, but no operators outside it. */
+export function isListLiteral(source: string): boolean {
+  return /^"(?:[^"]|"")*"$/.test(source)
+}
+
 export function isNumericLiteral(formula: string | undefined): boolean {
   const text = formula?.trim() ?? ''
   return text !== '' && Number.isFinite(Number(text))
@@ -110,7 +115,7 @@ export function stopsByDefault(
     }
     case 'list': {
       const source = formulas[0]?.trim() ?? ''
-      if (source.startsWith('"')) return source.length > 2
+      if (source.startsWith('"')) return source.length > 2 && isListLiteral(source)
       return absoluteListSource(source) !== null
     }
     default:
