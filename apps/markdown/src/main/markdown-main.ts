@@ -52,6 +52,7 @@ import {
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { ImageExportSessions } from './image-export'
+import { documentText } from './document-text'
 import { plainPrintWindow, printMarkdownDocument } from './print-document'
 import { printMarkdownPdf } from './print-pdf'
 import { registerMarkdownPrintLayout } from './print-layout'
@@ -1243,7 +1244,7 @@ function registerMarkdownIpc(): void {
     const bytes = await readFile(path)
     // The reader's copy: this view's save guard compares against this state
     await rememberDiskState(e.sender.id, path, bytes)
-    return bytes.toString('utf8')
+    return documentText(bytes)
   })
 
   ipcMain.handle(MARKDOWN_CHANNELS.recoveryOpen, (e) => recovery.resolveOpen(e.sender))
