@@ -46,6 +46,29 @@ import { xlsxSidecarPath } from '../resources'
 
 export type Scalar = string | number | boolean | null
 
+/** Parse JSON and reject integer literals that JavaScript cannot represent exactly. */
+export function parseJsonWithExactIntegers(text: string): unknown {
+  return JSON.parse(
+    text,
+    (_key: string, value: unknown, context?: { source?: string }): unknown => {
+      if (typeof value !== 'number' || !context?.source || !/^-?\d+$/.test(context.source))
+        return value
+      if (BigInt(context.source) !== BigInt(value)) {
+        throw new CliError(
+          EXIT.usage,
+          `integer ${context.source} is outside the safe range`,
+          undefined,
+          {
+            reason: 'invalid_argument',
+            suggestion: 'supply large integers as a string to preserve every digit',
+          },
+        )
+      }
+      return value
+    },
+  )
+}
+
 interface CellArea {
   startRow: number
   endRow: number
@@ -1069,15 +1092,9 @@ function cellEdit(
     const cell = `${columnLabel(column)}${row + 1}`
     throw new CliError(
       EXIT.usage,
-      `${sheet}!${cell}: ${message}`,
+      `${sheet ? `${sheet}!` : ''}${cell}: ${message}`,
       { sheet, cell },
       { reason: 'invalid_argument', suggestion },
-    )
-  }
-  if (typeof raw === 'number' && Number.isInteger(raw) && !Number.isSafeInteger(raw)) {
-    invalid(
-      'integer is outside the safe range',
-      'supply large integers as a string to preserve every digit',
     )
   }
   // With the Unicode flag, valid surrogate pairs match as one code point.

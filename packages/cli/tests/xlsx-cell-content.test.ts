@@ -4,6 +4,9 @@ import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 import { readBasicWorkbook } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import { cellEditsFromInputs, writeWorkbook } from '../src/formats/xlsx'
+import { xlsxSidecarPath } from '../src/resources'
+
+const sidecar = Boolean(xlsxSidecarPath())
 import { run, tempDir } from './helpers'
 
 async function create(data: string, extension = 'json', existing?: string) {
@@ -59,18 +62,31 @@ describe('CLI workbook cell content', () => {
     }
   })
 
-  for (const token of ['9007199254740993', '-9007199254740993', '1e20']) {
+  for (const token of ['9007199254740993', '-9007199254740993']) {
     it(`rejects unsafe JSON integer ${token} before writing`, async () => {
       const { result, output } = await create(`[[${token}]]`)
       expect(result.code).toBe(1)
       expect(result.json()).toMatchObject({
         error: 'invalid_argument',
-        detail: { cell: 'A1', sheet: 'input' },
       })
       expect(result.json().suggestion).toContain('string')
       expect(existsSync(output)).toBe(false)
     })
   }
+
+  for (const token of ['1e20', '6.02e23', '-1.5e16', '9007199254740992']) {
+    it(`keeps scientific or exact JSON number ${token}`, async () => {
+      const { result, output } = await create(`[[${token}]]`)
+      expect(result.code, result.stdout).toBe(0)
+      expect((await cells(output)).A1?.value).toBe(Number(token))
+    })
+  }
+
+  it('lets a CSV scientific-notation value become a workbook', async () => {
+    const { result, output } = await create('1e20\n', 'csv')
+    expect(result.code, result.stdout).toBe(0)
+    expect((await cells(output)).A1?.value).toBe(1e20)
+  })
 
   it('preserves XML control characters in ordinary text using SpreadsheetML escapes', async () => {
     const text = 'before\u0000\u0001\u000b\u000c\u001f\ufffe\uffff\r\n\t_x0001_after'
@@ -119,7 +135,7 @@ describe('CLI workbook cell content', () => {
   }
 
   it('validates later sheets before --force can replace an existing file', async () => {
-    for (const value of [9007199254740992, '=1+\u0001', '\ud800']) {
+    for (const value of ['=1+\u0001', '\ud800']) {
       const { result, output } = await create(
         JSON.stringify({
           sheets: [
@@ -137,12 +153,20 @@ describe('CLI workbook cell content', () => {
       })
       expect(readFileSync(output, 'utf-8')).toBe('keep the existing file')
     }
+    const lossy = await create(
+      '{"sheets":[{"name":"Valid","rows":[[42]]},{"name":"Invalid","rows":[[null],[null,9007199254740993]]}]}',
+      'json',
+      'keep the existing file',
+    )
+    expect(lossy.result.code).toBe(1)
+    expect(lossy.result.json().error).toBe('invalid_argument')
+    expect(readFileSync(lossy.output, 'utf-8')).toBe('keep the existing file')
   })
 
   it('applies the same guards to explicit cell edit inputs', () => {
-    for (const value of [9007199254740992, '\ud800']) {
-      expect(() => cellEditsFromInputs([{ cell: 'B2', value }], 'Data')).toThrow('B2')
-    }
+    expect(() => cellEditsFromInputs([{ cell: 'B2', value: '\ud800' }], 'Data')).toThrow('B2')
+    expect(() => cellEditsFromInputs([{ cell: 'B2', value: '\ud800' }], '')).toThrow(/^B2:/)
+    expect(cellEditsFromInputs([{ cell: 'A1', value: 1e20 }], 'Data')[0]?.cell.value).toBe(1e20)
     expect(() => cellEditsFromInputs([{ cell: 'C3', formula: '1+\u0001' }], 'Data')).toThrow('C3')
     expect(
       cellEditsFromInputs([{ cell: 'A1', style: { bold: true } }], 'Data')[0]?.writeValue,
@@ -178,5 +202,19 @@ describe('CLI workbook cell content', () => {
       }
       expect((await cells(output)).A1?.value).toBe(text)
     }
+  })
+
+  it.skipIf(!sidecar)('reports --cells errors without an empty sheet prefix', async () => {
+    const dir = tempDir()
+    const table = join(dir, 'book.json')
+    writeFileSync(table, JSON.stringify([['ok']]))
+    const book = join(dir, 'book.xlsx')
+    expect((await run(['create', '--type', 'xlsx', '--from', table, '--out', book])).code).toBe(0)
+    const cellsPath = join(dir, 'cells.json')
+    writeFileSync(cellsPath, JSON.stringify([{ cell: 'B2', value: 'bad\ud800text' }]))
+    const r = await run(['sheet', 'apply', book, '--cells', cellsPath, '--json'])
+    expect(r.code, r.stdout).toBe(1)
+    expect(r.json().message.startsWith('!')).toBe(false)
+    expect(r.json().message).toMatch(/B2:/)
   })
 })
