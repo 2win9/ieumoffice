@@ -20,6 +20,7 @@ import { PF_ROOT, removeRun, scratch, showProjectTab } from './project-folder-us
 import {
   changing,
   keptBases,
+  lookAt,
   NAME,
   projectOf,
   rewritePart,
@@ -80,6 +81,7 @@ interface Going {
 async function inProject(own: string, walk: (going: Going) => Promise<void>): Promise<void> {
   test.setTimeout(240_000)
   await scratch(RUN, own)
+  ai.reset()
   const options = { run: RUN, own, ai, baseUrl }
   let launched = await startApp(options)
   try {
@@ -115,6 +117,9 @@ test('a source that changed is told, and is left or brought into the document', 
     await startChanges(world, [toEdit(NOTICE)])
     await untilChanged(tab, NOTICE, 1)
     expect(await stale(tab)).toEqual([])
+    // the line of the document tells one thing, and changes to look at go first
+    await lookAt(tab, NOTICE)
+    await press(tab, '확인함')
 
     /** The person writes into the source with another program and comes back to the project */
     const changeMemo = async (sum: string) => {
@@ -152,8 +157,8 @@ test('a source that changed is told, and is left or brought into the document', 
     await expect.poll(async () => times(await file(), '식비 400,000원')).toBe(1)
     await untilChanged(tab, NOTICE, 1)
     const { system } = ai.of(NOTICE)[ai.of(NOTICE).length - 1]!
-    expect(system).toContain('-식비는 300,000원이다.')
-    expect(system).toContain('+식비는 400,000원이다.')
+    expect(system).toContain('- 식비는 300,000원이다.')
+    expect(system).toContain('+ 식비는 400,000원이다.')
     await expect.poll(() => stale(tab)).toEqual([])
   }))
 

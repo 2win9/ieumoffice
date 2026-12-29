@@ -1,7 +1,6 @@
 import { chmod, cp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
-import type { ChangeList } from '@genoffice/project-store/bundle-api'
 import type { RequestedDocument } from '@genoffice/project-store/work-api'
 import JSZip from 'jszip'
 import { ask, counted, LAST_YEAR, MADE } from './project-bundle-lib'
@@ -115,12 +114,6 @@ export async function untilState(tab: Page, name: string, state: object): Promis
   await expect
     .poll(() => stateOf(tab, name), { message: name, timeout: 60_000 })
     .toMatchObject(state)
-}
-
-export const changedIn = async (tab: Page, path: string): Promise<ChangeList> => {
-  const list = await ask(tab, 'changes', { path })
-  if (!list) throw new Error(`nothing is known of ${path}`)
-  return list
 }
 
 /** Opens the changed places of a document from its line */

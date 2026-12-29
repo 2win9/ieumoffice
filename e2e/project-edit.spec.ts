@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import {
+  ask,
   edit,
   EDITED,
   isFile,
@@ -18,7 +19,6 @@ import {
 } from './project-bundle-lib'
 import { PF_ROOT, removeRun, scratch, showProjectTab } from './project-folder-user-lib'
 import {
-  changedIn,
   changing,
   keptBases,
   lookAt,
@@ -73,6 +73,7 @@ test.afterAll(async () => {
 async function inProject(own: string, walk: (world: World) => Promise<void>): Promise<void> {
   test.setTimeout(240_000)
   await scratch(RUN, own)
+  ai.reset()
   const options = { run: RUN, own, ai, baseUrl }
   const launched = await startApp(options)
   try {
@@ -174,7 +175,7 @@ test('three documents are changed: closed, open, and open with changes nobody sa
         .getByRole('button', { name: `문서 열기: ${POST}` })
         .click()
       await save(app, post, POST)
-      await until(tab, POST, 'done')
+      await untilChanged(tab, POST, 1)
       const text = await file(POST)
       expect(text).toContain(EDITED)
       expect(times(text, BUFFET)).toBe(1)
@@ -215,7 +216,8 @@ test('what the person writes and saves meanwhile stays, until they take the othe
     const text = await file()
     expect([times(text, MAIL), times(text, BUFFET), times(text, EDITED)]).toEqual([1, 1, 0])
     await press(tab, '확인함')
-    expect((await changedIn(tab, NOTICE)).runs).toEqual([])
+    // nothing is kept of what was checked
+    await expect.poll(() => ask(tab, 'changes', { path: NOTICE })).toBeNull()
   }))
 
 test('changes are taken back, also after the person wrote on', () =>

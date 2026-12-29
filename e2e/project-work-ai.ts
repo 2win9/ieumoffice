@@ -130,6 +130,16 @@ export class FakeAi {
     await new Promise<void>((done) => server.close(() => done()))
   }
 
+  /** Nothing of the test before counts any more */
+  reset(): void {
+    this.talk.length = 0
+    this.turns.length = 0
+    this.writers.clear()
+    this.holds.clear()
+    this.gate = async () => {}
+    this.most = 0
+  }
+
   /** Requests for this document are not answered until `release` */
   hold(document: string): void {
     this.holds.add(document)
