@@ -64,7 +64,7 @@ export type NameReader = (name: string, inside: string | null) => FormulaNode | 
 
 const SPACE = /[ \t\r\n]+/y
 const TEXT = /"((?:[^"]|"")*)"/y
-const ERROR = /#(?:N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!)/y
+const ERROR = /#(?:N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!)/iy
 const NUMBER = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y
 const OPERATOR = /<>|<=|>=|[-+*/^&=<>%(),]/y
 const SHEET = /(?:'((?:[^']|'')+)'|([\p{L}_][\p{L}\p{N}_.]*))!/uy
@@ -194,7 +194,7 @@ class Reader {
     const text = this.match(TEXT)
     if (text) return { kind: 'value', value: text[1]!.replaceAll('""', '"') }
     const error = this.match(ERROR)
-    if (error) return { kind: 'value', value: formulaError(error[0])! }
+    if (error) return { kind: 'value', value: formulaError(error[0].toUpperCase())! }
     const sheet = this.match(SHEET)
     const range = this.range(sheet ? (sheet[1]?.replaceAll("''", "'") ?? sheet[2]!) : null)
     if (range) return range
