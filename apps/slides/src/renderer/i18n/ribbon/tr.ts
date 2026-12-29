@@ -215,6 +215,8 @@ export const tr = {
   ribbonTdUnderlineColor: 'Alt çizgi rengi',
   ribbonTdAutomatic: 'Otomatik',
   ribbonTdEffects: 'Efektler',
+  ribbonShadingPattern: 'Desen',
+  ribbonCellBevel: 'Hücre eğimi',
   ribbonTdDoubleStrike: 'Çift üstü çizili',
   ribbonTdOffset: 'Konum',
   ribbonTdSmallCaps: 'Küçük büyük harf',

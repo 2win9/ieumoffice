@@ -8,6 +8,7 @@ import type {
   RenderNode,
   RenderStroke,
   ShapeRenderNode,
+  TableRenderNode,
 } from '@genoffice/pptx-render'
 import { STRANDS } from '@genoffice/pptx-render'
 import { imageHasAlpha, normalizeColor, tracePictureClip, type cropToKonva } from './konva-adapter'
@@ -245,6 +246,14 @@ export function pictureLayers(
   }
   if (lit) layers.under.push(lit)
   return layers
+}
+
+/** What the reflection of a node shows: of a table the fills and the lines alone. */
+export function reflected(node: RenderNode): RenderNode {
+  const plain = { ...node, reflection: undefined } as RenderNode
+  if (plain.type !== 'table') return plain
+  const cells = (plain as TableRenderNode).cells.map(({ text: _text, ...cell }) => cell)
+  return { ...plain, shadow: undefined, cells } as RenderNode
 }
 
 /**

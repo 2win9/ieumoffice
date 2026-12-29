@@ -460,7 +460,7 @@ const gradientFillTo = (
 
 /** IPC fill → the `fill` of a setFill op */
 function fillPatch(fill: FillSpec): unknown {
-  if (typeof fill === 'string' || 'alpha' in fill) return fill
+  if (typeof fill === 'string' || 'alpha' in fill || 'pattern' in fill) return fill
   if ('scheme' in fill) {
     const { hex: _shown, ...scheme } = fill
     return scheme
@@ -3406,9 +3406,11 @@ export function registerSlidesIpc(): void {
                 ...(op.angleDeg !== undefined ? { angleDeg: op.angleDeg } : {}),
                 ...(op.radial ? { radial: true } : {}),
               }
-            : op.kind === 'reset'
-              ? { kind: 'reset' }
-              : { kind: 'graphics', hidden: op.hidden }
+            : op.kind === 'pattern'
+              ? { kind: 'pattern', pattern: op.pattern, fg: op.fg, bg: op.bg }
+              : op.kind === 'reset'
+                ? { kind: 'reset' }
+                : { kind: 'graphics', hidden: op.hidden }
       pushHistory(session)
       const r = journaledTxn(session, 'edit', {
         ops: slides

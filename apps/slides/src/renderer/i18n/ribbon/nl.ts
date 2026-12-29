@@ -217,6 +217,8 @@ export const nl = {
   ribbonTdUnderlineColor: 'Onderstrepingskleur',
   ribbonTdAutomatic: 'Automatisch',
   ribbonTdEffects: 'Effecten',
+  ribbonShadingPattern: 'Patroon',
+  ribbonCellBevel: 'Celafschuining',
   ribbonTdDoubleStrike: 'Dubbel doorhalen',
   ribbonTdOffset: 'Positie',
   ribbonTdSmallCaps: 'Kleinkapitalen',

@@ -211,6 +211,8 @@ export const zhTW = {
   ribbonTdUnderlineColor: '底線色彩',
   ribbonTdAutomatic: '自動',
   ribbonTdEffects: '效果',
+  ribbonShadingPattern: '圖樣',
+  ribbonCellBevel: '儲存格浮凸',
   ribbonTdDoubleStrike: '雙刪除線',
   ribbonTdOffset: '位置',
   ribbonTdSmallCaps: '小型大寫',

@@ -218,6 +218,8 @@ export const id = {
   ribbonTdUnderlineColor: 'Warna garis bawah',
   ribbonTdAutomatic: 'Otomatis',
   ribbonTdEffects: 'Efek',
+  ribbonShadingPattern: 'Pola',
+  ribbonCellBevel: 'Bevel sel',
   ribbonTdDoubleStrike: 'Coret ganda',
   ribbonTdOffset: 'Posisi',
   ribbonTdSmallCaps: 'Kapital kecil',

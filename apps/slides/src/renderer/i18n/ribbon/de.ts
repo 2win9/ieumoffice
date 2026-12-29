@@ -220,6 +220,8 @@ export const de = {
   ribbonTdUnderlineColor: 'Unterstreichungsfarbe',
   ribbonTdAutomatic: 'Automatisch',
   ribbonTdEffects: 'Effekte',
+  ribbonShadingPattern: 'Muster',
+  ribbonCellBevel: 'Zellenabschrägung',
   ribbonTdDoubleStrike: 'Doppelt durchgestrichen',
   ribbonTdOffset: 'Position',
   ribbonTdSmallCaps: 'Kapitälchen',

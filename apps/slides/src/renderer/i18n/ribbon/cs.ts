@@ -215,6 +215,8 @@ export const cs = {
   ribbonTdUnderlineColor: 'Barva podtržení',
   ribbonTdAutomatic: 'Automaticky',
   ribbonTdEffects: 'Efekty',
+  ribbonShadingPattern: 'Vzorek',
+  ribbonCellBevel: 'Zkosení buňky',
   ribbonTdDoubleStrike: 'Dvojité přeškrtnutí',
   ribbonTdOffset: 'Umístění',
   ribbonTdSmallCaps: 'Kapitálky',

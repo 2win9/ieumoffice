@@ -215,6 +215,8 @@ export const zh = {
   ribbonTdUnderlineColor: '下划线颜色',
   ribbonTdAutomatic: '自动',
   ribbonTdEffects: '效果',
+  ribbonShadingPattern: '图案',
+  ribbonCellBevel: '单元格凹凸效果',
   ribbonTdDoubleStrike: '双删除线',
   ribbonTdOffset: '位置',
   ribbonTdSmallCaps: '小型大写字母',

@@ -3549,6 +3549,14 @@ function parseTable(
     bandCol: xsdBool(tblPr['@_bandCol']),
   }
 
+  // the table's own effect list, even an empty one, replaces the effect of its style
+  const effectRef = tblPr['a:effectLst'] === undefined ? styleDef?.effectRef : undefined
+  const effects = effectRef
+    ? ctx.theme?.effectStyles?.[effectRef.idx - 1]?.['a:effectStyle']
+    : tblPr
+  const shadow = parseShadow(effects, effectRef ? { ...ctx, phClr: effectRef.phClr } : ctx)
+  const reflection = parseReflection(effects)
+
   const nRows = trs.length
   const nCols = colWidths.length
   const rowHeights = trs.map((tr) => intOr(tr['@_h'], 0))
@@ -3610,6 +3618,8 @@ function parseTable(
     styleFlags: { ...flags },
     ...(xsdBool(tblPr['@_rtl']) ? { rtl: true } : {}),
     ...(bgFill && bgFill.type !== 'none' ? { bgFill } : {}),
+    ...(shadow ? { shadow } : {}),
+    ...(reflection ? { reflection } : {}),
   }
 }
 

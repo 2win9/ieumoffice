@@ -69,6 +69,7 @@ import { imageAspect, layoutText, type TextLayoutInput } from './text-layout'
 import { formatDateField } from './date-field'
 import { HeuristicMetrics, type FontMetricsProvider } from './metrics'
 import { bevelFaceColor, buildCellBevel } from './cell-bevel'
+import { pinPatterns } from './pattern-anchor'
 import { tableLinesPx } from './table-lines'
 import { isConnectorPreset, connectorPath, connectorPoints, scaleUnitPath } from './preset-geometry'
 import { drawLine, drawLines, hasLooseEnds } from './line-ends'
@@ -216,6 +217,7 @@ export function buildRenderSlide(
       }
     }
   }
+  pinPatterns(nodes)
   // Hidden-slide flag (<p:sld show="0">). Same logic as the engine's readSlideHiddenXml,
   // inlined here as a small regex so we only depend on pptx-engine types (safe to bundle in the renderer).
   const sldOpen = /<p:sld\b[^>]*>/.exec(slide.bodyPrefix)?.[0]
@@ -1105,6 +1107,8 @@ function buildTable(
     })
   })
 
+  const shadow = resolveShadow(el.shadow, vp)
+  const reflection = resolveReflection(el.reflection, vp)
   return {
     id: `r_${el.id}`,
     type: 'table',
@@ -1118,6 +1122,8 @@ function buildTable(
     ...(el.rtl ? { rtl: true } : {}),
     ...(el.styleFlags ? { styleFlags: el.styleFlags } : {}),
     ...(el.styleId ? { styleId: el.styleId } : {}),
+    ...(shadow ? { shadow } : {}),
+    ...(reflection ? { reflection } : {}),
   }
 }
 

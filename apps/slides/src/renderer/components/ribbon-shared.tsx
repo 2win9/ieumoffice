@@ -70,6 +70,8 @@ export type InsertDropKey =
   | 'find'
   | 'tableStyles'
   | 'tableShading'
+  | 'tablePattern'
+  | 'tableEffects'
   | 'tableBorders'
   | 'tablePen'
   | 'tableSelect'

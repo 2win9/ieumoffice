@@ -218,6 +218,8 @@ export const pl = {
   ribbonTdUnderlineColor: 'Kolor podkreślenia',
   ribbonTdAutomatic: 'Automatycznie',
   ribbonTdEffects: 'Efekty',
+  ribbonShadingPattern: 'Deseń',
+  ribbonCellBevel: 'Skos komórki',
   ribbonTdDoubleStrike: 'Podwójne przekreślenie',
   ribbonTdOffset: 'Położenie',
   ribbonTdSmallCaps: 'Kapitaliki',

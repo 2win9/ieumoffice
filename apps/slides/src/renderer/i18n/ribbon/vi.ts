@@ -215,6 +215,8 @@ export const vi = {
   ribbonTdUnderlineColor: 'Màu gạch dưới',
   ribbonTdAutomatic: 'Tự động',
   ribbonTdEffects: 'Hiệu ứng',
+  ribbonShadingPattern: 'Mẫu hoa văn',
+  ribbonCellBevel: 'Vát ô',
   ribbonTdDoubleStrike: 'Gạch ngang đôi',
   ribbonTdOffset: 'Vị trí',
   ribbonTdSmallCaps: 'Chữ hoa nhỏ',

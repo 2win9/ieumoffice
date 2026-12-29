@@ -9,7 +9,7 @@
  * same-layout case it's identical anyway; with different layouts we accept an instant switch.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Stage, Layer, Group } from 'react-konva'
+import { Stage, Group } from 'react-konva'
 import type Konva from 'konva'
 import type {
   GlyphRun,
@@ -22,6 +22,7 @@ import type {
 import type { ShapeKey } from '../../shared/ipc'
 import { SlideBackground } from '../SlideBackground'
 import { StaticNode } from '../NodeBody'
+import { SlideLayer } from '../shown-scale'
 import { lettersOnly, withoutText } from '../anim-draw'
 import {
   TURN_CAMERA,
@@ -422,7 +423,7 @@ export function MorphStage({
       style={{ pointerEvents: 'none' }}
       ref={stageRef}
     >
-      <Layer scaleX={scale} scaleY={scale} listening={false}>
+      <SlideLayer scale={scale}>
         <SlideBackground slide={to} images={images} />
         {/* Elements unique to the previous page: gone early, in place */}
         {plan.leaving.map((n) =>
@@ -545,7 +546,7 @@ export function MorphStage({
             </React.Fragment>
           )
         })}
-      </Layer>
+      </SlideLayer>
     </Stage>
   )
 }

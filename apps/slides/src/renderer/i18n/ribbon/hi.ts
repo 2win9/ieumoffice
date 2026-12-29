@@ -215,6 +215,8 @@ export const hi = {
   ribbonTdUnderlineColor: 'रेखांकन रंग',
   ribbonTdAutomatic: 'स्वचालित',
   ribbonTdEffects: 'प्रभाव',
+  ribbonShadingPattern: 'पैटर्न',
+  ribbonCellBevel: 'सेल बेवल',
   ribbonTdDoubleStrike: 'दोहरी स्ट्राइकथ्रू',
   ribbonTdOffset: 'स्थिति',
   ribbonTdSmallCaps: 'छोटे बड़े अक्षर',

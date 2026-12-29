@@ -220,6 +220,8 @@ export const it = {
   ribbonTdUnderlineColor: 'Colore sottolineatura',
   ribbonTdAutomatic: 'Automatico',
   ribbonTdEffects: 'Effetti',
+  ribbonShadingPattern: 'Motivo',
+  ribbonCellBevel: 'Smusso cella',
   ribbonTdDoubleStrike: 'Barrato doppio',
   ribbonTdOffset: 'Posizione',
   ribbonTdSmallCaps: 'Maiuscoletto',

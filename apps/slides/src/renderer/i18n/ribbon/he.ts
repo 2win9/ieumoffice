@@ -213,6 +213,8 @@ export const he = {
   ribbonTdUnderlineColor: 'צבע קו תחתון',
   ribbonTdAutomatic: 'אוטומטי',
   ribbonTdEffects: 'אפקטים',
+  ribbonShadingPattern: 'תבנית',
+  ribbonCellBevel: 'פינה משופעת של תא',
   ribbonTdDoubleStrike: 'קו חוצה כפול',
   ribbonTdOffset: 'מיקום',
   ribbonTdSmallCaps: 'אותיות רישיות קטנות',

@@ -218,6 +218,8 @@ export const ru = {
   ribbonTdUnderlineColor: 'Цвет подчеркивания',
   ribbonTdAutomatic: 'Автоматически',
   ribbonTdEffects: 'Эффекты',
+  ribbonShadingPattern: 'Узор',
+  ribbonCellBevel: 'Рельеф ячейки',
   ribbonTdDoubleStrike: 'Двойное зачёркивание',
   ribbonTdOffset: 'Смещение',
   ribbonTdSmallCaps: 'Малые прописные',
