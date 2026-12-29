@@ -5,6 +5,7 @@
  * _xlnm.Print_Area / _xlnm.Print_Titles defined names).
  */
 import { columnIndex, columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import type { WorkbookPagePrintSettings } from '../shared/desktop-api'
 import type { HeaderFooterParts, PageSetupJournalState, StructuralJournalOp } from './edit-journal'
 import { fileRangeToScreenRange, fileToScreen } from './view-transform'
@@ -300,6 +301,7 @@ export function printTitleRowsFromFormula(formula: string | undefined): string |
     if (!match) continue
     const start = Number(match[1])
     const end = Number(match[2])
+    if (start < 1 || end > MAX_GRID_ROWS) continue
     if (start <= end && end - start <= 20) return `${start}:${end}`
   }
   return null
@@ -314,6 +316,7 @@ export function printTitleColumnsFromFormula(formula: string | undefined): strin
     if (!match) continue
     const start = columnIndex((match[1] ?? 'A').toUpperCase())
     const end = columnIndex((match[2] ?? 'A').toUpperCase())
+    if (end >= MAX_GRID_COLUMNS) continue
     if (start <= end && end - start <= 20) return `${columnLabel(start)}:${columnLabel(end)}`
   }
   return null
