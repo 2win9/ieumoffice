@@ -5023,7 +5023,7 @@ function buildScatterNode(
         color,
         widthPx: serLineW,
         ...(smooth || ser.smooth ? { smooth: true } : {}),
-        ...(ser.dash ? { dash: dashArray(ser.dash, lineW) } : {}),
+        ...(ser.dash ? { dash: dashArray(ser.dash, serLineW) } : {}),
       })
     }
   })

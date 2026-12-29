@@ -335,7 +335,6 @@ describe('lowering rules', () => {
               fonts: {
                 ascii: 'Calibri',
                 eastAsia: '',
-                hAnsi: 'Calibri',
                 cs: '',
                 eaSlotEmpty: true,
               },

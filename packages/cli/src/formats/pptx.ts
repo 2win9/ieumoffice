@@ -114,13 +114,13 @@ export function inlineLocalFiles(ops: Op[], ctx: PathContext): Op[] {
       for (const item of localImagePathCandidates(value)) {
         const path = isAbsolute(item.path) ? item.path : resolve(ctx.cwd, item.path)
         if (!existingImageFile(path)) continue
+        assertAllowed(path, ctx.env, 'read')
         const bytes = new Uint8Array(readFileSync(path))
         if (item.stripped && !imageSize(bytes)) continue
         chosen = { path, bytes }
         break
       }
       if (!chosen) continue
-      assertAllowed(chosen.path, ctx.env, 'read')
       setPath(next, field, chosen.bytes)
       // the op's sibling "ext" is implied by the file name
       const extField = field.replace(/bytes$/, 'ext')

@@ -171,7 +171,13 @@ function extractMappedOutlines(
   const pageRefToIndex = new Map<string, number>()
   const pages = srcDoc.getPages()
   const seats = pageSeats(srcDoc)
-  const named = namedDestinations(srcDoc)
+  let named: ReadonlyMap<string, PDFArray>
+  try {
+    named = namedDestinations(srcDoc)
+  } catch {
+    // names written in a form of their own cost the bookmarks that use them, not the merge
+    named = new Map()
+  }
   for (let i = 0; i < pages.length; i++) {
     pageRefToIndex.set(pages[i]!.ref.toString(), i)
   }

@@ -73,7 +73,8 @@
 - 옛 OLE2(`.doc`·`.ppt`)를 열 때 `cfb` 0.15가 `Malformed directory (...)`로 거절하면 `extract/ole.rs`의 `open_ole`이 원본 리더를 되찾아 메모리 사본(상한 `MAX_OLE_STREAM_BYTES`, 128 MiB)에서 `extract/cfb_repair.rs`로 디렉터리 형제 트리를 MS-CFB shortlex 순서로 재구성한 뒤 다시 연다. 정상 파일은 직접 스트리밍 경로를 그대로 타고, 원본 파일은 건드리지 않는다(`tests::extract_legacy_doc_and_ppt_repair_misordered_cfb_directory_siblings`).
 - zip으로 된 문서가 `WHOLE_ZIP_READ_MAX_BYTES`(50MB)를 넘으면 `readZipTextParts`로 글이 든 파트(XML·관계·JSON·HTML·평문, 확장자 없는 파트)만 디스크에서 압축된 채 옮겨 작은 zip을 만들고, 나머지 파트는 이름만 남겨 내용을 비운다. 형식별 읽기와 zip 관문은 그 작은 zip에 그대로 돈다. 그 이하는 통째로 읽는다. 읽은 글은 통째로 읽을 때와 같아야 한다(`tests/large-documents.test.ts`). zip64는 거절한다(결정 0091).
 - 한글 문서는 문단을 한 줄로, 표를 행마다 칸을 `|`로 이어 적는다. 병합된 칸은 첫 자리에 적고 걸친 자리는 비우되, 줄 끝에 이어지는 빈 자리는 적지 않는다. 한 칸에 문단이 셋을 넘는 표(글을 배치하려고 쓴 표)는 행으로 적지 않고 칸의 문단을 줄로 푼다. 메모가 있으면 본문·표 뒤에 `### Comments` 블록을 붙인다. 첫 줄은 `- 작성자 (p.N): 첫 줄`이고 이어지는 줄은 두 칸 들여쓰며, 작성자가 없으면 `unknown`, 쪽을 모르면 `(p.N)`을 뺀다. 메모가 없으면 블록을 붙이지 않아 본문 출력이 그대로다.
-- 문단과 표를 따라가는 읽기가 닿지 못한 글자(글상자, 머리말, 표 안의 표 등)는 엔진의 평문 내보내기에서 찾아 제자리에 끼워 넣는다(`withMissingText`). 엔진 평문만 쓰지 않는 이유는 그쪽이 빈 누름틀에 안내 문구를 적고 표를 줄 구분 없이 풀기 때문이다.
+- 머리말·꼬리말의 글은 본문 앞에 한 줄씩 적는다(`headerFooterEntries`). 그 안의 표에 든 글은 읽지 않는다.
+- 문단과 표를 따라가는 읽기가 닿지 못한 글자(글상자, 표 안의 표 등)는 엔진의 평문 내보내기에서 찾아 제자리에 끼워 넣는다(`withMissingText`). 엔진 평문만 쓰지 않는 이유는 그쪽이 빈 누름틀에 안내 문구를 적고 표를 줄 구분 없이 풀기 때문이다.
 - 엔진 WASM(`rhwp_bg.wasm`, 약 12MB)은 한글 문서를 처음 읽을 때 한 번 올린다. 위치는 `GENOFFICE_RHWP_WASM`, `node_modules`의 `@rhwp/core`, 설치본의 `Resources/wasm` 순으로 찾는다. `@rhwp/core`는 패치해 빌드한 `vendor/rhwp-core`를 가리킨다(결정 0050). 연 문서는 반드시 `free()`한다(WASM 메모리는 저절로 풀리지 않는다).
 - 변경 내용 추적 중에 지운 글은 읽지 않는다. `hwpToText`와 `checkedHwpBytes`가 엔진에 주기 전에 뺀다(`@genoffice/hwp5-wasm/load`의 `hangulFileAsItReads`, 결정 0027).
 - `hwpMemosOf(bytes)`는 저장 검증을 위해 메모를 구조(id·index·author·date·text·place·path·page)로 돌려준다. 받은 바이트를 복사해 엔진에 넘기고 `free()`하며, HWPX는 zip 관문을 먼저 거친다. 엔진이 배열이 아닌 값을 주면 빈 배열이다. 엔진이 모델에 담지 못한 원시 기록은 이 함수에 나오지 않으므로, 저장 손실을 세는 쪽은 `hwpxMemoCountOf`와 함께 본다(결정 0072).

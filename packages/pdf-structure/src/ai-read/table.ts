@@ -46,6 +46,10 @@ const ENTITIES: Record<string, string> = {
   uarr: '↑',
   rarr: '→',
   darr: '↓',
+  lArr: '⇐',
+  uArr: '⇑',
+  rArr: '⇒',
+  dArr: '⇓',
   sup1: '¹',
   sup2: '²',
   sup3: '³',
@@ -72,7 +76,7 @@ function decodeEntities(s: string): string {
           name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : Number(name.slice(1))
         return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
       }
-      return ENTITIES[name.toLowerCase()] ?? whole
+      return ENTITIES[name] ?? ENTITIES[name.toLowerCase()] ?? whole
     },
   )
 }

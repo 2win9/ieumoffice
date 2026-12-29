@@ -316,7 +316,8 @@ async function hangulFileHasTrackedChanges(bytes: Uint8Array): Promise<boolean> 
     const header = Object.keys(zip.files).find((name) => /^contents\/header\.xml$/i.test(name))
     if (!header) return false
     const xml = await zip.file(header)!.async('string')
-    return /<(?:[\w.-]+:)?trackChanges[\s>]/.test(xml)
+    // an empty list, written as one closed tag, holds nothing that was deleted
+    return /<(?:[\w.-]+:)?trackChanges(?:\s[^>]*)?(?<!\/)>/.test(xml)
   }
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
     try {
@@ -437,13 +438,13 @@ export async function hwpToText(bytes: Uint8Array): Promise<string> {
     const memos = hwpMemoListOf(doc)
     const ranges = hwpHiddenRangesOf(doc, memos)
     concealInDocument(doc, ranges)
+    const conceal = ranges.length > 0 ? concealerOf(ranges) : undefined
     const flat = JSON.parse(doc.getTextFileText()) as string
     const lines = withMissingText(
       bodyEntries(doc),
       flat,
-      ranges.length > 0 ? concealerOf(ranges) : undefined,
+      conceal,
     )
-    const conceal = ranges.length > 0 ? concealerOf(ranges) : undefined
     const headers = headerFooterEntries(doc).map((entry) =>
       conceal ? conceal(entry.text) : entry.text,
     )

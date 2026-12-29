@@ -17,7 +17,7 @@ function mockFetch(handler: (url: string) => { ok: boolean; json?: unknown; text
       json: async () => r.json,
       text: async () => r.text ?? '',
     }
-  }) as typeof fetch
+  }) as unknown as typeof fetch
 }
 
 describe('imageSearch usable size before max', () => {
