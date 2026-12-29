@@ -337,13 +337,17 @@ function tracksChanges(xml: string): boolean {
   return tracks
 }
 
-function readDocument(file: Parts): FileText {
-  const list = new UnitList()
-  let tracked = false
-  const contents = file.names
+/** The parts of the document itself, with the name of the element around each */
+export const contentsOf = (file: Parts) =>
+  file.names
     .filter((name) => /^Contents\/.+\.xml$/i.test(name))
     .sort(byNumber)
     .map((name) => ({ name, xml: file.xml(name), root: rootOf(file.xml(name)) }))
+
+function readDocument(file: Parts): FileText {
+  const list = new UnitList()
+  let tracked = false
+  const contents = contentsOf(file)
   const readAll = (root: string, area: PlaceArea) => {
     const own = contents.filter((part) => part.root === root)
     for (const { name, xml } of own) {
@@ -363,7 +367,7 @@ function readDocument(file: Parts): FileText {
   return { sources: list.done(), tracked }
 }
 
-const HANGUL_X: TextFormat<Parts> = {
+export const HANGUL_X: TextFormat<Parts> = {
   open,
   read: readDocument,
   follow: changedPreview,
