@@ -37,6 +37,10 @@ export const pt = {
   appPageBreakPreviewOn: 'Visualização de quebra de página ativada.',
   appPageBreakPreviewOff: 'Visualização de quebra de página desativada.',
   appPageWatermark: 'Página {page}',
+  appPageBreakDragRow: 'Linha {row}',
+  appPageBreakDragCol: 'Coluna {col}',
+  appPageBreakMoved: 'quebra de página movida para {target}',
+  appPageBreakFitScale: 'escala ajustada para {scale}% para caber na página',
   appUnprotectWorkbook: 'Desproteger Pasta de Trabalho',
   appProtectWorkbookTitle: 'Bloquear a estrutura da pasta de trabalho (sem senha)',
   appWorkbookProtectionWillWrite:
@@ -132,7 +136,6 @@ export const pt = {
   appDeleteChart: 'Excluir Gráfico',
   appMoreSeries: '+{count} séries…',
   appMoreItems: '+{count} itens…',
-  appTruncationNote: 'Primeiros {shown} de {total}',
   appGoToButtonTitle: 'Ir para (⌘G)',
   appPivotChartHintIn: 'Criar um Gráfico Dinâmico a partir da Tabela Dinâmica atual',
   appPivotChartHintOut:
@@ -304,6 +307,10 @@ export const pt = {
   appSaveSecondCanceled:
     'A segunda fase de salvamento foi cancelada — a estrutura foi salva; Tabelas Dinâmicas/tabelas/nomes definidos ainda não foram gravados.',
   appSavedTwoPhase: 'Salvo.',
+  appFormulaKeptOldResult:
+    'Algumas fórmulas não puderam ser recalculadas e ainda mostram os resultados anteriores ({cells}). Confira-as antes de imprimir ou enviar este arquivo.',
+  appSavedFormulasStale:
+    'Salvo. Algumas fórmulas não puderam ser recalculadas e mantêm os resultados anteriores; o Excel as recalcula ao abrir o arquivo.',
   appSaveSecondFailed:
     'A estrutura foi salva, mas a segunda fase (Tabelas Dinâmicas/tabelas/nomes definidos) falhou: {reason}',
   appReadyInitial: 'Pronto para um comando de IA local e determinístico.',
@@ -346,6 +353,8 @@ export const pt = {
   appSortRangeTooLarge:
     'Este intervalo é grande demais para ser classificado ou movido de uma vez — selecione menos células.',
   appDialogCancel: 'Cancelar',
+  appArrayFormulaStays:
+    'As células que pertencem a uma fórmula de matriz não podem ser movidas nem classificadas.',
   appPivotSheetNoMove:
     'Esta planilha contém uma Tabela Dinâmica — mover intervalos ainda não é suportado.',
   appMergeOverTable:
@@ -416,16 +425,18 @@ export const pt = {
     'Tabelas Dinâmicas em planilhas adicionadas nesta sessão ainda não são suportadas — salve primeiro.',
   appPivotSourceNeedsRows:
     'A origem da Tabela Dinâmica precisa de uma linha de cabeçalho e linhas de dados.',
-  appPivotSourceRowLimit: 'A origem da Tabela Dinâmica é limitada a 10.000 linhas de dados.',
+  appPivotSourceRowLimit: 'A origem da Tabela Dinâmica é limitada a 1.048.575 linhas de dados.',
+  appPivotNoRoom:
+    'A Tabela Dinâmica não cabe nesse ponto da planilha. Escolha uma célula mais acima ou outra planilha.',
   appPivotSourceColLimit: 'A origem da Tabela Dinâmica é limitada a 200 colunas.',
   appPivotHeaderBlank: 'Nenhuma célula de cabeçalho da origem pode estar vazia.',
   appPivotHeaderDuplicate: 'Os nomes dos cabeçalhos da origem devem ser exclusivos.',
   appPivotFieldNotHeader: 'O campo "{label}" não é um cabeçalho da origem.',
-  appPivotTooManyRowItems: 'A Tabela Dinâmica tem mais de 10.000 itens de linha.',
+  appPivotTooManyRowItems: 'A Tabela Dinâmica tem mais de 1.048.575 itens de linha.',
   appPivotTooManyColItems: 'A Tabela Dinâmica tem mais de 1.000 itens de coluna.',
   appPivotTooManyColLines: 'A Tabela Dinâmica tem mais de 1.000 linhas de layout de coluna.',
   appPivotNeedsValues: 'A Tabela Dinâmica precisa de um campo de valores.',
-  appPivotTooManyRowLines: 'A Tabela Dinâmica tem mais de 20.000 linhas de layout de linha.',
+  appPivotTooManyRowLines: 'A Tabela Dinâmica tem mais de 1.048.575 linhas de layout de linha.',
   appPivotOverlapSource:
     'A saída da Tabela Dinâmica sobreporia o intervalo de origem — escolha outra célula de destino.',
   appPivotOverlapExisting:
@@ -525,6 +536,7 @@ export const pt = {
   appRowBelowStreaming:
     'A linha abaixo ainda está sendo carregada por streaming — tente novamente em instantes.',
   appAutofnInserted: '{fn} inserido abaixo da seleção.',
+  appAutofnNoRoom: 'Não há linha vazia abaixo dos dados para o resultado.',
   appSortedCustom: 'Classificado pelos seus níveis personalizados.',
   appDedupeNeedsFullLoad:
     'Remover duplicatas requer o modo de carregamento completo — esta pasta de trabalho é muito grande e é carregada parcialmente por streaming.',
@@ -578,6 +590,7 @@ export const pt = {
   appPdfNeedsFullLoad:
     'A exportação de PDF requer a pasta de trabalho totalmente carregada — aguarde o carregamento terminar.',
   appPdfRendering: 'Renderizando o PDF…',
+  appPdfPages: 'Criando o PDF… {done} de {total} páginas',
   appPdfCanceled: 'Exportação de PDF cancelada.',
   appPdfExported: '{path} exportado.',
   appPdfExportFailed: 'Não foi possível exportar o PDF.',
@@ -593,6 +606,9 @@ export const pt = {
     'A exportação de CSV requer a pasta de trabalho totalmente carregada — aguarde o carregamento terminar.',
   appCsvExportTooLarge: 'A planilha é grande demais para exportar como CSV.',
   appCsvExportCanceled: 'Exportação de CSV cancelada.',
+  appOdsExported: '{path} exportado.',
+  appOdsExportCanceled: 'Exportação para ODS cancelada.',
+  appOdsExportFailed: 'Falha ao exportar em ODS.',
   appCsvExported: '{path} exportado.',
   appCsvExportedActiveOnly:
     'Arquivos CSV contêm apenas uma planilha — a planilha ativa “{name}” foi exportada para {path}.',
@@ -607,6 +623,13 @@ export const pt = {
   appSavingEdits: 'Salvando {count} edição(ões)…',
   appSaveCanceled: 'Salvamento cancelado.',
   appSaved: 'Salvo.',
+  appEditWhileSaving: 'Salvando. Tente de novo quando terminar.',
+  appTypedWhileSaving: 'As células digitadas durante o salvamento ainda não foram salvas.',
+  appChangeWhileSavingLost:
+    'Uma alteração feita durante o salvamento não foi mantida. Faça-a novamente.',
+  appSaveOtherWorkbook:
+    'Este salvamento era de uma pasta de trabalho que não está mais aberta, por isso foi cancelado.',
+  appPictureSheetGone: 'A planilha em que a imagem foi solta não existe mais.',
   appSaveFailed: 'Não foi possível salvar a pasta de trabalho.',
   appCfRuleUnsaveable:
     'Esta regra de formatação condicional não pode ser salva em xlsx — use outro tipo de regra.',
@@ -626,19 +649,29 @@ export const pt = {
     'O arquivo foi alterado no disco por outro programa — salvamento cancelado; reabra o arquivo e tente novamente.',
   appSaveErrTargetLocked:
     'Não foi possível substituir o arquivo — parece bloqueado por outro programa (aberto no Excel ou em verificação/sincronização). Feche-o lá e salve novamente.',
+  appSaveErrProcessEnded:
+    'O programa que grava a pasta de trabalho terminou antes do fim, talvez por falta de memória. O arquivo não mudou: feche outros programas e salve novamente.',
+  appSheetTooLargeToSave:
+    'Uma planilha desta pasta de trabalho passa de {limit} MB descompactada. As alterações feitas nela não podem ser salvas.',
   appSaveErrStylesheetLimited:
     'A folha de estilos desta pasta de trabalho não tem a estrutura básica; as alterações de estilo não podem ser salvas.',
   appSaveErrPackageGuard:
     'Salvar mudaria a estrutura do pacote da pasta de trabalho — cancelado para proteger o arquivo.',
+  appSaveErrSheetNotFound:
+    'Uma planilha referida por este salvamento não foi encontrada na pasta de trabalho — o salvamento foi interrompido e o arquivo ficou como estava.',
+  appSaveErrSheetNameReused:
+    'Uma nova planilha usa o nome antigo de uma planilha renomeada, por isso não é possível salvar. Dê outro nome à nova planilha por enquanto, salve e depois renomeie-a. O arquivo ficou como estava.',
   appSaveErrChartUnsupported:
     'Este tipo de gráfico não suporta essa edição; salvamento cancelado — desfaça a alteração do gráfico.',
   appSaveErrMoveOverlap:
     'Uma fórmula, um intervalo formatado, uma forma ou uma tabela atravessa as linhas movidas; salvamento cancelado — desfaça a movimentação.',
+  appSaveErrPushedOff:
+    'As linhas ou colunas inseridas empurram células em uso para além do fim da planilha; salvamento cancelado — desfaça a inserção.',
   appFromTextCsvTitle: 'Importar um arquivo CSV/texto para a seleção atual',
   appCsvImported: '{rows} linhas × {columns} colunas importadas do arquivo para {cell}.',
   appCsvEmpty: 'O arquivo CSV não contém dados.',
   appCsvTooLarge:
-    'CSV grande demais — com mais de 50.000 células, use "Abrir" como nova pasta de trabalho.',
+    'O CSV não cabe nesta planilha. Use «Abrir» para carregá-lo como uma nova pasta de trabalho.',
   appCsvImportFailed: 'Falha ao importar o CSV.',
   appNoNotesOnSheet: 'Não há comentários na planilha atual.',
   appNotePrevTitle: 'Ir para o comentário anterior',
@@ -691,10 +724,12 @@ export const pt = {
   appCopyLoadingRange: 'Carregando {range} para copiar…',
   appCopyValuesOnly:
     '{range} copiado apenas como valores ({cells} células): os estilos só são mantidos até {max} células.',
+  appCopyPlainElsewhere:
+    '{cells} células copiadas: outros programas recebem só os valores, sem formatos. Nesta pasta de trabalho, os formatos e as fórmulas também são colados.',
   appSheetStillIndexing: 'A planilha ainda está sendo indexada — tente novamente em instantes.',
   appPrintNothing: 'A planilha não tem nada para imprimir.',
   appPrintTooLarge:
-    'O intervalo de impressão é muito grande — defina uma área de impressão menor na guia Layout da Página.',
+    'Há páginas demais para imprimir de uma vez. Imprima um intervalo de páginas por vez ou exporte para PDF.',
   appPrintBadArea: 'Área de impressão inválida "{area}".',
   appPrintBadTitles: 'Títulos de impressão inválidos "{titles}".',
   appPrintTitlesLimit: 'Os títulos de impressão repetem no máximo 21 linhas.',
@@ -739,6 +774,13 @@ export const pt = {
   appSaveAs: 'Salvar Como',
   appUndo: 'Desfazer',
   appRedo: 'Refazer',
+  appQuickAccessCustomize: 'Personalizar a Barra de Ferramentas de Acesso Rápido',
+  appQuickAccessHint:
+    'Pressione Alt e um número para executar o botão nessa posição, contando a partir da esquerda.',
+  appQuickAccessMoveEarlier: 'Mover para o início',
+  appQuickAccessMoveLater: 'Mover para o fim',
+  appQuickAccessReset: 'Restaurar padrão',
+  appQuickAccessFull: 'A barra comporta até 10 botões.',
   appUnsavedEditOne: '● {count} edição não salva',
   appUnsavedEditMany: '● {count} edições não salvas',
   appSavedState: 'Salvo',
@@ -773,7 +815,7 @@ export const pt = {
   appAddChartElement: 'Adicionar Elemento de Gráfico',
   appAddChartElementTitle: 'Títulos, rótulos de dados, legenda',
   appQuickLayout: 'Layout Rápido',
-  appQuickLayoutTitle: 'Layouts predefinidos de legenda + rótulos',
+  appQuickLayoutTitle: 'Layouts padrão de legenda + rótulos',
   appChangeColors: 'Alterar Cores',
   appRecolorSlices: 'Recolorir cada fatia',
   appRecolorSeries: 'Recolorir cada série',
@@ -1191,6 +1233,11 @@ export const pt = {
   appCalcManualOn: 'Cálculo manual ativado — use Calcular agora.',
   appCalcAutoOn: 'Cálculo automático ativado.',
   appRecalculated: 'Recalculado.',
+  appCalculating: 'Calculando… faltam {count} fórmulas.',
+  appWaitsForLoad: 'Isso será feito assim que a pasta de trabalho inteira for carregada.',
+  appWaitsForResults: 'Isso será feito assim que o cálculo terminar.',
+  appFormulaNotHere:
+    'Esta pasta de trabalho é grande demais para caber inteira na memória, por isso esta fórmula não pode ser calculada aqui. O Excel a calcula ao abrir o arquivo.',
   appCalculateNowTitle: 'Recalcular toda a pasta de trabalho',
   appCalculateSheetTitle: 'Recalcular apenas a planilha ativa',
   appCalculateNow: 'Calcular Agora',
@@ -1352,6 +1399,8 @@ export const pt = {
   appBorderBottom: 'Borda inferior',
   appBorderLeft: 'Borda esquerda',
   appBorderRight: 'Borda direita',
+  appBorderDiagonalDown: '＼ Diagonal descendente',
+  appBorderDiagonalUp: '／ Diagonal ascendente',
   appBorderNone: 'Sem borda',
   appBorderColor: 'Cor da borda',
   appGroupAlignment: 'Alinhamento',
@@ -1507,7 +1556,7 @@ export const pt = {
   appNotePictureUnavailable: 'Não é possível exibir esta imagem.',
   appNotePicturesToggle: 'Imagens das anotações',
   appNoteInsertPicture: 'Inserir imagem',
-  appNotePictureInserted: 'Imagem adicionada à nota em {cell}. Salve para gravá-la no ficheiro.',
+  appNotePictureInserted: 'Imagem adicionada à nota em {cell}. Salve para gravá-la no arquivo.',
   appNotePictureRemoved: 'Imagem removida da nota em {cell}.',
   appNotePictureRemove: 'Remover imagem',
   appCommentsPaneTitle: 'Comentários',
@@ -1555,9 +1604,9 @@ export const pt = {
   appVisualSizeProperties: 'Tamanho e propriedades…',
   appVisualHyperlink: 'Hiperligação…',
   appVisualDelete: 'Eliminar',
-  appVisualArranged: 'Objeto atualizado — guarde com ⌘S.',
+  appVisualArranged: 'Objeto atualizado — salve com ⌘S.',
   appVisualCopied: 'Objeto copiado.',
-  appVisualPasted: 'Objeto colado — guarde com ⌘S.',
+  appVisualPasted: 'Objeto colado — salve com ⌘S.',
   appVisualNoCopy: 'Este objeto não pode ser copiado.',
   appVisualSelectTwo: 'Shift+clique para selecionar pelo menos dois objetos a alinhar.',
   appVisualSelectThree: 'Shift+clique para selecionar pelo menos três objetos a distribuir.',
@@ -1603,4 +1652,16 @@ export const pt = {
   appSpellUnavailable: 'A verificação ortográfica não está disponível nesta janela.',
   appSpellReplaceAll: 'Substituir tudo por "{suggestion}"',
   appSpellChangedAll: 'Corrigidas {count} células de "{word}".',
+
+  // ── ODS import ──
+  appOdsImportNotice: 'O ODS foi aberto como uma cópia xlsx. Salvar gravará um arquivo xlsx.',
+  appOdsFormulasDropped: 'Em {count} fórmulas, apenas os valores foram mantidos.',
+  appWorkbookLoadFailedTitle: 'Não foi possível abrir a nova pasta de trabalho',
+  appWorkbookLoadFailedBody:
+    'Falha ao criar ou carregar o arquivo da pasta de trabalho. A edição foi pausada para evitar perda de dados.',
+  appWorkbookLoadRetry: 'Tentar novamente',
+  appChartFilterApplied: 'Filtro aplicado: {value}',
+  appChartFilterCleared: 'Filtro limpo: {value}',
+  appChartFilterBroken:
+    'Célula de filtro vinculada não encontrada; o filtro por clique foi removido.',
 } satisfies Record<keyof typeof zh, string>

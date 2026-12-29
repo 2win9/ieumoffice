@@ -27,6 +27,9 @@ export const JOB_STOP_KINDS: readonly string[] = [
   'credits',
   'headless-limit',
   'context-limit',
+  'off-in-app',
+  'chat-only',
+  'free-ai',
 ]
 
 export function isJobStopKind(kind: string | undefined): boolean {

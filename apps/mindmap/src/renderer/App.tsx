@@ -10,10 +10,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  aiVisible,
   projectPanelText,
   templateDocumentOf,
   presentationKeyOf,
+  shortcutLetterOf,
+  useAppChoice,
   useAutoSavePref,
+  useAlignMarks,
   useSplitPaneFocusPing,
   type TemplateDocument,
 } from '@genoffice/ui'
@@ -23,14 +27,16 @@ import { mapStrings } from './i18n/map-strings'
 import type { StringKey } from './i18n/locale'
 import { linkFromInput, linkInputKind } from './document/link-input'
 import { newMap, type OpenFailure, type OpenNotices, openMapBytes } from './document/open'
-import { openCopiedMap, seededMap } from './document/open'
+import { openCopiedMap, openImportedMap, seededMap } from './document/open'
 import { useRecoveryCopies } from './document/recovery-copies'
 import type { DocumentSession, SheetTab } from './document/session'
 import { deleteSheetAfterConfirm } from './document/sheet-actions'
 import { thumbnailForSave } from './document/thumbnail'
 import { saveMapIntoProject } from './document/save-into-project'
 import { useMapExport } from './export/use-map-export'
+import { MapPrintDialog } from './export/PrintDialog'
 import { MapController, type MapHost, type TopicRequest } from './map/controller'
+import { alignedTopics } from './map/align-marks'
 import { usePictureDrop } from './map/use-picture-drop'
 import { applyLinkPreview, type LinkPreviewOutcome } from './map/link-preview'
 import { Toolbar } from './components/Toolbar'
@@ -121,7 +127,10 @@ export default function App() {
   const statusRef = useRef<LoadStatus>('loading')
   const controllers = useRef(new Map<string, MapController>())
   const hosts = useRef(new Map<string, HTMLDivElement>())
+  /** the topics an alignment changed, by sheet: a sheet not shown yet gets its marks when it is */
+  const alignedRef = useRef<ReadonlyMap<string, readonly string[]>>(new Map())
   const noteRef = useRef<NotePanelHandle | null>(null)
+  const copyImageRef = useRef<() => void>(() => {})
   // the map keeps the host object it was made with; this reaches the newest handler
   const openTopicFieldRef = useRef<(field: TopicRequest, topicId: string) => void>(() => {})
   const confirmAnswer = useRef<((ok: boolean) => void) | null>(null)
@@ -195,6 +204,7 @@ export default function App() {
           .catch(() => say('linkNotOpened'))
       },
       onRequest: (field, topicId) => openTopicFieldRef.current(field, topicId),
+      onCopyImage: () => copyImageRef.current(),
       onStateChange: () => setMapTick((tick) => tick + 1),
       // a boundary that could not be made, a format that cannot go there: said on the status line
       onNotice: (notice) => say(noticeText(notice)),
@@ -216,14 +226,19 @@ export default function App() {
         if (pending) {
           const file = await window.mindmapApi.openFile(pending)
           const started = performance.now()
-          // a restored recovery copy opens with unsaved changes; without its file it is untitled
+          // a restored recovery copy opens with unsaved changes; without its file it is
+          // untitled, as is a map imported from another format
           const result =
-            file.status !== 'ok'
-              ? file
-              : file.restored
-                ? await openCopiedMap({ bytes: file.bytes })
-                : await openMapBytes(file.bytes)
-          if (file.status === 'ok' && file.restored === 'untitled') openedPath = null
+            file.status === 'import'
+              ? await openImportedMap(file, translate('importedPicture'))
+              : file.status !== 'ok'
+                ? file
+                : file.restored
+                  ? await openCopiedMap({ bytes: file.bytes })
+                  : await openMapBytes(file.bytes)
+          if (file.status === 'import' || (file.status === 'ok' && file.restored === 'untitled')) {
+            openedPath = null
+          }
           // how long the engine took over the file, for measuring large maps
           performance.measure('mindmap:open', { start: started, end: performance.now() })
           if (cancelled) return
@@ -309,8 +324,15 @@ export default function App() {
       host,
     })
     controllers.current.set(activeKey, created)
+    created.setAiMarks(alignedRef.current.get(activeKey) ?? [])
     setMapTick((tick) => tick + 1)
   }, [session, activeKey, host, tabs])
+
+  useAlignMarks(status === 'ready' ? session : null, (marks) => {
+    if (!session) return
+    alignedRef.current = alignedTopics(session, marks)
+    controllers.current.forEach((each, key) => each.setAiMarks(alignedRef.current.get(key) ?? []))
+  })
 
   // a sheet that comes on screen catches up on what could not be measured while it was hidden
   useEffect(() => {
@@ -366,6 +388,9 @@ export default function App() {
     saving: () => savingRef.current,
   })
 
+  // AI turned off in Settings takes the AI button, panel and rail away; turned on, they come back
+  const aiOn = aiVisible(useAppChoice(window.aiOfficeEditorChoice))
+
   // the AI panel works on the map through the same session and controllers (T12)
   const ai = useMindmapAi({ session, controllers, activeKey, setActiveKey, path, flush: flushAll })
 
@@ -381,7 +406,8 @@ export default function App() {
 
   // a request the shell handed over to this new map: taken once, run through the panel (T16)
   const handoff = useMapHandoff({
-    ready: status === 'ready',
+    // with AI off a handed-over request is not taken: there is no panel to run it
+    ready: status === 'ready' && aiOn,
     untitled: path === null,
     openPanel: () => {
       closeNote()
@@ -416,6 +442,7 @@ export default function App() {
 
   // export, print and the preview picture a save writes (export/use-map-export.ts)
   const exporter = useMapExport({ session, controllers, activeKey, path, flushAll, say })
+  copyImageRef.current = exporter.copyImage
   const exportAs = exporter.exportAs
 
   // ---- saving ----
@@ -548,7 +575,7 @@ export default function App() {
     [activeKey],
   )
 
-  // a picture dragged from the desktop onto a topic: the same way in as an AI picture
+  // a picture dragged from the desktop onto a topic, or pasted under one: the same way in as an AI picture
   const pictureDrop = usePictureDrop({ host: ai.host, controller: activeController, say })
 
   const runCommand = useCallback(
@@ -712,10 +739,22 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-      const key = event.key.toLowerCase()
+      const key = shortcutLetterOf(event)
       if (key === 's') {
         event.preventDefault()
         void doSave(event.shiftKey ? 'saveAs' : 'save')
+        return
+      }
+      if (
+        key === 'c' &&
+        event.shiftKey &&
+        statusRef.current === 'ready' &&
+        !typingInText() &&
+        !activeController()?.editingText
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        copyImageRef.current()
         return
       }
       if (key !== 'z' && key !== 'y') return
@@ -728,7 +767,7 @@ export default function App() {
     // Captured: the edit box of a title keeps its keys to itself, and Ctrl+S has to work while typing.
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [doSave, runCommand])
+  }, [activeController, doSave, runCommand])
 
   // ---- sheets ----
 
@@ -815,14 +854,25 @@ export default function App() {
     const { field, topicId } = fieldRequest
     if (field === 'label') return map.setLabels(topicId, value.split(LABEL_SEPARATORS))
     if (field === 'note') return map.setNote(topicId, value)
-    // Any address is kept; the controller turns down only a reference into the file.
     const address = linkFromInput(value)
-    const taken = map.setLink(topicId, address)
-    if (taken && options) {
-      localStorage.setItem(LINK_PREVIEW_PREF, options.preview ? '1' : '0')
-      if (options.preview && address) fetchLinkPreview(topicId, address, map.mind.newTopicName)
+    const apply = (confirmedHiddenLink: boolean): boolean => {
+      const taken = map.setLink(topicId, address, confirmedHiddenLink)
+      if (taken && options) {
+        localStorage.setItem(LINK_PREVIEW_PREF, options.preview ? '1' : '0')
+        if (options.preview && address) fetchLinkPreview(topicId, address, map.mind.newTopicName)
+      }
+      return taken
     }
-    return taken
+    if (linkInputKind(value) === 'internal' || !map.hasHiddenLink(topicId)) return apply(false)
+    void ask({
+      kind: 'change-hidden-link',
+      title: translate('tbLink'),
+      body: translate('hiddenLinkChangeBody'),
+      confirmLabel: translate(address === null ? 'btnRemove' : 'btnOk'),
+    }).then((confirmed) => {
+      if (confirmed && map.hasHiddenLink(topicId)) apply(true)
+    })
+    return true
   }
 
   /** The page behind a link, read once because the person asked for it in the dialog (decision 0099). */
@@ -889,6 +939,7 @@ export default function App() {
         formatOpen={formatOpen}
         textFormat={controller?.textFormat() ?? null}
         aiOpen={ai.open}
+        aiOn={aiOn}
         noteOpen={noteOpen}
         onSave={() => void doSave('save')}
         onSaveAs={() => void doSave('saveAs')}
@@ -938,11 +989,30 @@ export default function App() {
           ai.setOpen(!ai.open)
         }}
         onExport={exporter.exportAs}
+        onCopyImage={exporter.copyImage}
         onMakeFromDocument={() => window.mindmapApi.makeFromDocument?.()}
+        onOpenPrintDialog={(dest) => exporter.print(dest)}
+        onQuickPrint={async () => {
+          const result = await exporter.quickPrint()
+          if (!result.ok) say('printFailed')
+        }}
+        listPrinters={window.mindmapApi?.printLayout?.listPrinters}
+        quickPrintPrefStore={window.mindmapApi?.printLayout}
       />
 
-      {(notices.preserved > 0 || notices.unknownTheme || picking) && (
+      {(notices.preserved > 0 || notices.unknownTheme || notices.imported || picking) && (
         <div className="mm-notices">
+          {notices.imported && (
+            <Notice
+              kind="imported"
+              text={
+                notices.imported === 'thinkwise'
+                  ? t('noticeThinkWiseImport', { ext: '.xmind' })
+                  : t('noticeImported')
+              }
+              onClose={() => setNotices((current) => ({ ...current, imported: undefined }))}
+            />
+          )}
           {notices.preserved > 0 && (
             <Notice
               kind="preserved"
@@ -968,13 +1038,15 @@ export default function App() {
       )}
 
       <main className="mm-stage">
-        {/* the theme panel and the AI panel dock at this element's end side, one open at a time */}
+        {/* the side panels dock at this element's end side and the AI panel on the side
+            chosen in Settings (ai/ai-panel.css); one of them open at a time */}
         <div
           className="mm-card"
           aria-label={t('appName')}
           onDragOver={pictureDrop.onDragOver}
           onDragLeave={pictureDrop.onDragLeave}
           onDrop={pictureDrop.onDrop}
+          onPaste={pictureDrop.onPaste}
         >
           {tabs.map((tab) => (
             <div
@@ -1028,21 +1100,23 @@ export default function App() {
             onClose={closeNote}
           />
         )}
-        <MindmapAiDock
-          ai={ai}
-          filePath={path}
-          request={handoff.request}
-          onRunStart={handoff.onRunStart}
-          templateDocument={templateDocument}
-          onSkillHandoff={() => {
-            closeNote()
-            setThemeOpen(false)
-            setFormatOpen(false)
-            ai.setOpen(true)
-          }}
-          // a map a create flow handed over goes into the panel's project once made (spec 6)
-          onHandedRunDone={() => void saveIntoProject()}
-        />
+        {aiOn && (
+          <MindmapAiDock
+            ai={ai}
+            filePath={path}
+            request={handoff.request}
+            onRunStart={handoff.onRunStart}
+            templateDocument={templateDocument}
+            onSkillHandoff={() => {
+              closeNote()
+              setThemeOpen(false)
+              setFormatOpen(false)
+              ai.setOpen(true)
+            }}
+            // a map a create flow handed over goes into the panel's project once made (spec 6)
+            onHandedRunDone={() => void saveIntoProject()}
+          />
+        )}
       </main>
 
       <footer className="mm-foot">
@@ -1071,11 +1145,23 @@ export default function App() {
         <BoundaryMenu
           x={boundaryMenu.x}
           y={boundaryMenu.y}
+          onCopyImage={exporter.copyImage}
           onRemove={() => controller?.removeBoundary(boundaryMenu.id)}
           onClose={closeBoundaryMenu}
         />
       )}
       {confirm && <ConfirmDialog request={confirm} onAnswer={answer} />}
+      {exporter.printing.job && (
+        <MapPrintDialog
+          lang={lang}
+          job={exporter.printing.job}
+          initialDestination={exporter.printing.initialDestination}
+          printLayout={window.mindmapApi.printLayout}
+          onPlainPrint={exporter.printing.printPlain}
+          onSaved={() => say('exportDone')}
+          onClose={exporter.printing.close}
+        />
+      )}
       {fieldRequest && (
         <TopicFieldDialog
           key={`${fieldRequest.field}:${fieldRequest.topicId}`}
@@ -1083,6 +1169,9 @@ export default function App() {
           onSubmit={submitField}
           linkKind={linkInputKind}
           previewDefault={previewDefault(fieldRequest.topicId)}
+          hasHiddenLink={
+            fieldRequest.field === 'link' && controller?.hasHiddenLink(fieldRequest.topicId)
+          }
           onClose={() => setFieldRequest(null)}
         />
       )}

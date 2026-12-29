@@ -5,7 +5,9 @@
  */
 export * from './agent-session/types'
 export * from './agent-session/policy'
+export * from './agent-session/program-problem'
 export * from './agent-session/messages'
+export * from './agent-session/command-env'
 export {
   AGENT_APP_MCP_TOOLS,
   APP_MCP_SERVER_NAME,
@@ -35,6 +37,7 @@ export {
   codexAgentReadableDirs,
   codexAgentThreadParams,
   codexDeclineDecision,
+  codexProfilePathsLiteral,
   codexElicitationAnswer,
   startCodexAgentSession,
   type CodexAgentDeps,
@@ -42,3 +45,13 @@ export {
 } from './agent-session/codex'
 export * from './agent-session/codex-sandbox-probe'
 export * from './agent-session/skills'
+export {
+  antigravityAgentAction,
+  antigravityAgentMcpServers,
+  antigravityRelayToolOf,
+  antigravitySessionSettings,
+  isAntigravityAppMcpTool,
+  startAntigravityAgentSession,
+  type AntigravityAgentDeps,
+  type AntigravityAgentSessionOptions,
+} from './agent-session/antigravity'

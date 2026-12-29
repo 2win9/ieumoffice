@@ -135,6 +135,7 @@ describe('provider registry', () => {
       ['xai', 'grok-4.6', 'https://api.x.ai/v1'],
       ['mistral', 'mistral-large-latest', 'https://api.mistral.ai/v1'],
       ['upstage', 'solar-pro4', 'https://api.upstage.ai/v1'],
+      ['exaone', 'k-exaone_v2.5', 'https://api.exaone.ai/v1'],
       ['openrouter', 'openrouter/auto', 'https://openrouter.ai/api/v1'],
       ['requesty', 'claude-sonnet-5', 'https://router.requesty.ai/v1'],
       ['opper', 'claude-sonnet-4-6', 'https://api.opper.ai/v3/compat'],
@@ -155,6 +156,15 @@ describe('provider registry', () => {
       protocol: 'openai-compatible',
       baseUrl: 'https://cloudgpu.app/v1',
     })
+  })
+
+  it('resolves SiliconFlow and PPIO to their chat-completions endpoints', () => {
+    expect(
+      AI_PROVIDER_ADAPTERS.siliconflow.resolveEndpoint(config('deepseek-ai/DeepSeek-V4-Pro')),
+    ).toEqual({ protocol: 'openai-compatible', baseUrl: 'https://api.siliconflow.cn/v1' })
+    expect(
+      AI_PROVIDER_ADAPTERS.ppio.resolveEndpoint(config('deepseek/deepseek-v4.1-flash')),
+    ).toEqual({ protocol: 'openai-compatible', baseUrl: 'https://api.ppio.com/openai/v1' })
   })
 
   it('pins the Spark host, model id and key prefix to the iFlytek product guide', () => {
@@ -303,6 +313,48 @@ describe('provider registry', () => {
     expect(resolve('gemini-3.7-flash').protocol).toBe('openai-compatible')
   })
 
+  it('sends every Vercel AI Gateway id to chat-completions, keeping fixed sampling', () => {
+    const resolve = (model: string) => AI_PROVIDER_ADAPTERS.vercel.resolveEndpoint(config(model))
+    const chat = {
+      protocol: 'openai-compatible',
+      baseUrl: 'https://ai-gateway.vercel.sh/v1',
+    }
+    expect(resolve('zai/glm-5.3')).toEqual(chat)
+    expect(resolve('anthropic/claude-sonnet-5.6').baseUrl).toBe(chat.baseUrl)
+    expect(resolve('moonshotai/kimi-k3.1-pro')).toEqual({ ...chat, omitTemperature: true })
+    expect(modelLacksVision('zai/glm-5.3')).toBe(true)
+    expect(modelLacksVision('zai/glm-5.3-flash')).toBe(false)
+  })
+
+  it('routes Command Code Claude ids onto Messages and the rest onto chat-completions', () => {
+    const resolve = (model: string) =>
+      AI_PROVIDER_ADAPTERS.commandcode.resolveEndpoint(config(model))
+    expect(resolve('claude-sonnet-5-5')).toEqual({
+      protocol: 'anthropic',
+      baseUrl: 'https://api.commandcode.ai/provider',
+    })
+    for (const model of ['zai-org/GLM-5.3', 'deepseek/deepseek-v4-pro', 'tencent/hy3-paid']) {
+      expect(resolve(model)).toEqual({
+        protocol: 'openai-compatible',
+        baseUrl: 'https://api.commandcode.ai/provider/v1',
+      })
+    }
+    // lab-prefixed Kimi ids fix sampling like the bare ones, K2 line included
+    for (const model of ['moonshotai/Kimi-K2.7-Code', 'moonshotai/Kimi-K3']) {
+      expect(resolve(model)).toEqual({
+        protocol: 'openai-compatible',
+        baseUrl: 'https://api.commandcode.ai/provider/v1',
+        omitTemperature: true,
+      })
+    }
+    // the Gemini 3 family keeps Google's default sampling behind the prefix too
+    expect(resolve('google/gemini-3.8-flash')).toEqual({
+      protocol: 'openai-compatible',
+      baseUrl: 'https://api.commandcode.ai/provider/v1',
+      omitTemperature: true,
+    })
+  })
+
   it('does not crash the opencode route on a missing model id', () => {
     const zen = AI_PROVIDER_ADAPTERS['opencode-zen'].resolveEndpoint({
       apiKey: 'k',
@@ -334,11 +386,15 @@ describe('provider registry', () => {
     ).toBe('https://mirror/v1')
   })
 
-  it('only the subscription providers authenticate without an API key', () => {
+  it('only the subscription providers and free Solar authenticate without an API key', () => {
     const subscription: Record<string, string> = {
       codex: 'codex-chatgpt',
       'claude-code': 'claude-subscription',
       chatgpt: 'chatgpt-plan',
+      antigravity: 'antigravity-subscription',
+      copilot: 'copilot-subscription',
+      // the app's own install token, held in the main process
+      'upstage-free': 'free-partner-token',
     }
     for (const [id, adapter] of Object.entries(AI_PROVIDER_ADAPTERS)) {
       expect(adapter.capabilities.auth).toBe(subscription[id] ?? 'api-key')

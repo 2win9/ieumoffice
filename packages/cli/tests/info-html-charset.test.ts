@@ -25,4 +25,14 @@ describe('info on an HTML file decodes the page by its declared charset', () => 
     expect(r.code, r.stdout).toBe(0)
     expect(r.json().detail.characters).toBe(html.length)
   })
+
+  it('still counts UTF-16 Markdown through the shared text decoder', async () => {
+    const text = '# 제목\n\n본문 문장\n'
+    const file = join(tempDir(), 'note.md')
+    writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]))
+    const r = await run(['info', file, '--json'])
+    expect(r.code, r.stdout).toBe(0)
+    expect(r.json().detail.headings).toBe(1)
+    expect(r.json().detail.characters).toBe(text.length)
+  })
 })
