@@ -8,6 +8,19 @@ export const th: WorkTexts = {
     asking: 'มี {count} คำถามเกี่ยวกับ {name}',
     stopped: 'เอกสารหยุดแล้ว {count} ฉบับ',
     allMade: 'สร้างเอกสารใหม่ครบแล้ว {count} ฉบับ',
+    startedChanging: 'เริ่มแก้ไขเอกสาร {count} ฉบับแล้ว',
+    changed: 'แก้ไข {name} แล้ว {count} แห่ง',
+    leftAsWritten: '{count} แห่งใน {name} ที่คุณแก้ไขเองยังคงไว้ตามเดิม',
+    nothingToChange: '{name} ไม่มีส่วนที่ต้องแก้ไข',
+    allChanged: 'แก้ไขเอกสารครบแล้ว {count} ฉบับ',
+    allDone: 'เอกสารเสร็จครบแล้ว {count} ฉบับ',
+    waitsUnsaved: '{name} มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก AI กำลังรอให้คุณบันทึก',
+    waitsHeld: 'โปรแกรมอื่นเปิด {name} อยู่ AI กำลังรอให้ปิด',
+    waitsDetached: '{name} เปิดอยู่ในหน้าต่างแยก AI กำลังรอให้ปิดหน้าต่างนั้น',
+    waitsAiBusy: 'AI กำลังตอบอยู่ในแท็บของ {name} งานนี้รอจนกว่าจะตอบเสร็จ',
+    waitsRecovery:
+      '{name} มีเนื้อหาที่กู้คืนได้ เปิดเอกสารแล้วเลือกว่าจะทำอย่างไร จากนั้น AI จะทำต่อ',
+    waitsSameDocument: '{name} กำลังรอให้งานอื่นในเอกสารเดียวกันเสร็จก่อน',
     answerFailed: 'เขียนคำตอบปิดท้ายไม่ได้',
   },
   shell: {
@@ -19,6 +32,7 @@ export const th: WorkTexts = {
     notifyAsking: 'มีคำถามเกี่ยวกับ {name}',
     notifyStopped: 'หยุดแล้ว: {names}',
     notifyFinished: 'สร้างเอกสารใหม่ครบแล้ว: {names}',
+    notifyDone: 'เอกสารเสร็จครบแล้ว: {names}',
     moreNames: '{names} และอีก {count} ฉบับ',
   },
 }

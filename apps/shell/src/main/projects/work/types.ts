@@ -8,7 +8,16 @@ import type {
 } from '@genoffice/agent-core'
 import type { AiStreamRequest } from '@genoffice/ai-provider'
 import type { ProjectId } from '@genoffice/project-store'
-import type { WorkAi, WorkFormat, WorkState, WorkStop } from '@genoffice/project-store/work-api'
+import type {
+  CannotChange,
+  ChangedCount,
+  WaitsForDocument,
+  WorkAi,
+  WorkFormat,
+  WorkHow,
+  WorkState,
+  WorkStop,
+} from '@genoffice/project-store/work-api'
 import type { AiTurnCaller } from '../../../../../docs/src/main/ai-turn'
 import type { CliRunner } from '../../mcp/cli-runner'
 
@@ -70,6 +79,12 @@ export interface AnsweredQuestion {
 export interface DocumentJob {
   id: string
   projectId: ProjectId
+  /** Absent: `new` */
+  how?: WorkHow
+  /** The document to change or to copy, folder-relative; absent for `new` */
+  base?: string
+  /** What will be different, in one line; absent for `new` */
+  summary?: string
   /** With its extension */
   name: string
   format: WorkFormat
@@ -103,9 +118,42 @@ export interface RunReport {
 export type RunOutcome =
   /** `said`: the AI's short last words, for the conversation of the document */
   | { kind: 'made'; file: MadeFile; said: string }
+  /**
+   * Of an `edit` only: its changes are the draft it reported last, and no draft means that
+   * nothing has to change. They are put into the document by `ApplyChanges`
+   */
+  | { kind: 'changed'; said: string }
   | { kind: 'stopped'; stop: WorkStop }
   /** The program was let go while the question is still open; the answer begins a new run */
   | { kind: 'parked' }
+
+/** What became of the changes of one document */
+export type Applied =
+  /** `path`: where the document is now, folder-relative. Nothing to change: both counts are 0 */
+  | ({ status: 'done'; path: string } & ChangedCount)
+  /** Nothing was written; it is tried again when the document may be free */
+  | { status: 'wait'; for: WaitsForDocument }
+  | { status: 'stop'; stop: WorkStop }
+
+/**
+ * Puts the changes in `job.draft` into the document `job.base` as it is now. Asks no model. It
+ * may be called again for changes that are in the document already, when the app ended before it
+ * could note that, and must not make them twice
+ */
+export type ApplyChanges = (job: DocumentJob) => Promise<Applied>
+
+/** What keeps the document from being changed at this moment; null when it is free */
+export type HeldBy = (projectId: ProjectId, path: string) => Promise<WaitsForDocument | null>
+
+/**
+ * Why a document may not be changed or copied at all, or null. What passes by itself, such as
+ * changes that are not saved, is `HeldBy`'s to say. `path` is relative to `root`
+ */
+export type MayChange = (
+  root: string,
+  path: string,
+  how: 'edit' | 'copy',
+) => Promise<CannotChange | null>
 
 /** Never rejects. An abort ends every program it started before it resolves */
 export type RunDocument = (

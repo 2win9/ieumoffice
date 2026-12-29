@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { AiTurnCaller } from '../../../../../docs/src/main/ai-turn'
 import type { Lang } from '@genoffice/i18n'
 import type { ProjectChatRef, ProjectId } from '@genoffice/project-store'
+import type { BundleDone } from '@genoffice/project-store/bundle-api'
 import type { WorkFormat } from '@genoffice/project-store/work-api'
 import { settingsWith } from '../../../shared/project-ai-pick'
 import { projectsSettingsReader } from '../../app-settings'
@@ -33,7 +34,15 @@ import { WorkService } from './service'
 import { WorkSettingsStore } from './settings'
 import { WorkTasks } from './tasks'
 import { createWorkTransport } from './transport'
-import type { CreateWriter, DocumentJob, MakeDeps, RunTurn } from './types'
+import type {
+  ApplyChanges,
+  CreateWriter,
+  DocumentJob,
+  HeldBy,
+  MakeDeps,
+  MayChange,
+  RunTurn,
+} from './types'
 import { WorkValues } from './values'
 import { settingsOfRun, type WorkAiDeps } from './work-loop'
 import { BuildFailed } from './writers/build-failed'
@@ -59,6 +68,11 @@ export interface ProjectWorkDeps {
   /** Those that are missing are not offered */
   writers: Partial<Record<WorkFormat, CreateWriter>>
   make: MakeDeps
+  mayChange: MayChange
+  /** Makes a reference document one the person makes */
+  toMade(projectId: ProjectId, path: string): Promise<BundleDone>
+  heldBy: HeldBy
+  apply: ApplyChanges
   memory(): { freeMB: number; totalMB: number }
   language(): Lang
   isAnswering(ref: ProjectChatRef): boolean
@@ -144,6 +158,7 @@ export class ProjectWork {
     this.tasks = new WorkTasks(this.board)
     this.gone = new GoneDocuments({
       ...{ board: this.board, guide, log },
+      stop: (projectId, id) => this.queue.stop({ why: 'gone' }, { projectId, id }),
       after: (ms, call) => clock.after(ms, call),
     })
 
@@ -168,6 +183,8 @@ export class ProjectWork {
         placer: deps.placer,
         landed: (job, path) => this.landed(job, path),
       }),
+      heldBy: deps.heldBy,
+      apply: deps.apply,
       connectionOf: (picked) => connectionOf(deps.ai(), picked),
       lostTo: (picked) => lostTo(deps.ai(), picked),
       memory: deps.memory,
@@ -209,8 +226,10 @@ export class ProjectWork {
       }),
       request: {
         formats: new Set(Object.keys(deps.writers) as WorkFormat[]),
+        mayChange: deps.mayChange,
         ...{ newId, platform },
       },
+      toMade: deps.toMade,
       ai: deps.ai,
       windowHoldsDrive: deps.windowHoldsDrive,
       log,
@@ -230,7 +249,9 @@ export class ProjectWork {
   /** The documents handed over, as they stand now */
   async now(projectId: ProjectId): Promise<HandedDocument[]> {
     await this.load()
-    return this.queue.snapshot(projectId).documents.map(({ name, state }) => ({ name, state }))
+    return this.queue
+      .snapshot(projectId)
+      .documents.map(({ name, state, how, base }) => ({ name, state, how, base }))
   }
 
   // ────────────────────────── Google Drive content ──────────────────────────
@@ -303,6 +324,14 @@ export class ProjectWork {
   async filesChanged(): Promise<void> {
     await this.load()
     this.gone.look()
+  }
+
+  /**
+   * A document may be free for its changes: one was saved or closed, or an AI in a window is
+   * done. It may be told more often than that
+   */
+  documentFreed(): void {
+    this.queue.documentFreed()
   }
 
   /** An AI run in a window ended */

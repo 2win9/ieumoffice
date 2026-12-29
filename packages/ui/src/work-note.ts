@@ -58,15 +58,19 @@ const WAITS: ReadonlySet<unknown> = new Set<WaitsForDocument>([
 /** The chat file lies in the person's folder: another app, or a newer one, may have written it */
 function noteOf(raw: unknown): WorkNote | null {
   if (!raw || typeof raw !== 'object') return null
-  const { note, id, name, path, count, stop, made, left, ...rest } = raw as Record<string, unknown>
+  const { note, id, name, path, count, stop, made, left, changed, ...rest } = raw as Record<
+    string,
+    unknown
+  >
   const isCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0
   const counted = isCount(count)
+  const isTotal = counted && (changed === undefined || isCount(changed))
   const fits: Record<WorkNote['note'], boolean> = {
-    started: counted,
+    started: isTotal,
     made: isText(id) && isText(path),
     asking: isText(id) && isText(name) && counted,
     stopped: counted && isStop(stop),
-    'all-made': counted,
+    'all-made': isTotal,
     'answer-failed': true,
     changed: isText(id) && isText(path) && isCount(made) && isCount(left),
     waits: isText(id) && isText(name) && WAITS.has(rest.for),

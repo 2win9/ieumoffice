@@ -3,7 +3,7 @@ import type {
   ProjectDocumentNow,
   ProjectOverview,
 } from '@genoffice/project-store'
-import type { WorkState, WorkStop } from '@genoffice/project-store/work-api'
+import type { ChangedCount, WorkState, WorkStop } from '@genoffice/project-store/work-api'
 import { fenced, fileLine } from './project-prompt-text'
 
 /**
@@ -50,8 +50,13 @@ const STEPS: Record<Extract<WorkState, { kind: 'writing' }>['step'], string> = {
 /** The state and one short fact about it */
 function stateWords(work: WorkState): string[] {
   switch (work.kind) {
-    case 'waiting':
-      return ['not begun yet', work.for ? WAITS[work.for.how] : 'begins at any moment']
+    case 'waiting': {
+      const isReady = work.for !== undefined && 'ready' in work.for && work.for.ready
+      return [
+        isReady ? 'its changes are ready and not in the document yet' : 'not begun yet',
+        work.for ? WAITS[work.for.how] : 'begins at any moment',
+      ]
+    }
     case 'writing':
       return ['the app is writing it', STEPS[work.step]]
     case 'asking':
@@ -59,8 +64,21 @@ function stateWords(work: WorkState): string[] {
     case 'stopped':
       return ['stopped', STOPPED[work.stop.why]]
     case 'done':
-      return ['newly made', work.seen ? 'the person opened it' : 'not opened by the person yet']
+      return work.changed
+        ? changedWords(work.changed)
+        : ['newly made', work.seen ? 'the person opened it' : 'not opened by the person yet']
   }
+}
+
+/** Of a document that existed */
+function changedWords({ made, left }: ChangedCount): string[] {
+  if (made === 0 && left === 0) return ['the app looked through it', 'nothing had to be changed']
+  return [
+    `the app changed it in ${made === 1 ? '1 place' : `${made} places`}`,
+    ...(left > 0
+      ? [`left as the person had changed them meanwhile: ${left}`]
+      : ['all changes are in it']),
+  ]
 }
 
 function documentsSection(

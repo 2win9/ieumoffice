@@ -9,6 +9,21 @@ export const de: WorkTexts = {
     asking: 'Fragen zu „{name}“: {count}',
     stopped: 'Angehaltene Dokumente: {count}',
     allMade: 'Alle neuen Dokumente sind fertig: {count}',
+    startedChanging: 'Dokumente, die jetzt geändert werden: {count}',
+    changed: 'Geänderte Stellen in {name}: {count}',
+    leftAsWritten: 'Von Ihnen bearbeitete Stellen in {name}, die unverändert bleiben: {count}',
+    nothingToChange: 'In {name} musste nichts geändert werden.',
+    allChanged: 'Alle Dokumente sind geändert: {count}',
+    allDone: 'Alle Dokumente sind fertig: {count}',
+    waitsUnsaved: '{name} enthält nicht gespeicherte Änderungen. Die KI wartet, bis Sie speichern.',
+    waitsHeld: 'Ein anderes Programm hat {name} geöffnet. Die KI wartet, bis es geschlossen ist.',
+    waitsDetached:
+      '{name} ist in einem eigenen Fenster geöffnet. Die KI wartet, bis dieses Fenster geschlossen ist.',
+    waitsAiBusy:
+      'Im Tab von {name} antwortet gerade eine KI. Diese Arbeit wartet, bis sie fertig ist.',
+    waitsRecovery:
+      'In {name} gibt es Inhalte zum Wiederherstellen. Öffnen Sie das Dokument und entscheiden Sie darüber, dann macht die KI weiter.',
+    waitsSameDocument: '{name} wartet, bis eine andere Arbeit am selben Dokument fertig ist.',
     answerFailed: 'Die abschließende Antwort konnte nicht geschrieben werden.',
   },
   shell: {
@@ -20,6 +35,7 @@ export const de: WorkTexts = {
     notifyAsking: 'Es gibt Fragen zu „{name}“.',
     notifyStopped: 'Angehalten: {names}',
     notifyFinished: 'Alle neuen Dokumente sind fertig: {names}',
+    notifyDone: 'Alle Dokumente sind fertig: {names}',
     moreNames: '{names} und {count} weitere',
   },
 }

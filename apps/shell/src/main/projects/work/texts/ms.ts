@@ -9,6 +9,22 @@ export const ms: WorkTexts = {
     asking: '{count} soalan tentang {name}',
     stopped: '{count} dokumen terhenti',
     allMade: 'Semua dokumen baharu sudah dibuat: {count}',
+    startedChanging: 'Mula mengubah {count} dokumen',
+    changed: '{count} bahagian dalam {name} sudah diubah',
+    leftAsWritten:
+      '{count} bahagian dalam {name} yang anda sunting sendiri dibiarkan seperti sedia ada',
+    nothingToChange: 'Tiada apa-apa yang perlu diubah dalam {name}.',
+    allChanged: 'Semua dokumen sudah diubah: {count}',
+    allDone: 'Semua dokumen sudah siap: {count}',
+    waitsUnsaved:
+      '{name} mempunyai perubahan yang belum disimpan. AI menunggu sehingga anda menyimpannya.',
+    waitsHeld: 'Program lain sedang membuka {name}. AI menunggu sehingga ia ditutup.',
+    waitsDetached:
+      '{name} dibuka dalam tetingkap berasingan. AI menunggu sehingga tetingkap itu ditutup.',
+    waitsAiBusy: 'AI sedang menjawab dalam tab {name}. Kerja ini menunggu sehingga ia selesai.',
+    waitsRecovery:
+      'Terdapat kandungan yang boleh dipulihkan dalam {name}. Buka dokumen dan buat pilihan, kemudian AI akan meneruskan.',
+    waitsSameDocument: '{name} menunggu kerja lain pada dokumen yang sama selesai.',
     answerFailed: 'Jawapan penutup tidak dapat ditulis.',
   },
   shell: {
@@ -20,6 +36,7 @@ export const ms: WorkTexts = {
     notifyAsking: 'Ada soalan tentang {name}.',
     notifyStopped: 'Terhenti: {names}',
     notifyFinished: 'Semua dokumen baharu sudah dibuat: {names}',
+    notifyDone: 'Semua dokumen sudah siap: {names}',
     moreNames: '{names} dan {count} lagi',
   },
 }

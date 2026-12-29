@@ -9,6 +9,20 @@ export const pt: WorkTexts = {
     asking: 'Perguntas sobre {name}: {count}',
     stopped: 'Documentos parados: {count}',
     allMade: 'Todos os documentos novos estão prontos: {count}',
+    startedChanging: 'Documentos que começaram a ser alterados: {count}',
+    changed: 'Trechos alterados em {name}: {count}',
+    leftAsWritten: 'Trechos de {name} que você editou e que ficaram como estavam: {count}',
+    nothingToChange: 'Não havia nada para alterar em {name}.',
+    allChanged: 'Todos os documentos foram alterados: {count}',
+    allDone: 'Todos os documentos estão prontos: {count}',
+    waitsUnsaved: '{name} tem alterações não salvas. A IA está esperando você salvar.',
+    waitsHeld: 'Outro programa está com {name} aberto. A IA está esperando que ele seja fechado.',
+    waitsDetached:
+      '{name} está aberto em uma janela separada. A IA está esperando que essa janela seja fechada.',
+    waitsAiBusy: 'Uma IA está respondendo na aba de {name}. Este trabalho espera até ela terminar.',
+    waitsRecovery:
+      'Há conteúdo para recuperar em {name}. Abra o documento e decida o que fazer com ele, e a IA continuará.',
+    waitsSameDocument: '{name} está esperando o fim de outro trabalho no mesmo documento.',
     answerFailed: 'Não foi possível escrever a resposta final.',
   },
   shell: {
@@ -20,6 +34,7 @@ export const pt: WorkTexts = {
     notifyAsking: 'Há perguntas sobre {name}.',
     notifyStopped: 'Parou: {names}',
     notifyFinished: 'Todos os documentos novos estão prontos: {names}',
+    notifyDone: 'Todos os documentos estão prontos: {names}',
     moreNames: '{names} e mais {count}',
   },
 }

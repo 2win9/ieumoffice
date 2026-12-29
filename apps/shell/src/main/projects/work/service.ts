@@ -1,8 +1,9 @@
 import { access, constants, stat } from 'node:fs/promises'
 import { fitAnswer, type QuestionCardAnswer, type QuestionSurfaceView } from '@genoffice/agent-core'
 import type { ProjectChatRef, ProjectId } from '@genoffice/project-store'
-import type { ProposedShared } from '@genoffice/project-store/bundle-api'
+import type { BundleDone, ProposedShared } from '@genoffice/project-store/bundle-api'
 import type {
+  CannotChange,
   RequestedDocument,
   RequestResult,
   WorkAi,
@@ -28,6 +29,7 @@ import {
 import type { WorkBoard } from './board'
 import type { WorkConversation } from './conversation'
 import type { DriveMarks } from './drive-marks'
+import { lookedAtAgain, withCannot, withWay } from './plan-edits'
 import type { WorkQueue } from './queue'
 import type { AskedWork, StoredPlan } from './records'
 import { checkRequest, type RequestDeps } from './request'
@@ -51,6 +53,8 @@ export interface ServiceDeps {
   settings: WorkSettingsStore
   rules: ProjectRules
   request: RequestDeps
+  /** Makes a reference document one the person makes */
+  toMade(projectId: ProjectId, path: string): Promise<BundleDone>
   ai(): AiNow
   /** The window has Drive content */
   windowHoldsDrive(window: number): boolean
@@ -70,7 +74,19 @@ export interface WorkRequest {
 }
 
 export type PlanEdit =
-  { remove: string } | { restore: true } | { value: string; raw: string; short?: string }
+  | { remove: string }
+  | { restore: true }
+  | { value: string; raw: string; short?: string }
+  | { way: { id: string; how: 'new' | 'copy' } }
+  /** A path */
+  | { move: string }
+
+interface EditedPlan {
+  plan: WorkPlan | null
+  invalid?: true
+  gone?: true
+  failed?: true
+}
 
 interface Renewal {
   /** Something changed since it began to look */
@@ -153,7 +169,7 @@ export class WorkService {
     if (!visibility) return invalid('The folder of the project is not there.')
     const checked = await checkRequest(request.documents, visibility, this.deps.request)
     if (checked.status !== 'ok') return checked
-    const { documents } = checked
+    const { documents, cannot } = checked
     const hasValues = request.values.length > 0
     const read = hasValues
       ? await values.read(projectId, request.values)
@@ -168,16 +184,22 @@ export class WorkService {
     }
     const { ask } = settings.of(projectId)
     const gate = this.gateToWrite(projectId)
-    const isPlanned = ask && (documents.length > 1 || hasValues)
+    // what changes a document that exists, or cannot be done, the person sees first in any case
+    const isPlanned =
+      cannot.length > 0 ||
+      documents.some(({ how }) => how === 'edit') ||
+      (ask && (documents.length > 1 || hasValues))
     const count = documents.length
     // what is in the way of a start is shown to the person where they press it
     if (isPlanned || gate.status !== 'ok' || alwaysAsks(gate.ai)) {
       await board.propose(projectId, {
         ...work,
+        ...(cannot.length > 0 && { cannot }),
         values: await values.forPlan(projectId, read.items),
         ...this.planFlags(projectId),
       })
-      return { status: 'planned', count }
+      const told = cannot.map(({ path, how, why }) => ({ path, how, why }))
+      return { status: 'planned', count, ...(told.length > 0 && { cannot: told }) }
     }
     const card = hasValues ? await values.propose(projectId, request.values) : null
     if (card && card.status !== 'ok') return card
@@ -196,18 +218,23 @@ export class WorkService {
 
   // ────────────────────────── the plan ──────────────────────────
 
-  editPlan(
-    projectId: ProjectId,
-    planId: string,
-    edit: PlanEdit,
-  ): Promise<{ plan: WorkPlan | null; invalid?: true; gone?: true }> {
+  editPlan(projectId: ProjectId, planId: string, edit: PlanEdit): Promise<EditedPlan> {
     return this.inTurn(projectId, async () => {
       const { board, values } = this.deps
       const plan = this.planOf(projectId, planId)
       if (!plan) return { plan: null }
       if ('restore' in edit) await board.putBack(projectId, planId)
       else if ('remove' in edit) await board.takeOff(projectId, planId, edit.remove)
-      else {
+      else if ('way' in edit) {
+        const { id, how } = edit.way
+        if (!plan.documents.some((one) => one.id === id && one.how !== 'edit' && one.base)) {
+          return { plan: this.shownPlan(projectId), gone: true }
+        }
+        await board.editPlan(projectId, planId, (now) => withWay(now, id, how))
+      } else if ('move' in edit) {
+        const problem = await this.moveUp(projectId, plan, edit.move)
+        return { plan: this.shownPlan(projectId), ...problem }
+      } else {
         const value = plan.values.find(({ id }) => id === edit.value)
         if (!value) return { plan: this.shownPlan(projectId), gone: true }
         const next = values.edited(value, edit.raw, edit.short)
@@ -219,12 +246,50 @@ export class WorkService {
     })
   }
 
+  /** A reference document that was to be changed becomes one the person makes, and is looked at again */
+  private async moveUp(
+    projectId: ProjectId,
+    plan: StoredPlan,
+    path: string,
+  ): Promise<{ gone?: true; failed?: true }> {
+    const { board, toMade } = this.deps
+    const entry = plan.cannot?.find((one) => one.path === path && one.why === 'reference')
+    if (!entry) return { gone: true }
+    if ((await toMade(projectId, path)).status !== 'ok') return { failed: true }
+    const why = await this.whyNot(projectId, path, entry.how)
+    await board.editPlan(projectId, plan.id, (now) => lookedAtAgain(now, entry.id, why))
+    return {}
+  }
+
+  private async whyNot(
+    projectId: ProjectId,
+    path: string,
+    how: 'edit' | 'copy',
+  ): Promise<CannotChange | null> {
+    const root = this.deps.guide.projectRoot(projectId)
+    return root === null ? 'gone' : this.deps.request.mayChange(root, path, how)
+  }
+
+  /** The documents that could be changed when the plan was made and cannot be now */
+  private async cannotNow(
+    projectId: ProjectId,
+    { documents, off }: StoredPlan,
+  ): Promise<Map<string, CannotChange>> {
+    const found = new Map<string, CannotChange>()
+    for (const { id, how, base } of documents) {
+      if (off.includes(id) || base === undefined || (how !== 'edit' && how !== 'copy')) continue
+      const why = await this.whyNot(projectId, base, how)
+      if (why) found.set(id, why)
+    }
+    return found
+  }
+
   start(
     projectId: ProjectId,
     { planId, mode, ask }: { planId: string; mode: WorkMode; ask: boolean },
   ): Promise<WorkStart> {
     return this.inTurn(projectId, async () => {
-      const { queue, settings, values } = this.deps
+      const { board, queue, settings, values } = this.deps
       const plan = this.planOf(projectId, planId)
       if (!plan || plan.documents.every(({ id }) => plan.off.includes(id))) {
         return { status: 'gone' }
@@ -233,6 +298,12 @@ export class WorkService {
       if (gate.status !== 'ok') return gate
       const changes = values.changes(plan.values)
       if ('invalid' in changes) return { status: 'invalid', value: changes.invalid }
+      // the person has seen another plan than this: they start what is left themselves
+      const cannot = await this.cannotNow(projectId, plan)
+      if (cannot.size > 0) {
+        await board.editPlan(projectId, planId, (now) => withCannot(now, cannot))
+        return { status: 'changed' }
+      }
       // the switch is not shown with a connection that always asks
       settings.change(projectId, { mode, ...(!alwaysAsks(gate.ai) && { ask }) })
       const { status } = await values.take(projectId, changes.items)
@@ -306,6 +377,14 @@ export class WorkService {
   }
 
   async resume(projectId: ProjectId, id?: string): Promise<WorkStart> {
+    const stopped = this.deps.queue.stopped(projectId, id)
+    if (stopped.some(({ ready }) => ready)) {
+      // what is made only has to get into its document: that needs no AI
+      const problem = await this.folderProblem(projectId)
+      if (problem) return { status: problem }
+      await this.deps.queue.resumeReady(projectId, id)
+      if (stopped.every(({ ready }) => ready)) return { status: 'ok' }
+    }
     const gate = await this.mayWrite(projectId)
     if (gate.status !== 'ok') return gate
     const isResumed = await this.deps.queue.resume(projectId, id, gate.ai)
