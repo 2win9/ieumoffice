@@ -420,6 +420,8 @@ test('the keyboard alone goes all the way', async () => {
     await keyboard.press('Enter')
     await expect(tab.getByText('2027년 3월 13일(토)').first()).toBeVisible()
 
+    // the date is already on the page that asks; this button comes with the next
+    await expect(tab.getByRole('button', { name: /^고치기/ }).first()).toBeVisible()
     await tabTo(tab, /^고치기/)
     await keyboard.press('Enter')
     await expect(tab.locator('input[type=date]')).toBeFocused()

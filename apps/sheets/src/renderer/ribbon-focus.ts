@@ -7,7 +7,7 @@
  * Only what the mouse did is taken back. Whoever walks the ribbon with Tab
  * stays on the button they pressed, and leaves it with Escape.
  */
-import { isModalOpen } from './global-shortcuts'
+import { focusIsLost, isModalOpen } from './global-shortcuts'
 
 const TEXT_FIELD =
   'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"]'
@@ -20,9 +20,6 @@ export function keepsFocus(target: Element): boolean {
   const opener = target.closest('[aria-haspopup]')
   return opener !== null && opener.getAttribute('aria-expanded') !== 'true'
 }
-
-const focusIsLost = (): boolean =>
-  document.activeElement === null || document.activeElement === document.body
 
 /// For what the focus was in when it went away: a picked menu option, a deleted chart.
 export function takeUpLostFocus(focusSheet: () => void): void {
