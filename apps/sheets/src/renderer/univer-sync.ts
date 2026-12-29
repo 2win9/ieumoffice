@@ -212,7 +212,7 @@ import {
 import { noteFormulaStreamChunk, requestFullRecalcAfterStream } from './formula-stream-hold'
 import { SharedFormulaLookup, indexedFormulas } from './shared-formula-index'
 import { threadStore } from './threaded-comments'
-import { stopsByDefault } from './data-validation-defaults'
+import { isListLiteral, stopsByDefault } from './data-validation-defaults'
 import type { TableBands } from './table-bands'
 
 export const MINIMUM_SHEET_ROW_COUNT = 1000
@@ -6538,6 +6538,9 @@ export function fontTextStyleOf(s: IStyleData | null | undefined): IStyleData {
 /// Guards the float underflow in size * (shrunk / measured): 9 * (6/9)
 /// is 5.999…, which must floor to 6, not 5.
 function scaledFontSize(size: number, scale: number): number {
+  // Without shrink-to-fit, keep the file's fractional size through editing
+  // and save; rounding here would permanently change a rich-text run.
+  if (scale === 1) return size
   return Math.max(1, Math.floor(size * scale + 1e-6))
 }
 
@@ -7826,10 +7829,9 @@ export function toUniverDvRule(
         allowBlank: rule.allowBlank,
       }
     }
-    formula1 =
-      literal.startsWith('"') && literal.endsWith('"')
-        ? trimListItems(literal.slice(1, -1))
-        : `=${resolveDvListSource(literal.replace(/^=/, ''), file)}`
+    formula1 = isListLiteral(literal)
+      ? trimListItems(literal.slice(1, -1))
+      : `=${resolveDvListSource(literal.replace(/^=/, ''), file)}`
   } else if (type === 'custom' && formula1 !== undefined) {
     formula1 = `=${formula1.replace(/^=/, '')}`
   }

@@ -53,6 +53,9 @@ import type { DocFormat } from '../shared/open-file'
 import type { ProjectApi } from '@genoffice/project-store'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 
+/** The main process knows that the page can answer whether it has changes */
+let saidReady = false
+
 const api: DesktopApi = {
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
   getSystemLocale: () => ipcRenderer.invoke('docs:system-locale'),
@@ -341,6 +344,9 @@ const api: DesktopApi = {
   onCloseCheck: (handler: () => void) => {
     const listener = () => handler()
     ipcRenderer.on('docs:close-check', listener)
+    // the page listens anew with almost every change of the document
+    if (!saidReady) ipcRenderer.send('docs:close-check-ready')
+    saidReady = true
     return () => ipcRenderer.removeListener('docs:close-check', listener)
   },
   reportViewMenuState: (state: { aiSidebar: boolean; darkCanvas: boolean; odt?: boolean }) =>

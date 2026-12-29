@@ -48,6 +48,7 @@ import {
   type BoldStep,
   type FontMetricsProvider,
   type GlyphOutline,
+  type TextOutline,
   type OpentypeFontLike,
   type RunStyle,
 } from '@genoffice/pptx-render'
@@ -1275,7 +1276,7 @@ class FontRegistry {
     return this.facesOf(path).some((f) => f.offset === offset && f.strikes)
   }
 
-  private parseFace(path: string, offset: number): Face | null {
+  parseFace(path: string, offset: number): Face | null {
     const key = `${path}#${offset}`
     const cached = this.parsed.get(key)
     if (cached !== undefined) return cached
@@ -1462,7 +1463,7 @@ class FontRegistry {
     // (measured ~15% off on Salesforce)
     const suffixes =
       style.bold && style.italic
-        ? ['bolditalic', 'bi', 'bold italic', 'w7', 'w6']
+        ? ['bolditalic', 'bi', 'bold italic', 'w7', 'w6', 'bold', 'bd', 'b']
         : style.bold
           ? ['bold', 'bd', 'b', 'w7', 'w6']
           : style.italic
@@ -1519,16 +1520,18 @@ class FontRegistry {
       // declare — as written and in the OS's style-word-stripped form (osFamilyKeys). The
       // requested spelling is kept as the drawing family: it is the name the OS enumerates
       // (CSS resolves it) and the one the model holds. A face whose own weight/slant matches
-      // the request wins across the family's files (comic.ttf vs comicbd.ttf); without one,
-      // the first loadable face stands in for synthesized bold/italic.
+      // the request wins across the family's files (comic.ttf vs comicbd.ttf); without one, the
+      // first loadable face stands in for synthesized bold/italic. Bold italic text of a family
+      // that has a bold face and no italic one is that bold face, made to lean (PowerPoint).
       const familyPaths = this.filesForFamily(base)
       if (familyPaths.length) {
         let fallback: FaceHit | undefined
+        const boldAs = (hit: FaceHit) => faceStyleOf(hit.font).bold === style.bold
         for (const path of familyPaths) {
           const hit = this.loadBest(path, base, style, origKey, reqWeight)
           if (!hit) continue
           if (faceMatches(hit.font)) return { ...hit, family }
-          fallback ??= hit
+          if (!fallback || (style.italic && !boldAs(fallback) && boldAs(hit))) fallback = hit
         }
         if (fallback) return { ...fallback, family }
       }
@@ -1815,6 +1818,7 @@ export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
   initShapedMetrics()
   const registry = getRegistry()
   const outlines = new Map<string, GlyphOutline | null>()
+  const textOutlines = new Map<string, TextOutline | null>()
   const cache = new Map<string, FaceEntry | undefined>()
   /** The same by the style itself: the words of a run share one */
   const known = new WeakMap<RunStyle, { entry: FaceEntry | undefined }>()
@@ -1919,10 +1923,12 @@ export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
           ? registry.resolve({ ...style, bold: false, italic: false }, deck)
           : undefined
       if (!base || base.path !== raw.path || base.offset !== raw.offset) {
-        put(`${raw.family}|${style.bold ? 1 : 0}${style.italic ? 1 : 0}`, {
+        // a bold face that is to lean is declared upright: Chromium slants no other
+        const italic = style.italic && !(style.bold && own.bold && !own.italic)
+        put(`${raw.family}|${style.bold ? 1 : 0}${italic ? 1 : 0}`, {
           family: raw.family,
           bold: style.bold,
-          italic: style.italic,
+          italic,
           path: raw.path,
           offset: raw.offset,
         })
@@ -2085,6 +2091,33 @@ export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
         hit = null
         for (const face of faces) if ((hit = registry.outlineOf(face, char))) break
         outlines.set(key, hit)
+      }
+      return hit
+    },
+    textOutline: (char, style) => {
+      const key = `${char}|${style.fontFamily}|${style.standIn ?? ''}|${style.bold ? 1 : 0}${style.italic ? 1 : 0}`
+      let hit = textOutlines.get(key)
+      if (hit === undefined) {
+        const own = glyphStyle(style)
+        const script = isWideChar(char.codePointAt(0) ?? 0) ? CJK_FAMILIES : MATH_FAMILIES
+        hit = null
+        for (const fontFamily of [own.fontFamily, style.fontFamily, ...script]) {
+          const wanted = { ...own, fontFamily }
+          const e = resolveEntry(wanted)
+          const face = e && registry.parseFace(e.path, e.offset)
+          const outline = face && registry.outlineOf({ ...e, font: face }, char)
+          if (!outline) continue
+          const has = faceStyleOf(face)
+          hit = {
+            ...outline,
+            ...(style.italic && !has.italic ? { slant: true as const } : {}),
+            ...(registry.boldStepOf(face, style.bold) || (style.bold && isVariableFont(face))
+              ? { thicken: true as const }
+              : {}),
+          }
+          break
+        }
+        textOutlines.set(key, hit)
       }
       return hit
     },

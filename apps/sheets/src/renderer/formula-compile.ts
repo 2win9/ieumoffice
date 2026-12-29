@@ -1507,7 +1507,17 @@ const FUNCTIONS: Record<string, Built> = {
   },
   FIND: find((within, wanted, from) => within.indexOf(wanted, from)),
   SEARCH: find((within, wanted, from) => {
-    if (!hasWildcard(wanted)) return within.toLowerCase().indexOf(wanted.toLowerCase(), from)
+    if (!hasWildcard(wanted)) {
+      const folded = within.toLowerCase()
+      const needle = wanted.toLowerCase()
+      if (folded.length === within.length && needle.length === wanted.length)
+        return folded.indexOf(needle, from)
+      // Case folding can expand a character. Match against the original offsets.
+      const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const literal = new RegExp(escaped, 'iu')
+      const at = within.slice(from).search(literal)
+      return at < 0 ? -1 : at + from
+    }
     const at = within.slice(from).search(wildcardPattern(wanted, true))
     return at < 0 ? -1 : at + from
   }),
