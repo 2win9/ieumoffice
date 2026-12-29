@@ -43,7 +43,12 @@ describe('a cell', () => {
     const result = await changed(base, [at('B3', '80'), at('B2', 91)], { now })
     expect(held(result.after).명단).toMatchObject({ B2: '91', B3: '70' })
     expect(result.left).toEqual([
-      { where: { area: 'cell', sheet: '명단', cell: 'B3' }, now: '70', wanted: '80' },
+      {
+        where: { area: 'cell', sheet: '명단', cell: 'B3' },
+        now: '70',
+        wanted: '80',
+        take: at('B3', '80'),
+      },
     ])
   })
 
@@ -52,8 +57,18 @@ describe('a cell', () => {
     expect(await land(now, at('B3', 80), at('B5', '=SUM(B2:B4)/3'))).toEqual({
       status: 'nothing',
       left: [
-        { where: { area: 'cell', sheet: '명단', cell: 'B3' }, now: '85', wanted: '80' },
-        { where: { area: 'cell', sheet: '명단', cell: 'B5' }, now: '260', wanted: '=SUM(B2:B4)/3' },
+        {
+          where: { area: 'cell', sheet: '명단', cell: 'B3' },
+          now: '85',
+          wanted: '80',
+          take: at('B3', 80),
+        },
+        {
+          where: { area: 'cell', sheet: '명단', cell: 'B5' },
+          now: '260',
+          wanted: '=SUM(B2:B4)/3',
+          take: at('B5', '=SUM(B2:B4)/3'),
+        },
       ],
     })
   })
@@ -138,7 +153,12 @@ describe('rows', () => {
     })
     expect(held(result.after)).toEqual({ ...held(now), 기타: { ...held(now).기타, B2: '강당' } })
     expect(result.left).toEqual([
-      { where: { area: 'cell', sheet: '명단', cell: 'B2' }, now: '90', wanted: '91' },
+      {
+        where: { area: 'cell', sheet: '명단', cell: 'B2' },
+        now: '90',
+        wanted: '91',
+        take: at('B2', 91),
+      },
       { where: { area: 'cell', sheet: '명단', cell: 'A5:C5' }, now: '', wanted: '최넷 | 77' },
       { where: { area: 'cell', sheet: '명단', cell: 'A3:C3' }, now: '이둘 | 85', wanted: '' },
     ])
@@ -147,6 +167,57 @@ describe('rows', () => {
   it('go in when only results were worked out anew', async () => {
     const now = book({ ...LIST, B5: { formula: 'SUM(B2:B4)', result: 261 } })
     expect((await changed(base, [add], { now })).left).toEqual([])
+  })
+})
+
+describe('a left change that is taken after all', () => {
+  const mine = book({ ...LIST, A2: '내 이름', B3: 70, B5: 1 })
+  const wants = [at('A2', '새 이름'), at('B3', '80'), at('B5', '=SUM(B2:B4)/3')]
+
+  it('goes in where the person was shown it', async () => {
+    const result = await land(mine, ...wants)
+    if (result.status !== 'nothing') throw new Error(result.status)
+    const takes = result.left.map(({ take }) => take!)
+    expect(takes).toEqual(wants)
+    const after = await changed(mine, takes)
+    expect(after.left).toEqual([])
+    expect(held(after.after).명단).toMatchObject({
+      A2: '새 이름',
+      B3: '80',
+      B5: '=SUM(B2:B4)/3 → 85',
+    })
+  })
+
+  it('is left again when the cell reads differently by then', async () => {
+    const later = book({ ...LIST, A2: '내 이름', B3: 75, B5: 1 })
+    expect(await changeSheets(mine, [at('B3', '80')], { now: later })).toEqual({
+      status: 'nothing',
+      left: [
+        {
+          where: { area: 'cell', sheet: '명단', cell: 'B3' },
+          now: '75',
+          wanted: '80',
+          take: at('B3', '80'),
+        },
+      ],
+    })
+  })
+
+  it('is not offered when another line stands at the address now', async () => {
+    const { A2, B2, A3, B3 } = LIST
+    const moved = book({
+      A1: '이름',
+      B1: '점수',
+      A2: '새로',
+      B2: 1,
+      A3: A2!,
+      B3: B2!,
+      A4: A3!,
+      B4: B3!,
+    })
+    const result = await land(moved, at('B3', 60))
+    expect(result).toMatchObject({ status: 'nothing', left: [{ now: '90', wanted: '60' }] })
+    expect(JSON.stringify(result)).not.toContain('take')
   })
 })
 

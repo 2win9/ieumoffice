@@ -11,7 +11,7 @@ import { parseCell } from '../files/sheet-refs'
 import type { DocumentText, ManualReason, PlaceWhere, TextUnit } from '../files/types'
 import type { MatchLine } from './match'
 import { isWorkbook, viewOfWorkbook } from './sheet-view'
-import type { DocumentView, ViewLine } from './types'
+import type { DocumentView, ViewLine, ViewPart } from './types'
 
 /** The kinds of documents an AI may change; lowercase, without the dot */
 const REVISABLE_EXTS: ReadonlySet<string> = new Set([
@@ -162,15 +162,15 @@ export async function openDocument(
   return { ext, bytes, text, lines, rows: rowsOf(lines), names: rowsOf(lines, 'names') }
 }
 
-/** The numbered lines of a document; none of them when it may not be changed. `from`: `DocumentView.next` */
+/** The numbered lines of a document; none of them when it may not be changed. `part`: of a workbook */
 export async function viewOf(
   ext: string,
   bytes: Uint8Array,
-  from = 1,
+  part: ViewPart = {},
 ): Promise<DocumentView | NotRevisable> {
   const document = await openDocument(ext, bytes)
   if ('refused' in document) return document
-  if (isWorkbook(ext)) return viewOfWorkbook(document, from)
+  if (isWorkbook(ext)) return viewOfWorkbook(document, part)
   return { hash: document.text.hash, lines: document.lines.map(({ view }) => view) }
 }
 

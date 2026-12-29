@@ -1,6 +1,7 @@
 import type { PlaceArea } from '../../bundle/files/types'
 import { FIXED } from '../../bundle/revise/steps'
-import type { ViewLine } from '../../bundle/revise/types'
+import { findLines } from '../../bundle/revise/find-lines'
+import type { DocumentView, ViewLine } from '../../bundle/revise/types'
 import { oneLine } from '../blocks'
 
 /**
@@ -10,10 +11,9 @@ import { oneLine } from '../blocks'
 
 /** Characters of one answer; a longer line is given whole (tunable) */
 const PART_CHARS = 24_000
-/** Lines shown before and after one that was looked for */
-const AROUND = 2
 /** Lines a search names by their numbers */
 const HITS_NAMED = 50
+const SHEETS_NAMED = 50
 
 const AREAS: Partial<Record<PlaceArea, string>> = {
   header: 'Header',
@@ -61,18 +61,6 @@ export interface ReadPart {
   find?: string | undefined
 }
 
-const plain = (text: string): string => oneLine(text.normalize('NFC')).toLowerCase()
-
-/** The lines that hold the words as they stand, or else all of them in any order */
-function linesWith(lines: readonly ViewLine[], find: string): ViewLine[] {
-  const wanted = plain(find)
-  const words = wanted.split(' ')
-  const texts = lines.map(({ text, formula }) => plain(`${text} ${formula ?? ''}`))
-  const together = lines.filter((_line, n) => texts[n]!.includes(wanted))
-  if (together.length > 0) return together
-  return lines.filter((_line, n) => words.every((word) => texts[n]!.includes(word)))
-}
-
 /** As many of the lines as fit into one answer; `next`: the first one that did not */
 function partOf(
   lines: readonly ViewLine[],
@@ -100,40 +88,63 @@ function partOf(
   return { text: out.join('\n'), next: null }
 }
 
-/** The answer to a call that reads; `problem` when it names nothing to read */
+/** The names of the sheets are texts of the document: they come with it, never in the instructions */
+function sheetsText({ sheets = [] }: DocumentView): string {
+  if (sheets.length < 2) return ''
+  const named = sheets
+    .slice(0, SHEETS_NAMED)
+    .map(({ name, used, at }) => `"${oneLine(name)}" ${used || '(empty)'} from line ${at}`)
+  const more = sheets.length > named.length ? `; and ${sheets.length - named.length} more` : ''
+  return `(Sheets: ${named.join('; ')}${more})\n`
+}
+
+/**
+ * The answer to a call that reads; `problem` when it names nothing to read. `view`: the whole
+ * document, or of a large one the part the call asks for.
+ */
 export function readLines(
-  all: readonly ViewLine[],
-  { from = 1, to = all.length, find }: ReadPart,
+  view: DocumentView,
+  { from = 1, to, find }: ReadPart,
   notes: ReadonlyMap<number, string>,
 ): { text: string } | { problem: string } {
-  if (all.length === 0) return { text: 'The document holds no text the app can change.' }
-  const lines = all.slice(Math.max(from, 1) - 1, Math.max(to, 0))
-  if (lines.length === 0) {
-    return { problem: `There are no such lines: they are numbered from 1 to ${all.length}.` }
+  const count = view.count ?? view.lines.length
+  if (count === 0) return { text: 'The document holds no text the app can change.' }
+  const end = to ?? count
+  const within = view.lines.filter(({ at }) => at >= from && at <= end)
+  if (find?.trim()) return foundText(view, within, { from, to: end, find }, notes)
+  if (within.length === 0) {
+    return { problem: `There are no such lines: they are numbered from 1 to ${count}.` }
   }
-  if (!find || !plain(find)) {
-    const { text, next } = partOf(lines, notes)
-    const last = next === null ? lines.at(-1)!.at : next - 1
-    const isEnd = next === null && last === all.length
-    const rest = isEnd ? 'This is the end.' : `Go on with {"from": ${last + 1}}.`
-    return { text: `${text}\n(Lines ${lines[0]!.at}-${last} of ${all.length}. ${rest})` }
-  }
-  const hits = linesWith(lines, find)
+  const { text, next } = partOf(within, notes)
+  const last = next === null ? within.at(-1)!.at : next - 1
+  const rest = last === count ? 'This is the end.' : `Go on with {"from": ${last + 1}}.`
+  const sheets = from === 1 ? sheetsText(view) : ''
+  return { text: `${sheets}${text}\n(Lines ${within[0]!.at}-${last} of ${count}. ${rest})` }
+}
+
+function foundText(
+  view: DocumentView,
+  within: readonly ViewLine[],
+  { from, to, find }: { from: number; to: number; find: string },
+  notes: ReadonlyMap<number, string>,
+): { text: string } {
+  // of a large document the search was made where all of its lines are
+  const { lines, hits } = view.hits
+    ? { lines: within, hits: view.hits.filter((at) => at <= to) }
+    : findLines(within, find)
   if (hits.length === 0) {
+    const since = from > 1 ? ` from line ${from} on` : ''
     return {
-      text: `No line holds "${oneLine(find)}". Try one shorter word, or read the document.`,
+      text: `No line${since} holds "${oneLine(find)}". Try one shorter word, or read the document.`,
     }
   }
-  const near = new Set(
-    hits.flatMap(({ at }) => Array.from({ length: 2 * AROUND + 1 }, (_, n) => at - AROUND + n)),
-  )
-  const { text, next } = partOf(
-    lines.filter(({ at }) => near.has(at)),
-    notes,
-  )
+  const { text, next } = partOf(lines, notes)
+  const after = next ?? view.next
   const rest =
-    next === null ? '' : ` Go on with ${JSON.stringify({ find: oneLine(find), from: next })}.`
-  const named = hits.slice(0, HITS_NAMED).map(({ at }) => at)
+    after === undefined
+      ? ''
+      : ` Go on with ${JSON.stringify({ find: oneLine(find), from: after })}.`
+  const named = hits.slice(0, HITS_NAMED)
   const more = hits.length > named.length ? ` and ${hits.length - named.length} more` : ''
   return { text: `${text}\n(Lines that hold it: ${named.join(', ')}${more}.${rest})` }
 }

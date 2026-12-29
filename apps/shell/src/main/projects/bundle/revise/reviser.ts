@@ -3,13 +3,13 @@ import type { WorkRunner } from '../worker-pool'
 import { WorkFailed } from '../worker-pool'
 import type { NeedsCommand, Pass } from './sheet'
 import type { RunSheet } from './sheet-ops'
-import type { DocumentView, Revised, ReviseInput } from './types'
+import type { DocumentView, Revised, ReviseInput, ViewPart } from './types'
 import type { NotRevisable } from './view'
 
 export interface Reviser {
   /** The numbered lines of a document, or why it may not be changed */
-  /** `from`: `next` of the part before, for a large workbook */
-  view(ext: string, bytes: Uint8Array, from?: number): Promise<DocumentView | NotRevisable>
+  /** `part`: for a workbook whose view says that there is more */
+  view(ext: string, bytes: Uint8Array, part?: ViewPart): Promise<DocumentView | NotRevisable>
   revise(input: ReviseInput): Promise<Revised>
 }
 
@@ -48,10 +48,10 @@ export function reviserOver(runner: WorkRunner, { log, runSheet }: ReviserDeps =
     return answer
   }
   return {
-    async view(ext, bytes, from) {
+    async view(ext, bytes, part) {
       try {
         return await runner.run<'view'>(
-          { kind: 'view', ext, bytes, ...(from && { from }) },
+          { kind: 'view', ext, bytes, ...(part && { part }) },
           { size: bytes.length },
         )
       } catch (error) {

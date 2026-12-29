@@ -1,14 +1,14 @@
 import type { AgentToolCall, AgentToolDef, ToolExecution } from '@genoffice/agent-core'
 import type { CannotChange, WorkStop } from '@genoffice/project-store/work-api'
 import type { Reviser } from '../../bundle/revise/reviser'
-import type { Change, Revised, ViewLine } from '../../bundle/revise/types'
+import type { Change, DocumentView, Revised } from '../../bundle/revise/types'
 import { fenced } from '../blocks'
 import { failedStop } from '../stops'
 import type { DocumentJob, DocumentWriter, MadeFile } from '../types'
 import { BuildFailed } from './build-failed'
 import { answers, listed, listOf, recordOf } from './command'
 import { changeFields, changeWords, isAdding, notesOf, readChange } from './edit-changes'
-import { readLines } from './edit-view'
+import { readLines, type ReadPart } from './edit-view'
 
 /**
  * Changes a document that exists, or a copy of one: the model reads its numbered lines and says
@@ -88,9 +88,10 @@ const FORMATS: Record<DocumentJob['format'], string> = {
   pptx: `${LINES}
 - A slide does not grow with its text. Keep a new text about as long as the old one, and put paragraphs in only where another one goes.`,
   xlsx: `- Name cells by sheet and address, always as you read them: the numbers of rows stay the same whatever you put in or take out.
-- Numbers are plain JSON numbers: 1200000. A date is a text: "2026-03-02". The cell keeps its look.
+- Numbers are plain JSON numbers: 1200000. A percentage is a text with its sign: "25%". A date is a text: "2026-03-02". The cell keeps its look.
 - Change what a formula works with, not its result. Only what cannot be worked out is typed in.
-- New rows look like the rows beside them. A sum that ends in the row they come after takes them in by itself.
+- New rows look like the rows beside them. A sum that ends in the row they come after takes them in by itself; a chart and a rule for colours do not, only rows put in further up count there.
+- A formula names cells by their addresses, C2:C9, and works with this workbook only.
 Example: {"changes": [{"sheet": "Budget", "cell": "B3", "value": 1200000}, {"sheet": "Budget", "rowsAfter": 5, "count": 1, "cells": [{"A": "Snacks", "B": 40000, "C": "=B{row}*2"}]}], "done": true}`,
 }
 
@@ -169,12 +170,19 @@ export async function openEditor(
   // what an earlier run gathered is of no use when it does not fit
   const start: Gathered =
     again?.status === 'ok' ? { changes: kept, bytes: again.after } : { changes: [], bytes: base }
-  return editorOf(job, view.lines, base, start, revise)
+  /** The first part of a large workbook is here; every other one is read when it is asked for */
+  const viewFor = async ({ from = 1, find }: ReadPart): Promise<DocumentView | null> => {
+    const isWhole = view.next === undefined
+    if (isWhole || (!find?.trim() && from === 1)) return view
+    const part = await reviser.view(format, base, { from, ...(find?.trim() && { find }) })
+    return 'refused' in part ? null : part
+  }
+  return editorOf(job, viewFor, base, start, revise)
 }
 
 function editorOf(
   { how, format }: Pick<DocumentJob, 'how' | 'format'>,
-  lines: readonly ViewLine[],
+  viewFor: (part: ReadPart) => Promise<DocumentView | null>,
   base: Uint8Array,
   start: Gathered,
   revise: (changes: readonly Change[]) => Promise<Revised>,
@@ -187,18 +195,17 @@ function editorOf(
   let isAsWasTold = false
   let last: Promise<unknown> = Promise.resolve()
 
-  const read = (call: AgentToolCall): ToolExecution => {
-    const { find } = call.input
-    const part = readLines(
-      lines,
-      {
-        from: lineIn(call.input.from),
-        to: lineIn(call.input.to),
-        find: typeof find === 'string' ? find : undefined,
-      },
-      notesOf(gathered.changes),
-    )
+  const read = async (call: AgentToolCall): Promise<ToolExecution> => {
     const { say, refuse } = answers(call)
+    const { find } = call.input
+    const wanted = {
+      from: lineIn(call.input.from),
+      to: lineIn(call.input.to),
+      find: typeof find === 'string' ? find : undefined,
+    }
+    const view = await viewFor(wanted)
+    if (!view) return refuse('This part could not be read just now. Send the same call again.')
+    const part = readLines(view, wanted, notesOf(gathered.changes))
     return 'problem' in part ? refuse(part.problem) : say(part.text)
   }
 
@@ -290,7 +297,7 @@ function editorOf(
     },
     draft: () => ({ changes: gathered.changes }),
     execute(call, signal) {
-      if (call.name === READ_DOCUMENT_TOOL) return Promise.resolve(read(call))
+      if (call.name === READ_DOCUMENT_TOOL) return read(call)
       if (call.name !== CHANGE_DOCUMENT_TOOL) {
         return Promise.resolve(answers(call).refuse(`There is no tool ${call.name}.`))
       }

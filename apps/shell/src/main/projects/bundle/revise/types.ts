@@ -54,8 +54,20 @@ export interface DocumentView {
   lines: ViewLine[]
   /** Workbooks: every sheet with the cells it uses (`A1:F20`, '' for an empty one) and its first line */
   sheets?: { name: string; used: string; at: number }[]
+  /** How many lines there are, when `lines` are only some of them */
+  count?: number
   /** There is more: the first line of the next part */
   next?: number
+  /** The numbers of the lines that hold the words looked for */
+  hits?: number[]
+}
+
+/** What to give of a workbook that is too large to be given whole */
+export interface ViewPart {
+  /** Counted from 1 */
+  from?: number
+  /** Only the lines around these words */
+  find?: string
 }
 
 /** As the person sees it: `was` is '' for an added line, `now` for a removed one */

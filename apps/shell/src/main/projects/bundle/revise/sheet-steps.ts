@@ -18,7 +18,7 @@ import { MAX_CHANGES, stepsOf, textProblem, type Step, type Wrong } from './step
 import type { Change, SheetValue } from './types'
 
 /** What a cell is to hold. `given`: as the AI wrote it */
-export type Content = { given: string } & (
+export type Content = { given: string | number } & (
   { empty: true } | { formula: string } | { text: string } | { number: number; code?: string }
 )
 
@@ -214,7 +214,7 @@ class SheetChanges {
       expectedIn(grid, sheet, position, like),
       grid.from1904,
     )
-    return 'problem' in stored ? stored : { given, ...stored }
+    return 'problem' in stored ? stored : { given: value, ...stored }
   }
 
   private add(

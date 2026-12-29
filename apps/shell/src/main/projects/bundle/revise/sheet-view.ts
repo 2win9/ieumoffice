@@ -15,7 +15,8 @@ import {
 } from '../files/sheet-grid'
 import { cellAddress, type CellPosition } from '../files/sheet-refs'
 import type { ManualReason } from '../files/types'
-import type { DocumentView, ViewLine } from './types'
+import { findLines } from './find-lines'
+import type { DocumentView, ViewLine, ViewPart } from './types'
 import type { Line, OpenDocument } from './view'
 
 /** A larger one is given in parts: its lines are copied from thread to thread */
@@ -128,19 +129,28 @@ export function usedArea({ rows }: GridSheet): Area | null {
 
 export const areaName = ({ from, to }: Area): string => `${cellAddress(from)}:${cellAddress(to)}`
 
-export function viewOfWorkbook(document: OpenDocument, from: number): DocumentView {
+export function viewOfWorkbook(
+  document: OpenDocument,
+  { from = 1, find }: ViewPart = {},
+): DocumentView {
   const book = openWorkbook(document)
   const lines = linesOfWorkbook(book)
   const firsts = lines.filter(({ view }) => view.where.area === 'sheet-name')
-  const next = from + LINES_AT_ONCE
+  const views = lines.slice(from - 1).map(({ view }) => view)
+  const found = find === undefined ? null : findLines(views, find)
+  const own = found?.lines ?? views
+  const next = own[LINES_AT_ONCE]?.at
+  const isPart = next !== undefined || own.length < lines.length
   return {
     hash: document.text.hash,
-    lines: lines.slice(from - 1, next - 1).map(({ view }) => view),
+    lines: own.slice(0, LINES_AT_ONCE),
     sheets: book.grid.sheets.map((sheet, n) => {
       const used = usedArea(sheet)
       return { name: sheet.name, used: used ? areaName(used) : '', at: firsts[n]!.view.at }
     }),
-    ...(next <= lines.length && { next }),
+    ...(isPart && { count: lines.length }),
+    ...(next !== undefined && { next }),
+    ...(found && { hits: found.hits }),
   }
 }
 

@@ -13,7 +13,16 @@ import {
   type RemoveStep,
   type SheetSteps,
 } from './sheet-steps'
-import { areaName, holdsSomething, textForAi, usedArea, type OpenWorkbook } from './sheet-view'
+import {
+  areaName,
+  coveredBy,
+  holdsSomething,
+  linesOfWorkbook,
+  ownerOf,
+  textForAi,
+  usedArea,
+  type OpenWorkbook,
+} from './sheet-view'
 import type { LeftChange } from './types'
 
 const inOrder = (cells: Iterable<GridCell>) => [...cells].sort((a, b) => a.column - b.column)
@@ -25,7 +34,7 @@ export function textOfRow({ grid }: OpenWorkbook, sheet: GridSheet, row: number)
 }
 
 export const givenRow = (cells: ReadonlyMap<number, Content>): string =>
-  rowText([...cells].sort(([a], [b]) => a - b).map(([, { given }]) => given))
+  rowText([...cells].sort(([a], [b]) => a - b).map(([, { given }]) => String(given)))
 
 /** Rows of a sheet as a place: from its first to its last column in use */
 export function rowsPlace(sheet: GridSheet | undefined, name: string, first: number, last: number) {
@@ -44,8 +53,18 @@ export function leftCell(
   return {
     where: { area: 'cell', sheet: name, cell: cellAddress({ row, column }) },
     now: cell ? textForAi(book.grid, cell) : '',
-    wanted: content.given,
+    wanted: String(content.given),
   }
+}
+
+/** With the change that puts it in after all, when the cell is still the one it was meant for */
+function takeable(book: OpenWorkbook, step: CellStep, sheet: GridSheet): LeftChange {
+  const left = leftCell(book, step)
+  const isTaken = ownerOf(book, sheet, step) !== null || coveredBy(sheet, step) !== undefined
+  if (left.now === '' || isTaken) return left
+  const { given } = step.content
+  const take = { sheet: sheet.name, cell: cellAddress(step), value: given === '' ? null : given }
+  return { ...left, take }
 }
 
 export function leftAdd(
@@ -173,9 +192,9 @@ export function placeSheetSteps(
     const [cell, other] = [cellAt(before, step), after && cellAt(after, step)]
     // the person wrote the same
     if (after && !closed.has(step.sheet) && isHeldBy(step.content, other)) return false
-    const fits = after && !closed.has(step.sheet) && readsAs(cell, other)
-    if (fits && isSamePlace(before, after, step)) return true
-    left.push(leftCell(now, step))
+    const isHere = after !== undefined && isSamePlace(before, after, step)
+    if (isHere && !closed.has(step.sheet) && readsAs(cell, other)) return true
+    left.push(isHere ? takeable(now, step, after) : leftCell(now, step))
     return false
   })
   const open = <T extends { sheet: string }>(steps: readonly T[], leave: (step: T) => LeftChange) =>
@@ -185,6 +204,16 @@ export function placeSheetSteps(
     })
   const lines =
     texts.length > 0 ? placeSteps(was.document, now.document, texts) : { steps: [], left: [] }
+  // the AI reads the lines of a workbook under other numbers than the document has them
+  const numbers = new Map(
+    (lines.left.some(({ take }) => take) ? linesOfWorkbook(now) : []).flatMap(({ view, line }) =>
+      line === undefined ? [] : [[line + 1, view.at] as const],
+    ),
+  )
+  const renumbered = lines.left.map(({ take, ...rest }): LeftChange => {
+    const at = take && 'at' in take ? numbers.get(take.at) : undefined
+    return take && 'at' in take && at !== undefined ? { ...rest, take: { ...take, at } } : rest
+  })
   return {
     steps: {
       cells: placed,
@@ -192,6 +221,6 @@ export function placeSheetSteps(
       removes: open(removes, (step) => leftRemove(now, step)),
       texts: lines.steps,
     },
-    left: [...left, ...lines.left],
+    left: [...left, ...renumbered],
   }
 }

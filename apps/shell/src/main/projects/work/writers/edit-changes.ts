@@ -197,14 +197,14 @@ function onSheet(raw: Raw, kind: 'cell' | 'rowsAfter' | 'removeRows'): Change | 
   }
   const rowsAfter = numberOf(raw.rowsAfter)
   if (rowsAfter === null) return '"rowsAfter" has to be the number of a row.'
-  const cells = listOf(raw.cells).map(rowOf)
-  if (cells.includes(null)) {
+  const given = listOf(raw.cells).map(rowOf)
+  const cells = given.filter((row) => row !== null)
+  if (cells.length < given.length) {
     return `Each row in "cells" is an object with the letters of columns: {"A": "Snacks", "B": 1200}. A value ${NO_VALUE}.`
   }
   const count = numberOf(raw.count) || cells.length
   if (count === 0) return '"rowsAfter" goes with "count", how many new rows, and "cells".'
-  const rows = { sheet, rowsAfter, count, ...(cells.length > 0 && { cells }) }
-  return rows
+  return { sheet, rowsAfter, count, ...(cells.length > 0 && { cells }) }
 }
 
 /** Given twice it would be in the document twice */

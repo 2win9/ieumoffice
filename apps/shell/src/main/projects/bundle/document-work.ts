@@ -11,7 +11,7 @@ import { lookIn } from './look'
 import { revise } from './revise/revise'
 import { reviseWorkbook, type NeedsCommand, type Pass } from './revise/sheet'
 import { isWorkbook } from './revise/sheet-view'
-import type { DocumentView, Revised, ReviseInput } from './revise/types'
+import type { DocumentView, Revised, ReviseInput, ViewPart } from './revise/types'
 import { viewOf, type NotRevisable } from './revise/view'
 import { rewriteDocument } from './rewrite'
 import type {
@@ -48,7 +48,7 @@ export interface WorkRequests {
   holdOld: { texts: readonly string[]; shared: readonly SharedValue[] }
   rewrite: { document: BundleDocument; request: RewriteRequest }
   hashOf: { path: string }
-  view: { ext: string; bytes: Uint8Array; from?: number }
+  view: { ext: string; bytes: Uint8Array; part?: ViewPart }
   /** `pass`: for a workbook, what came of the command so far */
   revise: { input: ReviseInput; pass?: Pass }
 }
@@ -115,7 +115,7 @@ export class DocumentWork {
       case 'hashOf':
         return hashFile(work.path)
       case 'view':
-        return viewOf(work.ext, work.bytes, work.from)
+        return viewOf(work.ext, work.bytes, work.part)
       case 'revise':
         return isWorkbook(work.input.ext)
           ? reviseWorkbook(work.input, work.pass)
