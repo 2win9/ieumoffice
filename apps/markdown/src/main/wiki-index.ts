@@ -84,7 +84,9 @@ export function extractWikiTargets(text: string): string[] {
   return out
 }
 
-const WIKI_TARGET_RE = /!?\[\[([^[|\n]+?)(?:\|[^[|\n]*)?\]\]/g
+// Match the editor's WIKI_LINK_RE after an even number of backslashes.
+// Embedded links share the same opening brackets and target syntax.
+const WIKI_TARGET_RE = /(?<!\\)(?:\\\\)*\[\[([^[\]|\n]+?)(?:\|[^[\]\n]+)?\]\]/g
 
 /**
  * `#tag` as Obsidian reads it: `#` followed by a letter (any script), then
