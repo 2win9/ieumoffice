@@ -708,10 +708,11 @@ describe('a document an AI was asked to change', () => {
     const path = world.write(relPath, FILES[relPath]!())
     const base = readFileSync(path)
     await world.add()
-    const about = { projectId: world.id, root: world.root, relPath }
     const { revisions } = world.service
     const ask = {
-      ...about,
+      projectId: world.id,
+      path: relPath,
+      workId: 'job-1',
       base,
       summary: '식사를 뷔페로',
       changes: [
@@ -719,9 +720,11 @@ describe('a document an AI was asked to change', () => {
         { after: 3, add: ['컵을 가져오세요'] },
       ],
     }
-    expect(await revisions.land(ask)).toEqual({ status: 'refused', why: 'reference' })
+    const stop = { why: 'cannot', cannot: 'reference' }
+    expect(await revisions.mayChange(world.root, relPath, 'edit')).toBeNull()
+    expect(await revisions.land(ask)).toEqual({ status: 'stop', stop })
     await world.make(relPath)
-    expect(await revisions.mayChange(world.id, world.root, relPath, 'edit')).toBeNull()
+    expect(await revisions.mayChange(world.root, relPath, 'edit')).toBeNull()
     expect(await revisions.land(ask)).toMatchObject({ status: 'done', made: 2, left: 0 })
     expect(textsIn(relPath)).toEqual([LINES[0], '점심은 뷔페입니다', LINES[2], '컵을 가져오세요'])
     expect((await world.snapshot()).made).toMatchObject([

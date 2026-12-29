@@ -224,6 +224,8 @@ export class World {
   readonly reader = new LineReader()
   readonly states = new Map<string, OpenState>()
   readonly references = new Set<string>()
+  /** Nobody decided about these */
+  readonly undecided = new Set<string>()
   readonly hidden = new Set<string>()
   readonly cloudOnly = new Set<string>()
   readonly leftovers = new Set<string>()
@@ -271,7 +273,10 @@ export class World {
       if (next) this.bundle = next
       return { status: 'ok', bundle: this.bundle }
     },
-    roleOf: (_id, relPath) => (this.references.has(relPath) ? 'reference' : 'made'),
+    roleOf: (_id, relPath) => {
+      if (this.undecided.has(relPath)) return null
+      return this.references.has(relPath) ? 'reference' : 'made'
+    },
     visibility: (_id, relPath) => !this.hidden.has(relPath),
     isCloudOnly: (path) => this.cloudOnly.has(path),
     openStateOf: (path) => this.states.get(path) ?? 'closed',

@@ -98,11 +98,16 @@ export class ChangedDocuments {
     if (relPath === null) return { status: 'invalid' }
     if (root === undefined) return { status: 'missing' }
     const path = (await pathOnDisk(root, relPath)) ?? join(root, ...relPath.split('/'))
+    const { copies, marks, writer } = this.parts
     try {
-      const had = await this.parts.writer.locked(path, () =>
-        this.parts.copies.forget(projectId, relPath),
-      )
-      if (had) this.parts.marks.changed(path)
+      const had = await writer.locked(path, async () => {
+        // what a crash cut off is known as done from then on, also without its record
+        if (await copies.isUnsettled(projectId, relPath)) {
+          await marks.recordsOf(projectId, root, relPath)
+        }
+        return copies.forget(projectId, relPath)
+      })
+      if (had) marks.changed(path)
       return { status: 'ok' }
     } catch (error) {
       this.deps.log('[bundle] the copies of a document could not be deleted', error)

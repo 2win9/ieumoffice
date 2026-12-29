@@ -1,17 +1,20 @@
+import { lstat } from 'node:fs/promises'
 import type { ProjectId } from '@genoffice/project-store'
 import type { DocumentRefusal, TakeLeftResult } from '@genoffice/project-store/bundle-api'
-import type { CannotChange, WaitsForDocument } from '@genoffice/project-store/work-api'
+import type { CannotChange, WaitsForDocument, WorkStop } from '@genoffice/project-store/work-api'
 import type { AlignerDeps } from './aligner'
-import { hasChanged, type StoredLeft, type StoredRun } from './copy-records'
-import { hashOfBytes, readWithHash, type CopyStore } from './copies'
+import { hasChanged, type Landing, type StoredLeft, type StoredRun } from './copy-records'
+import { readWithHash, type CopyStore } from './copies'
 import type { DocumentWriter, Replaced } from './document-write'
 import { extOf } from './documents'
 import { bundlePath } from './file'
+import { samePath } from '../paths'
 import { followKept } from './kept-places'
 import type { AlignMarks } from './marks'
 import type { Reviser } from './revise/reviser'
 import type { Change, LeftChange, Revised } from './revise/types'
 import { isRevisable } from './revise/view'
+import { wasWritten } from './was-written'
 import { judged, pathOnDisk, reaching, standing, type StandingAsk } from './standing'
 import type { BundleDocument } from './types'
 
@@ -34,9 +37,10 @@ export interface RevisionParts {
 
 export interface LandAsk {
   projectId: ProjectId
-  /** Canonical folder of the project */
-  root: string
-  relPath: string
+  /** Folder-relative */
+  path: string
+  /** Names the work: whatever it asks for is put in once, however often it is asked for */
+  workId: string
   /** The bytes the numbers of the changes belong to */
   base: Uint8Array
   changes: readonly Change[]
@@ -44,43 +48,29 @@ export interface LandAsk {
   summary: string
 }
 
-export interface FileRead {
-  hash: string
-  bytes: Uint8Array
-}
-
-/** Nothing was written, but for `done` */
+/** Nothing was written, but for a `done` whose two hashes differ */
 export type Landed =
   | {
       status: 'done'
-      run: string
+      /** Where the document is now, folder-relative */
+      path: string
       made: number
+      /** Places the person had changed meanwhile */
       left: number
-      /** The file right before and as it was written; absent when that was before a restart */
-      read?: { before: FileRead; after: FileRead }
+      /** Which version it was, and which one was written; the same when nothing was */
+      beforeHash: string
+      afterHash: string
       /** An open tab still shows the text of before */
       reopen?: 'stuck'
     }
-  /** `left`: more than 0 when the person changed every place meanwhile */
-  | { status: 'nothing'; left: number }
   /** To be asked again once the document is free */
   | { status: 'wait'; for: WaitsForDocument }
-  | { status: 'refused'; why: CannotChange }
-  | {
-      status: 'failed'
-      /**
-       * `unsure`: the app was gone while it wrote, and the document was edited since. The run is
-       * among the changes, and has to be confirmed before this can be put in again
-       */
-      why: 'no-copy' | 'write-failed' | 'check-failed' | 'unsure'
-    }
+  /** `cannot`: it was possible when the work began */
+  | { status: 'stop'; stop: WorkStop | { why: 'cannot'; cannot: CannotChange } }
 
+type Project = { id: ProjectId; root: string }
 type Answer<T> = { answer: T }
-type Written = {
-  run: StoredRun
-  hash: string
-  read: { before: FileRead; after: FileRead }
-}
+type Written = { run: StoredRun; hash: string }
 
 /** A document that is saved again and again is one another program works on */
 const TRIES = 3
@@ -91,11 +81,15 @@ const refusedFor = (why: TakeRefusal): Answer<TakeLeftResult> => ({
 })
 type TakeRefusal = Extract<TakeLeftResult, { status: 'refused' }>['why']
 
-/** Names the bytes and what was to be changed in them */
-async function keyOf(base: Uint8Array, changes: readonly Change[]): Promise<string> {
-  const text = `${await hashOfBytes(base)} ${JSON.stringify(changes)}`
-  return hashOfBytes(Buffer.from(text, 'utf8'))
-}
+const failed = (detail: string): Landed => ({
+  status: 'stop',
+  stop: { why: 'failed', reason: 'build', detail },
+})
+const cannot = (why: CannotChange): Landed => ({
+  status: 'stop',
+  stop: { why: 'cannot', cannot: why },
+})
+const GONE: Landed = { status: 'stop', stop: { why: 'gone' } }
 
 export class Revisions {
   constructor(
@@ -105,19 +99,26 @@ export class Revisions {
 
   // ────────────────────────── before the work ──────────────────────────
 
-  /** Why a document cannot be changed or copied however long one waits, or null */
-  async mayChange(
-    projectId: ProjectId,
-    root: string,
-    relPath: string,
-    how: 'edit' | 'copy',
-  ): Promise<CannotChange | null> {
-    const document = await this.documentAt(root, relPath)
+  /**
+   * Why a document cannot be changed or copied however long one waits, or null. One whose role
+   * nobody decided may be: it becomes one the person makes before the work begins. `root` is the
+   * folder of a project
+   */
+  async mayChange(root: string, path: string, how: 'edit' | 'copy'): Promise<CannotChange | null> {
+    const { platform } = this.deps
+    const project = this.deps.projects().find((one) => samePath(one.root, root, platform))
+    const document = project && (await this.documentAt(project.root, path))
     if (!document) return 'gone'
-    const ask: StandingAsk = { projectId, root, document, needsRole: how === 'edit' }
+    const { relPath, path: at } = document
+    if (how === 'edit' && (await this.deps.roleOf(project.id, relPath)) === 'reference') {
+      return 'reference'
+    }
+    const ask: StandingAsk = { ...askOf(project, document), needsRole: false }
     const why = await (how === 'edit' ? standing : reaching)(this.deps, ask)
-    const found = why && (await judged(document.path, why))
-    if (found && 'why' in found) return found.why === 'not-made' ? 'reference' : found.why
+    const found = why && (await judged(at, why))
+    if (found && 'why' in found) return found.why
+    // `standing` looks at this, too, but only where it may write
+    if (how === 'copy' && (await hasSecondName(at))) return 'linked-file'
 
     if (!isRevisable(document.ext)) return 'unsupported'
     const look = await this.deps.reader.look(document, NOTHING_SHARED)
@@ -128,125 +129,127 @@ export class Revisions {
   }
 
   /** What a document has to be let go of before it can be changed, or null. Opens no document */
-  async heldBy(
-    projectId: ProjectId,
-    root: string,
-    relPath: string,
-  ): Promise<WaitsForDocument | null> {
-    const document = await this.documentAt(root, relPath)
+  async heldBy(projectId: ProjectId, path: string): Promise<WaitsForDocument | null> {
+    const project = this.project(projectId)
+    const document = project && (await this.documentAt(project.root, path))
     if (!document) return null
-    const why = await standing(this.deps, { projectId, root, document, needsRole: true })
+    const why = await standing(this.deps, { ...askOf(project, document), needsRole: false })
     const found = why && (await judged(document.path, why))
     return found && 'waits' in found ? found.waits : null
   }
 
   // ────────────────────────── putting changes in ──────────────────────────
 
+  /**
+   * Puts the changes of some work into its document. It may be asked for again when the app was
+   * gone before it could note the answer: what is in already is told and not put in twice, also
+   * when the person edited, confirmed or took it back since.
+   */
   async land(ask: LandAsk): Promise<Landed> {
-    const { projectId, root, relPath } = ask
+    const { projectId, workId } = ask
     const { copies, marks, writer } = this.parts
-    const key = await keyOf(ask.base, ask.changes)
     for (let tries = 0; tries < TRIES; tries++) {
-      const document = await this.documentAt(root, relPath)
-      if (!document) return { status: 'refused', why: 'gone' }
+      const project = this.project(projectId)
+      if (!project) return { status: 'stop', stop: { why: 'folder' } }
+      const document = await this.documentAt(project.root, ask.path)
+      if (!document) {
+        const landing = await copies.landingOf(projectId, workId)
+        return landing ? doneWith(landing, ask.path) : GONE
+      }
       const { path } = document
       let written: Answer<Landed> | Written | null
       try {
-        written = await writer.locked(path, () => this.write(ask, document, key))
+        written = await writer.locked(path, () => this.write(ask, askOf(project, document)))
       } catch (error) {
         // only what comes before the write rejects
         this.deps.log('[bundle] a document could not be changed', error)
-        return { status: 'failed', why: 'write-failed' }
+        return failed('the document could not be written')
       }
       if (!written) continue
       if ('answer' in written) return written.answer
 
-      const { run, hash, read } = written
+      const { run, hash } = written
       const shown = await writer.showAnew(path, hash)
       // the text of that save is from before: nothing of this run is in the document
       if (shown.overwritten) await copies.drop(projectId, run)
       marks.changed(path)
       if (shown.overwritten) continue
-      await followKept(this.deps, projectId, document.relPath, run.moved)
-      const reopen = shown.stuck && { reopen: 'stuck' as const }
-      return { ...doneWith(run), status: 'done', read, ...reopen }
+      await followKept(this.deps, projectId, run.path, run.moved)
+      const landing = await copies.landingOf(projectId, workId)
+      return { ...doneWith(landing!, run.path), ...(shown.stuck && { reopen: 'stuck' as const }) }
     }
     return { status: 'wait', for: 'held' }
   }
 
-  /**
-   * What became of these changes when the app was gone while it put them in, or null when they
-   * are not in the document. To be asked after a start, before the person can confirm them.
-   */
-  async landed({
-    projectId,
-    root,
-    relPath,
-    base,
-    changes,
-  }: Omit<LandAsk, 'summary'>): Promise<Landed | null> {
-    const document = await this.documentAt(root, relPath)
-    return document && this.known(projectId, root, document, await keyOf(base, changes))
-  }
-
-  private async known(
-    projectId: ProjectId,
-    root: string,
-    { relPath }: BundleDocument,
-    key: string,
+  /** What became of the work when it was put in before, after a crash was settled */
+  private async before(
+    { workId }: LandAsk,
+    { projectId, root, document }: StandingAsk,
   ): Promise<Landed | null> {
     const { copies, marks } = this.parts
+    const { relPath, path, ext } = document
     // a record that a crash left open is about the document as it still is
-    if (await copies.isUnsettled(projectId, relPath))
+    if (await copies.isUnsettled(projectId, relPath)) {
       await marks.recordsOf(projectId, root, relPath)
-    const run = (await copies.runsOf(projectId, relPath)).find(({ ai }) => ai?.key === key)
-    if (!run) return null
-    if (run.ai!.guessed) return { status: 'failed', why: 'unsure' }
-    return hasChanged(run)
-      ? { status: 'done', ...doneWith(run) }
-      : { status: 'nothing', left: run.ai!.left.length }
+    }
+    const landing = await copies.landingOf(projectId, workId)
+    if (!landing) return null
+    const run = (await copies.runsOf(projectId, relPath)).find(({ id }) => id === landing.id)
+    if (run?.ai?.guessed) {
+      const now = await readWithHash(path)
+      if (!now) return this.refusal(path, 'locked')
+      const copy = await copies.bytesOf(projectId, run)
+      const isIn = copy && (await wasWritten(this.deps.reviser, ext, run, copy, now.bytes))
+      if (isIn === null) return failed('nobody can say whether the changes are in the document')
+      if (!isIn) {
+        await copies.drop(projectId, run)
+        marks.changed(path)
+        return null
+      }
+      await copies.confirmGuess(projectId, run)
+    }
+    return doneWith(landing, relPath)
   }
 
   /** Inside the document's write lock. Null: it changed meanwhile, and is to be read again */
-  private async write(
-    { projectId, root, base, changes, summary }: LandAsk,
-    document: BundleDocument,
-    key: string,
-  ): Promise<Answer<Landed> | Written | null> {
+  private async write(asked: LandAsk, ask: StandingAsk): Promise<Answer<Landed> | Written | null> {
+    const { projectId, document } = ask
     const { path, relPath, ext } = document
-    const ask: StandingAsk = { projectId, root, document, needsRole: true }
+    const before = await this.before(asked, ask)
+    if (before) return { answer: before }
     const why = await standing(this.deps, ask)
     if (why) return { answer: await this.refusal(path, why) }
-    const known = await this.known(projectId, root, document, key)
-    if (known) return { answer: known }
     const now = await readWithHash(path)
     if (!now) return { answer: await this.refusal(path, 'locked') }
 
+    const { base, changes, summary, workId } = asked
     const revised = await this.deps.reviser.revise({ ext, base, now: now.bytes, changes })
     if (revised.status === 'refused') return { answer: await this.refusal(path, revised.why) }
     if (revised.status !== 'ok' && revised.status !== 'nothing') {
       this.logUnfit(revised)
-      return { answer: { status: 'failed', why: 'check-failed' } }
+      return { answer: failed('the changes do not fit the document') }
     }
     const isWritten = revised.status === 'ok'
     const left = revised.left.map(storedLeft)
-    if (!isWritten && left.length === 0) return { answer: { status: 'nothing', left: 0 } }
+    const hashes = { beforeHash: now.hash, afterHash: isWritten ? revised.afterHash : now.hash }
+    if (!isWritten && left.length === 0) {
+      return { answer: doneWith({ made: 0, left: 0, ...hashes }, relPath) }
+    }
 
     const { copies } = this.parts
     const run = await copies.begin(projectId, {
       path: relPath,
       before: now.bytes,
-      beforeHash: now.hash,
-      afterHash: isWritten ? revised.afterHash : now.hash,
+      ...hashes,
       shared: [],
       places: isWritten ? revised.made : [],
       moved: isWritten ? revised.moved : [],
-      ai: { summary, key, left },
+      ai: { summary, work: workId, left },
     })
-    if (!run) return { answer: { status: 'failed', why: 'no-copy' } }
+    if (!run) return { answer: failed('no copy of the document could be kept') }
     if (!isWritten) {
       await copies.finish(projectId, run)
-      return { answer: { status: 'nothing', left: left.length } }
+      return { answer: doneWith({ made: 0, left: left.length, ...hashes }, relPath) }
     }
     const after = { bytes: revised.after, hash: revised.afterHash }
     const replaced = await this.parts.writer.replace(ask, now.hash, after)
@@ -256,7 +259,7 @@ export class Revisions {
       return { answer: await this.refusal(path, replaced.denied ? 'read-only' : replaced.why) }
     }
     await copies.finish(projectId, run)
-    return { run, hash: after.hash, read: { before: now, after } }
+    return { run, hash: after.hash }
   }
 
   // ────────────────────────── a place that was left ──────────────────────────
@@ -271,14 +274,14 @@ export class Revisions {
     runId: string,
     leftId: string,
   ): Promise<TakeLeftResult> {
-    const root = this.deps.projects().find(({ id }) => id === projectId)?.root
-    if (root === undefined) return { status: 'missing' }
-    const document = await this.documentAt(root, named)
+    const project = this.project(projectId)
+    if (!project) return { status: 'missing' }
+    const document = await this.documentAt(project.root, named)
     if (!document) return { status: 'refused', why: 'gone' }
     const { copies, marks, writer } = this.parts
     const { path, relPath } = document
-    const ask: StandingAsk = { projectId, root, document, needsRole: true }
-    let written: Answer<TakeLeftResult> | Omit<Written, 'read'>
+    const ask = askOf(project, document)
+    let written: Answer<TakeLeftResult> | Written
     try {
       written = await writer.locked(path, () => this.writeLeft(ask, runId, leftId))
     } catch (error) {
@@ -300,7 +303,7 @@ export class Revisions {
     ask: StandingAsk,
     runId: string,
     leftId: string,
-  ): Promise<Answer<TakeLeftResult> | Omit<Written, 'read'>> {
+  ): Promise<Answer<TakeLeftResult> | Written> {
     const { projectId, root, document } = ask
     const { path, relPath, ext } = document
     const { copies, marks, writer } = this.parts
@@ -377,6 +380,10 @@ export class Revisions {
 
   // ────────────────────────── what they share ──────────────────────────
 
+  private project(projectId: ProjectId): Project | undefined {
+    return this.deps.projects().find(({ id }) => id === projectId)
+  }
+
   private async documentAt(root: string, named: string): Promise<BundleDocument | null> {
     const relPath = bundlePath(named)
     const path = relPath === null ? null : await pathOnDisk(root, relPath)
@@ -393,13 +400,12 @@ export class Revisions {
   }
 
   private async refusal(path: string, why: DocumentRefusal | 'tracked' | 'hides'): Promise<Landed> {
-    if (why === 'not-made') return { status: 'refused', why: 'reference' }
-    if (why === 'tracked' || why === 'hides') return { status: 'refused', why }
-    if (why === 'write-failed') return { status: 'failed', why }
+    if (why === 'gone') return GONE
+    if (why === 'not-made') return cannot('reference')
+    if (why === 'tracked' || why === 'hides') return cannot(why)
+    if (why === 'write-failed') return failed('the document could not be written')
     const found = await judged(path, why)
-    return 'waits' in found
-      ? { status: 'wait', for: found.waits }
-      : { status: 'refused', why: found.why }
+    return 'waits' in found ? { status: 'wait', for: found.waits } : cannot(found.why)
   }
 
   /** Never with the text of a document: a reason may name it */
@@ -409,10 +415,29 @@ export class Revisions {
   }
 }
 
-const doneWith = ({ id, places, ai }: StoredRun) => ({
-  run: id,
-  made: places.length,
-  left: ai!.left.length,
+const hasSecondName = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    ({ nlink }) => nlink > 1,
+    () => false,
+  )
+
+const askOf = ({ id, root }: Project, document: BundleDocument): StandingAsk => ({
+  projectId: id,
+  root,
+  document,
+  needsRole: true,
+})
+
+const doneWith = (
+  { made, left, beforeHash, afterHash }: Omit<Landing, 'id' | 'work' | 'at'>,
+  path: string,
+): Extract<Landed, { status: 'done' }> => ({
+  status: 'done',
+  path,
+  made,
+  left,
+  beforeHash,
+  afterHash,
 })
 
 const storedLeft = ({ take, ...left }: LeftChange, n: number): StoredLeft => ({
