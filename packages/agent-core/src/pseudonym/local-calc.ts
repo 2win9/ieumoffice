@@ -32,6 +32,23 @@ function parseRrnBirth(
   return { year: century + yy, month, day, sex: g % 2 === 1 ? 'M' : 'F' }
 }
 
+/**
+ * The calendar day a question is about: today on this PC, or the day `asOf` names.
+ * Only a bare ISO date is read as UTC by `Date`; everything else is local time.
+ */
+function dayOf(asOf: string | undefined): { year: number; month: number; day: number } | null {
+  const iso = /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(asOf ?? '')
+  const date = iso
+    ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
+    : asOf
+      ? new Date(asOf)
+      : new Date()
+  if (Number.isNaN(date.getTime())) return null
+  // 2026-13-01 is no date, and `new Date` with numbers would go on into the next year
+  if (iso && date.getMonth() !== Number(iso[2]) - 1) return null
+  return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() }
+}
+
 export function evaluatePrivateField(
   vault: PseudonymVault,
   query: LocalCalcQuery,
@@ -44,13 +61,13 @@ export function evaluatePrivateField(
       }
       const birth = parseRrnBirth(entry.value)
       if (!birth) return { ok: false, error: 'could not parse birth date from value' }
-      const ref = query.asOf ? new Date(query.asOf) : new Date()
-      if (Number.isNaN(ref.getTime())) {
+      const ref = dayOf(query.asOf)
+      if (!ref) {
         return { ok: false, error: 'asOf must be a valid ISO date (YYYY-MM-DD)' }
       }
-      let age = ref.getUTCFullYear() - birth.year
-      const mDiff = ref.getUTCMonth() + 1 - birth.month
-      if (mDiff < 0 || (mDiff === 0 && ref.getUTCDate() < birth.day)) age -= 1
+      let age = ref.year - birth.year
+      const mDiff = ref.month - birth.month
+      if (mDiff < 0 || (mDiff === 0 && ref.day < birth.day)) age -= 1
       return { ok: true, value: age }
     }
     case 'sex': {
