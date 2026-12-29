@@ -1,17 +1,19 @@
 import { chmod, cp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import type { RequestedDocument } from '@genoffice/project-store/work-api'
 import JSZip from 'jszip'
-import { ask, counted, LAST_YEAR, MADE } from './project-bundle-lib'
-import { PF_ROOT, projectTab } from './project-folder-user-lib'
-import { call, type FakeAi, type Writer } from './project-work-ai'
+import { ask, counted, LAST_YEAR, MADE, makeDocuments } from './project-bundle-lib'
+import { PF_ROOT, projectTab, removeRun, scratch } from './project-folder-user-lib'
+import { call, FakeAi, type Writer } from './project-work-ai'
 import {
+  finish,
   handOver,
   newProject,
   press,
   row,
   shellPage,
+  shotFailure,
   startApp,
   stateOf,
   work,
@@ -75,7 +77,7 @@ export async function startChanges(
 }
 
 /** A project with one document of every format, picked as those the person makes */
-export async function projectOf(
+async function projectOf(
   launched: LaunchedApp,
   ai: FakeAi,
   options: StartOptions,
@@ -97,16 +99,71 @@ export async function projectOf(
   return world
 }
 
-/** Starts the app again with the same data, and opens the project the way a person does */
-export async function startAgain(options: StartOptions): Promise<World> {
+/**
+ * Starts the app again with the same data, and opens the project the way a person does.
+ * `isCopyLeft`: it asks about recovery copies first, and the person decides later
+ */
+async function startAgain(options: StartOptions, isCopyLeft: boolean): Promise<World> {
   const launched = await startApp(options)
   const page = await shellPage(launched.app)
+  if (isCopyLeft) await page.locator('.recovery-list-close').click({ timeout: 30_000 })
   await page.locator('.tab-bar .tab-home').click()
   await page.locator('.nav-item', { hasText: '프로젝트' }).first().click()
   await page.locator('.projects-row-main', { hasText: NAME }).first().click()
   const tab = await projectTab(launched.app, NAME)
   const dir = join(PF_ROOT, options.run, options.own, 'docs', NAME)
   return { ...launched, page, tab, dir, ai: options.ai, name: NAME }
+}
+
+/** The same app again; the one before has to be gone */
+type Again = (isCopyLeft?: boolean) => Promise<World>
+
+/**
+ * The walks of one file: each gets an app of its own with the documents of the project, and
+ * its windows are pictured when it fails. `more` are
+ * further files of the project, `workDir` is a folder for what a walk makes on its way
+ */
+export function editWalks(name: string, more: Record<string, string> = {}) {
+  const run = `${name}-${process.pid}-${Date.now()}`
+  const source = join(PF_ROOT, run, 'source')
+  const workDir = join(PF_ROOT, run, 'work')
+  const ai = new FakeAi()
+  let baseUrl = ''
+  test.beforeAll(async () => {
+    test.setTimeout(180_000)
+    await makeDocuments(source, workDir)
+    baseUrl = await ai.listen()
+  })
+  test.afterAll(async () => {
+    await ai.close()
+    await removeRun(run)
+  })
+  const inProject = async (
+    own: string,
+    walk: (world: World, again: Again) => Promise<void>,
+  ): Promise<void> => {
+    test.setTimeout(240_000)
+    await scratch(run, own)
+    ai.reset()
+    const options = { run, own, ai, baseUrl }
+    let launched = await startApp(options)
+    try {
+      await walk(
+        await projectOf(launched, ai, options, source, more),
+        async (isCopyLeft = false) => {
+          const world = await startAgain(options, isCopyLeft)
+          launched = world
+          return world
+        },
+      )
+    } catch (error) {
+      await shotFailure(launched, `${name}-${own}`)
+      throw error
+    } finally {
+      await finish(launched)
+    }
+  }
+  return { ai, workDir, inProject }
 }
 
 /** The document of the work gets into this state */

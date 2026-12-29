@@ -6,7 +6,6 @@ import {
   edit,
   EDITED,
   isFile,
-  makeDocuments,
   newPage,
   NOTICE,
   openDocument,
@@ -17,31 +16,20 @@ import {
   tabsOf,
   textOf,
 } from './project-bundle-lib'
-import { PF_ROOT, removeRun, scratch, showProjectTab } from './project-folder-user-lib'
+import { showProjectTab } from './project-folder-user-lib'
 import {
   changing,
+  editWalks,
   keptBases,
   lookAt,
   NAME,
-  projectOf,
   startChanges,
   times,
   toCopy,
   toEdit,
   untilChanged,
 } from './project-edit-lib'
-import { FakeAi } from './project-work-ai'
-import {
-  chatLine,
-  finish,
-  handOver,
-  press,
-  row,
-  shotFailure,
-  startApp,
-  until,
-  type World,
-} from './project-work-lib'
+import { chatLine, handOver, press, row, until } from './project-work-lib'
 
 /**
  * Documents that exist and are changed by the AI of a project, in the built app: from the
@@ -49,42 +37,10 @@ import {
  * of this test (project-work-ai.ts).
  */
 
-const RUN = `edit-${process.pid}-${Date.now()}`
-const SOURCE = join(PF_ROOT, RUN, 'source')
-const WORK = join(PF_ROOT, RUN, 'work')
+const { ai, workDir, inProject } = editWalks('edit')
 
 const BUFFET = '점심은 뷔페로 드립니다.'
 const MAIL = '문의는 이메일로 받습니다.'
-
-let ai: FakeAi
-let baseUrl = ''
-test.beforeAll(async () => {
-  test.setTimeout(180_000)
-  await makeDocuments(SOURCE, WORK)
-  ai = new FakeAi()
-  baseUrl = await ai.listen()
-})
-test.afterAll(async () => {
-  await ai.close()
-  await removeRun(RUN)
-})
-
-/** One app with the documents of the project; its windows are pictured when `walk` fails */
-async function inProject(own: string, walk: (world: World) => Promise<void>): Promise<void> {
-  test.setTimeout(240_000)
-  await scratch(RUN, own)
-  ai.reset()
-  const options = { run: RUN, own, ai, baseUrl }
-  const launched = await startApp(options)
-  try {
-    await walk(await projectOf(launched, ai, options, SOURCE))
-  } catch (error) {
-    await shotFailure(launched, `edit-${own}`)
-    throw error
-  } finally {
-    await finish(launched)
-  }
-}
 
 const addsLunch = changing((at) => [
   { at: at('문의는 전화로'), text: MAIL },
@@ -94,7 +50,7 @@ const addsLunch = changing((at) => [
 test('three documents are changed: closed, open, and open with changes nobody saved', () =>
   inProject('three', async (world) => {
     const { app, page, tab, dir, userDataDir } = world
-    const file = (name: string) => textOf(join(dir, name), WORK)
+    const file = (name: string) => textOf(join(dir, name), workDir)
     ai.writers.set(
       PLAN,
       changing((at) => [
@@ -187,7 +143,7 @@ test('three documents are changed: closed, open, and open with changes nobody sa
 test('what the person writes and saves meanwhile stays, until they take the other text', () =>
   inProject('meanwhile', async (world) => {
     const { app, page, tab, dir } = world
-    const file = () => textOf(join(dir, NOTICE), WORK)
+    const file = () => textOf(join(dir, NOTICE), workDir)
     ai.writers.set(NOTICE, addsLunch)
     const word = await openDocument(app, page, dir, NOTICE)
     ai.hold(NOTICE)
@@ -234,19 +190,19 @@ test('changes are taken back, also after the person wrote on', () =>
     expect(await readFile(path)).toEqual(first)
     await press(tab, '되돌리기 취소')
     await expect(tab.getByText('되돌리기를 취소했습니다.')).toBeVisible()
-    expect(await textOf(path, WORK)).toContain(BUFFET)
+    expect(await textOf(path, workDir)).toContain(BUFFET)
 
     const word = await openDocument(app, page, dir, NOTICE)
     await word.getByText(BUFFET).first().click()
     await word.keyboard.press('End')
     await word.keyboard.type(EDITED)
     await save(app, word, NOTICE)
-    await expect.poll(() => textOf(path, WORK)).toContain(BUFFET + EDITED)
+    await expect.poll(() => textOf(path, workDir)).toContain(BUFFET + EDITED)
     await showProjectTab(page, NAME)
     await press(tab, '되돌리기')
     await expect(tab.getByText('그 뒤에 고친 내용도 사라집니다.').first()).toBeVisible()
     await press(tab, '그만두기')
-    expect(await textOf(path, WORK)).toContain(EDITED)
+    expect(await textOf(path, workDir)).toContain(EDITED)
     await press(tab, '되돌리기')
     // the second one of a double click would answer nothing
     await tab.waitForTimeout(600)
@@ -275,11 +231,11 @@ test('a copy is changed under its own name, and the old document keeps every byt
     await press(tab, '시작')
     for (const each of [name, other]) await until(tab, each, 'done')
     expect(await readFile(old)).toEqual(before)
-    const text = await textOf(join(dir, name), WORK)
+    const text = await textOf(join(dir, name), workDir)
     expect(text).toContain('작년 결과 보고')
     expect(text).toContain('3월 20일에 열었다')
     expect(text).not.toContain('3월 13일')
     // that one was written anew
-    expect(await textOf(join(dir, other), WORK)).toContain('첫 부분입니다')
+    expect(await textOf(join(dir, other), workDir)).toContain('첫 부분입니다')
     await expect(row(tab, name)).toContainText('작년 결과를 복사해 만듦')
   }))

@@ -8,7 +8,6 @@ import {
   edit,
   EDITED,
   LAST_YEAR,
-  makeDocuments,
   NOTICE,
   openDocument,
   PLAN,
@@ -16,17 +15,16 @@ import {
   save,
   textOf,
 } from './project-bundle-lib'
-import { PF_ROOT, removeRun, scratch, showProjectTab } from './project-folder-user-lib'
+import { showProjectTab } from './project-folder-user-lib'
 import {
   changing,
+  editWalks,
   keptBases,
   lookAt,
   NAME,
-  projectOf,
   rewritePart,
   setReadOnly,
   stale,
-  startAgain,
   startChanges,
   times,
   toCopy,
@@ -34,18 +32,8 @@ import {
   untilChanged,
   untilState,
 } from './project-edit-lib'
-import { call, FakeAi } from './project-work-ai'
-import {
-  finish,
-  handOver,
-  notice,
-  press,
-  row,
-  shotFailure,
-  startApp,
-  until,
-  type World,
-} from './project-work-lib'
+import { call } from './project-work-ai'
+import { handOver, notice, press, row, until } from './project-work-lib'
 
 /**
  * Changes of documents that exist, when something comes between: a source that changes later,
@@ -53,61 +41,18 @@ import {
  * the straight way).
  */
 
-const RUN = `edit-on-${process.pid}-${Date.now()}`
-const SOURCE = join(PF_ROOT, RUN, 'source')
-const WORK = join(PF_ROOT, RUN, 'work')
 const MEMO = '예산 메모.md'
 const BUFFET = '점심은 뷔페로 드립니다.'
 
-let ai: FakeAi
-let baseUrl = ''
-test.beforeAll(async () => {
-  test.setTimeout(180_000)
-  await makeDocuments(SOURCE, WORK)
-  ai = new FakeAi()
-  baseUrl = await ai.listen()
-})
-test.afterAll(async () => {
-  await ai.close()
-  await removeRun(RUN)
-})
-
-interface Going {
-  world: World
-  /** The same app again; the one before is gone */
-  again(): Promise<World>
-}
-
-async function inProject(own: string, walk: (going: Going) => Promise<void>): Promise<void> {
-  test.setTimeout(240_000)
-  await scratch(RUN, own)
-  ai.reset()
-  const options = { run: RUN, own, ai, baseUrl }
-  let launched = await startApp(options)
-  try {
-    const more = { [MEMO]: '# 예산 메모\n\n식비는 250,000원이다.\n' }
-    await walk({
-      world: await projectOf(launched, ai, options, SOURCE, more),
-      again: async () => {
-        const world = await startAgain(options)
-        launched = world
-        return world
-      },
-    })
-  } catch (error) {
-    await shotFailure(launched, `edit-on-${own}`)
-    throw error
-  } finally {
-    await finish(launched)
-  }
-}
+const memoOf = (sum: string) => `# 예산 메모\n\n식비는 ${sum}이다.\n`
+const { ai, workDir, inProject } = editWalks('edit-on', { [MEMO]: memoOf('250,000원') })
 
 const addsLunch = changing((at) => [{ after: at('문의는 전화로'), add: [BUFFET] }])
 
 test('a source that changed is told, and is left or brought into the document', () =>
-  inProject('changed', async ({ world }) => {
+  inProject('changed', async (world) => {
     const { page, tab, dir } = world
-    const file = () => textOf(join(dir, NOTICE), WORK)
+    const file = () => textOf(join(dir, NOTICE), workDir)
     const costs = (sum: string) =>
       changing(
         (at) => [{ at: at('문의는 전화로'), text: `문의는 전화로 받습니다. 식비 ${sum}` }],
@@ -123,7 +68,7 @@ test('a source that changed is told, and is left or brought into the document', 
 
     /** The person writes into the source with another program and comes back to the project */
     const changeMemo = async (sum: string) => {
-      await writeFile(join(dir, MEMO), `# 예산 메모\n\n식비는 ${sum}이다.\n`)
+      await writeFile(join(dir, MEMO), memoOf(sum))
       await page.locator('.tab-bar .tab-home').click()
       await showProjectTab(page, NAME)
       await expect
@@ -163,7 +108,7 @@ test('a source that changed is told, and is left or brought into the document', 
   }))
 
 test('stopped and gone on with, a document is changed once', () =>
-  inProject('stop', async ({ world }) => {
+  inProject('stop', async (world) => {
     const { tab, dir, userDataDir } = world
     ai.writers.set(NOTICE, ({ results, system }) => {
       if (results.length === 0) return call('read_document')
@@ -193,19 +138,19 @@ test('stopped and gone on with, a document is changed once', () =>
     await until(tab, NOTICE, 'stopped')
     await until(tab, PLAN, 'done')
     await expect(row(tab, NOTICE)).toContainText('고치는 도중에 멈췄습니다')
-    expect(await textOf(join(dir, NOTICE), WORK)).not.toContain(BUFFET)
+    expect(await textOf(join(dir, NOTICE), workDir)).not.toContain(BUFFET)
     expect(await keptBases(userDataDir)).toHaveLength(1)
     ai.release(NOTICE)
     await tab.getByRole('button', { name: `이어서 하기: ${NOTICE}` }).click()
     await untilChanged(tab, NOTICE, 1)
-    expect(times(await textOf(join(dir, NOTICE), WORK), BUFFET)).toBe(1)
+    expect(times(await textOf(join(dir, NOTICE), workDir), BUFFET)).toBe(1)
     await expect.poll(() => keptBases(userDataDir)).toEqual([])
   }))
 
 test('changes that are ready wait for a save, also when the app is gone in between', () =>
-  inProject('killed', async ({ world, again }) => {
+  inProject('killed', async (world, again) => {
     const { app, page, tab, dir } = world
-    const text = () => textOf(join(dir, NOTICE), WORK)
+    const text = () => textOf(join(dir, NOTICE), workDir)
     ai.writers.set(NOTICE, addsLunch)
     ai.writers.set(
       PLAN,
@@ -232,16 +177,16 @@ test('changes that are ready wait for a save, also when the app is gone in betwe
     const now = await again()
     await expect(notice(now.tab)).toContainText('문서 1개가 멈춰 있습니다.')
     await expect(row(now.tab, PLAN)).toContainText('고치는 도중에 앱이 꺼졌습니다')
-    expect(await textOf(join(dir, PLAN), WORK)).not.toContain(BUFFET)
+    expect(await textOf(join(dir, PLAN), workDir)).not.toContain(BUFFET)
     await now.tab.getByRole('button', { name: `이어서 하기: ${PLAN}` }).click()
     await untilChanged(now.tab, PLAN, 1)
-    expect(times(await textOf(join(dir, PLAN), WORK), BUFFET)).toBe(1)
+    expect(times(await textOf(join(dir, PLAN), workDir), BUFFET)).toBe(1)
     expect(times(await text(), BUFFET)).toBe(1)
     await expect.poll(() => keptBases(now.userDataDir)).toEqual([])
   }))
 
 test('documents that may not be changed are named with the reason, and nothing of them is sent', () =>
-  inProject('refused', async ({ world }) => {
+  inProject('refused', async (world) => {
     const { tab, dir } = world
     const at = (name: string) => join(dir, name)
     const hidden = '<span class="redact-span" data-redaction="" data-label="이름">김비밀</span>'
@@ -292,9 +237,9 @@ test('documents that may not be changed are named with the reason, and nothing o
     )
     await press(tab, '시작')
     for (const name of [DECK, LAST_YEAR, '내년 예산안.xlsx']) await until(tab, name, 'done')
-    expect(await textOf(at(DECK), WORK)).toContain('구민회관')
-    expect(await textOf(at(BUDGET), WORK)).toContain('250000')
-    expect(await textOf(at('내년 예산안.xlsx'), WORK)).toContain('300000')
+    expect(await textOf(at(DECK), workDir)).toContain('구민회관')
+    expect(await textOf(at(BUDGET), workDir)).toContain('250000')
+    expect(await textOf(at('내년 예산안.xlsx'), workDir)).toContain('300000')
     expect(ai.turns.some(({ body }) => body.includes('김비밀'))).toBe(false)
     expect([POST, NOTICE, BUDGET].flatMap((name) => ai.of(name))).toEqual([])
     await setReadOnly(at(BUDGET), false)
