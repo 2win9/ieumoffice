@@ -9,12 +9,20 @@ import type { HeldBy } from './types'
  * changed. Of some of them the app hears nothing, so those are looked at again and again.
  */
 
-/** Nobody tells when these are over: another program let go, a recovery copy was decided about */
-const LOOKED_AT: ReadonlySet<WaitsForDocument> = new Set<WaitsForDocument>(['held', 'recovery'])
+/**
+ * Nobody can be sure to hear when these are over: another program let go, a recovery copy was
+ * decided about, or a document has no changes any more. Of a save the app hears, but Word's page
+ * still answers that it has changes then, and a page that is busy answers the same
+ */
+const LOOKED_AT: ReadonlySet<WaitsForDocument> = new Set<WaitsForDocument>([
+  ...(['held', 'recovery', 'unsaved'] as const),
+])
 /** How long a document one of these keeps is left alone before it is looked at again (tunable) */
 export const HELD_LOOK_MS = 5_000
 /** A disk that does not answer must not keep all other work waiting for longer than this (tunable) */
 export const ASK_LIMIT_MS = 5_000
+/** A document whose save was told is looked at once more after so long (tunable) */
+export const SAVED_LOOK_MS = 500
 
 export interface HoldsDeps {
   heldBy: HeldBy
@@ -64,6 +72,9 @@ export class DocumentHolds {
   /** The app says that something changed: a document was saved, a tab was closed, a run ended */
   freed(): void {
     this.count += 1
+    this.callOff?.()
+    this.callOff = null
+    this.watch(SAVED_LOOK_MS)
     this.askAgain(() => true)
   }
 
@@ -131,13 +142,13 @@ export class DocumentHolds {
     }
   }
 
-  private watch(): void {
+  private watch(ms = HELD_LOOK_MS): void {
     if (![...this.reasons.values()].some((reason) => LOOKED_AT.has(reason))) {
       this.callOff?.()
       this.callOff = null
       return
     }
-    this.callOff ??= this.deps.after(HELD_LOOK_MS, () => {
+    this.callOff ??= this.deps.after(ms, () => {
       this.callOff = null
       this.askAgain((reason) => LOOKED_AT.has(reason))
     })

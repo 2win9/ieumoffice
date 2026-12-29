@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { GONE_LOOK_MS, GoneDocuments } from '../src/main/projects/work/gone'
-import { ASK_LIMIT_MS, HELD_LOOK_MS } from '../src/main/projects/work/holds'
+import { ASK_LIMIT_MS, HELD_LOOK_MS, SAVED_LOOK_MS } from '../src/main/projects/work/holds'
 import { ANSWER, LIMIT, World, asked, changed, edits, made, settle } from './work-world'
 
 let world: World
@@ -97,8 +97,9 @@ describe('a document that is not free', () => {
       await world.change(['a=a.docx', 'b=b.docx'])
       expect(world.states()).toEqual({ a: 'waiting', b: 'writing' })
       expect(waits('a')).toEqual({ how: reason, ready: false })
-      // nobody tells that a recovery copy was decided about: that one is looked at again as well
-      expect(world.timers).toHaveLength(reason === 'recovery' ? 1 : 0)
+      // of these two nobody can be sure to hear when they are over
+      const isLookedAt = reason === 'recovery' || reason === 'unsaved'
+      expect(world.timers).toHaveLength(isLookedAt ? 1 : 0)
       expect(world.board.counts().p).toMatchObject({ writing: 1 })
       await world.freed()
       expect(waits('a')).toEqual({ how: reason, ready: false })
@@ -125,6 +126,28 @@ describe('a document that is not free', () => {
     expect(world.states()).toEqual({ a: 'writing' })
     expect(world.timers).toEqual([])
     expect(told()).toEqual(['a.docx: held'])
+  })
+
+  it('that still says it is not saved when its save is told is asked again soon', async () => {
+    world.heldBy.set('a.docx', 'unsaved')
+    await world.change(['a=a.docx'])
+    // Word's page counts the save a moment after the file is written
+    await world.freed()
+    expect(waits('a')).toEqual({ how: 'unsaved', ready: false })
+    world.heldBy.clear()
+    await world.pass(SAVED_LOOK_MS)
+    expect(world.states()).toEqual({ a: 'writing' })
+    expect(world.timers).toEqual([])
+    expect(told()).toEqual(['a.docx: unsaved'])
+  })
+
+  it('whose changes were undone goes on, though nobody saved it', async () => {
+    world.heldBy.set('a.docx', 'unsaved')
+    await world.change(['a=a.docx'])
+    await world.pass(HELD_LOOK_MS)
+    world.heldBy.clear()
+    await world.pass(HELD_LOOK_MS)
+    expect(world.states()).toEqual({ a: 'writing' })
   })
 
   it('says each reason once, also after a restart', async () => {
