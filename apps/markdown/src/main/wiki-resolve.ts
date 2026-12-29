@@ -131,8 +131,13 @@ function escapesVault(name: string): boolean {
 
 /** the candidates a bare name can stand for, in the order they are tried */
 function candidatePaths(dir: string, name: string): string[] {
-  if (extname(name)) return [join(dir, name)]
-  return NOTE_EXTS.map((ext) => join(dir, `${name}${ext}`))
+  const ext = extname(name).toLowerCase()
+  const exact = join(dir, name)
+  if (NOTE_EXTS.includes(ext) || /^\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico)$/.test(ext))
+    return [exact]
+  const notes = NOTE_EXTS.map((suffix) => exact + suffix)
+  // A dotted stem such as Plan.v2 can still name the adjacent Plan.v2.md.
+  return ext ? [exact, ...notes] : notes
 }
 
 async function firstExisting(fs: WikiFs, dir: string, name: string): Promise<string | null> {
