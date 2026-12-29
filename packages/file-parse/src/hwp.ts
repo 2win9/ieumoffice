@@ -240,11 +240,20 @@ function bodyEntries(doc: HwpDocument, hidden?: Hidden): Entry[] {
 
 const ENTITY = /&#(\d+);|&#x([0-9a-fA-F]+);/g
 
-/** The engine's plain-text export writes some characters as numeric references. */
-const decodeEntities = (text: string) =>
-  text.replace(ENTITY, (_match, dec?: string, hex?: string) =>
-    String.fromCodePoint(dec ? Number(dec) : parseInt(hex!, 16)),
-  )
+/**
+ * The engine's plain-text export writes some characters as numeric references
+ * (emoji, no-break spaces, and other non-ASCII). ASCII stays as the document
+ * wrote it, so a literal `&#65;` is not turned into `A`. A reference outside
+ * Unicode is left as written: decoding it would throw and drop the whole read.
+ */
+function decodeEntities(text: string): string {
+  return text.replace(ENTITY, (match, dec?: string, hex?: string) => {
+    const code = dec !== undefined ? Number(dec) : parseInt(hex!, 16)
+    if (!Number.isInteger(code) || code <= 0x7f || code > 0x10ffff) return match
+    if (code >= 0xd800 && code <= 0xdfff) return match
+    return String.fromCodePoint(code)
+  })
+}
 
 /**
  * Put back what the walk over paragraphs and tables did not reach. The engine's
@@ -271,21 +280,31 @@ function withMissingText(
   })
   /** occurrences of a line already matched */
   const taken = new Map<string, number>()
+  const takeCover = (cover: string): number | null => {
+    const list = places.get(cover)
+    const used = taken.get(cover) ?? 0
+    if (!list || used >= list.length) return null
+    taken.set(cover, used + 1)
+    return list[used]!
+  }
   /** lines put back, by the entry they follow (-1: in front of everything) */
   const extras = new Map<number, string[]>()
   let pointer = -1
-  for (const raw of decodeEntities(flat).split(/\r?\n/)) {
-    const line = normalize(raw)
-    if (!line) continue
-    const list = places.get(line)
-    const used = taken.get(line) ?? 0
-    if (list && used < list.length) {
-      taken.set(line, used + 1)
-      pointer = Math.max(pointer, list[used]!)
+  for (const raw of flat.split(/\r?\n/)) {
+    const literal = normalize(raw)
+    const decoded = normalize(decodeEntities(raw))
+    if (!literal && !decoded) continue
+    const matchedLiteral = literal ? takeCover(literal) : null
+    const matched = matchedLiteral ?? (decoded && decoded !== literal ? takeCover(decoded) : null)
+    if (matched !== null) {
+      pointer = Math.max(pointer, matched)
       continue
     }
+    const decodedRaw = decodeEntities(raw)
     // the cells of a table inside a table cell arrive on one line, tab-separated
-    const put = raw.includes('\t') ? rowText(raw.split('\t').map(normalize)) : raw.trim()
+    const put = decodedRaw.includes('\t')
+      ? rowText(decodedRaw.split('\t').map(normalize))
+      : decodedRaw.trim()
     // a line no walked paragraph accounts for can hold hidden words too
     const text = conceal ? conceal(put) : put
     const bucket = extras.get(pointer)
