@@ -52,8 +52,11 @@ vi.mock('electron', () => ({
   webContents: { getAllWebContents: () => [], fromId: () => null },
 }))
 vi.mock('@genoffice/ai-search', () => ({
-  createCodexImageCliGenerator: () => async () => ({ bytes: new Uint8Array(), mime: 'image/png' }),
+  createCodexImageGenerator: () => ({ generate: async () => null, models: async () => null }),
   registerCodexImageGenerator: () => {},
+  createAntigravityImageGenerator: () => async () => null,
+  registerAntigravityImageGenerator: () => {},
+  registerSubscriptionStatusSettler: () => {},
 }))
 vi.mock('@genoffice/ai-provider/subscription', () => ({
   ensureSubscriptionIpc: (_ipc: unknown, setup: Setup) => {
@@ -61,6 +64,10 @@ vi.mock('@genoffice/ai-provider/subscription', () => ({
     return {}
   },
   sharedSubscriptionStatuses: () => ({}),
+  // the gated status check and model list wrap these; the tests start no program
+  detectSubscriptionLogin: async () => ({}),
+  listSubscriptionModels: async () => undefined,
+  subscriptionStatusErrorText: (kind: string, detail: string) => `${kind}: ${detail}`,
 }))
 vi.mock('@genoffice/ai-provider/codex-app-server', () => ({
   shutdownCodexAppServers: () => {},

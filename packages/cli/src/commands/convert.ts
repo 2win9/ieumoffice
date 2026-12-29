@@ -5,11 +5,14 @@ import { PdfLoadError } from '@genoffice/pdf2docx'
 import { assertOptionValues, flagBool, flagString, type ParsedArgs } from '../args'
 import { csvToXlsx, sheetNameFromStem } from '../formats/csv'
 import { convertLegacyDoc } from '../formats/legacy-doc'
+import { convertLegacyPpt } from '../formats/legacy-ppt'
+import { formatPartPages } from '../../../pdf-ops/src/split-plan'
 import { convertPdf, type PdfTarget } from '../formats/pdf'
-import { convertLegacyWorkbook, sheetToCsv } from '../formats/xlsx'
+import { convertLegacyWorkbook, convertToOds, sheetToCsv } from '../formats/xlsx'
 import { exportViaApp, type AppExportTarget } from '../formats/app-export'
 import { htmlToMarkdown, markdownToDocx, markdownToHtml } from '../formats/markdown'
 import { closeDocument, documentHtml, openDocument } from '../formats/docx'
+import { docxToHangul } from '../formats/docx-hwp'
 import { docxBytesToOdt, openOdtBytes, reportOdtConversion } from '../formats/odt'
 import { writeEpubFile, writeMarkdownFile } from '../formats/pdf-outputs'
 import {
@@ -28,6 +31,7 @@ import {
   openDiagramInput,
   planDiagramConvert,
 } from '../formats/diagram'
+import { convertWhiteboard, isWhiteboardPath } from '../formats/whiteboard'
 import {
   decodeText,
   extension,
@@ -50,11 +54,12 @@ const NODE_ROUTES: Record<string, readonly string[]> = {
   ods: ['xlsx'],
   doc: ['docx'],
   dot: ['docx'],
-  md: ['docx', 'html'],
-  markdown: ['docx', 'html'],
-  docx: ['md'],
-  xlsx: ['csv'],
-  xlsm: ['csv'],
+  ppt: ['pptx'],
+  md: ['docx', 'html', 'hwp', 'hwpx'],
+  markdown: ['docx', 'html', 'hwp', 'hwpx'],
+  docx: ['md', 'hwp', 'hwpx'],
+  xlsx: ['csv', 'ods'],
+  xlsm: ['csv', 'ods'],
 }
 
 /**
@@ -116,7 +121,7 @@ export const convertCommand: CommandDef = {
   name: 'convert',
   summary: 'Convert a document to another format using the GenOffice engines.',
   usage:
-    'convert <file> --to <format> [--out <path>] [--force] [--password <pw>] [--sheet <name>] [--pages <list>] [--title <text>] [--author <text>] [--no-cover] [--page-breaks] [--page <id|name>]',
+    'convert <file> --to <format> [--out <path>] [--force] [--password <pw>] [--sheet <name>] [--neutralize-formulas] [--pages <list>] [--title <text>] [--author <text>] [--no-cover] [--page-breaks] [--page <id|name>]',
   options: [
     { name: 'to', value: 'format', description: 'target format: ' + describeRoutes() },
     { name: 'out', value: 'path', description: 'output file (default: same name, new extension)' },
@@ -126,6 +131,11 @@ export const convertCommand: CommandDef = {
       name: 'sheet',
       value: 'name',
       description: 'xlsx→csv: worksheet to export (default: the active one)',
+    },
+    {
+      name: 'neutralize-formulas',
+      description:
+        'xlsx→csv: prefix formula-like cells (a leading =, a function call behind @/+/-, DDE) with a text-marker apostrophe; off by default — ordinary data keeps its bytes',
     },
     {
       name: 'pages',
@@ -158,6 +168,7 @@ export const convertCommand: CommandDef = {
     assertOptionValues(args, convertCommand.options)
     const input = resolveInput(args.positionals[0], ctx)
     if (isDiagramPath(input)) return convertDiagramFile(input, args, ctx)
+    if (isWhiteboardPath(input)) return convertWhiteboard(input, args, ctx, writeOutput)
     const from = extension(input)
     assertNotEmptyPackage(input, from)
     const to = flagString(args, 'to')?.toLowerCase()
@@ -249,24 +260,105 @@ async function run(
     if (to === 'html') {
       return { bytes: Buffer.from(await markdownToHtml(text, title), 'utf-8'), detail: { title } }
     }
-    return { bytes: await markdownToDocx(text, { file: input, ctx }), detail: { title } }
+    const docx = await markdownToDocx(text, { file: input, ctx })
+    if (to === 'hwp' || to === 'hwpx') {
+      // Markdown reaches Hangul through the Word document the docx route writes;
+      // that document has no layout of its own to keep, so the tables get Hangul's
+      const { bytes, hwp_report } = await docxToHangul(docx, to, ctx, 'hangul')
+      return { bytes, detail: { title, hwp_report } }
+    }
+    return { bytes: docx, detail: { title } }
   }
   if (from === 'csv') {
     const sheet = sheetNameFromStem(basename(input, extname(input)))
     return { bytes: await csvToXlsx(readInput(input), sheet), detail: { sheet } }
   }
   if (to === 'csv') {
-    const { csv, ...detail } = await sheetToCsv(input, { sheet: flagString(args, 'sheet') })
+    const { csv, ...detail } = await sheetToCsv(input, {
+      sheet: flagString(args, 'sheet'),
+      neutralizeFormulas: flagBool(args, 'neutralize-formulas'),
+    })
     // UTF-8 BOM, as the app writes it, so Excel opens the file without a wizard
     return { bytes: Buffer.from('\ufeff' + csv, 'utf-8'), detail }
   }
+  if (to === 'ods') return workbookToOds(input, output, ctx)
   if (to === 'md') return docxToMarkdown(readInput(input), ctx)
+  if (to === 'hwp' || to === 'hwpx') {
+    const { bytes, hwp_report } = await docxToHangul(readInput(input), to, ctx)
+    return { bytes, detail: { hwp_report } }
+  }
   if (from === 'doc' || from === 'dot') {
     const r = await convertLegacyDoc(readInput(input))
     return { bytes: r.bytes, detail: r.detail }
   }
+  if (from === 'ppt') {
+    const r = await convertLegacyPpt(readInput(input))
+    return { bytes: r.bytes, detail: r.detail }
+  }
   const r = await convertLegacyWorkbook(input, output)
   return { detail: { sheets: r.sheets, cells: r.cells } }
+}
+
+async function workbookToOds(
+  input: string,
+  output: string,
+  ctx: CommandContext,
+): Promise<Produced> {
+  const result = await convertToOds(input, output)
+  const dropped = {
+    charts: result.dropped.charts,
+    images: result.dropped.images,
+    conditionalFormats: result.dropped.conditionalFormats,
+    validations: result.dropped.validations,
+    pivots: result.dropped.pivots,
+    comments: result.dropped.comments,
+    macros: result.dropped.macros,
+    shapes: result.dropped.shapes,
+    slicers: result.dropped.slicers,
+    sparklines: result.dropped.sparklines,
+  }
+  const lost = [
+    ...(result.formulasDropped > 0 ? [`${result.formulasDropped} formula(s) kept as values`] : []),
+    ...Object.entries(dropped)
+      .filter(([, count]) => count > 0)
+      .map(([kind, count]) => `${count} ${odsDroppedLabel(kind)}`),
+  ]
+  if (lost.length) {
+    ctx.warn({
+      code: 'ods_features_dropped',
+      message: `the ODS copy leaves out ${lost.join(', ')}`,
+      suggestion: 'keep the .xlsx when those features matter',
+    })
+  }
+  return {
+    detail: {
+      sheets: result.sheets,
+      cells: result.cells,
+      formulas_dropped: result.formulasDropped,
+      dropped,
+    },
+  }
+}
+
+function odsDroppedLabel(kind: string): string {
+  switch (kind) {
+    case 'conditionalFormats':
+      return 'conditional formatting rule(s)'
+    case 'validations':
+      return 'data validation rule(s)'
+    case 'pivots':
+      return 'pivot table(s)'
+    case 'macros':
+      return 'macro project'
+    case 'shapes':
+      return 'shape(s) and text box(es)'
+    case 'slicers':
+      return 'slicer(s)'
+    case 'sparklines':
+      return 'sparkline(s)'
+    default:
+      return kind
+  }
 }
 
 async function docxToMarkdown(docx: Uint8Array, ctx: CommandContext): Promise<Produced> {
@@ -418,6 +510,13 @@ async function pdfReflow(
       message:
         'every page is a picture without readable text, so the result holds page images only',
       suggestion: `read the pages with \`ieumoffice pdf ai-read ${basename(input)} --pages <list>\` first, then convert again`,
+    })
+  }
+  const lost = tree.pages.filter((p) => p.status === 'lost').map((p) => p.page)
+  if (lost.length > 0) {
+    ctx.warn({
+      code: 'pages_missing',
+      message: `the PDF file does not hold page(s) ${formatPartPages(lost).replaceAll(',', ', ')}, so they were left out`,
     })
   }
   const source = {

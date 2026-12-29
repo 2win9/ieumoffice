@@ -14,6 +14,8 @@ export const RECOVERY_LIST_EDITOR_KINDS = [
   'mindmap',
   'hwp',
   'diagram',
+  'whiteboard',
+  'image',
 ] as const
 
 export type RecoveryListEditorKind = (typeof RECOVERY_LIST_EDITOR_KINDS)[number]

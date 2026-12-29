@@ -45,9 +45,7 @@ describe('appForPath', () => {
     ]) {
       expect(appForPath(path), path).toBe('diagram')
     }
-    // a plain picture is no document
     expect(appForPath('/x/photo.svg')).toBeUndefined()
-    expect(appForPath('/x/photo.png')).toBeUndefined()
     expect(appForPath('/x/flow.drawio.bak')).toBeUndefined()
   })
 
@@ -73,6 +71,9 @@ describe('appForPath', () => {
     expect(appForPath('/x/plan.xmind')).toBe('mindmap')
     expect(appForPath('C:/x/PLAN.MM')).toBe('mindmap')
     expect(appForPath('/x/plan.mmap')).toBeUndefined()
+    expect(appForPath('/x/plan.TWD')).toBe('mindmap')
+    expect(renameStaysInApp('/x/plan.twd', 'plan2.twd')).toBe(true)
+    expect(renameStaysInApp('/x/plan.twd', 'plan.xmind')).toBe(false)
     expect(renameStaysInApp('/x/plan.mm', 'plan2.mm')).toBe(true)
     // a .mm is XML and an .xmind a zip: a rename between them leaves a file that does not open
     expect(renameStaysInApp('/x/plan.mm', 'plan.xmind')).toBe(false)
@@ -82,6 +83,14 @@ describe('appForPath', () => {
   it('opens OpenDocument text in the Word tab', () => {
     expect(appForPath('/x/a.odt')).toBe('docs')
     expect(appForPath('C:/x/REPORT.ODT')).toBe('docs')
+  })
+
+  it('opens an OpenDocument spreadsheet in the spreadsheet tab only', () => {
+    expect(appForPath('/x/a.ods')).toBe('sheets')
+    expect(appForPath('C:/x/BUDGET.ODS')).toBe('sheets')
+    // the spreadsheet form belongs to no other editor, and a backup of one is no document
+    expect(appForPath('/x/a.odp')).toBeUndefined()
+    expect(appForPath('/x/a.ods.bak')).toBeUndefined()
   })
 
   it('has no app for an extension nothing opens', () => {
@@ -96,7 +105,7 @@ describe('appForPath', () => {
 })
 
 /**
- * The open route keys on TEXT_RE, and a mismatch between the two is exactly the
+ * The open route keys on TEXT_RE (`isTextFile`), and a mismatch between the two is exactly the
  * bug this file was written for: the open dialog listed .txt/.json and the route
  * still tested a markdown-only pattern, so a picked file fell through to the
  * unsupported-file notice. Pinning the regex the route uses keeps the offered
@@ -125,6 +134,12 @@ describe('renameStaysInApp', () => {
     expect(renameStaysInApp('/x/notes.md', 'notes.xyz')).toBe(false)
   })
 
+  it('routes plain pictures to the image app', () => {
+    for (const ext of ['png', 'JPG', 'jpeg', 'jfif', 'webp', 'gif', 'bmp']) {
+      expect(appForPath(`/x/photo.${ext}`), ext).toBe('image')
+    }
+  })
+
   it('allows a rename that stays inside the text app', () => {
     expect(renameStaysInApp('/x/notes.md', 'notes.markdown')).toBe(true)
     expect(renameStaysInApp('/x/notes.txt', 'notes.md')).toBe(true)
@@ -136,6 +151,8 @@ describe('renameStaysInApp', () => {
     expect(renameStaysInApp('/x/a.docx', 'a.pdf')).toBe(false)
     expect(renameStaysInApp('/x/a.xlsx', 'a.csv')).toBe(true)
     expect(renameStaysInApp('/x/a.png', 'a.png')).toBe(true)
+    // another picture format is other bytes
+    expect(renameStaysInApp('/x/a.png', 'a.jpg')).toBe(false)
     expect(renameStaysInApp('/x/plan.xmind', 'plan2.xmind')).toBe(true)
     expect(renameStaysInApp('/x/plan.xmind', 'plan.md')).toBe(false)
   })
@@ -146,6 +163,15 @@ describe('renameStaysInApp', () => {
     expect(renameStaysInApp('/x/a.odt', 'b.odt')).toBe(true)
     expect(renameStaysInApp('/x/a.odt', 'b.ODT')).toBe(true)
     expect(renameStaysInApp('/x/a.odt', 'a.pdf')).toBe(false)
+  })
+
+  it('refuses a rename between .ods and another spreadsheet form: same tab, different bytes', () => {
+    expect(renameStaysInApp('/x/a.ods', 'b.ods')).toBe(true)
+    expect(renameStaysInApp('/x/a.ods', 'b.ODS')).toBe(true)
+    expect(renameStaysInApp('/x/a.ods', 'a.xlsx')).toBe(false)
+    expect(renameStaysInApp('/x/a.xlsx', 'a.ods')).toBe(false)
+    expect(renameStaysInApp('/x/a.ods', 'a.csv')).toBe(false)
+    expect(renameStaysInApp('/x/a.csv', 'a.ods')).toBe(false)
   })
 
   it('stays put when the file was never openable to begin with', () => {

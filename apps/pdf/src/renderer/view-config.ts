@@ -15,15 +15,32 @@ export const SCROLL_PAD = 24
 export const SIDEBAR_W_KEY = 'genoffice-pdf-sidebar-width'
 export const SIDEBAR_W_DEFAULT = 150
 export const SIDEBAR_W_MIN = 120
+/** Proportional upper bound so wide thumbnails stay legible while leaving room for the document */
+export const SIDEBAR_W_MAX_RATIO = 0.6
+/** Minimum width reserved for the main document pane when widening the sidebar */
+export const SIDEBAR_MAIN_MIN = 320
 /** pane padding (10px × 2) + thumb box borders (2px × 2) */
 export const SIDEBAR_CHROME = 24
 
-export const clampSidebarW = (w: number): number =>
-  Math.min(Math.max(w, SIDEBAR_W_MIN), Math.min(320, Math.round(window.innerWidth * 0.4)))
+export const sidebarMaxW = (viewportW = window.innerWidth): number =>
+  Math.max(
+    SIDEBAR_W_MIN,
+    Math.min(Math.round(viewportW * SIDEBAR_W_MAX_RATIO), Math.round(viewportW - SIDEBAR_MAIN_MIN)),
+  )
 
-export const loadSidebarW = (): number => {
-  const saved = Number(localStorage.getItem(SIDEBAR_W_KEY))
-  return Number.isFinite(saved) && saved > 0 ? clampSidebarW(saved) : SIDEBAR_W_DEFAULT
+export const clampSidebarW = (w: number, viewportW = window.innerWidth): number =>
+  Math.round(Math.min(Math.max(w, SIDEBAR_W_MIN), sidebarMaxW(viewportW)))
+
+export const loadSidebarW = (
+  storage: Pick<Storage, 'getItem'> = localStorage,
+  viewportW = window.innerWidth,
+): number => {
+  try {
+    const saved = Number(storage.getItem(SIDEBAR_W_KEY))
+    return Number.isFinite(saved) && saved > 0 ? clampSidebarW(saved, viewportW) : SIDEBAR_W_DEFAULT
+  } catch {
+    return SIDEBAR_W_DEFAULT
+  }
 }
 
 export interface PageSize {
@@ -72,6 +89,8 @@ export function parsePageRanges(input: string, max: number): number[] | null {
 }
 /** Page bitmap budget: at 800% a hi-dpi Letter page would otherwise be ~125M px */
 export const MAX_PAGE_RENDER_PIXELS = 48_000_000
+/** Thumbnail bitmap budget: stays crisp at 2x DPR on wide sidebars/grids while capping extreme aspect ratios */
+export const MAX_THUMB_RENDER_PIXELS = 6_000_000
 
 // ── Side-by-side translation column: width and text size; persisted ──
 export const BILINGUAL_W_KEY = 'genoffice-pdf-bilingual-width'
@@ -147,9 +166,25 @@ export const savePassageMarks = (on: boolean, storage: FlagStorage = localStorag
 
 export const DEFAULT_FIT_KEY = 'genoffice-pdf-default-fit'
 
-export const DEFAULT_VIEWS = ['width', 'page', 'actual'] as const
+/** Fit modes, then fixed zoom percentages; 'actual' is 100% (the value earlier builds stored) */
+export const DEFAULT_VIEWS = [
+  'width',
+  'page',
+  '50',
+  '75',
+  '80',
+  '90',
+  'actual',
+  '125',
+  '150',
+  '200',
+] as const
 
 export type DefaultView = (typeof DEFAULT_VIEWS)[number]
+
+/** Zoom percentage of a fixed-zoom default view; null for the fit modes */
+export const defaultViewPercent = (view: DefaultView): number | null =>
+  view === 'width' || view === 'page' ? null : view === 'actual' ? 100 : Number(view)
 
 export const parseDefaultView = (raw: string | null): DefaultView =>
   DEFAULT_VIEWS.find((view) => view === raw) ?? 'width'
@@ -173,7 +208,8 @@ export const saveDefaultView = (view: DefaultView, storage: FlagStorage = localS
 export const openingView = (chosen: PdfZoom | null, fallback: DefaultView): PdfZoom => {
   if (chosen)
     return chosen.fitMode === null ? { fitMode: null, scale: clampScale(chosen.scale) } : chosen
-  return fallback === 'actual' ? { fitMode: null, scale: 1 } : { fitMode: fallback }
+  if (fallback === 'width' || fallback === 'page') return { fitMode: fallback }
+  return { fitMode: null, scale: defaultViewPercent(fallback)! / 100 }
 }
 
 // ── Sidebar open or closed: a closed sidebar stays closed in the next PDF; open starts on the thumbnails ──
@@ -192,5 +228,23 @@ export const saveSidebarOpen = (open: boolean, storage: FlagStorage = localStora
     storage.setItem(SIDEBAR_OPEN_KEY, open ? '1' : '0')
   } catch {
     // storage unavailable: closing still works for this session
+  }
+}
+
+export const SEPARATE_COVER_KEY = 'genoffice-pdf-separate-cover'
+
+export const loadSeparateCover = (storage: FlagStorage = localStorage): boolean => {
+  try {
+    return storage.getItem(SEPARATE_COVER_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export const saveSeparateCover = (on: boolean, storage: FlagStorage = localStorage): void => {
+  try {
+    storage.setItem(SEPARATE_COVER_KEY, on ? '1' : '0')
+  } catch {
+    // storage unavailable: the toggle still works for this session
   }
 }

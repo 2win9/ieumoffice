@@ -278,7 +278,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'merge',
     command: 'merge',
     description:
-      'Fill {{key}} placeholders in a .docx, .pptx or .xlsx template with values from a JSON object and write the result to out (nested objects flatten to dotted keys; whitespace inside the braces is tolerated; a whole-cell placeholder in xlsx takes the value type). The result lists used_keys, unused_keys and unresolved_placeholders with their location (block / slide + element / sheet + cell) and reason (no_key; split_placeholder when the template stores the braces across differently formatted runs; unreachable_nested inside a nested pptx group); strict makes an unresolved placeholder an error. ' +
+      'Fill {{key}} placeholders in a .docx, .pptx or .xlsx template with values from a JSON object and write the result to out (nested objects flatten to dotted keys; whitespace inside the braces is tolerated; a whole-cell placeholder in xlsx takes the value type). The result lists used_keys, unused_keys and unresolved_placeholders with their location (block / slide + element / sheet + cell) and reason (no_key; split_placeholder when the braces sit where a flat text match cannot reach them, such as across a line break or a block boundary; unreachable_nested inside a nested pptx group); strict makes an unresolved placeholder an error. ' +
       GUI_OPEN,
     positionals: [{ key: 'file', description: 'path of the template (.docx, .pptx or .xlsx)' }],
     options: [
@@ -333,7 +333,7 @@ export const TOOLS: ToolSpec[] = [
     verb: 'translate',
     openWorld: true,
     description:
-      'Translate a PDF with the AI provider configured in GenOffice (the text leaves the machine) into a translated PDF, md or epub. Without yes: only detail.estimate, nothing sent; ask the user, then call with yes=true (and allow_paid when estimate.metered). With yes the job runs in this server and the call returns detail.started: true; pdf_status shows progress, stop reason and job.outputs. Calling again continues a stopped job. ar/he/hi: format md,epub only.',
+      'Translate a PDF with the AI provider configured in GenOffice (the text leaves the machine) into a translated PDF, md or epub. Without yes: only detail.estimate, nothing sent; ask the user, then call with yes=true (and allow_paid when estimate.metered). With yes the job runs in this server and the call returns detail.started: true; pdf_status shows progress, stop reason and job.outputs. Calling again continues a stopped job. ar/he/hi: format md,epub only. The PDF of a protected source keeps its password and restrictions.',
     positionals: [{ key: 'file', description: 'path of the .pdf' }],
     options: [
       { key: 'to', required: true },
@@ -402,7 +402,7 @@ export const TOOLS: ToolSpec[] = [
     command: 'hwp',
     verb: 'apply',
     description:
-      'Edit a Hangul (.hwp / .hwpx) document locally with a batch of ops, the tools the in-app AI uses (op reference: guide hwp, or the ieumoffice://guide/hwp resource). Text is found by what it says; an anchor that occurs more than once is refused with the places listed (pass occurrence). An op that would drop a table, picture, form field or memo is refused. Read ops answer in detail.results; a batch of reads writes nothing. Written back in its own format (out: .hwp or .hwpx picks one); an overwritten file is kept as <name>.bak. Atomic by default. ' +
+      'Apply HWP/HWPX ops locally. See guide hwp or ieumoffice://guide/hwp. Ambiguous anchors list matches; pass occurrence. Refuses unintended loss of tables, pictures, fields or memos. Read-only batches return detail.results without writing. Atomic by default. Keeps input format unless out selects another; overwrites keep <name>.bak. ' +
       GUI_OPEN,
     positionals: [{ key: 'file', description: 'path of the .hwp or .hwpx' }],
     options: [
@@ -414,6 +414,7 @@ export const TOOLS: ToolSpec[] = [
         required: true,
       },
       'dry-run',
+      'bibliography',
       'best-effort',
       'stop-on-error',
       'out',
@@ -439,6 +440,7 @@ export const TOOLS: ToolSpec[] = [
         description: 'JSON array of ops in the hwp_apply shape, every entry with "op"',
         required: true,
       },
+      'bibliography',
       { key: 'out', description: 'output .hwp or .hwpx path (required)', required: true },
       'force',
     ],
@@ -502,14 +504,108 @@ export const TOOLS: ToolSpec[] = [
     ],
   },
   {
+    name: 'map_read',
+    command: 'map',
+    verb: 'read',
+    readOnly: true,
+    description:
+      'Outline of an .xmind mind map, one `# ` heading per sheet; detail.sheets[].topics[] gives every topic (id, title, note, link, children ids) for map_apply. No app process.',
+    positionals: [{ key: 'file', description: 'path of the .xmind' }],
+  },
+  {
+    name: 'map_apply',
+    command: 'map',
+    verb: 'apply',
+    description:
+      'Edit an .xmind mind map with the map ops (guide map): add_topic, rename_topic, move_topic, delete_topic, set_note, set_link, on the ids map_read lists; new ids come back in detail.results[].created. Local, untouched parts of the file kept byte for byte; delete_topic refuses when it would take preserved elements and reports how many. Atomic by default. ' +
+      GUI_OPEN,
+    positionals: [{ key: 'file', description: 'path of the .xmind' }],
+    options: [
+      {
+        key: 'ops',
+        kind: OPS_JSON,
+        typed: 'map-ops',
+        description: 'JSON array of ops, every entry with "op"',
+        required: true,
+      },
+      { key: 'best-effort', description: 'apply what can apply; report the rest' },
+      { key: 'stop-on-error', description: 'apply in order up to the first refusal' },
+      { key: 'out', description: 'write here instead of in place' },
+      { key: 'force', description: 'overwrite an existing --out' },
+    ],
+  },
+  {
+    name: 'map_create',
+    command: 'map',
+    verb: 'create',
+    description:
+      "Create an .xmind mind map from a markdown outline (`# ` heading per sheet, `- ` item per topic; labels, links and notes come back). out is required: the outline text becomes a file in this server's scratch directory, which is deleted with the call, so a map written beside it would not survive.",
+    options: [
+      {
+        key: 'outline',
+        kind: 'inline-md',
+        description: 'the outline text',
+        required: true,
+      },
+      { key: 'out', description: 'output .xmind path (required)', required: true },
+      { key: 'force', description: 'overwrite an existing output' },
+    ],
+  },
+  {
+    name: 'whiteboard_read',
+    command: 'whiteboard',
+    verb: 'read',
+    readOnly: true,
+    description:
+      'Read pages and objects of a .whiteboard file via Rust WASM (no app). Returns structured page/object tables for whiteboard_apply.',
+    positionals: [{ key: 'file', description: 'path of the .whiteboard' }],
+    options: [{ key: 'page', kind: 'string', description: 'page id, title, or 1-based index' }],
+  },
+  {
+    name: 'whiteboard_apply',
+    command: 'whiteboard',
+    verb: 'apply',
+    description:
+      'Edit a .whiteboard with ops (guide whiteboard): add, update, move, delete, add_page, rename_page, delete_page, set_page_format. Local WASM, atomic by default. ' +
+      GUI_OPEN,
+    positionals: [{ key: 'file', description: 'path of the .whiteboard' }],
+    options: [
+      {
+        key: 'ops',
+        kind: OPS_JSON,
+        typed: 'whiteboard-ops',
+        description: 'JSON array of ops',
+        required: true,
+      },
+      { key: 'page', kind: 'string', description: 'default page id or title' },
+      'best-effort',
+      'stop-on-error',
+      'out',
+      'force',
+    ],
+  },
+  {
+    name: 'create_whiteboard',
+    command: 'create',
+    fixed: ['--type', 'whiteboard'],
+    description:
+      'Create a new .whiteboard file locally from a declarative layout template and/or whiteboard_apply ops.',
+    options: [
+      { key: 'template', kind: OPS_JSON, description: 'TemplateDocument v1 JSON' },
+      { key: 'ops', kind: OPS_JSON, description: 'whiteboard_apply ops' },
+      { key: 'out', description: 'output .whiteboard path (required)', required: true },
+      'force',
+    ],
+  },
+  {
     name: 'sheet_read',
     command: 'sheet',
     verb: 'read',
     readOnly: true,
     description:
-      'Cells of one worksheet as raw values (0.25, date serials) with formulas keyed by A1 address, plus sheet features (panes, filter, charts, tables). Defaults to the active sheet and up to 500x100 cells; the result says when it truncated. stats for counts and the sheet list, formats for styling, column widths and row heights, where to list only cells of one kind.',
+      'Cells of one worksheet as raw values (0.25, date serials) with formulas keyed by A1 address, plus sheet features (panes, filter, charts, tables). Defaults to the active sheet and up to 500x100 cells; the result says when it truncated. stats for counts and the sheet list, formats for styling, column widths and row heights, where to list only cells of one kind. notes lists cell notes and threaded comments (sheet, A1 address, author, text; threads add id, parentId, date, done).',
     positionals: [{ key: 'file', description: 'path of the .xlsx' }],
-    options: ['sheet', 'range', 'cols', 'max-rows', 'where', 'stats', 'formats'],
+    options: ['sheet', 'range', 'cols', 'max-rows', 'where', 'stats', 'formats', 'notes'],
   },
   {
     name: 'sheet_apply',
@@ -670,9 +766,9 @@ export const TOOLS: ToolSpec[] = [
     readOnly: true,
     plainText: true,
     description:
-      'The op reference an agent reads before writing ops: guide("docs"), guide("sheets"), guide("slides"), guide("hwp") or guide("diagram") list the groups; topic narrows to one group or one op. guide("slides", "design") is the staged deck workflow and guide("slides", "spec") the outline and page spec format (deck_start returns both). guide("slides", "templates") lists the built-in design templates; guide("slides", "templates", "<id>") prints one as a ready-made style sheet to save as style.md. Also available as ieumoffice://guide/* resources.',
+      'The op reference an agent reads before writing ops: guide("docs"), guide("sheets"), guide("slides"), guide("hwp"), guide("diagram"), guide("map") or guide("whiteboard") list the groups; topic narrows to one group or one op. guide("slides", "design") is the staged deck workflow and guide("slides", "spec") the outline and page spec format (deck_start returns both). guide("slides", "templates") lists the built-in design templates; guide("slides", "templates", "<id>") prints one as a ready-made style sheet to save as style.md. Also available as ieumoffice://guide/* resources.',
     positionals: [
-      { key: 'domain', description: 'slides | docs | sheets | hwp | diagram' },
+      { key: 'domain', description: 'slides | docs | sheets | hwp | diagram | map | whiteboard' },
       {
         key: 'topic',
         description: 'a group, an op name, or for slides: design | spec | templates',
@@ -718,7 +814,7 @@ export const TOOLS: ToolSpec[] = [
     command: 'image',
     openWorld: true,
     description:
-      'Generate an image from a prompt with the image provider configured in GenOffice and save it; the result names the real format. ref images steer an edit (key providers only). A failure names its cause in detail.errorCode (unavailable: not configured, do not retry; rate-limit: the subscription limit is used up, wait until detail.resetsAt when it is given).',
+      'Generate an image from a prompt with the image provider configured in GenOffice and save it; the result names the real format. ref images steer an edit. A failure names its cause in detail.errorCode (unavailable: not configured, do not retry; rate-limit: the subscription limit is used up, wait until detail.resetsAt when it is given).',
     positionals: [{ key: 'prompt', description: 'what to draw' }],
     options: ['out', 'aspect', 'size', 'ref', 'model', 'force'],
   },
@@ -800,7 +896,7 @@ export function stripVerbPrefix(description: string): string {
 export type ZodShape = Record<string, z.ZodTypeAny>
 
 /** Parameters that name a document on disk; a remote client passes URLs here instead. */
-export const PATH_KEYS = new Set(['file', 'from', 'outline'])
+export const PATH_KEYS = new Set(['file', 'from', 'outline', 'bibliography'])
 
 const REMOTE_PATH_NOTE = '; or an http(s) URL, such as the one POST /files returned for an upload'
 const REMOTE_OUT_NOTE = '; omit it and the file comes back in the result as a download URL'
@@ -908,7 +1004,9 @@ export function buildArgv(tool: ResolvedTool, args: Record<string, unknown>): Bu
       })
       continue
     }
-    argv.push(`--${p.option}`, String(v))
+    const value = String(v)
+    if (value.startsWith('--')) argv.push(`--${p.option}=${value}`)
+    else argv.push(`--${p.option}`, value)
   }
   return { argv, inline }
 }

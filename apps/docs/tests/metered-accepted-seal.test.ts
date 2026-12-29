@@ -46,8 +46,11 @@ vi.mock('electron', () => ({
   webContents: { getAllWebContents: () => [], fromId: () => null },
 }))
 vi.mock('@genoffice/ai-search', () => ({
-  createCodexImageCliGenerator: () => async () => ({ bytes: new Uint8Array(), mime: 'image/png' }),
+  createCodexImageGenerator: () => ({ generate: async () => null, models: async () => null }),
   registerCodexImageGenerator: () => {},
+  createAntigravityImageGenerator: () => async () => null,
+  registerAntigravityImageGenerator: () => {},
+  registerSubscriptionStatusSettler: () => {},
 }))
 vi.mock('@genoffice/ai-provider/subscription', () => ({
   ensureSubscriptionIpc: (_ipc: unknown, setup: { setMeteredAccepted: MeteredWriter }) => {
@@ -55,6 +58,10 @@ vi.mock('@genoffice/ai-provider/subscription', () => ({
     return {}
   },
   sharedSubscriptionStatuses: () => ({}),
+  // docs-main gates these with the AI switch (editor choice); never called here
+  detectSubscriptionLogin: async () => ({}),
+  listSubscriptionModels: async () => [],
+  subscriptionStatusErrorText: () => '',
 }))
 vi.mock('@genoffice/ai-provider/codex-app-server', () => ({
   shutdownCodexAppServers: () => {},

@@ -252,22 +252,9 @@ function deriveKey(
     const encryptMetadata = readEncryptMetadata(encrypt)
     const cfms = cfmsOf(encrypt)
     const compareLength = revision >= 3 ? 16 : u.length
-    // the password as the user's (Algorithm 2 + 4/5)
-    const userKey = legacyFileKey(padded, o, p, id0, keyLength, revision, encryptMetadata)
-    const userExpect = legacyExpectation(userKey, id0, revision)
-    if (equal(userExpect.subarray(0, compareLength), u.subarray(0, compareLength))) {
-      return {
-        derived: {
-          revision: revision as 2 | 3 | 4,
-          fileKey: userKey,
-          streamCfm: cfms.stream,
-          stringCfm: cfms.string,
-        },
-        unlockedAs: 'user',
-      }
-    }
-    // the password may still be the owner's (Algorithm 7/8): it decrypts /O
-    // back into the padded user password, which yields the file key
+    // the owner's password first (Algorithm 7/8): one that is also the user's
+    // (the usual protection with a single password) unlocks as the owner. It
+    // decrypts /O back into the padded user password, which yields the file key
     const ownerKey = legacyOwnerKey(padded, keyLength, revision)
     const recovered =
       revision >= 3
@@ -275,17 +262,31 @@ function deriveKey(
         : rc4(ownerKey, o.subarray(0, 32))
     const ownerFileKey = legacyFileKey(recovered, o, p, id0, keyLength, revision, encryptMetadata)
     const ownerExpect = legacyExpectation(ownerFileKey, id0, revision)
-    if (!equal(ownerExpect.subarray(0, compareLength), u.subarray(0, compareLength))) {
+    if (equal(ownerExpect.subarray(0, compareLength), u.subarray(0, compareLength))) {
+      return {
+        derived: {
+          revision: revision as 2 | 3 | 4,
+          fileKey: ownerFileKey,
+          streamCfm: cfms.stream,
+          stringCfm: cfms.string,
+        },
+        unlockedAs: 'owner',
+      }
+    }
+    // then as the user's (Algorithm 2 + 4/5)
+    const userKey = legacyFileKey(padded, o, p, id0, keyLength, revision, encryptMetadata)
+    const userExpect = legacyExpectation(userKey, id0, revision)
+    if (!equal(userExpect.subarray(0, compareLength), u.subarray(0, compareLength))) {
       throw new WrongPasswordError()
     }
     return {
       derived: {
         revision: revision as 2 | 3 | 4,
-        fileKey: ownerFileKey,
+        fileKey: userKey,
         streamCfm: cfms.stream,
         stringCfm: cfms.string,
       },
-      unlockedAs: 'owner',
+      unlockedAs: 'user',
     }
   }
 
@@ -296,6 +297,20 @@ function deriveKey(
   const oe = bytesOf(encrypt, 'OE')
   const pw = passwordBytes(password)
   const cfms = cfmsOf(encrypt)
+  // the owner's password first, as for the older revisions
+  const ownerValidation = r6Hash(revision6, pw, o.subarray(32, 40), u.subarray(0, 48))
+  if (equal(ownerValidation, o.subarray(0, 32))) {
+    const keyHash = r6Hash(revision6, pw, o.subarray(40, 48), u.subarray(0, 48))
+    return {
+      derived: {
+        revision: revision6,
+        fileKey: aes256DecryptNoPad(keyHash, oe),
+        stmIdentity: cfms.stream === 'Identity',
+        strIdentity: cfms.string === 'Identity',
+      },
+      unlockedAs: 'owner',
+    }
+  }
   const userValidation = r6Hash(revision6, pw, u.subarray(32, 40), new Uint8Array(0))
   if (equal(userValidation, u.subarray(0, 32))) {
     // the file key travels in /UE, encrypted under the key-salt hash
@@ -308,19 +323,6 @@ function deriveKey(
         strIdentity: cfms.string === 'Identity',
       },
       unlockedAs: 'user',
-    }
-  }
-  const ownerValidation = r6Hash(revision6, pw, o.subarray(32, 40), u.subarray(0, 48))
-  if (equal(ownerValidation, o.subarray(0, 32))) {
-    const keyHash = r6Hash(revision6, pw, o.subarray(40, 48), u.subarray(0, 48))
-    return {
-      derived: {
-        revision: revision6,
-        fileKey: aes256DecryptNoPad(keyHash, oe),
-        stmIdentity: cfms.stream === 'Identity',
-        strIdentity: cfms.string === 'Identity',
-      },
-      unlockedAs: 'owner',
     }
   }
   throw new WrongPasswordError()
@@ -496,6 +498,34 @@ function replaceStrings(node: unknown, transform: (data: Uint8Array) => Uint8Arr
   walk(node)
 }
 
+/**
+ * Copy every dictionary and array that sits directly under more than one holder. pdf-lib puts
+ * the /Resources a page inherits onto the page as the same object once the page is drawn on;
+ * the file then holds it once per holder, and each copy needs its strings encrypted once,
+ * under its own object's key.
+ */
+function separateShared(context: PDFDocument['context']): void {
+  const stack: unknown[] = context
+    .enumerateIndirectObjects()
+    .map(([, obj]) => (obj instanceof PDFStream ? obj.dict : obj))
+  const held = new Set(stack)
+  while (stack.length > 0) {
+    const holder = stack.pop()
+    const own = (value: unknown, put: (copy: PDFDict | PDFArray) => void): void => {
+      if (!(value instanceof PDFDict) && !(value instanceof PDFArray)) return
+      const mine = held.has(value) ? value.clone() : value
+      if (mine !== value) put(mine)
+      held.add(mine)
+      stack.push(mine)
+    }
+    if (holder instanceof PDFDict) {
+      for (const [key, value] of holder.entries()) own(value, (copy) => holder.set(key, copy))
+    } else if (holder instanceof PDFArray) {
+      holder.asArray().forEach((value, i) => own(value, (copy) => holder.set(i, copy)))
+    }
+  }
+}
+
 /** Every string and stream of the document, except the /Encrypt dict's own */
 function transformPayloads(
   doc: PDFDocument,
@@ -505,6 +535,7 @@ function transformPayloads(
   encryptMetadata = true,
 ): void {
   const context = doc.context
+  separateShared(context)
   for (const [ref, obj] of context.enumerateIndirectObjects()) {
     if (skip && ref.toString() === skip.toString()) continue
     const strings = (data: Uint8Array): Uint8Array => transform(ref, data, true)
@@ -979,6 +1010,31 @@ export async function decryptDocument(bytes: Uint8Array, password: string): Prom
     // the save path re-protects an unchanged document under these entries
     protection: { derived, entries, fileId: rawFileId(text) },
   }
+}
+
+/**
+ * The protection a file declares, read off its raw bytes without a password;
+ * null when none is found. Two files with the same entries (and, up to
+ * revision 4, the same file ID) open with the same passwords under the same limits.
+ */
+export function declaredProtection(
+  bytes: Uint8Array,
+): Pick<OriginalProtection, 'entries' | 'fileId'> | null {
+  const text = Buffer.from(bytes).toString('latin1')
+  const encrypt = rawEncryptDict(text)
+  if (encrypt === null) return null
+  return { entries: readEncryptEntries(encrypt.body), fileId: rawFileId(text) }
+}
+
+/**
+ * Whether encryptDocumentWithOriginalProtection can lock new bytes so the
+ * source's passwords still open them. A revision 2-4 key is derived from the
+ * file ID, so without the ID entries to write back the answer is no.
+ */
+export function canRelock(opened: DecryptedPdf): boolean {
+  const protection = opened.protection
+  if (protection === undefined) return false
+  return protection.derived.revision > 4 || protection.fileId.length > 0
 }
 
 export interface PdfProtection {

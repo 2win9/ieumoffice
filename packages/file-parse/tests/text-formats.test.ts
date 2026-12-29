@@ -97,6 +97,22 @@ describe('parseFileToText: plain-text formats', () => {
     expect(result).toEqual({ ok: true, kind: 'text', text: source })
   })
 
+  it.each(['csv', 'tsv'] as const)(
+    'still reads a BOM-less UTF-16LE and UTF-16BE .%s as text',
+    async (ext) => {
+      const csv =
+        ext === 'csv'
+          ? 'name,city\n홍길동,서울\nKim,Busan\n'
+          : 'name\tcity\n홍길동\t서울\nKim\tBusan\n'
+      for (const bytes of [Buffer.from(csv, 'utf16le'), Buffer.from(csv, 'utf16le').swap16()]) {
+        const result = await parseFileToText(writeFixture(`export.${ext}`, bytes))
+        expect(result.ok).toBe(true)
+        expect(result.kind).toBe('text')
+        expect(result.text).toBe(csv)
+      }
+    },
+  )
+
   it('returns the whole text for valid UTF-8 with a single stray 0xFF byte', async () => {
     const bytes = Buffer.concat([
       Buffer.from('hello '.repeat(500), 'utf8'),
