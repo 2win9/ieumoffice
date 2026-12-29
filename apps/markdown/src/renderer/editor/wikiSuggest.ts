@@ -157,11 +157,14 @@ function embedPrefixBefore(editor: Editor, range: Range): string {
 async function createNoteAndComplete(
   props: SuggestionProps<WikiSuggestItem>,
   embed: boolean,
+  getPath: () => string,
 ): Promise<void> {
   // the browser test harness has no Electron channel: nothing to create with
   if (typeof window.markdownApi?.createWikiNote !== 'function') return
   const name = createNameOf(props)
-  if (!name) return
+  if (!name || !props.editor.isEditable) return
+  const source = props.editor.state.doc
+  const path = getPath()
   let result: WikiCreateNoteResult
   try {
     result = await window.markdownApi.createWikiNote({ target: name })
@@ -170,6 +173,8 @@ async function createNoteAndComplete(
   }
   if (!result.ok || props.editor.isDestroyed) return
   invalidateWikiNotes()
+  // The suggestion offsets only apply to the note that started the request.
+  if (!props.editor.isEditable || props.editor.state.doc !== source || getPath() !== path) return
   const open = embed ? '![[' : '[['
   const text = `${open}${result.target}${querySuffixPart(props.query)}]]`
   insertCompletion(props.editor, props.range, text, embed)
@@ -323,7 +328,8 @@ export const WikiSuggest = Extension.create<WikiSuggestOptions>({
         clientRect: props.clientRect?.() ?? null,
         command: (item) => props.command(item),
         createName: offeredCreateName(props),
-        create: () => void createNoteAndComplete(props, embed),
+        create: () =>
+          void createNoteAndComplete(props, embed, () => this.options.getDocumentPath?.() ?? ''),
       }
     }
     return [
