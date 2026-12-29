@@ -270,6 +270,23 @@ describe('a document in which the person begins to write while its changes are p
     expect((await changes())!.runs).toHaveLength(1)
   })
 
+  it('has both when that is saved just before the tab is asked for unsaved text', async () => {
+    begins()
+    const { roleOf } = world.deps
+    let isSaved = false
+    world.deps.roleOf = (...about) => {
+      if (!isSaved && world.states.get(path) === 'dirty') {
+        isSaved = true
+        saves(doc([...TEXT, 'Mine.']))
+      }
+      return roleOf(...about)
+    }
+    expect(await land()).toMatchObject({ status: 'done', made: 1 })
+    expect(isSaved).toBe(true)
+    expect(text()).toBe(doc([...TEXT.with(1, 'Lunch is a buffet.'), 'Mine.']))
+    expect((await changes())!.runs).toHaveLength(1)
+  })
+
   it('keeps what another program saved over them', async () => {
     begins()
     const stuck = world.onReopen!

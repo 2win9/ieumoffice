@@ -72,7 +72,8 @@ export type Landed =
 
 type Project = { id: ProjectId; root: string }
 type Answer<T> = { answer: T }
-type Written = { run: StoredRun; hash: string }
+/** `hash`: of what was written, `before`: what there was */
+type Written = { run: StoredRun; hash: string; before: Uint8Array }
 /** One version of a document */
 type Version = { bytes: Uint8Array; hash: string }
 /**
@@ -206,36 +207,16 @@ export class Revisions {
   ): Promise<Landed | null> {
     const { copies, marks, writer } = this.parts
     const { projectId, document } = ask
-    const { run, hash } = written
-    const shown = await writer.showAnew(document.path, hash)
-    const held = shown.stuck && !shown.overwritten && (await this.takeOut(ask, written))
+    const { run } = written
+    const became = await writer.settle(ask, written)
     // the text of a save is from before: nothing of this run is in the document
-    const isIn = !shown.overwritten && !held
-    await (isIn ? copies.finish(projectId, run) : copies.drop(projectId, run))
+    await (became.status === 'in' ? copies.finish(projectId, run) : copies.drop(projectId, run))
     marks.changed(document.path)
-    if (held && held !== 'overwritten') return held
-    if (!isIn) return null
+    if (became.status === 'taken-out') return this.refusal(document.path, became.why)
+    if (became.status === 'overwritten') return null
     await followKept(this.deps, projectId, run.path, run.moved)
     const landing = await copies.landingOf(projectId, workId)
-    return { ...doneWith(landing!, run.path), ...(shown.stuck && { reopen: 'stuck' as const }) }
-  }
-
-  /**
-   * Somebody began to write in a tab when the changes were just in the file. It shows the text of
-   * before, and its save would lose them: they are taken out again and wait for that save, as if
-   * they had come a moment later. Null when nobody did
-   */
-  private async takeOut(
-    ask: StandingAsk,
-    { run, hash }: Written,
-  ): Promise<Landed | 'overwritten' | null> {
-    const { path } = ask.document
-    const why = await standing(this.deps, ask)
-    const before = why && (await this.parts.copies.bytesOf(ask.projectId, run))
-    if (!before) return null
-    const put = await this.parts.writer.putBack(path, hash, before)
-    if (put === 'failed') return null
-    return put === 'ok' ? this.refusal(path, why) : 'overwritten'
+    return { ...doneWith(landing!, run.path), ...(became.stuck && { reopen: 'stuck' as const }) }
   }
 
   /** What became of the work when it was put in before, after a crash was settled */
@@ -344,7 +325,7 @@ export class Revisions {
       if (replaced.why === 'changed-since') return null
       return { answer: await this.refusal(path, replaced.denied ? 'read-only' : replaced.why) }
     }
-    return { run, hash: after.hash }
+    return { run, hash: after.hash, before: now.bytes }
   }
 
   // ────────────────────────── a place that was left ──────────────────────────
@@ -492,7 +473,7 @@ export class Revisions {
       await this.letGo(projectId, run, replaced)
       return replaced.why === 'changed-since' ? null : refusedFor(replaced.why)
     }
-    return { run, hash: after.hash }
+    return { run, hash: after.hash, before: now.bytes }
   }
 
   /** The document with a left text in it */

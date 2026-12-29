@@ -37,6 +37,15 @@ export interface ShownAnew {
   overwritten: boolean
 }
 
+/** What became of a change once the tabs were told of it */
+export type Became =
+  /** `stuck`: an open tab still shows the text of before */
+  | { status: 'in'; stuck: boolean }
+  /** An editor saved its own text over it */
+  | { status: 'overwritten' }
+  /** Somebody had begun to write on the text of before: the document holds that again */
+  | { status: 'taken-out'; why: DocumentRefusal }
+
 /** Thrown at the last look before the file is replaced */
 class NotNow extends Error {
   /** Who holds the file may let go of it in a moment: the write tries once more */
@@ -188,10 +197,40 @@ export class DocumentWriter {
   }
 
   /**
-   * Puts back what the document held before the app wrote `was`, though somebody has it open:
-   * that one works on the text of before. 'other': by now it holds something else
+   * After the lock is let go, still inside the turn: every tab reads the file anew, before
+   * anything slow is done. A tab that could not may be one that somebody just began to write in.
+   * It shows the text of before, and its save would lose the change without a word: the document
+   * gets the bytes of before back then, as if the change had come a moment later. Never rejects.
    */
-  async putBack(path: string, was: string, before: Uint8Array): Promise<'ok' | 'other' | 'failed'> {
+  async settle(ask: StandingAsk, change: { hash: string; before: Uint8Array }): Promise<Became> {
+    const { path } = ask.document
+    const stuck = await this.reopen(path)
+    const why = stuck ? await this.standingNow(ask) : null
+    if (why && (await this.putBack(path, change)) === 'ok') return { status: 'taken-out', why }
+    // last: a save that came before the tab was asked, or that waited for the lock, is seen here
+    const now = await this.locked(path, () => this.deps.reader.hashOf(path)).catch(() => null)
+    if (now === null || now === change.hash) return { status: 'in', stuck }
+    await this.reopen(path)
+    return { status: 'overwritten' }
+  }
+
+  private async standingNow(ask: StandingAsk): Promise<DocumentRefusal | null> {
+    try {
+      return await standing(this.deps, ask)
+    } catch (error) {
+      this.deps.log('[bundle] nobody can say whether a document may be written', error)
+      return null
+    }
+  }
+
+  /**
+   * Puts back what the document held before the app wrote it, though somebody has it open: that
+   * one works on the text of before. 'other': by now it holds something else
+   */
+  private async putBack(
+    path: string,
+    { hash: was, before }: { hash: string; before: Uint8Array },
+  ): Promise<'ok' | 'other' | 'failed'> {
     try {
       await this.locked(path, () =>
         this.deps.writeFile(path, before, async () => {
