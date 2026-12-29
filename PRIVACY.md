@@ -565,8 +565,8 @@ Also on this PC only, in the data folder, and never uploaded by the app:
   you hide later stays in the text that was kept before. The app compares this
   with the files to tell you that one has changed. It is replaced when the AI
   changes the document again, and deleted when the document is deleted or is no
-  longer one you make in the project, or when you remove the project from the
-  list.
+  longer one you make in the project, when you take a document that is not done
+  off the work, or when you remove the project from the list.
 - **What came from Google Drive** (`project-drive-marks.json`): which project chats
   and which documents the app made or changed hold content of Drive files, so
   that a free connection does not get it later. Only identifiers and file paths.

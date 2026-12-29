@@ -622,6 +622,31 @@ describe('a source that changes', () => {
   })
 })
 
+it('forgets what was read for a document that is taken off, not for one that can come back', async () => {
+  const texts = () => {
+    const dir = join(app.userData, 'project-work', app.id, 'sources')
+    return existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.gz')) : []
+  }
+  app.model = async (turn) => {
+    if (!turn.results) return turn.call('project_read', { path: 'budget.md' })
+    await turn.hang()
+  }
+  await app.request([edit()])
+  await app.startPlan()
+  await app.until(() => app.turns.length === 2)
+  await app.work.service.stop(app.id)
+  await app.until(() => app.active === 0)
+  expect(texts()).toHaveLength(1)
+  // [Give up] can be undone until the person leaves
+  await app.work.service.remove(app.id)
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(texts()).toHaveLength(1)
+  await app.work.service.undoRemove(app.id)
+  const [{ id }] = app.documents() as [{ id: string }]
+  await app.work.service.remove(app.id, id)
+  await app.until(() => texts().length === 0)
+})
+
 describe('the line above an open document', () => {
   const lines = () => app.work.notices.notices().map(({ tabId, notice }) => [tabId, notice.ai])
   it('says that an AI changes it, then what it changed, until the person answers', async () => {
@@ -658,7 +683,7 @@ describe('the line above an open document', () => {
     app.stuck.add(at('sub/plan.md'))
     await app.request([edit()])
     await app.startPlan()
-    await app.until(isOver)
+    await app.until(() => app.happened('made').length === 1)
     expect(app.disk('sub/plan.md')).toBe(CHANGED)
     const [line] = app.work.notices.notices()
     expect(line!.notice).toMatchObject({ ai: 'changed', made: 1, reopen: 'stuck' })

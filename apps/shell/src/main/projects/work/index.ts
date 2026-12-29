@@ -162,7 +162,7 @@ export class ProjectWork {
       ...{ platform, newId, log },
       now: () => clock.now(),
       changed: (projectId) => {
-        void this.bases.tidy(projectId, (id) => this.isOpen(projectId, id))
+        this.tidy(projectId)
         this.tabsChanged()
         deps.changed(projectId)
       },
@@ -322,6 +322,14 @@ export class ProjectWork {
       await this.bases.sweep(projectId, isOpen)
       await this.sources.sweep(projectId, isOpen)
     }
+  }
+
+  /** What was kept for work that is over or was taken off goes */
+  private tidy(projectId: ProjectId): void {
+    const isOpen = (id: string) => this.isOpen(projectId, id)
+    void this.bases.tidy(projectId, isOpen)
+    // nobody can say what a record that was not read still needs
+    if (!this.board.isLocked(projectId)) void this.sources.sweep(projectId, isOpen)
   }
 
   /** The work is not over, and was not taken off for good */
