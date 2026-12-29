@@ -862,15 +862,25 @@ export function measureNormalFontMdw(file: WorkbookFile): number {
 }
 
 /// Normalizes dialog input into the wire target format: '#Sheet!A1' for
-/// internal anchors, a full URL otherwise. Bare domains get https://.
+/// internal anchors, a full URL otherwise. Bare domains get https://, mail
+/// addresses mailto:.
 export function normalizeLinkTarget(input: string): string | null {
   const trimmed = input.trim()
   if (trimmed.length === 0 || trimmed.length > 2083) return null
   if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed
-  if (/^#?'?[^'!]+'?!\$?[A-Za-z]{1,3}\$?[0-9]+$/.test(trimmed)) {
+  if (/^#?'?[^'!]+'?!\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?$/.test(trimmed)) {
     return trimmed.startsWith('#') ? trimmed : `#${trimmed}`
   }
-  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(trimmed)) return `https://${trimmed}`
+  if (/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(trimmed)) return `mailto:${trimmed}`
+  if (/^[\w-]+(\.[\w-]+)+(:\d{1,5})?([/?#]\S*)?$/.test(trimmed)) return `https://${trimmed}`
+  // a name in another script needs an ending that is one: 보고서.xlsx is a file
+  if (
+    /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.(?:kr|com|net|org|한국)(:\d{1,5})?([/?#]\S*)?$/iu.test(
+      trimmed,
+    )
+  ) {
+    return `https://${trimmed}`
+  }
   return null
 }
 
