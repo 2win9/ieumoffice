@@ -27,8 +27,8 @@ export interface StoredLeft {
 /** What an alignment does not have */
 export interface AiPart {
   summary: string
-  /** Names the bytes and the changes this came from; absent for a place put in afterwards */
-  key?: string
+  /** The work it was done for; absent for a place put in afterwards */
+  work?: string
   left: StoredLeft[]
   /** The app was gone meanwhile, and the document holds neither the old bytes nor the new ones */
   guessed?: true
@@ -56,6 +56,22 @@ export interface StoredRun {
    * has changed the document after
    */
   takes?: { run: string; left: string; joins: boolean }
+}
+
+/**
+ * That the changes of some work were put in. It holds nothing of the document and outlives the
+ * run, which the person may confirm or take back: work that goes on after a crash asks for this
+ */
+export interface Landing {
+  /** Of the run */
+  id: string
+  work: string
+  at: string
+  made: number
+  left: number
+  beforeHash: string
+  /** The same as `beforeHash` when nothing was written */
+  afterHash: string
 }
 
 /** A taking back that can itself be undone */
@@ -116,7 +132,7 @@ function isAiPart(value: unknown): boolean {
   const ai = objectOf(value)
   return (
     areStrings(ai, ['summary']) &&
-    (ai!.key === undefined || typeof ai!.key === 'string') &&
+    (ai!.work === undefined || typeof ai!.work === 'string') &&
     isList(ai!.left, isLeft)
   )
 }
@@ -143,6 +159,19 @@ export function runOf(value: unknown, id?: string): StoredRun | null {
     (!isOfAi || isAiPart(raw.ai)) &&
     (raw.takes === undefined || isTaking(raw.takes))
   return fits ? (raw as unknown as StoredRun) : null
+}
+
+export function landingOf(value: unknown, id: string): Landing | null {
+  const raw = objectOf(value)
+  const fits =
+    raw !== null &&
+    raw.id === id &&
+    typeof raw.work === 'string' &&
+    isTime(raw.at) &&
+    [raw.made, raw.left].every((count) => Number.isSafeInteger(count)) &&
+    isHash(raw.beforeHash) &&
+    isHash(raw.afterHash)
+  return fits ? (raw as unknown as Landing) : null
 }
 
 export function takenBackOf(value: unknown, id: string): TakenBack | null {

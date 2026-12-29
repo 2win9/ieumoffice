@@ -27,6 +27,9 @@ const with2 = (second: string) => doc(TEXT.with(1, second))
 const BUFFET: Change = { at: 2, text: 'Lunch is a buffet.' }
 const MORE: Change = { after: 4, add: ['Bring a cup.'] }
 const OK = { status: 'ok' }
+const cannot = (why: string) => ({ status: 'stop', stop: { why: 'cannot', cannot: why } })
+const GONE = { status: 'stop', stop: { why: 'gone' } }
+const FAILED = { status: 'stop', stop: { why: 'failed', reason: 'build' } }
 const wordOf = (body: string) => officeFile({ 'word/document.xml': wordPart('document', body) })
 const TRACKED = wordOf(
   `${textPara('Lunch is a box.')}<w:p><w:ins w:id="1" w:author="A"><w:r><w:t>x</w:t></w:r></w:ins></w:p>`,
@@ -43,17 +46,17 @@ beforeEach(() => {
 })
 afterEach(() => world.dispose())
 
-const about = (relPath = 'sub/a.md') => ({ projectId: PROJECT, root: world.root, relPath })
+const about = (at = 'sub/a.md') => ({ projectId: PROJECT, path: at, workId: 'job-1' })
 const land = (changes: Change[] = [BUFFET], more = {}) =>
   world.aligner.revisions.land({ ...about(), base, changes, summary: 'A buffet', ...more })
-const landed = (changes: Change[] = [BUFFET]) =>
-  world.aligner.revisions.landed({ ...about(), base, changes })
-const heldBy = () => world.aligner.revisions.heldBy(PROJECT, world.root, 'sub/a.md')
-const mayChange = (how: 'edit' | 'copy', relPath = 'sub/a.md') =>
-  world.aligner.revisions.mayChange(PROJECT, world.root, relPath, how)
+const heldBy = () => world.aligner.revisions.heldBy(PROJECT, 'sub/a.md')
+const mayChange = (how: 'edit' | 'copy', at = 'sub/a.md') =>
+  world.aligner.revisions.mayChange(world.root, at, how)
 const text = () => readFileSync(path, 'utf8')
 const changes = () => world.aligner.changes(PROJECT, 'sub/a.md')
 const revert = (force = false) => world.aligner.revert(PROJECT, 'sub/a.md', { force })
+/** What is kept of documents; that some work was done says nothing of them */
+const copies = () => world.copies().filter((name) => !name.endsWith('.work.json'))
 const failed = (code: string) => Object.assign(new Error(code), { code })
 
 describe('changes put into a document', () => {
@@ -61,15 +64,14 @@ describe('changes put into a document', () => {
     const done = await land([BUFFET, MORE])
     const after = `${with2('Lunch is a buffet.')}\nBring a cup.\n`
     expect(text()).toBe(after)
-    expect(done).toMatchObject({ status: 'done', made: 2, left: 0 })
-    if (done.status !== 'done') throw new Error()
-    expect(done.read!.before.hash).toBe(sha(base))
-    expect(Buffer.from(done.read!.after.bytes).toString()).toBe(after)
+    expect(done).toEqual({
+      ...{ status: 'done', path: 'sub/a.md', made: 2, left: 0 },
+      ...{ beforeHash: sha(base), afterHash: sha(after) },
+    })
     expect(await changes()).toMatchObject({
       exists: true,
       runs: [
         {
-          id: done.run,
           shared: [],
           places: [
             { was: 'box', now: 'buffet', before: 'Lunch is a ', after: '.' },
@@ -122,7 +124,10 @@ describe('changes put into a document', () => {
     await revert()
     const mine = with2('Lunch is a sandwich.')
     writeFileSync(path, mine)
-    expect(await land()).toEqual({ status: 'nothing', left: 1 })
+    const hashes = { beforeHash: sha(mine), afterHash: sha(mine) }
+    const none = { status: 'done', path: 'sub/a.md', made: 0, left: 1, ...hashes }
+    expect(await land()).toEqual(none)
+    expect(await land()).toEqual(none)
     expect(text()).toBe(mine)
     expect(world.reopened).toHaveLength(2)
     expect(await world.aligner.unconfirmed(PROJECT)).toEqual({ 'sub/a.md': 1 })
@@ -133,12 +138,12 @@ describe('changes put into a document', () => {
     world.start()
     expect(await changes()).toMatchObject({ runs: [{ places: [] }], undo: {} })
     expect(await world.aligner.confirm(PROJECT, 'sub/a.md')).toEqual(OK)
-    expect(world.copies()).toEqual([])
+    expect(copies()).toEqual([])
   })
 
   it('that it holds already are nothing', async () => {
     writeFileSync(path, with2('Lunch is a buffet.'))
-    expect(await land()).toEqual({ status: 'nothing', left: 0 })
+    expect(await land()).toMatchObject({ status: 'done', made: 0, left: 0 })
     expect(await changes()).toBeNull()
   })
 
@@ -211,7 +216,7 @@ describe('a document that has to be free first', () => {
     world.onWrite = (at) => {
       if (at === path) throw Object.assign(failed('EPERM'), { syscall: 'open' })
     }
-    expect(await land()).toEqual({ status: 'refused', why: 'read-only' })
+    expect(await land()).toEqual(cannot('read-only'))
     expect(text()).toBe(doc(TEXT))
   })
 })
@@ -224,7 +229,7 @@ describe('a document saved while its changes are put in', () => {
     }
     expect(await land()).toMatchObject({ status: 'done', made: 1 })
     expect(text()).toBe(doc([...TEXT.with(1, 'Lunch is a buffet.'), 'Just now.']))
-    expect(world.copies()).toHaveLength(2)
+    expect(copies()).toHaveLength(2)
     expect(await revert()).toEqual(OK)
     expect(text()).toBe(doc([...TEXT, 'Just now.']))
   })
@@ -256,8 +261,6 @@ describe('a document saved while its changes are put in', () => {
 })
 
 describe('a document that is not changed', () => {
-  const refused = (why: string) => ({ status: 'refused', why })
-
   it('became a reference document, a hidden one or a link while it was worked on', async () => {
     const turns: [string, () => void, () => void][] = [
       ['reference', () => world.references.add('sub/a.md'), () => world.references.clear()],
@@ -273,9 +276,9 @@ describe('a document that is not changed', () => {
       world.beforeReplace = (at) => {
         if (at === path) turn()
       }
-      expect(await land()).toEqual(refused(why))
+      expect(await land()).toEqual(cannot(why))
       world.beforeReplace = null
-      expect(await land()).toEqual(refused(why))
+      expect(await land()).toEqual(cannot(why))
       expect(await heldBy()).toBeNull()
       expect([text(), world.copies()]).toEqual([doc(TEXT), []])
       back()
@@ -284,21 +287,21 @@ describe('a document that is not changed', () => {
 
   it('is gone', async () => {
     renameSync(path, world.path('sub/b.md'))
-    expect(await land()).toEqual(refused('gone'))
+    expect(await land()).toEqual(GONE)
     expect(await mayChange('edit')).toBe('gone')
-    expect(await land([BUFFET], { relPath: '../outside/a.md' })).toEqual(refused('gone'))
+    expect(await land([BUFFET], { path: '../outside/a.md' })).toEqual(GONE)
   })
 
   it('tracks its changes or hides something by now', async () => {
     path = world.write('b.docx', '')
     writeFileSync(path, TRACKED)
     const word = { ...about('b.docx'), base: wordOf(textPara('Lunch is a box.')) }
-    expect(await land([{ at: 1, text: 'No.' }], word)).toEqual(refused('tracked'))
+    expect(await land([{ at: 1, text: 'No.' }], word)).toEqual(cannot('tracked'))
     expect(readFileSync(path)).toEqual(Buffer.from(TRACKED))
 
     path = world.path('sub/a.md')
     writeFileSync(path, `${HIDING}\n\n${doc(TEXT)}`)
-    expect(await land()).toEqual(refused('hides'))
+    expect(await land()).toEqual(cannot('hides'))
     expect([text(), world.copies()]).toEqual([`${HIDING}\n\n${doc(TEXT)}`, []])
   })
 
@@ -306,16 +309,16 @@ describe('a document that is not changed', () => {
     world.onWrite = (at) => {
       if (at.startsWith(world.copiesDir())) throw failed('ENOSPC')
     }
-    expect(await land()).toEqual({ status: 'failed', why: 'no-copy' })
+    expect(await land()).toMatchObject(FAILED)
     world.onWrite = (at) => {
       if (at === path) throw failed('ENOSPC')
     }
-    expect(await land()).toEqual({ status: 'failed', why: 'write-failed' })
+    expect(await land()).toMatchObject(FAILED)
     expect([text(), world.copies()]).toEqual([doc(TEXT), []])
   })
 
   it('is one the changes were not made for', async () => {
-    expect(await land([{ at: 99, text: 'x' }])).toEqual({ status: 'failed', why: 'check-failed' })
+    expect(await land([{ at: 99, text: 'x' }])).toMatchObject(FAILED)
     expect(world.logged.join()).not.toContain('Lunch')
   })
 })
@@ -333,14 +336,22 @@ describe('what may be changed or copied', () => {
     expect(await both()).toEqual([null, null])
     world.references.add('sub/a.md')
     expect(await both()).toEqual(['reference', null])
+    world.references.clear()
+    // it becomes one the person makes before the work begins, and not by the work
+    world.undecided.add('sub/a.md')
+    expect(await both()).toEqual([null, null])
+    world.states.set(path, 'dirty')
+    expect(await heldBy()).toBe('unsaved')
+    world.states.clear()
+    expect(await land()).toEqual(cannot('reference'))
   })
 
-  it('is not a read-only one, nor one with a second name, which may be copied', async () => {
+  it('is not a read-only one, which may be copied, nor one with a second name', async () => {
     chmodSync(path, 0o444)
     expect(await both()).toEqual(['read-only', null])
     chmodSync(path, 0o666)
     linkSync(path, join(world.outside, 'a.md'))
-    expect(await both()).toEqual(['linked-file', null])
+    expect(await both()).toEqual(['linked-file', 'linked-file'])
   })
 
   it('is nothing behind a link, hidden, in the cloud, damaged or of another kind', async () => {
@@ -405,7 +416,6 @@ describe('the app ends while it puts changes in', () => {
   ])('%s: nothing of it happened, and it is done anew', async (_name, isMoment) => {
     await dieAt(isMoment, () => land(both))
     expect(text()).toBe(doc(TEXT))
-    expect(await landed(both)).toBeNull()
     expect(await changes()).toBeNull()
     await world.aligner.cleanUp()
     expect(world.copies()).toEqual([])
@@ -413,32 +423,110 @@ describe('the app ends while it puts changes in', () => {
     expect(text()).toBe(AFTER)
   })
 
+  const isWritten = (at: string, isDone: boolean) => at === path && isDone
+  const isNotYet = (at: string, isDone: boolean) => at === path && !isDone
+
   it('right after the document: it is there once, however often it is asked for', async () => {
-    await dieAt(
-      (at, isDone) => at === path && isDone,
-      () => land(both),
-    )
+    await dieAt(isWritten, () => land(both))
     expect(text()).toBe(AFTER)
-    expect(await landed(both)).toMatchObject({ status: 'done', made: 2 })
+    const hashes = { beforeHash: sha(base), afterHash: sha(AFTER) }
+    const done = { status: 'done', path: 'sub/a.md', made: 2, left: 0, ...hashes }
     // an added line would be there twice
-    expect(await land(both)).toMatchObject({ status: 'done', made: 2, left: 0 })
+    expect(await land(both)).toEqual(done)
+    world.start()
+    expect(await land(both)).toEqual(done)
     expect(text()).toBe(AFTER)
     expect((await changes())!.runs).toHaveLength(1)
-    expect(await revert()).toEqual(OK)
-    expect(text()).toBe(doc(TEXT))
-    // taken back, it may be asked for again
-    expect(await land(both)).toMatchObject({ status: 'done', made: 2 })
+    // other work may ask for the same
+    expect(await land(both, { workId: 'job-2' })).toMatchObject({ made: 1 })
   })
 
-  it('and the person edits it before anybody looks: nobody claims to know', async () => {
-    await dieAt(
-      (at, isDone) => at === path && isDone,
-      () => land(both),
-    )
-    writeFileSync(path, `${AFTER}\nMine.\n`)
-    expect(await land(both)).toEqual({ status: 'failed', why: 'unsure' })
-    expect(text()).toBe(`${AFTER}\nMine.\n`)
+  it.each([
+    ['confirmed it', () => world.aligner.confirm(PROJECT, 'sub/a.md'), AFTER],
+    ['took it back', () => revert(), doc(TEXT)],
+    [
+      'took it back and had other changes made',
+      async () => {
+        await revert()
+        await world.align(['sub/a.md'], ({ sharedId }) => sharedId === 'date')
+      },
+      doc(TEXT).replace('03-13', '03-21'),
+    ],
+    [
+      'edited it',
+      async () => {
+        await changes()
+        writeFileSync(path, `${AFTER}\nMine.\n`)
+      },
+      `${AFTER}\nMine.\n`,
+    ],
+  ])(
+    'right after the document, and the person %s: it is not put in again',
+    async (_name, act, now) => {
+      await dieAt(isWritten, () => land(both))
+      await act()
+      world.start()
+      await world.aligner.cleanUp()
+      expect(await land(both)).toMatchObject({ status: 'done', made: 2, left: 0 })
+      expect(text()).toBe(now)
+    },
+  )
+
+  it('and the document is edited before the app starts: its text tells what happened', async () => {
+    const mine = (now: string) => `${now}\nMine.\n`
+    await dieAt(isWritten, () => land(both))
+    writeFileSync(path, mine(AFTER))
+    expect(await land(both)).toMatchObject({ status: 'done', made: 2 })
+    expect(text()).toBe(mine(AFTER))
     expect((await changes())!.runs).toHaveLength(1)
+
+    writeFileSync(path, doc(TEXT))
+    await dieAt(isNotYet, () => land(both, { workId: 'job-2' }))
+    writeFileSync(path, mine(doc(TEXT)))
+    expect(await land(both, { workId: 'job-2' })).toMatchObject({ status: 'done', made: 2 })
+    expect(text()).toContain('buffet')
+    expect(text().split('Bring a cup.')).toHaveLength(2)
+    expect(text()).toContain('Mine.')
+  })
+
+  it('and nothing of it is left to tell: nobody claims to know until the person confirms', async () => {
+    await dieAt(isWritten, () => land([BUFFET]))
+    const other = with2('Lunch is a soup.')
+    writeFileSync(path, other)
+    expect(await land([BUFFET])).toMatchObject(FAILED)
+    expect(text()).toBe(other)
+    expect((await changes())!.runs).toHaveLength(1)
+    await world.aligner.confirm(PROJECT, 'sub/a.md')
+    expect(await land([BUFFET])).toMatchObject({ status: 'done', made: 1 })
+    expect(text()).toBe(other)
+  })
+
+  it('is known as long as copies are kept, and nothing of the document with it', async () => {
+    await land(both)
+    await world.aligner.confirm(PROJECT, 'sub/a.md')
+    const [name] = world.copies()
+    expect(world.copies()).toHaveLength(1)
+    const kept = readFileSync(join(world.copiesDir(), name!), 'utf8')
+    expect(kept).toContain('job-1')
+    expect(kept).not.toMatch(/buffet|a\.md/i)
+    world.time += 31 * 86_400_000
+    world.start()
+    await world.aligner.cleanUp()
+    expect(world.copies()).toEqual([])
+  })
+
+  it('tells where a document is that was renamed since', async () => {
+    await dieAt(isWritten, () => land(both))
+    const next = world.path('sub/b.md')
+    renameSync(path, next)
+    await world.aligner.moved(path, next)
+    expect(await land(both, { path: 'sub/b.md' })).toMatchObject({
+      status: 'done',
+      path: 'sub/b.md',
+    })
+    unlinkSync(next)
+    // gone since: that is no reason to say that nothing was done
+    expect(await land(both, { path: 'sub/b.md' })).toMatchObject({ status: 'done', made: 2 })
   })
 })
 
@@ -475,7 +563,7 @@ describe('on Windows', () => {
       try {
         expect(await heldBy()).toBeNull()
         expect(await mayChange('edit')).toBe('read-only')
-        expect(await land()).toEqual({ status: 'refused', why: 'read-only' })
+        expect(await land()).toEqual(cannot('read-only'))
       } finally {
         execFileSync('icacls', [path, '/remove:d', user])
       }

@@ -26,10 +26,12 @@ afterEach(() => world.dispose())
 async function land(changes: Change[], now: readonly string[] = MINE): Promise<string> {
   const base = Buffer.from(doc(TEXT))
   writeFileSync(path, doc(now))
-  const ask = { projectId: PROJECT, root: world.root, relPath: 'a.md', summary: 'A buffet' }
+  const ask = { projectId: PROJECT, path: 'a.md', workId: 'job-1', summary: 'A buffet' }
   await world.aligner.revisions.land({ ...ask, base, changes })
   return (await runs())[0]!.id
 }
+/** What is kept of the document */
+const copies = () => world.copies().filter((name) => !name.endsWith('.work.json'))
 const text = () => readFileSync(path, 'utf8')
 const runs = async () => (await world.aligner.changes(PROJECT, 'a.md'))?.runs ?? []
 const take = (run: string, left = '1') =>
@@ -50,7 +52,7 @@ describe('a left text that is taken', () => {
     ])
     expect(await world.aligner.unconfirmed(PROJECT)).toEqual({ 'a.md': 2 })
     expect(await world.aligner.marksOf(path)).toHaveLength(2)
-    expect(world.copies()).toHaveLength(2)
+    expect(copies()).toHaveLength(2)
     expect(await take(run)).toEqual({ status: 'nothing' })
 
     world.start()
@@ -108,7 +110,7 @@ describe('a left text that is taken', () => {
     await world.align(['a.md'])
     expect(await take(run)).toEqual(OK)
     expect(await runs()).toMatchObject([{ byAi: {} }, { shared: [{ id: 'date' }] }])
-    expect(world.copies()).toHaveLength(4)
+    expect(copies()).toHaveLength(4)
   })
 
   it('takes a line away that the person had rewritten', async () => {
@@ -180,14 +182,14 @@ describe('a left text that is not taken', () => {
     ['linked-file', () => linkSync(path, join(world.outside, 'a.md'))],
   ] as [string, () => void][])('stands in a document that is %s', async (why, turn) => {
     const run = await land([BUFFET, CALL])
-    const [before, copies] = [text(), world.copies()]
+    const [before, kept] = [text(), world.copies()]
     world.beforeReplace = (at) => {
       if (at === path) turn()
     }
     expect(await take(run)).toEqual({ status: 'refused', why })
     world.beforeReplace = null
     expect(await take(run)).toEqual({ status: 'refused', why })
-    expect([text(), world.copies()]).toEqual([before, copies])
+    expect([text(), world.copies()]).toEqual([before, kept])
     expect((await runs())[0]!.byAi!.left).toHaveLength(1)
   })
 
@@ -222,7 +224,7 @@ describe('a left text that is not taken', () => {
     expect(await take(run)).toEqual(SINCE)
     expect(text()).toBe(typed)
     expect(await runs()).toMatchObject([{ id: run, places: [{}], byAi: { left: [{}] } }])
-    expect(world.copies()).toHaveLength(2)
+    expect(copies()).toHaveLength(2)
   })
 })
 
@@ -257,7 +259,7 @@ describe('the app ends while a text is taken', () => {
     const run = await land([BUFFET, CALL])
     await dieAt((at, isDone) => at === path && !isDone, run)
     expect(await runs()).toMatchObject([{ id: run, places: [{}], byAi: { left: [{}] } }])
-    expect(world.copies()).toHaveLength(2)
+    expect(copies()).toHaveLength(2)
     expect(await take(run)).toEqual(OK)
   })
 
@@ -269,7 +271,7 @@ describe('the app ends while a text is taken', () => {
         isDone &&
         at.endsWith('.json') &&
         readFileSync(at, 'utf8').includes('"now":"buffet"') &&
-        readFileSync(at, 'utf8').includes('"key"'),
+        readFileSync(at, 'utf8').includes('"work"'),
     ],
   ])('%s: it is a part of its run, once', async (_name, isMoment) => {
     const run = await land([BUFFET, CALL])
@@ -278,7 +280,7 @@ describe('the app ends while a text is taken', () => {
       { id: run, places: [{ now: 'Call' }, { now: 'buffet' }], byAi: { left: [] } },
     ])
     expect((await runs())[0]!.places).toHaveLength(2)
-    expect(world.copies()).toHaveLength(2)
+    expect(copies()).toHaveLength(2)
     expect(await revert()).toEqual(OK)
     expect(text()).toBe(doc(MINE))
   })

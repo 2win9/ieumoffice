@@ -5,10 +5,12 @@ import { samePath } from '../paths'
 import type { AlignerDeps } from './aligner'
 import {
   hasChanged,
+  landingOf,
   newestFirst,
   objectOf,
   runOf,
   takenBackOf,
+  type Landing,
   type Raw,
   type StoredLeft,
   type StoredRun,
@@ -25,6 +27,8 @@ import {
  * - `<id>.undo.json` and `<id>.copy`: the document as it was before it was taken back, with
  *   the record of the run that comes back when that is undone. The copy of that run stays
  *   meanwhile.
+ * - `<id>.work.json`: that the changes of some work were put in by the run `<id>`, for as long
+ *   as copies are kept, whatever became of the run.
  *
  * A record that was not marked finished (the app was gone too early) is settled by what the
  * document holds now. While a run or a taking back is made, its files are `inWork`: they are
@@ -41,6 +45,7 @@ export type NewRun = Omit<StoredRun, 'id' | 'at' | 'finished'> & { before: Uint8
 interface ProjectRecords {
   runs: StoredRun[]
   takenBack: TakenBack[]
+  landings: Landing[]
 }
 
 export type CopyDeps = Pick<AlignerDeps, 'dataDir' | 'platform' | 'now' | 'newId' | 'log'> & {
@@ -48,16 +53,17 @@ export type CopyDeps = Pick<AlignerDeps, 'dataDir' | 'platform' | 'now' | 'newId
   writeFile: AlignerDeps['writeFile']
 }
 
-const FILE_NAME = /^([A-Za-z0-9_-]{1,64})(\.json|\.undo\.json|\.copy)$/
+const FILE_NAME = /^([A-Za-z0-9_-]{1,64})(\.json|\.undo\.json|\.work\.json|\.copy)$/
 
 const recordName = (id: string) => `${id}.json`
 const undoName = (id: string) => `${id}.undo.json`
+const workName = (id: string) => `${id}.work.json`
 const copyName = (id: string) => `${id}.copy`
 
 const errorCode = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? ''
 
 /** SHA-256 worked out away from the main thread: a document may be 200 MB */
-export async function hashOfBytes(bytes: Uint8Array): Promise<string> {
+async function hashOfBytes(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)
   return Buffer.from(digest).toString('hex')
 }
@@ -114,6 +120,12 @@ export class CopyStore {
     const left = count(({ ai }) => ai?.left.length ?? 0)
     const changed = count(({ places }) => places.length)
     return Object.fromEntries(Object.entries(changed).map(([path, n]) => [path, n || left[path]!]))
+  }
+
+  /** What became of the changes of some work, or null when they were never put in */
+  async landingOf(projectId: ProjectId, work: string): Promise<Landing | null> {
+    const { landings } = await this.records(projectId)
+    return landings.find((one) => one.work === work) ?? null
   }
 
   /** The paragraphs that taking back, or undoing that, may bring into the document, as hashes */
@@ -175,8 +187,19 @@ export class CopyStore {
    */
   async finish(projectId: ProjectId, run: StoredRun): Promise<void> {
     if (run.takes) return this.finishTaking(projectId, run, run.takes)
+    // first: a run that is finished is never looked at again
+    if (run.ai?.work !== undefined) await this.noteLanding(projectId, run, run.ai.work)
     await this.markFinished(projectId, run)
     if (hasChanged(run)) await this.dropTakenBack(projectId, run.path)
+  }
+
+  private async noteLanding(projectId: ProjectId, run: StoredRun, work: string): Promise<void> {
+    const { id, at, places, beforeHash, afterHash } = run
+    const counts = { made: places.length, left: run.ai!.left.length }
+    const landing: Landing = { id, work, at, ...counts, beforeHash, afterHash }
+    const records = await this.records(projectId)
+    records.landings = [...records.landings.filter((one) => one.work !== work), landing]
+    await this.attempt(() => this.writeRecord(projectId, workName(id), landing))
   }
 
   private async markFinished(projectId: ProjectId, run: StoredRun): Promise<void> {
@@ -187,6 +210,14 @@ export class CopyStore {
 
   /** The document was not written */
   async drop(projectId: ProjectId, run: StoredRun): Promise<void> {
+    const records = await this.records(projectId)
+    records.landings = records.landings.filter(({ id }) => id !== run.id)
+    await this.unlink(projectId, [workName(run.id)])
+    await this.discard(projectId, run)
+  }
+
+  /** Nothing of the run is there any more; that its work was done is still known */
+  private async discard(projectId: ProjectId, run: StoredRun): Promise<void> {
     await this.removeRun(projectId, run)
     await this.unlink(projectId, [copyName(run.id)])
     this.inWork.delete(run.id)
@@ -211,7 +242,7 @@ export class CopyStore {
   ): Promise<void> {
     if (!run.ai) return
     const left = run.ai.left.flatMap((one) => (one.id === id ? (now ?? []) : [one]))
-    if (left.length === 0 && !hasChanged(run)) return this.drop(projectId, run)
+    if (left.length === 0 && !hasChanged(run)) return this.discard(projectId, run)
     const next = { ...run, ai: { ...run.ai, left } }
     await this.writeRecord(projectId, recordName(run.id), next)
     run.ai = next.ai
@@ -337,6 +368,13 @@ export class CopyStore {
 
   // ────────────────────────── keeping order ──────────────────────────
 
+  /** It is known by now that a guessed run did write the document */
+  async confirmGuess(projectId: ProjectId, run: StoredRun): Promise<void> {
+    if (!run.ai) return
+    delete run.ai.guessed
+    await this.attempt(() => this.writeRecord(projectId, recordName(run.id), run))
+  }
+
   /** Whether something of the document waits for `settle` */
   async isUnsettled(projectId: ProjectId, relPath: string): Promise<boolean> {
     const { runs, takenBack } = await this.records(projectId)
@@ -441,6 +479,12 @@ export class CopyStore {
     for (const undo of records.takenBack.filter(isOld)) {
       await this.removeTakenBack(projectId, undo, [copyName(undo.id), copyName(undo.run.id)])
     }
+    const past = records.landings.filter(isOld)
+    records.landings = records.landings.filter((landing) => !past.includes(landing))
+    await this.unlink(
+      projectId,
+      past.map(({ id }) => workName(id)),
+    )
 
     const dir = this.dir(projectId)
     const names = new Set(await readdir(dir))
@@ -452,6 +496,7 @@ export class CopyStore {
     for (const name of names) {
       const [, id, ending] = FILE_NAME.exec(name) ?? []
       if (id && known.has(id)) continue
+      if (ending === '.work.json' && records.landings.some((landing) => landing.id === id)) continue
       const isHalf = name.startsWith('.') && name.endsWith('.tmp')
       const isLonely =
         ending === '.copy' && !names.has(recordName(id!)) && !names.has(undoName(id!))
@@ -516,12 +561,16 @@ export class CopyStore {
       names = []
     }
     const present = new Set(names)
-    const records: ProjectRecords = { runs: [], takenBack: [] }
+    const records: ProjectRecords = { runs: [], takenBack: [], landings: [] }
     for (const name of names) {
       const [, id, ending] = FILE_NAME.exec(name) ?? []
-      if (!id || ending === '.copy' || !present.has(copyName(id))) continue
+      if (!id || ending === '.copy') continue
+      if (ending !== '.work.json' && !present.has(copyName(id))) continue
       const value = await this.readRecord(join(dir, name))
-      if (ending === '.json') {
+      if (ending === '.work.json') {
+        const landing = landingOf(value, id)
+        if (landing) records.landings.push(landing)
+      } else if (ending === '.json') {
         const run = runOf(value, id)
         if (run) records.runs.push(run)
       } else {

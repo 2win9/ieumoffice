@@ -183,7 +183,7 @@ export interface BundleService {
   read(id: ProjectId): Promise<Found | null>
   aligner: Aligner
   /** The changes of documents an AI is asked for */
-  revisions: Pick<Revisions, 'mayChange' | 'heldBy' | 'land' | 'landed'>
+  revisions: Pick<Revisions, 'mayChange' | 'heldBy' | 'land'>
   /** Hears of the saves by itself; what opens, closes and works is told to it */
   freed: FreedDocuments
   roles: Roles
@@ -1081,7 +1081,6 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       mayChange: (...about) => aligner.revisions.mayChange(...about),
       heldBy: (...about) => aligner.revisions.heldBy(...about),
       land: (ask) => andRefresh(ask.projectId, aligner.revisions.land(ask)),
-      landed: (ask) => aligner.revisions.landed(ask),
     },
     freed,
     roles,

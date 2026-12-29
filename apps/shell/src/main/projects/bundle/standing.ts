@@ -97,7 +97,7 @@ async function fileRefusal(
 
 /**
  * Why the document is not there for the app at all, or null: outside of the folder, hidden,
- * behind a link, not on this PC. A file with a second name may still be read, and copied
+ * behind a link, not on this PC
  */
 export async function reaching(
   deps: StandingDeps,
