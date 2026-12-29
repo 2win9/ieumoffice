@@ -10568,6 +10568,24 @@ body.show-curtain::after {
   grid-template-columns: repeat(3, max-content);
 }
 
+/* three rows beside the big buttons of the tab */
+.rb-wordart {
+  gap: 0;
+}
+.rb-wordart .rb-small {
+  padding: 2px 8px;
+}
+
+.rb-pic-effects-grid > .rb-fx-thumb {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  color: var(--text-secondary);
+}
+.rb-pic-effects-grid > .rb-fx-thumb:hover {
+  color: var(--text);
+}
+
 .rb-pic-size-col {
   gap: 2px;
 }

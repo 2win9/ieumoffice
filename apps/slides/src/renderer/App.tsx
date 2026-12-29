@@ -262,6 +262,7 @@ import { fontStatusOf, pickedText, textOf, type FontStatus } from './picked-text
 import { useMotion } from './use-motion'
 import { useNewObjectLook } from './use-new-object-look'
 import { usePictureTools } from './use-picture-tools'
+import { useTextEffects } from './use-text-effects'
 import { useMediaTools } from './use-media-tools'
 import type { NarrationTake } from './narration/use-recording'
 import { RecordAudioDialog } from './components/RecordAudioDialog'
@@ -3007,7 +3008,7 @@ export function App() {
   // the release commit is never dropped (edit-transform gesture undo semantics)
   const adjustLastSent = useRef(0)
   const onAdjust = useCallback(
-    (sourceId: string, adjust: Record<string, number>, preview: boolean) => {
+    (sourceId: string, adjust: Record<string, number>, preview: boolean, warp?: string) => {
       const now = performance.now()
       if (preview && now - adjustLastSent.current < 80) return
       adjustLastSent.current = now
@@ -3016,6 +3017,7 @@ export function App() {
           slideIndex: current,
           sourceId,
           adjust,
+          ...(warp ? { warp } : {}),
           ...(preview ? { preview: true } : {}),
         })
         .then((r) => {
@@ -3501,6 +3503,7 @@ export function App() {
     hasDoc,
     onTransform,
   })
+  const textEffects = useTextEffects(ctxRef, { slide, selectedIds, findNodeCtx })
 
   const themeColors = useThemeColors({ ctxRef, slides, current })
   const smartArt = useSmartArtTools({
@@ -4109,6 +4112,7 @@ export function App() {
             : null
         }
         pictures={pictureTools.ribbon}
+        textEffects={textEffects}
         media={mediaTools.ribbon}
         onPictureCutout={startCutout}
         onPictureReplace={() => void replacePicture()}

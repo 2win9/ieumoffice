@@ -287,6 +287,7 @@ import type {
   PictureTargetRef,
   SetAltTextOp,
   SetEffectsOp,
+  SetTextEffectsOp,
   GroupElementsOp,
   UngroupElementOp,
   BatchEditTransformOp,
@@ -4185,6 +4186,7 @@ export function registerSlidesIpc(): void {
         slideIndex: number
         sourceId: string
         adjust: Record<string, number>
+        warp?: string
         groupId?: string
         preview?: boolean
       },
@@ -4192,9 +4194,10 @@ export function registerSlidesIpc(): void {
       const session = sessions.get(e.sender.id)
       if (!session) return null
       const payload = {
-        op: 'setShapeAdjust',
+        ...(op.warp
+          ? { op: 'setTextBodyProps', props: { warp: { prst: op.warp, adj: op.adjust } } }
+          : { op: 'setShapeAdjust', adjust: op.adjust }),
         target: { slide: op.slideIndex, el: op.sourceId },
-        adjust: op.adjust,
         ...(op.groupId ? { group: op.groupId } : {}),
       }
       // Validate before the preview bookkeeping (same contract as edit-transform):
@@ -4315,6 +4318,32 @@ export function registerSlidesIpc(): void {
         effects: op.effects,
         ...(t.groupId ? { group: t.groupId } : {}),
       })),
+    })
+    return r ? rebuildSlide(session, op.slideIndex) : null
+  })
+
+  ipcMain.handle('slides:set-text-effects', (e, op: SetTextEffectsOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const { shadow, glow, reflection, warp, camera, bevel, extrusion } = op.effects ?? {}
+    const given = (patch: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+    const font = given({ shadow, glow, reflection, outline: op.outline })
+    const text3d = given({ camera, bevel, extrusion })
+    const props = given({ warp, text3d: Object.keys(text3d).length ? text3d : undefined })
+    const r = sessionTxn(session, {
+      // one shape that takes no text does not hold back the rest of the selection
+      ...(op.targets.length > 1 ? { isolation: 'per_op' as const } : {}),
+      ops: op.targets.flatMap((t) => {
+        const at = {
+          target: { slide: op.slideIndex, el: t.sourceId },
+          ...(t.groupId ? { group: t.groupId } : {}),
+        }
+        return [
+          ...(Object.keys(font).length ? [{ op: 'setFont', ...at, font }] : []),
+          ...(Object.keys(props).length ? [{ op: 'setTextBodyProps', ...at, props }] : []),
+        ]
+      }),
     })
     return r ? rebuildSlide(session, op.slideIndex) : null
   })

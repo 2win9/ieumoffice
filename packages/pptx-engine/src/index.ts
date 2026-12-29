@@ -5371,7 +5371,7 @@ function applyFontPatch(
           ...(patch.reflection !== undefined ? { reflection: patch.reflection } : {}),
         }
         r.effectsPatch = { ...r.effectsPatch, ...fx }
-        const model: { shadow?: ShadowEffect; glow?: GlowEffect } = {}
+        const model: Pick<TextRun, 'shadow' | 'glow' | 'reflection'> = {}
         mirrorEffects(model as SlideElement, fx)
         if (fx.shadow !== undefined) {
           if (model.shadow) r.shadow = model.shadow
@@ -5381,7 +5381,10 @@ function applyFontPatch(
           if (model.glow) r.glow = model.glow
           else delete r.glow
         }
-        if (fx.reflection !== undefined) r.reflection = fx.reflection !== null
+        if (fx.reflection !== undefined) {
+          if (model.reflection) r.reflection = model.reflection
+          else delete r.reflection
+        }
       }
     }
   }
