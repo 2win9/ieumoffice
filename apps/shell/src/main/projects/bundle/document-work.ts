@@ -8,6 +8,9 @@ import { readText, type IndexedText, type ReadText } from './document-text'
 import type { TextUnit } from './files/types'
 import { amountCellsIn, readLinkedCells, type AmountCell, type LinkedCell } from './linked-cells'
 import { lookIn } from './look'
+import { revise } from './revise/revise'
+import type { DocumentView, Revised, ReviseInput } from './revise/types'
+import { viewOf, type NotRevisable } from './revise/view'
 import { rewriteDocument } from './rewrite'
 import type {
   BundleDocument,
@@ -43,6 +46,8 @@ export interface WorkRequests {
   holdOld: { texts: readonly string[]; shared: readonly SharedValue[] }
   rewrite: { document: BundleDocument; request: RewriteRequest }
   hashOf: { path: string }
+  view: { ext: string; bytes: Uint8Array }
+  revise: { input: ReviseInput }
 }
 
 export interface WorkAnswers {
@@ -54,6 +59,8 @@ export interface WorkAnswers {
   holdOld: boolean[]
   rewrite: RewriteResult
   hashOf: string | null
+  view: DocumentView | NotRevisable
+  revise: Revised
 }
 
 export type WorkKind = keyof WorkRequests
@@ -104,6 +111,10 @@ export class DocumentWork {
         return this.rewrite(work)
       case 'hashOf':
         return hashFile(work.path)
+      case 'view':
+        return viewOf(work.ext, work.bytes)
+      case 'revise':
+        return revise(work.input)
     }
   }
 
@@ -171,5 +182,7 @@ export function handedOver(answer: WorkAnswers[WorkKind]): ArrayBuffer[] {
   if (answer === null || typeof answer !== 'object') return []
   if ('held' in answer) return [answer.held.marks.buffer as ArrayBuffer]
   if (!('after' in answer)) return []
-  return [answer.before.buffer as ArrayBuffer, answer.after.buffer as ArrayBuffer]
+  const { after } = answer
+  const own = 'before' in answer ? [answer.before, after] : [after]
+  return own.map(({ buffer }) => buffer as ArrayBuffer)
 }
