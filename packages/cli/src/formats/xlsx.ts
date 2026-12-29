@@ -514,9 +514,10 @@ function parseCols(spec: string): number[] {
 
 function parseRangeChecked(range: string): Bounds {
   const parts = range.split(':')
-  if (parts.length > 2 || !parts[0])
+  if (parts.length > 2 || !parts[0] || (parts.length === 2 && !parts[1]))
     throw new CliError(EXIT.usage, `invalid range: ${range}`, undefined, {
       reason: 'invalid_argument',
+      suggestion: 'use A1 or A1:D20',
     })
   const first = parseAddressChecked(parts[0], 'range')
   const second = parts[1] ? parseAddressChecked(parts[1], 'range') : first
