@@ -12,11 +12,13 @@ import { isModalOpen } from './global-shortcuts'
 const TEXT_FIELD =
   'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"]'
 
+export const isTextField = (element: Element): boolean => element.closest(TEXT_FIELD) !== null
+
 /// A field to type in (or the color input behind "More Colors"), or a button
 /// that opens a menu: the focus stays until the field or the menu is done with.
 export function keepsFocus(target: Element): boolean {
   const field = target.closest('label')?.control ?? target
-  if (field.closest(TEXT_FIELD)) return true
+  if (isTextField(field)) return true
   const opener = target.closest('[aria-haspopup]')
   return opener !== null && opener.getAttribute('aria-expanded') !== 'true'
 }

@@ -418,6 +418,8 @@ test('the keyboard alone goes all the way', async () => {
     await keyboard.press('Space')
     await tabTo(tab, /^1개 넣기$/)
     await keyboard.press('Enter')
+    // it is left once the value is saved; the value itself can also be read before that
+    await expect(tab.getByRole('button', { name: '1개 넣기' })).toHaveCount(0)
     await expect(tab.getByText('2027년 3월 13일(토)').first()).toBeVisible()
 
     await tabTo(tab, /^고치기/)
@@ -806,7 +808,9 @@ const propose = (value: string) => ({
 /** In an editor's AI panel or the one of the project's tab */
 async function send(page: Page, text: string): Promise<void> {
   const panel = page.locator('.ai-composer, .kb-ask').first()
-  await panel.locator('textarea').fill(text)
+  const field = panel.locator('textarea')
+  await field.fill(text)
+  await expect(field).toHaveValue(text)
   await panel.locator('.ai-send-btn').click()
 }
 
@@ -876,6 +880,8 @@ test('what a document hides goes into no request, saved or not', async () => {
     await editor.locator('.doc-editor').getByText('시민회관').first().click({ button: 'right' })
     await editor.getByText('선택한 부분을 AI에서 숨기기').first().click()
     await editor.getByRole('dialog').getByRole('button').last().click()
+    // the document takes the keyboard back a frame later, and would take the question with it
+    await expect(editor.locator('.doc-editor').first()).toBeFocused()
     isWithheld(await asked(editor, '다시, 언제야?'))
     isWithheld(await asked(tab, '다시, 언제야?'))
 
