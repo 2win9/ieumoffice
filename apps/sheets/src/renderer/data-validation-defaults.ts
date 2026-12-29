@@ -19,6 +19,7 @@ import {
   type Workbook,
 } from '@univerjs/core'
 
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { parseKoreanDateText } from './korean-date-input'
 import type { LazyWorkbookState } from './univer-state'
 
@@ -59,6 +60,15 @@ export function absoluteListSource(formula: string | undefined): ListSource | nu
   const lastRowIndex = Number(lastRow ?? firstRow) - 1
   const firstColumnIndex = columnNumber(firstColumn)
   const lastColumnIndex = columnNumber(lastColumn ?? firstColumn)
+  if (firstColumnIndex >= MAX_GRID_COLUMNS || lastColumnIndex >= MAX_GRID_COLUMNS) return null
+  if (
+    !wholeColumns &&
+    (firstRowIndex < 0 ||
+      lastRowIndex < 0 ||
+      firstRowIndex >= MAX_GRID_ROWS ||
+      lastRowIndex >= MAX_GRID_ROWS)
+  )
+    return null
   return {
     sheetName: sheet?.startsWith("'") ? sheet.slice(1, -1).replaceAll("''", "'") : sheet,
     startRow: wholeColumns ? 0 : Math.min(firstRowIndex, lastRowIndex),
