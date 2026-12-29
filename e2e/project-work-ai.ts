@@ -99,6 +99,8 @@ export class FakeAi {
   isUsedUp = false
   /** ... but the conversation, as if it had another connection */
   talksDespiteLimit = false
+  /** Sees every request that is to be answered, before `hold` counts */
+  gate: (turn: Turn) => Promise<void> = async () => {}
   /** An answer arrives in pieces of so many characters */
   pieceChars = 400
   /** The most documents that were being written at one moment */
@@ -176,6 +178,7 @@ export class FakeAi {
     this.open.set(res, turn)
     this.most = Math.max(this.most, this.underWay().length)
     res.on('close', () => this.open.delete(res))
+    await this.gate(turn)
     if (turn.document && this.holds.has(turn.document)) {
       await new Promise<void>((go) => {
         this.waiting.push({ turn, go })
@@ -203,9 +206,13 @@ interface Message {
 const textIn = ({ content }: Message): string =>
   typeof content === 'string' ? content : (content ?? []).map(({ text: t }) => t ?? '').join('\n')
 
+/** How the instructions of a run begin that writes, changes or copies one document */
+const DOCUMENT_RUN =
+  /^You (write one new document for|change one document of|make a new document for) a person/m
+
 function kindOf(system: string, tools: string[]): Kind {
   if (tools.includes('propose_rules')) return 'draft'
-  if (system.includes('You write one new document')) return 'document'
+  if (DOCUMENT_RUN.test(system)) return 'document'
   return system.includes('## What is left to answer') ? 'closing' : 'talk'
 }
 
