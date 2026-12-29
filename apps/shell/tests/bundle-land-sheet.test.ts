@@ -1,6 +1,7 @@
 /** The changes of an AI in a workbook on disk that the person went on with, taken in and taken back */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
 import type { Change } from '../src/main/projects/bundle/revise/types'
 import { PROJECT, World } from './bundle-align-world'
 import type { StoredRun } from '../src/main/projects/bundle/copy-records'
@@ -96,6 +97,82 @@ describe('a workbook', () => {
     expect(new Uint8Array(readFileSync(path))).toEqual(new Uint8Array(book()))
     world.runSheet = standIn().run
     expect(await land(book(), [SNACKS])).toMatchObject({ status: 'done' })
+  })
+})
+
+describe('while the command runs', () => {
+  /** `act` happens during the first run of the command, which ends only after it */
+  const during = (act: () => void | Promise<void>) => {
+    const run = standIn().run
+    const at = { runs: 0 }
+    world.runSheet = async (...args) => {
+      if (++at.runs === 1) await act()
+      return run(...args)
+    }
+    return at
+  }
+  /** What Ctrl+S does; rejects when the file is not free */
+  const save = (bytes: Uint8Array) => {
+    const isLate = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('the save has to wait')), 2000).unref()
+    })
+    return Promise.race([
+      withDocumentWriteLock(path, async () => writeFileSync(path, bytes)),
+      isLate,
+    ])
+  }
+
+  it('the person can save, and has their text and the changes in the end', async () => {
+    const command = during(() => save(book({ B2: 750, A5: '내 메모' })))
+    expect(await land(book(), [at('B1', '=예산!B2*2', '메모')])).toMatchObject({
+      status: 'done',
+      left: 0,
+    })
+    expect(command.runs).toBe(2)
+    expect(cells()).toMatchObject({
+      예산: { B2: '750', A5: '내 메모' },
+      메모: { B1: '=예산!B2*2 → 1500' },
+    })
+    expect(await runs()).toHaveLength(1)
+    expect(await world.aligner.revert(PROJECT, 'b.xlsx', { force: false })).toEqual({
+      status: 'ok',
+    })
+    expect(new Uint8Array(readFileSync(path))).toEqual(
+      new Uint8Array(book({ B2: 750, A5: '내 메모' })),
+    )
+  })
+
+  it('the person can save before a left formula is taken in', async () => {
+    await land(book({ B4: 850 }), [at('B3', 120), at('B4', '=SUM(B2:B3)*2')])
+    const mine = book({ B3: 120, B4: 850, A5: '내 메모' })
+    during(() => save(mine))
+    expect(await take('1')).toEqual({ status: 'ok' })
+    expect(cells().예산).toMatchObject({ A5: '내 메모', B4: '=SUM(B2:B3)*2 → 1840' })
+  })
+
+  it.each([
+    ['is a reference by then', () => world.references.add('b.xlsx'), 'stop'],
+    ['has unsaved text by then', () => world.states.set(path, 'dirty'), 'wait'],
+  ] as const)('a document that %s stays as it is', async (_name, turn, status) => {
+    during(() => void turn())
+    expect(await land(book(), [at('B4', '=SUM(B2:B3)*2')])).toMatchObject({ status })
+    expect(new Uint8Array(readFileSync(path))).toEqual(new Uint8Array(book()))
+    expect(world.copies()).toEqual([])
+  })
+
+  it('a document that is saved again and again is waited for', async () => {
+    const run = standIn().run
+    let saves = 0
+    world.runSheet = async (...args) => {
+      await save(book({ A5: `메모 ${++saves}` }))
+      return run(...args)
+    }
+    expect(await land(book(), [at('B4', '=SUM(B2:B3)*2')])).toEqual({
+      status: 'wait',
+      for: 'held',
+    })
+    expect(cells().예산!.A5).toBe(`메모 ${saves}`)
+    expect(world.copies()).toEqual([])
   })
 })
 

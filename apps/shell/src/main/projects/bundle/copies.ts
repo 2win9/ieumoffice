@@ -359,18 +359,18 @@ export class CopyStore {
     return false
   }
 
-  /**
-   * The document was written, or nobody can say. Both records are there from now on, until
-   * one is taken away by `finishUndo`, `abandonUndo` or `settle`.
-   */
+  /** Nobody can say whether the document was written: both records are there until `settle` */
   leaveUndo(takenBack: TakenBack): void {
     this.inWork.delete(takenBack.run.id)
   }
 
+  /** The document was written, and the run is in force again */
   async finishUndo(projectId: ProjectId, takenBack: TakenBack): Promise<void> {
     // `settle` may have been given a hash from before the write
-    if (!(await this.bringBack(projectId, takenBack))) return
-    await this.removeTakenBack(projectId, takenBack, [copyName(takenBack.id)])
+    if (await this.bringBack(projectId, takenBack)) {
+      await this.removeTakenBack(projectId, takenBack, [copyName(takenBack.id)])
+    }
+    this.inWork.delete(takenBack.run.id)
   }
 
   /** The undoing did not happen, or did not last */
