@@ -262,8 +262,11 @@ function splitAreas(formula: string): string[] {
 
 /// Strips the (optional) sheet qualifier and `$` anchors of one reference.
 function plainReference(part: string): string {
+  const separator = part.lastIndexOf('!')
+  // A sheet span cannot be cropped to a range on just the current sheet.
+  if (separator >= 0 && part.slice(0, separator).includes(':')) return ''
   return part
-    .slice(part.lastIndexOf('!') + 1)
+    .slice(separator + 1)
     .replace(/\$/g, '')
     .trim()
 }
