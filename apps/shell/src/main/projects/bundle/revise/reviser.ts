@@ -12,7 +12,8 @@ export interface Reviser {
    * view says that there is more
    */
   view(ext: string, bytes: Uint8Array, part?: ViewPart): Promise<DocumentView | NotRevisable>
-  revise(input: ReviseInput): Promise<Revised>
+  /** An abort ends the command; what comes back then says nothing about the changes */
+  revise(input: ReviseInput, signal?: AbortSignal): Promise<Revised>
 }
 
 export interface ReviserDeps {
@@ -35,11 +36,13 @@ export function reviserOver(runner: WorkRunner, { log, runSheet }: ReviserDeps =
   async function finish(
     input: ReviseInput,
     work: (pass?: Pass) => Promise<Revised | NeedsCommand>,
+    signal?: AbortSignal,
   ): Promise<Revised> {
     let answer = await work()
     while (answer.status === 'command') {
+      signal?.throwIfAborted()
       const { draft, run, skip } = answer
-      const done = (await runSheet?.(draft, run)) ?? { problem: 'there is no command' }
+      const done = (await runSheet?.(draft, run, signal)) ?? { problem: 'there is no command' }
       if ('problem' in done) {
         const isSame = Buffer.compare(input.base, input.now) === 0
         if (!isSame || !runSheet) return { status: 'check-failed', why: done.problem }
@@ -61,13 +64,17 @@ export function reviserOver(runner: WorkRunner, { log, runSheet }: ReviserDeps =
         return { refused: failed('view', error) ? 'too-large' : 'locked' }
       }
     },
-    async revise(input) {
+    async revise(input, signal) {
       const size = input.base.length + input.now.length
       try {
-        return await finish(input, (pass) =>
-          runner.run<'revise'>({ kind: 'revise', input, ...(pass && { pass }) }, { size }),
+        return await finish(
+          input,
+          (pass) =>
+            runner.run<'revise'>({ kind: 'revise', input, ...(pass && { pass }) }, { size }),
+          signal,
         )
       } catch (error) {
+        if (signal?.aborted) return { status: 'check-failed', why: 'stopped' }
         if (failed('revise', error)) return { status: 'refused', why: 'too-large' }
         return { status: 'check-failed', why: 'the worker was lost' }
       }

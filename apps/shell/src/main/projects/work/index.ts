@@ -162,7 +162,7 @@ export class ProjectWork {
       ...{ platform, newId, log },
       now: () => clock.now(),
       changed: (projectId) => {
-        void this.bases.tidy(projectId, (id) => this.isOpen(projectId, id))
+        this.tidy(projectId)
         this.tabsChanged()
         deps.changed(projectId)
       },
@@ -193,14 +193,20 @@ export class ProjectWork {
       isDriveFile: (path) => this.isDriveFile(path),
       changed: deps.changed,
     })
+    const isVisible = async (projectId: ProjectId, path: string) =>
+      (await guide.aiVisibility(projectId))?.isVisible(path) ?? false
     const changes = new SourceChanges({
-      ...{ sources: this.sources, texts, reader, rootOf },
-      isVisible: async (projectId, path) =>
-        (await guide.aiVisibility(projectId))?.isVisible(path) ?? false,
+      ...{ sources: this.sources, texts, reader, rootOf, isVisible },
     })
     const mayChange = (root: string, path: string, how: 'edit' | 'copy') =>
       bundles().revisions.mayChange(root, path, how)
-    this.bases = new Bases({ dir, writeFile, rootOf, mayChange, log })
+    // `job` is as it was when its run began; a rename since is on the board
+    const pathNow = ({ projectId, id, base }: DocumentJob) =>
+      this.board.find(projectId, id)?.job.base ?? base
+    this.bases = new Bases({
+      ...{ dir, writeFile, rootOf, mayChange, isVisible, pathNow, after, log },
+      reviser: deps.reviser,
+    })
     const written = new WrittenDocuments({
       ...{ board: this.board, marks: this.marks, sources: this.sources, guide, bundles, log },
       documentWritten: deps.documentWritten,
@@ -223,6 +229,7 @@ export class ProjectWork {
           writers: withAll(deps.writers),
           make: deps.make,
           baseOf: this.bases.baseOf,
+          stillMay: this.bases.stillMay,
           reviser: deps.reviser,
         }),
         {
@@ -240,6 +247,8 @@ export class ProjectWork {
       apply: createApply({
         revisions: () => bundles().revisions,
         baseOf: (job) => this.bases.kept(job),
+        pathNow: ({ projectId, id }) => this.board.find(projectId, id)?.job.base ?? null,
+        after,
         holdsDrive: (job) => written.holdsDrive(job),
         markDrive: (projectId, path) =>
           this.marks.markDocument(join(rootOf(projectId)!, ...path.split('/'))),
@@ -315,6 +324,14 @@ export class ProjectWork {
       await this.bases.sweep(projectId, isOpen)
       await this.sources.sweep(projectId, isOpen)
     }
+  }
+
+  /** What was kept for work that is over or was taken off goes */
+  private tidy(projectId: ProjectId): void {
+    const isOpen = (id: string) => this.isOpen(projectId, id)
+    void this.bases.tidy(projectId, isOpen)
+    // nobody can say what a record that was not read still needs
+    if (!this.board.isLocked(projectId)) void this.sources.sweep(projectId, isOpen)
   }
 
   /** The work is not over, and was not taken off for good */

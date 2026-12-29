@@ -115,6 +115,9 @@ export type Revised =
   | { status: 'invalid'; why: { change: number; reason: string }[] }
   | { status: 'check-failed'; why: string }
 
+/** A `check-failed` whose reason the AI can mend */
+export const LINK_ADDED = 'a link was added'
+
 export interface ReviseInput {
   /** Lowercase, without the dot */
   ext: string

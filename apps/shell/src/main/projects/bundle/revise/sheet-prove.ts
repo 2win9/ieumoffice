@@ -19,6 +19,7 @@ import type { SheetDone, SheetPlan, Wanted } from './sheet-ops'
 import type { SheetSteps } from './sheet-steps'
 import { holdsSomething } from './sheet-view'
 import type { Wrong } from './steps'
+import { LINK_ADDED } from './types'
 import { NotProven } from './write'
 
 const solid = (text: string): string => text.replace(/\s+/g, '')
@@ -137,6 +138,6 @@ export function proveSheets(
   }
   for (const sheet of grid.sheets) proveSheet(sheet, plan.wanted.get(sheet.name)!)
   proveParts(old, file, plan)
-  if (pointsFurther('xlsx', before, after)) throw new NotProven('a link was added')
+  if (pointsFurther('xlsx', before, after)) throw new NotProven(LINK_ADDED)
   return { grid, errors: done ? errorsIn(grid, steps, plan, done) : [] }
 }

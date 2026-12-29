@@ -4,7 +4,7 @@ import {
   type AgentToolCall,
   type ToolExecution,
 } from '@genoffice/agent-core'
-import type { WorkFormat } from '@genoffice/project-store/work-api'
+import type { WorkFormat, WorkStop } from '@genoffice/project-store/work-api'
 import { createWorkQuestions } from './ask'
 import { NOT_MADE_YET, openingMessage, workPrompt, type SiblingDocument } from './brief'
 import { hasBase, NOT_CHANGED_YET } from './brief-change'
@@ -21,6 +21,7 @@ import type {
   RunDocument,
   RunOutcome,
   RunReport,
+  StillMay,
 } from './types'
 import { openWorkLoop, stopped, type WorkAiDeps, type WorkLoop } from './work-loop'
 import { BuildFailed } from './writers/build-failed'
@@ -44,6 +45,7 @@ export interface RunnerDeps extends WorkAiDeps {
   writers: Record<WorkFormat, CreateWriter>
   make: MakeDeps
   baseOf: BaseOf
+  stillMay: StillMay
   reviser: Reviser
 }
 
@@ -78,6 +80,13 @@ interface Writing {
   idle(): Promise<unknown>
   /** The draft on record is the whole one: the changes of a document are taken from it */
   isKept(): boolean
+  /**
+   * Settled before anything a tool found goes to the model. Ends the run and rejects when the
+   * document it changes or copies may not be read any more
+   */
+  look(): Promise<void>
+  /** Why it ended there: nothing that was made counts then */
+  refused(): WorkStop | null
 }
 
 /** The writer of a new document, or the one that changes what is there. Rejects with `Unchangeable` */
@@ -86,13 +95,14 @@ async function writerOf(
   { baseOf, reviser, writers }: RunnerDeps,
   make: MakeDeps,
   report: RunReport,
+  signal: AbortSignal,
 ): Promise<AnyWriter> {
   if (!hasBase(job)) return writers[job.format](make, job.draft)
   const bytes = await baseOf(job)
   if ('cannot' in bytes) throw new Unchangeable(stopOf(bytes.cannot))
   // a copy is written from the document as from any other file
   if (job.how === 'copy' && job.base !== undefined) await report.read(job.base)
-  return openEditor(job, bytes, reviser)
+  return openEditor(job, bytes, reviser, signal)
 }
 
 /** The writer of the document, its draft kept after every part and before every build */
@@ -101,12 +111,14 @@ async function openWriting(
   deps: RunnerDeps,
   report: RunReport,
   loop: WorkLoop,
+  signal: AbortSignal,
 ): Promise<Writing> {
   const { make } = deps
   const running = new Set<Promise<unknown>>()
   let begun = false
   let hasDraft = job.draft !== undefined
   let isKept = true
+  let refused: WorkStop | null = null
   // a draft that cannot be kept costs the next run some work, not this one its new document
   const keep = async () => {
     hasDraft = true
@@ -128,7 +140,7 @@ async function openWriting(
       })
     },
   }
-  const writer = await writerOf(job, deps, making, report)
+  const writer = await writerOf(job, deps, making, report, signal)
   /** No draft at all says of a document that nothing has to change */
   const isToKeep = () =>
     hasBase(job)
@@ -162,6 +174,14 @@ async function openWriting(
     },
     idle: () => Promise.all(running),
     isKept: () => isKept,
+    async look() {
+      const why = hasBase(job) ? await deps.stillMay(job) : null
+      if (!why) return
+      refused ??= stopOf(why)
+      loop.end(stopped(refused))
+      throw new Unchangeable(refused)
+    },
+    refused: () => refused,
   }
 }
 
@@ -180,6 +200,17 @@ async function write(
   })
   // once per document: the answers of an earlier run are all there will be
   const questions = job.answered.length > 0 ? null : createWorkQuestions(askOrPark(loop, report))
+  const answer = (call: AgentToolCall, signal?: AbortSignal) => {
+    if (questions && call.name === ASK_QUESTIONS_TOOL) return questions.executeTool(call, signal)
+    if (writer.tools.some((tool) => tool.name === call.name)) return writing.execute(call, signal)
+    return (
+      reading.execute(call, signal) ?? {
+        output: `Unknown tool: ${call.name}`,
+        isError: true,
+        summary: call.name,
+      }
+    )
+  }
   const skill: AgentSkill = {
     id: 'work-document',
     systemPrompt: workPrompt(job, {
@@ -191,16 +222,11 @@ async function write(
     }),
     tools: [...reading.tools, ...(questions?.tools ?? []), ...writer.tools],
     prepareToolInput: (call) => questions?.prepareToolInput?.(call),
-    executeTool(call, signal) {
-      if (questions && call.name === ASK_QUESTIONS_TOOL) return questions.executeTool(call, signal)
-      if (writer.tools.some((tool) => tool.name === call.name)) return writing.execute(call, signal)
-      return (
-        reading.execute(call, signal) ?? {
-          output: `Unknown tool: ${call.name}`,
-          isError: true,
-          summary: call.name,
-        }
-      )
+    // of every tool: each answer sends the model the whole conversation again
+    async executeTool(call, signal) {
+      const execution = await answer(call, signal)
+      await writing.look()
+      return execution
     },
   }
   const say = loop.begin(skill)
@@ -234,7 +260,7 @@ export function createRunner(deps: RunnerDeps): RunDocument {
       opened = await deps.openReading({ taskId: job.id, projectId: job.projectId })
       if (!opened) loop.end(stopped({ why: 'folder' }))
       else if (!loop.ended()) {
-        writing = await openWriting(job, deps, report, loop)
+        writing = await openWriting(job, deps, report, loop, signal)
         if (!loop.ended()) said = await write(job, deps, report, loop, opened, writing)
       }
     } catch (error) {
@@ -253,7 +279,14 @@ export function createRunner(deps: RunnerDeps): RunDocument {
     } catch {
       // the scope belongs to the run; nothing of the document depends on it
     }
+    const refused = writing?.refused()
+    if (refused) return stopped(refused)
     const made = writing?.writer.made
+    if (made && made !== 'changes' && hasBase(job) && !signal.aborted) {
+      const why = await deps.stillMay(job)
+      // a copy that is made needs its pattern no longer
+      if (why && why !== 'gone') return stopped(stopOf(why))
+    }
     // a file that is there stays, whatever cut the last words short; only the person takes it back
     if (made && !signal.aborted) {
       if (made !== 'changes') return { kind: 'made', file: made, said }

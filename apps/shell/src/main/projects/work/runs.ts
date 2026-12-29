@@ -369,17 +369,16 @@ export class WorkRuns {
     const now = this.entryOf(live)
     if (!now) return
     if (applied.status === 'done') {
-      const { path, made, left } = applied
+      const { path, made, left, reopen } = applied
       const { format, ready } = now.job
-      const document = { path, format, said: ready?.said ?? '', changed: { made, left } }
+      const changed = { made, left }
+      const document = { path, format, said: ready?.said ?? '', changed, ...(reopen && { reopen }) }
       return this.setMade(now, document, !live.halted)
     }
-    const stop =
-      applied.status === 'stop'
-        ? applied.stop
-        : live.halted && stopsReady(live.halted)
-          ? live.halted
-          : null
+    const halted = live.halted && stopsReady(live.halted) ? live.halted : null
+    // the end of the app ends the command, too: that is no failure of the document
+    const isCutShort = halted && applied.status === 'stop' && applied.stop.why === 'failed'
+    const stop = applied.status === 'stop' && !isCutShort ? applied.stop : halted
     if (stop) return this.owner.stop(stop, stop.why === 'folder' ? { projectId } : { id })
     if (applied.status !== 'wait' || !board.advance(now, { type: 'hold' })) return
     this.steps.delete(id)
@@ -392,12 +391,16 @@ export class WorkRuns {
   /** `mayAnswer`: the closing answer may follow when it is the last one */
   private async setMade(
     entry: WorkEntry,
-    document: Pick<Landing, 'format' | 'said'> & { path: string; changed?: ChangedCount },
+    document: Pick<Landing, 'format' | 'said'> & {
+      path: string
+      changed?: ChangedCount
+      reopen?: 'stuck'
+    },
     mayAnswer: boolean,
   ): Promise<void> {
     const { board } = this.deps
     const { projectId, order, job } = entry
-    const { path, format, said, changed } = document
+    const { path, format, said, changed, reopen } = document
     const event: JobEvent = {
       ...{ type: 'made' as const, path, format, at: this.deps.now() },
       ...(changed && { changed }),
@@ -410,6 +413,7 @@ export class WorkRuns {
       drive: board.holdsDrive(entry),
       ...(job.format === 'hwp' && format === 'hwpx' && { asHwpx: true as const }),
       ...(changed && { changed }),
+      ...(reopen && { reopen }),
     }
     await board.keep(projectId, made, ...board.finish(projectId, order.id, mayAnswer))
   }

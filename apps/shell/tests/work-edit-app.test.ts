@@ -1,5 +1,5 @@
 /** Documents changed and copied by the whole work of a project, from the message to the file */
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -622,6 +622,90 @@ describe('a source that changes', () => {
   })
 })
 
+it('forgets what was read for a document that is taken off, not for one that can come back', async () => {
+  const texts = () => {
+    const dir = join(app.userData, 'project-work', app.id, 'sources')
+    return existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.gz')) : []
+  }
+  app.model = async (turn) => {
+    if (!turn.results) return turn.call('project_read', { path: 'budget.md' })
+    await turn.hang()
+  }
+  await app.request([edit()])
+  await app.startPlan()
+  await app.until(() => app.turns.length === 2)
+  await app.work.service.stop(app.id)
+  await app.until(() => app.active === 0)
+  expect(texts()).toHaveLength(1)
+  // [Give up] can be undone until the person leaves
+  await app.work.service.remove(app.id)
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(texts()).toHaveLength(1)
+  await app.work.service.undoRemove(app.id)
+  const [{ id }] = app.documents() as [{ id: string }]
+  await app.work.service.remove(app.id, id)
+  await app.until(() => texts().length === 0)
+})
+
+describe('a document that gets another name while its changes go in', () => {
+  const move = () => renameSync(at('sub/plan.md'), at('sub/new.md'))
+  const tell = async () => {
+    await app.service.moved(at('sub/plan.md'), at('sub/new.md'))
+    await app.work.moved(at('sub/plan.md'), at('sub/new.md'))
+  }
+  const begin = async () => {
+    await app.request([edit()])
+    await app.startPlan()
+    await app.until(isOver)
+  }
+
+  it.each([
+    ['before', 0],
+    // the app tells of it after the file has moved
+    ['a moment after', 300],
+  ])('is found under the new one, which the work hears %s it is missed', async (_when, ms) => {
+    const { revisions } = app.service
+    const { land } = revisions
+    const asked: string[] = []
+    revisions.land = async (ask) => {
+      if (asked.push(ask.path) > 1) return land(ask)
+      move()
+      if (ms === 0) await tell()
+      else setTimeout(() => void tell(), ms)
+      return land(ask)
+    }
+    await begin()
+    expect(asked).toEqual(['sub/plan.md', 'sub/new.md'])
+    expect(app.documents()[0]!.state).toMatchObject({ kind: 'done', path: 'sub/new.md' })
+    expect(app.disk('sub/new.md')).toBe(CHANGED)
+    expect(app.disk('sub/plan.md')).toBeNull()
+  })
+
+  it('is told under the new one when it gets that right after the write', async () => {
+    const { revisions } = app.service
+    const { land } = revisions
+    revisions.land = async (ask) => {
+      const done = await land(ask)
+      move()
+      await tell()
+      return done
+    }
+    await begin()
+    expect(app.documents()[0]!.state).toMatchObject({ kind: 'done', path: 'sub/new.md' })
+  })
+
+  it('stops the work when it is only gone', async () => {
+    const { revisions } = app.service
+    const { land } = revisions
+    revisions.land = async (ask) => {
+      rmSync(at('sub/plan.md'), { force: true })
+      return land(ask)
+    }
+    await begin()
+    expect(app.standing()).toEqual({ 'plan.md': 'stopped: gone' })
+  })
+})
+
 describe('the line above an open document', () => {
   const lines = () => app.work.notices.notices().map(({ tabId, notice }) => [tabId, notice.ai])
   it('says that an AI changes it, then what it changed, until the person answers', async () => {
@@ -650,6 +734,20 @@ describe('the line above an open document', () => {
     expect(await app.work.notices.answer(done.number, 'check')).toBe(true)
     expect(app.shownChanges).toEqual(['sub/plan.md'])
     expect(lines()).toEqual([])
+  })
+
+  it('says when a tab could not open the changed document again', async () => {
+    app.tabs = [{ tabId: 't', path: at('sub/plan.md') }]
+    app.states.set(at('sub/plan.md'), 'clean')
+    app.stuck.add(at('sub/plan.md'))
+    await app.request([edit()])
+    await app.startPlan()
+    await app.until(() => app.happened('made').length === 1)
+    expect(app.disk('sub/plan.md')).toBe(CHANGED)
+    const [line] = app.work.notices.notices()
+    expect(line!.notice).toMatchObject({ ai: 'changed', made: 1, reopen: 'stuck' })
+    // it says nothing of the document, so nothing of it stays
+    expect(app.documents()[0]!.state).not.toHaveProperty('reopen')
   })
 
   it('asks for saving only while that is what the changes wait for', async () => {

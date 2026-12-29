@@ -59,11 +59,12 @@ export class WorkNotices {
   /** The changes got into a document */
   happened(event: WorkEvent): void {
     if (event.kind !== 'made' || !event.changed) return
-    const { projectId, path, changed, job } = event
+    const { projectId, path, changed, job, reopen } = event
     for (const { tabId } of this.showing(projectId, path)) {
       this.changed.delete(tabId)
       if (changed.made === 0) continue
-      const view = { ai: 'changed' as const, made: changed.made, kept: changed.left }
+      const { made, left: kept } = changed
+      const view = { ai: 'changed' as const, made, kept, ...(reopen && { reopen }) }
       const line = { tabId, projectId, id: job.id, path }
       this.changed.set(tabId, { ...line, view: { number: this.next(), ...view } })
     }

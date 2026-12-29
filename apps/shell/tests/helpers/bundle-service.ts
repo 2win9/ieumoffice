@@ -56,6 +56,8 @@ export class ServiceWorld {
   readonly changed: string[] = []
   readonly opened: string[] = []
   readonly reopened: string[] = []
+  /** documents whose tabs do not open them again */
+  readonly stuck = new Set<string>()
   readonly states = new Map<string, OpenState>()
   readonly cloudOnly = new Set<string>()
   readonly sources = new Map<string, string[]>()
@@ -123,6 +125,7 @@ export class ServiceWorld {
       openPathsOf: () => [],
       reopenFile: async (path) => {
         this.reopened.push(path)
+        if (this.stuck.has(path)) return 'stuck'
         return this.states.has(path) ? 'ok' : 'none'
       },
       openDocument: async (path) => this.opened.push(path) > 0,

@@ -1,7 +1,7 @@
 import type { AgentToolCall, AgentToolDef, ToolExecution } from '@genoffice/agent-core'
 import type { CannotChange, WorkStop } from '@genoffice/project-store/work-api'
 import type { Reviser } from '../../bundle/revise/reviser'
-import type { Change, DocumentView, Revised } from '../../bundle/revise/types'
+import { LINK_ADDED, type Change, type DocumentView, type Revised } from '../../bundle/revise/types'
 import { fenced } from '../blocks'
 import { failedStop } from '../stops'
 import type { DocumentJob, DocumentWriter, MadeFile } from '../types'
@@ -156,19 +156,20 @@ interface Gathered {
   bytes: Uint8Array
 }
 
-/** Reads the document before the first model call. Rejects with `Unchangeable` */
+/** Reads the document before the first model call. Rejects with `Unchangeable`. `signal`: of the run */
 export async function openEditor(
   job: Pick<DocumentJob, 'how' | 'format' | 'draft'>,
   base: Uint8Array,
   reviser: Reviser,
+  signal?: AbortSignal,
 ): Promise<EditWriter> {
   const { format } = job
   const view = await reviser.view(format, base)
   if ('refused' in view) throw new Unchangeable(stopOf(view.refused))
-  const revise = (changes: readonly Change[]): Promise<Revised> =>
-    reviser.revise({ ext: format, base, now: base, changes })
+  const revise = (changes: readonly Change[], stop?: AbortSignal): Promise<Revised> =>
+    reviser.revise({ ext: format, base, now: base, changes }, stop)
   const kept = listOf(recordOf(job.draft).changes) as Change[]
-  const again = kept.length > 0 ? await revise(kept) : null
+  const again = kept.length > 0 ? await revise(kept, signal) : null
   // what an earlier run gathered is of no use when it does not fit
   const start: Gathered =
     again?.status === 'ok' ? { changes: kept, bytes: again.after } : { changes: [], bytes: base }
@@ -187,7 +188,7 @@ function editorOf(
   viewFor: (part: ReadPart) => Promise<DocumentView | null>,
   base: Uint8Array,
   start: Gathered,
-  revise: (changes: readonly Change[]) => Promise<Revised>,
+  revise: (changes: readonly Change[], stop?: AbortSignal) => Promise<Revised>,
 ): EditWriter {
   const isCopy = how === 'copy'
   const tools = [READ, changeTool(format === 'xlsx')]
@@ -237,7 +238,8 @@ function editorOf(
     )
     if (news.length > 0 || isOver) {
       const all = [...before, ...news.map((one) => one.change)]
-      const result: Revised = all.length > 0 ? await revise(all) : { status: 'nothing', left: [] }
+      const result: Revised =
+        all.length > 0 ? await revise(all, signal) : { status: 'nothing', left: [] }
       if (signal?.aborted) return refuse('stopped')
       switch (result.status) {
         case 'refused':
@@ -245,7 +247,9 @@ function editorOf(
         case 'check-failed':
           if (++unproven >= MOST_UNPROVEN) throw new BuildFailed(result.why)
           return refuse(
-            'Nothing of this call was kept: the app could not prove that only these places would change. Send fewer changes at once, or say it in another way.',
+            result.why === LINK_ADDED
+              ? 'Nothing of this call was kept: it holds a web address or a link that is not in the document, so send it again without that.'
+              : 'Nothing of this call was kept: the app could not prove that only these places would change. Send fewer changes at once, or say it in another way.',
           )
         case 'invalid': {
           const reasons = result.why.map(({ change: n, reason }) => {

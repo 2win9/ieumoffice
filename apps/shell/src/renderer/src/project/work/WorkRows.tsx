@@ -28,8 +28,9 @@ export interface WorkRowContentProps {
   work: WorkDocument
   /** the file that is being changed, when the project lists it */
   document?: DocumentRow | undefined
-  /** null while AI is off: the lines stay, and nothing can be done from them */
+  /** null: the line stays, and nothing can be done from it while AI is off */
   actions: WorkActions | null
+  aiOn: boolean
   open: (path: string) => void
   /** shows what was changed in the document before and nobody confirmed */
   showChanges: (path: string) => void
@@ -47,7 +48,7 @@ export function WorkRowContent(props: WorkRowContentProps): ReactElement {
   const tx = useWorkText()
   const edit = useEditText()
   const documents = useProjectTabText('documents')
-  const text = stateText(tx, edit, work, actions !== null)
+  const text = stateText(tx, edit, work, props.aiOn)
   const tabIndex = props.reachable ? 0 : -1
   const folder = work.how === 'edit' && base ? folderOf(document?.path ?? base) : ''
 

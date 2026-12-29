@@ -8,6 +8,7 @@ import type { LineEdit, TableSpot } from '../files/lines/types'
 import type { PlaceWhere, TextEdit } from '../files/types'
 import { pointsFurther } from './outside'
 import type { Step } from './steps'
+import { LINK_ADDED } from './types'
 import { asInFile, isMarkdown, linesOf, rowKey, rowsOf, type Line, type OpenDocument } from './view'
 import { changedWords, type ChangedWords } from './words'
 
@@ -78,7 +79,7 @@ export function writeSteps(
   const read = readDocument(ext, written)
   if ('refused' in read) throw new NotProven('the new file cannot be read')
   if (read.tracked) throw new NotProven('the new file has tracked changes')
-  if (pointsFurther(ext, bytes, written)) throw new NotProven('a link was added')
+  if (pointsFurther(ext, bytes, written)) throw new NotProven(LINK_ADDED)
   const now = linesOf(ext, written, read)
   return { bytes: written, lines: now, texts, of: new Proof(document, now, texts).of(steps) }
 }

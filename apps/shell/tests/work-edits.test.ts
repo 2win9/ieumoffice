@@ -227,6 +227,15 @@ describe('a document that is not free', () => {
 })
 
 describe('changes that are made', () => {
+  it('say so when the work on them stopped, for they need no AI any more', async () => {
+    await readyDocument()
+    await world.change(['b=b.docx'])
+    await world.queue.stop({ why: 'person' }, { projectId: 'p' })
+    const stop = { kind: 'stopped', stop: { why: 'person' }, started: true }
+    expect(world.state('a')).toEqual({ ...stop, ready: true })
+    expect(world.state('b')).toEqual(stop)
+  })
+
   it('wait for the document without a place, and go in without a model', async () => {
     await readyDocument()
     expect(waits('a')).toEqual({ how: 'unsaved', ready: true })

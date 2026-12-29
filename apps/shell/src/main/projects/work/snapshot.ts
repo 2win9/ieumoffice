@@ -45,8 +45,10 @@ function stateOf(
       return { kind: 'writing', step: 'thinking', ...steps.get(job.id) }
     case 'asking':
       return { kind: 'asking', count: job.question?.inputs.length ?? 0 }
-    case 'stopped':
-      return { kind: 'stopped', stop: state.stop, started: job.begun }
+    case 'stopped': {
+      const ready = job.ready && { ready: true as const }
+      return { kind: 'stopped', stop: state.stop, started: job.begun, ...ready }
+    }
     case 'done':
       return { ...state }
   }

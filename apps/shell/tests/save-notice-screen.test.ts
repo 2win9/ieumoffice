@@ -61,6 +61,11 @@ describe('what the line above a document an AI changes says', () => {
       'AI가 4곳을 고치고 문서를 다시 열었습니다. 실행 취소 기록은 사라졌지만 여기서 되돌릴 수 있습니다.',
     ])
     expect(ko({ ai: 'changed', made: 3, kept: 1 })[1]).toBe('직접 고치신 1곳은 넣지 않았습니다.')
+    // the tab shows the old text: its person has to know
+    expect(ko({ ai: 'changed', made: 4, kept: 1, reopen: 'stuck' })).toEqual([
+      '파일은 바꿨지만 열린 탭에는 옛 글이 보입니다. 문서를 닫았다가 다시 열어 주세요.',
+      '직접 고치신 1곳은 넣지 않았습니다.',
+    ])
     // the document was not opened again: nothing is said of that
     expect(ko({ ai: 'changed', made: 0, kept: 2 }).join()).not.toContain('다시 열었습니다')
   })

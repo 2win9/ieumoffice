@@ -4,10 +4,8 @@
  * app it has to hear. What is written when, and what may go where, is decided in
  * `projects/work/`.
  */
-import { mkdtemp, rm } from 'node:fs/promises'
 import { statSync } from 'node:fs'
 import { freemem, tmpdir, totalmem } from 'node:os'
-import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import type { AiSettings } from '@genoffice/ai-provider'
 import { sharedSubscriptionStatuses } from '@genoffice/ai-provider/subscription'
@@ -39,6 +37,7 @@ import { ProjectWork } from './projects/work'
 import { registerProjectWorkIpc, type WorkIpcController } from './projects/work/ipc'
 import { createSourceReader } from './projects/work/source-reader'
 import { keepPcAwake, showSystemNotice } from './projects/work/system-signs'
+import { createTempFolders } from './projects/work/temp-folders'
 import type { MakeDeps } from './projects/work/types'
 import { sheetCommand } from './projects/work/writers/sheet-command'
 import { createSlidesWriter } from './projects/work/writers/slides'
@@ -100,18 +99,6 @@ export function freeMemoryMB(platform = process.platform): number {
   return (free + fileBacked + purgeable) / 1024
 }
 
-/** A new folder for `make`. A converter that was just ended may hold it for a moment longer */
-async function withTempDir<T>(make: (dir: string) => Promise<T>): Promise<T> {
-  const dir = await mkdtemp(join(tmpdir(), 'ieumoffice-work-'))
-  try {
-    return await make(dir)
-  } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(
-      (error: unknown) => log('[work] a temporary folder is left', error),
-    )
-  }
-}
-
 /** One after another, whoever asks */
 function createAlone(): <T>(make: () => Promise<T>) => Promise<T> {
   let last: Promise<unknown> = Promise.resolve()
@@ -150,6 +137,9 @@ export class ShellProjectWork {
 
   /** One at a time, whether a document is made or changed */
   private readonly converters: MakeDeps
+  private readonly tempFolders = createTempFolders({ dir: tmpdir(), log })
+  /** Ends the command for changes that go into a document: no run is there any more to stop it */
+  private closing = new AbortController()
 
   constructor(private readonly deps: ShellWorkDeps) {
     this.converters = {
@@ -158,7 +148,7 @@ export class ShellProjectWork {
       // the Word bytes only carry what was written in Markdown
       hangulFromDocx: async (docx, format, signal) =>
         (await hwpCopy.convert(docx, format, 'hangul', signal)).bytes,
-      withTempDir,
+      withTempDir: this.tempFolders.withTempDir,
       alone: createAlone(),
     }
     this.aiSettings = createSettingsReader(deps.aiSettingsPath, deps.readAiSettings)
@@ -266,6 +256,7 @@ export class ShellProjectWork {
     this.isStarted = true
     const { deps } = this
     void this.work.load().then(() => this.tabsChanged())
+    void this.tempFolders.sweep()
     const stopHearingAi = onAiChanged(() => {
       if (!this.isClosed) this.work.connectionsChanged()
     })
@@ -276,7 +267,14 @@ export class ShellProjectWork {
     }
     installWorkClosing({
       remaining: () => this.remaining(),
-      stopForClosing: () => this.work.stopForClosing(),
+      stopForClosing: () => {
+        // told first: what is cut short counts as stopped by the closing
+        const stopped = this.work.stopForClosing()
+        this.closing.abort()
+        // on a Mac the app stays, and the person may go on
+        this.closing = new AbortController()
+        return stopped
+      },
       windows: () => [deps.shellWindow(), ...detachedWindows()],
       ask: async (parent, options) => {
         const { response } = parent
@@ -357,7 +355,11 @@ export class ShellProjectWork {
   }
 
   /** The part of changing a workbook that the bundled command does */
-  readonly runSheet: RunSheet = (...about) => sheetCommand(this.converters)(...about)
+  readonly runSheet: RunSheet = (draft, run, signal) => {
+    const closing = this.closing.signal
+    const ends = signal ? AbortSignal.any([signal, closing]) : closing
+    return sheetCommand(this.converters)(draft, run, ends)
+  }
 
   /** The lines above open documents the work changes */
   get notices(): NoticeSource {
@@ -442,5 +444,6 @@ export class ShellProjectWork {
     this.stopHearing()
     this.awake.end()
     void this.made?.close()
+    this.closing.abort()
   }
 }
