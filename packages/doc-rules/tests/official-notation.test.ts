@@ -235,6 +235,35 @@ describe('budget tables', () => {
     expect(budgetProblems(cells)).toEqual([])
   })
 
+  it('does not check a sum over an amount it cannot read', () => {
+    const head = ['과목', '수량', '단가', '금액']
+    const discount = grid([
+      head,
+      ['간식', '30', '3,000', '90,000'],
+      ['할인', '', '', '△5,000'],
+      ['합계', '', '', '85,000'],
+    ])
+    expect(budgetProblems(discount)).toEqual([])
+    const leading = grid([
+      head,
+      ['합계', '', '', '95,000'],
+      ['간식', '30', '3,000', '90,000'],
+      ['다과', '', '', '5,000(부가세 포함)'],
+    ])
+    expect(budgetProblems(leading)).toEqual([])
+    // only the subtotal over that row is left alone, and an empty cell or a dash is no amount
+    const parts = grid([
+      head,
+      ['강사료', '', '', '별도 협의'],
+      ['간식', '', '', '10,000'],
+      ['소계', '', '', '40,000'],
+      ['여비', '', '', '5,000'],
+      ['예비비', '', '', '-'],
+      ['소계', '', '', '6,000'],
+    ])
+    expect(budgetProblems(parts).map((p) => p.label)).toEqual(['7행 소계 6,000 ≠ 5,000'])
+  })
+
   it('closes each subtotal over the rows since the last one', () => {
     const cells = grid([
       ['과목', '산출 근거', '단가', '금액'],

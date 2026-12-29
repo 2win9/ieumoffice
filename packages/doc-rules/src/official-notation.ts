@@ -360,11 +360,16 @@ function sameSum(amount: number, expected: number): boolean {
 
 export type BudgetProblem = { row: number; label: string }
 
+/** Whether an amount cell says there is no amount: empty or a dash. */
+const isNoAmount = (text: string | undefined): boolean => /^[\s\-–—ㅡ]*$/.test(text ?? '')
+
 /**
  * Rows of a budget table whose amount is not quantity × unit price, and subtotal and total
  * rows that are not the sum of the rows they close. A table qualifies only when one header
- * row names a unit price and an amount column; anything not a plain number is skipped.
+ * row names a unit price and an amount column; anything not a plain number is skipped, and with
+ * it the sums it belongs to (`△5,000`, `협의`): they cannot be checked without it.
  */
+
 export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
   const at = new Map<string, TableCell>()
   for (const cell of cells) at.set(`${cell.row}/${cell.col}`, cell)
@@ -388,6 +393,9 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
   let sinceSubtotal = 0
   let items = 0
   let itemCount = 0
+  // an amount that is no plain number, in the rows since the last subtotal and in all of them
+  let unreadSinceSubtotal = false
+  let unread = false
   // a planned budget puts its 합계 first, under the head; it is checked once the items are read
   let leadingTotal: { row: number; amount: number } | null = null
   for (let row = headRow + 1; row < rows; row++) {
@@ -398,6 +406,7 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
       if (
         amount !== null &&
         itemCount > 0 &&
+        !unreadSinceSubtotal &&
         !sameSum(amount, sinceSubtotal) &&
         !sameSum(sinceSubtotal, amount)
       ) {
@@ -407,6 +416,7 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
         })
       }
       sinceSubtotal = 0
+      unreadSinceSubtotal = false
       continue
     }
     if (TOTAL_RE.test(label)) {
@@ -414,7 +424,13 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
         leadingTotal = { row, amount }
         continue
       }
-      if (amount !== null && itemCount > 0 && !sameSum(amount, items) && !sameSum(items, amount)) {
+      if (
+        amount !== null &&
+        itemCount > 0 &&
+        !unread &&
+        !sameSum(amount, items) &&
+        !sameSum(items, amount)
+      ) {
         out.push({
           row,
           label: `${row + 1}행 합계 ${withCommas(String(amount))} ≠ ${withCommas(String(items))}`,
@@ -422,7 +438,10 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
       }
       continue
     }
-    if (amount === null) continue
+    if (amount === null) {
+      if (!isNoAmount(at.get(`${row}/${amountCol}`)?.text)) unread = unreadSinceSubtotal = true
+      continue
+    }
     sinceSubtotal += amount
     items += amount
     itemCount += 1
@@ -441,6 +460,7 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
   if (
     leadingTotal &&
     itemCount > 0 &&
+    !unread &&
     !sameSum(leadingTotal.amount, items) &&
     !sameSum(items, leadingTotal.amount)
   ) {
