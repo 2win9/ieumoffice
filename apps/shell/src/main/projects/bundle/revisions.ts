@@ -46,6 +46,8 @@ export interface LandAsk {
   changes: readonly Change[]
   /** What the person reads above the changed places */
   summary: string
+  /** Settled before the document or what is kept beside it gets any of the new text */
+  beforeWrite?(): Promise<void>
 }
 
 /** Nothing was written, but for a `done` whose two hashes differ */
@@ -236,6 +238,7 @@ export class Revisions {
       return { answer: doneWith({ made: 0, left: 0, ...hashes }, relPath) }
     }
 
+    await asked.beforeWrite?.()
     const { copies } = this.parts
     const run = await copies.begin(projectId, {
       path: relPath,

@@ -24,7 +24,7 @@ import type {
 } from './types'
 import { openWorkLoop, stopped, type WorkAiDeps, type WorkLoop } from './work-loop'
 import { BuildFailed } from './writers/build-failed'
-import { openEditor, READ_DOCUMENT_TOOL, Unchangeable } from './writers/edit'
+import { openEditor, READ_DOCUMENT_TOOL, stopOf, Unchangeable } from './writers/edit'
 
 /** Model turns for one document (tunable) */
 export const MAX_MODEL_TURNS = 60
@@ -89,7 +89,7 @@ async function writerOf(
 ): Promise<AnyWriter> {
   if (!hasBase(job)) return writers[job.format](make, job.draft)
   const bytes = await baseOf(job)
-  if (!bytes) throw new Unchangeable({ why: 'gone' })
+  if ('cannot' in bytes) throw new Unchangeable(stopOf(bytes.cannot))
   // a copy is written from the document as from any other file
   if (job.how === 'copy' && job.base !== undefined) await report.read(job.base)
   return openEditor(job, bytes, reviser)

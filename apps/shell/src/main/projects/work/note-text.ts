@@ -18,6 +18,9 @@ const WAITS = {
   'same-document': 'waitsSameDocument',
 } as const satisfies Record<WaitsForDocument, string>
 
+/** Words of the app that stand in a plan */
+export const workNoteOf = text
+
 const nameOf = (path: string): string => path.split('/').at(-1) ?? path
 export function workNoteText(lang: Lang, note: WorkNote): string {
   switch (note.note) {

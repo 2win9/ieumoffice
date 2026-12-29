@@ -14,7 +14,7 @@ import {
   withoutUnsavedFiles,
   fileHasUnsavedChanges,
 } from '@genoffice/electron-utils'
-import { aiRunningIn } from '@genoffice/electron-utils/ai-activity'
+import { aiRunningIn, onAiJobsChanged } from '@genoffice/electron-utils/ai-activity'
 import { writeJsonAtomic } from '@genoffice/electron-utils/atomic-write'
 import { onDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import type { Lang } from '@genoffice/i18n'
@@ -33,15 +33,15 @@ import type { BundleGuide } from './projects/bundle/documents'
 import { registerProjectBundleIpc, type BundleIpcController } from './projects/bundle/ipc'
 import { OnSave, type ShownDocument } from './projects/bundle/on-save'
 import { readerOver } from './projects/bundle/reader'
-import { reviserOver } from './projects/bundle/revise/reviser'
-import { createBundleService, type BundleService } from './projects/bundle/service'
+import { reviserOver, type Reviser } from './projects/bundle/revise/reviser'
+import { createBundleService, type BundleService, type ReadFolder } from './projects/bundle/service'
 import { STATE_FILE } from './projects/bundle/state'
 import { WorkerPool } from './projects/bundle/worker-pool'
 import bundleWorkerPath from './projects/bundle/worker?modulePath'
 import type { CachedFileLister, CloudOnlyResolver } from './projects/project-files'
 import type { ProjectWindow } from './projects/project-ipc'
 import { shellRecoveryStore } from './recovery-shell'
-import { SaveNotices } from './save-notices'
+import { SaveNotices, type NoticeSource } from './save-notices'
 import { canonicalPath, type TabManager } from './tab-manager'
 
 export interface ProjectBundlesDeps {
@@ -73,6 +73,12 @@ export interface ProjectBundlesDeps {
   alignMarksChanged(path: string): void
   /** something shown of the project, its shared content among it, may be another thing now */
   projectShownAnew?(projectId: ProjectId): void
+  /** a project's tab asked for its documents, and they were read */
+  documentsRead(projectId: ProjectId, folder: ReadFolder): void
+  /** other shared values go into a document (see `AlignerDeps.aligning`) */
+  aligning(projectId: ProjectId, relPath: string): Promise<() => Promise<void>>
+  /** the lines above documents an AI changes for its project */
+  aiNotices(): NoticeSource
   /** an editor that has the file open all the time closes it, for another to take its place */
   letGoOfFile(path: string): void
 }
@@ -93,7 +99,7 @@ function isFolder(path: string): boolean {
 }
 
 export class ProjectBundles {
-  private made: BundleService | null = null
+  private made: { service: BundleService; reviser: Reviser } | null = null
   private ipc: BundleIpcController | null = null
   private listed: { at: number; projects: { id: ProjectId; root: string }[] } | null = null
   private isStarted = false
@@ -108,7 +114,8 @@ export class ProjectBundles {
 
   constructor(private readonly deps: ProjectBundlesDeps) {
     this.saveNotices = new SaveNotices({
-      onSave: () => this.onSave,
+      // what the person has to decide goes before what is only told
+      sources: () => [...(this.onSave ? [this.onSave] : []), deps.aiNotices()],
       tabs: deps.tabs,
       page: deps.shellPage,
     })
@@ -116,10 +123,15 @@ export class ProjectBundles {
 
   /** Made on first use: it needs the final app data folder */
   get service(): BundleService {
-    return (this.made ??= this.make())
+    return (this.made ??= this.make()).service
   }
 
-  private make(): BundleService {
+  /** Changes documents in the threads that read them */
+  get reviser(): Reviser {
+    return (this.made ??= this.make()).reviser
+  }
+
+  private make(): { service: BundleService; reviser: Reviser } {
     const { deps } = this
     const userData = app.getPath('userData')
     const indexedText = (path: string, { mtimeMs, size }: { mtimeMs: number; size: number }) =>
@@ -127,10 +139,11 @@ export class ProjectBundles {
     const guide = deps.guide()
     const threads = new WorkerPool(bundleWorkerPath)
     const reader = readerOver(threads, { indexedText, log })
+    const reviser = reviserOver(threads, { log })
     const service = createBundleService({
-      guide,
-      reader,
-      reviser: reviserOver(threads, { log }),
+      ...{ guide, reader, reviser },
+      documentsRead: deps.documentsRead,
+      aligning: deps.aligning,
       dataDir: userData,
       statePath: join(userData, STATE_FILE),
       writeState: writeJsonAtomic,
@@ -181,7 +194,7 @@ export class ProjectBundles {
       changed: () => this.saveNotices.update(),
       log,
     })
-    return service
+    return { service, reviser }
   }
 
   // ────────────────────────── what the windows say ──────────────────────────
@@ -260,9 +273,22 @@ export class ProjectBundles {
       if (!this.isClosed) this.projectsShown()
       const shown = this.shownDocuments()
       if (this.isClosed || (!this.made && shown.length === 0)) return
-      void this.service
+      this.service.freed.shown(shown.filter(({ isLoaded }) => isLoaded))
       this.onSave?.shown(shown)
+      this.aiChanged()
     })
+  }
+
+  /** An AI began or ended its work in some window */
+  aiChanged(): void {
+    if (!this.made || this.isClosed) return
+    const atWork = this.shownDocuments().filter(({ path, isLoaded }) => {
+      if (!isLoaded) return false
+      const apart = findDetachedTabByPath(path)
+      const windows = this.deps.tabs()?.webContentsIdsShowing(path) ?? []
+      return [...windows, ...(apart ? [apart.webContents.id] : [])].some(aiRunningIn)
+    })
+    this.service.freed.aiAtWorkIn(atWork.map(({ path }) => path))
   }
 
   /**
@@ -314,12 +340,17 @@ export class ProjectBundles {
 
   /** Once the app is ready and the records of made documents can be read */
   start(): void {
-    this.stopHearing = onDocumentWritten(async ({ path, webContentsId, auto }) => {
+    const stopHearingJobs = onAiJobsChanged(() => this.aiChanged())
+    const stopHearingSaves = onDocumentWritten(async ({ path, webContentsId, auto }) => {
       const tabId = this.deps.tabs()?.tabIdForWebContents(webContentsId) ?? null
       // it may join a project with this save
       await this.service.documentSaved(path)
       this.onSave?.written({ path, tabId, auto })
     })
+    this.stopHearing = () => {
+      stopHearingJobs()
+      stopHearingSaves()
+    }
     this.isStarted = true
     this.tabsChanged()
     const links = documentLinks()
@@ -351,7 +382,7 @@ export class ProjectBundles {
 
   /** The name of a project, or what an AI may see of it, changed */
   projectChanged(projectId: ProjectId): void {
-    this.made?.projectChanged(projectId)
+    this.made?.service.projectChanged(projectId)
   }
 
   /** The window closed, or loads its page anew */
@@ -363,6 +394,6 @@ export class ProjectBundles {
     this.isClosed = true
     this.stopHearing()
     this.onSave?.close()
-    this.made?.close()
+    this.made?.service.close()
   }
 }

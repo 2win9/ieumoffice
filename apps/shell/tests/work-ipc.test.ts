@@ -74,6 +74,8 @@ const ask = async (sender: number, method: Method, args?: unknown) =>
   handlers.get(PROJECT_WORK_CHANNELS[method])!(sender, args)
 const ARGS: Partial<Record<Method, object>> = {
   editPlan: { planId: 'plan', edit: { restore: true } },
+  reflect: { path: 'a.docx' },
+  keepAsIs: { path: 'a.docx' },
   start: { planId: 'plan', mode: 'turn', ask: true },
   question: { id: 'd1' },
   answer: { id: 'd1', answer: { kind: 'skip' } },

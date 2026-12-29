@@ -137,6 +137,8 @@ export function registerProjectWorkIpc(deps: WorkIpcDeps): WorkIpcController {
       return service().open(projectId)
     },
     editPlan: (projectId, raw) => service().editPlan(projectId, id(raw.planId), planEdit(raw.edit)),
+    reflect: (projectId, raw) => service().reflect(projectId, text(raw.path)),
+    keepAsIs: (projectId, raw) => service().keepAsIs(projectId, text(raw.path)),
     start(projectId, raw) {
       const mode = raw.mode === 'turn' || raw.mode === 'together' ? raw.mode : bad()
       return service().start(projectId, { planId: id(raw.planId), mode, ask: flag(raw.ask) })

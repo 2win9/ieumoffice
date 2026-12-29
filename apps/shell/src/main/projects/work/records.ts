@@ -15,7 +15,7 @@ import type {
 } from '@genoffice/project-store/work-api'
 import type { atomicWriteFile } from '../../atomic-write'
 import { isOfNewerApp, readRecord } from './record-shape'
-import type { AnsweredQuestion } from './types'
+import type { AnsweredQuestion, SourceChange } from './types'
 
 /**
  * What this PC keeps of the work of each project: one file per project in the app's data
@@ -33,6 +33,8 @@ const LOAD_AGAIN_MS = 400
 export interface AskedDocument extends PlannedDocument {
   /** What the AI that split the work asks for */
   what: string
+  /** Of an `edit` that only brings in what became different in these */
+  sourceChanges?: SourceChange[]
 }
 
 /** What one message of the person asked for */
@@ -113,6 +115,8 @@ export interface StoredJob extends AskedDocument {
     /** The AI's last words about it */
     said: string
   }
+  /** Its start made the document one the person makes; nobody had decided about it before */
+  takenUp?: true
   /** What the conversation was told that it waits for */
   waited?: WaitsForDocument[]
   madeAt?: number

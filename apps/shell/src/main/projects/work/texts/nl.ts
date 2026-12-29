@@ -26,6 +26,8 @@ export const nl: WorkTexts = {
       'Er is inhoud te herstellen in {name}. Open het document en kies wat je ermee doet, dan gaat de AI verder.',
     waitsSameDocument: '{name} wacht tot ander werk aan hetzelfde document klaar is.',
     answerFailed: 'Het afsluitende antwoord kon niet worden geschreven.',
+    reflectOne: 'Wijzigingen uit {name} overnemen',
+    reflectMany: 'Wijzigingen uit de bronbestanden overnemen: {count}',
   },
   shell: {
     closingMessage: 'De AI schrijft nog documenten.',

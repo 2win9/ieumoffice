@@ -240,7 +240,7 @@ export function runnerOf(
       pptx: noWriter,
     } satisfies Record<WorkFormat, unknown>,
     make,
-    baseOf: async () => null,
+    baseOf: async () => ({ cannot: 'gone' }),
     reviser: reviserOver(new SameThread()),
     ...deps,
   })

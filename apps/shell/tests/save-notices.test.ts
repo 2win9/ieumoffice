@@ -1,6 +1,5 @@
 /** The lines above documents between the watcher, the tab manager and the shell's page */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { OnSave } from '../src/main/projects/bundle/on-save'
 import { SAVE_NOTICE_CHANNELS, type LineRect, type SaveNotice } from '../src/shared/save-notice-api'
 
 const electron = vi.hoisted(() => ({
@@ -54,7 +53,7 @@ beforeEach(() => {
     focusActiveView,
   }
   notices = new SaveNotices({
-    onSave: () => ({ notices: () => open, answer }) as unknown as OnSave,
+    sources: () => [{ notices: () => open, answer }],
     tabs: () => tabs,
     page: () => page as never,
   })

@@ -25,6 +25,8 @@ export const id: WorkTexts = {
       'Ada isi yang bisa dipulihkan di {name}. Buka dokumen dan tentukan pilihan Anda, lalu AI melanjutkan.',
     waitsSameDocument: '{name} menunggu pekerjaan lain pada dokumen yang sama selesai.',
     answerFailed: 'Jawaban penutup tidak dapat ditulis.',
+    reflectOne: 'Terapkan perubahan dari {name}',
+    reflectMany: 'Terapkan perubahan dari file sumber: {count}',
   },
   shell: {
     closingMessage: 'AI masih menulis dokumen.',

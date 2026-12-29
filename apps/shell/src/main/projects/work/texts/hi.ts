@@ -25,6 +25,8 @@ export const hi: WorkTexts = {
     waitsSameDocument:
       '{name} उसी दस्तावेज़ पर चल रहे दूसरे काम के पूरा होने का इंतज़ार कर रहा है।',
     answerFailed: 'आख़िरी जवाब नहीं लिखा जा सका।',
+    reflectOne: '{name} में हुए बदलाव शामिल करें',
+    reflectMany: 'स्रोत फ़ाइलों में हुए बदलाव शामिल करें: {count}',
   },
   shell: {
     closingMessage: 'AI अभी दस्तावेज़ लिख रहा है।',

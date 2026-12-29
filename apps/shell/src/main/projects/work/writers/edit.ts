@@ -123,10 +123,12 @@ const promptOf = (format: DocumentJob['format'], gathered: readonly Change[]): s
 ${FORMATS[format]}${gatheredText(gathered)}`
 
 /** A worker that was lost says nothing about the document */
-const stopOf = (why: CannotChange): WorkStop =>
-  why === 'locked'
+export function stopOf(why: CannotChange): WorkStop {
+  if (why === 'gone') return { why }
+  return why === 'locked'
     ? failedStop('build', 'the document could not be read')
     : { why: 'cannot', cannot: why }
+}
 
 /** What one answer tells again */
 const TOLD_CHANGES = 20

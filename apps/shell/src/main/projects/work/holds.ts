@@ -6,10 +6,12 @@ import type { HeldBy } from './types'
 /**
  * Documents that exist and are not free: somebody has changes in one that are not saved, or
  * another program holds it. Work on one waits without a place until the app says that something
- * changed. Of other programs the app hears nothing, so those are looked at again and again.
+ * changed. Of some of them the app hears nothing, so those are looked at again and again.
  */
 
-/** How long a document another program holds is left alone before it is looked at again (tunable) */
+/** Nobody tells when these are over: another program let go, a recovery copy was decided about */
+const LOOKED_AT: ReadonlySet<WaitsForDocument> = new Set<WaitsForDocument>(['held', 'recovery'])
+/** How long a document one of these keeps is left alone before it is looked at again (tunable) */
 export const HELD_LOOK_MS = 5_000
 /** A disk that does not answer must not keep all other work waiting for longer than this (tunable) */
 export const ASK_LIMIT_MS = 5_000
@@ -130,14 +132,14 @@ export class DocumentHolds {
   }
 
   private watch(): void {
-    if (![...this.reasons.values()].includes('held')) {
+    if (![...this.reasons.values()].some((reason) => LOOKED_AT.has(reason))) {
       this.callOff?.()
       this.callOff = null
       return
     }
     this.callOff ??= this.deps.after(HELD_LOOK_MS, () => {
       this.callOff = null
-      this.askAgain((reason) => reason === 'held')
+      this.askAgain((reason) => LOOKED_AT.has(reason))
     })
   }
 }

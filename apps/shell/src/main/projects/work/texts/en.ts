@@ -26,6 +26,8 @@ export const en = {
       'There is content to recover in {name}. Open the document and decide about it, and the AI goes on.',
     waitsSameDocument: '{name} waits until other work on the same document is finished.',
     answerFailed: 'The closing answer could not be written.',
+    reflectOne: 'Bring in what changed in {name}',
+    reflectMany: 'Bring in what changed in the files it was written from: {count}',
   },
   shell: {
     closingMessage: 'The AI is still writing documents.',

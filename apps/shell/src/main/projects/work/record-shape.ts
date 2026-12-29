@@ -51,6 +51,14 @@ const asked = {
   how: maybe(oneOf('new', 'edit', 'copy')),
   base: maybe(isText),
   summary: maybe(isText),
+  sourceChanges: maybe(
+    listOf(
+      shape({
+        ...{ path: isText, difference: isText },
+        now: maybe(shape({ hash: isText, version: shape({ mtimeMs: isNumber, size: isNumber }) })),
+      }),
+    ),
+  ),
 }
 /** One to change or to copy is nothing without the document it is made from */
 const hasItsBase: Fits = (value) =>
@@ -146,6 +154,7 @@ const isJobShape = shape({
   madeAt: maybe(isNumber),
   landing: maybe(shape({ name: isText, format: isFormat, hash: isText, said: isText })),
   ready: maybe(shape({ said: isText })),
+  takenUp: maybe(isTrue),
   waited: maybe(listOf(isWait)),
 })
 

@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PROJECT_WORK_CHANNELS, PROJECT_WORK_EVENTS } from '@genoffice/project-store/work-api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { reviserOver } from '../src/main/projects/bundle/revise/reviser'
+import { SameThread } from './helpers/bundle-reader'
 import { settingsFor, WorkApp, writes } from './helpers/work-app'
 import { untilStopped } from './helpers/work-fakes'
 
@@ -75,6 +77,9 @@ beforeEach(async () => {
     projects: () => app as never,
     projectIpc: () => null,
     bundles: () => app.service,
+    reviser: () => reviserOver(new SameThread()),
+    index: () => null,
+    noticesChanged: () => {},
     placer: {
       write: async (at: { root: string }, name: string, bytes: Uint8Array) => {
         const path = join(at.root, name)

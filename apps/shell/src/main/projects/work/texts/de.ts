@@ -27,6 +27,8 @@ export const de: WorkTexts = {
       'In {name} gibt es Inhalte zum Wiederherstellen. Öffnen Sie das Dokument und entscheiden Sie darüber, dann macht die KI weiter.',
     waitsSameDocument: '{name} wartet, bis eine andere Arbeit am selben Dokument fertig ist.',
     answerFailed: 'Die abschließende Antwort konnte nicht geschrieben werden.',
+    reflectOne: 'Änderungen aus {name} übernehmen',
+    reflectMany: 'Änderungen aus den Quelldateien übernehmen: {count}',
   },
   shell: {
     closingMessage: 'Die KI schreibt noch an Dokumenten.',

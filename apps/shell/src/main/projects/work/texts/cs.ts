@@ -25,6 +25,8 @@ export const cs: WorkTexts = {
       'V dokumentu „{name}“ je obsah k obnovení. Otevřete ho a rozhodněte, co s ním, a AI bude pokračovat.',
     waitsSameDocument: 'Dokument „{name}“ čeká, až skončí jiná práce na stejném dokumentu.',
     answerFailed: 'Závěrečnou odpověď se nepodařilo napsat.',
+    reflectOne: 'Promítnout změny ze souboru {name}',
+    reflectMany: 'Promítnout změny ze zdrojových souborů: {count}',
   },
   shell: {
     closingMessage: 'AI ještě píše dokumenty.',

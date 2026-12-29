@@ -7979,6 +7979,7 @@ function trackProjectContents(contents: WebContents): void {
     projectBundles.forget(id)
     projectWork.forget(id)
     forgetAiRun(id)
+    projectBundles.aiChanged()
   })
   contents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return
@@ -7987,6 +7988,7 @@ function trackProjectContents(contents: WebContents): void {
     projectBundles.forget(id)
     projectWork.forget(id)
     forgetAiRun(id)
+    projectBundles.aiChanged()
   })
 }
 
@@ -8023,7 +8025,7 @@ const projectWorkspace = createProjectWorkspace({
 })
 
 /** The projects' linked documents: the shared content, aligning, taking back */
-const projectBundles = new ProjectBundles({
+const projectBundles: ProjectBundles = new ProjectBundles({
   guide: () => projectFolderServices().guide,
   scopes: () => projectFolderServices().scopes,
   settingsPath: APP_SETTINGS_PATH,
@@ -8047,16 +8049,21 @@ const projectBundles = new ProjectBundles({
   alignMarksChanged: (path) => projectFolderIpc?.alignMarksChanged(path),
   letGoOfFile: letGoOfDeckFile,
   projectShownAnew: (projectId) => projectWork.sharedChanged(projectId),
+  documentsRead: (projectId, folder) => projectWork.documentsRead(projectId, folder),
+  aligning: (projectId, path) => projectWork.aligning(projectId, path),
+  aiNotices: () => projectWork.notices,
 })
 
 /** The documents a person handed to the AI in a project */
-const projectWork = new ShellProjectWork({
+const projectWork: ShellProjectWork = new ShellProjectWork({
   settingsPath: APP_SETTINGS_PATH,
   aiSettingsPath: () => join(app.getPath('userData'), 'ai-settings.json'),
   readAiSettings: () => readStoredAiSettings(),
   projects: () => projectFolderServices(),
   projectIpc: () => projectFolderIpc,
   bundles: () => projectBundles.service,
+  reviser: () => projectBundles.reviser,
+  index: () => (ensureFileIndexer() ? fileIndexStore : null),
   placer: newDocuments,
   files: projectFileLister,
   resolveCloudOnly: projectListCloudOnly,
@@ -8079,6 +8086,7 @@ const projectWork = new ShellProjectWork({
   track: trackProjectContents,
   send: sendToContents,
   quitIsOff: () => resetSheetsShuttingDown(),
+  noticesChanged: () => projectBundles.saveNotices.update(),
   language: () => currentLang(),
 })
 
@@ -8144,6 +8152,7 @@ function registerProjectFolderChannels(): void {
     },
     noteRun: (sender, active) => {
       noteAiRun(sender, active)
+      projectBundles.aiChanged()
       if (!active) projectWork.runEnded()
     },
     firstChatOf: (projectId) => projectWork.firstChat(projectId),

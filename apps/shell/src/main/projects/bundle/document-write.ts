@@ -11,7 +11,10 @@ import { standing, type StandingAsk, type StandingDeps } from './standing'
  */
 
 export type WriterDeps = StandingDeps &
-  Pick<AlignerDeps, 'openPathsOf' | 'reopenFile' | 'noteWritten' | 'log' | 'writeFile'> & {
+  Pick<
+    AlignerDeps,
+    'openPathsOf' | 'reopenFile' | 'noteWritten' | 'aligning' | 'log' | 'writeFile'
+  > & {
     reader: Pick<AlignerDeps['reader'], 'hashOf'>
   }
 
@@ -105,9 +108,35 @@ export class DocumentWriter {
 
   /**
    * Puts `next` in place of the document, which has to hold `was` and to be allowed until the
-   * moment before. Call it inside `locked`. Never rejects.
+   * moment before. Call it inside `locked`. Never rejects. `isAligning`: only shared values are
+   * other ones then, which no AI chose and no person wrote.
    */
   async replace(
+    ask: StandingAsk,
+    was: string,
+    next: { bytes: Uint8Array; hash: string },
+    isAligning = false,
+  ): Promise<Replaced> {
+    const follow = isAligning ? await this.aligning(ask) : null
+    const replaced = await this.put(ask, was, next)
+    if (replaced.written) {
+      await follow?.().catch((error: unknown) => {
+        this.deps.log('[bundle] an aligned document could not be followed', error)
+      })
+    }
+    return replaced
+  }
+
+  private async aligning({ projectId, document }: StandingAsk) {
+    try {
+      return await this.deps.aligning?.(projectId, document.relPath)
+    } catch (error) {
+      this.deps.log('[bundle] nobody hears of an aligned document', error)
+      return null
+    }
+  }
+
+  private async put(
     ask: StandingAsk,
     was: string,
     next: { bytes: Uint8Array; hash: string },

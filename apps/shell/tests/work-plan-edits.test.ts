@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { setAppChoiceSource } from '@genoffice/electron-utils/app-choice'
 import type { RequestedDocument } from '@genoffice/project-store/work-api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DocumentJob } from '../src/main/projects/work/types'
-import { WorkApp } from './helpers/work-app'
+import type { LandAsk } from '../src/main/projects/bundle/revisions'
+import { landed, WorkApp } from './helpers/work-app'
 import { edits } from './work-world'
 
 let app: WorkApp
@@ -176,8 +176,7 @@ describe('a document that cannot be changed', () => {
   })
 
   it('that cannot be moved stays where it is', async () => {
-    await app.work.close()
-    await app.launch({ toMade: async () => ({ status: 'unwritable' }) })
+    app.setRoles = async () => ({ status: 'unwritable' })
     app.references.add('report.docx')
     await app.request([edit('report.docx')])
     const { plan, failed } = await change({ move: 'report.docx' })
@@ -229,7 +228,10 @@ describe('changes that are made when the app starts again', () => {
   const job = (more = {}) => ({
     ...{ ...edits(['a=sub/plan.md']).documents[0]!, format: 'md', place: 0, ai: null },
     ...{ state: { kind: 'waiting' }, begun: true, answered: [], read: [] },
-    ...{ draft: ['the changes'], ready: { said: 'It is a buffet now.' } },
+    ...{
+      draft: { changes: [{ at: 2, text: 'A buffet.' }] },
+      ready: { said: 'It is a buffet now.' },
+    },
     ...more,
   })
   const launchWith = async (jobs: object[]) => {
@@ -252,17 +254,19 @@ describe('changes that are made when the app starts again', () => {
   }
 
   it('go in without an AI, and the chats hear of it', async () => {
-    const applied: DocumentJob[] = []
-    app.apply = async (given) => {
-      applied.push(given)
-      return { status: 'done', path: 'sub/plan.md', made: 4, left: 1 }
+    const asks: LandAsk[] = []
+    app.land = async (ask) => {
+      asks.push(ask)
+      return landed('sub/plan.md', 4, 1)
     }
     await launchWith([job()])
     expect(app.standing()).toEqual({ 'plan.md': 'stopped: app-closed' })
     app.isAiOn = false
     expect(await app.work.service.resume(app.id)).toEqual({ status: 'ok' })
     await app.until(() => app.standing()['plan.md'] === 'done')
-    expect(applied).toMatchObject([{ base: 'sub/plan.md', draft: ['the changes'] }])
+    expect(asks).toMatchObject([
+      { path: 'sub/plan.md', workId: 'a', changes: [{ at: 2, text: 'A buffet.' }] },
+    ])
     await app.untilNotes(1)
     const [note] = await app.notes()
     expect(note).toEqual({ note: 'changed', id: 'a', path: 'sub/plan.md', made: 4, left: 1 })
@@ -293,10 +297,7 @@ describe('changes that are made when the app starts again', () => {
 
   it('wait with a line in the chat, and go in when the document is saved', async () => {
     let isSaved = false
-    app.apply = async () =>
-      isSaved
-        ? { status: 'done', path: 'sub/plan.md', made: 0, left: 0 }
-        : { status: 'wait', for: 'unsaved' }
+    app.land = async () => (isSaved ? landed('sub/plan.md', 0) : { status: 'wait', for: 'unsaved' })
     await launchWith([job()])
     await app.work.service.resume(app.id)
     await app.untilNotes(1)

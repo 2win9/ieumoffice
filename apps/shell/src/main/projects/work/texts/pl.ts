@@ -24,6 +24,8 @@ export const pl: WorkTexts = {
       'W pliku {name} jest treść do odzyskania. Otwórz dokument i zdecyduj, co z nią zrobić, a AI będzie kontynuować.',
     waitsSameDocument: '{name} czeka na zakończenie innej pracy nad tym samym dokumentem.',
     answerFailed: 'Nie udało się napisać odpowiedzi końcowej.',
+    reflectOne: 'Uwzględnij zmiany z pliku {name}',
+    reflectMany: 'Uwzględnij zmiany z plików źródłowych: {count}',
   },
   shell: {
     closingMessage: 'AI nadal pisze dokumenty.',
