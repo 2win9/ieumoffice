@@ -24,6 +24,7 @@ import type { FileIndexStore } from './file-index/store'
 import type { KbRunScopes, ScopeOwner } from './knowledge-base'
 import type { CliRunner } from './mcp/cli-runner'
 import type { Reviser } from './projects/bundle/revise/reviser'
+import type { RunSheet } from './projects/bundle/revise/sheet-ops'
 import type { BundleService, ReadFolder } from './projects/bundle/service'
 import type { ProjectChatStore } from './projects/chat-store'
 import type { HandedDocument } from './projects/overview'
@@ -39,6 +40,7 @@ import { registerProjectWorkIpc, type WorkIpcController } from './projects/work/
 import { createSourceReader } from './projects/work/source-reader'
 import { keepPcAwake, showSystemNotice } from './projects/work/system-signs'
 import type { MakeDeps } from './projects/work/types'
+import { sheetCommand } from './projects/work/writers/sheet-command'
 import { createSlidesWriter } from './projects/work/writers/slides'
 import { createTextWriter } from './projects/work/writers/text'
 import { createWorkbookWriter } from './projects/work/writers/workbook'
@@ -350,6 +352,9 @@ export class ShellProjectWork {
       filePath && !tabs!.isTabUnloaded(id) ? [{ tabId: id, path: filePath }] : [],
     )
   }
+
+  /** The part of changing a workbook that the bundled command does */
+  readonly runSheet: RunSheet = (...about) => sheetCommand(this.converters)(...about)
 
   /** The lines above open documents the work changes */
   get notices(): NoticeSource {

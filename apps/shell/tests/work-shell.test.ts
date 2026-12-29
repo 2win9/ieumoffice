@@ -298,6 +298,7 @@ describe('index.ts (read as text: it needs a running Electron)', () => {
     expect(bundles).toContain('projectWork.documentsRead(projectId, folder)')
     expect(bundles).toContain('projectWork.aligning(projectId, path)')
     expect(bundles).toContain('aiNotices: () => projectWork.notices')
+    expect(bundles).toContain('projectWork.runSheet(')
     const work = between('new ShellProjectWork({', '\n})')
     expect(work).toContain('reviser: () => projectBundles.reviser')
     expect(work).toContain('noticesChanged: () => projectBundles.saveNotices.update()')

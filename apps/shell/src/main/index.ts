@@ -8052,6 +8052,7 @@ const projectBundles: ProjectBundles = new ProjectBundles({
   documentsRead: (projectId, folder) => projectWork.documentsRead(projectId, folder),
   aligning: (projectId, path) => projectWork.aligning(projectId, path),
   aiNotices: () => projectWork.notices,
+  runSheet: (...about) => projectWork.runSheet(...about),
 })
 
 /** The documents a person handed to the AI in a project */

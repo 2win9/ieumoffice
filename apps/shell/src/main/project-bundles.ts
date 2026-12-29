@@ -34,6 +34,7 @@ import { registerProjectBundleIpc, type BundleIpcController } from './projects/b
 import { OnSave, type ShownDocument } from './projects/bundle/on-save'
 import { readerOver } from './projects/bundle/reader'
 import { reviserOver, type Reviser } from './projects/bundle/revise/reviser'
+import type { RunSheet } from './projects/bundle/revise/sheet-ops'
 import { createBundleService, type BundleService, type ReadFolder } from './projects/bundle/service'
 import { STATE_FILE } from './projects/bundle/state'
 import { WorkerPool } from './projects/bundle/worker-pool'
@@ -79,6 +80,8 @@ export interface ProjectBundlesDeps {
   aligning(projectId: ProjectId, relPath: string): Promise<() => Promise<void>>
   /** the lines above documents an AI changes for its project */
   aiNotices(): NoticeSource
+  /** the bundled command, for the formulas, empty cells and rows of workbooks */
+  runSheet: RunSheet
   /** an editor that has the file open all the time closes it, for another to take its place */
   letGoOfFile(path: string): void
 }
@@ -139,7 +142,7 @@ export class ProjectBundles {
     const guide = deps.guide()
     const threads = new WorkerPool(bundleWorkerPath)
     const reader = readerOver(threads, { indexedText, log })
-    const reviser = reviserOver(threads, { log })
+    const reviser = reviserOver(threads, { log, runSheet: deps.runSheet })
     const service = createBundleService({
       ...{ guide, reader, reviser },
       documentsRead: deps.documentsRead,

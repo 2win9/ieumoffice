@@ -1,10 +1,14 @@
 /** Documents changed and copied by the whole work of a project, from the message to the file */
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { xlsxSidecarPath } from '../../../packages/cli/src/resources'
 import { createDriveRunGuard } from '../src/main/drive/drive-consent'
+import { sheetCommand } from '../src/main/projects/work/writers/sheet-command'
+import { changed, held } from './helpers/bundle-sheet-command'
 import { settingsFor, WorkApp, writes, type Turn } from './helpers/work-app'
+import { commandDeps, realCommand } from './work-command-double'
 
 const PLAN = '# Plan\n\nLunch is a box.\n\nWe meet at Town Hall.\n'
 const CHANGED = PLAN.replace('We meet at Town Hall.', 'changed')
@@ -147,13 +151,53 @@ describe('three documents of which one is not saved', () => {
   })
 })
 
+describe.skipIf(!xlsxSidecarPath())('a real workbook, with the real command', () => {
+  it('gets rows, formulas and values; a cell the person wrote waits for a press', async () => {
+    const budget = readFileSync(join(import.meta.dirname, 'fixtures', 'budget.xlsx'))
+    app.runSheet = sheetCommand(commandDeps(realCommand()).deps)
+    app.write('budget.xlsx', budget)
+    const sheet = '예산'
+    const [before] = [held(new Uint8Array(budget))[sheet]!]
+    const changes = [
+      { sheet, cell: 'C3', value: 7 },
+      { sheet, cell: 'C4', value: 9 },
+      { sheet, cell: 'H9', value: '=C3+1' },
+    ]
+    let isTyped = false
+    app.model = (turn) => {
+      if (!turn.results) return turn.call('read_document', {})
+      if (!turn.results[0]!.includes('(Sheets: ')) return turn.say('다 고쳤습니다.')
+      // the person saves another number meanwhile
+      if (!isTyped) app.write('budget.xlsx', typed)
+      isTyped = true
+      return turn.call('change_document', { changes, done: true })
+    }
+    const own = await changed(new Uint8Array(budget), [{ sheet, cell: 'C4', value: 5 }], {
+      command: { run: app.runSheet },
+    })
+    const typed = own.after
+    await app.request([edit('budget.xlsx')])
+    await app.startPlan()
+    await app.until(isOver, 60_000)
+    expect(app.documents()[0]!.state).toMatchObject({ changed: { made: 2, left: 1 } })
+    const cells = () => held(new Uint8Array(readFileSync(at('budget.xlsx'))))[sheet]!
+    expect(before.C4).not.toBe('5')
+    expect(cells()).toMatchObject({ C3: '7', C4: '5', H9: '=C3+1 → 8' })
+    const [run] = (await app.service.changes(app.id, 'budget.xlsx'))!.runs
+    const left = run!.byAi!.left[0]!
+    expect(await app.service.takeLeft(app.id, 'budget.xlsx', run!.id, left.id)).toEqual({
+      status: 'ok',
+    })
+    expect(cells()).toMatchObject({ C3: '7', C4: '9', H9: '=C3+1 → 8' })
+  }, 120_000)
+})
+
 describe('an app that is gone in the middle', () => {
   /** Nothing after `isThere` happens any more; then the app starts again and the person goes on */
   const crashAt = async (isThere: () => boolean) => {
     await app.request([edit()])
     await app.startPlan()
     await app.until(isThere)
-    app.isAiOn = true
     await app.launch()
     app.hasRealDocuments = true
     expect(app.standing()).toEqual({ 'plan.md': 'stopped: app-closed' })
@@ -197,13 +241,26 @@ describe('an app that is gone in the middle', () => {
     )
   })
 
+  it('with changes gathered shows no model what the person hid since', async () => {
+    app.model = (turn) => {
+      if (turn.results?.[0]?.startsWith('Kept')) return turn.hang()
+      if (!turn.results?.[0]?.includes('(Lines ')) return changes(turn)
+      return turn.call('change_document', { changes: [{ at: 1, text: '# The plan' }] })
+    }
+    await crashAt(() => app.turns.length === 3 && app.active === 1)
+    const mark = '<span class="redact-span" data-redaction="" data-label="Place">Town Hall</span>'
+    writeFileSync(at('sub/plan.md'), PLAN.replace('Town Hall', mark))
+    app.model = changes
+    await app.work.service.resume(app.id)
+    await app.until(() => app.standing()['plan.md'] === 'stopped: cannot')
+    expect(app.turns).toHaveLength(3)
+  })
+
   it('before the changes are in puts them in without a model', async () => {
     let isAsked = false
-    app.beforeReplace = () => {}
-    const { land } = app.service.revisions
+    // the next start has a service of its own
     app.service.revisions.land = () => ((isAsked = true), never())
     await crashAt(() => isAsked)
-    app.service.revisions.land ??= land
     expect(await goOn()).toBe(0)
   })
 
@@ -241,9 +298,7 @@ describe('a document nobody had decided about', () => {
   it('is one the person makes from the start on, and undecided again when they take it off', async () => {
     app.model = never
     await app.request([edit()])
-    expect(app.bundlePath && existsSync(app.bundlePath()) ? entry('sub/plan.md') : undefined).toBe(
-      undefined,
-    )
+    expect(existsSync(app.bundlePath())).toBe(false)
     await app.startPlan()
     expect(entry('sub/plan.md')).toMatchObject({ role: 'made' })
     await app.until(() => app.turns.length === 1)

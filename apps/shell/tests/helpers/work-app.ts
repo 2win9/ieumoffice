@@ -32,11 +32,11 @@ import { ProjectWork, type ProjectWorkDeps } from '../../src/main/projects/work'
 import type { WorkEvent } from '../../src/main/projects/work/events'
 import { createTextWriter } from '../../src/main/projects/work/writers/text'
 import { reviserOver } from '../../src/main/projects/bundle/revise/reviser'
+import type { RunSheet } from '../../src/main/projects/bundle/revise/sheet-ops'
 import type { LandAsk, Landed } from '../../src/main/projects/bundle/revisions'
 import type { BundleService } from '../../src/main/projects/bundle/service'
 import type { FileVersion } from '../../src/main/projects/bundle/types'
 import type { OpenTab } from '../../src/main/projects/work/notices'
-import { SameThread } from './bundle-reader'
 import { ServiceWorld } from './bundle-service'
 import { fakeMake, texts } from './work-fakes'
 
@@ -110,6 +110,8 @@ export class WorkApp extends ServiceWorld {
     for (const { path } of documents) this.references.delete(path)
     return { status: 'ok' }
   }
+  /** The bundled command that changes workbooks */
+  runSheet: RunSheet = async () => ({ problem: 'there is no command' })
   /** What the search index has: every file as it is now, but for these */
   unindexed = new Set<string>()
   extractor = 1
@@ -128,7 +130,9 @@ export class WorkApp extends ServiceWorld {
 
   /** The app begins anew over what is on disk */
   async launch(extra: Partial<ProjectWorkDeps> = {}): Promise<void> {
+    const reviser = reviserOver(this.thread, { runSheet: (...about) => this.runSheet(...about) })
     this.start({
+      reviser,
       documentsRead: (id, folder) => void this.work.documentsRead(id, folder),
       aligning: (id, path) => this.work.aligning(id, path),
     })
@@ -177,7 +181,7 @@ export class WorkApp extends ServiceWorld {
         hwp: createTextWriter('hwp'),
       },
       make: fakeMake(),
-      reviser: reviserOver(new SameThread()),
+      reviser,
       sourceReader: {
         extractor: this.extractor,
         indexed: (path, version) => {

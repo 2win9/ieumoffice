@@ -34,9 +34,15 @@ export class Bases {
   constructor(private readonly deps: BasesDeps) {}
 
   readonly baseOf: BaseOf = async (job) => {
+    const { projectId, base, how } = job
+    const root = this.deps.rootOf(projectId)
+    if (root === null || base === undefined) return { cannot: 'gone' }
+    // of every run: what the person hid meanwhile is still to be read in the bytes of before
+    const why = await this.deps.mayChange(root, base, how === 'copy' ? 'copy' : 'edit')
+    if (why) return { cannot: why }
     // without changes that belong to them, the bytes of now are the better ones
     const kept = changesIn(job.draft).length > 0 ? await this.kept(job) : null
-    return kept ?? (await this.begin(job))
+    return kept ?? (await this.begin(job, root, base))
   }
 
   /** null when they are not there any more */
@@ -47,12 +53,8 @@ export class Bases {
     )
   }
 
-  private async begin(job: DocumentJob): ReturnType<BaseOf> {
-    const { projectId, id, base, how } = job
-    const root = this.deps.rootOf(projectId)
-    if (root === null || base === undefined) return { cannot: 'gone' }
-    const why = await this.deps.mayChange(root, base, how === 'copy' ? 'copy' : 'edit')
-    if (why) return { cannot: why }
+  private async begin(job: Named, root: string, base: string): ReturnType<BaseOf> {
+    const { projectId, id } = job
     const path = await pathOnDisk(root, base)
     if (path === null) return { cannot: 'gone' }
     const read = await readDocumentFile(path)
