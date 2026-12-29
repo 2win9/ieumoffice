@@ -8047,6 +8047,7 @@ const projectBundles = new ProjectBundles({
   alignMarksChanged: (path) => projectFolderIpc?.alignMarksChanged(path),
   letGoOfFile: letGoOfDeckFile,
   projectShownAnew: (projectId) => projectWork.sharedChanged(projectId),
+  changesConfirmed: (projectId, path) => projectWork.changesConfirmed(projectId, path),
 })
 
 /** The documents a person handed to the AI in a project */

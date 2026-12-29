@@ -403,6 +403,13 @@ export interface ProjectWorkApi {
      * `failed`: the document could not be moved
      */
   ): Promise<{ plan: WorkPlan | null; invalid?: true; gone?: true; failed?: true }>
+  /**
+   * Makes a plan to bring what changed in its sources into this `stale` document, without a
+   * model. `ok`: the plan waits for [Start]
+   */
+  reflect(args: ProjectIdArgs & { path: string }): Promise<WorkStart>
+  /** A `stale` document stays as it is: its sources count as they are now */
+  keepAsIs(args: ProjectIdArgs & { path: string }): Promise<BundleDone>
   /** The person pressed [Start] */
   start(args: ProjectIdArgs & { planId: string; mode: WorkMode; ask: boolean }): Promise<WorkStart>
   discardPlan(args: ProjectIdArgs): Promise<void>
@@ -461,6 +468,8 @@ export const PROJECT_WORK_EVENTS = {
 export const PROJECT_WORK_CHANNELS = {
   open: 'projectWork:open',
   editPlan: 'projectWork:editPlan',
+  reflect: 'projectWork:reflect',
+  keepAsIs: 'projectWork:keepAsIs',
   start: 'projectWork:start',
   discardPlan: 'projectWork:discardPlan',
   stop: 'projectWork:stop',

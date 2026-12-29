@@ -187,6 +187,7 @@ export function fakeBundleBridge(first: BundleSnapshot = snapshotOf()) {
     forgetKept: ok() as ReturnType<typeof vi.fn>,
     setShort: saved() as ReturnType<typeof vi.fn>,
     changes: vi.fn<ProjectBundleApi['changes']>(async () => null),
+    takeLeft: vi.fn<ProjectBundleApi['takeLeft']>(async () => ({ status: 'ok' })),
     confirmChanges: ok() as ReturnType<typeof vi.fn>,
     revert: vi.fn<ProjectBundleApi['revert']>(async () => ({ status: 'ok' })),
     undoRevert: vi.fn<ProjectBundleApi['undoRevert']>(async () => ({ status: 'ok' })),

@@ -16,7 +16,7 @@ export const ko = {
   startsBehind: '지금 쓰는 문서 다음에 시작',
   startsNth: '{place}번째로 시작',
   startsAfter: '{names}이(가) 끝난 뒤',
-  answersAfter: '문서를 다 쓴 뒤 AI가 답을 한 번 더 씁니다.',
+  answersAfter: '문서를 모두 마친 뒤 AI가 답을 한 번 더 씁니다.',
   noAsk: '이 프로젝트에서는 묻지 않고 시작',
   noAskHint: '다음부터 이 화면을 건너뜁니다. 설정에서 되돌릴 수 있습니다.',
   order: '문서를 쓰는 순서',
@@ -94,7 +94,7 @@ export const ko = {
 
   stopGone: '문서가 없어졌거나 앱 밖에서 옮겨졌습니다',
   cannotNow: '지금 상태로는 고칠 수 없는 문서입니다',
-  cannotReference: '지금은 참고 자료라 고치지 않습니다',
+  cannotReference: '참고 자료라 고치지 않습니다',
   cannotTracked:
     '변경 내용 추적이 켜져 있거나 기록이 남아 있습니다. 변경 내용을 정리하고 추적을 꺼 주세요',
   cannotHides: '가린 곳이 있어 고치지 않습니다',

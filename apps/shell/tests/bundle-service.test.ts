@@ -728,11 +728,36 @@ describe('a document an AI was asked to change', () => {
     expect(await revisions.land(ask)).toMatchObject({ status: 'done', made: 2, left: 0 })
     expect(textsIn(relPath)).toEqual([LINES[0], '점심은 뷔페입니다', LINES[2], '컵을 가져오세요'])
     expect((await world.snapshot()).made).toMatchObject([
-      { changed: 2, state: { kind: 'changed', count: 2 } },
+      {
+        changed: 2,
+        state: { kind: 'changed', count: 2 },
+        byAi: { summary: '식사를 뷔페로', left: 0, onlyLeft: false },
+      },
     ])
     expect(world.service.lastCounts()).toEqual({ [world.id]: { old: 0, unconfirmed: 1 } })
     expect(await world.service.revert(world.id, relPath, false)).toEqual({ status: 'ok' })
     expect(readFileSync(path)).toEqual(base)
+  })
+
+  it('are news until the person checked them, also when all of them were left', async () => {
+    const relPath = 'a.md'
+    const path = world.write(relPath, LINES.join('\n\n'))
+    await world.add()
+    await world.make(relPath)
+    const base = readFileSync(path)
+    writeFileSync(path, base.toString().replace(LINES[1]!, 'Mine now'))
+    const ask = {
+      ...{ projectId: world.id, path: relPath, workId: 'w1', base },
+      ...{ summary: 'A buffet', changes: [{ at: 2, text: 'A buffet' }] },
+    }
+    expect(await world.service.revisions.land(ask)).toMatchObject({ left: 1 })
+    expect((await world.snapshot()).made).toMatchObject([
+      { changed: 1, byAi: { summary: 'A buffet', left: 1, onlyLeft: true } },
+    ])
+    expect(world.confirmed).toEqual([])
+    saved(await world.service.confirmChanges(world.id, relPath))
+    expect(world.confirmed).toEqual([relPath])
+    expect((await world.snapshot()).made[0]).not.toHaveProperty('byAi')
   })
 
   it('may be free once an editor saved it', async () => {

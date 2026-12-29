@@ -94,6 +94,8 @@ export interface Aligner {
   forgetKept(projectId: ProjectId, only: { shared?: string; path?: string }): Promise<BundleDone>
   /** Unconfirmed changed places per document, also of documents that are gone */
   unconfirmed(projectId: ProjectId): Promise<Record<string, number>>
+  /** Of the same, what AIs did */
+  byAi(projectId: ProjectId): ReturnType<CopyStore['byAi']>
   /** Every document of which a copy from before some change is kept, whatever it is by now */
   copied(projectId: ProjectId): Promise<string[]>
   changes(projectId: ProjectId, relPath: string): Promise<ChangeList | null>
@@ -140,6 +142,7 @@ export function createAligner(deps: RevisionDeps): Aligner {
     keep: (projectId, previewId, placeIds) => alignment.keep(projectId, previewId, placeIds),
     forgetKept: (projectId, only) => alignment.forgetKept(projectId, only),
     unconfirmed: (projectId) => copies.unconfirmed(projectId),
+    byAi: (projectId) => copies.byAi(projectId),
     copied: (projectId) => copies.copied(projectId),
     changes: (projectId, relPath) => changed.changes(projectId, relPath),
     confirm: (projectId, relPath) => changed.confirm(projectId, relPath),

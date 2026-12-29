@@ -95,7 +95,7 @@ export const en = {
 
   stopGone: 'The document is gone or was moved outside the app',
   cannotNow: "This document can't be changed as it is now",
-  cannotReference: 'It is a reference document now, and those are not changed',
+  cannotReference: 'It is a reference document, and those are not changed',
   cannotTracked: 'It has tracked changes. Accept or reject them and turn tracking off first',
   cannotHides: 'Parts of it are hidden, so it is not changed',
   cannotPassword: 'It opens with a password',
