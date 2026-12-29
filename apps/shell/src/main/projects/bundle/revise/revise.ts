@@ -3,82 +3,24 @@
  * and lines, never the look of them. What a person did to the file since the AI read it stays
  * as it is; a change that would touch it is told as left.
  */
-import { createHash } from 'node:crypto'
-import { LineRefused } from '../files/lines/types'
 import { owned } from '../rewrite'
 import { madeBy } from './made'
 import { leftOf, placeSteps } from './place'
-import { CANNOT_WRITE, REFUSALS, stepsOf, type Step } from './steps'
+import { reviseWorkbook } from './sheet'
+import { isWorkbook } from './sheet-view'
+import { stepsOf } from './steps'
 import type { LeftChange, Revised, ReviseInput } from './types'
-import { openDocument, type OpenDocument } from './view'
-import { lineSteps, NotProven, writeSteps, type Written } from './write'
+import { openDocument } from './view'
+import { sha256, Writing } from './writing'
 
-/** After so many changes a file does not take, the file is what is wrong */
-const MOST_TRIES = 60
-
-interface Refused {
-  step: Step
-  /** For the AI */
-  reason: string
-}
-
-/** Writes the steps a file takes, and finds out which ones it does not */
-class Writing {
-  readonly refused: Refused[] = []
-  /** Steps that could be written only together with the words beside them */
-  private readonly whole = new Set<Step>()
-
-  constructor(
-    private readonly document: OpenDocument,
-    public steps: readonly Step[],
-  ) {}
-
-  write(): Written | null {
-    for (let tries = 0; this.steps.length > 0; tries++) {
-      try {
-        return writeSteps(this.document, this.steps, this.whole)
-      } catch (error) {
-        if (error instanceof NotProven || tries >= MOST_TRIES) throw error
-        this.give(this.failing(error))
-      }
-    }
-    return null
+/** For a workbook only what the command is not needed for: the rest is done by `Reviser` */
+export async function revise(input: ReviseInput): Promise<Revised> {
+  const { ext, base, now, changes } = input
+  if (isWorkbook(ext)) {
+    const revised = await reviseWorkbook(input)
+    if (revised.status !== 'command') return revised
+    return { status: 'check-failed', why: 'the command is needed' }
   }
-
-  private give({ step, reason }: Refused): void {
-    if (step.kind === 'text' && !this.whole.has(step)) {
-      this.whole.add(step)
-      return
-    }
-    this.refused.push({ step, reason })
-    this.steps = this.steps.filter((other) => other !== step)
-  }
-
-  /** A format names a line it cannot add or remove, but no text it cannot write */
-  private failing(error: unknown): Refused {
-    if (error instanceof LineRefused) {
-      const step = lineSteps(this.steps)[error.edit]
-      if (step) return { step, reason: REFUSALS[error.why] }
-    }
-    // the shortest beginning that cannot be written ends with it
-    let [fits, fails] = [0, this.steps.length]
-    while (fails - fits > 1) {
-      const middle = (fits + fails) >> 1
-      try {
-        writeSteps(this.document, this.steps.slice(0, middle), this.whole)
-        fits = middle
-      } catch (other) {
-        if (other instanceof NotProven) throw other
-        fails = middle
-      }
-    }
-    return { step: this.steps[fails - 1]!, reason: CANNOT_WRITE }
-  }
-}
-
-const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
-
-export async function revise({ ext, base, now, changes }: ReviseInput): Promise<Revised> {
   const was = await openDocument(ext, base)
   if ('refused' in was) return { status: 'refused', why: was.refused }
   const isSame = Buffer.compare(base, now) === 0

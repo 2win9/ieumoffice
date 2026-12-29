@@ -1,9 +1,56 @@
 import type { StoredRun } from './copy-records'
+import { areaOf, isInside } from './files/sheet-grid'
+import { parseCell, type CellPosition } from './files/sheet-refs'
 import { inOneLine, paragraphHash } from './paragraph'
+import { rowText } from './revise/place'
 import type { Reviser } from './revise/reviser'
+import { isWorkbook } from './revise/sheet-view'
 import type { DocumentView } from './revise/types'
 
 const linesOf = ({ lines }: DocumentView) => new Set(lines.map(({ text }) => text))
+
+/** By sheet and row */
+type Cells = Map<string, (CellPosition & { text: string })[]>
+
+/** The cells of each sheet, also of a workbook whose view comes in parts */
+async function cellsOf(reviser: Reviser, ext: string, bytes: Uint8Array): Promise<Cells | null> {
+  const out: Cells = new Map()
+  for (let from: number | undefined = 1; from !== undefined;) {
+    const view: Awaited<ReturnType<Reviser['view']>> = await reviser.view(ext, bytes, { from })
+    if ('refused' in view) return null
+    for (const { where, text } of view.lines) {
+      const position = where.area === 'cell' ? parseCell(where.cell ?? '') : null
+      if (!position) continue
+      const key = `${where.sheet}\n${position.row}`
+      const own = out.get(key) ?? []
+      out.set(key, own)
+      own.push({ ...position, text: inOneLine(text) })
+    }
+    from = view.next
+  }
+  return out
+}
+
+/** A number is shown in its format, so that a cell tells by its address and not by a hash */
+function wasWrittenInCells(places: StoredRun['places'], had: Cells, has: Cells): boolean | null {
+  let [isNew, isOld] = [false, false]
+  // a place is a cell or a row
+  for (const { where, now } of places) {
+    const area = areaOf(where.cell)
+    if (!area) continue
+    const [before, after] = [had, has].map((cells) =>
+      rowText(
+        (cells.get(`${where.sheet}\n${area.from.row}`) ?? [])
+          .filter((cell) => isInside(area, cell))
+          .map(({ text }) => text),
+      ),
+    )
+    if (before === now) continue
+    isNew ||= after === now
+    isOld ||= after === before
+  }
+  return isNew === isOld ? null : isNew
+}
 
 /**
  * Whether a document that was edited since came from what a run wrote, or from what there was
@@ -17,6 +64,10 @@ export async function wasWritten(
   copy: Uint8Array,
   now: Uint8Array,
 ): Promise<boolean | null> {
+  if (isWorkbook(ext)) {
+    const [had, has] = [await cellsOf(reviser, ext, copy), await cellsOf(reviser, ext, now)]
+    return had && has && wasWrittenInCells(places, had, has)
+  }
   const [old, present] = [await reviser.view(ext, copy), await reviser.view(ext, now)]
   if ('refused' in old || 'refused' in present) return null
   const [had, has] = [linesOf(old), linesOf(present)]
