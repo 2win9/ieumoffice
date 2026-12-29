@@ -8066,6 +8066,7 @@ const projectWork: ShellProjectWork = new ShellProjectWork({
   bundles: () => projectBundles.service,
   reviser: () => projectBundles.reviser,
   index: () => (ensureFileIndexer() ? fileIndexStore : null),
+  refreshIndex: () => fileIndexer?.refresh(),
   placer: newDocuments,
   files: projectFileLister,
   resolveCloudOnly: projectListCloudOnly,

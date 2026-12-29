@@ -33,6 +33,8 @@ export interface SourceReader {
   textOf(path: string): Promise<{ text: string; version: FileVersion } | null>
   /** The same as far as the search index has this version; opens nothing */
   indexed(path: string, version: FileVersion): string | null
+  /** The index has another version of a file than there is: it is to go over the files soon */
+  refresh(): void
   /** Another number: the same file may give another text now */
   extractor: number
 }
@@ -224,7 +226,8 @@ export class Sources {
       for (const [n, basis] of document.sources.entries()) {
         // gone, or hidden from AIs by now: there is nothing to tell
         const file = project.files.get(this.keyOf(basis.path))
-        const version = file && { mtimeMs: file.mtimeMs, size: file.sizeBytes }
+        // the list may be some seconds old, and nobody comes back for what it did not have yet
+        const version = file && (await versionAt(file.path))
         if (!version || isSameVersion(version, basis.version)) continue
         const hash = await this.hashAt(file.path, version)
         if (hash === null) {
@@ -243,6 +246,8 @@ export class Sources {
     if (isMoved) await this.save(projectId, project)
     const wait = LOOK_AGAIN_MS[tries]
     if (!isUnread || wait === undefined) return
+    // it watches the folders of home only, and a project may lie elsewhere
+    if (tries === 0) this.deps.reader.refresh()
     project.callOff = this.deps.after(wait, () => {
       void this.inTurn(projectId, (now) => this.compare(projectId, now, tries + 1))
     })

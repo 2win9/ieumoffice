@@ -184,6 +184,7 @@ export class WorkApp extends ServiceWorld {
       reviser,
       sourceReader: {
         extractor: this.extractor,
+        refresh: () => undefined,
         indexed: (path, version) => {
           const isRead = !this.unindexed.has(path) && isSame(versionOf(path), version)
           return isRead ? readFileSync(path, 'utf8') : null

@@ -55,6 +55,7 @@ let extractor: number
 let indexed: Set<string>
 let opened: string[]
 let timers: (() => void)[]
+let refreshed: number
 let told: number
 
 const at = (path: string) => join(dir, 'project', path)
@@ -80,6 +81,7 @@ const start = () => {
       return { text: readFileSync(path, 'utf8'), version: versionOf(path) }
     },
     indexed: (path) => (indexed.has(path) ? readFileSync(path, 'utf8') : null),
+    refresh: () => void refreshed++,
   }
   const rootOf = (id: string) => (id === P ? join(dir, 'project') : null)
   sources = new Sources({
@@ -100,7 +102,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'work-sources-'))
   mkdirSync(at(''))
   extractor = 1
-  ;[indexed, opened, timers, told] = [new Set(), [], [], 0]
+  ;[indexed, opened, timers, told, refreshed] = [new Set(), [], [], 0, 0]
   start()
   write('doc.md', 'doc')
   write('a.md', 'one\ntwo')
@@ -168,6 +170,38 @@ describe('sources that are watched', () => {
     }
     expect(looks).toBe(4)
     expect(sources.stale(P)).toEqual([])
+  })
+
+  it('are looked at as they are now, not as the list of the files was a moment ago', async () => {
+    await made('a.md')
+    const listed = versionOf(at('a.md'))
+    write('a.md', 'one\nthree')
+    await sources.look(P, {
+      made: ['doc.md'],
+      files: ['a.md', 'doc.md'].map((relPath) => {
+        const sizeBytes = listed.size
+        return { relPath, path: at(relPath), mtimeMs: listed.mtimeMs, sizeBytes } as never
+      }),
+    })
+    expect(sources.stale(P)).toEqual([{ path: 'doc.md', sources: ['a.md'] }])
+  })
+
+  it('make the index go over the files when it does not have them as they are', async () => {
+    await made('a.md')
+    await look()
+    expect(refreshed).toBe(0)
+    indexed.clear()
+    write('a.md', 'one\nthree')
+    await look()
+    expect(refreshed).toBe(1)
+    // it was written once more before the index came to it
+    write('a.md', 'one\nfour')
+    indexed.add(at('a.md'))
+    timers.shift()!()
+    await sources.idle()
+    expect(sources.stale(P)).toHaveLength(1)
+    expect((await changes.of(P, 'doc.md'))!.changes[0]!.difference).toBe('- two\n+ four')
+    expect(refreshed).toBe(1)
   })
 
   it('stay told while the index reads the next version', async () => {
@@ -288,7 +322,7 @@ describe('an aligned source', () => {
 describe('the reader of the texts', () => {
   it('gives the words of a page as the index has them, and nothing for what it cannot read', async () => {
     write('page.html', '<p>one <b>two</b></p><script>x</script>')
-    const reader = createSourceReader({ index: () => null })
+    const reader = createSourceReader({ index: () => null, refresh: () => undefined })
     const got = await reader.textOf(at('page.html'))
     expect(got!.text.replace(/\s+/g, ' ').trim()).toBe('one two')
     expect(got!.version).toEqual(versionOf(at('page.html')))

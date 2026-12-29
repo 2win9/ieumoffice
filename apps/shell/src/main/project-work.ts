@@ -64,6 +64,7 @@ export interface ShellWorkDeps {
   reviser(): Reviser
   /** the search index, null while it cannot be had */
   index(): FileIndexStore | null
+  refreshIndex(): void
   placer: NewDocumentPlacer
   files: CachedFileLister
   resolveCloudOnly: CloudOnlyResolver
@@ -217,7 +218,7 @@ export class ShellProjectWork {
       },
       make: this.converters,
       reviser: deps.reviser(),
-      sourceReader: createSourceReader({ index: deps.index }),
+      sourceReader: createSourceReader({ index: deps.index, refresh: deps.refreshIndex }),
       openTabs: () => this.openTabs(),
       showChanges: deps.showChanges,
       noticesChanged: deps.noticesChanged,

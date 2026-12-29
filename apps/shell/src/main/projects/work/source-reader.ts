@@ -14,9 +14,10 @@ const IS_PAGE = /^\.html?$/i
 export interface SourceReaderDeps {
   /** null while it cannot be had */
   index(): Pick<FileIndexStore, 'textAsOf'> | null
+  refresh(): void
 }
 
-export function createSourceReader({ index }: SourceReaderDeps): SourceReader {
+export function createSourceReader({ index, refresh }: SourceReaderDeps): SourceReader {
   const versionAt = async (path: string) => {
     const { mtimeMs, size } = await stat(path)
     return { mtimeMs, size }
@@ -31,6 +32,7 @@ export function createSourceReader({ index }: SourceReaderDeps): SourceReader {
   return {
     extractor: EXTRACT_VERSION,
     indexed,
+    refresh,
     async textOf(path) {
       try {
         const version = await versionAt(path)
