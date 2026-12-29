@@ -4,6 +4,8 @@ import { revise } from '../src/main/projects/bundle/revise/revise'
 import type { Change } from '../src/main/projects/bundle/revise/types'
 import { viewOf } from '../src/main/projects/bundle/revise/view'
 import { packZip } from './helpers/bundle-files'
+import { hangul5, para } from './helpers/bundle-hangul5'
+import { grid, together, type CellMade } from './helpers/bundle-hangul5-lines'
 import { drawn, officeFile, textPara, wordPart, XML, xmlns } from './helpers/bundle-office'
 
 /** The cells of a table: a text, or '+' and '|' before it for a cell merged with the ones below */
@@ -73,10 +75,23 @@ function hangul(rows: Rows): Uint8Array {
   ])
 }
 
+function binary(rows: Rows): Uint8Array {
+  const table = rows.map((row) =>
+    Object.fromEntries(
+      row.flatMap((cell, column): [number, CellMade][] => {
+        const [mark, text] = parts(cell)
+        return mark === '|' ? [] : [[column, [text, { rows: mark ? 2 : 1 }]]]
+      }),
+    ),
+  )
+  return hangul5(together([para([grid(table)]), para('끝')]))
+}
+
 const FILES: [string, (rows: Rows) => Uint8Array][] = [
   ['docx', word],
   ['pptx', slides],
   ['hwpx', hangul],
+  ['hwp', binary],
 ]
 
 /** `row:column text` for every cell there is to see */
