@@ -369,7 +369,6 @@ const isNoAmount = (text: string | undefined): boolean => /^[\s\-–—ㅡ]*$/.t
  * row names a unit price and an amount column; anything not a plain number is skipped, and with
  * it the sums it belongs to (`△5,000`, `협의`): they cannot be checked without it.
  */
-
 export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
   const at = new Map<string, TableCell>()
   for (const cell of cells) at.set(`${cell.row}/${cell.col}`, cell)
