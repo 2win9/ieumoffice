@@ -7,6 +7,7 @@ export const ru: WorkTexts = {
     madeAsHwpx: 'Создан файл {name}. Сохранить его как .hwp не получилось, поэтому он .hwpx.',
     asking: 'Вопросы по документу «{name}»: {count}',
     stopped: 'Остановлено документов: {count}',
+    stoppedCannot: 'Остановлено документов, которые нельзя изменить в их нынешнем виде: {count}',
     allMade: 'Все новые документы готовы: {count}',
     startedChanging: 'ИИ начал изменять документы: {count}',
     changed: 'Изменено мест в файле {name}: {count}',

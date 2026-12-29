@@ -7,6 +7,7 @@ export const ar: WorkTexts = {
     madeAsHwpx: 'تم إعداد {name}. تعذّر إعداده بصيغة .hwp، لذا فهو بصيغة .hwpx.',
     asking: 'أسئلة عن {name}: {count}',
     stopped: 'المستندات التي توقفت: {count}',
+    stoppedCannot: 'مستندات توقفت لأنه لا يمكن تعديلها بحالتها الحالية: {count}',
     allMade: 'اكتملت كل المستندات الجديدة، وعددها: {count}',
     startedChanging: 'بدأ تعديل المستندات، وعددها: {count}',
     changed: 'عدد المواضع المعدّلة في {name}: {count}',

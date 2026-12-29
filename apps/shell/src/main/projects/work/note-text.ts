@@ -26,7 +26,9 @@ export function workNoteText(lang: Lang, note: WorkNote): string {
       return text(lang, changed === count ? 'startedChanging' : 'started', { count })
     }
     case 'stopped':
-      return text(lang, 'stopped', { count: note.count })
+      return text(lang, note.stop.why === 'cannot' ? 'stoppedCannot' : 'stopped', {
+        count: note.count,
+      })
     case 'made':
       return text(lang, note.asHwpx ? 'madeAsHwpx' : 'made', { name: nameOf(note.path) })
     case 'asking':

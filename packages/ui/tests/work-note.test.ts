@@ -12,6 +12,7 @@ describe('a line of the app', () => {
     { note: 'all-made', count: 2, changed: 0 },
     { note: 'changed', id: 'a', path: 'a.docx', made: 0, left: 0 },
     { note: 'waits', id: 'a', name: 'a.docx', for: 'unsaved' },
+    { note: 'stopped', count: 1, stop: { why: 'cannot', cannot: 'tracked' } },
   ])('is read: %j', (note) => {
     expect(read(note)).toEqual(note)
   })
@@ -21,6 +22,8 @@ describe('a line of the app', () => {
     { note: 'all-made', count: 2, changed: -1 },
     { note: 'changed', id: 'a', path: 'a.docx', made: 1 },
     { note: 'waits', id: 'a', name: 'a.docx', for: 'later' },
+    { note: 'stopped', count: 1, stop: { why: 'cannot' } },
+    { note: 'stopped', count: 1, stop: { why: 'cannot', cannot: 'toString' } },
   ])('that this app cannot word is not: %j', (note) => {
     expect(read(note)).toBeNull()
   })

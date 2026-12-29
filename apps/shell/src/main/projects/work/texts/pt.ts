@@ -8,6 +8,7 @@ export const pt: WorkTexts = {
       'Documento criado: {name}. Não foi possível criá-lo como .hwp, então está em .hwpx.',
     asking: 'Perguntas sobre {name}: {count}',
     stopped: 'Documentos parados: {count}',
+    stoppedCannot: 'Documentos parados porque não podem ser alterados no estado atual: {count}',
     allMade: 'Todos os documentos novos estão prontos: {count}',
     startedChanging: 'Documentos que começaram a ser alterados: {count}',
     changed: 'Trechos alterados em {name}: {count}',

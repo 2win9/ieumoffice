@@ -7,6 +7,7 @@ export const nl: WorkTexts = {
     madeAsHwpx: '{name} is gemaakt. Als .hwp lukte het niet, dus het is .hwpx.',
     asking: 'Vragen over {name}: {count}',
     stopped: 'Gestopte documenten: {count}',
+    stoppedCannot: 'Gestopte documenten die in hun huidige staat niet te wijzigen zijn: {count}',
     allMade: 'Alle nieuwe documenten zijn gemaakt: {count}',
     startedChanging: 'Documenten waarvan het wijzigen is begonnen: {count}',
     changed: 'Gewijzigde plekken in {name}: {count}',

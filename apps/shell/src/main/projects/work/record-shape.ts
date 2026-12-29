@@ -103,11 +103,13 @@ const STATES: Record<string, Fits> = {
         'ai-off',
         'folder',
         'gone',
+        'cannot',
         'drive',
         'limit',
         'connection',
         'failed',
       ),
+      cannot: maybe(isText),
     }),
   }),
   done: shape({

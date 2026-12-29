@@ -7,6 +7,7 @@ export const zh: WorkTexts = {
     madeAsHwpx: '已完成 {name}。无法生成 .hwp，因此保存为 .hwpx。',
     asking: '关于 {name} 有 {count} 个问题。',
     stopped: '{count} 个文档已停止。',
+    stoppedCannot: '{count} 个文档在当前状态下无法修改，已停止。',
     allMade: '{count} 个新文档已全部完成。',
     startedChanging: '已开始修改 {count} 个文档。',
     changed: '已修改 {name} 中的 {count} 处。',

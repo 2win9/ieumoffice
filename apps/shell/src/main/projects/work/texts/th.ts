@@ -7,6 +7,7 @@ export const th: WorkTexts = {
     madeAsHwpx: 'สร้าง {name} แล้ว สร้างเป็น .hwp ไม่ได้ จึงเป็น .hwpx',
     asking: 'มี {count} คำถามเกี่ยวกับ {name}',
     stopped: 'เอกสารหยุดแล้ว {count} ฉบับ',
+    stoppedCannot: 'เอกสารหยุดแล้ว {count} ฉบับ เพราะแก้ไขในสภาพปัจจุบันไม่ได้',
     allMade: 'สร้างเอกสารใหม่ครบแล้ว {count} ฉบับ',
     startedChanging: 'เริ่มแก้ไขเอกสาร {count} ฉบับแล้ว',
     changed: 'แก้ไข {name} แล้ว {count} แห่ง',

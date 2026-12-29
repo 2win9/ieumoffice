@@ -7,6 +7,7 @@ export const zhTW: WorkTexts = {
     madeAsHwpx: '已完成 {name}。無法產生 .hwp，因此儲存為 .hwpx。',
     asking: '關於 {name} 有 {count} 個問題。',
     stopped: '{count} 份文件已停止。',
+    stoppedCannot: '{count} 份文件目前的狀態無法修改，已停止。',
     allMade: '{count} 份新文件已全部完成。',
     startedChanging: '已開始修改 {count} 份文件。',
     changed: '已修改 {name} 中的 {count} 處。',

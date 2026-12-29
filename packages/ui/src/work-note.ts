@@ -1,6 +1,7 @@
 import type { ChatMessage, ToolActivity } from '@genoffice/project-store'
 import {
   WORK_NOTE_TOOL,
+  type CannotChange,
   type WaitsForDocument,
   type WorkNote,
   type WorkStop,
@@ -23,10 +24,37 @@ const isText = (value: unknown): boolean => typeof value === 'string' && value !
 /** The furthest moment a date can hold, in milliseconds */
 const LAST_MOMENT = 8.64e15
 
+const CANNOT: Record<CannotChange, true> = {
+  reference: true,
+  tracked: true,
+  hides: true,
+  password: true,
+  distribution: true,
+  signed: true,
+  'read-only': true,
+  locked: true,
+  'cloud-only': true,
+  damaged: true,
+  unsupported: true,
+  'too-large': true,
+  'linked-file': true,
+  unsaved: true,
+  recovery: true,
+  detached: true,
+  'ai-busy': true,
+  'changed-since': true,
+  'no-copy': true,
+  'check-failed': true,
+  'write-failed': true,
+  'not-made': true,
+  'hidden-file': true,
+  gone: true,
+}
+
 /** A reason this app has words for */
 function isStop(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false
-  const { reason, kind, provider, resetsAt } = value as Record<string, unknown>
+  const { cannot, reason, kind, provider, resetsAt } = value as Record<string, unknown>
   const isRun = () =>
     isText(kind) &&
     (provider === undefined || isText(provider)) &&
@@ -37,6 +65,7 @@ function isStop(value: unknown): boolean {
     'ai-off': () => true,
     folder: () => true,
     gone: () => true,
+    cannot: () => typeof cannot === 'string' && Object.hasOwn(CANNOT, cannot),
     drive: () => true,
     limit: isRun,
     connection: isRun,

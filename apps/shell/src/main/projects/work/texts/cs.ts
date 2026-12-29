@@ -7,6 +7,7 @@ export const cs: WorkTexts = {
     madeAsHwpx: 'Vytvořeno: {name}. Jako .hwp to nešlo, proto je to soubor .hwpx.',
     asking: 'Otázky k dokumentu „{name}“: {count}',
     stopped: 'Zastavené dokumenty: {count}',
+    stoppedCannot: 'Zastavené dokumenty, které v současném stavu nelze upravit: {count}',
     allMade: 'Všechny nové dokumenty jsou hotové: {count}',
     startedChanging: 'Dokumenty, které se začaly upravovat: {count}',
     changed: 'Změněná místa v dokumentu „{name}“: {count}',

@@ -9,6 +9,7 @@ import { settingsWith } from '../../../shared/project-ai-pick'
 import { projectsSettingsReader } from '../../app-settings'
 import type { atomicWriteFile } from '../../atomic-write'
 import type { ScopeOwner } from '../../knowledge-base'
+import type { Reviser } from '../bundle/revise/reviser'
 import type { BundleService } from '../bundle/service'
 import type { ProjectChatStore } from '../chat-store'
 import type { HandedDocument } from '../overview'
@@ -36,6 +37,7 @@ import { WorkTasks } from './tasks'
 import { createWorkTransport } from './transport'
 import type {
   ApplyChanges,
+  BaseOf,
   CreateWriter,
   DocumentJob,
   HeldBy,
@@ -72,6 +74,8 @@ export interface ProjectWorkDeps {
   /** Makes a reference document one the person makes */
   toMade(projectId: ProjectId, path: string): Promise<BundleDone>
   heldBy: HeldBy
+  baseOf: BaseOf
+  reviser: Reviser
   apply: ApplyChanges
   memory(): { freeMB: number; totalMB: number }
   language(): Lang
@@ -177,6 +181,8 @@ export class ProjectWork {
         siblings: (job) => this.siblingsOf(job),
         writers: withAll(deps.writers),
         make: deps.make,
+        baseOf: (job) => this.baseOf(job),
+        reviser: deps.reviser,
       }),
       ...createLanding({
         guide,
@@ -400,6 +406,19 @@ export class ProjectWork {
     const order = this.board.find(projectId, id)?.order
     const others = new Set(order?.jobs.filter((job) => job.id !== id).map((job) => job.id))
     return this.queue.snapshot(projectId).documents.filter((document) => others.has(document.id))
+  }
+
+  /**
+   * The document an `edit` or a `copy` begins with. Its text goes to a model like that of a file
+   * a run reads, so Drive content in it is noted before anybody has it
+   */
+  private async baseOf(job: DocumentJob): Promise<Uint8Array | null> {
+    const { projectId, base } = job
+    const root = this.deps.guide.projectRoot(projectId)
+    if (root === null || base === undefined) return null
+    const bytes = await this.deps.baseOf(job)
+    if (bytes) await this.noteGiven(job.id, [join(root, ...base.split('/'))])
+    return bytes
   }
 
   /** Its file is there. The mark comes first: without it the file could go where it must not */

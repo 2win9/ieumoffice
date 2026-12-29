@@ -8,6 +8,8 @@ export const de: WorkTexts = {
       '{name} wurde erstellt. Als .hwp war das nicht möglich, daher ist es eine .hwpx-Datei.',
     asking: 'Fragen zu „{name}“: {count}',
     stopped: 'Angehaltene Dokumente: {count}',
+    stoppedCannot:
+      'Angehalten, weil sie in ihrem jetzigen Zustand nicht geändert werden können: {count}',
     allMade: 'Alle neuen Dokumente sind fertig: {count}',
     startedChanging: 'Dokumente, die jetzt geändert werden: {count}',
     changed: 'Geänderte Stellen in {name}: {count}',

@@ -223,13 +223,15 @@ const CANNOT: Partial<Record<CannotChange, string>> = {
   gone: 'it is not there any more',
 }
 
+export const whyCannot = (why: CannotChange): string => CANNOT[why] ?? 'it cannot be changed now'
+
 type Cannot = NonNullable<Extract<RequestResult, { status: 'planned' }>['cannot']>
 
 /** Names of files are data: one line each */
 function cannotText(cannot: Cannot): string {
   const lines = cannot.map(({ path, how, why }) => {
-    const reason = CANNOT[why] ?? 'it cannot be changed now'
-    return `- ${path.replace(/\s+/g, ' ')}: cannot be ${how === 'edit' ? 'changed' : 'copied'}, ${reason}`
+    const verb = how === 'edit' ? 'changed' : 'copied'
+    return `- ${path.replace(/\s+/g, ' ')}: cannot be ${verb}, ${whyCannot(why)}`
   })
   return `The app leaves these out, and the plan shows them with the reason. Tell the person:\n${lines.join('\n')}`
 }

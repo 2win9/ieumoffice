@@ -37,13 +37,13 @@ export interface MadeFile {
 }
 
 /** Collects the content of one document from the model's calls and makes its file */
-export interface DocumentWriter {
+export interface DocumentWriter<Made = MadeFile> {
   /** What the model is told about writing this format */
   readonly prompt: string
   readonly tools: readonly AgentToolDef[]
   execute(call: AgentToolCall, signal?: AbortSignal): Promise<ToolExecution>
   /** Set once the last part came and the file was made */
-  readonly made: MadeFile | null
+  readonly made: Made | null
   /** What is written so far, as JSON: a later run goes on from it */
   draft(): unknown
 }
@@ -70,6 +70,14 @@ export type ProjectReading = Pick<AgentSkill, 'systemPrompt' | 'tools' | 'execut
 // One document: the queue starts it, the runner writes it
 // ────────────────────────────────────────────────────────────
 
+/** A file a document was written from, which reads differently since */
+export interface SourceChange {
+  /** Folder-relative */
+  path: string
+  /** Lines that went, each behind `-`, and lines that came, behind `+`; kept short by who makes it */
+  difference: string
+}
+
 export interface AnsweredQuestion {
   view: QuestionSurfaceView
   answer: QuestionCardAnswer
@@ -85,6 +93,8 @@ export interface DocumentJob {
   base?: string
   /** What will be different, in one line; absent for `new` */
   summary?: string
+  /** Of an `edit` that only brings in what became different in these */
+  sourceChanges?: readonly SourceChange[]
   /** With its extension */
   name: string
   format: WorkFormat
@@ -119,13 +129,20 @@ export type RunOutcome =
   /** `said`: the AI's short last words, for the conversation of the document */
   | { kind: 'made'; file: MadeFile; said: string }
   /**
-   * Of an `edit` only: its changes are the draft it reported last, and no draft means that
-   * nothing has to change. They are put into the document by `ApplyChanges`
+   * Of an `edit` only: its changes are the draft it reported last, `{ changes: Change[] }`. No
+   * draft, or one without a change, means that nothing has to change. They are put into the
+   * document by `ApplyChanges`
    */
   | { kind: 'changed'; said: string }
   | { kind: 'stopped'; stop: WorkStop }
   /** The program was let go while the question is still open; the answer begins a new run */
   | { kind: 'parked' }
+
+/**
+ * The bytes of `job.base` as they were when its work began, the same for every run of it: the
+ * numbers of the lines belong to them. null: the document is not there any more
+ */
+export type BaseOf = (job: DocumentJob) => Promise<Uint8Array | null>
 
 /** What became of the changes of one document */
 export type Applied =

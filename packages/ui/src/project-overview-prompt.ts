@@ -5,6 +5,7 @@ import type {
 } from '@genoffice/project-store'
 import type { ChangedCount, WorkState, WorkStop } from '@genoffice/project-store/work-api'
 import { fenced, fileLine } from './project-prompt-text'
+import { whyCannot } from './project-work-tools'
 
 /**
  * What the project's own tab and runs without a window tell a model about the files: the
@@ -15,7 +16,7 @@ import { fenced, fileLine } from './project-prompt-text'
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /** Without the model's or a program's own text: it may hold anything */
-const STOPPED: Record<WorkStop['why'], string> = {
+const STOPPED: Record<Exclude<WorkStop['why'], 'cannot'>, string> = {
   person: 'the person stopped it',
   limit: 'the limit of the AI connection is used up',
   connection: 'the AI connection cannot be used now',
@@ -26,6 +27,11 @@ const STOPPED: Record<WorkStop['why'], string> = {
   drive: 'it holds Google Drive content that this AI connection does not get',
   failed: 'it could not be made',
 }
+
+const stoppedWords = (stop: WorkStop): string =>
+  stop.why === 'cannot'
+    ? `the app cannot change the document: ${whyCannot(stop.cannot)}`
+    : STOPPED[stop.why]
 
 const WAITS = {
   turn: 'its turn comes after another document',
@@ -62,7 +68,7 @@ function stateWords(work: WorkState): string[] {
     case 'asking':
       return ['waits for the person', `questions to answer: ${work.count}`]
     case 'stopped':
-      return ['stopped', STOPPED[work.stop.why]]
+      return ['stopped', stoppedWords(work.stop)]
     case 'done':
       return work.changed
         ? changedWords(work.changed)

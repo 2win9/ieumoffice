@@ -31,6 +31,8 @@ import { ProjectFolderTools } from '../../src/main/projects/project-tools'
 import { ProjectWork, type ProjectWorkDeps } from '../../src/main/projects/work'
 import type { WorkEvent } from '../../src/main/projects/work/events'
 import { createTextWriter } from '../../src/main/projects/work/writers/text'
+import { reviserOver } from '../../src/main/projects/bundle/revise/reviser'
+import { SameThread } from './bundle-reader'
 import { ServiceWorld } from './bundle-service'
 import { fakeMake, texts } from './work-fakes'
 
@@ -153,6 +155,11 @@ export class WorkApp extends ServiceWorld {
       },
       heldBy: async (_projectId, path) => this.heldBy.get(path) ?? null,
       apply: (job) => this.apply(job),
+      baseOf: async ({ base }) => {
+        const path = join(this.root, base!)
+        return existsSync(path) ? new Uint8Array(readFileSync(path)) : null
+      },
+      reviser: reviserOver(new SameThread()),
       memory: () => ({ freeMB: 20_000, totalMB: 32_000 }),
       language: () => this.language,
       isAnswering: () => this.answering,

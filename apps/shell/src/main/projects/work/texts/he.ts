@@ -7,6 +7,7 @@ export const he: WorkTexts = {
     madeAsHwpx: 'הוכן {name}. לא ניתן היה ליצור אותו כ-.hwp, ולכן הוא קובץ .hwpx.',
     asking: 'שאלות לגבי {name}: {count}',
     stopped: 'מסמכים שנעצרו: {count}',
+    stoppedCannot: 'מסמכים שנעצרו כי אי אפשר לשנות אותם במצבם הנוכחי: {count}',
     allMade: 'כל המסמכים החדשים מוכנים: {count}',
     startedChanging: 'התחיל שינוי המסמכים: {count}',
     changed: 'מקומות ששונו ב-{name}: {count}',
