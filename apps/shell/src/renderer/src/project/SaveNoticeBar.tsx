@@ -42,11 +42,14 @@ export function noticeText(lang: Lang, notice: SaveNotice): string[] {
 }
 
 /** The same for a document an AI changes */
-export function aiNoticeText(lang: Lang, { ai, made = 0, kept = 0 }: AiNotice): string[] {
+export function aiNoticeText(lang: Lang, notice: AiNotice): string[] {
+  const { ai, made = 0, kept = 0, reopen } = notice
   if (ai !== 'changed') return [editText(lang, ai === 'ready' ? 'tabReady' : 'tabChanging')]
   if (made === 0) return [editText(lang, 'tabNoneChanged', { count: kept })]
   return [
-    editText(lang, 'tabChanged', { count: made }),
+    reopen === 'stuck'
+      ? projectTabText(lang, 'changes', 'stuck')
+      : editText(lang, 'tabChanged', { count: made }),
     ...(kept > 0 ? [editText(lang, 'lineLeftToo', { count: kept })] : []),
   ]
 }

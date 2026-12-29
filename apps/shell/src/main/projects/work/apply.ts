@@ -46,8 +46,8 @@ export function createApply(deps: ApplyDeps): ApplyChanges {
         ? { status: 'stop', stop: failedStop('build', 'what the changes belong to is not kept') }
         : landed
     }
-    const { made, left } = landed
+    const { made, left, reopen } = landed
     await deps.landed(job, landed.path, made > 0)
-    return { status: 'done', path: landed.path, made, left }
+    return { status: 'done', path: landed.path, made, left, ...(reopen && { reopen }) }
   }
 }

@@ -652,6 +652,20 @@ describe('the line above an open document', () => {
     expect(lines()).toEqual([])
   })
 
+  it('says when a tab could not open the changed document again', async () => {
+    app.tabs = [{ tabId: 't', path: at('sub/plan.md') }]
+    app.states.set(at('sub/plan.md'), 'clean')
+    app.stuck.add(at('sub/plan.md'))
+    await app.request([edit()])
+    await app.startPlan()
+    await app.until(isOver)
+    expect(app.disk('sub/plan.md')).toBe(CHANGED)
+    const [line] = app.work.notices.notices()
+    expect(line!.notice).toMatchObject({ ai: 'changed', made: 1, reopen: 'stuck' })
+    // it says nothing of the document, so nothing of it stays
+    expect(app.documents()[0]!.state).not.toHaveProperty('reopen')
+  })
+
   it('asks for saving only while that is what the changes wait for', async () => {
     app.tabs = [{ tabId: 't', path: at('sub/plan.md') }]
     app.states.set(at('sub/plan.md'), 'clean')

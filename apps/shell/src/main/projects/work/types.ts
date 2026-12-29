@@ -156,8 +156,11 @@ export type StillMay = (job: DocumentJob) => Promise<CannotChange | null>
 
 /** What became of the changes of one document */
 export type Applied =
-  /** `path`: where the document is now, folder-relative. Nothing to change: both counts are 0 */
-  | ({ status: 'done'; path: string } & ChangedCount)
+  /**
+   * `path`: where the document is now, folder-relative. Nothing to change: both counts are 0.
+   * `reopen`: an open tab still shows the text of before
+   */
+  | ({ status: 'done'; path: string; reopen?: 'stuck' } & ChangedCount)
   /** Nothing was written; it is tried again when the document may be free */
   | { status: 'wait'; for: WaitsForDocument }
   | { status: 'stop'; stop: WorkStop }

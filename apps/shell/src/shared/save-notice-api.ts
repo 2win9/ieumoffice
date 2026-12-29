@@ -42,6 +42,8 @@ export interface AiNotice {
   /** Only with `changed`: places it changed, and those left as the person wrote them meanwhile */
   made?: number
   kept?: number
+  /** Only with `changed`: the tab could not open it again and shows the text of before */
+  reopen?: 'stuck'
 }
 
 /** Where a line stands in the window, in its CSS px */

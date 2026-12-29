@@ -33,6 +33,8 @@ export type WorkEvent = FromChat &
         asHwpx?: true
         /** The document existed: what the changes came to */
         changed?: ChangedCount
+        /** An open tab still shows the text of before */
+        reopen?: 'stuck'
       }
     /** Once for each document and reason */
     | { kind: 'waits'; id: string; name: string; for: WaitsForDocument }
