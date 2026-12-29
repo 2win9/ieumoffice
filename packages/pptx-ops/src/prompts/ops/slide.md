@@ -101,7 +101,7 @@ positions.
 
 ### setBackground
 
-`{kind:"solid"|"gradient"|"reset"|"graphics"|"image",color?,from?,to?,angleDeg?,radial?,hidden?} — image kind needs a bytes source (use set_slide_background)`
+`{kind:"solid"|"gradient"|"pattern"|"reset"|"graphics"|"image",color?,from?,to?,angleDeg?,radial?,hidden?} — image kind needs a bytes source (use set_slide_background)`
 
 Page background. Full-bleed decorative rectangles that act as a backdrop are
 recolored along with it. One slide per op; for "all pages" send one op per
@@ -111,6 +111,7 @@ slide in the same transaction.
 | ------------ | ------------------------------------ | ------------------------------------------------------------------------------------- |
 | `"solid"`    | `color` or `scheme`                  | `"#RRGGBB"`, or `{scheme, lumMod?, lumOff?}` to follow the theme                      |
 | `"gradient"` | `from`, `to`, `angleDeg?`, `radial?` | Two-stop gradient; `angleDeg` in degrees (default 0); `radial:true` ignores the angle |
+| `"pattern"`  | `pattern`, `fg?`, `bg?`              | As in `setFill`                                                                       |
 | `"reset"`    | none                                 | Remove the page override and inherit the layout/master background                     |
 | `"graphics"` | `hidden`                             | `true` hides the master's background graphics on this page                            |
 | `"image"`    | `source`                             | Bytes or media-part payload; not usable from `apply_ops`                              |
@@ -375,6 +376,20 @@ It is written the way the deck has its comments already.
 Marks a threaded comment as resolved; `resolved:false` opens it again. Comments
 of the older kind have no such mark. Whether a remark is settled is for people
 to say, so the model has no such op.
+
+### takeSlideChanges (not-ai-callable)
+
+`{take}`
+
+Review > Compare: brings over what the same slide of another deck has
+differently. `take` is what the app read from that deck.
+
+### takeSlides (not-ai-callable)
+
+`{steps}`
+
+Review > Compare: slides that only the other deck has are pasted, those it does
+not have go, and the others move to where they are there.
 
 ### deleteComment
 

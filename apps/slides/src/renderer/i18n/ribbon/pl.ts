@@ -218,6 +218,8 @@ export const pl = {
   ribbonTdUnderlineColor: 'Kolor podkreślenia',
   ribbonTdAutomatic: 'Automatycznie',
   ribbonTdEffects: 'Efekty',
+  ribbonShadingPattern: 'Deseń',
+  ribbonCellBevel: 'Skos komórki',
   ribbonTdDoubleStrike: 'Podwójne przekreślenie',
   ribbonTdOffset: 'Położenie',
   ribbonTdSmallCaps: 'Kapitaliki',
@@ -399,6 +401,7 @@ export const pl = {
   ribbonGroupAccessibility: 'Ułatwienia dostępu',
   ribbonAccessibilityTip:
     'Znajduje to, co nie dociera do osób, które nie widzą slajdów lub widzą je słabo',
+  ribbonCompareTip: 'Porównaj z inną prezentacją i zaakceptuj wybrane różnice',
   ribbonComment: 'Komentarz',
   ribbonNewCommentTip:
     'Nowy komentarz na bieżącym slajdzie (zapisany w pptx, widoczny w programie PowerPoint)',

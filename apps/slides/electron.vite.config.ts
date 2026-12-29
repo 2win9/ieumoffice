@@ -44,6 +44,10 @@ const workspaceAlias = {
     here,
     '../../packages/pptx-engine/src/anim-presets.ts',
   ),
+  '@genoffice/pptx-engine/pattern-presets': resolve(
+    here,
+    '../../packages/pptx-engine/src/pattern-presets.ts',
+  ),
   '@genoffice/pptx-engine/anim-behaviors': resolve(
     here,
     '../../packages/pptx-engine/src/anim-behaviors.ts',

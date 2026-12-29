@@ -218,6 +218,8 @@ export const ru = {
   ribbonTdUnderlineColor: 'Цвет подчеркивания',
   ribbonTdAutomatic: 'Автоматически',
   ribbonTdEffects: 'Эффекты',
+  ribbonShadingPattern: 'Узор',
+  ribbonCellBevel: 'Рельеф ячейки',
   ribbonTdDoubleStrike: 'Двойное зачёркивание',
   ribbonTdOffset: 'Смещение',
   ribbonTdSmallCaps: 'Малые прописные',
@@ -400,6 +402,7 @@ export const ru = {
   ribbonGroupAccessibility: 'Доступность',
   ribbonAccessibilityTip:
     'Находит то, что не дойдёт до людей, которые не видят слайды или видят их плохо',
+  ribbonCompareTip: 'Сравнить с другой презентацией и принять нужные отличия',
   ribbonComment: 'Примечание',
   ribbonNewCommentTip:
     'Новое примечание на текущем слайде (сохраняется в pptx, видно в PowerPoint)',

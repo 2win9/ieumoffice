@@ -70,6 +70,8 @@ export type InsertDropKey =
   | 'find'
   | 'tableStyles'
   | 'tableShading'
+  | 'tablePattern'
+  | 'tableEffects'
   | 'tableBorders'
   | 'tablePen'
   | 'tableSelect'
@@ -693,6 +695,9 @@ export interface Props {
   /** Check Accessibility: its pane is open */
   accessibilityOpen: boolean
   onToggleAccessibility: () => void
+  /** Another deck is beside this one */
+  compareOpen: boolean
+  onToggleCompare: () => void
   /** Current page's comment count (button badge) */
   commentCount: number
   // ── Insert tab extensions ────────────────────────────────────────────────

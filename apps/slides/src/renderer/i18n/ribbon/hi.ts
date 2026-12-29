@@ -215,6 +215,8 @@ export const hi = {
   ribbonTdUnderlineColor: 'रेखांकन रंग',
   ribbonTdAutomatic: 'स्वचालित',
   ribbonTdEffects: 'प्रभाव',
+  ribbonShadingPattern: 'पैटर्न',
+  ribbonCellBevel: 'सेल बेवल',
   ribbonTdDoubleStrike: 'दोहरी स्ट्राइकथ्रू',
   ribbonTdOffset: 'स्थिति',
   ribbonTdSmallCaps: 'छोटे बड़े अक्षर',
@@ -396,6 +398,7 @@ export const hi = {
   ribbonGroupAccessibility: 'सुलभता',
   ribbonAccessibilityTip:
     'वह ढूँढता है जो स्लाइड न देख पाने वाले या कम देख पाने वाले लोगों तक नहीं पहुँचता',
+  ribbonCompareTip: 'दूसरी प्रस्तुति से तुलना करें और मनचाहे अंतर स्वीकारें',
   ribbonComment: 'टिप्पणी',
   ribbonNewCommentTip:
     'वर्तमान स्लाइड पर नई टिप्पणी (pptx में सहेजी गई, PowerPoint में दिखाई देती है)',

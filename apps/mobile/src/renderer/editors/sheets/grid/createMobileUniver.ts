@@ -73,6 +73,7 @@ import '@univerjs/preset-sheets-filter/lib/index.css'
 import '@univerjs/drawing-ui/lib/index.css'
 import '@univerjs/sheets-drawing-ui/lib/index.css'
 import { createUniver } from '../../../../../../sheets/src/renderer/create-univer'
+import { phoneClipboard, type PhoneClipboardOptions } from './phoneClipboard'
 import type { UniverRuntime } from '../../../../../../sheets/src/renderer/univer-state'
 
 /** The plugin names the phone registers (reported by the prototype). */
@@ -109,6 +110,8 @@ export interface MobileUniverOptions {
   /** The element (or its id) Univer mounts into. */
   readonly container: HTMLElement | string
   readonly darkMode: boolean
+  /** The phone's clipboard, where the page may not read it. */
+  readonly clipboard?: PhoneClipboardOptions
 }
 
 export function createMobileUniver(options: MobileUniverOptions): UniverRuntime {
@@ -147,6 +150,7 @@ export function createMobileUniver(options: MobileUniverOptions): UniverRuntime 
           // Univer focuses its hidden cell input at start, which raises the
           // virtual keyboard on open (seen on Android); the grid opens to read.
           disableAutoFocus: true,
+          ...(options.clipboard ? { override: [phoneClipboard(options.clipboard)] } : {}),
         },
       ],
       UniverDocsUIPlugin,

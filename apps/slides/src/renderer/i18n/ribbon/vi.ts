@@ -215,6 +215,8 @@ export const vi = {
   ribbonTdUnderlineColor: 'Màu gạch dưới',
   ribbonTdAutomatic: 'Tự động',
   ribbonTdEffects: 'Hiệu ứng',
+  ribbonShadingPattern: 'Mẫu hoa văn',
+  ribbonCellBevel: 'Vát ô',
   ribbonTdDoubleStrike: 'Gạch ngang đôi',
   ribbonTdOffset: 'Vị trí',
   ribbonTdSmallCaps: 'Chữ hoa nhỏ',
@@ -398,6 +400,7 @@ export const vi = {
   ribbonGroupAccessibility: 'Trợ năng',
   ribbonAccessibilityTip:
     'Tìm những gì không đến được với người không nhìn thấy hoặc khó nhìn thấy trang chiếu',
+  ribbonCompareTip: 'So sánh với bản trình bày khác và chấp nhận những điểm khác bạn muốn',
   ribbonComment: 'Nhận xét',
   ribbonNewCommentTip:
     'Nhận xét mới trên trang chiếu hiện tại (lưu vào pptx, hiển thị trong PowerPoint)',

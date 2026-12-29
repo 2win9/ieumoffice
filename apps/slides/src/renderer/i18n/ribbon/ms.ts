@@ -216,6 +216,8 @@ export const ms = {
   ribbonTdUnderlineColor: 'Warna garis bawah',
   ribbonTdAutomatic: 'Automatik',
   ribbonTdEffects: 'Kesan',
+  ribbonShadingPattern: 'Corak',
+  ribbonCellBevel: 'Serong sel',
   ribbonTdDoubleStrike: 'Garis lorek berganda',
   ribbonTdOffset: 'Kedudukan',
   ribbonTdSmallCaps: 'Huruf besar kecil',
@@ -398,6 +400,7 @@ export const ms = {
   ribbonGroupAccessibility: 'Kebolehcapaian',
   ribbonAccessibilityTip:
     'Mencari perkara yang tidak sampai kepada orang yang tidak dapat melihat slaid atau sukar melihatnya',
+  ribbonCompareTip: 'Bandingkan dengan persembahan lain dan terima perbezaan yang anda mahu',
   ribbonComment: 'Komen',
   ribbonNewCommentTip:
     'Komen baharu pada slaid semasa (disimpan dalam pptx, kelihatan dalam PowerPoint)',

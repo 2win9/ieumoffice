@@ -215,6 +215,8 @@ export const en = {
   ribbonTdUnderlineColor: 'Underline color',
   ribbonTdAutomatic: 'Automatic',
   ribbonTdEffects: 'Effects',
+  ribbonShadingPattern: 'Pattern',
+  ribbonCellBevel: 'Cell bevel',
   ribbonTdDoubleStrike: 'Double strikethrough',
   ribbonTdOffset: 'Offset',
   ribbonTdSmallCaps: 'Small caps',
@@ -394,6 +396,7 @@ export const en = {
   ribbonGroupAccessibility: 'Accessibility',
   ribbonAccessibilityTip:
     'Finds what does not reach people who cannot see the slides, or see them badly',
+  ribbonCompareTip: 'Compare with another presentation and accept the differences you want',
   ribbonComment: 'Comment',
   ribbonNewCommentTip: 'New comment on the current slide (saved to pptx, visible in PowerPoint)',
   ribbonInsertTextBoxTip: 'Insert a text box',

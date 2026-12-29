@@ -248,6 +248,7 @@ const ROWS: Record<RibbonTab, Row[]> = {
     'paneA11yPane',
     'ribbonNewComment',
     'ribbonCommentsPane',
+    'paneCmpPane',
   ],
   view: [
     'ribbonViewNormal',
@@ -296,6 +297,7 @@ const ROWS: Record<RibbonTab, Row[]> = {
     'ribbonTsMore',
     ['ribbonTsMore', 'ribbonTsClear'],
     'ribbonGroupShading',
+    'ribbonShadingPattern',
     'ribbonGroupBorders',
     [
       'ribbonGroupBorders',
@@ -315,6 +317,8 @@ const ROWS: Record<RibbonTab, Row[]> = {
     'ribbonBorderColorTip',
     'ribbonTableDraw',
     'ribbonEraser',
+    'ribbonTdEffects',
+    ['ribbonTdEffects', 'ribbonCellBevel', 'paneEffShadow', 'paneEffReflection'],
   ],
   tableLayout: [
     ['ribbonTblSelect', 'ribbonTblSelectTable', 'ribbonTblSelectColumn', 'ribbonTblSelectRow'],

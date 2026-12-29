@@ -66,6 +66,7 @@ import {
   patchSlideAdvanceOnClickXml,
   patchSlideAdvanceTimeXml,
   patchSlideBackgroundXml,
+  slideBackgroundFillXml,
   patchSlideHiddenXml,
   patchSlideShowMasterSpXml,
   patchSlideTransitionDurationXml,
@@ -154,7 +155,19 @@ import type {
   GlowEffect,
   ReflectionEffect,
 } from './types'
-import { patchTableStyleXml, ensureTableStyleXml, type TableStyleEdit } from './table-edit'
+import {
+  ensureTableStyleXml,
+  patchTableEffectsXml,
+  patchTableStyleXml,
+  type TableStyleEdit,
+} from './table-edit'
+import {
+  isPatternFillPatch,
+  ownFillXml,
+  patternFillModel,
+  patternFillXml,
+  type PatternFillPatch,
+} from './pattern-fill'
 import { builtinTableStyleDefinition } from './table-style'
 import { splitTableCellsXml } from './table-split'
 import { tableLineXml, type TableLineOp } from './table-draw'
@@ -203,6 +216,7 @@ import {
   importSlideParts,
   importSourceLayout,
   materializeSlideBundle,
+  type SlideLink,
   type SlideBundle,
   type SlideBundleRel,
 } from './slide-transfer'
@@ -563,6 +577,24 @@ export {
   type SlideComment,
 } from './comments'
 export {
+  compareDecks,
+  type AspectChange,
+  type ChangePart,
+  type ChangeWhat,
+  type DeckComparison,
+  type ObjectChange,
+  type ObjectPartChange,
+  type SlideAspect,
+  type SlideComparison,
+} from './deck-compare'
+export {
+  applySlideTake,
+  collectNewSlide,
+  collectSlideTake,
+  type SlidePicks,
+  type SlideTake,
+} from './deck-take'
+export {
   accessibilityFacts,
   addSlideTitle,
   spokenAltText,
@@ -789,9 +821,12 @@ export {
   findTableElementInSlide,
   ensureTableStyleXml,
   TABLE_STYLE_PRESETS,
+  CELL_BEVELS,
   type TableStyleEdit,
   type TableStylePreset,
 } from './table-edit'
+export { isPatternPreset, PATTERN_PRESETS } from './pattern-presets'
+export { isPatternFillPatch, type PatternColor, type PatternFillPatch } from './pattern-fill'
 export { listMasterParts, parseMasterPart, type MasterPartInfo } from './master-edit'
 export {
   HANDOUT_SLIDES_PER_PAGE,
@@ -1619,24 +1654,31 @@ export function patchedElementXml(el: SlideElement): string {
 }
 
 /**
- * Set a solid or gradient slide background: patch the bodyPrefix and sync the model
+ * Set a solid, gradient or pattern slide background: patch the bodyPrefix and sync the model
  * (written back with the whole-slide rebuild on save).
  */
 export function setSlideBackground(
   opened: OpenedPptx,
   slide: Slide,
-  fill: string | GradientFillPatch | SchemeFillPatch,
+  fill: string | GradientFillPatch | SchemeFillPatch | PatternFillPatch,
 ): void {
   const previousXml = patchSlideXml(slide)
-  const scheme = isSchemeFillPatch(fill) ? fill : undefined
+  const pick = (color: SchemeFillPatch) => resolveSchemePick(opened.archive, slide, color)
+  const pattern = isPatternFillPatch(fill)
+    ? patternFillXml(fill, slideBackgroundFillXml(slide.bodyPrefix), slide.background)
+    : undefined
   slide.bodyPrefix = patchSlideBackgroundXml(
     slide.bodyPrefix,
-    isSchemeFillPatch(fill) ? { schemeClrXml: schemeClrNodeXml(fill) } : fill,
+    isPatternFillPatch(fill)
+      ? { rawFillXml: pattern! }
+      : isSchemeFillPatch(fill)
+        ? { schemeClrXml: schemeClrNodeXml(fill) }
+        : fill,
   )
-  const color = scheme && resolveSchemePick(opened.archive, slide, scheme)
-  slide.background =
-    typeof fill === 'string' || isSchemeFillPatch(fill)
-      ? { type: 'solid', color: color ?? String(fill) }
+  slide.background = isPatternFillPatch(fill)
+    ? patternFillModel(fill, slide.background, pick)
+    : typeof fill === 'string' || isSchemeFillPatch(fill)
+      ? { type: 'solid', color: isSchemeFillPatch(fill) ? pick(fill) : fill }
       : {
           type: 'gradient',
           stops: fill.stops.map((s) => ({ pos: s.pos, color: s.color })),
@@ -2360,6 +2402,7 @@ export interface EffectsPatch extends EffectLstPatch, Shape3dPatch {}
  */
 export function setElementEffects(slide: Slide, elementId: string, patch: EffectsPatch): boolean {
   const el = slide.elements.find((e) => e.id === elementId)
+  if (el?.type === 'table') return setTableEffects(slide, el, patch)
   if (!el || (el.type !== 'text' && el.type !== 'shape' && el.type !== 'picture')) return false
   const xml = patchEffectsXml(patchedElementXml(el), patch)
   if (xml == null) return false
@@ -2370,6 +2413,22 @@ export function setElementEffects(slide: Slide, elementId: string, patch: Effect
   slide.structureDirty = true
   return true
 }
+
+/** A table has a shadow and a reflection, both of the table as a whole; its bevels are its cells'. */
+function setTableEffects(slide: Slide, el: TableElement, patch: EffectsPatch): boolean {
+  const { shadow, reflection } = patch
+  if (Object.entries(patch).some(([key, v]) => v !== undefined && !TABLE_EFFECTS.includes(key)))
+    return false
+  const xml = editedTableXml(el.anchor.originalXml, (table) =>
+    patchTableEffectsXml(table, { shadow, reflection }),
+  )
+  if (xml === null) return false
+  el.anchor.originalXml = xml
+  mirrorEffects(el, { shadow, reflection })
+  slide.structureDirty = true
+  return true
+}
+const TABLE_EFFECTS = ['shadow', 'reflection']
 
 /** The same effects on a member of a group at any depth, patched inside the group's bytes. */
 export function setGroupChildEffects(
@@ -2583,7 +2642,7 @@ export function setElementFill(
   opened: OpenedPptx,
   slide: Slide,
   elementId: string,
-  fill: string | GradientFillPatch | SchemeFillPatch | { alpha: number },
+  fill: string | GradientFillPatch | SchemeFillPatch | PatternFillPatch | { alpha: number },
   opts: { groupId?: string } = {},
 ): boolean {
   let grp: GroupElement | undefined
@@ -2610,44 +2669,49 @@ export function setElementFill(
   const alphaOnly = typeof fill === 'object' && 'alpha' in fill
   if (alphaOnly && prev?.type !== 'solid') return false
   const shown = prev?.type === 'solid' ? prev.color : '#000000'
-  const patch: FillPatch = alphaOnly
-    ? { alpha: fill.alpha, color: shown }
-    : isSchemeFillPatch(fill)
-      ? { schemeClrXml: schemeClrNodeXml(fill) }
-      : fill
+  const patchFor = (xml: string): FillPatch =>
+    alphaOnly
+      ? { alpha: fill.alpha, color: shown }
+      : isPatternFillPatch(fill)
+        ? { rawFillXml: patternFillXml(fill, ownFillXml(xml), prev) }
+        : isSchemeFillPatch(fill)
+          ? { schemeClrXml: schemeClrNodeXml(fill) }
+          : fill
   // the written node keeps the alpha of a solid fill it replaces, so the model does too
   const keptAlpha =
     prev?.type === 'solid' && /^#[0-9a-f]{8}$/i.test(prev.color) ? prev.color.slice(7) : ''
   const model = alphaOnly
     ? { type: 'solid' as const, color: colorWithAlpha(shown, fill.alpha) }
-    : isSchemeFillPatch(fill)
-      ? {
-          type: 'solid' as const,
-          color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha,
-        }
-      : typeof fill === 'string'
-        ? fill === 'none'
-          ? { type: 'none' as const }
-          : { type: 'solid' as const, color: fill }
-        : (() => {
-            const path = fill.path ?? (fill.radial ? ('circle' as const) : undefined)
-            return {
-              type: 'gradient' as const,
-              stops: fill.stops,
-              ...(fill.angle != null ? { angle: fill.angle } : {}),
-              ...(path ? { path } : {}),
-              ...(path && fill.fillTo ? { fillTo: fill.fillTo } : {}),
-            }
-          })()
+    : isPatternFillPatch(fill)
+      ? patternFillModel(fill, prev, (color) => resolveSchemePick(opened.archive, slide, color))
+      : isSchemeFillPatch(fill)
+        ? {
+            type: 'solid' as const,
+            color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha,
+          }
+        : typeof fill === 'string'
+          ? fill === 'none'
+            ? { type: 'none' as const }
+            : { type: 'solid' as const, color: fill }
+          : (() => {
+              const path = fill.path ?? (fill.radial ? ('circle' as const) : undefined)
+              return {
+                type: 'gradient' as const,
+                stops: fill.stops,
+                ...(fill.angle != null ? { angle: fill.angle } : {}),
+                ...(path ? { path } : {}),
+                ...(path && fill.fillTo ? { fillTo: fill.fillTo } : {}),
+              }
+            })()
   const previousXml = patchSlideXml(slide)
   if (grp && child) {
-    if (!patchGroupChildXml(grp, child, (xml) => patchElementFill(xml, patch))) return false
+    if (!patchGroupChildXml(grp, child, (xml) => patchElementFill(xml, patchFor(xml)))) return false
     ;(child as TextElement).fill = model
   } else if (el) {
     el.anchor.originalXml = patchAnchorXml(
       el,
       patchedElementXml(el),
-      (x) => patchElementFill(x, patch),
+      (x) => patchElementFill(x, patchFor(x)),
       true,
     )
     ;(el as TextElement).fill = model
@@ -3443,11 +3507,15 @@ export function duplicateSlide(
  * Snapshot a slide for pasting into another deck (or back into this one),
  * including its unsaved edits and every part it references.
  */
-export function copySlide(opened: OpenedPptx, sourceIndex: number): SlideBundle | null {
+export function copySlide(
+  opened: OpenedPptx,
+  sourceIndex: number,
+  slideLink?: SlideLink,
+): SlideBundle | null {
   const slide = opened.deck.slides[sourceIndex]
   if (!slide) return null
   syncDiagramFrames(opened)
-  return collectSlideBundle(opened.archive, slide.path, patchSlideXml(slide))
+  return collectSlideBundle(opened.archive, slide.path, patchSlideXml(slide), slideLink)
 }
 
 /**
@@ -6553,7 +6621,7 @@ export interface ElementClipboardItem {
 // Quote-agnostic like the other relationship scanners: a slide written by a
 // producer that prefers single quotes still names its rIds.
 // dm / lo / qs / cs are the four parts a diagram frame names
-const RID_ATTR_RE = /\br:(?:embed|link|id|dm|lo|qs|cs)\s*=\s*(["'])(rId\d+)\1/g
+const RID_ATTR_RE = /\br:(?:embed|link|id|dm|lo|qs|cs)\s*=\s*(["'])([^"']+)\1/g
 
 /** Copy: grab the element's current XML and the relationships it references (part paths that pictures/charts etc. point at). */
 export function copyElementData(
@@ -6565,7 +6633,12 @@ export function copyElementData(
   return clipboardItemFor(opened, slide, patchedElementXml(el))
 }
 
-function clipboardItemFor(opened: OpenedPptx, slide: Slide, xml: string): ElementClipboardItem {
+/** A piece of a slide with the parts it refers to; what the landing half is `landSlidePieces`. */
+export function clipboardItemFor(
+  opened: OpenedPptx,
+  slide: Slide,
+  xml: string,
+): ElementClipboardItem {
   const slideRels = opened.archive.readRels(slide.path)
   const rels: ElementClipboardItem['rels'] = []
   const parts: Record<string, Part> = {}
@@ -6612,22 +6685,16 @@ function relTargetFromSlide(absTarget: string): string {
 }
 
 /**
- * Paste: land bundled dependency parts (byte-identical ones already in the
- * target are shared, so a same-deck paste copies no media), rels surgery
- * (reuse the rId when the target slide already has a relationship with the
- * same type+target), renumber cNvPr ids, offset the whole thing, append, and
- * reparse.
+ * Lands the parts that pieces of another slide refer to (byte-identical ones already in the
+ * target are shared, so a same-deck paste copies no media), relates the slide to them (an rId with
+ * the same type+target is reused) and returns the XML of each piece with the ids it has here.
  */
-export function pasteElements(
+export function landSlidePieces(
   opened: OpenedPptx,
-  slideIndex: number,
-  items: ElementClipboardItem[],
-  shiftEmu: { dx: number; dy: number },
-): { slide: Slide; elementIds: string[] } | null {
-  const { archive, deck } = opened
-  const slide = deck.slides[slideIndex]
-  if (!slide || !items.length) return null
-
+  slide: Slide,
+  items: readonly ElementClipboardItem[],
+): string[] {
+  const { archive } = opened
   const relsPath = relsPathFor(slide.path)
   let relsXml =
     archive.readText(relsPath) ??
@@ -6675,13 +6742,8 @@ export function pasteElements(
     return target
   }
 
-  let nextId = nextCNvPrId(slide)
-  const renumbered = new Map<string, number>()
-  const ownIds: Array<Map<string, number>> = []
   const xmls = items.map((item) => {
-    // a copy of a locked object is free, as in PowerPoint
-    let xml = isLockedXml(item.xml) ? patchLockTreeXml(item.xml, false) : item.xml
-    const own = new Map<string, number>()
+    let xml = item.xml
     // one item's diagram parts are its own: a second item copied from the same frame gets others
     diagramCopies.clear()
     const dataParts: string[] = []
@@ -6716,7 +6778,7 @@ export function pasteElements(
     // every id at once: one pass cannot turn a renamed id into another rel's old id
     if (renamed.size) {
       xml = xml.replace(
-        /\br:(embed|link|id|dm|lo|qs|cs)="(rId\d+)"/g,
+        /\br:(embed|link|id|dm|lo|qs|cs)="([^"]+)"/g,
         (all, attr: string, old: string) =>
           renamed.has(old) ? `r:${attr}="${renamed.get(old)}"` : all,
       )
@@ -6739,6 +6801,32 @@ export function pasteElements(
         }
       }
     }
+    return xml
+  })
+  if (relsDirty) archive.entries.set(relsPath, Buffer.from(relsXml, 'utf8'))
+  return xmls
+}
+
+/**
+ * Paste: land the bundled parts and relations (`landSlidePieces`), renumber cNvPr ids, offset the
+ * whole thing, append, and reparse.
+ */
+export function pasteElements(
+  opened: OpenedPptx,
+  slideIndex: number,
+  items: ElementClipboardItem[],
+  shiftEmu: { dx: number; dy: number },
+): { slide: Slide; elementIds: string[] } | null {
+  const slide = opened.deck.slides[slideIndex]
+  if (!slide || !items.length) return null
+
+  let nextId = nextCNvPrId(slide)
+  const renumbered = new Map<string, number>()
+  const ownIds: Array<Map<string, number>> = []
+  const xmls = landSlidePieces(opened, slide, items).map((landed) => {
+    // a copy of a locked object is free, as in PowerPoint
+    let xml = isLockedXml(landed) ? patchLockTreeXml(landed, false) : landed
+    const own = new Map<string, number>()
     xml = xml.replace(
       /(<p:cNvPr\s[^>]*\bid=["'])(\d+)(["'])/g,
       (_a, pre: string, old: string, post: string) => {
@@ -6771,7 +6859,6 @@ export function pasteElements(
     return xml
   })
 
-  if (relsDirty) archive.entries.set(relsPath, Buffer.from(relsXml, 'utf8'))
   // a copied connector is glued to the copy of its shape; with the shape left behind it is not glued
   // an id copied twice: the copy in the connector's own item is the one it is glued to
   const reglued = xmls.map((xml, i) =>

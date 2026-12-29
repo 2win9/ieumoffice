@@ -197,6 +197,7 @@ import { rememberRepeat } from './repeat-action'
 import { batched } from './history-batch'
 import { SelectionPane } from './components/SelectionPane'
 import { useAccessibility } from './use-accessibility'
+import { useCompare } from './use-compare'
 import { OpenFailed } from './components/OpenFailed'
 import { mergeOutline } from './merge-shapes'
 import { isTextUndoTarget, shouldRouteHistoryToDeck } from './undo-routing'
@@ -2058,15 +2059,31 @@ export function App() {
     setOpen: setShowA11y,
     openOrder: openSelectionPane,
   })
-  /** The other panes open over it, and it is there again when they close */
-  const toggleAccessibility = useCallback(() => {
-    setShowA11y((v) => !v)
+  const otherPane = showFormat || showBgFormat || showAnimPane || showComments || showSelPane
+  const compare = useCompare({
+    ctxRef,
+    slides,
+    current,
+    shown: hasDoc && !otherPane,
+    version: `${annotationsNonce}/${commentsRefreshNonce}`,
+  })
+  const closeOtherPanes = useCallback(() => {
     setShowFormat(false)
     setShowBgFormat(false)
     setShowComments(false)
     setShowAnimPane(false)
     setShowSelPane(false)
   }, [])
+  /** The other panes open over it, and it is there again when they close */
+  const toggleAccessibility = useCallback(() => {
+    setShowA11y((v) => !v)
+    closeOtherPanes()
+  }, [closeOtherPanes])
+  const toggleCompare = () => {
+    if (compare.on && !otherPane) return compare.end()
+    if (compare.on) return closeOtherPanes()
+    void compare.start().then((open) => open && closeOtherPanes())
+  }
   const toggleSelectionPane = useCallback(() => {
     setShowSelPane((v) => {
       if (!v) {
@@ -2708,7 +2725,7 @@ export function App() {
   // background images/pictures of non-current pages (otherwise unvisited pages' thumbnails are blank).
   useEffect(() => {
     if (slides.length === 0) return
-    const urls = collectSlideImageUrls(slides)
+    const urls = collectSlideImageUrls(compare.theirs ? [...slides, compare.theirs] : slides)
     if (!imageLoaderRef.current) {
       imageLoaderRef.current = createImageLoader((entries) => {
         setImages((prev) => {
@@ -2719,7 +2736,7 @@ export function App() {
       })
     }
     imageLoaderRef.current.load(urls)
-  }, [slides])
+  }, [slides, compare.theirs])
   // Dispose on unmount and clear the ref so a remount (e.g. React Strict Mode's
   // dev double-mount) lazily recreates a fresh loader instead of reusing a disposed one.
   useEffect(
@@ -3917,6 +3934,8 @@ export function App() {
         onNewComment={() => openComments(true)}
         accessibilityOpen={showA11y}
         onToggleAccessibility={toggleAccessibility}
+        compareOpen={compare.on && !otherPane}
+        onToggleCompare={toggleCompare}
         commentCount={comments.length}
         onInsertIcon={(def, color) => void insertIcon(def, color)}
         onInsertChart={(kind) => void insertChart(kind)}
@@ -4956,7 +4975,7 @@ export function App() {
                     onCollapse={() => setShowSelPane(false)}
                   />
                 ) : (
-                  accessibilityPane
+                  (compare.pane ?? accessibilityPane)
                 )}
                 {tweaksOpen && (
                   <SlidesTweaksPanel
@@ -4979,6 +4998,13 @@ export function App() {
                   onRestore={async (entry) => {
                     await slidesTimelineAdapter.restore(entry.id)
                     refreshSlidesTimeline()
+                  }}
+                  onCompare={async (entry) => {
+                    const bytes = await slidesTimelineAdapter.readSnapshot(entry.id)
+                    const when = new Date(entry.createdAt).toLocaleString(lang)
+                    if (!bytes || !(await compare.startWith(bytes, entry.label || when))) return
+                    setTimelineOpen(false)
+                    closeOtherPanes()
                   }}
                   onDelete={async (entry) => {
                     await slidesTimelineAdapter.deleteEntry(entry.id)

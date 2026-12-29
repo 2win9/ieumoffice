@@ -111,6 +111,8 @@ export type RenderFill =
       bg: string
       /** Pattern cell edge in canvas px (8 mask pixels at 96dpi, viewport-scaled) */
       cellPx: number
+      /** From the filled box to the page, where the dots start (absent: the box is the page) */
+      toPage?: import('./pattern-anchor').PlaneMatrix
     }
 
 export interface RenderStroke {
@@ -659,6 +661,9 @@ export interface TableRenderNode extends RenderNodeBase {
   /** tblPr's toggles for the rows and columns that stand out, and the id of the style (for the Ribbon "Table Design" display) */
   styleFlags?: TableElement['styleFlags']
   styleId?: string
+  /** Of the fills and the lines; the text casts none, and an inner shadow lies under it */
+  shadow?: RenderShadow
+  reflection?: RenderReflection
 }
 
 // ── Charts (precomputed draw primitives, coordinates relative to the chart box top-left, px) ──

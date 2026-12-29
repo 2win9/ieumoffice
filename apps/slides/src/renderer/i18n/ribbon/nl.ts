@@ -217,6 +217,8 @@ export const nl = {
   ribbonTdUnderlineColor: 'Onderstrepingskleur',
   ribbonTdAutomatic: 'Automatisch',
   ribbonTdEffects: 'Effecten',
+  ribbonShadingPattern: 'Patroon',
+  ribbonCellBevel: 'Celafschuining',
   ribbonTdDoubleStrike: 'Dubbel doorhalen',
   ribbonTdOffset: 'Positie',
   ribbonTdSmallCaps: 'Kleinkapitalen',
@@ -398,6 +400,7 @@ export const nl = {
   ribbonGroupComments: 'Opmerkingen',
   ribbonGroupAccessibility: 'Toegankelijkheid',
   ribbonAccessibilityTip: 'Zoekt wat niet overkomt bij mensen die de dia’s niet of slecht zien',
+  ribbonCompareTip: 'Vergelijken met een andere presentatie en gewenste verschillen accepteren',
   ribbonComment: 'Opmerking',
   ribbonNewCommentTip:
     'Nieuwe opmerking op de huidige dia (opgeslagen in pptx, zichtbaar in PowerPoint)',

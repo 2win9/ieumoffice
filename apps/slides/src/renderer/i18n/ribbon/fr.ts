@@ -221,6 +221,8 @@ export const fr = {
   ribbonTdUnderlineColor: 'Couleur de soulignement',
   ribbonTdAutomatic: 'Automatique',
   ribbonTdEffects: 'Effets',
+  ribbonShadingPattern: 'Motif',
+  ribbonCellBevel: 'Biseau de cellule',
   ribbonTdDoubleStrike: 'Barré double',
   ribbonTdOffset: 'Position',
   ribbonTdSmallCaps: 'Petites majuscules',
@@ -406,6 +408,7 @@ export const fr = {
   ribbonGroupAccessibility: 'Accessibilité',
   ribbonAccessibilityTip:
     'Repère ce qui n’atteint pas les personnes qui ne voient pas ou voient mal les diapositives',
+  ribbonCompareTip: 'Comparer avec une autre présentation et accepter les différences voulues',
   ribbonComment: 'Commentaire',
   ribbonNewCommentTip:
     'Nouveau commentaire sur la diapositive actuelle (enregistré dans le pptx, visible dans PowerPoint)',

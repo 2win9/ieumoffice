@@ -113,7 +113,14 @@ export function FormulaKeyboardBar({
 
   const endEditing = (confirm: boolean) => {
     composition.afterComposition(() => {
-      void workbook()?.endEditingAsync(confirm)
+      void workbook()
+        ?.endEditingAsync(confirm)
+        .then(() => {
+          // It stays for the next cell, but on a phone on its side it covers all of them.
+          // (A refused text stays open, and Univer says `true` all the same.)
+          const short = document.documentElement.hasAttribute('data-short')
+          if (short && !workbook()?.isCellEditing()) hideKeyboard()
+        })
     })
   }
 

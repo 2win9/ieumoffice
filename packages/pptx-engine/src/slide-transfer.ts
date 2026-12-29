@@ -110,6 +110,9 @@ function layoutNameOf(archive: PackageArchive, layoutPath: string): string | und
   return xml ? /<p:cSld[^>]*\sname="([^"]*)"/.exec(xml)?.[1] : undefined
 }
 
+/** Where a link to another slide goes in the deck the bundle is for; none, and the relation is left out. */
+export type SlideLink = (path: string, rid: string) => string | undefined
+
 /**
  * Snapshot a slide and its dependencies. `slideXml` is passed in so callers can
  * hand over the patched (unsaved-edits-included) XML.
@@ -118,6 +121,7 @@ export function collectSlideBundle(
   archive: PackageArchive,
   slidePath: string,
   slideXml: string,
+  slideLink?: SlideLink,
 ): SlideBundle {
   const parts: Record<string, Part> = {}
   const contentTypes: Record<string, string> = {}
@@ -134,6 +138,11 @@ export function collectSlideBundle(
     if (rel.type.endsWith(LAYOUT_REL)) {
       layoutName = layoutNameOf(archive, absolute)
       rels.push({ id: rel.id, type: rel.type, target: absolute, layout: true })
+      continue
+    }
+    if (slideLink && rel.type.endsWith('/slide')) {
+      const target = slideLink(absolute, rel.id)
+      if (target) rels.push({ id: rel.id, type: rel.type, target })
       continue
     }
     collectPart(archive, absolute, parts, contentTypes)

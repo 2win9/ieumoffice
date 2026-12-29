@@ -48,6 +48,7 @@ import {
   IconRedo,
   IconSave,
   IconAccessibility,
+  IconCompare,
   IconAutoCorrect,
   IconLanguage,
   IconLasso,
@@ -940,6 +941,8 @@ export function Ribbon({
   onNewComment,
   accessibilityOpen,
   onToggleAccessibility,
+  compareOpen,
+  onToggleCompare,
   commentCount,
   onInsertIcon,
   onInsertChart,
@@ -2202,6 +2205,21 @@ export function Ribbon({
                   {t('ribbonCommentsPane')}
                   {commentCount > 0 ? t('ribbonCountSuffix', { n: commentCount }) : ''}
                 </span>
+              </button>
+            </Group>
+            <div className="ribbon-sep" />
+            <Group label={t('paneCmpPane')}>
+              <button
+                className={`rb-big ${compareOpen ? 'active' : ''}`}
+                disabled={!hasDoc}
+                aria-pressed={compareOpen}
+                onClick={onToggleCompare}
+                data-tip={t('ribbonCompareTip')}
+              >
+                <span className="rb-big-icon">
+                  <IconCompare size={BIG} />
+                </span>
+                <span>{t('paneCmpPane')}</span>
               </button>
             </Group>
           </>

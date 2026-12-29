@@ -51,7 +51,7 @@ import {
   linearRampStops,
   normalizeColor,
   pathGradientCanvas,
-  patternCanvas,
+  patternSheet,
   presetToShapeKind,
   processedImage,
   processedImageKey,
@@ -64,8 +64,16 @@ import {
   type GlyphDraw,
   displayFontFamily,
 } from './konva-adapter'
-import { coversFrame, outsideOf, pictureLayers, pictureLine, reflectedSpan } from './picture-draw'
+import {
+  coversFrame,
+  outsideOf,
+  pictureLayers,
+  pictureLine,
+  reflected,
+  reflectedSpan,
+} from './picture-draw'
 import { gradientOutline } from './gradient-outline'
+import { shadowMatrix } from './silhouette'
 import { cellFace, solidCells } from './table-fills'
 
 /** Raster of one top-level node in slide px (data URL), for effects SVG cannot express. */
@@ -424,8 +432,8 @@ class PageBuilder {
       case 'solid':
         return { paint: normalizeColor(fill.color) }
       case 'pattern': {
-        const cv = patternCanvas(fill, w, h, { x: o.x, y: o.y })
-        const p = this.imagePattern(cv, w, h, o)
+        const { image, perPx } = patternSheet(fill, w, h)
+        const p = this.imagePattern(image, image.width / perPx, image.height / perPx, o)
         return p ? { paint: p } : null
       }
       case 'gradient': {
@@ -647,6 +655,52 @@ class PageBuilder {
       ),
     )
     return `url(#${id})`
+  }
+
+  /** The shadow alone of what `caster` draws in a box: castShadow (silhouette.ts) as filters. */
+  castShadow(caster: string, shadow: RenderShadow, w: number, h: number): string {
+    const id = this.id('cs')
+    const sigma = shadowSigma(shadow.blurPx)
+    const { color, opacity } = splitAlpha(shadow.color)
+    const m = shadow.inner ? ([1, 0, 0, 1, 0, 0] as const) : shadowMatrix(shadow, w, h)
+    const xs = [0, w].flatMap((x) => [0, h].map((y) => m[0] * x + m[2] * y + m[4]))
+    const ys = [0, w].flatMap((x) => [0, h].map((y) => m[1] * x + m[3] * y + m[5]))
+    const reach = shadow.inner ? Math.hypot(shadow.offsetX, shadow.offsetY) : 0
+    const pad = 3 * sigma + reach + 8
+    const [x, y] = [Math.min(...xs) - pad, Math.min(...ys) - pad]
+    const blur = el('feGaussianBlur', { stdDeviation: sigma, result: 'soft' })
+    const flood = el('feFlood', { 'flood-color': color, 'flood-opacity': opacity })
+    const inside = (what: string, result?: string) =>
+      el('feComposite', { in2: what, operator: 'in', result })
+    this.def(
+      el(
+        'filter',
+        {
+          id,
+          filterUnits: 'userSpaceOnUse',
+          x,
+          y,
+          width: Math.max(...xs) + pad - x,
+          height: Math.max(...ys) + pad - y,
+        },
+        shadow.inner
+          ? el(
+              'feComponentTransfer',
+              { in: 'SourceAlpha' },
+              el('feFuncA', { type: 'linear', slope: -1, intercept: 1 }),
+            ) +
+              el('feOffset', { dx: -shadow.offsetX, dy: -shadow.offsetY }) +
+              blur +
+              flood +
+              inside('soft') +
+              inside('SourceAlpha')
+          : blur + flood + inside('soft'),
+      ),
+    )
+    const placed = shadow.inner
+      ? caster
+      : `<g transform="matrix(${m.map(n).join(' ')})">${caster}</g>`
+    return `<g filter="url(#${id})">${placed}</g>`
   }
 
   blurFilter(blurPx: number, region: Bounds): string {
@@ -1071,6 +1125,11 @@ function emitTable(b: PageBuilder, table: TableRenderNode): string {
   }
   for (const { stroke, ...at } of table.lines)
     out.push(el('line', { ...at, ...b.strokeAttrs(stroke) }))
+  if (table.shadow) {
+    const faces = out.splice(0).join('')
+    const cast = b.castShadow(faces, table.shadow, tblW, tblH)
+    out.push(...(table.shadow.inner ? [faces, cast] : [cast, faces]))
+  }
   for (const cell of table.cells) out.push(textBody(b, cell.text, false, cell.x, cell.y))
   return out.join('')
 }
@@ -1402,12 +1461,12 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
 /** Node content in node-local coordinates (the caller wraps the box transform). */
 function nodeBody(b: PageBuilder, node: RenderNode, flip: FlipParity): string {
   const refl =
-    node.type === 'shape' || node.type === 'text' || node.type === 'picture'
-      ? (node as ShapeRenderNode | PictureRenderNode).reflection
-      : undefined
+    node.type === 'group' || node.type === 'chart' || node.type === 'placeholder-chip'
+      ? undefined
+      : (node as ShapeRenderNode | PictureRenderNode | TableRenderNode).reflection
   if (refl) {
     const clone = { ...node, reflection: undefined } as RenderNode
-    return reflectionCopy(b, clone, refl, flip) + nodeBody(b, clone, flip)
+    return reflectionCopy(b, reflected(node), refl, flip) + nodeBody(b, clone, flip)
   }
   switch (node.type) {
     case 'group': {

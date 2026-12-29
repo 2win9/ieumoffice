@@ -293,6 +293,13 @@ describe('cell menu selection and commands', () => {
     expect(sel?.primary?.endRow).toBe(2)
   })
 
+  it('sends a paste with params: Univer reads their value before anything else and throws without', async () => {
+    const { grid, recordedCommands } = bootHeadless()
+    await runCellMenuAction(grid, 'paste')
+    const paste = recordedCommands.find((entry) => entry.id === CELL_MENU_COMMANDS.paste)
+    expect(paste?.params).toEqual({})
+  })
+
   it('dispatches the exact PC Univer commands for clipboard, paste special, clear, and 4-way shift', async () => {
     const { grid, workbook, sheet, recordedCommands } = bootHeadless()
     workbook.setActiveRange(sheet.getRange('B2:C3'))
