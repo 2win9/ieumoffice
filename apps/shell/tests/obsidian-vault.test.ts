@@ -383,6 +383,24 @@ describe('7 Obsidian tools & multi-vault rules', () => {
     expect(pickerNotes.some((n) => n.relPath.includes('.obsidian'))).toBe(false)
   })
 
+  it('follows wikilinks and image embeds whose pipe is escaped for a table', async () => {
+    await writeFile(join(vaultA, 'plan.png'), Buffer.from('89504e470d0a1a0a0000', 'hex'))
+    await writeFile(
+      join(vaultA, 'Table.md'),
+      '| Note | Picture |\n| --- | --- |\n| [[Projects/Alpha\\|Alpha]] | ![[plan.png\\|100]] |\n',
+      'utf8',
+    )
+    const cacheImageBytes = vi.fn(() => 'file:///cache/plan.png')
+    const read = await executeObsidianTool(
+      'read_note',
+      { vault: 'Personal', path: 'Table.md' },
+      twoVaults(),
+      makeDeps({ cacheImageBytes }),
+    )
+    expect(read.output).toContain('[[Projects/Alpha]] -> Projects/Alpha.md')
+    expect(read.output).toContain('(plan.png) -> file:///cache/plan.png')
+  })
+
   it('uses parseFileToText and skips unsaved open notes in search_notes and list_notes', async () => {
     const secretFile = join(vaultA, 'Secret.md')
     const unsavedFile = join(vaultA, 'Draft.md')

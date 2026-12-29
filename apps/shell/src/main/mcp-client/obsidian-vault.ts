@@ -390,11 +390,19 @@ export function extractFrontmatterAndTags(text: string): { frontmatter: string; 
   return { frontmatter, tags: [...tags] }
 }
 
+/**
+ * What a `[[...]]` points at, without its alias or size and its heading. Inside a table the
+ * pipe is written `\|`, so that it does not end the cell.
+ */
+function wikilinkTarget(inner: string): string {
+  return inner.split(/\\?\|/)[0]?.split('#')[0]?.trim() ?? ''
+}
+
 function extractWikilinks(text: string): string[] {
   const clean = stripCodeBlocks(text)
   const targets = new Set<string>()
   for (const match of clean.matchAll(/(?<!!)\[\[([^[\]\r\n]+)\]\]/g)) {
-    const raw = (match[1] ?? '').split('|')[0]?.split('#')[0]?.trim() ?? ''
+    const raw = wikilinkTarget(match[1] ?? '')
     if (raw) targets.add(raw)
   }
   return [...targets]
@@ -450,7 +458,7 @@ export function extractMarkdownImageRefs(text: string): MarkdownImageRef[] {
 
   // Obsidian wikilink embeds: ![[photo.png]] or ![[assets/photo.png|300]]
   for (const m of clean.matchAll(/!\[\[([^[\]\r\n]+)\]\]/g)) {
-    const inner = (m[1] ?? '').split('|')[0]?.split('#')[0]?.trim() ?? ''
+    const inner = wikilinkTarget(m[1] ?? '')
     if (inner) push(m[0], inner, true)
   }
   // Standard Markdown images: ![alt](path/to/image.png "title") or ![alt](<path with space.png>)
