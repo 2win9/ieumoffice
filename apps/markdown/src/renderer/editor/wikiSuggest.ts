@@ -185,8 +185,10 @@ function querySuffixPart(query: string): string {
 }
 
 export function filterWikiNotes(entries: WikiNoteEntry[], query: string): WikiNoteEntry[] {
-  const q = queryNamePart(query).trim().toLowerCase()
+  const q = queryNamePart(query).trim().replaceAll('\\', '/').toLowerCase()
   if (!q) return entries
+  if (q.includes('/'))
+    return entries.filter((entry) => entry.relPath.replaceAll('\\', '/').toLowerCase().includes(q))
   return entries.filter(
     (entry) => entry.name.toLowerCase().includes(q) || entry.file.toLowerCase().includes(q),
   )
@@ -206,7 +208,14 @@ export function wikiQueryOpen(query: string): boolean {
 function completionFor(entry: WikiNoteEntry, query: string, embed: boolean): string {
   const open = embed ? '![[' : '[['
   const suffix = querySuffixPart(query)
-  return `${open}${entry.name}${suffix}]]`
+  let target = entry.name
+  const typed = queryNamePart(query).replaceAll('\\', '/')
+  if (typed.includes('/')) {
+    const path = entry.relPath.replaceAll('\\', '/')
+    const explicit = typed.toLowerCase().endsWith(entry.file.toLowerCase())
+    target = explicit ? path : path.slice(0, -entry.file.length) + entry.name
+  }
+  return `${open}${target}${suffix}]]`
 }
 
 function insertCompletion(editor: Editor, range: Range, text: string, embed: boolean): void {
