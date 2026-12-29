@@ -1115,6 +1115,13 @@ function parseRisAuthor(raw) {
   return { literal: trimmed, isOrganization: true }
 }
 
+/** `SP` and `EP` as one range; `SP` can already be the whole range, or the only page */
+function joinRisPages(start, end) {
+  if (!start || !end) return start || end
+  const last = start.split(/\s*[-–—~\u223C\uFF5E]\s*/).at(-1)
+  return last === end ? start : `${start}-${end}`
+}
+
 function finalizeRisRecord(record, usedKeys, usedIds, source) {
   const rawType = sanitizeImportedField(record.TY?.[0] ?? '').toUpperCase()
   const type = RIS_TYPE_MAP[rawType] ?? 'other'
@@ -1132,9 +1139,10 @@ function finalizeRisRecord(record, usedKeys, usedIds, source) {
   const volume = sanitizeOptionalField(record.VL?.[0])
   const issue = sanitizeOptionalField(record.IS?.[0])
 
-  const sp = sanitizeOptionalField(record.SP?.[0])
-  const ep = sanitizeOptionalField(record.EP?.[0])
-  const pages = sp && ep ? `${sp}-${ep}` : sp || ep
+  const pages = joinRisPages(
+    sanitizeOptionalField(record.SP?.[0]),
+    sanitizeOptionalField(record.EP?.[0]),
+  )
 
   const pb = sanitizeOptionalField(record.PB?.[0])
   const publisher = type === 'thesis' ? undefined : pb

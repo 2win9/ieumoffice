@@ -548,6 +548,19 @@ describe('CSL JSON import and export', () => {
   })
 })
 
+describe('pages of a RIS record', () => {
+  it.each([
+    ['10', '20', '10-20'],
+    ['10-20', '20', '10-20'],
+    ['7', '7', '7'],
+    ['3-1', '3-20', '3-1-3-20'],
+    ['10', '', '10'],
+  ])('reads SP %s and EP %s as %s', (sp, ep, pages) => {
+    const res = parseRis(`TY  - JOUR\nTI  - T\nSP  - ${sp}\nEP  - ${ep}\nER  - `)
+    expect(res.entries[0]?.pages).toBe(pages)
+  })
+})
+
 describe('auto-detection and format dispatch', () => {
   it('detects format from filename extension and content sniffing', () => {
     expect(detectBibliographyFormat('anything', 'refs.bib')).toBe('bibtex')
