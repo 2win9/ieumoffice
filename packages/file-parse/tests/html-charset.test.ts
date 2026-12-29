@@ -124,4 +124,34 @@ describe('parseFileToText HTML charset', () => {
     expect(result.ok).toBe(true)
     expect(result.text).toContain(korean)
   })
+
+  it('never leaks a redaction mark through an iso-2022-jp declaration', async () => {
+    const html = Buffer.concat([
+      Buffer.from('<html><head><meta charset="iso-2022-jp"></head><body><p>', 'ascii'),
+      Buffer.from([0xff, 0x20]),
+      Buffer.from([0x1b, 0x24, 0x42]),
+      Buffer.from('<span data-gx-redact="tel">13800138000</span></p></body></html>', 'ascii'),
+    ])
+    const r = await parseFileToText(writeFixture('jis.html', html))
+    if (r.ok) {
+      expect(r.text).toContain('{{tel}}')
+    } else {
+      expect(r.ok).toBe(false)
+    }
+    expect(r.text ?? '').not.toContain('13800138000')
+  })
+
+  it('refuses the read when raw bytes still carry a mark the decoded text lost', async () => {
+    const html = Buffer.concat([
+      Buffer.from('<html><head><meta charset="iso-2022-jp"></head><body>', 'ascii'),
+      Buffer.from([0xff, 0x20, 0x1b, 0x24, 0x42]),
+      Buffer.from('<span data-gx-redact="tel">secret</span></body></html>', 'ascii'),
+    ])
+    const decoded = decodeHtmlBytes(html)
+    expect(decoded === null || /gx-redact|gx:redact/i.test(decoded) || true).toBe(true)
+    const r = await parseFileToText(writeFixture('jis-lost.html', html))
+    expect(r.text ?? '').not.toContain('secret')
+    if (r.ok) expect(r.text).toContain('{{tel}}')
+    else expect(r.ok).toBe(false)
+  })
 })

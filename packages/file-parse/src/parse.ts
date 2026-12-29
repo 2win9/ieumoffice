@@ -19,6 +19,7 @@ import { readZipTextParts } from './zip-text-parts'
 import { decodeCsvBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import { redactHtmlSource } from './html-redaction'
 import { redactMarkdownSource } from './markdown-redaction'
+import { RedactionMarkError } from './redaction-error'
 import { getInteractiveParseSidecar, SidecarInfraError } from './sidecar-client'
 import { isParseSidecarEnabled } from './sidecar-path'
 
@@ -197,6 +198,12 @@ const REPLACEMENT_LABELS = new Set([
 const USER_DEFINED_LABELS = new Set(['x-user-defined'])
 
 /**
+ * ISO-2022-JP is stateful and not ASCII-compatible: after ESC $ B it reads ASCII
+ * pairs as JIS X 0208, which can hide markup such as a redaction mark.
+ */
+const ISO_2022_JP_LABELS = new Set(['iso-2022-jp', 'csiso2022jp'])
+
+/**
  * HTML bytes as text: a byte order mark first (as for any text file, and
  * see `UTF16_LABELS` above for why that makes a declared UTF-16 moot past
  * this point). Then strict UTF-8, since the HTML editor itself always reads
@@ -210,27 +217,41 @@ const USER_DEFINED_LABELS = new Set(['x-user-defined'])
  */
 export function decodeHtmlBytes(input: Buffer | Uint8Array): string | null {
   const bytes = Buffer.isBuffer(input) ? input : Buffer.from(input)
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return decodeTextBytes(bytes) // UTF-16LE/UTF-32LE BOM
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return decodeTextBytes(bytes) // UTF-16BE/UTF-32BE BOM
-  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return decodeTextBytes(bytes) // UTF-8 BOM
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return finishHtmlDecode(bytes, decodeTextBytes(bytes)) // UTF-16LE/UTF-32LE BOM
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return finishHtmlDecode(bytes, decodeTextBytes(bytes)) // UTF-16BE/UTF-32BE BOM
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
+    return finishHtmlDecode(bytes, decodeTextBytes(bytes)) // UTF-8 BOM
   try {
-    return FATAL_UTF8_DECODER.decode(bytes)
+    return finishHtmlDecode(bytes, FATAL_UTF8_DECODER.decode(bytes))
   } catch {
     const label = markupCharset(bytes)?.toLowerCase()
     if (
       label &&
       !UTF16_LABELS.has(label) &&
       !REPLACEMENT_LABELS.has(label) &&
-      !USER_DEFINED_LABELS.has(label)
+      !USER_DEFINED_LABELS.has(label) &&
+      !ISO_2022_JP_LABELS.has(label)
     ) {
       try {
-        return new TextDecoder(label).decode(bytes)
+        return finishHtmlDecode(bytes, new TextDecoder(label).decode(bytes))
       } catch {
         // unknown or unsupported label: fall through to the ordinary decoder
       }
     }
-    return decodeTextBytes(bytes)
+    return finishHtmlDecode(bytes, decodeTextBytes(bytes))
   }
+}
+
+const RAW_REDACTION_MARK = /gx-redact|gx:redact/i
+
+function finishHtmlDecode(bytes: Buffer, text: string | null): string | null {
+  if (text === null) return null
+  if (RAW_REDACTION_MARK.test(bytes.toString('latin1')) && !RAW_REDACTION_MARK.test(text)) {
+    throw new RedactionMarkError(
+      'decoded HTML no longer contains a redaction mark that was present in the raw bytes',
+    )
+  }
+  return text
 }
 
 function sniffBinary(bytes: Buffer): BinaryKind {
