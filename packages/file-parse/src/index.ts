@@ -1,4 +1,5 @@
 export {
+  decodeTextBytes,
   parseFileToText,
   SIDECAR_EXTS,
   type ParsedFile,
