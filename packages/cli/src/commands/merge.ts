@@ -38,9 +38,10 @@ import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT, type CommandResult } from '../result'
 
 // keys may be in any script (Korean, Japanese, ...); ASCII-only \w left them unfilled and unreported
-const PLACEHOLDER = /\{\{\s*([\p{L}\p{M}\p{N}_.-]+)\s*\}\}/gu
+// and may be several words, as the column of a table is ("고객 이름")
+const PLACEHOLDER = /\{\{\s*([\p{L}\p{M}\p{N}_.-]+(?:[ \u00a0][\p{L}\p{M}\p{N}_.-]+)*)\s*\}\}/gu
 /** One Unicode form for Map keys so NFD template placeholders match NFC --data keys. */
-const formKey = (key: string): string => key.normalize('NFC')
+const formKey = (key: string): string => key.normalize('NFC').replaceAll('\u00a0', ' ')
 const FORMATS = ['docx', 'pptx', 'xlsx'] as const
 type Format = (typeof FORMATS)[number]
 
