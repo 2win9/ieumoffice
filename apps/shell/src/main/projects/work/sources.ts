@@ -26,7 +26,7 @@ import type { DocumentJob, SourceChange } from './types'
  */
 
 /** The index reads a file that was just saved a moment later: then it is looked at again (tunable) */
-const LOOK_AGAIN_MS = [2_000, 5_000, 15_000, 60_000]
+const LOOK_AGAIN_MS = [2_000, 1_000, 2_000, 5_000, 15_000, 60_000]
 
 export interface SourceReader {
   /** The text of a file as a run reads it, with its version. It may open the file */

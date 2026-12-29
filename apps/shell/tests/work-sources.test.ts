@@ -168,7 +168,7 @@ describe('sources that are watched', () => {
       timers.shift()!()
       await sources.idle()
     }
-    expect(looks).toBe(4)
+    expect(looks).toBe(6)
     expect(sources.stale(P)).toEqual([])
   })
 
