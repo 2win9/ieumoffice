@@ -399,14 +399,8 @@ function hasRelativeReference(formula: string): boolean {
 /// is only known at run time, so a name calling INDIRECT keeps the cache it
 /// kept before names were recalculated. ROW(), COLUMN() and SHEET() without
 /// an argument already resolve against the using cell.
-const INDIRECT_CALL = /(?:^|[^\p{L}\p{N}_.])INDIRECT\s*\(/iu
-
 function callsIndirect(formula: string): boolean {
-  const segments = formula.split('"')
-  for (let index = 0; index < segments.length; index += 2) {
-    if (INDIRECT_CALL.test(segments[index] ?? '')) return true
-  }
-  return false
+  return /INDIRECT/i.test(formula) && extractFunctionNames(formula).includes('INDIRECT')
 }
 
 function hasErrorLiteral(formula: string): boolean {
