@@ -767,11 +767,14 @@ for (const name of [REPORT, BUDGET, DECK, NOTICE, POST] as const) {
       await page.waitForTimeout(3_000)
       const text = await textOf(file, WORK)
       if (name === NOTICE || name === POST) {
-        // these see that their file is another one, and ask: the words stay in the editor
-        expect(result).toMatchObject({ changed: 1, reopen: 'stuck' })
-        expect(text).toContain(ALIGNED[name])
+        // these see that their file is another one, and ask: the words stay in the editor, and
+        // the alignment gives way to them
+        expect(result).toMatchObject({ changed: 0, refused: 'unsaved' })
+        expect(text).not.toContain(ALIGNED[name])
         expect((await recorded(app)).boxes).toHaveLength(1)
         await expect(editor.getByText(EDITED).first()).toBeVisible()
+        await save(app, editor, name)
+        await expect.poll(() => textOf(file, WORK)).toContain(EDITED)
       } else {
         // the others write what the person has: the alignment says that it did not come through
         expect(result).toMatchObject({ changed: 0, refused: 'changed-since' })
