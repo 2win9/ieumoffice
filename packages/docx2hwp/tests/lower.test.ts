@@ -343,6 +343,7 @@ describe('lowering rules', () => {
               caps: 'all',
               vanish: false,
               charSpacingTwips: 0,
+              source: {},
             },
           }),
         ],
