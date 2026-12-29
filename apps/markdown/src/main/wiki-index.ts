@@ -119,6 +119,7 @@ export function extractTags(text: string): string[] {
       .replace(/\]\([^)\n]*\)/g, ']')
       .replace(/<[a-z][a-z0-9+.-]*:[^>\s]*>/gi, ' ')
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ')
+      .replace(WIKI_TARGET_RE, ' ')
     for (const match of clean.matchAll(TAG_RE)) {
       const tag = match[2]!
       if (!seen.has(tag)) {
