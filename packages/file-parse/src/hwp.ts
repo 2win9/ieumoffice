@@ -286,6 +286,7 @@ function withMissingText(
       pointer = Math.max(pointer, matched)
       continue
     }
+    if (!decoded) continue // nothing but special spaces
     const decodedRaw = decodeEntities(raw)
     // the cells of a table inside a table cell arrive on one line, tab-separated
     const put = decodedRaw.includes('\t')

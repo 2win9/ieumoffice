@@ -224,6 +224,11 @@ describe('hwp and hwpx to text', () => {
     expect(await hwpToText(build(['']).exportHwp())).toBe('')
   })
 
+  it('adds no empty line for a paragraph of special spaces only', async () => {
+    const doc = build(['앞', '\u00a0', '뒤'])
+    expect((await hwpToText(doc.exportHwp())).split('\n')).not.toContain('')
+  })
+
   it('includes header and footer text the body walk does not reach', async () => {
     const fixture = readFileSync(
       new URL('../../../apps/hwp/tests/fixtures/header-picture-and-text.hwpx', import.meta.url),
