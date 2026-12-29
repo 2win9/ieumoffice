@@ -6,8 +6,9 @@
 import type { Parts } from '../parts'
 import type { UnitSource } from '../units'
 import type { BlankCell, DocumentLines, TableSpot } from './types'
+import type { Grid } from './xml-grid'
 import { around, firstInside, isInside, outlineOf, textInside, type Elem } from './xml-outline'
-import type { FieldMark, Grid, LineRules, Story } from './xml-rules'
+import type { FieldMark, LineRules, Story } from './xml-rules'
 
 /** Where something is in reading order: a paragraph is read when it ends */
 export interface Spot {
@@ -23,6 +24,7 @@ export class StoryOutline {
   readonly elements: Elem[]
   /** the tables a reader sees, without what is written again for older programs */
   readonly grids: Grid[]
+  readonly allGrids: Grid[]
   private readonly ofCell = new Map<Elem, { grid: Grid; row: number; column: number }>()
   /** the paragraphs that begin, and those that end, in a field that goes on */
   private readonly inField = { begins: new Set<Elem>(), ends: new Set<Elem>() }
@@ -38,11 +40,11 @@ export class StoryOutline {
       new Set([paragraph, table, row, cell, ...boxes, ...apart, ...ways, ...objects, ...others]),
       style,
     )
-    const grids = this.elements
+    this.allGrids = this.elements
       .filter(({ name }) => name === table)
       .map((element) => rules.gridOf(xml, element))
-    this.grids = grids.filter((grid) => !this.isRepeat(grid.table))
-    for (const grid of grids) {
+    this.grids = this.allGrids.filter((grid) => !this.isRepeat(grid.table))
+    for (const grid of this.allGrids) {
       grid.rows.forEach(({ row: line, cells }, n) => {
         for (const { cell: own, column } of cells) {
           if (isInside(own, line)) this.ofCell.set(own, { grid, row: n, column })

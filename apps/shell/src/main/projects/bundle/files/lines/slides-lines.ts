@@ -1,6 +1,7 @@
 /** Paragraphs and table rows of a PowerPoint file (.pptx), on its slides and in the notes */
 import type { OfficeFile } from '../ooxml'
 import { pagesOf, SLIDES } from '../slides'
+import { isMerged, rowsOf, type Grid, type Reach } from './xml-grid'
 import {
   around,
   attr,
@@ -17,7 +18,7 @@ import {
   tagInPlace,
   type Elem,
 } from './xml-outline'
-import type { Grid, LineRules, PartPlan } from './xml-rules'
+import type { LineRules, PartPlan } from './xml-rules'
 
 const PLAIN = new Set(['a:p', 'a:r', 'a:t', 'a:br', 'a:tc', 'a:txBody'])
 /** How something looks; what is in these is no content */
@@ -79,19 +80,66 @@ const isSet = (xml: string, cell: Elem, name: string) =>
 
 const cellsOf = (row: Elem) => row.children.filter(({ name }) => name === 'a:tc')
 
+/** The cells a wide one lies over, in the row beside it */
+function besideOf(xml: string, cell: Elem): Elem[] {
+  const cells = cellsOf(cell.parent!)
+  const from = cells.indexOf(cell) + 1
+  const next = cells.findIndex((one, n) => n >= from && !isSet(xml, one, 'hMerge'))
+  return cells.slice(from, next < 0 ? cells.length : next)
+}
+
 function gridOf(xml: string, table: Elem): Grid {
+  let above: Reach[] = []
   const rows = table.children
     .filter(({ name }) => name === 'a:tr')
-    .map((row) => {
-      const seen = cellsOf(row).filter((cell) => !isSet(xml, cell, 'hMerge'))
-      const cells = seen.map((cell, n) => ({
-        cell,
-        column: n + 1,
-        isCovered: isSet(xml, cell, 'vMerge'),
-      }))
+    .map((row, n) => {
+      const all = cellsOf(row)
+      const reaches = all.map((cell, at) => {
+        const from = isSet(xml, cell, 'vMerge') ? above[at] : undefined
+        const reach = from ?? { origin: cell, first: n, last: n }
+        reach.last = n
+        return reach
+      })
+      above = reaches
+      const cells = all
+        .map((cell, at) => ({ cell, reach: reaches[at]!, isCovered: reaches[at]!.first < n }))
+        .filter(({ cell }) => !isSet(xml, cell, 'hMerge'))
+        .map((one, at) => ({ ...one, column: at + 1 }))
       return { row, cells }
     })
   return { table, rows }
+}
+
+/** A cell of a new row like another one; `goesOn`: the merged cell above takes it in */
+function cellLike(xml: string, like: Elem, text: string, goesOn: boolean): string {
+  const inner = like.children.map((part) => {
+    if (part.name !== 'a:txBody') return rawOf(xml, part)
+    const first = childOf(part, 'a:p')
+    const looks = part.children
+      .filter(({ name }) => name === 'a:bodyPr' || name === 'a:lstStyle')
+      .map((one) => rawOf(xml, one))
+    const paragraph = first ? paragraphLike(xml, first, text) : ''
+    return `${openTag(xml, part)}${looks.join('')}${paragraph}${closeTag(xml, part)}`
+  })
+  const tag = openTagWith(xml, like, { id: null, rowSpan: null, vMerge: null })
+  const own = goesOn ? `${tag.slice(0, -1)} vMerge="1">` : tag
+  return `${own}${inner.join('')}${closeTag(xml, like)}`
+}
+
+/** A merged cell says in its first row how many it reaches over, and so do those beside it */
+function settleReaches({ xml, part, edits }: PartPlan, table: PartPlan['tables'][number]) {
+  const { grid, rows } = table
+  const kept = new Set(rows.flatMap((one) => ('row' in one ? one.row : [])))
+  for (const { cell, isCovered, reach } of grid.rows.flatMap(({ cells }) => cells)) {
+    if (isCovered || !isMerged(reach) || !kept.has(cell.parent!)) continue
+    const { length } = rowsOf(reach, rows)
+    if (length === reach.last - reach.first + 1) continue
+    for (const one of [cell, ...besideOf(xml, cell)]) {
+      if (attr(xml, one, 'rowSpan') === undefined) continue
+      const tag = tagInPlace(xml, one, { rowSpan: length > 1 ? String(length) : null })
+      edits.splice({ part, start: one.start, end: one.opened }, tag)
+    }
+  }
 }
 
 /** The frame on the slide is as high as the rows of its table together */
@@ -189,10 +237,6 @@ export const SLIDES_LINES: LineRules<OfficeFile> = {
 
   placeOf: (_element, story) => story,
   gridOf,
-  isMerged: (xml, { rows }, row) =>
-    cellsOf(rows[row]!.row).some(
-      (cell) => isSet(xml, cell, 'vMerge') || numberAttr(xml, cell, 'rowSpan', 1) > 1,
-    ),
 
   isPlain,
   paragraphsLike: (xml, like, texts) => ({
@@ -208,33 +252,29 @@ export const SLIDES_LINES: LineRules<OfficeFile> = {
       paragraph.children.filter(({ name }) => name === 'a:endParaRPr'),
     )
   },
-  rowLike(xml, like, cells, _at, ids) {
-    let next = 0
-    const made = like.children.map((child) => {
-      if (child.name !== 'a:tc') {
-        // the numbers other parts know the row by are its own
-        const id = [...inside(child)].find(({ name }) => name.endsWith(':rowId'))
-        if (!id) return ''
-        const val = newRowId(xml, attr(xml, id, 'val') ?? '', ids)
-        const tag = tagInPlace(xml, id, { val })
-        return xml.slice(child.start, id.start) + tag + xml.slice(id.opened, child.end)
-      }
-      const text = isSet(xml, child, 'hMerge') ? '' : (cells[next++] ?? '')
-      const inner = child.children.map((part) => {
-        if (part.name !== 'a:txBody') return rawOf(xml, part)
-        const first = childOf(part, 'a:p')
-        const looks = part.children
-          .filter(({ name }) => name === 'a:bodyPr' || name === 'a:lstStyle')
-          .map((one) => rawOf(xml, one))
-        const paragraph = first ? paragraphLike(xml, first, text) : ''
-        return `${openTag(xml, part)}${looks.join('')}${paragraph}${closeTag(xml, part)}`
-      })
-      return `${openTagWith(xml, child, { id: null })}${inner.join('')}${closeTag(xml, child)}`
+  rowLike(xml, like, cells, { ids, detailOf }) {
+    const made = cells.flatMap(({ seen: { cell, reach }, text }) => {
+      const goesOn = text === null
+      const from = detailOf(goesOn ? cell : reach.origin)
+      return [
+        cellLike(xml, from, text ?? '', goesOn),
+        ...besideOf(xml, from).map((one) => cellLike(xml, one, '', goesOn)),
+      ]
     })
-    return `${openTag(xml, like)}${made.join('')}${closeTag(xml, like)}`
+    // the number other programs know the row by has to be its own
+    const numbered = like.children.flatMap((child) => {
+      const id = [...inside(child)].find(({ name }) => name.endsWith(':rowId'))
+      if (!id || child.name === 'a:tc') return []
+      const tag = tagInPlace(xml, id, { val: newRowId(xml, attr(xml, id, 'val') ?? '', ids) })
+      return [xml.slice(child.start, id.start) + tag + xml.slice(id.opened, child.end)]
+    })
+    return `${openTag(xml, like)}${made.join('')}${numbered.join('')}${closeTag(xml, like)}`
   },
   settle(plan) {
-    plan.tables.forEach((table) => settleFrame(plan, table))
+    for (const table of plan.tables) {
+      settleReaches(plan, table)
+      settleFrame(plan, table)
+    }
     settleShapes(plan)
   },
 }

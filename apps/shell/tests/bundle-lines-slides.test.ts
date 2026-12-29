@@ -152,11 +152,11 @@ describe('rows of a table on a slide', () => {
     )
   })
 
-  it('stay as they are where a cell reaches over several, not where it is wide', () => {
+  describe('where a cell reaches over several', () => {
     const empty = '<a:p><a:endParaRPr/></a:p>'
     const merged = deck(
       frame(
-        4,
+        5,
         row(
           1,
           1,
@@ -164,21 +164,75 @@ describe('rows of a table on a slide', () => {
           cell(empty, ' hMerge="1"'),
           cell(drawn('셋')),
         ),
-        row(2, 1, cell(drawn('긴 칸'), ' rowSpan="2"'), cell(drawn('가')), cell(drawn('나'))),
-        row(3, 1, cell(empty, ' vMerge="1"'), cell(drawn('다')), cell(drawn('라'))),
+        row(
+          2,
+          1,
+          cell(drawn('큰 칸'), ' rowSpan="3" gridSpan="2"'),
+          cell(empty, ' rowSpan="3" hMerge="1"'),
+          cell(drawn('가')),
+        ),
+        row(
+          3,
+          1,
+          cell(empty, ' gridSpan="2" vMerge="1"'),
+          cell(empty, ' hMerge="1" vMerge="1"'),
+          cell(drawn('나')),
+        ),
+        row(
+          4,
+          1,
+          cell(empty, ' gridSpan="2" vMerge="1"'),
+          cell(empty, ' hMerge="1" vMerge="1"'),
+          cell(drawn('다')),
+        ),
       ),
     )
-    expect(merged.lines.blanks).toEqual([])
-    expect(merged.cells).toContain('1 1:2 셋')
-    expect(merged.cells).toContain('1 3:3 라')
-    for (const text of ['가', '다']) {
-      expect(refusalOf(() => merged.addRow(text, '새'))).toEqual([0, 'merged-cells'])
-      expect(refusalOf(() => merged.removeRow(text))).toEqual([0, 'merged-cells'])
-    }
-    const after = merged.addRow('넓은 칸', '새', '글')
-    expect(after.cells).toContain('1 2:2 글')
-    expect(main(after).split('hMerge="1"')).toHaveLength(3)
-    expect(refusalOf(() => merged.addRow('셋', '1', '2', '3'))).toEqual([0, 'too-many-cells'])
+    /** the attributes of the cells, row by row */
+    const shape = (one: LinesFile) =>
+      [...main(one).matchAll(/<a:tr .*?<\/a:tr>/gs)].map(([xml]) =>
+        [...xml.matchAll(/<a:tc( [^>]*)?>/g)]
+          .map(([, own = '']) =>
+            own
+              .trim()
+              .replace(/Merge="1"/g, '')
+              .replaceAll('"', ''),
+          )
+          .join(', '),
+      )
+
+    it('only what is seen counts', () => {
+      expect(merged.lines.blanks).toEqual([])
+      expect(merged.cells).toEqual(expect.arrayContaining(['1 1:2 셋', '1 2:1 큰 칸', '1 4:2 다']))
+      const after = merged.addRow('넓은 칸', '새', '글')
+      expect(after.cells).toContain('1 2:2 글')
+      expect(shape(after)[1]).toBe('gridSpan=2, h, ')
+      expect(refusalOf(() => merged.addRow('셋', '1', '2', '3'))).toEqual([0, 'too-many-cells'])
+    })
+
+    it('it grows and shrinks with the rows it reaches over', () => {
+      const after = merged.addRow('나', '새')
+      expect(shape(after)).toEqual([
+        'gridSpan=2, h, ',
+        'rowSpan=4 gridSpan=2, rowSpan=4 h, ',
+        'gridSpan=2 v, h v, ',
+        'gridSpan=2 v, h v, ',
+        'gridSpan=2 v, h v, ',
+      ])
+      expect(after.cells).toContain('1 4:2 새')
+      expect(shape(merged.addRow('큰 칸', '새'))[2]).toBe('gridSpan=2 v, h v, ')
+      expect(shape(merged.removeRow('나'))[1]).toBe('rowSpan=2 gridSpan=2, rowSpan=2 h, ')
+      expect(shape(merged.removeRow('나', '다'))).toEqual(['gridSpan=2, h, ', 'gridSpan=2, h, '])
+      expect(refusalOf(() => merged.removeRow('가'))).toEqual([0, 'merged-cells'])
+      expect(merged.removeRow('가', '나', '다').cells).toHaveLength(2)
+    })
+
+    it('a row after its last one has a cell of its own like it', () => {
+      const after = merged.addRow('다', '새 칸', '새')
+      expect(shape(after)[1]).toBe('rowSpan=3 gridSpan=2, rowSpan=3 h, ')
+      expect(shape(after)[4]).toBe('gridSpan=2, h, ')
+      expect(after.cells).toContain('1 5:1 새 칸')
+      expect(() => openPptx(after.bytes)).not.toThrow()
+    })
   })
 
   it('open again in the slide engine', () => {

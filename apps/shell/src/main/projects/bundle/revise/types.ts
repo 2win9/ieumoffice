@@ -13,7 +13,10 @@ export type Change =
   /** New paragraphs like the one at `after` */
   | { after: number; add: string[] }
   | { remove: number }
-  /** A new table row after the one this cell is in, like it */
+  /**
+   * A new table row after the one this cell is in, like it. A merged cell that reaches further
+   * down grows by it; the texts are for the other cells, in order, and all of them may be empty
+   */
   | { rowAfter: number; cells: string[] }
   | { removeRow: number }
   /** Workbooks. A text that begins with `=` is a formula; null empties the cell */

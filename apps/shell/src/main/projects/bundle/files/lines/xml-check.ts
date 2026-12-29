@@ -34,7 +34,7 @@ export function checkLines(
   now: FileLines<Parts>,
   texts: ReadonlyMap<UnitSource, string>,
   added: readonly NewLine[],
-  isRemoved: (source: UnitSource) => boolean,
+  { isRemoved, takesOut }: { isRemoved(source: UnitSource): boolean; takesOut: boolean },
 ): void {
   const placed = ({ units, sources }: FileLines<Parts>) =>
     sources.flatMap((source) => units.get(source.unit.id) ?? [])
@@ -77,7 +77,7 @@ export function checkLines(
     if (left[at] === keyOf(source, text)) at++
     else gone++
   }
-  if (at !== left.length || (gone > 0 && !was.sources.some(isRemoved))) {
+  if (at !== left.length || (gone > 0 && !takesOut)) {
     throw new Error('other text of the new file changed')
   }
 }

@@ -53,7 +53,9 @@ export function madeBy(
       case 'add':
         return now.map((one) => added(before.ext, one))
       case 'add-row':
-        // the editor marks the first of its cells
+        // a row without a text is told by its place only; else the editor marks its first cell
+        if (line!.text === '')
+          return [{ where: line!.where, before: '', was: '', now: '', after: '' }]
         return [
           { ...added(before.ext, line!), now: rowText(now.map(({ text }) => inOneLine(text))) },
         ]

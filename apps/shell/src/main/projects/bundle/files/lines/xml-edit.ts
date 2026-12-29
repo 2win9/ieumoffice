@@ -7,50 +7,19 @@ import type { TextEdit } from '../types'
 import type { UnitSource } from '../units'
 import { sameMarkup } from '../xml-text'
 import { replaceEntries } from '../zip'
-import { LineRefused, type LineEdit, type LineFormat, type LineRefusal } from './types'
+import type { LineEdit, LineFormat } from './types'
+import { PartChange, refuse } from './xml-change'
 import { changesWith, checkLines, type NewLine } from './xml-check'
+import { newCells, type Grid, type GridCell, type RowAfter } from './xml-grid'
 import { FileLines, type StoryOutline } from './xml-lines'
 import { detailsOf, isInside, type Elem } from './xml-outline'
-import type { Grid, LineRules, RowAfter } from './xml-rules'
+import type { LineRules } from './xml-rules'
 
-const refuse = (edit: number, why: LineRefusal): never => {
-  throw new LineRefused(edit, why)
-}
+/** Every paragraph of a new row is written with an end tag */
+const PARAGRAPH_END = /<\/(?:[^\s<>/:]+:)?p>/g
 
 /** Text with line breaks as a reader gives them */
 const clean = (text: string) => text.replace(/\r\n?/g, '\n')
-
-/** What is to change in one part, gathered before anything is written */
-class PartChange {
-  readonly added = new Map<Elem, string[]>()
-  readonly removed = new Map<Elem, number>()
-  readonly filled = new Map<Elem, { text: string; edit: number }>()
-  readonly newRows = new Map<Elem, (readonly string[])[]>()
-  readonly removedRows = new Map<Elem, number>()
-  readonly grids = new Set<Grid>()
-
-  constructor(
-    readonly outline: StoryOutline,
-    readonly story: number,
-  ) {}
-
-  /** Whether it goes with a row or paragraph that is taken out */
-  isGone = (element: Elem): boolean => {
-    for (let at: Elem | null = element; at; at = at.parent) {
-      if (this.removed.has(at) || this.removedRows.has(at)) return true
-    }
-    return false
-  }
-
-  /** Whether the row around it goes */
-  isInRemovedRow = (element: Elem): boolean =>
-    element.parent !== null && this.isGone(element.parent)
-
-  get wanted(): Elem[] {
-    const { added, removed, filled, newRows, removedRows } = this
-    return [added, removed, filled, newRows, removedRows].flatMap((some) => [...some.keys()])
-  }
-}
 
 class LineChange<File extends Parts> {
   private readonly parts = new Map<StoryOutline, PartChange>()
@@ -63,9 +32,12 @@ class LineChange<File extends Parts> {
   ) {
     edits.forEach((edit, n) => this.gather(edit, n))
     for (const part of this.parts.values()) {
-      this.checkRemoved(part)
-      this.checkParagraphsLeft(part)
-      this.checkRowsLeft(part)
+      part.check()
+      for (const [element, edit] of [...part.removed, ...part.removedRows]) {
+        if (!rules.isPlain(part.outline.xml, this.detailOf(part, element))) {
+          refuse(edit, 'holds-objects')
+        }
+      }
     }
   }
 
@@ -120,27 +92,30 @@ class LineChange<File extends Parts> {
     const { row, cells } = found.grid.rows[found.row]!
     // a row or a cell that a control repeats or fills
     if (row.parent !== found.grid.table || this.rules.isShut?.(row)) refuse(n, 'holds-objects')
-    if (cells.some(({ cell }) => cell.parent !== row && !isInside(cell, row))) {
-      refuse(n, 'merged-cells')
-    }
+    const isLoose = ({ reach: { origin } }: GridCell) => origin.parent?.name !== this.rules.row
+    if (cells.some(isLoose)) refuse(n, 'holds-objects')
     const own = cells.filter(({ cell, isCovered }) => isInside(cell, row) && !isCovered)
-    if (own.some(({ cell }) => cell.parent !== row)) refuse(n, 'holds-objects')
     const paragraphs = own.flatMap(({ cell }) => this.lines.firstParagraph(cell) ?? [])
     if (paragraphs.some((one) => outline.beginsInField(one) || outline.endsInField(one))) {
       refuse(n, 'holds-objects')
     }
-    if (edit.kind === 'add-row' && edit.cells.length > own.length) refuse(n, 'too-many-cells')
+    if (edit.kind === 'add-row') {
+      const free = newCells(found.grid, found.row, []).filter(({ text }) => text !== null)
+      // merged cells take up the whole of the new row
+      if (free.length === 0) refuse(n, 'merged-cells')
+      if (edit.cells.length > free.length) refuse(n, 'too-many-cells')
+    }
     const part = this.partOf(outline)
     for (const same of this.sameInAll(outline, row, n)) {
       const { grid } = outline.gridAt(this.cellIn(same))!
       const at = grid.rows.findIndex((one) => one.row === same)
-      if (this.rules.isMerged(outline.xml, grid, at)) refuse(n, 'merged-cells')
+      if (this.rules.isUneven?.(outline.xml, grid, at)) refuse(n, 'merged-cells')
       part.grids.add(grid)
       if (edit.kind === 'remove-row') {
         if (!part.removedRows.has(same)) part.removedRows.set(same, n)
       } else {
-        const cellTexts = own.map((_, at) => clean(edit.cells[at] ?? ''))
-        part.newRows.set(same, [...(part.newRows.get(same) ?? []), cellTexts])
+        const cells = newCells(grid, at, edit.cells.map(clean))
+        part.newRows.set(same, [...(part.newRows.get(same) ?? []), cells])
       }
     }
   }
@@ -180,71 +155,18 @@ class LineChange<File extends Parts> {
     return details.get(element.start)!
   }
 
-  private checkRemoved(part: PartChange): void {
-    for (const some of [part.removed, part.removedRows]) {
-      for (const [element, edit] of some) {
-        if (!this.rules.isPlain(part.outline.xml, this.detailOf(part, element))) {
-          refuse(edit, 'holds-objects')
-        }
-      }
-    }
-  }
-
-  /** A paragraph has to stay in every cell, box and note, and after a table that ends one */
-  private checkParagraphsLeft({ outline, removed, added, isInRemovedRow }: PartChange): void {
-    const { paragraph, table } = this.rules
-    const holders = new Map<Elem | null, Elem[]>()
-    for (const { parent } of removed.keys()) {
-      const isRoot = parent === null
-      holders.set(
-        parent,
-        isRoot ? outline.elements.filter((one) => one.parent === null) : parent.children,
-      )
-    }
-    for (const children of holders.values()) {
-      let isAny = false
-      let isAfterTable = false
-      let last: number | undefined
-      let lastSinceTable: number | undefined
-      for (const child of children) {
-        const edit = removed.get(child)
-        if (edit !== undefined) {
-          last = edit
-          lastSinceTable = edit
-        } else if (child.name === table) {
-          if (isAfterTable && lastSinceTable !== undefined) refuse(lastSinceTable, 'last-paragraph')
-          isAfterTable = true
-          lastSinceTable = undefined
-        } else if (child.name === paragraph || child.children.length > 0) {
-          // or a control with paragraphs in it
-          isAny ||= child.name === paragraph
-          isAfterTable = false
-        }
-        if (added.get(child)?.length) {
-          isAny = true
-          isAfterTable = false
-        }
-      }
-      const first = children.find((child) => removed.has(child))
-      if (!first || isInRemovedRow(first)) continue
-      if (!isAny) refuse(last!, 'last-paragraph')
-      if (isAfterTable && lastSinceTable !== undefined) refuse(lastSinceTable, 'last-paragraph')
-    }
-  }
-
-  private checkRowsLeft({ grids, newRows, removedRows }: PartChange): void {
-    for (const { rows } of grids) {
-      const isLeft = rows.some(({ row }) => !removedRows.has(row) || newRows.has(row))
-      if (isLeft) continue
-      refuse(Math.max(...rows.map(({ row }) => removedRows.get(row)!)), 'last-row')
-    }
-  }
-
   /** Whether the paragraph of a unit is taken out */
   isRemoved = ({ unit }: UnitSource): boolean => {
     const placed = this.lines.units.get(unit.id)
     if (!placed) return false
     return this.parts.get(placed.outline)?.isGone(placed.paragraph) ?? false
+  }
+
+  /** Whether anything goes, be it a row without a text */
+  get takesOut(): boolean {
+    return [...this.parts.values()].some(
+      ({ removed, removedRows }) => removed.size + removedRows.size > 0,
+    )
   }
 
   get partNames(): Set<string> {
@@ -270,12 +192,18 @@ class LineChange<File extends Parts> {
 
     for (const [paragraph, texts] of added) {
       if (isInRemovedRow(paragraph) || texts.length === 0) continue
-      const made = rules.paragraphsLike(xml, this.detailOf(change, paragraph), texts)
+      const like = this.detailOf(change, paragraph)
+      const breaks = change.breaks.ofAdded.get(paragraph) ?? []
+      const made = rules.paragraphsLike(xml, like, texts, breaks)
       insert(paragraph.end, made.xml)
       if (!removed.has(paragraph)) {
         for (const { start, end } of made.drops) edits.splice({ part, start, end }, '')
       }
       add(paragraph, texts)
+    }
+    for (const [paragraph, breaks] of change.breaks.ofKept) {
+      const { text, ...span } = rules.breaks!.before(xml, this.detailOf(change, paragraph), breaks)
+      edits.splice({ part, ...span }, text)
     }
     for (const [paragraph, { text, edit }] of filled) {
       if (isGone(paragraph)) continue
@@ -290,16 +218,20 @@ class LineChange<File extends Parts> {
     }
 
     const ids = new Set<string>()
-    const tables = [...change.grids].map((grid) => ({ grid, rows: rowsAfter(grid, change) }))
+    const tables = [...change.grids].map((grid) => ({ grid, rows: change.rowsAfter(grid) }))
     for (const { grid, rows } of tables) {
       if (isGone(grid.table)) continue
       rows.forEach((row, at) => {
         if (!('like' in row)) return
-        insert(
-          row.like.end,
-          rules.rowLike(xml, this.detailOf(change, row.like), row.cells, at, ids),
+        const detailOf = (element: Elem) => this.detailOf(change, element)
+        const context = { grid, was: row.was, at, ids, detailOf }
+        const made = rules.rowLike(xml, detailOf(row.like), row.cells, context)
+        insert(row.like.end, made)
+        change.rowParagraphs += made.match(PARAGRAPH_END)?.length ?? 0
+        add(
+          row.like,
+          row.cells.flatMap(({ text }) => text ?? []),
         )
-        add(row.like, row.cells)
       })
     }
     rules.settle?.({
@@ -320,39 +252,40 @@ class LineChange<File extends Parts> {
     return lines
   }
 
-  /** Throws unless the new file has as many paragraphs and rows as it should */
+  /** Throws unless the new file has as many paragraphs as it should, and the rows and cells */
   checkCounts(now: File): void {
     const { rules } = this
-    const { paragraph, row } = rules
+    const { paragraph } = rules
     for (const [outline, change] of this.parts) {
       const count = (elements: Iterable<Elem>, name: string) =>
         [...elements].filter((element) => element.name === name).length
-      const { elements } = new FileLines(now, [], rules).outlines[change.story]!
+      const { elements, allGrids } = new FileLines(now, [], rules).outlines[change.story]!
       const stays = outline.elements.filter((element) => !change.isGone(element))
       const paragraphsAdded = [...change.added]
         .filter(([one]) => !change.isInRemovedRow(one))
         .reduce((sum, [, texts]) => sum + texts.length, 0)
-      const rowsAdded = [...change.newRows].filter(([one]) => !change.isInRemovedRow(one))
-      const newRows = rowsAdded.reduce((sum, [, rows]) => sum + rows.length, 0)
-      const cells = rowsAdded.reduce(
-        (sum, [one, rows]) => sum + rows.length * count(one.children, rules.cell),
-        0,
-      )
-      if (count(elements, row) !== count(stays, row) + newRows) {
-        throw new Error(`other rows than wanted in ${outline.story.part}`)
-      }
-      if (count(elements, paragraph) !== count(stays, paragraph) + paragraphsAdded + cells) {
+      const wanted = count(stays, paragraph) + paragraphsAdded + change.rowParagraphs
+      if (count(elements, paragraph) !== wanted) {
         throw new Error(`other paragraphs than wanted in ${outline.story.part}`)
+      }
+      const grids = outline.allGrids.filter(({ table }) => !change.isGone(table))
+      const shapes = grids.map((grid) => shapeAfter(grid, change.rowsAfter(grid)))
+      if (JSON.stringify(allGrids.map(shapeOf)) !== JSON.stringify(shapes)) {
+        throw new Error(`other rows than wanted in ${outline.story.part}`)
       }
     }
   }
 }
 
-function rowsAfter({ rows }: Grid, { newRows, removedRows }: PartChange): RowAfter[] {
-  return rows.flatMap(({ row }) => [
-    ...(removedRows.has(row) ? [] : [{ row }]),
-    ...(newRows.get(row) ?? []).map((cells) => ({ like: row, cells })),
-  ])
+/** For each row of a table which of its cells are its own */
+const shapeOf = ({ rows }: Grid) =>
+  rows.map(({ cells }) => cells.map(({ isCovered }) => !isCovered))
+
+const shapeAfter = (grid: Grid, rows: readonly RowAfter[]) => {
+  const was = shapeOf(grid)
+  return rows.map((one) =>
+    'like' in one ? one.cells.map(({ text }) => text !== null) : was[one.was],
+  )
 }
 
 /** The lines of one format of XML parts, by its rules */
@@ -385,7 +318,7 @@ export function xmlLines<File extends Parts>(rules: LineRules<File>): LineFormat
       const isSame: typeof same = (name, old, now) =>
         change.partNames.has(name) || same(name, old, now)
       checkParts(before, after, new Set(contents.keys()), isSame, whole)
-      checkLines(was, read(after), wanted, added, change.isRemoved)
+      checkLines(was, read(after), wanted, added, change)
       change.checkCounts(after)
       return written
     },

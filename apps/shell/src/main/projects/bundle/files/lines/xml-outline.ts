@@ -162,6 +162,17 @@ export const tagInPlace = (
   values: Readonly<Record<string, string | null>>,
 ) => asWritten(element, openTagWith(xml, element, values))
 
+/** As `tagInPlace`, with the attributes added that the element does not have */
+export function tagWithAll(
+  xml: string,
+  element: Elem,
+  values: Readonly<Record<string, string>>,
+): string {
+  const news = Object.entries(values).filter(([name]) => attr(xml, element, name) === undefined)
+  const more = news.map(([name, value]) => ` ${name}="${value}"`).join('')
+  return asWritten(element, `${openTagWith(xml, element, values).slice(0, -1)}${more}>`)
+}
+
 export const childOf = (element: Elem | undefined, name: string): Elem | undefined =>
   element?.children.find((child) => child.name === name)
 

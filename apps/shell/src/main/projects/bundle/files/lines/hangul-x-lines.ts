@@ -2,6 +2,7 @@
 import { contentsOf, HANGUL_X } from '../hangul-x'
 import type { Parts } from '../parts'
 import type { PlaceArea } from '../types'
+import { isMerged, rowsOf, type Grid, type GridCell } from './xml-grid'
 import {
   around,
   attr,
@@ -9,16 +10,16 @@ import {
   closeTag,
   escaped,
   inside,
-  isInside,
   numberAttr,
   openTag,
   openTagWith,
   prefixOf,
   rawOf,
   tagInPlace,
+  tagWithAll,
   type Elem,
 } from './xml-outline'
-import type { Grid, LineRules, PartPlan } from './xml-rules'
+import type { LineRules, PartPlan } from './xml-rules'
 
 /** What is written beside the body, with the area its text is in; null: a memo, never changed */
 const STORIES: Readonly<Record<string, PlaceArea | null>> = {
@@ -92,22 +93,23 @@ function runLike(xml: string, run: Elem | undefined, prefix: string, text: strin
 }
 
 /** Hangul works out the lines of a paragraph that has none stored */
-function paragraphLike(xml: string, like: Elem, text: string): string {
+function paragraphLike(
+  xml: string,
+  like: Elem,
+  text: string,
+  breaks: Readonly<Record<string, string>> = {},
+): string {
   const prefix = prefixOf(xml, like)
   const id = attr(xml, like, 'id') === '0' ? '0' : NO_ID
-  const tag = openTagWith(xml, like, { ...NEW_PARAGRAPH, id })
+  const tag = openTagWith(xml, like, { ...NEW_PARAGRAPH, id, ...breaks })
   return `${tag}${runLike(xml, textRun(xml, like), prefix, text)}${closeTag(xml, like)}`
 }
 
-function isPlain(xml: string, element: Elem): boolean {
-  const breaks = (paragraph: Elem) =>
-    ['pageBreak', 'columnBreak'].some((name) => numberAttr(xml, paragraph, name, 0) !== 0)
-  if (element.name === 'p' && breaks(element)) return false
-  for (const child of inside(element)) {
-    if (!PLAIN.has(child.name) || (child.name === 'p' && breaks(child))) return false
-  }
-  return true
-}
+const isPlain = (_xml: string, element: Elem) =>
+  [...inside(element)].every(({ name }) => PLAIN.has(name))
+
+const BREAKS = ['pageBreak', 'columnBreak']
+const asSet = (breaks: readonly string[]) => Object.fromEntries(breaks.map((name) => [name, '1']))
 
 interface Area {
   cell: Elem
@@ -127,30 +129,50 @@ const cellsOf = (row: Elem) => row.children.filter(({ name }) => name === 'tc')
 
 function gridOf(xml: string, table: Elem): Grid {
   const rows = table.children.filter(({ name }) => name === 'tr')
-  const seen: Area[][] = rows.map(() => [])
+  const seen: { left: number; cell: Omit<GridCell, 'column'> }[][] = rows.map(() => [])
   rows.forEach((row, n) => {
     for (const cell of cellsOf(row)) {
-      const area = areaOf(xml, cell)
-      for (let at = n; at < Math.min(rows.length, n + area.rows); at++) seen[at]!.push(area)
+      const { column: left, rows: height } = areaOf(xml, cell)
+      const reach = { origin: cell, first: n, last: Math.min(rows.length, n + height) - 1 }
+      for (let at = n; at <= reach.last; at++) {
+        seen[at]!.push({ left, cell: { cell, isCovered: at > n, reach } })
+      }
     }
   })
   return {
     table,
     rows: rows.map((row, n) => ({
       row,
-      cells: seen[n]!.sort((a, b) => a.column - b.column).map(({ cell }, at) => ({
-        cell,
+      cells: seen[n]!.sort((a, b) => a.left - b.left).map(({ cell }, at) => ({
+        ...cell,
         column: at + 1,
-        isCovered: !isInside(cell, row),
       })),
     })),
   }
 }
 
-/** How high a row is: as high as the highest cell that is in it alone */
-function heightOf(xml: string, row: Elem): number {
-  const own = cellsOf(row).filter((cell) => areaOf(xml, cell).rows === 1)
-  return Math.max(0, ...own.map((cell) => numberAttr(xml, childOf(cell, 'cellSz'), 'height', 0)))
+const cellHeight = (xml: string, cell: Elem) =>
+  numberAttr(xml, childOf(cell, 'cellSz'), 'height', 0)
+
+/**
+ * How high each row is: as high as the highest cell that is in it alone. A row of merged
+ * cells only gets what the other rows leave of one of them.
+ */
+function heightsOf(xml: string, { rows }: Grid): number[] {
+  const known = rows.map(({ cells }) => {
+    const own = cells.filter(({ reach }) => !isMerged(reach))
+    return own.length > 0 ? Math.max(...own.map(({ cell }) => cellHeight(xml, cell))) : null
+  })
+  return known.map((height, n) => {
+    if (height !== null) return height
+    const left = rows[n]!.cells.map(({ reach: { origin, first, last } }) => {
+      const beside = known.slice(first, last + 1)
+      const free =
+        cellHeight(xml, origin) - beside.reduce<number>((sum, one) => sum + (one ?? 0), 0)
+      return free / beside.filter((one) => one === null).length
+    })
+    return Math.max(0, Math.round(Math.min(...left)))
+  })
 }
 
 function settleTable({ xml, part, edits }: PartPlan, { grid, rows }: PartPlan['tables'][number]) {
@@ -172,12 +194,24 @@ function settleTable({ xml, part, edits }: PartPlan, { grid, rows }: PartPlan['t
   })
   if (rows.length !== grid.rows.length) set(table, { rowCnt: rows.length })
 
-  const total = (all: readonly Elem[]) => all.reduce((sum, row) => sum + heightOf(xml, row), 0)
-  const grown =
-    total(rows.map((one) => ('row' in one ? one.row : one.like))) -
-    total(grid.rows.map(({ row }) => row))
+  const heights = heightsOf(xml, grid)
+  const total = (all: readonly number[]) => all.reduce((sum, row) => sum + heights[row]!, 0)
+  const grown = total(rows.map(({ was }) => was)) - total([...heights.keys()])
   const size = childOf(table, 'sz')
   if (grown !== 0) set(size, { height: numberAttr(xml, size, 'height', 0) + grown })
+
+  for (const { cell, isCovered, reach } of grid.rows.flatMap(({ cells }) => cells)) {
+    if (isCovered || !isMerged(reach) || !places.has(cell.parent!)) continue
+    const own = rowsOf(reach, rows)
+    const before = total([...heights.keys()].slice(reach.first, reach.last + 1))
+    const change = total(own.map(({ was }) => was)) - before
+    if (own.length !== reach.last - reach.first + 1) {
+      set(childOf(cell, 'cellSpan'), { rowSpan: own.length })
+    }
+    if (change !== 0) {
+      set(childOf(cell, 'cellSz'), { height: Math.max(0, cellHeight(xml, cell) + change) })
+    }
+  }
 
   /** where the last row made like (or being) one of the first `count` rows is */
   const endOf = (count: number) => {
@@ -261,12 +295,8 @@ export const HANGUL_X_LINES: LineRules<Parts> = {
     return area ? { area } : null
   },
   gridOf,
-  isMerged(xml, { rows }, row) {
-    const { cells, row: line } = rows[row]!
-    // a table that counts its rows in another way is left as it is
-    if (cellsOf(line).some((cell) => areaOf(xml, cell).row !== row)) return true
-    return cells.some(({ cell }) => areaOf(xml, cell).rows > 1)
-  },
+  isUneven: (xml, { rows }, row) =>
+    cellsOf(rows[row]!.row).some((cell) => areaOf(xml, cell).row !== row),
   fieldMarks(xml, elements) {
     const endOf = (element: Elem) => attr(xml, element, 'beginIDRef') ?? ''
     // a field left without its end holds nothing
@@ -279,8 +309,18 @@ export const HANGUL_X_LINES: LineRules<Parts> = {
   },
 
   isPlain,
-  paragraphsLike: (xml, like, texts) => ({
-    xml: texts.map((text) => paragraphLike(xml, like, text)).join(''),
+  breaks: {
+    of: (xml, paragraph) => BREAKS.filter((name) => numberAttr(xml, paragraph, name, 0) !== 0),
+    before: (xml, paragraph, breaks) => ({
+      start: paragraph.start,
+      end: paragraph.opened,
+      text: tagWithAll(xml, paragraph, asSet(breaks)),
+    }),
+  },
+  paragraphsLike: (xml, like, texts, breaks) => ({
+    xml: texts
+      .map((text, n) => paragraphLike(xml, like, text, n === 0 ? asSet(breaks) : {}))
+      .join(''),
     drops: [],
   }),
   filled(xml, paragraph, text) {
@@ -289,17 +329,22 @@ export const HANGUL_X_LINES: LineRules<Parts> = {
     const run = runLike(xml, runs[0], prefixOf(xml, paragraph), text)
     return `${openTag(xml, paragraph)}${run}${closeTag(xml, paragraph)}`
   },
-  rowLike(xml, like, cells, at) {
-    const made = cellsOf(like).map((cell, n) => {
+  rowLike(xml, like, cells, { grid, was, at, detailOf }) {
+    const height = String(heightsOf(xml, grid)[was])
+    const made = cells.map(({ seen: { reach }, text }) => {
+      // the merged cell above is higher by this row, which has none there
+      if (text === null) return ''
+      const cell = detailOf(reach.origin)
+      const sizes: Record<string, Record<string, string>> = {
+        cellAddr: { rowAddr: String(at) },
+        ...(isMerged(reach) && { cellSpan: { rowSpan: '1' }, cellSz: { height } }),
+      }
       const inner = cell.children.map((child) => {
-        if (child.name === 'cellAddr') {
-          return (
-            tagInPlace(xml, child, { rowAddr: String(at) }) + xml.slice(child.opened, child.end)
-          )
-        }
+        const size = sizes[child.name]
+        if (size) return tagInPlace(xml, child, size) + xml.slice(child.opened, child.end)
         if (child.name !== 'subList') return rawOf(xml, child)
         const first = childOf(child, 'p')
-        const paragraph = first ? paragraphLike(xml, first, cells[n] ?? '') : ''
+        const paragraph = first ? paragraphLike(xml, first, text) : ''
         return `${openTag(xml, child)}${paragraph}${closeTag(xml, child)}`
       })
       // the name of a cell is that of a field, and a header row is repeated on every page

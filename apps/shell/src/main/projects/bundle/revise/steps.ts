@@ -32,11 +32,12 @@ export const REFUSALS: Readonly<Record<LineRefusal, string>> = {
     'It is the only paragraph of its cell, box or note, which cannot be without one. Give it an empty text with `at` instead.',
   'last-row': 'It is the last row of its table, and a table cannot be without rows.',
   'merged-cells':
-    'Merged cells reach over several rows here, so a row can neither be added nor removed.',
+    'A merged cell that begins in this row reaches over the rows below it, so this row has to stay. Remove another one of them, or change its texts with `at`.',
   'holds-objects':
     'It holds a picture, a table, a note, a field or the settings of a section, which would go with it. Change only its text.',
   'not-a-table': 'This line is not in a table.',
-  'too-many-cells': 'There are more cells than the row has columns.',
+  'too-many-cells':
+    'There are more cells than the new row has. A merged cell that reaches further down grows over the new row and takes no text for it.',
   fixed: 'The app shows this line but does not change it.',
   unsupported:
     'In this kind of document lines and rows are neither added nor removed. Change the text of a line with `at`.',
@@ -126,12 +127,9 @@ class Steps {
     if ('remove' in asked) return this.remove(change, index, line, refuse)
     if (!line.table) return refuse(REFUSALS['not-a-table'])
     if ('removeRow' in asked) return this.removeRow(change, index, rowKey(line.table))
-    const cells = asked.cells.map(oneBreak)
+    const cells = asked.cells.map((cell) => (HAS_TEXT.test(cell) ? oneBreak(cell) : ''))
     const problem = cells.map((cell) => textProblem(this.document.ext, '', cell)).find(Boolean)
     if (problem) return refuse(problem)
-    if (!cells.some((cell) => HAS_TEXT.test(cell))) {
-      return refuse('Give at least one cell of the new row a text.')
-    }
     this.addedRows.push({ kind: 'add-row', change, line: index, cells })
   }
 

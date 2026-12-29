@@ -34,7 +34,11 @@ export type LineEdit =
   | { kind: 'remove'; unit: string }
   /** Text for an empty cell */
   | { kind: 'fill'; blank: string; text: string }
-  /** `like`: a unit or an empty cell of the row the new one follows and looks like */
+  /**
+   * `like`: a unit or an empty cell of the row the new one follows and looks like. `cells`: the
+   * texts of the cells the new row has of its own, in order; a merged cell that reaches further
+   * down grows instead. The cells left out are empty.
+   */
   | { kind: 'add-row'; like: string; cells: readonly string[] }
   | { kind: 'remove-row'; of: string }
 
@@ -43,7 +47,7 @@ export type LineRefusal =
   /** The only paragraph of a cell, a box or a note: empty its text instead */
   | 'last-paragraph'
   | 'last-row'
-  /** A cell reaches over several rows here */
+  /** A cell that begins in the row reaches over the rows below it, which would be without it */
   | 'merged-cells'
   /** It holds a picture, a table, a note, a field or the settings of a section */
   | 'holds-objects'

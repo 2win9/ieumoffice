@@ -1,6 +1,8 @@
 /** Paragraphs and table rows of a Word document (.docx) */
 import type { OfficeFile } from '../ooxml'
+import type { Splice } from '../text-file'
 import { storiesOf, WORD } from '../word'
+import type { Grid, Reach } from './xml-grid'
 import {
   around,
   attr,
@@ -17,7 +19,7 @@ import {
   rawWithout,
   type Elem,
 } from './xml-outline'
-import type { Grid, LineRules } from './xml-rules'
+import type { LineRules } from './xml-rules'
 
 /** What a control says of itself when its content is not made of lines: a choice, a date, data */
 const FIXED_CONTROLS = new Set([
@@ -73,6 +75,8 @@ const LINK_LOOK = new Set(['w:rStyle', 'w:color', 'w:u'])
 /** Where the search for the runs of a paragraph ends */
 const OWN = new Set(['w:pPr', 'w:rPr', 'w:p', 'mc:AlternateContent'])
 
+const VERTICAL_MERGE = /<(?:[\w.-]+:)?vMerge\b[^>]*?(?:\/>|>\s*<\/[^>]*>)/
+
 const isOn = (xml: string, element: Elem) =>
   !/^(?:0|false|off)$/i.test(attr(xml, element, 'val') ?? '1')
 
@@ -119,7 +123,24 @@ function runOf(w: string, look: string, text: string): string {
   return `<${w}r>${look}${pieces.join('')}</${w}r>`
 }
 
-function paragraphLike(xml: string, like: Elem | undefined, w: string, text: string, sect = '') {
+const PAGE_BREAK = 'w:pageBreakBefore'
+/** The properties that come before a page break in the format */
+const BEFORE_BREAK =
+  /^<[^>]*>(?:\s*<(?:[\w.-]+:)?(?:pStyle|keepNext|keepLines)\b[^>]*?(?:\/>|>\s*<\/[^>]*>))*/
+
+interface NewText {
+  text: string
+  /** the settings of the section it is to end, as they are written */
+  section?: string
+  breaks?: boolean
+}
+
+function paragraphLike(
+  xml: string,
+  like: Elem | undefined,
+  w: string,
+  { text, section = '', breaks = false }: NewText,
+): string {
   if (!like) return `<${w}p>${text && runOf(w, '', text)}</${w}p>`
   const look = textLook(xml, like)
   const properties = childOf(like, 'w:pPr')
@@ -131,13 +152,36 @@ function paragraphLike(xml: string, like: Elem | undefined, w: string, text: str
     // one large letter beside the lines, not a frame of lines
     (child.name === 'w:framePr' && attr(xml, child, 'dropCap') !== undefined)
   let looks = properties ? rawWithout(xml, properties, drops) : ''
-  if (mark || sect) {
+  if (mark || section || breaks) {
     const end = /<\/[^<>]*>$/.exec(looks)?.[0]
-    const begun = end ? looks.slice(0, -end.length) : `<${w}pPr>`
-    looks = `${begun}${mark}${sect}</${w}pPr>`
+    let begun = end ? looks.slice(0, -end.length) : `<${w}pPr>`
+    if (breaks) begun = begun.replace(BEFORE_BREAK, (some) => `${some}<${w}pageBreakBefore/>`)
+    looks = `${begun}${mark}${section}</${w}pPr>`
   }
   const tag = openTag(xml, like, (name, was) => (name.startsWith('xmlns') ? was : null))
   return `${tag}${looks}${text && runOf(w, look, text)}${closeTag(xml, like)}`
+}
+
+/** A page break before a paragraph that is there already */
+function breakBefore(xml: string, paragraph: Elem): Splice {
+  const w = prefixOf(xml, paragraph)
+  const mark = `<${w}pageBreakBefore/>`
+  const whole = `<${w}pPr>${mark}</${w}pPr>`
+  if (paragraph.opened === paragraph.end) {
+    const text = `${openTag(xml, paragraph)}${whole}${closeTag(xml, paragraph)}`
+    return { start: paragraph.start, end: paragraph.end, text }
+  }
+  const properties = childOf(paragraph, 'w:pPr')
+  if (!properties) return { start: paragraph.opened, end: paragraph.opened, text: whole }
+  if (properties.opened === properties.end) {
+    return { start: properties.start, end: properties.end, text: whole }
+  }
+  // one that is switched off
+  const own = childOf(properties, PAGE_BREAK)
+  if (own) return { start: own.start, end: own.end, text: mark }
+  const before = BEFORE_BREAK.exec(rawOf(xml, properties))![0]
+  const start = properties.start + before.length
+  return { start, end: start, text: mark }
 }
 
 /** Only the mark of where the document was left last begins and ends in it */
@@ -156,8 +200,7 @@ function isPlain(xml: string, element: Elem): boolean {
   for (const child of inside(element, LOOKS)) {
     const { name } = child
     if (name === 'w:pPr') {
-      const page = childOf(child, 'w:pageBreakBefore')
-      if (childOf(child, 'w:sectPr') || (page && isOn(xml, page))) return false
+      if (childOf(child, 'w:sectPr')) return false
     } else if (name === 'w:br') {
       if (/^(?:page|column)$/.test(attr(xml, child, 'type') ?? '')) return false
     } else if (name === 'w:bookmarkStart' || name === 'w:bookmarkEnd') marks.push(child)
@@ -179,29 +222,35 @@ function own(element: Elem, name: string): Elem[] {
   })
 }
 
+/** By the column of the grid a cell begins at: one that goes on is that of the row above */
 function gridOf(xml: string, table: Elem): Grid {
-  const rows = own(table, 'w:tr').map((row) => ({
-    row,
-    cells: own(row, 'w:tc').map((cell, n) => ({
-      cell,
-      column: n + 1,
-      isCovered: continues(xml, cell),
-    })),
-  }))
+  let above = new Map<number, Reach>()
+  const rows = own(table, 'w:tr').map((row, n) => {
+    const reaches = new Map<number, Reach>()
+    let column = numberAttr(xml, childOf(row, 'w:gridBefore'), 'val', 0)
+    const cells = own(row, 'w:tc').map((cell, at) => {
+      const from = continues(xml, cell) ? above.get(column) : undefined
+      const reach = from ?? { origin: cell, first: n, last: n }
+      reach.last = n
+      if (childOf(cell, 'w:vMerge')) reaches.set(column, reach)
+      column += numberAttr(xml, childOf(cell, 'w:gridSpan'), 'val', 1)
+      return { cell, column: at + 1, isCovered: from !== undefined, reach }
+    })
+    above = reaches
+    return { row, cells }
+  })
   return { table, rows }
 }
 
-/** The cells of a row by the column of the grid they begin at */
-function byColumn(xml: string, { rows }: Grid, at: number): Map<number, Elem> {
-  const out = new Map<number, Elem>()
-  const line = rows[at]
-  if (!line) return out
-  let column = numberAttr(xml, childOf(line.row, 'w:gridBefore'), 'val', 0)
-  for (const { cell } of line.cells) {
-    out.set(column, cell)
-    column += numberAttr(xml, childOf(cell, 'w:gridSpan'), 'val', 1)
-  }
-  return out
+/** A cell of a new row; `goesOn`: the merged cell above takes it in */
+function cellLike(xml: string, like: Elem, w: string, text: string, goesOn: boolean): string {
+  const properties = childOf(like, 'w:tcPr')
+  const drops = ({ name }: Elem) => NOT_IN_COPIES.has(name) && !(goesOn && name === 'w:vMerge')
+  let look = properties ? rawWithout(xml, properties, drops) : ''
+  if (goesOn) look = look.replace(VERTICAL_MERGE, `<${w}vMerge/>`)
+  const first = firstInside(like, 'w:p', 'w:tbl')
+  const paragraph = paragraphLike(xml, first, w, { text })
+  return `${openTagWith(xml, like, { id: null })}${look}${paragraph}${closeTag(xml, like)}`
 }
 
 export const WORD_LINES: LineRules<OfficeFile> = {
@@ -235,21 +284,13 @@ export const WORD_LINES: LineRules<OfficeFile> = {
     'w:vMerge',
     'w:gridSpan',
     'w:gridBefore',
+    PAGE_BREAK,
     ...FIXED_CONTROLS,
   ],
 
   placeOf: (element, story) =>
     story.area === 'body' && element.name === 'w:tc' ? { area: 'table' } : story,
   gridOf,
-  isMerged(xml, grid, row) {
-    const cells = byColumn(xml, grid, row)
-    if ([...cells.values()].some((cell) => continues(xml, cell))) return true
-    const below = byColumn(xml, grid, row + 1)
-    return [...cells].some(([column, cell]) => {
-      const under = below.get(column)
-      return childOf(cell, 'w:vMerge') && under && continues(xml, under)
-    })
-  },
   fieldMarks: (xml) => (element) => {
     if (element.name !== 'w:fldChar') return null
     const type = attr(xml, element, 'fldCharType')
@@ -266,18 +307,23 @@ export const WORD_LINES: LineRules<OfficeFile> = {
   },
 
   isPlain,
-  paragraphsLike(xml, like, texts) {
+  breaks: {
+    of(xml, paragraph) {
+      const own = childOf(paragraph, PAGE_BREAK)
+      return own && isOn(xml, own) ? [PAGE_BREAK] : []
+    },
+    before: breakBefore,
+  },
+  paragraphsLike(xml, like, texts, breaks) {
     const w = prefixOf(xml, like)
     // a section ends with its last paragraph, so the last of the new ones takes that on
     const section = childOf(childOf(like, 'w:pPr'), 'w:sectPr')
     const made = texts.map((text, n) =>
-      paragraphLike(
-        xml,
-        like,
-        w,
+      paragraphLike(xml, like, w, {
         text,
-        section && n === texts.length - 1 ? rawOf(xml, section) : '',
-      ),
+        section: section && n === texts.length - 1 ? rawOf(xml, section) : '',
+        breaks: n === 0 && breaks.length > 0,
+      }),
     )
     return { xml: made.join(''), drops: section ? [section] : [] }
   },
@@ -295,19 +341,16 @@ export const WORD_LINES: LineRules<OfficeFile> = {
       closeTag(xml, paragraph),
     ].join('')
   },
-  rowLike(xml, like, cells) {
+  rowLike(xml, like, cells, { detailOf }) {
     const w = prefixOf(xml, like)
     const looks = like.children
       .filter(({ name }) => name === 'w:tblPrEx' || name === 'w:trPr')
       .map((one) => copyOf(xml, one))
-    const made = like.children
-      .filter(({ name }) => name === 'w:tc')
-      .map((cell, n) => {
-        const properties = childOf(cell, 'w:tcPr')
-        const look = properties ? copyOf(xml, properties) : ''
-        const first = firstInside(cell, 'w:p', 'w:tbl')
-        return `${openTagWith(xml, cell, { id: null })}${look}${paragraphLike(xml, first, w, cells[n] ?? '')}${closeTag(xml, cell)}`
-      })
+    const made = cells.map(({ seen: { cell, reach }, text }) =>
+      text === null
+        ? cellLike(xml, detailOf(cell), w, '', true)
+        : cellLike(xml, detailOf(reach.origin), w, text, false),
+    )
     const tag = openTag(xml, like, (name, was) => (name.startsWith('xmlns') ? was : null))
     return `${tag}${looks.join('')}${made.join('')}${closeTag(xml, like)}`
   },
