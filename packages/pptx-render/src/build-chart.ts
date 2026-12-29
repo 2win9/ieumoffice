@@ -5258,6 +5258,9 @@ function buildRadarNode(
     model.valAxis?.min == null,
     model.valAxis?.max == null,
     true,
+    undefined,
+    false,
+    model.valAxis?.majorUnit,
   )
 
   const pad = Math.max(6, Math.min(box.w, box.h) * 0.03)
