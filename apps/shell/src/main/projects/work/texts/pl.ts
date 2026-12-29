@@ -7,6 +7,7 @@ export const pl: WorkTexts = {
     madeAsHwpx: 'Utworzono {name}. Nie dało się zapisać go jako .hwp, więc jest to plik .hwpx.',
     asking: 'Pytania do dokumentu „{name}”: {count}',
     stopped: 'Zatrzymane dokumenty: {count}',
+    stoppedCannot: 'Zatrzymane dokumenty, których w obecnym stanie nie można zmienić: {count}',
     allMade: 'Wszystkie nowe dokumenty są gotowe: {count}',
     startedChanging: 'Rozpoczęto zmienianie dokumentów: {count}',
     changed: 'Zmienione miejsca w pliku {name}: {count}',

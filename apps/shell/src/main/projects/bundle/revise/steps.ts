@@ -46,7 +46,8 @@ export const REFUSALS: Readonly<Record<LineRefusal, string>> = {
 export const CANNOT_WRITE =
   'The app cannot write this text here. Keep to plain words: no new links, addresses, tags or code, and no blank at its edges.'
 
-const FIXED: Readonly<Partial<Record<ManualReason, string>>> = {
+/** What a line the app does not change is, for the AI that reads it */
+export const FIXED: Readonly<Partial<Record<ManualReason, string>>> = {
   formula: 'a formula',
   'sheet-name': 'the name of a sheet',
   'auto-date': 'a date the program fills in by itself',

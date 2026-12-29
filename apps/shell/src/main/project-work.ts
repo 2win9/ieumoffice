@@ -200,6 +200,11 @@ export class ShellProjectWork {
       mayChange: async () => 'unsupported',
       toMade: async () => ({ status: 'invalid' }),
       heldBy: async () => null,
+      baseOf: async () => null,
+      reviser: {
+        view: async () => ({ refused: 'unsupported' }),
+        revise: async () => ({ status: 'refused', why: 'unsupported' }),
+      },
       apply: async () => ({ status: 'stop', stop: { why: 'failed', reason: 'build' } }),
       memory: () => ({ freeMB: freeMemoryMB(), totalMB: totalmem() / MB }),
       language: deps.language,

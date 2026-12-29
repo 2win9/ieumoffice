@@ -7,6 +7,7 @@ export const vi: WorkTexts = {
     madeAsHwpx: 'Đã tạo {name}. Không tạo được tệp .hwp nên đây là tệp .hwpx.',
     asking: 'Có {count} câu hỏi về {name}.',
     stopped: '{count} tài liệu đã dừng.',
+    stoppedCannot: '{count} tài liệu đã dừng vì không thể sửa ở trạng thái hiện tại.',
     allMade: 'Đã tạo xong tất cả tài liệu mới: {count}.',
     startedChanging: 'Đã bắt đầu sửa {count} tài liệu.',
     changed: 'Đã sửa {count} chỗ trong {name}.',

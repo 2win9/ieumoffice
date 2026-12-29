@@ -7,6 +7,7 @@ export const ko: WorkTexts = {
     madeAsHwpx: '{name} 문서를 만들었습니다. .hwp로는 만들 수 없어 .hwpx로 만들었습니다.',
     asking: '{name}에 물어볼 것이 {count}개 있습니다.',
     stopped: '문서 {count}개를 멈췄습니다.',
+    stoppedCannot: '문서 {count}개는 지금 그대로는 고칠 수 없어 멈췄습니다.',
     allMade: '새 문서 {count}개를 모두 만들었습니다.',
     startedChanging: '문서 {count}개를 고치기 시작했습니다.',
     changed: '{name}에서 {count}곳을 고쳤습니다.',

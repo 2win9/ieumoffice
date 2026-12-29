@@ -7,6 +7,7 @@ export const ja: WorkTexts = {
     madeAsHwpx: '{name} を作成しました。.hwp では作成できなかったため、.hwpx にしました。',
     asking: '{name} について質問が {count} 件あります。',
     stopped: '文書 {count} 件が停止しました。',
+    stoppedCannot: '文書 {count} 件は今の状態では変更できないため、停止しました。',
     allMade: '新しい文書 {count} 件がすべてできました。',
     startedChanging: '文書 {count} 件の修正を開始しました。',
     changed: '{name} の {count} か所を修正しました。',

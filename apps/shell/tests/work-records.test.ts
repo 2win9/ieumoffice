@@ -68,6 +68,10 @@ const FULL = {
           ...{ how: 'copy', base: 'h.docx' },
           state: { kind: 'stopped', stop: { why: 'gone' }, at: 3 },
         }),
+        job('j', {
+          ...{ how: 'edit', base: 'j.docx' },
+          state: { kind: 'stopped', stop: { why: 'cannot', cannot: 'tracked' }, at: 3 },
+        }),
       ],
     },
   ],

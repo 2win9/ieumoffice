@@ -8,6 +8,7 @@ export const it: WorkTexts = {
       'Documento creato: {name}. Non è stato possibile crearlo come .hwp, quindi è in .hwpx.',
     asking: 'Domande su {name}: {count}',
     stopped: 'Documenti interrotti: {count}',
+    stoppedCannot: 'Documenti interrotti perché non modificabili nello stato attuale: {count}',
     allMade: 'Tutti i nuovi documenti sono pronti: {count}',
     startedChanging: 'Documenti di cui è iniziata la modifica: {count}',
     changed: 'Punti modificati in {name}: {count}',

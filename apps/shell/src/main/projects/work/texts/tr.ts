@@ -7,6 +7,7 @@ export const tr: WorkTexts = {
     madeAsHwpx: '{name} oluşturuldu. .hwp olarak oluşturulamadığı için .hwpx dosyası oldu.',
     asking: '“{name}” hakkındaki sorular: {count}',
     stopped: 'Durdurulan belge: {count}',
+    stoppedCannot: 'Şu anki hâliyle değiştirilemediği için durdurulan belge: {count}',
     allMade: 'Yeni belgelerin tümü hazır: {count}',
     startedChanging: 'Değiştirilmeye başlanan belge: {count}',
     changed: '“{name}” içinde değiştirilen yer: {count}',

@@ -58,6 +58,8 @@ export type WorkStop =
   | { why: 'person' | 'app-closed' | 'ai-off' | 'folder' }
   /** The document to change is not there any more */
   | { why: 'gone' }
+  /** The document cannot be changed (or copied) as it is now. It stops that document only */
+  | { why: 'cannot'; cannot: CannotChange }
   /** Holds Drive content, which this connection does not get */
   | { why: 'drive' }
   /** The limit of the connection is used up: every document written with it stops */

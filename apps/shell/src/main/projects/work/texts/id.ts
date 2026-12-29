@@ -8,6 +8,7 @@ export const id: WorkTexts = {
       '{name} sudah dibuat. Dokumen ini tidak dapat dibuat sebagai .hwp, jadi disimpan sebagai .hwpx.',
     asking: '{count} pertanyaan tentang {name}',
     stopped: '{count} dokumen terhenti',
+    stoppedCannot: '{count} dokumen terhenti karena tidak dapat diubah dalam keadaannya sekarang',
     allMade: 'Semua dokumen baru sudah dibuat: {count}',
     startedChanging: 'Mulai mengubah {count} dokumen',
     changed: '{count} bagian di {name} sudah diubah',

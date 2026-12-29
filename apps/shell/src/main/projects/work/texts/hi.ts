@@ -7,6 +7,7 @@ export const hi: WorkTexts = {
     madeAsHwpx: '{name} तैयार है। इसे .hwp में नहीं बनाया जा सका, इसलिए यह .hwpx फ़ाइल है।',
     asking: '{name} के बारे में सवाल: {count}',
     stopped: 'रुके हुए दस्तावेज़: {count}',
+    stoppedCannot: 'रुके हुए दस्तावेज़, जिन्हें मौजूदा स्थिति में बदला नहीं जा सकता: {count}',
     allMade: 'सभी नए दस्तावेज़ तैयार हैं: {count}',
     startedChanging: 'दस्तावेज़ बदलने का काम शुरू हुआ: {count}',
     changed: '{name} में बदली गई जगहें: {count}',

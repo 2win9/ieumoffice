@@ -9,6 +9,7 @@ export const en = {
     madeAsHwpx: 'Made {name}. It could not be made as .hwp, so it is .hwpx.',
     asking: 'Questions about {name}: {count}',
     stopped: 'Documents that were stopped: {count}',
+    stoppedCannot: 'Stopped, because they cannot be changed as they are now: {count}',
     allMade: 'All new documents are made: {count}',
     startedChanging: 'Started changing documents: {count}',
     changed: 'Places changed in {name}: {count}',
