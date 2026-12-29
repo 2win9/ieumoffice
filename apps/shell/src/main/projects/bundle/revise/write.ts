@@ -8,7 +8,7 @@ import type { LineEdit, TableSpot } from '../files/lines/types'
 import type { PlaceWhere, TextEdit } from '../files/types'
 import { pointsFurther } from './outside'
 import type { Step } from './steps'
-import { asInFile, isMarkdown, linesOf, rowKey, type Line, type OpenDocument } from './view'
+import { asInFile, isMarkdown, linesOf, rowKey, rowsOf, type Line, type OpenDocument } from './view'
 import { changedWords, type ChangedWords } from './words'
 
 /** The new bytes are not what was asked for. Never written, whatever the reason */
@@ -100,6 +100,11 @@ interface Added {
   found: number[]
 }
 
+type AddedRow = Extract<Step, { kind: 'add-row' }>
+
+const sum = (moves: readonly { by: number }[]): number =>
+  moves.reduce((total, { by }) => total + by, 0)
+
 class Proof {
   private readonly added: Added[] = []
   /** By table: after which rows there are more or fewer */
@@ -121,6 +126,7 @@ class Proof {
     const own = new Map<number, Step>()
     const gone = new Set<number>()
     const following = new Map<number, Added[]>()
+    const blankRows: AddedRow[] = []
     for (const step of steps) {
       const { table } = this.before.lines[step.line]!
       const row = table ? rowKey(table) : ''
@@ -136,6 +142,10 @@ class Proof {
       }
       const isRow = step.kind === 'add-row'
       if (isRow) this.move(table!, 1)
+      if (isRow && !isMarkdown(this.before.ext) && !step.cells.some((cell) => /\S/.test(cell))) {
+        blankRows.push(step)
+        continue
+      }
       const at = isRow ? this.before.rows.get(row)!.at(-1)! : step.line
       const left = isRow ? [cellsOf(step.cells.join(''))] : step.texts.map(solid)
       const added = { step, after: this.before.lines[at]!, left, found: [] }
@@ -154,7 +164,32 @@ class Proof {
     this.takeAdded()
     if (this.added.length > 0) throw new NotProven('an added line is not there')
     if (this.next < this.now.length) throw new NotProven('there is a line nobody asked for')
+    if (blankRows.length > 0) this.findBlankRows(blankRows, steps)
     return this.out
+  }
+
+  /** Rows without a text are known by their place, and by how many rows the table has */
+  private findBlankRows(blankRows: readonly AddedRow[], steps: Steps): void {
+    const now = rowsOf(this.after)
+    const tableOf = ({ line }: Step) => this.before.lines[line]!.table!
+    for (const step of blankRows) {
+      const { n, row } = tableOf(step)
+      const beside = steps.filter(
+        (one): one is AddedRow =>
+          one.kind === 'add-row' && rowKey(tableOf(one)) === rowKey({ n, row, column: 1 }),
+      )
+      const moved = this.moved.get(n)!
+      const above = moved.filter((one) => one.row < row || (one.row === row && one.by < 0))
+      const at = row + sum(above) + beside.indexOf(step) + 1
+      const cells = now.get(rowKey({ n, row: at, column: 1 })) ?? []
+      const count = (rows: ReadonlyMap<string, unknown>) =>
+        [...rows.keys()].filter((key) => key.startsWith(`${n} `)).length
+      const isThere = cells.length > 0 && cells.every((cell) => this.after[cell]!.text === '')
+      if (!isThere || count(now) !== count(this.before.rows) + sum(moved)) {
+        throw new NotProven('an added row is not there')
+      }
+      this.out.set(step, cells)
+    }
   }
 
   private move({ n, row }: TableSpot, by: 1 | -1): void {

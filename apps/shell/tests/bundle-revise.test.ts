@@ -131,6 +131,26 @@ describe('a document nobody changed meanwhile', () => {
     ])
   })
 
+  it('puts in rows without a text, wherever they are', async () => {
+    const { blocks, made } = await done(PLAN, [
+      { rowAfter: 7, cells: [] },
+      { rowAfter: 5, cells: ['간식비'] },
+      { rowAfter: 5, cells: ['', ' '] },
+      { rowAfter: 7, cells: [''] },
+      { removeRow: 5 },
+    ])
+    expect(blocks[2]).toEqual([
+      ['항목', '금액'],
+      ['간식비', ''],
+      ['', ''],
+      ['교통비', ''],
+      ['', ''],
+      ['', ''],
+    ])
+    const blank = { where: { area: 'table' }, before: '', was: '', now: '', after: '' }
+    expect(made.filter(({ was, now }) => was === now)).toEqual([blank, blank, blank])
+  })
+
   it('puts a new row in the place of one that goes', async () => {
     const { blocks, made } = await done(PLAN, [
       { removeRow: 5 },
@@ -192,7 +212,7 @@ describe('an impossible change', () => {
       { after: 1, add: [] },
       { at: 2, text: '가\u0007' },
       { sheet: '표', cell: 'A1', value: 1 },
-      { rowAfter: 5, cells: ['', ' '] },
+      { rowAfter: 1, cells: ['', ' '] },
       { remove: 0 },
       { at: 2, text: '반쪽 \ud83d' },
     ])

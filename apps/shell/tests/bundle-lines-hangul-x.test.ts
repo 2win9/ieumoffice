@@ -101,9 +101,26 @@ describe('paragraphs of a Hangul document', () => {
       const added = body(one.edit([{ kind: 'add', after: unit, texts: ['새 글'] }]))
       expect(added).toBe(body(one)!.replace(textP('뒤'), made('새 글') + textP('뒤')))
     }
-    const paged = hangul(p(run(t('쪽')), { breaks: '1' }) + textP('뒤'))
-    expect(refusalOf(() => paged.remove('쪽'))).toEqual([0, 'holds-objects'])
+  })
+
+  it('hand the page break before them on', () => {
+    const paged = hangul(p(run(t('쪽')), { breaks: '1' }) + textP('둘') + textP('끝'))
     expect(body(paged.add('쪽', '새 글'))).toContain(made('새 글'))
+    expect(body(paged.remove('쪽'))).toBe(p(run(t('둘')), { breaks: '1' }) + textP('끝'))
+    expect(body(paged.remove('쪽', '둘'))).toBe(p(run(t('끝')), { breaks: '1' }))
+    const swapped = paged.edit([
+      { kind: 'remove', unit: paged.id('쪽') },
+      { kind: 'add', after: paged.id('쪽'), texts: ['새 쪽', '그 뒤'] },
+    ])
+    expect(body(swapped)).toBe(
+      made('새 쪽', 0, { breaks: '1' }) + made('그 뒤') + textP('둘') + textP('끝'),
+    )
+    const column =
+      '<hp:p id="0" columnBreak="1"><hp:run charPrIDRef="0"><hp:t>단</hp:t></hp:run></hp:p>'
+    const bare = '<hp:p id="0"><hp:run charPrIDRef="0"><hp:t>뒤</hp:t></hp:run></hp:p>'
+    expect(body(hangul(column + bare).remove('단'))).toBe(
+      bare.replace('id="0"', 'id="0" columnBreak="1"'),
+    )
   })
 
   it('come and go in cells, headers, notes and boxes, not in memos', () => {
@@ -262,38 +279,74 @@ describe('rows of a Hangul table', () => {
     expect(spots(both)).toMatchObject({ count: '4', height: '1300', rows: '00112233' })
   })
 
-  it('stay as they are where a cell reaches over several', () => {
+  describe('where a cell reaches over several', () => {
     const merged = hangul(
       p(
         run(
-          table(1200, [
+          table(1500, [
             row(cell(textP('머리'), { at: [0, 0], span: [2, 1] })),
             row(
-              cell(textP('묶음'), { at: [0, 1], span: [1, 2] }),
+              cell(p(run(t('묶음'), 7)), { at: [0, 1], span: [1, 3], height: 900 }),
               cell(textP('가'), { at: [1, 1] }),
             ),
-            row(cell(textP('나'), { at: [1, 2] })),
-            row(cell(textP('다'), { at: [0, 3] }), cell(textP('라'), { at: [1, 3] })),
+            row(cell(textP('나'), { at: [1, 2], height: 200 })),
+            row(cell(textP('다'), { at: [1, 3], height: 400 })),
+            row(cell(textP('라'), { at: [0, 4] }), cell(textP('마'), { at: [1, 4] })),
           ]),
         ),
       ),
     )
-    // counted as it is seen: the merged cell is the first of both rows
-    expect(merged.cells).toEqual([
-      '1 1:1 머리',
-      '1 2:1 묶음',
-      '1 2:2 가',
-      '1 3:2 나',
-      '1 4:1 다',
-      '1 4:2 라',
-    ])
-    for (const text of ['묶음', '가', '나']) {
-      expect(refusalOf(() => merged.addRow(text, '새'))).toEqual([0, 'merged-cells'])
-      expect(refusalOf(() => merged.removeRow(text))).toEqual([0, 'merged-cells'])
+    const cellOf = (one: LinesFile, text: string) => {
+      const found = [...main(one).matchAll(/<hp:tc .*?<\/hp:tc>/gs)].find(([xml]) =>
+        xml.includes(t(text)),
+      )![0]
+      const value = (name: string) => Number(new RegExp(`${name}="(\\d+)"`).exec(found)![1])
+      return [value('rowAddr'), value('rowSpan'), value(' height')]
     }
-    expect(merged.addRow('머리', '새 머리').cells).toContain('1 3:1 묶음')
-    expect(spots(merged.addRow('머리', '새 머리')).rows).toBe('0122344')
-    expect(merged.removeRow('다').cells).toHaveLength(4)
+
+    it('it grows and shrinks with the rows it reaches over', () => {
+      // counted as it is seen: the merged cell is the first of all three
+      expect(merged.cells).toEqual([
+        '1 1:1 머리',
+        '1 2:1 묶음',
+        '1 2:2 가',
+        '1 3:2 나',
+        '1 4:2 다',
+        '1 5:1 라',
+        '1 5:2 마',
+      ])
+      expect(cellOf(merged, '묶음')).toEqual([1, 3, 900])
+      const inside = merged.addRow('나', '새')
+      expect(cellOf(inside, '묶음')).toEqual([1, 4, 1100])
+      expect(main(inside)).toContain(row(cell(made('새'), { at: [1, 3], height: 200 })))
+      expect(spots(inside)).toMatchObject({ count: '6', height: '1700', rows: '01123455' })
+      expect(cellOf(merged.addRow('묶음', '새'), '묶음')).toEqual([1, 4, 1200])
+      expect(refusalOf(() => merged.addRow('가', '새', '글'))).toEqual([0, 'too-many-cells'])
+
+      expect(cellOf(merged.removeRow('나'), '묶음')).toEqual([1, 2, 700])
+      const alone = merged.removeRow('나', '다')
+      expect(cellOf(alone, '묶음')).toEqual([1, 1, 300])
+      expect(spots(alone)).toMatchObject({ count: '3', height: '900', rows: '01122' })
+      expect(refusalOf(() => merged.removeRow('묶음'))).toEqual([0, 'merged-cells'])
+      expect(spots(merged.removeRow('가', '나', '다'))).toMatchObject({
+        height: '600',
+        rows: '011',
+      })
+      // a merged cell that moves down takes its address with it
+      expect(cellOf(merged.addRow('머리', '새 머리'), '묶음')).toEqual([2, 3, 900])
+    })
+
+    it('a row after its last one has a cell of its own like it', () => {
+      const after = merged.addRow('다', '새 묶음', '새')
+      expect(cellOf(after, '묶음')).toEqual([1, 3, 900])
+      expect(main(after)).toContain(
+        row(
+          cell(made('새 묶음', 7), { at: [0, 4], height: 400 }),
+          cell(made('새'), { at: [1, 4], height: 400 }),
+        ),
+      )
+      expect(merged.addRow('다', '', '새').cells).toContain('1 5:1 - 새')
+    })
   })
 
   it('get a text in an empty cell, with the look it has there', () => {
@@ -305,6 +358,27 @@ describe('rows of a Hangul table', () => {
     )
     expect(main(after)).toContain(cell(made('총액', 6), { at: [0, 2] }))
     expect(after.texts.slice(-3)).toEqual(['총액', '30', '뒤'])
+  })
+
+  it('go with the names of their cells, also without a text', () => {
+    const named = hangul(
+      p(
+        run(
+          table(600, [
+            row(cell(textP('위'), { at: [0, 0] })),
+            row(cell(p(run('')), { at: [0, 1], name: '칸 이름' })),
+          ]),
+        ),
+      ),
+    )
+    const { id } = named.lines.blanks[0]!
+    expect(named.texts).toContain('칸 이름')
+    expect(named.edit([{ kind: 'remove-row', of: id }]).texts).toEqual(['위'])
+    const swapped = named.edit([
+      { kind: 'remove-row', of: id },
+      { kind: 'add-row', like: id, cells: [] },
+    ])
+    expect(swapped.cells).toEqual(['1 1:1 위', '1 2:1 - end'])
   })
 
   it('leave a table inside of a cell in its place', () => {

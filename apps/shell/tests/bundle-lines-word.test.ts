@@ -106,10 +106,49 @@ describe('paragraphs of a Word document', () => {
         [0, 'holds-objects'],
       ])
     }
-    const paged = (value: string) =>
-      word(`<w:p><w:pPr><w:pageBreakBefore${value}/></w:pPr>${run('쪽')}</w:p>${textPara('뒤')}`)
-    expect(refusalOf(() => paged('').remove('쪽'))).toEqual([0, 'holds-objects'])
-    expect(paged(' w:val="0"').remove('쪽').texts).toEqual(['뒤'])
+  })
+
+  it('hand the page break before them on', () => {
+    const paged = (next: string, value = '') =>
+      word(
+        `<w:p><w:pPr><w:pageBreakBefore${value}/></w:pPr>${run('쪽')}</w:p>${textPara('둘')}${next}`,
+      )
+    const broken = '<w:pPr><w:pageBreakBefore/></w:pPr>'
+    const plain = paged(textPara('끝'))
+    expect(body(plain.remove('쪽'))).toBe(`<w:p>${broken}${run('둘')}</w:p>${textPara('끝')}`)
+    expect(body(plain.remove('쪽', '둘'))).toBe(`<w:p>${broken}${run('끝')}</w:p>`)
+    expect(body(paged(textPara('끝'), ' w:val="0"').remove('쪽'))).not.toContain('pageBreak')
+    const looks: [string, string][] = [
+      ['<w:p/>', `<w:p>${broken}</w:p>`],
+      ['<w:p><w:pPr/></w:p>', `<w:p>${broken}</w:p>`],
+      [
+        '<w:p><w:pPr><w:keepNext></w:keepNext></w:pPr></w:p>',
+        '<w:p><w:pPr><w:keepNext></w:keepNext><w:pageBreakBefore/></w:pPr></w:p>',
+      ],
+      [
+        '<w:p><w:pPr><w:keepNext/></w:pPr></w:p>',
+        '<w:p><w:pPr><w:keepNext/><w:pageBreakBefore/></w:pPr></w:p>',
+      ],
+      [
+        '<w:p><w:pPr><w:pStyle w:val="A"/><w:keepNext/><w:jc w:val="center"/></w:pPr></w:p>',
+        '<w:p><w:pPr><w:pStyle w:val="A"/><w:keepNext/><w:pageBreakBefore/><w:jc w:val="center"/></w:pPr></w:p>',
+      ],
+      ['<w:p><w:pPr><w:pageBreakBefore w:val="false"/></w:pPr></w:p>', `<w:p>${broken}</w:p>`],
+    ]
+    for (const [was, now] of looks) {
+      expect(body(paged(was + textPara('끝')).remove('쪽', '둘'))).toBe(now + textPara('끝'))
+    }
+    // what takes the place of the paragraph begins the page, and only the first of it
+    const swapped = plain.edit([
+      { kind: 'remove', unit: plain.id('쪽') },
+      { kind: 'add', after: plain.id('쪽'), texts: ['새 쪽', '그 뒤'] },
+    ])
+    expect(body(swapped)).toBe(
+      `<w:p>${broken}${newRun('새 쪽')}</w:p><w:p><w:pPr></w:pPr>${newRun('그 뒤')}</w:p>${textPara('둘')}${textPara('끝')}`,
+    )
+    // a table cannot begin a page by itself
+    const before = paged(table(row(cell(textPara('칸')))) + textPara('끝'))
+    expect(refusalOf(() => before.remove('쪽', '둘'))).toEqual([0, 'holds-objects'])
   })
 
   it('stay between two tables and at the end of a cell', () => {
@@ -263,26 +302,77 @@ describe('rows of a Word table', () => {
     expect(swapped.texts).toEqual(['앞', '항목', '금액', '숙박', '20', '합계', '뒤'])
   })
 
-  it('stay as they are where a cell reaches over several', () => {
+  describe('where a cell reaches over several', () => {
     const merge = (value = '') => `<w:vMerge${value}/>`
+    const START = merge(' w:val="restart"')
     const merged = word(
       table(
         row(cell(textPara('머리'), '<w:gridSpan w:val="2"/>')),
-        row(cell(textPara('묶음'), merge(' w:val="restart"')), cell(textPara('가'))),
+        row(cell(para(run('묶음', 'b')), `<w:tcW w:w="9"/>${START}<w:shd/>`), cell(textPara('가'))),
         row(cell('<w:p/>', merge()), cell(textPara('나'))),
-        row(cell(textPara('따로'), merge(' w:val="restart"')), cell(textPara('다'))),
+        row(cell('<w:p/>', merge(' w:val="continue"')), cell(textPara('다'))),
+        row(cell(textPara('따로'), START), cell(textPara('라'))),
       ),
     )
-    // nobody sees the cell under the merged one, so it is not an empty one
-    expect(merged.lines.blanks).toEqual([])
-    expect(merged.cells).toContain('1 3:2 나')
-    for (const text of ['가', '나']) {
-      expect(refusalOf(() => merged.addRow(text, '새'))).toEqual([0, 'merged-cells'])
-      expect(refusalOf(() => merged.removeRow(text))).toEqual([0, 'merged-cells'])
-    }
-    const after = merged.addRow('다', '새', '라')
-    expect(main(after).split('<w:vMerge')).toHaveLength(4)
-    expect(merged.addRow('머리', '새 머리').texts.slice(0, 2)).toEqual(['머리', '새 머리'])
+    /** the first cell of each row: what begins, goes on, or is alone */
+    const first = (file: LinesFile) =>
+      [...main(file).matchAll(/<w:tr[ >].*?<w:tc>(.*?)<\/w:tc>/gs)]
+        .map(([, inner]) => (/restart/.test(inner!) ? '+' : /vMerge/.test(inner!) ? '|' : '-'))
+        .join('')
+
+    it('they are part of it from its first row on to its last', () => {
+      expect(first(merged)).toBe('-+||+')
+      // nobody sees the cells under the merged one, so they are not empty ones
+      expect(merged.lines.blanks).toEqual([])
+      expect(merged.cells).toContain('1 3:2 나')
+      for (const text of ['가', '나']) {
+        const after = merged.addRow(text, '새')
+        expect(first(after)).toBe('-+|||+')
+        expect(after.cells.filter((one) => one.includes('묶음') || one.includes('새'))).toEqual([
+          '1 2:1 묶음',
+          `1 ${text === '가' ? 3 : 4}:2 새`,
+        ])
+        expect(refusalOf(() => merged.addRow(text, '새', '글'))).toEqual([0, 'too-many-cells'])
+      }
+      expect(main(merged.addRow('묶음', '새'))).toContain(
+        row(
+          cell(
+            `<w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr></w:p>`,
+            `<w:tcW w:w="9"/>${merge()}<w:shd/>`,
+          ),
+          cell(para(newRun('새'))),
+        ),
+      )
+    })
+
+    it('one after its last row has a cell of its own like it', () => {
+      const after = merged.addRow('다', '새 묶음', '새')
+      expect(first(after)).toBe('-+||-+')
+      expect(main(after)).toContain(
+        row(
+          cell(para(newRun('새 묶음', '<w:rPr><w:b/></w:rPr>')), '<w:tcW w:w="9"/><w:shd/>'),
+          cell(para(newRun('새'))),
+        ),
+      )
+      const both = merged.edit([
+        { kind: 'add-row', like: merged.id('나'), cells: ['안'] },
+        { kind: 'add-row', like: merged.id('다'), cells: ['', '밖'] },
+        { kind: 'remove-row', of: merged.id('다') },
+      ])
+      expect(first(both)).toBe('-+||-+')
+      expect(both.cells).toContain('1 5:1 - 밖')
+    })
+
+    it('all but the first can go, or all of them', () => {
+      expect(first(merged.removeRow('나'))).toBe('-+|+')
+      expect(first(merged.removeRow('다'))).toBe('-+|+')
+      expect(merged.removeRow('나', '다').texts).toEqual(['머리', '묶음', '가', '따로', '라'])
+      expect(refusalOf(() => merged.removeRow('다', '가'))).toEqual([1, 'merged-cells'])
+      expect(merged.removeRow('가', '나', '다').texts).toEqual(['머리', '따로', '라'])
+      expect(merged.removeRow('라').texts).not.toContain('따로')
+      const other = word(table(row(cell(textPara('하나'), START)), row(cell('<w:p/>', merge()))))
+      expect(refusalOf(() => other.addRow('하나'))).toEqual([0, 'merged-cells'])
+    })
   })
 
   it('are not taken out with a picture or a table in them', () => {
