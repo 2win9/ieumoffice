@@ -181,6 +181,7 @@ export class ProjectWork {
     this.notices = new WorkNotices({
       ...{ board: this.board, guide },
       tabs: deps.openTabs,
+      keptBy: (id) => this.queue.keptBy(id),
       stop: (projectId, id) => this.queue.stop({ why: 'person' }, { projectId, id }),
       check: deps.showChanges,
     })

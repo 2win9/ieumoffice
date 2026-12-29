@@ -651,4 +651,22 @@ describe('the line above an open document', () => {
     expect(app.shownChanges).toEqual(['sub/plan.md'])
     expect(lines()).toEqual([])
   })
+
+  it('asks for saving only while that is what the changes wait for', async () => {
+    app.tabs = [{ tabId: 't', path: at('sub/plan.md') }]
+    app.states.set(at('sub/plan.md'), 'clean')
+    app.model = async (turn) => {
+      if (turn.results?.[0]?.includes('(Lines ')) app.states.set(at('sub/plan.md'), 'dirty')
+      changes(turn)
+    }
+    await app.request([edit()])
+    await app.startPlan()
+    await app.until(() => lines()[0]?.[1] === 'ready')
+    app.states.set(at('sub/plan.md'), 'detached')
+    app.work.documentFreed()
+    await app.until(() => lines()[0]?.[1] === 'changing')
+    app.states.set(at('sub/plan.md'), 'clean')
+    app.work.documentFreed()
+    await app.until(() => lines()[0]?.[1] === 'changed')
+  })
 })
