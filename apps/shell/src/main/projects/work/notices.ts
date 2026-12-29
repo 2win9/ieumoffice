@@ -1,4 +1,5 @@
 import type { ProjectId } from '@genoffice/project-store'
+import type { WaitsForDocument } from '@genoffice/project-store/work-api'
 import type { AiNotice, SaveNoticeAnswer } from '../../../shared/save-notice-api'
 import type { ProjectGuide } from '../project-guide'
 import type { WorkBoard, WorkEntry } from './board'
@@ -17,9 +18,11 @@ export interface NoticesDeps {
   guide: Pick<ProjectGuide, 'documentRelativePath'>
   /** Tabs that show a document now, without windows of their own */
   tabs(): readonly OpenTab[]
+  /** What keeps the document of this work from being changed right now */
+  keptBy(id: string): WaitsForDocument | undefined
   stop(projectId: ProjectId, id: string): Promise<void>
   /** Shows the changed places of the document in the project's tab */
-  check(projectId: ProjectId, id: string, path: string): void
+  check(projectId: ProjectId, path: string): void
 }
 
 type Phase = AiNotice['ai']
@@ -32,10 +35,11 @@ interface Line {
   view: AiNotice
 }
 
-function phaseOf({ job, dropped }: WorkEntry): Phase | null {
+function phaseOf({ job, dropped }: WorkEntry, keptBy: NoticesDeps['keptBy']): Phase | null {
   if (dropped || job.how !== 'edit') return null
   const { kind } = job.state
-  if (kind === 'waiting') return job.ready ? 'ready' : null
+  // `ready` asks the person to save, which ends no other wait
+  if (kind === 'waiting' && job.ready) return keptBy(job.id) === 'unsaved' ? 'ready' : 'changing'
   return kind === 'writing' || kind === 'asking' ? 'changing' : null
 }
 
@@ -75,7 +79,7 @@ export class WorkNotices {
     }
     const lines = new Map<string, Line>(this.changed)
     for (const entry of tabs.length > 0 ? this.deps.board.entries() : []) {
-      const ai = phaseOf(entry)
+      const ai = phaseOf(entry, this.deps.keptBy)
       if (!ai) continue
       const { projectId, job } = entry
       for (const { tabId } of this.showing(projectId, job.base!, tabs)) {
@@ -106,7 +110,7 @@ export class WorkNotices {
     else this.closed.add(keyOf(tabId, id, view.ai))
     this.update()
     if (answer === 'stop') await this.deps.stop(projectId, id)
-    if (answer === 'check') this.deps.check(projectId, id, path)
+    if (answer === 'check') this.deps.check(projectId, path)
     return true
   }
 

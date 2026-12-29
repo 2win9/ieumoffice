@@ -1,6 +1,7 @@
 import type { QuestionCardAnswer } from '@genoffice/agent-core'
 import type { ProjectId } from '@genoffice/project-store'
 import type {
+  WaitsForDocument,
   WorkAi,
   WorkSettings,
   WorkSnapshot,
@@ -277,6 +278,11 @@ export class WorkQueue {
   /** Something changed that may have kept a document: one was saved, a tab was closed, a run ended */
   documentFreed(): void {
     if (!this.isClosed) this.holds.freed()
+  }
+
+  /** What keeps the document of this work, when it waits for it */
+  keptBy(id: string): WaitsForDocument | undefined {
+    return this.holds.all.get(id)
   }
 
   snapshot(projectId: ProjectId): WorkSnapshot {

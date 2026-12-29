@@ -152,7 +152,37 @@ describe('three documents of which one is not saved', () => {
 })
 
 describe.skipIf(!xlsxSidecarPath())('a real workbook, with the real command', () => {
-  it('gets rows, formulas and values; a cell the person wrote waits for a press', async () => {
+  it('gets a new row that its sum takes in, and a formula that is worked out', async () => {
+    const budget = new Uint8Array(
+      readFileSync(join(import.meta.dirname, 'fixtures', 'budget.xlsx')),
+    )
+    app.runSheet = sheetCommand(commandDeps(realCommand()).deps)
+    app.write('budget.xlsx', budget)
+    const sheet = '예산'
+    const changes = [
+      { sheet, rowsAfter: 5, count: 1, cells: [{ A: '떡', B: 2500, C: 120, D: '=B{row}*C{row}' }] },
+      { sheet, cell: 'H9', value: '=C3+1' },
+    ]
+    app.model = (turn) => {
+      if (!turn.results) return turn.call('read_document', {})
+      if (!turn.results[0]!.includes('(Sheets: ')) return turn.say('다 고쳤습니다.')
+      return turn.call('change_document', { changes, done: true })
+    }
+    await app.request([edit('budget.xlsx')])
+    await app.startPlan()
+    await app.until(isOver, 60_000)
+    const after = held(new Uint8Array(readFileSync(at('budget.xlsx'))))[sheet]!
+    expect(app.documents()[0]!.state).toMatchObject({ kind: 'done', changed: { left: 0 } })
+    expect(held(budget)[sheet]).toMatchObject({ A6: '합계', D6: '=SUM(D2:D5) → 1620000' })
+    expect(after).toMatchObject({
+      ...{ A6: '떡', D6: '=B6*C6 → 300000' },
+      ...{ A7: '합계', D7: '=SUM(D2:D6) → 1920000' },
+      // it was asked for in row 9, above which the new row came in
+      H10: '=C3+1 → 121',
+    })
+  }, 120_000)
+
+  it('gets formulas and values; a cell the person wrote waits for a press', async () => {
     const budget = readFileSync(join(import.meta.dirname, 'fixtures', 'budget.xlsx'))
     app.runSheet = sheetCommand(commandDeps(realCommand()).deps)
     app.write('budget.xlsx', budget)
@@ -620,5 +650,23 @@ describe('the line above an open document', () => {
     expect(await app.work.notices.answer(done.number, 'check')).toBe(true)
     expect(app.shownChanges).toEqual(['sub/plan.md'])
     expect(lines()).toEqual([])
+  })
+
+  it('asks for saving only while that is what the changes wait for', async () => {
+    app.tabs = [{ tabId: 't', path: at('sub/plan.md') }]
+    app.states.set(at('sub/plan.md'), 'clean')
+    app.model = async (turn) => {
+      if (turn.results?.[0]?.includes('(Lines ')) app.states.set(at('sub/plan.md'), 'dirty')
+      changes(turn)
+    }
+    await app.request([edit()])
+    await app.startPlan()
+    await app.until(() => lines()[0]?.[1] === 'ready')
+    app.states.set(at('sub/plan.md'), 'detached')
+    app.work.documentFreed()
+    await app.until(() => lines()[0]?.[1] === 'changing')
+    app.states.set(at('sub/plan.md'), 'clean')
+    app.work.documentFreed()
+    await app.until(() => lines()[0]?.[1] === 'changed')
   })
 })

@@ -211,6 +211,7 @@ describe('what a request may hold', () => {
       ['settleProposal', { id: 'x', answer: 'accept' }],
       ['settleProposal', { id: 'x', answer: { accept: [0.5] } }],
       ['openWorkspace', { view: 'agent' }],
+      ['openWorkspace', { view: 'changes', path: 'a.md' }],
     ]
     for (const [method, args] of wrong) {
       const answer = ask(TAB, method, { projectId: 'p1', ...args })

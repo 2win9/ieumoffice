@@ -79,6 +79,7 @@ beforeEach(async () => {
     bundles: () => app.service,
     reviser: () => reviserOver(new SameThread()),
     index: () => null,
+    showChanges: () => {},
     noticesChanged: () => {},
     placer: {
       write: async (at: { root: string }, name: string, bytes: Uint8Array) => {
@@ -302,6 +303,7 @@ describe('index.ts (read as text: it needs a running Electron)', () => {
     const work = between('new ShellProjectWork({', '\n})')
     expect(work).toContain('reviser: () => projectBundles.reviser')
     expect(work).toContain('noticesChanged: () => projectBundles.saveNotices.update()')
+    expect(work).toMatch(/projectWorkspace\.open\(projectId, \{ view: 'changes', path \}\)/)
     const services = between('function projectFolderServices()', '\n}\n')
     expect(services).toContain('workNow: (projectId) => projectWork.now(projectId)')
     expect(services).toContain('noteGiven: (owner, paths) => projectWork.noteGiven(owner, paths)')
