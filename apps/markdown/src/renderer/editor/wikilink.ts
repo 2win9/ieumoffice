@@ -171,6 +171,7 @@ function blockRefPosition(doc: PmNode, id: string): number | null {
   const lone = new RegExp(`^\\s*\\^${escapeRegex(id)}\\s*$`, 'i')
   doc.descendants((node, pos) => {
     if (found !== null) return false
+    if (node.type.name === 'codeBlock') return false
     if (!node.isTextblock || !re.test(node.textContent)) return true
     const $pos = doc.resolve(pos)
     if (lone.test(node.textContent) && $pos.index() > 0) {
