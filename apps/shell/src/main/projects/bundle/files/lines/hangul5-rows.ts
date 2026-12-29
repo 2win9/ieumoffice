@@ -1,13 +1,14 @@
 /**
  * Rows of a table of a binary Hangul file (.hwp) put in and taken out. What the table
  * counts follows as Hangul 2024 writes it when a row is put in below another: the cells of
- * each row, the addresses, the stretches of cells with one border, the height.
+ * each row, the addresses, how far merged cells reach, the height. A zone, a stretch of
+ * cells with one border, takes in every row made like one of its own.
  */
 import { packedRecord, TABLE, type RecordNode } from '../hangul5-file'
 import { CELL_ROW, type CellRecord } from '../hangul5-text'
 import { childOf } from '../hangul5-write'
 import { holdsObjects, type SectionEdit } from './hangul5-records'
-import { LineRefused, type LineRefusal } from './types'
+import { LineRefused } from './types'
 
 /** Where the control of a table has its height */
 const TABLE_HEIGHT = 20
@@ -16,6 +17,7 @@ const ROW_COUNT = 4
 const ROW_SIZES = 18
 /** The header of a cell */
 const CELL_FLAGS = 6
+const CELL_COLUMN = 8
 const CELL_ROW_SPAN = 14
 const CELL_HEIGHT = 20
 const CELL_FIXED_END = 34
@@ -29,9 +31,23 @@ const IS_ACTIVE = 0x400
 /** first row, first column, last row, last column, border */
 const ZONE_SIZE = 10
 
+/** A cell with the rows it reaches over, the first and the last one counted */
+interface Reach {
+  cell: CellRecord
+  column: number
+  first: number
+  last: number
+}
+
 interface Row {
+  /** the cells that begin in it */
   cells: CellRecord[]
+  /** all that are seen in it, by their column */
+  seen: Reach[]
+  /** as high as its highest cell */
   height: number
+  /** how high Hangul makes the cells of a new row after it: as the lowest one */
+  low: number
 }
 
 /** A row of the table as it is to be: one it had, or one like it */
@@ -43,7 +59,7 @@ interface NewRow {
 export class TableEdit {
   private readonly rows: Row[] = []
   /** whether the records of the table say what its cells do */
-  private isRegular = true
+  private isRegular: boolean
   private readonly removed = new Map<number, number>()
   private readonly added = new Map<number, (readonly string[])[]>()
   private readonly record: RecordNode | undefined
@@ -54,24 +70,50 @@ export class TableEdit {
     private readonly control: RecordNode,
     cells: readonly CellRecord[],
   ) {
-    const { data } = section.stream
     this.record = childOf(control, TABLE)
-    let last = -1
-    for (const cell of cells) {
-      const { body, end } = cell.head
-      if (end - body < CELL_FIXED_END || cell.paragraphs.length === 0) {
-        this.isRegular = false
-        break
+    this.isRegular = cells.every((cell) => this.takeCell(cell)) && this.countsMatch()
+    if (this.isRegular) this.isRegular = this.lookAtRows()
+  }
+
+  /** False for a cell that is cut short or does not follow the ones before it */
+  private takeCell(cell: CellRecord): boolean {
+    const { body, end } = cell.head
+    if (end - body < CELL_FIXED_END || cell.paragraphs.length === 0) return false
+    const at = this.section.stream.data.readUInt16LE(body + CELL_ROW)
+    if (at !== this.rows.length - 1 && at !== this.rows.length) return false
+    const row = this.rows[at] ?? { cells: [], seen: [], height: 0, low: 0 }
+    row.cells.push(cell)
+    this.rows[at] = row
+    return true
+  }
+
+  /** Which cells are seen in each row, and how high it is; false when one reaches out of the table */
+  private lookAtRows(): boolean {
+    const { data } = this.section.stream
+    const { rows } = this
+    const heights = rows.map((): number[] => [])
+    for (const [first, { cells }] of rows.entries()) {
+      for (const cell of cells) {
+        const { body } = cell.head
+        const span = Math.max(1, data.readUInt16LE(body + CELL_ROW_SPAN))
+        if (first + span > rows.length) return false
+        const column = data.readUInt16LE(body + CELL_COLUMN)
+        const reach = { cell, column, first, last: first + span - 1 }
+        for (let row = first; row <= reach.last; row++) rows[row]!.seen.push(reach)
+        if (span === 1) heights[first]!.push(data.readUInt32LE(body + CELL_HEIGHT))
       }
-      const at = data.readUInt16LE(body + CELL_ROW)
-      if (at !== last) this.rows[at] = { cells: [], height: 0 }
-      if (at < last) this.isRegular = false
-      last = at
-      const row = this.rows[at]!
-      row.cells.push(cell)
-      row.height = Math.max(row.height, data.readUInt32LE(body + CELL_HEIGHT))
     }
-    this.isRegular &&= this.countsMatch()
+    rows.forEach((row, n) => {
+      row.seen.sort((a, b) => a.column - b.column)
+      // with nothing but merged cells in it, a row has its part of them
+      const parts = row.seen.map(({ cell, first, last }) =>
+        Math.floor(data.readUInt32LE(cell.head.body + CELL_HEIGHT) / (last - first + 1)),
+      )
+      const own = heights[n]!.length > 0 ? heights[n]! : parts
+      row.height = Math.max(...own)
+      row.low = Math.min(...own)
+    })
+    return true
   }
 
   private countsMatch(): boolean {
@@ -92,32 +134,25 @@ export class TableEdit {
     return this.rows.findIndex((row) => row?.cells.includes(cell))
   }
 
-  private refusal(row: number): LineRefusal | null {
-    if (!this.isRegular) return 'unsupported'
-    const { data } = this.section.stream
-    const reaches = this.rows.some(({ cells }, from) =>
-      cells.some(({ head }) => {
-        const span = data.readUInt16LE(head.body + CELL_ROW_SPAN)
-        return span > 1 && from <= row && row < from + span
-      }),
-    )
-    return reaches ? 'merged-cells' : null
+  /** The cells a new row after this one gets: the others go on through it */
+  private endingIn(row: number): Reach[] {
+    return this.rows[row]!.seen.filter(({ last }) => last === row)
   }
 
   add(edit: number, cell: CellRecord, texts: readonly string[]): void {
+    if (!this.isRegular) throw new LineRefused(edit, 'unsupported')
     const row = this.rowOf(cell)
-    const why = this.refusal(row)
-    if (why) throw new LineRefused(edit, why)
-    if (texts.length > this.rows[row]!.cells.length) throw new LineRefused(edit, 'too-many-cells')
+    const free = this.endingIn(row).length
+    if (free === 0) throw new LineRefused(edit, 'merged-cells')
+    if (texts.length > free) throw new LineRefused(edit, 'too-many-cells')
     const there = this.added.get(row)
     if (there) there.push(texts)
     else this.added.set(row, [texts])
   }
 
   remove(edit: number, cell: CellRecord): void {
+    if (!this.isRegular) throw new LineRefused(edit, 'unsupported')
     const row = this.rowOf(cell)
-    const why = this.refusal(row)
-    if (why) throw new LineRefused(edit, why)
     const { stream } = this.section
     const objects = this.rows[row]!.cells.some(({ paragraphs }) =>
       paragraphs.some((paragraph) => holdsObjects(stream, paragraph)),
@@ -146,6 +181,7 @@ export class TableEdit {
       ...(this.added.get(origin) ?? []).map((texts) => ({ origin, texts })),
     ])
     if (rows.length === 0) throw new LineRefused(Math.max(...removed.values()), 'last-row')
+    this.fitMerged(rows)
     let height = section.content(control).readUInt32LE(TABLE_HEIGHT)
     for (const row of removed.keys()) {
       const { cells, height: own } = this.rows[row]!
@@ -153,12 +189,14 @@ export class TableEdit {
       height -= own
     }
     rows.forEach(({ origin, texts }, address) => {
-      const { cells, height: own } = this.rows[origin]!
+      const { cells, low } = this.rows[origin]!
       if (texts) {
-        const bytes = cells.map((cell, n) => this.cellLike(cell, address, texts[n] ?? ''))
+        const bytes = this.endingIn(origin).map(({ cell }, n) =>
+          this.cellLike(cell, address, low, texts[n] ?? ''),
+        )
         const { level } = cells[0]!.head
         section.insert(this.endOfRow(origin), level, true, Buffer.concat(bytes))
-        height += own
+        height += low
       } else if (address !== origin) {
         for (const { head } of cells) section.content(head).writeUInt16LE(address, CELL_ROW)
       }
@@ -168,17 +206,53 @@ export class TableEdit {
     section.forgetLinesAround(record!)
   }
 
+  /** Merged cells reach over the rows that are left of theirs and those put in between them */
+  private fitMerged(rows: readonly NewRow[]): void {
+    const merged = this.rows.flatMap(({ seen }, row) =>
+      seen.filter(({ first, last }) => first === row && last > first),
+    )
+    for (const { cell, first, last } of merged) {
+      const now = rows.filter(
+        ({ origin, texts }) => origin >= first && (texts ? origin < last : origin <= last),
+      )
+      const goneBy = this.removed.get(first)
+      if (goneBy !== undefined) {
+        // its text would go, and the rows below it be left without the cell
+        if (now.length > 0) throw new LineRefused(goneBy, 'merged-cells')
+        continue
+      }
+      const were = last - first + 1
+      const isSame = now.length === were && now.every(({ texts }) => !texts)
+      if (isSame) continue
+      const head = this.section.content(cell.head)
+      let height = head.readUInt32LE(CELL_HEIGHT)
+      // Hangul leaves it as it is for a row that comes: the cell is as high as its rows anyway
+      for (let row = first; row <= last; row++) {
+        if (this.removed.has(row)) height -= this.rows[row]!.height
+      }
+      head.writeUInt16LE(now.length, CELL_ROW_SPAN)
+      head.writeUInt32LE(Math.max(0, height), CELL_HEIGHT)
+    }
+  }
+
   private endOfRow(row: number): number {
     return this.section.endOf(this.rows[row]!.cells.at(-1)!.paragraphs.at(-1)!)
   }
 
-  /** A cell that looks like another one: its size, margins, border and protection */
-  private cellLike({ head, paragraphs }: CellRecord, address: number, text: string): Buffer {
+  /** A cell that looks like another one: its width, margins, border and protection */
+  private cellLike(
+    { head, paragraphs }: CellRecord,
+    address: number,
+    height: number,
+    text: string,
+  ): Buffer {
     const { data } = this.section.stream
     const own = Buffer.from(data.subarray(head.body, Math.min(head.end, head.body + CELL_END)))
     own.writeUInt16LE(1, 0)
     own.writeUInt16LE(own.readUInt16LE(CELL_FLAGS) & ~(IS_HEADING | IS_ACTIVE), CELL_FLAGS)
     own.writeUInt16LE(address, CELL_ROW)
+    own.writeUInt16LE(1, CELL_ROW_SPAN)
+    own.writeUInt32LE(height, CELL_HEIGHT)
     if (own.length > CELL_WIDTH_END) own.fill(0, CELL_WIDTH_END)
     const paragraph = this.section.paragraphLike(paragraphs[0]!, text, { isLast: true })
     return Buffer.concat([packedRecord(head, own), paragraph])
@@ -190,8 +264,11 @@ export class TableEdit {
     const head = Buffer.from(was.subarray(0, ROW_SIZES))
     head.writeUInt16LE(rows.length, ROW_COUNT)
     const sizes = Buffer.alloc(rows.length * 2)
-    rows.forEach(({ origin }, n) => {
-      sizes.writeUInt16LE(this.rows[origin]!.cells.length, n * 2)
+    rows.forEach(({ origin, texts }, n) => {
+      sizes.writeUInt16LE(
+        texts ? this.endingIn(origin).length : this.rows[origin]!.cells.length,
+        n * 2,
+      )
     })
     // the border of the table, and the number of its zones, which older files do not have
     const zonesAt = afterSizes + 4
@@ -208,13 +285,12 @@ export class TableEdit {
     return Buffer.concat([head, sizes, counts, ...zones, was.subarray(zonesEnd)])
   }
 
-  /** A new row is in a zone between two rows of it, not after its last one */
+  /** The zone over the rows that are left of its own and those made like them */
   private movedZone(was: Buffer, rows: readonly NewRow[]): Buffer | null {
     const [first, last] = [was.readUInt16LE(0), was.readUInt16LE(4)]
-    const inside = rows.flatMap(({ origin, texts }, address) => {
-      const isBefore = origin < last || this.removed.has(origin)
-      return first <= origin && origin <= last && (!texts || isBefore) ? [address] : []
-    })
+    const inside = rows.flatMap(({ origin }, address) =>
+      first <= origin && origin <= last ? [address] : [],
+    )
     if (inside.length === 0) return null
     const zone = Buffer.from(was)
     zone.writeUInt16LE(inside[0]!, 0)

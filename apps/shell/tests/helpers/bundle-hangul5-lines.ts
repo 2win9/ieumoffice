@@ -47,6 +47,10 @@ const contentOf = (content: string | Rec[]) => {
 /** A table as Hangul writes it. `rows`: the cells that begin in each row, by their column */
 export function grid(rows: Record<number, CellMade>[], zones: Zone[] = [], caption: Rec[] = []) {
   let height = 0
+  const columns = Object.entries(rows[0]!).reduce(
+    (sum, [, [, options]]) => sum + (options?.columns ?? 1),
+    0,
+  )
   const cells = rows.flatMap((row, address) => {
     const own = Object.entries(row)
     height += Math.max(...own.map(([, [, options]]) => options?.height ?? 1000))
@@ -71,7 +75,7 @@ export function grid(rows: Record<number, CellMade>[], zones: Zone[] = [], capti
       77,
       Buffer.concat([
         u32(6),
-        u16(rows.length, 9, 0, 0, 0, 0, 0),
+        u16(rows.length, columns, 0, 0, 0, 0, 0),
         u16(...rows.map((row) => Object.keys(row).length)),
         u16(3, zones.length, ...zones.flat()),
       ]),
@@ -115,7 +119,13 @@ export function paragraphsIn(bytes: Uint8Array) {
 
 /** What the tables of a file say: their height, the sizes of their rows, their zones and cells */
 export function tablesIn(bytes: Uint8Array) {
-  const out: { height: number; sizes: number[]; zones: number[][]; cells: string[] }[] = []
+  const out: {
+    height: number
+    sizes: number[]
+    zones: number[][]
+    cells: string[]
+    spans: number[][]
+  }[] = []
   let height = 0
   for (const { tag, data } of recordsIn(bytes)) {
     if (tag === 71 && data.toString('latin1', 0, 4) === ' lbt') height = data.readUInt32LE(20)
@@ -125,12 +135,13 @@ export function tablesIn(bytes: Uint8Array) {
       const zones = Array.from({ length: data.readUInt16LE(20 + rows * 2) }, (_, n) =>
         Array.from({ length: 5 }, (_, k) => data.readUInt16LE(22 + rows * 2 + n * 10 + k * 2)),
       )
-      out.push({ height, sizes, zones, cells: [] })
+      out.push({ height, sizes, zones, cells: [], spans: [] })
     }
     if (tag !== 72 || data.length < 47) continue
     const [count, flags, column, row] = [0, 6, 8, 10].map((at) => data.readUInt16LE(at))
     const border = data.readUInt16LE(32)
     out.at(-1)!.cells.push(`${row},${column} p${count} b${border} f${flags} ${data.length}`)
+    out.at(-1)!.spans.push([row, column, data.readUInt16LE(14), data.readUInt32LE(20)])
   }
   return out
 }
