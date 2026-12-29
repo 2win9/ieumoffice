@@ -23,7 +23,7 @@ export interface ConsolidateArea {
 }
 
 const REFERENCE_PATTERN =
-  /^(?:('(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?)$/
+  /^(?:('(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?(\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?)$/u
 
 /// "B2:D9", "Sheet2!A1:C4", or "'My Sheet'!A1" — qualifier optional.
 export function parseConsolidateReference(
