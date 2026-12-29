@@ -182,10 +182,13 @@ function findSheetId(value: unknown): string | undefined {
  * single cell to focus, so they yield undefined (sheet-only focus).
  */
 export function primaryCellOf(ops: readonly unknown[]): string | undefined {
+  // The bridge activates this sheet separately. Never borrow an address from another tab.
+  const sheetId = primarySheetId(ops)
   for (const op of ops) {
     if (typeof op !== 'object' || op === null) continue
     const record = op as Record<string, unknown>
     if (!addressesAnySheet(record)) continue
+    if (sheetId !== undefined && findSheetId(record) !== sheetId) continue
     for (const key of ['address', 'range', 'target', 'source']) {
       const value = record[key]
       if (typeof value !== 'string' || value.trim() === '') continue
