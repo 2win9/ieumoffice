@@ -939,7 +939,8 @@ export function shiftDefinedNames(
   return xml
 }
 
-/// Rewrites chart series references (`<c:f>` elements) to the edited sheet.
+/// Rewrites chart series references to the edited sheet: `<c:f>` / `<cx:f>`
+/// bodies, whatever prefix the producer bound the chart namespace to, or none.
 export function shiftChartReferences(
   chartXml: string,
   editedSheetName: string,
@@ -948,8 +949,8 @@ export function shiftChartReferences(
   let xml = chartXml
   for (const { shift, axis } of rowColumnShifts(ops)) {
     xml = xml.replace(
-      /(<c:f>)([\s\S]*?)(<\/c:f>)/g,
-      (_full, open: string, body: string, close: string) =>
+      /(<((?:[A-Za-z_][\w.-]*:)?f)(?:\s[^>]*)?>)([\s\S]*?)(<\/\2>)/g,
+      (_full, open: string, _tag: string, body: string, close: string) =>
         `${open}${escapeXmlText(
           shiftFormulaText(decodeXmlText(body), editedSheetName, shift, axis, true),
         )}${close}`,
