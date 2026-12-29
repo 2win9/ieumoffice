@@ -361,6 +361,13 @@ export class ShellProjectWork {
     this.filesChanged()
   }
 
+  /** The person checked what was changed in a document: it is not news any more */
+  changesConfirmed(projectId: ProjectId, path: string): void {
+    void this.work
+      .confirmed(projectId, path)
+      .catch((error: unknown) => log('[work] a checked document', error))
+  }
+
   projectRemoved(projectId: ProjectId): void {
     void this.work
       .removed(projectId)

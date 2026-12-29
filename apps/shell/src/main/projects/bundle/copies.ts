@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rmdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isValidProjectId, type ProjectId } from '@genoffice/project-store'
+import type { DocumentRow } from '@genoffice/project-store/bundle-api'
 import { samePath } from '../paths'
 import type { AlignerDeps } from './aligner'
 import {
@@ -103,6 +104,20 @@ export class CopyStore {
       (run) => last && run.id !== last.run.id && hasChanged(run) && newestFirst(run, last) < 0,
     )
     return last && !isPast ? last : null
+  }
+
+  /** What the row of a document tells of its unconfirmed changes when an AI made some of them */
+  async byAi(projectId: ProjectId): Promise<Record<string, NonNullable<DocumentRow['byAi']>>> {
+    const { runs } = await this.records(projectId)
+    const found: Record<string, NonNullable<DocumentRow['byAi']>> = {}
+    const own = runs.filter(({ id }) => !this.inWork.has(id)).sort(newestFirst)
+    for (const { ai, path } of own) {
+      if (!ai) continue
+      const isUnchanged = own.every((run) => run.path !== path || run.places.length === 0)
+      const known = (found[path] ??= { summary: ai.summary, left: 0, onlyLeft: isUnchanged })
+      known.left += ai.left.length
+    }
+    return found
   }
 
   /**

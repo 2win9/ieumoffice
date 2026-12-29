@@ -219,7 +219,7 @@ test('one value changes in every document, without an AI', async () => {
       await row(tab, POST).getByRole('button', { name: /^확인/ }).click()
       await expect(tab.locator('ins', { hasText: '3월 21일 일요일' })).toBeVisible()
       await tab.getByRole('button', { name: '되돌리기', exact: true }).click()
-      await expect(tab.getByText('맞추기를 되돌렸습니다.')).toBeVisible()
+      await expect(tab.getByText('고치기 전으로 되돌렸습니다.')).toBeVisible()
       expect(await readFile(join(dir, POST))).toEqual(before)
     })
 
@@ -438,7 +438,7 @@ test('the keyboard alone goes all the way', async () => {
     await keyboard.press('Enter')
     await tabTo(tab, /^되돌리기$/)
     await keyboard.press('Enter')
-    await expect(tab.getByText('맞추기를 되돌렸습니다.')).toBeVisible()
+    await expect(tab.getByText('고치기 전으로 되돌렸습니다.')).toBeVisible()
     const back = await Promise.all(MADE.map((name) => same(dir, name)))
     expect(back.filter(Boolean)).toHaveLength(1)
 

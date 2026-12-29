@@ -232,6 +232,11 @@ export interface DocumentRow {
    * only left: how many
    */
   changed: number
+  /**
+   * When an AI was among those that changed it: the summary of its newest run, and how many
+   * places were left as the person wrote them. `onlyLeft`: nothing was changed at all
+   */
+  byAi?: { summary: string; left: number; onlyLeft: boolean }
 }
 
 export interface BundleSnapshot {

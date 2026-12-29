@@ -313,6 +313,12 @@ export class ProjectWork {
     }
   }
 
+  /** The person checked the changes of a document, whether they opened it or not */
+  async confirmed(projectId: ProjectId, path: string): Promise<void> {
+    await this.load()
+    await this.board.seen(projectId, path)
+  }
+
   /** A document or a folder has another path: once for a folder */
   async moved(oldPath: string, newPath: string): Promise<void> {
     await this.load()

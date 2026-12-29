@@ -73,6 +73,8 @@ export interface ProjectBundlesDeps {
   alignMarksChanged(path: string): void
   /** something shown of the project, its shared content among it, may be another thing now */
   projectShownAnew?(projectId: ProjectId): void
+  /** the person is done with checking what the app changed in a document (folder-relative) */
+  changesConfirmed(projectId: ProjectId, path: string): void
   /** an editor that has the file open all the time closes it, for another to take its place */
   letGoOfFile(path: string): void
 }
@@ -159,6 +161,7 @@ export class ProjectBundles {
       chooseExportPath: (name) => this.chooseExportPath(name),
       openDocument: deps.openDocument,
       openWorkspace: deps.openWorkspace,
+      changesConfirmed: deps.changesConfirmed,
       language: deps.language,
       changed: (projectId) => {
         this.ipc?.changed(projectId)

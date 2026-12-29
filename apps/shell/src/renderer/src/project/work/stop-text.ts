@@ -72,6 +72,10 @@ const CANNOT: Record<CannotChange, WorkKey> = {
   'changed-since': 'cannotNow',
 }
 
+/** Why a document cannot be changed or copied, in the plan and where its work stopped */
+export const cannotText = (tx: WorkText, why: CannotChange): string =>
+  tx(CANNOT[why] ?? 'cannotNow')
+
 /** Reasons that hold for the document itself, whether it was begun or not */
 const OF_THE_DOCUMENT: ReadonlySet<WorkStop['why']> = new Set([
   ...(['failed', 'drive', 'folder', 'gone', 'cannot'] as const),
@@ -79,6 +83,6 @@ const OF_THE_DOCUMENT: ReadonlySet<WorkStop['why']> = new Set([
 
 export function stopText(tx: WorkText, stop: WorkStop, started: boolean): string {
   if (!started && !OF_THE_DOCUMENT.has(stop.why)) return tx('notStarted')
-  if (stop.why === 'cannot') return tx(CANNOT[stop.cannot] ?? 'cannotNow')
+  if (stop.why === 'cannot') return cannotText(tx, stop.cannot)
   return tx(stop.why === 'failed' ? FAILURES[stop.reason] : STOPS[stop.why])
 }

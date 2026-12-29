@@ -108,6 +108,8 @@ export interface BundleServiceDeps extends Pick<
   /** Opens a document in its editor; whether that worked */
   openDocument(path: string): Promise<boolean>
   openWorkspace(projectId: ProjectId, view?: WorkspaceView): BundleDone
+  /** The person is done with checking what the app changed in a document */
+  changesConfirmed?(projectId: ProjectId, path: string): void
   language(): Lang
   /** Something shown of the project may be another thing now */
   changed(projectId: ProjectId): void
@@ -429,6 +431,9 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     return { kind: 'idle', editedAt: new Date(mtimeMs).toISOString() }
   }
 
+  const byAiOf = ({ byAi }: Found, relPath: string) =>
+    Object.entries(byAi).find(([path]) => keyOf(path) === keyOf(relPath))?.[1]
+
   /** The row of a file in the lists */
   const documentRow = (
     id: ProjectId,
@@ -441,6 +446,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     const changed = unconfirmed.get(keyOf(relPath)) ?? 0
     const tally = tallyIn(found)
     const own = tally.documents.get(relPath)
+    const byAi = byAiOf(found, relPath)
     return {
       path: relPath,
       name: nameIn(relPath),
@@ -450,6 +456,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       places: own?.places ?? {},
       state: stateOf(id, { ...found, tally }, { path: relPath, changed, mtimeMs: file.mtimeMs }),
       changed,
+      ...(byAi && { byAi }),
     }
   }
 
@@ -1032,7 +1039,11 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     forgetKept: (id, only) => andRefresh(id, aligner.forgetKept(id, only)),
     answerDiffers,
     changes: (id, path) => aligner.changes(id, path),
-    confirmChanges: (id, path) => andRefresh(id, aligner.confirm(id, path)),
+    confirmChanges: async (id, path) => {
+      const result = await andRefresh(id, aligner.confirm(id, path))
+      if (result.status === 'ok') deps.changesConfirmed?.(id, path)
+      return result
+    },
     takeLeft: (id, path, run, left) =>
       andRefresh(id, aligner.revisions.takeLeft(id, path, run, left)),
     revert: (id, path, force) => andRefresh(id, aligner.revert(id, path, { force })),

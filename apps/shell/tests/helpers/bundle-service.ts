@@ -61,6 +61,8 @@ export class ServiceWorld {
   readonly sources = new Map<string, string[]>()
   readonly indexed = new Map<string, string>()
   recent: string[] = []
+  /** documents the person checked the changes of */
+  readonly confirmed: string[] = []
   unsaved: string[] | 'unknown' = []
   language: 'ko' | 'en' | 'ja' = 'ko'
   time = Date.now()
@@ -125,6 +127,7 @@ export class ServiceWorld {
       },
       openDocument: async (path) => this.opened.push(path) > 0,
       openWorkspace: () => ({ status: 'ok' }),
+      changesConfirmed: (_id, path) => void this.confirmed.push(path),
       chooseExportPath: async () => null,
       language: () => this.language,
       changed: (id) => void this.changed.push(id),

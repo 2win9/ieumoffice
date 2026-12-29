@@ -284,6 +284,15 @@ export class WorkService {
     return found
   }
 
+  /** Nothing notices yet that the sources of a document changed, so no document is `stale` */
+  async reflect(_projectId: ProjectId, _path: string): Promise<WorkStart> {
+    return { status: 'gone' }
+  }
+
+  async keepAsIs(_projectId: ProjectId, _path: string): Promise<BundleDone> {
+    return { status: 'missing' }
+  }
+
   start(
     projectId: ProjectId,
     { planId, mode, ask }: { planId: string; mode: WorkMode; ask: boolean },
