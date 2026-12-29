@@ -4,9 +4,14 @@ import { revise } from '../src/main/projects/bundle/revise/revise'
 import type { Change } from '../src/main/projects/bundle/revise/types'
 import { viewOf } from '../src/main/projects/bundle/revise/view'
 import { packZip } from './helpers/bundle-files'
+import { hangul5, para } from './helpers/bundle-hangul5'
+import { grid, together, type CellMade } from './helpers/bundle-hangul5-lines'
 import { drawn, officeFile, textPara, wordPart, XML, xmlns } from './helpers/bundle-office'
 
-/** The cells of a table: a text, or '+' and '|' before it for a cell merged with the ones below */
+/**
+ * The cells of a table: a text, or '+' and '|' before it for a cell merged with the ones below.
+ * In Hangul files `@name@` before it gives the cell a name as a field.
+ */
 type Rows = string[][]
 
 const ROWS: Rows = [
@@ -15,7 +20,10 @@ const ROWS: Rows = [
   ['|', '저녁'],
   ['교통', ''],
 ]
-const parts = (cell: string) => [/^[+|]/.exec(cell)?.[0] ?? '', cell.replace(/^[+|]/, '')] as const
+const parts = (cell: string) => {
+  const [, mark = '', name, text = ''] = /^([+|]?)(?:@(.+)@)?(.*)$/.exec(cell)!
+  return [mark, text, name] as const
+}
 
 function word(rows: Rows): Uint8Array {
   const cells = rows.map((row) =>
@@ -54,9 +62,9 @@ function hangul(rows: Rows): Uint8Array {
     `<hp:p id="0"><hp:run charPrIDRef="0">${inside}</hp:run></hp:p>`
   const table = rows.map((row, at) => {
     const cells = row.map((cell, column) => {
-      const [mark, text] = parts(cell)
+      const [mark, text, name = ''] = parts(cell)
       if (mark === '|') return ''
-      return `<hp:tc name="" header="0"><hp:subList id="">${paragraph(text && `<hp:t>${text}</hp:t>`)}</hp:subList><hp:cellAddr colAddr="${column}" rowAddr="${at}"/><hp:cellSpan colSpan="1" rowSpan="${mark ? 2 : 1}"/><hp:cellSz width="1" height="${mark ? 2 : 1}"/></hp:tc>`
+      return `<hp:tc name="${name}" header="0"><hp:subList id="">${paragraph(text && `<hp:t>${text}</hp:t>`)}</hp:subList><hp:cellAddr colAddr="${column}" rowAddr="${at}"/><hp:cellSpan colSpan="1" rowSpan="${mark ? 2 : 1}"/><hp:cellSz width="1" height="${mark ? 2 : 1}"/></hp:tc>`
     })
     return `<hp:tr>${cells.join('')}</hp:tr>`
   })
@@ -73,10 +81,23 @@ function hangul(rows: Rows): Uint8Array {
   ])
 }
 
+function binary(rows: Rows): Uint8Array {
+  const table = rows.map((row) =>
+    Object.fromEntries(
+      row.flatMap((cell, column): [number, CellMade][] => {
+        const [mark, text, name] = parts(cell)
+        return mark === '|' ? [] : [[column, [text, { rows: mark ? 2 : 1, name }]]]
+      }),
+    ),
+  )
+  return hangul5(together([para([grid(table)]), para('끝')]))
+}
+
 const FILES: [string, (rows: Rows) => Uint8Array][] = [
   ['docx', word],
   ['pptx', slides],
   ['hwpx', hangul],
+  ['hwp', binary],
 ]
 
 /** `row:column text` for every cell there is to see */
@@ -154,6 +175,101 @@ describe.each(FILES)('a table of a .%s file', (ext, file) => {
       [0, 'A merged cell that begins in t'],
       [1, 'There are more cells than the '],
     ])
+  })
+})
+
+describe.each([
+  ['hwpx', hangul],
+  ['hwp', binary],
+] as const)('cells with names in a .%s file', (ext, file) => {
+  const NAMED: Rows = [
+    ['항목', '금액'],
+    ['@종류@식사', '@값@'],
+    ['@빈칸@', '@값@'],
+    ['+@합@합계', '@값@100'],
+    ['|', '@끝값@끝'],
+  ]
+  const linesOf = async (bytes: Uint8Array) => {
+    const view = await viewOf(ext, bytes)
+    if ('refused' in view) throw new Error(view.refused)
+    return view.lines
+  }
+  const at = async (row: number, column: number) => {
+    const lines = await linesOf(file(NAMED))
+    return lines.find(({ table }) => table?.row === row && table.column === column)!.at
+  }
+  const change = async (changes: Change[], now = file(NAMED)) => {
+    const result = await revise({ ext, base: file(NAMED), now, changes })
+    if (result.status !== 'ok') return { ...result, lines: [] }
+    const lines = await linesOf(result.after)
+    const said = lines.map(({ text, table, fixed }) =>
+      fixed ? `(${text})` : table ? `${table.row}:${table.column} ${text}`.trim() : text,
+    )
+    return { ...result, lines: said }
+  }
+  const made = ({ status, ...result }: Awaited<ReturnType<typeof change>>) => {
+    if (!('made' in result)) throw new Error(status)
+    return result.made.map(({ was, now }) => [was, now])
+  }
+
+  it('show the names as lines of no table, which are not changed', async () => {
+    const lines = await linesOf(file(NAMED))
+    const names = lines.filter(({ fixed }) => fixed)
+    expect(names.map(({ text }) => text).sort()).toEqual(
+      ['값', '값', '값', '끝값', '빈칸', '종류', '합'].sort(),
+    )
+    for (const { table, where } of names) expect([table, where.area]).toEqual([undefined, 'field'])
+    const base = file(NAMED)
+    const [{ at: name }] = names as [(typeof names)[0]]
+    const result = await revise({
+      ext,
+      base,
+      now: base,
+      changes: [{ at: name, text: 'x' }, { removeRow: name }],
+    })
+    if (result.status !== 'invalid') throw new Error(result.status)
+    expect(result.why.map(({ reason }) => reason.slice(0, 32))).toEqual([
+      'The app does not change this lin',
+      'This line is not in a table.',
+    ])
+  })
+
+  it('go with their row, and are no text of it', async () => {
+    const one = await change([{ removeRow: await at(2, 1) }])
+    expect(one.lines).not.toContain('(종류)')
+    expect(one.lines.filter((line) => line === '(값)')).toHaveLength(2)
+    expect(made(one)).toEqual([['식사', '']])
+
+    const blank = await change([{ removeRow: await at(3, 2) }])
+    expect(blank.lines).not.toContain('(빈칸)')
+    expect(made(blank)).toEqual([['', '']])
+
+    const under = await change([{ removeRow: await at(5, 2) }, { removeRow: await at(2, 1) }])
+    expect(under.lines).toEqual(expect.arrayContaining(['(합)', '3:1 합계', '3:2 100', '끝']))
+    expect(under.lines).not.toContain('(끝값)')
+  })
+
+  it('are not given to a new row', async () => {
+    const { lines, ...result } = await change([
+      { rowAfter: await at(2, 1), cells: ['교통', '10'] },
+      { rowAfter: await at(3, 1), cells: [] },
+    ])
+    expect(made({ ...result, lines })).toEqual([
+      ['', '교통 | 10'],
+      ['', ''],
+    ])
+    expect(lines.filter((line) => line.startsWith('('))).toHaveLength(7)
+    expect(lines).toEqual(expect.arrayContaining(['3:1 교통', '3:2 10', '5:1', '5:2']))
+  })
+
+  it('keep a row in which the person gave a cell another name', async () => {
+    const now = NAMED.map((row) => row.map((cell) => cell.replace('@종류@', '@새 이름@')))
+    const removeRow = await at(2, 1)
+    const kept = await change([{ removeRow }], file(now))
+    expect(kept).toMatchObject({ status: 'nothing', left: [{ now: '식사', wanted: '' }] })
+    // and one that only moved goes
+    const moved = await change([{ removeRow }], file([['위', '줄'], ...NAMED]))
+    expect(made(moved)).toEqual([['식사', '']])
   })
 })
 

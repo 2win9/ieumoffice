@@ -100,6 +100,19 @@ export function answers(call: AgentToolCall) {
   }
 }
 
+const SHOWN_PROBLEMS = 20
+
+/** The first ones, one line each */
+export function listed(problems: readonly string[]): string {
+  const more = problems.length - SHOWN_PROBLEMS
+  return (
+    problems
+      .slice(0, SHOWN_PROBLEMS)
+      .map((problem) => `- ${problem}`)
+      .join('\n') + (more > 0 ? `\n- and ${more} more` : '')
+  )
+}
+
 /** A list some models pass as JSON text */
 export function listOf(value: unknown): unknown[] {
   if (Array.isArray(value)) return value

@@ -27,6 +27,7 @@ import {
   type BundleService,
   type BundleServiceDeps,
 } from '../../src/main/projects/bundle/service'
+import { reviserOver } from '../../src/main/projects/bundle/revise/reviser'
 import { STATE_FILE } from '../../src/main/projects/bundle/state'
 import type { BundleReader } from '../../src/main/projects/bundle/types'
 import { createCachedFileLister } from '../../src/main/projects/project-files'
@@ -92,6 +93,7 @@ export class ServiceWorld {
     this.deps = {
       guide: this.guide,
       reader: this.reader,
+      reviser: reviserOver(this.thread),
       dataDir: this.userData,
       statePath: this.statePath,
       writeState: writeJsonAtomic,

@@ -4,7 +4,10 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { QuestionSurfaceView } from '@genoffice/agent-core'
 import { isValidProjectId, type ProjectId } from '@genoffice/project-store'
 import type {
+  CannotChange,
+  ChangedCount,
   PlannedDocument,
+  WaitsForDocument,
   WorkAi,
   WorkFormat,
   WorkStop,
@@ -49,9 +52,21 @@ export interface StoredValue extends WorkValue {
   raw?: string
 }
 
+/** A document that was asked for and cannot be changed or copied */
+export interface StoredCannot {
+  id: string
+  /** Folder-relative */
+  path: string
+  how: 'edit' | 'copy'
+  why: CannotChange
+  /** What goes into the plan once it can be; absent for a kind of file the app cannot change */
+  document?: AskedDocument
+}
+
 export interface StoredPlan extends AskedWork {
   id: string
   at: number
+  cannot?: StoredCannot[]
   values: StoredValue[]
   /** Documents the person took off, by id */
   off: string[]
@@ -65,7 +80,7 @@ export type StoredState =
   | { kind: 'writing' }
   | { kind: 'asking' }
   | { kind: 'stopped'; stop: WorkStop; at: number }
-  | { kind: 'done'; path: string; seen: boolean }
+  | { kind: 'done'; path: string; seen: boolean; changed?: ChangedCount }
 
 /** The file a document is about to become, kept before it is written into the project */
 export interface Landing {
@@ -93,6 +108,13 @@ export interface StoredJob extends AskedDocument {
   /** A run of it read Drive content */
   drive?: true
   landing?: Landing
+  /** The changes of an `edit` are all in `draft` and only have to get into the document */
+  ready?: {
+    /** The AI's last words about it */
+    said: string
+  }
+  /** What the conversation was told that it waits for */
+  waited?: WaitsForDocument[]
   madeAt?: number
 }
 

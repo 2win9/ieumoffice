@@ -24,13 +24,10 @@ import type {
   StoredSharedItem,
 } from '@genoffice/project-store/bundle-api'
 import { atomicWriteFile } from '../src/main/atomic-write'
-import {
-  createAligner,
-  type Aligner,
-  type AlignerDeps,
-  type OpenState,
-} from '../src/main/projects/bundle/aligner'
+import { createAligner, type Aligner, type OpenState } from '../src/main/projects/bundle/aligner'
 import { lookForOf } from '../src/main/projects/bundle/preview'
+import { reviserOver } from '../src/main/projects/bundle/revise/reviser'
+import type { RevisionDeps } from '../src/main/projects/bundle/revisions'
 import type {
   BundleDocument,
   BundleReader,
@@ -42,6 +39,7 @@ import type {
   RewriteResult,
 } from '../src/main/projects/bundle/types'
 import { findNear, findPlaces } from '../src/main/projects/bundle/values'
+import { SameThread } from './helpers/bundle-reader'
 
 /** A project folder, the app's data folder and an app around them, for the aligner's tests */
 
@@ -226,6 +224,8 @@ export class World {
   readonly reader = new LineReader()
   readonly states = new Map<string, OpenState>()
   readonly references = new Set<string>()
+  /** Nobody decided about these */
+  readonly undecided = new Set<string>()
   readonly hidden = new Set<string>()
   readonly cloudOnly = new Set<string>()
   readonly leftovers = new Set<string>()
@@ -259,8 +259,9 @@ export class World {
     this.aligner = this.start()
   }
 
-  readonly deps: AlignerDeps = {
+  readonly deps: RevisionDeps = {
     reader: this.reader,
+    reviser: reviserOver(new SameThread()),
     dataDir: this.dataDir,
     platform: process.platform,
     now: () => this.time,
@@ -272,7 +273,10 @@ export class World {
       if (next) this.bundle = next
       return { status: 'ok', bundle: this.bundle }
     },
-    roleOf: (_id, relPath) => (this.references.has(relPath) ? 'reference' : 'made'),
+    roleOf: (_id, relPath) => {
+      if (this.undecided.has(relPath)) return null
+      return this.references.has(relPath) ? 'reference' : 'made'
+    },
     visibility: (_id, relPath) => !this.hidden.has(relPath),
     isCloudOnly: (path) => this.cloudOnly.has(path),
     openStateOf: (path) => this.states.get(path) ?? 'closed',

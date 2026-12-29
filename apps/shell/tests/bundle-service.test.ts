@@ -694,3 +694,53 @@ describe('opening a document', () => {
     })
   })
 })
+
+describe('a document an AI was asked to change', () => {
+  const LINES = ['참가 안내', '점심은 도시락입니다', '문의는 담당자에게']
+  const FILES: Record<string, () => Uint8Array> = {
+    'a.docx': () => word(...LINES),
+    'a.hwp': () => hangul5(LINES.map((line) => hwpPara(line))),
+    'a.hwpx': () => hangulX(LINES),
+    'a.md': () => Buffer.from(LINES.join('\n\n')),
+  }
+
+  it.each(Object.keys(FILES))('is changed, shown and taken back: %s', async (relPath) => {
+    const path = world.write(relPath, FILES[relPath]!())
+    const base = readFileSync(path)
+    await world.add()
+    const { revisions } = world.service
+    const ask = {
+      projectId: world.id,
+      path: relPath,
+      workId: 'job-1',
+      base,
+      summary: '식사를 뷔페로',
+      changes: [
+        { at: 2, text: '점심은 뷔페입니다' },
+        { after: 3, add: ['컵을 가져오세요'] },
+      ],
+    }
+    const stop = { why: 'cannot', cannot: 'reference' }
+    expect(await revisions.mayChange(world.root, relPath, 'edit')).toBeNull()
+    expect(await revisions.land(ask)).toEqual({ status: 'stop', stop })
+    await world.make(relPath)
+    expect(await revisions.mayChange(world.root, relPath, 'edit')).toBeNull()
+    expect(await revisions.land(ask)).toMatchObject({ status: 'done', made: 2, left: 0 })
+    expect(textsIn(relPath)).toEqual([LINES[0], '점심은 뷔페입니다', LINES[2], '컵을 가져오세요'])
+    expect((await world.snapshot()).made).toMatchObject([
+      { changed: 2, state: { kind: 'changed', count: 2 } },
+    ])
+    expect(world.service.lastCounts()).toEqual({ [world.id]: { old: 0, unconfirmed: 1 } })
+    expect(await world.service.revert(world.id, relPath, false)).toEqual({ status: 'ok' })
+    expect(readFileSync(path)).toEqual(base)
+  })
+
+  it('may be free once an editor saved it', async () => {
+    const path = world.write('a.md', LINES.join('\n\n'))
+    await world.add()
+    const heard: string[] = []
+    world.service.freed.onFreed((at) => heard.push(at))
+    await world.service.documentSaved(path)
+    expect(heard).toEqual([path])
+  })
+})

@@ -79,6 +79,11 @@ export interface LeftChange {
   now: string
   /** What the AI wanted there; '' for a line it wanted to remove */
   wanted: string
+  /**
+   * The change that puts it in after all, by the numbers of the file it was left in. Absent for
+   * what has no place there, and when nobody can say which of several it is
+   */
+  take?: Change
 }
 
 export type Revised =

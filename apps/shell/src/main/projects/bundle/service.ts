@@ -26,6 +26,7 @@ import type {
   SharedSuggestion,
   StoredBundle,
   StoredSharedItem,
+  TakeLeftResult,
   WorkspaceView,
 } from '@genoffice/project-store/bundle-api'
 import { BUNDLE_LIMITS } from '@genoffice/project-store/bundle-api'
@@ -37,10 +38,13 @@ import { CloudVerdicts } from './cloud'
 import { extOf, locate, nameIn, pathKeys, type BundleGuide } from './documents'
 import { bundlePath, withOldValue, type BundleChange, type ValueSearch } from './file'
 import { ForAi } from './for-ai'
+import { FreedDocuments } from './freed'
 import { linkView } from './links'
 import type { PreviewSource } from './preview'
 import { ProjectReading, tallyIn, type Found } from './project-reading'
 import { Proposals, type ReadProposals } from './proposals'
+import type { Reviser } from './revise/reviser'
+import type { Revisions } from './revisions'
 import { Roles } from './roles'
 import {
   currencyFor,
@@ -61,8 +65,8 @@ import type { HeldValue } from './values/types'
  * request meet them. The parts decide each their own thing (`roles`, `links`, `for-ai`,
  * `proposals`, `aligner`); here is what a screen asks for, and when the documents are read.
  *
- * Nothing here writes a document but `apply`, `revert` and `undoRevert`, which stand for a
- * press of the person's. Every argument was checked by the caller (`ipc.ts`).
+ * Nothing here writes a document but `apply`, `takeLeft`, `revert` and `undoRevert`, which stand
+ * for a press of the person's, and `revisions.land` for work the person started. Every argument was checked by the caller (`ipc.ts`).
  */
 
 export interface BundleServiceDeps extends Pick<
@@ -83,6 +87,7 @@ export interface BundleServiceDeps extends Pick<
 > {
   guide: BundleGuide
   reader: BundleReader
+  reviser: Reviser
   statePath: string
   /** `writeJsonAtomic` of the app */
   writeState(path: string, value: unknown): void
@@ -136,6 +141,7 @@ export interface BundleService {
   answerDiffers(id: ProjectId, path: string, answer: 'align' | 'keep'): Promise<BundleDone>
   changes(id: ProjectId, path: string): Promise<ChangeList | null>
   confirmChanges(id: ProjectId, path: string): Promise<BundleDone>
+  takeLeft(id: ProjectId, path: string, run: string, left: string): Promise<TakeLeftResult>
   revert(id: ProjectId, path: string, force: boolean): Promise<RevertResult>
   undoRevert(id: ProjectId, path: string, force: boolean): Promise<RevertResult>
   exportCopy(id: ProjectId, path: string): Promise<BundleDone>
@@ -176,6 +182,10 @@ export interface BundleService {
   /** What is known of the project after a reading that began now; null when it is gone */
   read(id: ProjectId): Promise<Found | null>
   aligner: Aligner
+  /** The changes of documents an AI is asked for */
+  revisions: Pick<Revisions, 'mayChange' | 'heldBy' | 'land'>
+  /** Hears of the saves by itself; what opens, closes and works is told to it */
+  freed: FreedDocuments
   roles: Roles
   state: BundleState
   /**
@@ -248,6 +258,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
 
   const aligner = createAligner({
     reader,
+    reviser: deps.reviser,
     dataDir: deps.dataDir,
     platform,
     now: deps.now,
@@ -915,7 +926,12 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     return turn
   }
 
-  const documentSaved: BundleService['documentSaved'] = (path) =>
+  const freed = new FreedDocuments({ platform, log })
+  const documentSaved: BundleService['documentSaved'] = async (path) => {
+    await followSaved(path)
+    freed.saved(path)
+  }
+  const followSaved = (path: string): Promise<void> =>
     inTurn(async () => {
       cloud.isHere(path)
       deps.filesChanged()
@@ -1017,6 +1033,8 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     answerDiffers,
     changes: (id, path) => aligner.changes(id, path),
     confirmChanges: (id, path) => andRefresh(id, aligner.confirm(id, path)),
+    takeLeft: (id, path, run, left) =>
+      andRefresh(id, aligner.revisions.takeLeft(id, path, run, left)),
     revert: (id, path, force) => andRefresh(id, aligner.revert(id, path, { force })),
     undoRevert: (id, path, force) => andRefresh(id, aligner.undoRevert(id, path, { force })),
     exportCopy: (id, path) => aligner.exportCopy(id, path),
@@ -1059,6 +1077,12 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
 
     read,
     aligner,
+    revisions: {
+      mayChange: (...about) => aligner.revisions.mayChange(...about),
+      heldBy: (...about) => aligner.revisions.heldBy(...about),
+      land: (ask) => andRefresh(ask.projectId, aligner.revisions.land(ask)),
+    },
+    freed,
     roles,
     state,
     settleDiffers,

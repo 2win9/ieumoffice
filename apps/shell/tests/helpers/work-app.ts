@@ -13,7 +13,13 @@ import {
 } from '@genoffice/ai-provider'
 import { aiRunRefusedBy } from '@genoffice/electron-utils/ai-run-guard'
 import type { ProjectChatMessage } from '@genoffice/project-store'
-import type { RequestedDocument, WorkDocument, WorkNote } from '@genoffice/project-store/work-api'
+import type {
+  CannotChange,
+  RequestedDocument,
+  WaitsForDocument,
+  WorkDocument,
+  WorkNote,
+} from '@genoffice/project-store/work-api'
 import { resolveAiRun } from '../../../docs/src/main/ai-run'
 import type { AiTurnCaller } from '../../../docs/src/main/ai-turn'
 import { atomicWriteFile } from '../../src/main/atomic-write'
@@ -25,6 +31,8 @@ import { ProjectFolderTools } from '../../src/main/projects/project-tools'
 import { ProjectWork, type ProjectWorkDeps } from '../../src/main/projects/work'
 import type { WorkEvent } from '../../src/main/projects/work/events'
 import { createTextWriter } from '../../src/main/projects/work/writers/text'
+import { reviserOver } from '../../src/main/projects/bundle/revise/reviser'
+import { SameThread } from './bundle-reader'
 import { ServiceWorld } from './bundle-service'
 import { fakeMake, texts } from './work-fakes'
 
@@ -74,6 +82,14 @@ export class WorkApp extends ServiceWorld {
   events: WorkEvent[] = []
   shownChanged: string[] = []
   written: string[] = []
+  /** Documents that are not free, by path */
+  heldBy = new Map<string, WaitsForDocument>()
+  references = new Set<string>()
+  mayChange = async (path: string, how: 'edit' | 'copy'): Promise<CannotChange | null> =>
+    how === 'edit' && this.references.has(path) ? 'reference' : null
+  apply: ProjectWorkDeps['apply'] = async ({ base }) => ({
+    ...{ status: 'done', path: base!, made: 2, left: 0 },
+  })
   driveCopies = new Set<string>()
   driveWindows = new Set<number>()
   answering = false
@@ -132,6 +148,18 @@ export class WorkApp extends ServiceWorld {
         hwp: createTextWriter('hwp'),
       },
       make: fakeMake(),
+      mayChange: (_root, path, how) => this.mayChange(path, how),
+      toMade: async (_projectId, path) => {
+        this.references.delete(path)
+        return { status: 'ok' }
+      },
+      heldBy: async (_projectId, path) => this.heldBy.get(path) ?? null,
+      apply: (job) => this.apply(job),
+      baseOf: async ({ base }) => {
+        const path = join(this.root, base!)
+        return existsSync(path) ? new Uint8Array(readFileSync(path)) : null
+      },
+      reviser: reviserOver(new SameThread()),
       memory: () => ({ freeMB: 20_000, totalMB: 32_000 }),
       language: () => this.language,
       isAnswering: () => this.answering,

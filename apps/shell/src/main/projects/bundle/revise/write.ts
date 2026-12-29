@@ -135,6 +135,7 @@ class Proof {
       if (step.kind === 'remove-row') {
         this.move(table!, -1)
         for (const line of this.before.rows.get(row)!) gone.add(line)
+        for (const line of this.before.names.get(row) ?? []) gone.add(line)
       }
       if (step.kind !== 'add' && step.kind !== 'add-row') {
         this.out.set(step, [])
@@ -221,7 +222,8 @@ class Proof {
     if (step) this.out.set(step, [at!])
   }
 
-  private isInRow({ table }: Line, { table: now }: Line): boolean {
+  private isInRow({ names, table = names }: Line, other: Line): boolean {
+    const now = other.table ?? other.names
     if (!table || !now) return !table && !now
     let row = table.row
     for (const { row: above, by } of this.moved.get(table.n) ?? []) if (above < table.row) row += by

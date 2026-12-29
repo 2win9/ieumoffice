@@ -158,7 +158,8 @@ describe('a Hangul file', () => {
       '끝',
     ])
     expect(made).toHaveLength(1)
-    expect(left).toEqual([{ where: { area: 'body' }, now: '문화센터', wanted: '대강당' }])
+    const take = { at: 3, text: '대강당' }
+    expect(left).toEqual([{ where: { area: 'body' }, now: '문화센터', wanted: '대강당', take }])
   })
 
   it('in the binary form', async () => {

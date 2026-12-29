@@ -5,20 +5,21 @@ import type {
   ChangeList,
   DocumentRefusal,
   RevertResult,
-  StoredKeptPlace,
 } from '@genoffice/project-store/bundle-api'
-import { canonicalPath, relativeInside, samePath } from '../paths'
+import { canonicalPath, relativeInside } from '../paths'
 import type { AlignerDeps } from './aligner'
-import { readWithHash, type AlignRun, type CopyStore } from './copies'
+import { hasChanged, type StoredRun } from './copy-records'
+import { readWithHash, type CopyStore } from './copies'
 import type { DocumentWriter } from './document-write'
 import { bundlePath } from './file'
+import { followKept } from './kept-places'
 import type { AlignMarks } from './marks'
 import { pathOnDisk, standing, type StandingAsk } from './standing'
 import type { BundleDocument } from './types'
 
 /**
- * The changed places of a document after an alignment: shown until the person confirms them,
- * or taken back one alignment at a time, newest first. Taking back puts the very bytes of
+ * What the app changed in a document, for the shared content or as an AI was asked to: shown
+ * until the person confirms it, or taken back one run at a time, newest first. Taking back puts the very bytes of
  * before in place; what is there goes into a copy of its own first, so that it can be undone.
  * The shared content stays what it is.
  */
@@ -35,7 +36,7 @@ type Written =
       /** Of the document as it was written */
       hash: string
       /** What its paragraphs were and are, as hashes */
-      moved: AlignRun['moved']
+      moved: StoredRun['moved']
       /** After the tabs opened it anew and it still is what was written */
       lasted?: () => Promise<void>
       /** An editor's waiting save was faster, and its text stays */
@@ -63,7 +64,7 @@ export class ChangedDocuments {
       path: relPath,
       exists: records.path !== null,
       open: records.path !== null && this.deps.isShown(records.path),
-      runs: runs.map(({ id, at, shared, places }) => ({
+      runs: runs.map(({ id, at, shared, places, ai }) => ({
         id,
         at,
         shared,
@@ -74,6 +75,18 @@ export class ChangedDocuments {
           now,
           after,
         })),
+        ...(ai && {
+          byAi: {
+            summary: ai.summary,
+            left: ai.left.map(({ id: left, where, now, wanted, take }) => ({
+              id: left,
+              where,
+              now,
+              wanted,
+              ...(!take && { byHand: true as const }),
+            })),
+          },
+        }),
       })),
       ...(takenBack ? { undo: { at: takenBack.at } } : {}),
     }
@@ -85,11 +98,16 @@ export class ChangedDocuments {
     if (relPath === null) return { status: 'invalid' }
     if (root === undefined) return { status: 'missing' }
     const path = (await pathOnDisk(root, relPath)) ?? join(root, ...relPath.split('/'))
+    const { copies, marks, writer } = this.parts
     try {
-      const had = await this.parts.writer.locked(path, () =>
-        this.parts.copies.forget(projectId, relPath),
-      )
-      if (had) this.parts.marks.changed(path)
+      const had = await writer.locked(path, async () => {
+        // what a crash cut off is known as done from then on, also without its record
+        if (await copies.isUnsettled(projectId, relPath)) {
+          await marks.recordsOf(projectId, root, relPath)
+        }
+        return copies.forget(projectId, relPath)
+      })
+      if (had) marks.changed(path)
       return { status: 'ok' }
     } catch (error) {
       this.deps.log('[bundle] the copies of a document could not be deleted', error)
@@ -106,7 +124,7 @@ export class ChangedDocuments {
       const { copies, writer, marks } = this.parts
       const { relPath } = ask.document
       const { runs } = await marks.recordsOf(projectId, ask.root, relPath)
-      const run = runs[0]
+      const run = runs.find(hasChanged)
       if (!run) return NOTHING
       const now = await this.present(ask, run.afterHash)
       if ('answer' in now) return now
@@ -194,7 +212,7 @@ export class ChangedDocuments {
     try {
       written = await writer.locked(onDisk, () => task(ask))
     } catch (error) {
-      this.deps.log('[bundle] an alignment could not be taken back', error)
+      this.deps.log('[bundle] a change could not be taken back', error)
       return { status: 'refused', why: 'write-failed' }
     }
     if ('answer' in written) return written.answer
@@ -203,7 +221,7 @@ export class ChangedDocuments {
     await (shown.overwritten ? written.overwritten() : written.lasted?.())
     marks.changed(onDisk)
     if (shown.overwritten) return { status: 'refused', why: 'changed-since' }
-    await this.moveKept(projectId, relPath, written.moved)
+    await followKept(this.deps, projectId, relPath, written.moved)
     return { status: 'ok', ...(shown.stuck ? { reopen: 'stuck' as const } : {}) }
   }
 
@@ -226,45 +244,12 @@ export class ChangedDocuments {
     return now
   }
 
-  /** The kept places of a paragraph go with it. They stay under the other hash as well, for the way back */
-  private async moveKept(
-    projectId: ProjectId,
-    relPath: string,
-    moved: AlignRun['moved'],
-  ): Promise<void> {
-    try {
-      await this.deps.updateBundle(projectId, (bundle) => {
-        const has = (kept: readonly StoredKeptPlace[], entry: StoredKeptPlace) =>
-          kept.some(
-            ({ path, id, value, text }) =>
-              path === entry.path &&
-              id === entry.id &&
-              value === entry.value &&
-              text === entry.text,
-          )
-        const added: StoredKeptPlace[] = []
-        for (const entry of bundle.kept) {
-          if (!samePath(entry.path, relPath, this.deps.platform)) continue
-          for (const { from, to } of moved) {
-            const next = { ...entry, text: to }
-            if (entry.text === from && !has(bundle.kept, next) && !has(added, next)) {
-              added.push(next)
-            }
-          }
-        }
-        return added.length > 0 ? { ...bundle, kept: [...bundle.kept, ...added] } : null
-      })
-    } catch (error) {
-      this.deps.log('[bundle] kept places were not remembered', error)
-    }
-  }
-
-  /** Saves the document as it was before its newest alignment where the person says */
+  /** Saves the document as it was before its newest change where the person says */
   async exportCopy(projectId: ProjectId, path: string): Promise<BundleDone> {
     const relPath = bundlePath(path)
     if (relPath === null) return { status: 'invalid' }
     const { copies, writer } = this.parts
-    const run = (await copies.runsOf(projectId, relPath))[0]
+    const run = (await copies.runsOf(projectId, relPath)).find(hasChanged)
     if (!run) return { status: 'missing' }
     const bytes = await copies.bytesOf(projectId, run)
     if (!bytes) return { status: 'invalid' }
