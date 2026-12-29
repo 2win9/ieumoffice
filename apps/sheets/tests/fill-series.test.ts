@@ -84,6 +84,9 @@ describe('fillSeriesLine', () => {
 
   it('parses dialog numbers and, for dates, calendar text', () => {
     expect(parseSeriesNumber(' 2,5 ', false)).toBe(2.5)
+    expect(parseSeriesNumber('0,125', false)).toBe(0.125)
+    expect(parseSeriesNumber('1,000', false)).toBe(1000)
+    expect(parseSeriesNumber('-1,234,567.5', false)).toBe(-1234567.5)
     expect(parseSeriesNumber('', false)).toBeNull()
     expect(parseSeriesNumber('2024-01-31', false)).toBeNull()
     expect(parseSeriesNumber('2024-01-31T00:00', true)).toBe(JAN_31_2024)
