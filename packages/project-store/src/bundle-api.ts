@@ -522,6 +522,9 @@ export interface PreviewPlacesArgs extends ProjectIdArgs {
 
 export type WorkspaceView = 'documents' | 'align' | 'settings'
 
+/** What the project's tab is asked to show. Only main asks for the changes of one document */
+export type ShownView = { view: WorkspaceView } | { view: 'changes'; path: string }
+
 /** Unconfirmed and old places as last counted, for home's list */
 export type BundleCounts = Record<ProjectId, { old: number; unconfirmed: number }>
 
@@ -585,8 +588,8 @@ export interface ProjectBundleApi {
   // ---- events ----
   /** Something shown may have changed: call `open` again */
   onChanged(listener: (event: ProjectIdArgs) => void): () => void
-  /** Another window asks this tab to show a view */
-  onShowView(listener: (event: ProjectIdArgs & { view: WorkspaceView }) => void): () => void
+  /** Another window or an editor's tab asks this tab to show a view */
+  onShowView(listener: (event: ProjectIdArgs & ShownView) => void): () => void
 }
 
 export type ProjectBundleEventMethod = 'onChanged' | 'onShowView'
