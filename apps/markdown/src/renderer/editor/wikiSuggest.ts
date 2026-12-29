@@ -257,6 +257,7 @@ export interface WikiSuggestController {
 const cache = new Map<string, WikiNoteEntry>()
 let cacheAt = 0
 let inflight: Promise<void> | null = null
+let listingVersion = 0
 
 const CACHE_TTL_MS = 15_000
 
@@ -266,21 +267,26 @@ export function refreshWikiNotes(): void {
   // The browser test harness has no Electron channel; an unlistable vault
   // just means an empty suggestion list.
   if (typeof window.markdownApi?.listWikiNotes !== 'function') return
+  const version = listingVersion
   inflight = window.markdownApi
     .listWikiNotes()
     .then((entries) => {
+      if (version !== listingVersion) return
       cache.clear()
       for (const entry of entries) cache.set(entry.path, entry)
       cacheAt = Date.now()
     })
     .catch(() => undefined)
     .finally(() => {
-      inflight = null
+      if (version === listingVersion) inflight = null
     })
 }
 
 /** Forget the cached listing: a note just created must join the next suggestion */
 export function invalidateWikiNotes(): void {
+  // A request started before the note was created cannot refresh this listing.
+  listingVersion++
+  inflight = null
   cache.clear()
   cacheAt = 0
   refreshWikiNotes()
