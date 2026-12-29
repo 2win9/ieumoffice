@@ -33,7 +33,7 @@ import {
   untilState,
 } from './project-edit-lib'
 import { call } from './project-work-ai'
-import { handOver, notice, press, row, until } from './project-work-lib'
+import { focused, handOver, notice, press, row, tabTo, until } from './project-work-lib'
 
 /**
  * Changes of documents that exist, when something comes between: a source that changes later,
@@ -105,6 +105,47 @@ test('a source that changed is told, and is left or brought into the document', 
     expect(system).toContain('- 식비는 300,000원이다.')
     expect(system).toContain('+ 식비는 400,000원이다.')
     await expect.poll(() => stale(tab)).toEqual([])
+  }))
+
+test('the keyboard alone goes from the plan to the changes and on to a source that changed', () =>
+  inProject('keys', async (world) => {
+    const { page, tab, dir } = world
+    ai.writers.set(
+      NOTICE,
+      changing((at) => [{ after: at('문의는 전화로'), add: [BUFFET] }], [MEMO]),
+    )
+    const own = row(tab, NOTICE)
+    /** Within the list the arrows go from document to document */
+    const goToRow = async () => {
+      await tab.locator('.project-row').first().focus()
+      for (let n = 0; n < 12 && !(await focused(tab)).startsWith(NOTICE); n++) {
+        await tab.keyboard.press('ArrowDown')
+      }
+      await expect(own).toBeFocused()
+    }
+    await handOver(world, [toEdit(NOTICE)], { said: '점심을 뷔페로 바꿨어.' })
+    await expect(tab.locator('.work-plan')).toBeVisible()
+    await tabTo(tab, /^시작$/)
+    await tab.keyboard.press('Enter')
+    await expect(own).toContainText('고친 곳 1', { timeout: 60_000 })
+    await goToRow()
+    await tabTo(tab, /^확인: /)
+    await tab.keyboard.press('Enter')
+    await expect.poll(() => focused(tab)).toBe(`${NOTICE}에서 고친 곳 1`)
+    await tabTo(tab, /^확인함$/)
+    await tab.keyboard.press('Enter')
+    await expect(own).toBeFocused()
+
+    await writeFile(join(dir, MEMO), memoOf('300,000원'))
+    await page.locator('.tab-bar .tab-home').click()
+    await showProjectTab(page, NAME)
+    await expect(own).toContainText('그 뒤에 바뀌었습니다', { timeout: 60_000 })
+    await goToRow()
+    await tabTo(tab, /^반영하기/)
+    await tab.keyboard.press('Enter')
+    await expect.poll(() => focused(tab)).toBe('시작하기 전에 확인해 주세요')
+    await tab.keyboard.press('Escape')
+    await expect.poll(() => focused(tab)).toMatch(/^반영하기/)
   }))
 
 test('stopped and gone on with, a document is changed once', () =>
