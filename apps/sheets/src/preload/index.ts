@@ -72,9 +72,11 @@ import {
   MAX_CREATE_DOCUMENT_CONTENT_CHARS,
   MAX_CREATE_DOCUMENT_TITLE_CHARS,
   MAX_CSV_EXPORT_CHARS,
+  MAX_PRINT_HTML_CHARS,
   MAX_PDF_TEMPLATE_CHARS,
   MAX_SAVE_EDITS,
   MAX_SAVE_EDITS_TOTAL,
+  MAX_SAVE_RANGES,
   MAX_SAVE_STRUCTURAL_OPS,
   SAVE_EDITS_CHUNK_JSON_MAX,
 } from '../shared/ipc-channels'
@@ -153,6 +155,7 @@ const aiSubscription: SubscriptionApi = {
 }
 
 const desktopApi: DesktopApi = {
+  systemMemoryBytes: process.getSystemMemoryInfo().total * 1024,
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
   fontFamilyInfo: (families) => ipcRenderer.invoke('app:font-family-info', families),
   openSourcePath: (path: string) => ipcRenderer.invoke('home:open-path', path),
@@ -237,6 +240,22 @@ const desktopApi: DesktopApi = {
       validatedRequest,
     )
     return parseRangeResult(result)
+  },
+  async readWorkbookBlock(request) {
+    if (
+      !isRecord(request) ||
+      !isUuid(request.sessionId) ||
+      typeof request.sheetId !== 'string' ||
+      !isNonnegativeInteger(request.startRow) ||
+      !isNonnegativeInteger(request.endRow) ||
+      request.startRow > request.endRow ||
+      (request.marksOnly !== undefined && typeof request.marksOnly !== 'boolean')
+    ) {
+      throw new Error('Invalid workbook block request.')
+    }
+    const result: unknown = await ipcRenderer.invoke(IPC_CHANNELS.readWorkbookBlock, request)
+    if (typeof result !== 'string') throw new Error('Invalid workbook block response.')
+    return result
   },
   async readWorkbookFormulas(request) {
     const validatedRequest = parseFormulaCellsRequest(request)
@@ -1106,6 +1125,18 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
         typeof table.showRowStripes !== 'boolean' ||
         typeof table.showColumnStripes !== 'boolean' ||
         (table.filterActive !== undefined && typeof table.filterActive !== 'boolean') ||
+        (table.filterColumns !== undefined &&
+          (!Array.isArray(table.filterColumns) ||
+            table.filterColumns.length > 1_000 ||
+            table.filterColumns.some((column: unknown) => {
+              // reuse the worksheet criteria guard: same shape, throw on junk
+              try {
+                parseAutoFilterColumn(column)
+                return false
+              } catch {
+                return true
+              }
+            }))) ||
         !isOptionalString(table.styleName) ||
         !isOptionalString(table.name) ||
         (table.columns !== undefined &&
@@ -1145,6 +1176,9 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
         showRowStripes: table.showRowStripes,
         showColumnStripes: table.showColumnStripes,
         ...(table.filterActive === undefined ? {} : { filterActive: table.filterActive }),
+        ...(table.filterColumns === undefined
+          ? {}
+          : { filterColumns: table.filterColumns.map(parseAutoFilterColumn) }),
         ...(table.name === undefined ? {} : { name: table.name }),
         ...(table.columns === undefined ? {} : { columns: table.columns }),
         ...(table.styleName === undefined ? {} : { styleName: table.styleName }),
@@ -1774,6 +1808,7 @@ function parseRecalcResult(input: unknown): WorkbookRecalcResult {
       typeof cell.formatted !== 'string' ||
       (cell.number !== undefined &&
         (typeof cell.number !== 'number' || !Number.isFinite(cell.number))) ||
+      (cell.boolean !== undefined && typeof cell.boolean !== 'boolean') ||
       (cell.isError !== undefined && typeof cell.isError !== 'boolean') ||
       typeof cell.isFormula !== 'boolean'
     ) {
@@ -1785,6 +1820,7 @@ function parseRecalcResult(input: unknown): WorkbookRecalcResult {
       column: cell.column,
       formatted: cell.formatted,
       ...(cell.number === undefined ? {} : { number: cell.number }),
+      ...(cell.boolean === undefined ? {} : { boolean: cell.boolean }),
       ...(cell.isError ? { isError: true } : {}),
       isFormula: cell.isFormula,
     }
@@ -1861,11 +1897,19 @@ function parseRangeResult(input: unknown): WorkbookRangeResult {
       !isRecord(link) ||
       !isNonnegativeInteger(link.row) ||
       !isNonnegativeInteger(link.column) ||
+      (link.endRow !== undefined && !isNonnegativeInteger(link.endRow)) ||
+      (link.endColumn !== undefined && !isNonnegativeInteger(link.endColumn)) ||
       typeof link.target !== 'string'
     ) {
       throw new Error('Invalid workbook hyperlink response.')
     }
-    return { row: link.row, column: link.column, target: link.target }
+    return {
+      row: link.row,
+      column: link.column,
+      ...(link.endRow === undefined ? {} : { endRow: link.endRow }),
+      ...(link.endColumn === undefined ? {} : { endColumn: link.endColumn }),
+      target: link.target,
+    }
   })
   const conditionalRules = input.conditionalRules.map(parseConditionalRule)
   if (
@@ -2358,7 +2402,8 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
   cappedArray('cell edits', input.edits, MAX_SAVE_EDITS)
   if (input.editsTransferId !== undefined && input.edits.length > 0)
     invalid('cell edits: inline edits mixed with a transfer')
-  cappedArray('bulk constant fills', input.bulkConstantFills ?? [], 1_000)
+  cappedArray('bulk constant fills', input.bulkConstantFills ?? [], MAX_SAVE_RANGES)
+  cappedArray('range formats', input.rangeStyles ?? [], MAX_SAVE_RANGES)
   cappedArray('structural operations', input.structuralOps, MAX_SAVE_STRUCTURAL_OPS)
   cappedArray('chart edits', input.chartEdits, 100)
   cappedArray('visual edits', input.visualEdits, 100)
@@ -2442,6 +2487,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
     input.editsTransferId === undefined &&
     input.edits.length === 0 &&
     (input.bulkConstantFills?.length ?? 0) === 0 &&
+    (input.rangeStyles?.length ?? 0) === 0 &&
     input.structuralOps.length === 0 &&
     input.chartEdits.length === 0 &&
     input.visualEdits.length === 0 &&
@@ -2658,7 +2704,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       typeof state.sheetId !== 'string' ||
       state.sheetId.length === 0 ||
       !Array.isArray(state.hiddenRows) ||
-      state.hiddenRows.length > 100_000 ||
+      state.hiddenRows.length > 1_048_576 ||
       state.hiddenRows.some((row) => !isNonnegativeInteger(row))
     ) {
       throw new Error('Invalid workbook filter state.')
@@ -2771,6 +2817,19 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       parseCellArea(op.range)
       continue
     }
+    if ('from' in op) {
+      if (
+        op.kind !== 'reorder-rows' ||
+        !Array.isArray(op.from) ||
+        op.from.length === 0 ||
+        op.from.length > 1_048_576 ||
+        !op.from.every(isNonnegativeInteger)
+      ) {
+        throw new Error('Invalid workbook structural operation.')
+      }
+      parseCellArea(op.area)
+      continue
+    }
     if ('style' in op) {
       const { start, end } = op
       if (
@@ -2778,7 +2837,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
         !isNonnegativeInteger(start) ||
         !isNonnegativeInteger(end) ||
         end < start ||
-        end - start >= 100_000 ||
+        end > 1_048_575 ||
         !isRecord(op.style) ||
         Object.keys(op.style).length === 0
       ) {
@@ -2802,7 +2861,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
         !isNonnegativeInteger(start) ||
         !isNonnegativeInteger(end) ||
         end < start ||
-        end - start >= 100_000
+        end > 1_048_575
       ) {
         throw new Error('Invalid workbook structural operation.')
       }
@@ -2841,7 +2900,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
         !isNonnegativeInteger(index) ||
         !isNonnegativeInteger(count) ||
         count === 0 ||
-        count > 10_000 ||
+        count > 1_048_576 ||
         !isNonnegativeInteger(op.before) ||
         (op.before >= index && op.before <= index + count)
       ) {
@@ -2854,7 +2913,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       !isNonnegativeInteger(index) ||
       !isNonnegativeInteger(count) ||
       count === 0 ||
-      count > 10_000
+      count > 1_048_576
     ) {
       throw new Error('Invalid workbook structural operation.')
     }
@@ -2891,9 +2950,31 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       !isNonnegativeInteger(fill.startColumn) ||
       !isNonnegativeInteger(fill.endColumn) ||
       fill.endColumn < fill.startColumn ||
-      !isCellScalar(fill.value)
+      !isCellScalar(fill.value) ||
+      (fill.values !== undefined && typeof fill.values !== 'string') ||
+      (fill.formula !== undefined &&
+        (typeof fill.formula !== 'string' || fill.formula.length > 8_192))
     ) {
       invalid('bulk constant fills: malformed entry')
+    }
+  }
+  for (const range of input.rangeStyles ?? []) {
+    if (
+      !isRecord(range) ||
+      typeof range.sheetId !== 'string' ||
+      range.sheetId.length === 0 ||
+      !isNonnegativeInteger(range.startRow) ||
+      !isNonnegativeInteger(range.endRow) ||
+      range.endRow < range.startRow ||
+      !isNonnegativeInteger(range.startColumn) ||
+      !isNonnegativeInteger(range.endColumn) ||
+      range.endColumn < range.startColumn ||
+      (range.style !== undefined && !isStyleEdit(range.style)) ||
+      (range.styleReset !== undefined && range.styleReset !== true) ||
+      (range.wholeColumns !== undefined && range.wholeColumns !== true) ||
+      (range.style === undefined && range.styleReset !== true)
+    ) {
+      invalid('range formats: malformed entry')
     }
   }
   return input
@@ -2947,7 +3028,7 @@ function isPdfExportRequest(request: unknown): boolean {
     request.fileName.length > 255 ||
     typeof request.html !== 'string' ||
     request.html.length === 0 ||
-    request.html.length > 20_000_000 ||
+    request.html.length > MAX_PRINT_HTML_CHARS ||
     typeof request.landscape !== 'boolean' ||
     !isPdfPageSize(request.pageSize) ||
     !isRecord(request.margins) ||
@@ -2978,7 +3059,21 @@ function isPdfExportRequest(request: unknown): boolean {
     (request.duplex !== undefined &&
       request.duplex !== 'simplex' &&
       request.duplex !== 'longEdge' &&
-      request.duplex !== 'shortEdge')
+      request.duplex !== 'shortEdge') ||
+    (request.part !== undefined && !isPdfExportPart(request.part))
+  )
+}
+
+function isPdfExportPart(input: unknown): boolean {
+  return (
+    isRecord(input) &&
+    typeof input.id === 'string' &&
+    input.id.length > 0 &&
+    input.id.length <= 64 &&
+    typeof input.last === 'boolean' &&
+    typeof input.index === 'number' &&
+    Number.isInteger(input.index) &&
+    input.index >= 0
   )
 }
 

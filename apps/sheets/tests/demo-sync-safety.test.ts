@@ -69,6 +69,7 @@ function createMockUniver(
     const key = cellKey(bounds.startRow, bounds.startColumn)
 
     return {
+      getRange: () => bounds,
       getRow: () => bounds.startRow,
       getColumn: () => bounds.startColumn,
       getWidth: () => bounds.endColumn - bounds.startColumn + 1,
@@ -176,7 +177,18 @@ function createMockUniver(
       getDataValidations: () => [],
       getNotes: () => [],
       getSheet: () => ({
+        getRowCount: () => 1_000,
+        getColumnCount: () => 26,
         getCellMatrix: () => ({
+          getValue: (row: number, column: number) => sheet.cells.get(cellKey(row, column)),
+          getMatrix: () => {
+            const rows: Record<number, Record<number, MockCell>> = {}
+            for (const [key, cell] of sheet.cells) {
+              const [row, column] = key.split(':').map(Number)
+              ;(rows[row!] ??= {})[column!] = cell
+            }
+            return rows
+          },
           forValue: (cb: (row: number, col: number, cell: MockCell | null) => unknown) => {
             for (const [k, cell] of sheet.cells.entries()) {
               const [rStr, cStr] = k.split(':')

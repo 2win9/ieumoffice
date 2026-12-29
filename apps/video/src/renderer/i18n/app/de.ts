@@ -7,6 +7,7 @@ export const de = {
   failEditor: 'Der Videoeditor konnte nicht gestartet werden.',
   btnRetry: 'Erneut versuchen',
   menuOpenProject: 'Videoprojekt öffnen …',
+  menuUpdate: 'Videoeditor aktualisieren…',
   menuExport: 'Als MP4 exportieren …',
   exportFailed: 'Export fehlgeschlagen: {error}',
   exporting: 'Wird exportiert … {percent} %',
@@ -30,4 +31,11 @@ export const de = {
     'Das Sprachmodell ({size} MB) löschen? Bereits erstellte Untertitel bleiben erhalten. Beim nächsten Erstellen von Untertiteln aus der Sprache wird es erneut heruntergeladen.',
   speechRemoveYes: 'Löschen',
   speechNone: 'Es wurde kein Sprachmodell heruntergeladen.',
+  musicDip: 'Musik beim Sprechen leiser',
+  musicNone: 'Dieses Video hat keine Musik, die die App anpasst.',
+  musicNoSpeech:
+    'Kein Clip enthält Sprache, daher gibt es keine Stelle, an der die Musik leiser werden müsste.',
+  musicDipFailed: 'Die Musik konnte beim Sprechen nicht leiser gemacht werden. {reason}',
+  musicStepChanged:
+    'Das Video wurde seitdem geändert, daher lässt sich dieser Schritt weder rückgängig machen noch wiederholen.',
 } satisfies Record<keyof typeof zh, string>

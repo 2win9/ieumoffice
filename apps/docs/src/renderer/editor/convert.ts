@@ -59,6 +59,7 @@ import {
   wordKerns,
 } from '../line-metrics'
 import { firstStrongDir } from './direction'
+import { pickedRtlFace } from './rtl-font'
 import { splitCellBoxGroup } from './protected-render'
 import { inlineMathML } from './equation'
 import { isStraightLineKind } from './shape-svg'
@@ -4056,6 +4057,10 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       }
     }
   }
+  if (run.rtl || run.cs) {
+    const face = pickedRtlFace(run, run.themeRFonts?.fontAscii)
+    if (face) run.fontCs = face
+  }
   return run
 }
 
@@ -4104,6 +4109,8 @@ function charFormatKey(run: Run): unknown[] {
 function runStyleKey(run: Run): string {
   return JSON.stringify([
     run.rawRPr ?? null,
+    // typed text has no rawRPr to tell an rtl run from the Latin one next to it
+    !!run.rtl,
     run.styleId ?? null,
     !!run.bold,
     !!run.italic,

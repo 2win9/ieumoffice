@@ -5,6 +5,7 @@ export const zh = {
   failEditor: '无法启动视频编辑器。',
   btnRetry: '重试',
   menuOpenProject: '打开视频项目…',
+  menuUpdate: '更新视频编辑器…',
   menuExport: '导出为 MP4…',
   exportFailed: '导出失败：{error}',
   exporting: '正在导出… {percent}%',
@@ -26,4 +27,9 @@ export const zh = {
     '要删除语音模型（{size} MB）吗？已生成的字幕会保留。下次根据语音生成字幕时会重新下载。',
   speechRemoveYes: '删除',
   speechNone: '尚未下载语音模型。',
+  musicDip: '说话时调低音乐',
+  musicNone: '此视频中没有应用自动调整的音乐。',
+  musicNoSpeech: '没有包含说话声的片段，无需调低音乐。',
+  musicDipFailed: '无法在说话时调低音乐。{reason}',
+  musicStepChanged: '视频之后已有改动，无法撤销或重做此步骤。',
 }

@@ -7,6 +7,7 @@ export const en = {
   failEditor: 'The video editor could not start.',
   btnRetry: 'Try again',
   menuOpenProject: 'Open Video Project…',
+  menuUpdate: 'Update Video Editor…',
   menuExport: 'Export to MP4…',
   exportFailed: 'Export failed: {error}',
   exporting: 'Exporting… {percent}%',
@@ -30,4 +31,9 @@ export const en = {
     'Delete the speech model ({size} MB)? Captions you have made stay as they are. It is downloaded again the next time you make captions from speech.',
   speechRemoveYes: 'Delete',
   speechNone: 'No speech model has been downloaded.',
+  musicDip: 'Lower music under speech',
+  musicNone: 'This video has no music the app fits.',
+  musicNoSpeech: 'No clip has speech, so there is nowhere to lower the music.',
+  musicDipFailed: "The music couldn't be lowered under speech. {reason}",
+  musicStepChanged: "The video changed since, so this step can't be undone or redone.",
 } satisfies Record<keyof typeof zh, string>

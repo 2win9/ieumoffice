@@ -2,9 +2,9 @@
  * The phone's gesture layer over Univer's mobile grid (spec 2.8-1). It
  * listens in the capture phase, before Univer's canvas sees the press, and:
  *
- * - keeps the press history the double-tap judge reads (gestureJudge.ts);
- *   mobileGrid.ts refuses Univer's double-click edit when the judge says the
- *   two presses were not a double tap;
+ * - says when a cell was tapped twice (gestureJudge.ts), which is what opens
+ *   its editor (doubleTapEdit.ts);
+ * - gives a tap that a selection handle took to the cell under it;
  * - opens our row/column menu on a long press over a header (Univer's mobile
  *   long-press menu only covers the cell area);
  * - decides, per press, whether the selection handles or the freeze divider
@@ -24,10 +24,10 @@ import {
 } from '@univerjs/engine-render'
 import { SheetSkeletonManagerService, getCoordByOffset } from '@univerjs/sheets-ui'
 import type { UniverRuntime } from '../../../../../../sheets/src/renderer/univer-state'
-import { LONG_PRESS_MS, PressTracker, TAP_SLOP_PX, isLongPress } from './gestureJudge'
-import { decideHandleGuard, reachPoints, type HandleGuard } from './handleGuard'
+import { LONG_PRESS_MS, PressTracker, TAP_SLOP_PX, isLongPress, isTap } from './gestureJudge'
+import { decideHandleGuard, dotPoints, reachPoints, type HandleGuard } from './handleGuard'
 import { isHeaderLineSelected, type HeaderAxis } from './headerMenu'
-import { isCellInSelection } from './cellMenu'
+import { isCellInSelection, isOneCellSelected, selectCell } from './cellSelection'
 import { capturePressSelection, restorePressSelection, type PressSelection } from './pressSelection'
 
 /** Univer's freeze divider shapes (HeaderFreezeRenderController). */
@@ -62,12 +62,15 @@ export interface GestureLayerOptions {
    * `wasSelected`: the cell was inside the current selection before the press.
    */
   readonly onCellLongPress?: (row: number, column: number, wasSelected: boolean) => void
+  /**
+   * A cell was tapped twice; it is the selected one. Called while the second lift is still being
+   * handled, after Univer has had it: iOS raises the keyboard only from there.
+   */
+  readonly onDoubleTap?: () => void
   readonly now?: () => number
 }
 
 export interface GestureLayer {
-  /** Whether the press now down began as a real double tap (see gestureJudge.ts). */
-  acceptsDoubleTap(): boolean
   dispose(): void
 }
 
@@ -147,16 +150,39 @@ function setEvented(objects: readonly BaseObject[], evented: boolean): void {
 interface PressGuardResult {
   readonly switchedOff: BaseObject[]
   readonly handleGrabbed: boolean
+  /** A handle lies right under the finger, so Univer would not give the press to the cell there. */
+  readonly handleUnder: boolean
+  /** The finger is on the dot of a handle, not only within its reach: it is there to drag. */
+  readonly onDot: boolean
+}
+
+const NO_GUARD: PressGuardResult = {
+  switchedOff: [],
+  handleGrabbed: false,
+  handleUnder: false,
+  onDot: false,
+}
+
+/** One cell and nothing else: what a tap picks, and what the second of two taps opens. */
+interface TappedCell {
+  readonly row: number
+  readonly column: number
 }
 
 /**
  * Decides the press's handle guard and switches the losing objects off.
  * Returns the objects to switch back on when the finger lifts, and whether
- * the press landed on a selection handle (so cell long-press stays quiet).
+ * the press landed on the dot of a selection handle (so cell long-press stays quiet).
+ * The second tap of two is for the cell: it never takes a handle.
  */
-function guardPress(runtime: UniverRuntime, clientX: number, clientY: number): PressGuardResult {
+function guardPress(
+  runtime: UniverRuntime,
+  clientX: number,
+  clientY: number,
+  secondTap: boolean,
+): PressGuardResult {
   const parts = sheetRender(runtime)
-  if (!parts) return { switchedOff: [], handleGrabbed: false }
+  if (!parts) return NO_GUARD
   const { scene } = parts
   const freeze = FREEZE_OBJECT_KEYS.flatMap((key) => {
     const object = scene.getObject(key)
@@ -166,17 +192,27 @@ function guardPress(runtime: UniverRuntime, clientX: number, clientY: number): P
   const handles = scene
     .getAllObjects()
     .filter((object) => object.oKey.startsWith(FILL_HANDLE_PREFIX) && object.evented)
-  if (handles.length === 0) return { switchedOff: [], handleGrabbed: false }
+  if (handles.length === 0) return NO_GUARD
   const { x, y } = canvasOffset(parts, clientX, clientY)
   // Look past the freeze bars for a handle within reach.
   setEvented(freeze, false)
+  const keyAt = ([px, py]: [number, number]) => objectKey(scene.pick(Vector2.FromArray([px, py])))
+  const isHandle = (point: [number, number]) => keyAt(point).startsWith(FILL_HANDLE_PREFIX)
+  let handleUnder: boolean
   let handleNear: boolean
+  let onDot: boolean
   try {
-    handleNear = reachPoints(x, y).some(([px, py]) =>
-      objectKey(scene.pick(Vector2.FromArray([px, py]))).startsWith(FILL_HANDLE_PREFIX),
-    )
+    const under = keyAt([x, y])
+    handleUnder = under.startsWith(FILL_HANDLE_PREFIX)
+    handleNear = handleUnder || reachPoints(x, y).some(isHandle)
+    // The dot is in the middle of what can be touched of it.
+    onDot = handleUnder && dotPoints(x, y).every((point) => keyAt(point) === under)
   } finally {
     setEvented(freeze, true)
+  }
+  if (secondTap) {
+    setEvented(handles, false)
+    return { switchedOff: handles, handleGrabbed: false, handleUnder, onDot: false }
   }
   const guard: HandleGuard = decideHandleGuard({
     clientX,
@@ -185,13 +221,13 @@ function guardPress(runtime: UniverRuntime, clientX: number, clientY: number): P
   })
   if (guard === 'freeze-off') {
     setEvented(freeze, false)
-    return { switchedOff: freeze, handleGrabbed: true }
+    return { switchedOff: freeze, handleGrabbed: true, handleUnder, onDot }
   }
   if (guard === 'handles-off') {
     setEvented(handles, false)
-    return { switchedOff: handles, handleGrabbed: false }
+    return { switchedOff: handles, handleGrabbed: false, handleUnder, onDot: false }
   }
-  return { switchedOff: [], handleGrabbed: false }
+  return NO_GUARD
 }
 
 export function installGestureLayer(
@@ -209,9 +245,12 @@ export function installGestureLayer(
   let longPressFired = false
   // Per-press guards shared between the long-press timer and Android WebView's
   // native `contextmenu` event so one press never opens the menu twice and a
-  // fill/selection handle grab never triggers the menu.
+  // press on the dot of a selection handle never triggers the menu. The rest of
+  // a handle covers most of an ordinary cell: held still there, the cell is meant.
   let menuOpenedInPress = false
   let handleGrabbedInPress = false
+  let onDotInPress = false
+  let handleUnderPress = false
   let longPressBlockedInPress = false
   // Android WebView can emit `pointercancel` right before `contextmenu` for a
   // long press; keep suppressing that trailing `contextmenu` if the press was
@@ -225,6 +264,14 @@ export function installGestureLayer(
   // finger is down, so the cell menu puts the range back (pressSelection.ts).
   let keptSelection: PressSelection | null = null
   let keepTimer: ReturnType<typeof setTimeout> | null = null
+  /** The cell the last tap was on. A second tap opens it, also when that one lands just beside. */
+  let lastTapped: TappedCell | null = null
+  /** The tap whose lift Univer is handling now. */
+  let lifted: {
+    readonly cell: TappedCell
+    readonly handle: boolean
+    readonly second: boolean
+  } | null = null
   const putBack = () => {
     if (!keptSelection) return
     try {
@@ -289,20 +336,24 @@ export function installGestureLayer(
     longPressFired = false
     menuOpenedInPress = false
     handleGrabbedInPress = false
+    onDotInPress = false
     longPressBlockedInPress = false
     cancelledSuppressContextMenu = false
     tracker.down(event.clientX, event.clientY, now())
     clearLongPress()
     restore()
     try {
-      const guarded = guardPress(runtime, event.clientX, event.clientY)
+      const guarded = guardPress(runtime, event.clientX, event.clientY, tracker.lastDoubleTap)
       switchedOff = guarded.switchedOff
       handleGrabbedInPress = guarded.handleGrabbed
+      onDotInPress = guarded.onDot
+      handleUnderPress = guarded.handleUnder
     } catch {
       switchedOff = []
       handleGrabbedInPress = false
+      handleUnderPress = false
     }
-    if (handleGrabbedInPress || options.isCellEditing?.()) return
+    if (onDotInPress || options.isCellEditing?.()) return
 
     if (!options.isViewMode()) {
       let foundHeader: ReturnType<typeof headerLineAt>
@@ -355,7 +406,9 @@ export function installGestureLayer(
       menuOpenedInPress = true
       if (wasSelected) putBack()
       options.onCellLongPress?.(cell.row, cell.column, wasSelected)
-      if (wasSelected) putBackSoon(KEEP_AFTER_LONG_PRESS_MS)
+      // The handle Univer took is still held: lifting it would bring back the cell it belongs to.
+      if (!wasSelected && handleGrabbedInPress) keptSelection = capturePressSelection(runtime)
+      if (keptSelection) putBackSoon(KEEP_AFTER_LONG_PRESS_MS)
     })
   }
 
@@ -363,8 +416,7 @@ export function installGestureLayer(
     if (options.isCellEditing?.()) return
     const pointerType = (event as MouseEvent & { pointerType?: string }).pointerType
     if (
-      (pointerId !== null &&
-        (menuOpenedInPress || handleGrabbedInPress || longPressBlockedInPress)) ||
+      (pointerId !== null && (menuOpenedInPress || onDotInPress || longPressBlockedInPress)) ||
       cancelledSuppressContextMenu ||
       (longPressFired && pointerType === 'touch')
     ) {
@@ -442,6 +494,7 @@ export function installGestureLayer(
       if (menuOpenedInPress) putBackSoon()
     }
     tracker.up(now())
+    noteTap()
     clearLongPress()
     restore()
     pointerId = null
@@ -449,15 +502,47 @@ export function installGestureLayer(
     handleGrabbedInPress = false
     longPressBlockedInPress = false
   }
+  /** What the finished press was, before Univer handles its lift. */
+  const noteTap = () => {
+    const press = tracker.press
+    let cell: TappedCell | null = null
+    try {
+      if (press && isTap(press) && !longPressFired) cell = cellAt(runtime, press.x, press.y)
+    } catch {
+      // the sheet went away under the finger
+    }
+    const second = tracker.lastDoubleTap && lastTapped !== null
+    lifted = cell && { cell: (second && lastTapped) || cell, handle: handleUnderPress, second }
+    lastTapped = cell
+  }
+  /** After Univer has handled the lift: its canvas is inside the element, which hears it later. */
+  const onLifted = () => {
+    const tap = lifted
+    lifted = null
+    if (!tap || options.isCellEditing?.()) return
+    try {
+      const { row, column } = tap.cell
+      if (tap.second) {
+        if (!isOneCellSelected(runtime, tap.cell)) selectCell(runtime, row, column)
+        options.onDoubleTap?.()
+      } else if (tap.handle && isOneCellSelected(runtime)) {
+        // The handles of one cell reach 20 px over the cells around it, and a tap there chose
+        // nothing. A range stays when its handle is only touched.
+        if (!isCellInSelection(runtime, row, column)) selectCell(runtime, row, column)
+      }
+    } catch {
+      // the sheet went away under the finger
+    }
+  }
   const onCancel = (event: PointerEvent) => {
     if (event.pointerId !== pointerId) return
-    cancelledSuppressContextMenu =
-      menuOpenedInPress || handleGrabbedInPress || longPressBlockedInPress
+    cancelledSuppressContextMenu = menuOpenedInPress || onDotInPress || longPressBlockedInPress
     if (longPressFired) {
       suppressNextClickUntil = now() + 450
       if (menuOpenedInPress) putBackSoon()
     }
     tracker.cancel()
+    lastTapped = null
     clearLongPress()
     restore()
     pointerId = null
@@ -492,11 +577,11 @@ export function installGestureLayer(
   element.addEventListener('touchend', onTouchEnd, { capture: true, passive: false })
   element.addEventListener('pointermove', onMove, true)
   element.addEventListener('pointerup', onUp, true)
+  element.addEventListener('pointerup', onLifted)
   element.addEventListener('pointercancel', onCancel, true)
   window.addEventListener('pointerdown', onWindowPointerDown, true)
   window.addEventListener('click', onWindowClick, true)
   return {
-    acceptsDoubleTap: () => tracker.lastDoubleTap,
     dispose() {
       clearLongPress()
       if (keepTimer) clearTimeout(keepTimer)
@@ -508,6 +593,7 @@ export function installGestureLayer(
       element.removeEventListener('contextmenu', onContextMenu, true)
       element.removeEventListener('pointermove', onMove, true)
       element.removeEventListener('pointerup', onUp, true)
+      element.removeEventListener('pointerup', onLifted)
       element.removeEventListener('pointercancel', onCancel, true)
       element.removeEventListener('touchend', onTouchEnd, { capture: true })
       window.removeEventListener('pointerdown', onWindowPointerDown, true)

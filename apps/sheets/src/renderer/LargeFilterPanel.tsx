@@ -8,12 +8,12 @@ import {
   buildFilterValueTree,
   filterModelFor,
   type FilterPage,
-  type FilterValueSource,
   type FilterValueTreeInput,
   usesStreamedFilter,
   readLargeFilterPage,
 } from './large-filter'
 import type { LazyWorkbookState, UniverRuntime, UniverWorksheet } from './univer-state'
+import { filterValueSource } from './wide-filter'
 import { largeFilterSelectValuesMessage } from './i18n/large-filter'
 import { t as appText } from './i18n/locale'
 
@@ -47,6 +47,60 @@ interface Installed {
 }
 const installations = new WeakMap<UniverRuntime, Installed>()
 const patchedModels = new WeakSet<FilterModel>()
+const withValues = new WeakSet<UniverRuntime>()
+
+/** Has the list of values of a filter made here; false: Univer has a service for it already. */
+export function installFilterValues(
+  runtime: UniverRuntime,
+  ref: { readonly current: LazyWorkbookState | null },
+): boolean {
+  if (withValues.has(runtime)) return true
+  const injector = runtime.univer.__getInjector()
+  const locale = injector.get(LocaleService)
+
+  // Univer keeps this identifier private; redi returns the registered token
+  // when called with the same name (and logs that it already exists).
+  const log = console.error
+  let identifier
+  try {
+    console.error = () => undefined
+    identifier = createIdentifier(VALUES_SERVICE)
+  } finally {
+    console.error = log
+  }
+  if (injector.has(identifier)) return false
+  injector.add([
+    identifier,
+    {
+      useValue: {
+        async getFilterValues(params: StockValueParams) {
+          const workbook = runtime.univerAPI.getActiveWorkbook()
+          const sheet = workbook?.getSheetBySheetId(params.subUnitId)
+          const state = ref.current
+          // The stock controller constructs its value model even when our
+          // checklist is displayed. Do not make it walk a million grid rows.
+          if (!workbook || !sheet || (state && usesStreamedFilter(state, params.subUnitId))) {
+            return { filterTreeItems: [], filterTreeMapCache: new Map() }
+          }
+          return buildFilterValueTree({
+            source: filterValueSource(sheet.getSheet()),
+            iterateRange: params.iterateRange,
+            styles: workbook.getWorkbook().getStyles(),
+            filteredOutRowsByOtherColumns: new Set(params.filteredOutRowsByOtherColumns),
+            hasFilters: params.filters,
+            filterBy: params.filterColumn?.filterBy,
+            filteredOutCount: params.filterColumn?.filteredOutRows?.size ?? 0,
+            alreadyChecked: new Set(params.alreadyChecked),
+            blankChecked: params.blankChecked,
+            t: (key) => locale.t(key),
+          })
+        },
+      },
+    },
+  ])
+  withValues.add(runtime)
+  return true
+}
 
 /** Reuse Univer's anchored popup, permission checks, sort actions and
  * condition editor. Only the streamed value checklist needs a new view. */
@@ -63,52 +117,10 @@ export function prepareLargeFilterPanel(
   const injector = runtime.univer.__getInjector()
   const manager = injector.get(ComponentManager)
   const Stock = manager.get(PANEL_KEY) as ComponentType<Record<string, unknown>> | undefined
-  if (!Stock) return
-
-  // Univer keeps this identifier private; redi returns the registered token
-  // when called with the same name (and logs that it already exists).
-  const log = console.error
-  let identifier
-  try {
-    console.error = () => undefined
-    identifier = createIdentifier(VALUES_SERVICE)
-  } finally {
-    console.error = log
-  }
-  if (injector.has(identifier)) return
+  if (!Stock || !installFilterValues(runtime, ref)) return
   const locale = injector.get(LocaleService)
   const commands = injector.get(ICommandService)
   const setup: Installed = { target }
-
-  injector.add([
-    identifier,
-    {
-      useValue: {
-        async getFilterValues(params: StockValueParams) {
-          const workbook = runtime.univerAPI.getActiveWorkbook()
-          const sheet = workbook?.getSheetBySheetId(params.subUnitId)
-          const state = ref.current
-          // The stock controller constructs its value model even when our
-          // checklist is displayed. Do not make it walk a million grid rows.
-          if (!workbook || !sheet || (state && usesStreamedFilter(state, params.subUnitId))) {
-            return { filterTreeItems: [], filterTreeMapCache: new Map() }
-          }
-          return buildFilterValueTree({
-            source: sheet.getSheet() as unknown as FilterValueSource,
-            iterateRange: params.iterateRange,
-            styles: workbook.getWorkbook().getStyles(),
-            filteredOutRowsByOtherColumns: new Set(params.filteredOutRowsByOtherColumns),
-            hasFilters: params.filters,
-            filterBy: params.filterColumn?.filterBy,
-            filteredOutCount: params.filterColumn?.filteredOutRows?.size ?? 0,
-            alreadyChecked: new Set(params.alreadyChecked),
-            blankChecked: params.blankChecked,
-            t: (key) => locale.t(key),
-          })
-        },
-      },
-    },
-  ])
   manager.delete(PANEL_KEY)
   manager.register(PANEL_KEY, function StreamedFilterPopup(props: Record<string, unknown>) {
     const active = setup.target

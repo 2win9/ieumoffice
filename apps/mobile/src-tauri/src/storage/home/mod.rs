@@ -51,9 +51,9 @@ const KEY_NOT_OPENABLE: &str = "mobile.format.notOpenable";
 pub const PICTURE_EXTENSIONS: [&str; 8] =
     ["jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif"];
 /// Extensions that map to a document format (lower case); everything else is not a document.
-const DOCUMENT_EXTENSIONS: [&str; 16] = [
+const DOCUMENT_EXTENSIONS: [&str; 17] = [
     "hwp", "hwpx", "md", "markdown", "txt", "pdf", "html", "htm", "xlsx", "xlsm", "xls", "csv",
-    "epub", "pptx", "docx", "xmind",
+    "epub", "pptx", "docx", "xmind", "voicenote",
 ];
 
 /// Longest run of " 2", " 3", ... tried when a copy name is taken (guards a provider that
@@ -98,7 +98,11 @@ pub enum FolderStatus {
 #[serde(rename_all = "camelCase")]
 pub struct LinkedFolder {
     pub id: String,
+    /// The name to show: the one given in the app, else the folder's own.
     pub name: String,
+    /// The folder's own name, when the app shows another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_name: Option<String>,
     pub status: FolderStatus,
     /// `revoked` (the OS no longer holds the grant) or `missing` (the folder moved or was deleted).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -728,7 +732,8 @@ impl HomeService {
         };
         LinkedFolder {
             id: folder.id.clone(),
-            name: folder.name.clone(),
+            name: folder.shown_name().to_string(),
+            original_name: folder.label.as_ref().map(|_| folder.name.clone()),
             status,
             lost_reason,
             added_at: folder.added_at,
@@ -765,6 +770,10 @@ impl HomeService {
                     .find(|f| f.id == id)
                     .ok_or_else(|| not_found("unknown linked folder"))?;
                 let old_uri = std::mem::replace(&mut row.uri, picked.uri.clone());
+                // A given name was meant for that folder, not for another one put in its place.
+                if row.name != picked.name {
+                    row.label = None;
+                }
                 row.name = picked.name.clone();
                 let released = (old_uri != picked.uri).then_some(old_uri);
                 return Ok((row.clone(), released));
@@ -776,6 +785,7 @@ impl HomeService {
                 id: Uuid::new_v4().to_string(),
                 uri: picked.uri.clone(),
                 name: picked.name.clone(),
+                label: None,
                 added_at: now_millis(),
             };
             folders.push(row.clone());
@@ -788,6 +798,29 @@ impl HomeService {
                 .unwrap()
                 .retain(|_, e| e.folder_id != folder.id);
         }
+        Ok(self.linked_folder(&folder))
+    }
+
+    /// Gives a linked folder another name in the app. The folder on the device keeps its own:
+    /// renaming that would break the grant and whatever else points at it. Its own name takes
+    /// the given one away again.
+    pub fn rename_folder(&self, id: &str, name: &str) -> MobileResult<LinkedFolder> {
+        let name = name.trim();
+        if name.is_empty() || name.contains(['/', '\\']) {
+            return Err(err(
+                MobileErrorCode::InvalidArgument,
+                KEY_NAME_INVALID,
+                "bad folder name",
+            ));
+        }
+        let folder = self.files.folder_store().update(|folders| {
+            let row = folders
+                .iter_mut()
+                .find(|f| f.id == id)
+                .ok_or_else(|| not_found("unknown linked folder"))?;
+            row.label = (name != row.name).then(|| name.to_string());
+            Ok(row.clone())
+        })?;
         Ok(self.linked_folder(&folder))
     }
 
@@ -1011,7 +1044,7 @@ impl HomeService {
             .folder_store()
             .list()?
             .into_iter()
-            .map(|f| (f.id, f.name))
+            .map(|f| (f.id.clone(), f.shown_name().to_string()))
             .collect();
         Ok(self
             .files

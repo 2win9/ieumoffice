@@ -158,6 +158,9 @@ function makeAppTransport(pendingIntent: MobileDocSession) {
         case 'mobile_get_ai_settings':
         case 'mobile_set_ai_settings':
           return freeOpenRouter() as T
+        // a build without Drive
+        case 'mobile_drive_state':
+          return null as T
         case 'mobile_chatgpt_status':
           return { state: 'hidden' } as T
         case 'mobile_ai_get_tool_settings':

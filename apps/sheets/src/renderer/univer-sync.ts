@@ -19,6 +19,7 @@ import {
   ICommandService,
   type IRange,
   type IStyleData,
+  type Nullable,
   IUndoRedoService,
   IUniverInstanceService,
   LifecycleStages,
@@ -27,6 +28,7 @@ import {
   WrapStrategy,
   type CustomData,
 } from '@univerjs/core'
+import { deserializeRangeWithSheet } from '@univerjs/engine-formula'
 import { IFindReplaceService } from '@univerjs/preset-sheets-find-replace'
 import type { IFilterColumn } from '@univerjs/preset-sheets-filter'
 import { CustomFilterOperator, SheetsFilterService } from '@univerjs/sheets-filter'
@@ -82,15 +84,17 @@ import type {
   WorkbookFile,
   WorkbookFilterState,
   WorkbookFormulaCellsResult,
+  WorkbookRecalcResult,
   WorkbookNoteState,
   WorkbookRangeRequest,
   WorkbookRangeResult,
   WorkbookRichRun,
   WorkbookVisualObject,
 } from '../shared/desktop-api'
+import { CHART_ROWS_A_READ, chartGridOf } from './chart-source'
 import {
   buildStreamedChartGrid,
-  hasPendingFormulaCells,
+  CellsStillComing,
   type ChartGridValue,
   type StreamedCellLike,
   type StreamedChartGrid,
@@ -113,6 +117,7 @@ import {
   type EditJournal,
   type VisualEditEntry,
 } from './edit-journal'
+import { restyle } from './cell-restyle'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import {
   containsUnresolvedNames,
@@ -129,6 +134,8 @@ import {
 import { isPlainArithmeticFormula } from './formula-cached-fallback'
 import { degradeQuadraticFormulaCells } from './formula-cost'
 import { extractFunctionNames } from './formula-functions'
+import { parseSheetQualifiedRef } from './interactive-bindings'
+import { areaOnGrid } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { DEFAULT_SHORT_DATE, setSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import { getWorkbookMdw, REORDER_JOURNAL_MAX_CELLS, setWorkbookMdw } from './app-constants'
 import { excelRowPitchPx } from './autofit-line-pitch'
@@ -184,6 +191,7 @@ import {
   lazySheetScreenExtent,
   loadAutoHeightSuppression,
   lazyFileSheetId,
+  gridHasWorkbook,
   lazySheetMeta,
   type ActiveWorkbook,
   type LazyWorkbookState,
@@ -194,10 +202,18 @@ import {
 } from './univer-state'
 import type { SheetOutlineState } from './outline-model'
 import { isManualCalculation } from './calc-options'
+import {
+  calculatesNumberString,
+  callsDollar,
+  callsNumberString,
+  forgetWorkbookNumerals,
+  noteWorkbookNumerals,
+} from './number-string'
 import { noteFormulaStreamChunk, requestFullRecalcAfterStream } from './formula-stream-hold'
 import { SharedFormulaLookup, indexedFormulas } from './shared-formula-index'
 import { threadStore } from './threaded-comments'
-import { stopsByDefault } from './data-validation-defaults'
+import { isListLiteral, stopsByDefault } from './data-validation-defaults'
+import type { TableBands } from './table-bands'
 
 export const MINIMUM_SHEET_ROW_COUNT = 1000
 
@@ -1263,26 +1279,121 @@ export function installFindRevealFix(runtime: UniverRuntime): () => void {
   }
 }
 
+/// The reference behind a defined name, when only the workbook defines it.
+/// Univer drops the second of two definitions that share a name, so a name the
+/// file also defines for a sheet is ambiguous here and resolves to nothing.
+function workbookNameRef(
+  runtime: UniverRuntime,
+  fileNames: WorkbookFile['definedNames'],
+  name: string,
+): string {
+  const same = (other: string) => other.toLowerCase() === name.toLowerCase()
+  const [defined, ...rest] = univerDefinedNames(runtime).filter((entry) => same(entry.getName()))
+  if (!defined || rest.length > 0) return ''
+  if ((defined.getLocalSheetId() ?? 'AllDefaultWorkbook') !== 'AllDefaultWorkbook') return ''
+  if (fileNames.some((entry) => entry.sheetIndex != null && same(entry.name))) return ''
+  const ref = defined.getFormulaOrRefString().replace(/^=/, '')
+  // Only a lone cell or range reference is a place to go. A name defined by
+  // an expression (Sheet!A1+1, OFFSET(...), a constant) must not move.
+  return parseSheetQualifiedRef(ref) ? ref : ''
+}
+
+/// The sheet name and cells a location names. `sheetName` is null for a location
+/// without one (`D20`), which Excel follows on the sheet that holds the link.
+function anchorTarget(
+  runtime: UniverRuntime,
+  location: string,
+  fileNames: WorkbookFile['definedNames'],
+): { sheetName: string | null; cells: string } | null {
+  const match = /^'?([^'!]+)'?!(\$?[A-Z]+\$?[0-9]+)/.exec(location)
+  // The location comes from the workbook file, so a malformed one must end in
+  // the message below, not in an error escaping the click handler.
+  let parsed: ReturnType<typeof parseSheetQualifiedRef>
+  try {
+    parsed = parseSheetQualifiedRef(
+      location.includes('!') ? location : workbookNameRef(runtime, fileNames, location),
+    )
+  } catch {
+    parsed = null
+  }
+  // The parser trims, but an unquoted sheet name may start with a space.
+  const name = /^\s/.test(location) ? match?.[1] : (parsed?.sheetName ?? match?.[1])
+  const cells = parsed?.range ?? match?.[2]
+  if (name && cells) return { sheetName: name, cells }
+  if (location.includes('!')) return null
+  const bare = parseSheetQualifiedRef(`Sheet!${location}`)
+  return bare && { sheetName: null, cells: bare.range }
+}
+
+/// Some programs write the link as a URL and percent-encode the sheet name.
+function percentDecoded(location: string): string {
+  try {
+    return decodeURIComponent(location)
+  } catch {
+    return location
+  }
+}
+
 export function navigateToAnchor(
   runtime: UniverRuntime,
   location: string,
   setMessage: (message: string) => void,
+  fileNames: WorkbookFile['definedNames'],
 ): void {
-  const match = /^'?([^'!]+)'?!(\$?[A-Z]+\$?[0-9]+)/.exec(location)
   const workbook = runtime.univerAPI.getActiveWorkbook()
-  if (!match?.[1] || !match[2] || !workbook) {
+  // Excel does not tell sheet names apart by case, so an exact name only wins
+  // when a damaged file has both.
+  const sheetNamed = (name: string) => {
+    const sheets = workbook?.getSheets() ?? []
+    return (
+      sheets.find((candidate) => candidate.getSheetName() === name) ??
+      sheets.find((candidate) => candidate.getSheetName().toLowerCase() === name.toLowerCase())
+    )
+  }
+  const resolve = (text: string) => {
+    const target = anchorTarget(runtime, text, fileNames)
+    if (!target) return null
+    const sheet =
+      target.sheetName === null ? workbook?.getActiveSheet() : sheetNamed(target.sheetName)
+    return { ...target, sheet }
+  }
+  let target = resolve(location)
+  // The text as written goes first: a sheet name may hold a percent sign.
+  if (!target?.sheet && location.includes('%')) {
+    target = resolve(percentDecoded(location)) ?? target
+  }
+  if (!workbook || !target) {
     setMessage(t('appLinkInternal', { location }))
     return
   }
-  const sheet = workbook.getSheets().find((candidate) => candidate.getSheetName() === match[1])
+  const { cells, sheet } = target
   if (!sheet) {
-    setMessage(t('appLinkSheetNotFound', { name: match[1] }))
+    setMessage(t('appLinkSheetNotFound', { name: target.sheetName ?? location }))
     return
   }
   try {
     workbook.setActiveSheet(sheet)
-    const coordinates = parseAddress(match[2].replace(/\$/g, ''))
-    void revealCellBelowFreeze(sheet, coordinates.row, coordinates.column)
+    // The grid can be smaller than the sheet Excel allows. Check before getRange:
+    // each range it rejects leaks a slot in Univer's injector.
+    const { startRow, startColumn, endRow, endColumn } = deserializeRangeWithSheet(cells).range
+    const inGrid = (row: number, column: number): boolean =>
+      Number.isInteger(row) &&
+      Number.isInteger(column) &&
+      row >= 0 &&
+      row < sheet.getMaxRows() &&
+      column >= 0 &&
+      column < sheet.getMaxColumns()
+    // A whole column or row has no start row or column of its own: that axis
+    // deserializes to a non-integer and counts as the first row or column.
+    const firstRow = Number.isInteger(startRow) ? startRow : 0
+    const firstColumn = Number.isInteger(startColumn) ? startColumn : 0
+    if (!inGrid(firstRow, firstColumn)) throw new Error('The target is outside the grid.')
+    const endFits =
+      (!Number.isInteger(endRow) || inGrid(endRow, firstColumn)) &&
+      (!Number.isInteger(endColumn) || inGrid(firstRow, endColumn))
+    const range = endFits ? sheet.getRange(cells) : sheet.getRange(firstRow, firstColumn)
+    workbook.setActiveRange(range)
+    void revealCellBelowFreeze(sheet, range.getRow(), range.getColumn())
   } catch {
     setMessage(t('appLinkJumpFailed', { location }))
   }
@@ -1297,6 +1408,7 @@ export function applyDefinedNames(
   state: LazyWorkbookState,
 ): void {
   setRecalculableNames(new Map())
+  forgetWorkbookNumerals()
   const sessionTables = state.editJournal?.tableAdds?.map((table) => table.name) ?? []
   const sheetsWithTables = (file.sheets ?? []).filter((sheet) => Array.isArray(sheet.tables))
   const registeredTables = new Set<string>(
@@ -1508,6 +1620,17 @@ export async function loadVisibleRange(
   if (!sheet) {
     onViewportReady?.()
     return
+  }
+  // Back on a sheet whose overlay predates the last edits: its cells are
+  // loaded, so nothing below would ask for new results.
+  if (
+    !fromScroll &&
+    state.recalc?.overlay.has(sheetId) &&
+    !state.recalc.follow.has(sheetId) &&
+    !state.recalc.running &&
+    state.recalc.timer === null
+  ) {
+    queueFormulaRecalc(runtime, lazyWorkbookRef, setMessage)
   }
   // Data bounds are screen-space: structural operations shift the extent.
   const ops = state.editJournal.structuralOps.get(sheetId) ?? []
@@ -2256,6 +2379,20 @@ export async function readCopySourceDirect(
   // The journal overlay wins over file content, exactly like the grid's
   // applyJournalOverlay: session values/formulas replace the record, and a
   // journaled style patches on top of the file style.
+  for (const given of journal.rangeStyles.get(sheetId) ?? []) {
+    const [firstRow, lastRow] = [given.startRow, given.endRow]
+    for (let row = Math.max(bounds.startRow, firstRow); row <= bounds.endRow; row += 1) {
+      if (row > lastRow) break
+      for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
+        const target = out[row - bounds.startRow]?.[column - bounds.startColumn]
+        if (!target || column < given.startColumn || column > given.endColumn) continue
+        if (given.styleReset) target.s = null
+        if (!given.style) continue
+        const style = fromNeutralStyle(given.style) as Record<string, unknown>
+        target.s = { ...(target.s ?? {}), ...style }
+      }
+    }
+  }
   if (journalCells || journal.bulkConstantFills.get(sheetId)?.length) {
     for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
       for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
@@ -2299,7 +2436,7 @@ export async function pinStreamedPrecedents(
   needs: ReadonlyMap<string, ReadonlySet<number>>,
 ): Promise<boolean> {
   const state = lazyWorkbookRef.current
-  if (!state || state.formulaMode) return true
+  if (!state || gridHasWorkbook(state)) return true
   const workbook = runtime.univerAPI.getActiveWorkbook()
   if (!workbook) return false
   for (const [sheetId, keys] of needs) {
@@ -2477,8 +2614,19 @@ export async function readSheetRangeMapped(
   sheet: WorkbookFile['sheets'][number],
   mode?: WorkbookRangeRequest['mode'],
 ): Promise<MappedRangeRead | null> {
+  return withSessionRecovery(state, () =>
+    readSheetRangeMappedOnce(state, sheetId, screenRange, sheet, mode),
+  )
+}
+
+/// One read; when the sidecar process has died, a second on the session the
+/// file was opened again with.
+export async function withSessionRecovery<T>(
+  state: LazyWorkbookState,
+  read: () => Promise<T>,
+): Promise<T> {
   try {
-    return await readSheetRangeMappedOnce(state, sheetId, screenRange, sheet, mode)
+    return await read()
   } catch (error: unknown) {
     // Every range read in the app funnels through here, so this is the one
     // place a crashed sidecar can be noticed. The gate is the main process's
@@ -2487,7 +2635,7 @@ export async function readSheetRangeMapped(
     // session." and is NOT a crash, so it must surface as an ordinary error
     // instead of re-opening the file and orphaning a session.
     if (!sidecarCrashNotified || !(await recoverSidecarSession(state))) throw error
-    return await readSheetRangeMappedOnce(state, sheetId, screenRange, sheet, mode)
+    return await read()
   }
 }
 
@@ -2814,12 +2962,10 @@ export async function readDemoChartRangeVector(
   if (bounds.startRow !== bounds.endRow && bounds.startColumn !== bounds.endColumn) {
     throw new Error(t('appRangeMustBeVector', { range }))
   }
-  if (rangeCellCount(bounds) > 1000)
-    throw new Error(t('appRangeTooManyCells', { range, max: 1000 }))
-  const vector = (
-    target.getRange(range).getRawValues() as (string | number | boolean | null | undefined)[][]
-  ).flat()
-  return { vector, ref: absRangeRef(target.getSheetName(), range) }
+  return {
+    vector: chartGridOf(target, bounds).values.flat(),
+    ref: absRangeRef(target.getSheetName(), range),
+  }
 }
 
 /// File visuals with their pending edits applied: deleted ones disappear,
@@ -2947,39 +3093,45 @@ export async function readChartGrid(
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const target = workbook?.getSheetBySheetId(sheetId)
   if (!target) throw new Error(`Unknown sheet: ${sheetId}`)
-  const range = rangeText.toUpperCase().replace(/\$/g, '')
-  const bounds = parseRange(range)
-  if (rangeCellCount(bounds) > 2000)
-    throw new Error(t('appRangeTooManyCells', { range, max: 2000 }))
-  if (state.formulaMode) {
-    // Raw model values: getValues() reads the view model, where numfmt and
-    // formula-view interceptors have replaced numbers with display strings
-    // ("12.5%", "=B5*C5"), which chartDataFromValues rejects.
-    const fRange = target.getRange(range)
-    return {
-      values: fRange.getRawValues() as ChartGridValue[][],
-      pendingFormula: hasPendingFormulaCells(fRange.getCellDatas().flat()),
-    }
+  const bounds = parseRange(rangeText.toUpperCase().replace(/\$/g, ''))
+  if (gridHasWorkbook(state)) return chartGridOf(target, bounds)
+  // The workbook is on its way into the grid. Its loader would have to wait
+  // for a long read, and has the same cells soon.
+  const rows = bounds.endRow - bounds.startRow + 1
+  if (state.flags.preloadRunning && rows > CHART_ROWS_A_READ) {
+    throw new CellsStillComing(t('appSheetStillIndexing'))
   }
-  let screenCells: StreamedCellLike[] = []
   const sheetMeta = state.file.sheets.find((candidate) => candidate.id === sheetId)
-  if (sheetMeta) {
-    const mapped = await readSheetRangeMapped(state, sheetId, { ...bounds }, sheetMeta)
-    if (
-      mapped &&
-      !mapped.raw.indexingComplete &&
-      (mapped.indexedThroughScreen === null || mapped.indexedThroughScreen < bounds.endRow)
-    ) {
-      throw new Error(t('appSheetStillIndexing'))
+  const values: ChartGridValue[][] = []
+  let pendingFormula = false
+  for (let startRow = bounds.startRow; startRow <= bounds.endRow; startRow += CHART_ROWS_A_READ) {
+    const part = {
+      ...bounds,
+      startRow,
+      endRow: Math.min(bounds.endRow, startRow + CHART_ROWS_A_READ - 1),
     }
-    screenCells = mapped?.screen.cells ?? []
+    let screenCells: StreamedCellLike[] = []
+    if (sheetMeta) {
+      const mapped = await readSheetRangeMapped(state, sheetId, { ...part }, sheetMeta)
+      if (
+        mapped &&
+        !mapped.raw.indexingComplete &&
+        (mapped.indexedThroughScreen === null || mapped.indexedThroughScreen < part.endRow)
+      ) {
+        throw new CellsStillComing(t('appSheetStillIndexing'))
+      }
+      screenCells = mapped?.screen.cells ?? []
+    }
+    const grid = buildStreamedChartGrid(
+      part,
+      screenCells,
+      journalEntriesInRange(state.editJournal, sheetId, part),
+      (row, column) => bulkConstantFillValueAt(state.editJournal, sheetId, row, column),
+    )
+    for (const line of grid.values) values.push(line)
+    pendingFormula ||= grid.pendingFormula
   }
-  return buildStreamedChartGrid(
-    bounds,
-    screenCells,
-    journalEntriesInRange(state.editJournal, sheetId, bounds),
-    (row, column) => bulkConstantFillValueAt(state.editJournal, sheetId, row, column),
-  )
+  return { values, pendingFormula }
 }
 
 export async function readChartRangeVector(
@@ -3009,47 +3161,8 @@ export async function readChartRangeVector(
   if (bounds.startRow !== bounds.endRow && bounds.startColumn !== bounds.endColumn) {
     throw new Error(t('appRangeMustBeVector', { range }))
   }
-  if (rangeCellCount(bounds) > 1000)
-    throw new Error(t('appRangeTooManyCells', { range, max: 1000 }))
-  const ref = absRangeRef(target.getSheetName(), range)
-  if (state.formulaMode) {
-    // Raw values: the view model may hold interceptor display strings.
-    const vector = (
-      target.getRange(range).getRawValues() as (string | number | boolean | null | undefined)[][]
-    ).flat()
-    return { vector, ref }
-  }
-  const cells = new Map<string, string | number | boolean | null | undefined>()
-  const sheetMeta = state.file.sheets.find((candidate) => candidate.id === sheetId)
-  if (sheetMeta) {
-    const mapped = await readSheetRangeMapped(state, sheetId, { ...bounds }, sheetMeta)
-    if (
-      mapped &&
-      !mapped.raw.indexingComplete &&
-      (mapped.indexedThroughScreen === null || mapped.indexedThroughScreen < bounds.endRow)
-    ) {
-      throw new Error(t('appSheetStillIndexing'))
-    }
-    for (const cell of mapped?.screen.cells ?? []) {
-      cells.set(`${cell.row}:${cell.column}`, cell.value)
-    }
-  }
-  for (const entry of journalEntriesInRange(state.editJournal, sheetId, bounds)) {
-    if (entry.hasValue) cells.set(`${entry.row}:${entry.column}`, entry.value)
-  }
-  for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-    for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-      const fill = bulkConstantFillValueAt(state.editJournal, sheetId, row, column)
-      if (fill.found) cells.set(`${row}:${column}`, fill.value)
-    }
-  }
-  const vector: (string | number | boolean | null | undefined)[] = []
-  for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-    for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-      vector.push(cells.get(`${row}:${column}`))
-    }
-  }
-  return { vector, ref }
+  const { values } = await readChartGrid(state, runtime, sheetId, range)
+  return { vector: values.flat(), ref: absRangeRef(target.getSheetName(), range) }
 }
 
 const RECALC_DEBOUNCE_MS = 600
@@ -3120,7 +3233,7 @@ export function truncatedIndexRetiresEngine(state: {
 /// Formula-cell keys for one sheet, fetched once. A truncated list (>100k
 /// formulas) caches as empty — unknown coverage would recalc the wrong set;
 /// an incomplete index returns null so the next edit retries.
-async function recalcFormulaCellKeys(
+export async function recalcFormulaCellKeys(
   state: LazyWorkbookState,
   sheetId: string,
 ): Promise<ReadonlySet<number> | null> {
@@ -3132,6 +3245,8 @@ async function recalcFormulaCellKeys(
   })
   if (result.truncated) {
     state.recalc.formulaCells.set(sheetId, new Set())
+    const truncated = truncatedFormulaSheets.get(state) ?? new Set()
+    truncatedFormulaSheets.set(state, truncated.add(sheetId))
     recordCachedFormulaValues(state, sheetId, result.cells)
     if (truncatedIndexRetiresEngine(state)) state.recalc.engineOverBudget = true
     return null
@@ -3182,6 +3297,25 @@ function storeFormulaText(
   }
 }
 
+/// Sheets whose formula list came back truncated: their formula cells are
+/// cached as an empty set, which alone reads like a sheet without formulas.
+const truncatedFormulaSheets = new WeakMap<LazyWorkbookState, Set<string>>()
+
+export function formulaIndexTruncated(state: LazyWorkbookState, sheetId: string): boolean {
+  return truncatedFormulaSheets.get(state)?.has(sheetId) === true
+}
+
+/// The content edits a screen recalculation last ran with, per workbook.
+/// Journal entries are replaced, never changed, so identity tells them apart.
+const recalculatedEntries = new WeakMap<LazyWorkbookState, readonly unknown[]>()
+
+/// The value a recalculated cell holds: typed where the engine typed it.
+export function recalcCellValue(
+  cell: WorkbookRecalcResult['cells'][number],
+): string | number | boolean {
+  return cell.boolean ?? cell.number ?? cell.formatted
+}
+
 async function runFormulaRecalc(
   runtime: UniverRuntime,
   lazyWorkbookRef: { current: LazyWorkbookState | null },
@@ -3194,6 +3328,7 @@ async function runFormulaRecalc(
   const sheetId = worksheet.getSheetId()
   if (state.editJournal.sheets.added.has(sheetId)) return
   const edits: { sheetId: string; row: number; column: number; input: string }[] = []
+  const editEntries: unknown[] = []
   for (const [editSheetId, entries] of state.editJournal.cells) {
     if (isSheetRemoved(state.editJournal, editSheetId)) continue
     // A sheet added this session has no file part; formulas may reference
@@ -3208,8 +3343,19 @@ async function runFormulaRecalc(
         column: entry.column,
         input: toRecalcUserInput(entry),
       })
+      editEntries.push(entry)
     }
   }
+  // Edits made since the last run may have changed any sheet's results, not
+  // only the active one's: the others recalculate again when shown.
+  const previousEntries = recalculatedEntries.get(state) ?? []
+  if (
+    editEntries.length !== previousEntries.length ||
+    editEntries.some((entry, index) => entry !== previousEntries[index])
+  ) {
+    state.recalc.follow.clear()
+  }
+  recalculatedEntries.set(state, editEntries)
   const generation = ++state.recalc.generation
   state.recalc.running = true
   state.recalc.lastRunAt = Date.now()
@@ -3261,7 +3407,7 @@ async function runFormulaRecalc(
         continue
       }
       overlay.set(`${cell.row}:${cell.column}`, {
-        v: cell.number ?? cell.formatted,
+        v: recalcCellValue(cell),
         ...(cell.isError ? { isError: true } : {}),
       })
     }
@@ -4167,7 +4313,7 @@ export async function applyRangeInLoadedChunks(
 /// auto-fit can produce; stored heights below it are deliberate spacers.
 /// Rounded to px like row heights are, so a row at exactly the default
 /// compares equal.
-function defaultRowHeightPx(state: LazyWorkbookState, sheetId: string): number {
+export function defaultRowHeightPx(state: LazyWorkbookState, sheetId: string): number {
   const sheet = lazySheetMeta(state, sheetId)
   const points = sheet ? resolveDefaultRowHeightPt(state.file, sheet) : 15
   return Math.round((points * 96) / 72)
@@ -4526,6 +4672,7 @@ function applyMerges(
   let appliedAny = false
   try {
     for (const merge of merges) {
+      if (merge.endRow <= merge.startRow && merge.endColumn <= merge.startColumn) continue
       const key = `${merge.startRow}:${merge.startColumn}:${merge.endRow}:${merge.endColumn}`
       if (applied.has(key)) continue
       applied.add(key)
@@ -4764,7 +4911,7 @@ function rowsOutside(range: IRange, retained: IRange): IRange[] {
   return bands
 }
 
-function applyPinnedOverlay(
+export function applyPinnedOverlay(
   worksheet: UniverWorksheet,
   pinned: ReadonlyMap<string, PinnedClosureCell>,
   previousRange: IRange | undefined,
@@ -4802,6 +4949,22 @@ export function applyJournalOverlay(
   range: IRange,
 ): void {
   const sheetId = worksheet.getSheetId()
+  for (const given of journal.rangeStyles?.get(sheetId) ?? []) {
+    const span = {
+      startRow: Math.max(range.startRow, given.startRow),
+      endRow: Math.min(range.endRow, given.endRow),
+      startColumn: Math.max(range.startColumn, given.startColumn),
+      endColumn: Math.min(range.endColumn, given.endColumn),
+    }
+    if (span.startRow > span.endRow || span.startColumn > span.endColumn) continue
+    const styles = worksheet.getWorkbook().getStyles()
+    // Blank cells of whole columns show the format of the column.
+    const change = { spans: [span], columns: given.wholeColumns === true }
+    if (given.styleReset) restyle(styles, worksheet.getSheet(), { ...change, style: null })
+    if (!given.style) continue
+    const style = fromNeutralStyle(given.style) as IStyleData
+    restyle(styles, worksheet.getSheet(), { ...change, style })
+  }
   const fills = journal.bulkConstantFills?.get(sheetId) ?? []
   for (const fill of fills) {
     const startRow = Math.max(range.startRow, fill.startRow)
@@ -4819,7 +4982,8 @@ export function applyJournalOverlay(
           startRow + rowOffset,
           startColumn + columnOffset,
         )
-        return result.found ? { v: result.value } : {}
+        if (!result.found) return {}
+        return result.formula === undefined ? { v: result.value } : { f: result.formula }
       }),
     )
     worksheet.getRange(startRow, startColumn, rows, columns).setValues(matrix)
@@ -4980,17 +5144,16 @@ export function cachedFormulaCellData(
 /// Functions whose result is minted in the author's locale — NUMBERSTRING's
 /// numeral script (ko/ja files cache hangul/kanji numerals, the engine emits
 /// zh), DOLLAR's currency symbol (₩/¥ vs the engine's $). Re-evaluation is
-/// always wrong for a file authored elsewhere, so the cached value stays.
-const LOCALE_DEPENDENT_FUNCTION = /(?:^|[^A-Z0-9_.])(?:NUMBERSTRING|DOLLAR)\s*\(/
+/// always wrong for a file authored elsewhere, so the cached value stays. The
+/// grid's engine is the exception for Korean numerals (see number-string.ts);
+/// the sidecar has no NUMBERSTRING at all.
 export function usesLocaleDependentFunction(formula: string): boolean {
-  const segments = formula.split('"')
-  for (let index = 0; index < segments.length; index += 2) {
-    if (LOCALE_DEPENDENT_FUNCTION.test((segments[index] ?? '').toUpperCase())) return true
-  }
-  return false
+  return callsDollar(formula) || callsNumberString(formula)
 }
 
 interface KeepsCacheVerdict {
+  /// Calls NUMBERSTRING: keep the cache unless the engine writes its numerals.
+  readonly numberString: boolean
   /// Keep the cache whether or not the file has one: the engine's result is
   /// wrong by construction (locale, Google-only, unresolvable names).
   readonly always: boolean
@@ -5031,6 +5194,10 @@ export function setRecalculableNames(names: ReadonlyMap<string, string>): void {
   recalculableNames = names
   // Verdicts memoised under the previous workbook's names are stale.
   keepsCacheMemo.clear()
+}
+
+export function recalculableNameBodies(): ReadonlyMap<string, string> {
+  return recalculableNames
 }
 
 export function setRecalculableTables(tables: ReadonlySet<string>): void {
@@ -5075,7 +5242,7 @@ export function formulaKeepsCache(formula: string, hasCachedValue = true): boole
     // The cached <v> IS the computed value — keep it, like Excel does.
     const texts = withNameBodies(formula)
     const always =
-      texts.some((text) => text.includes('__xludf.') || usesLocaleDependentFunction(text)) ||
+      texts.some((text) => text.includes('__xludf.') || callsDollar(text)) ||
       containsUnresolvedNames(
         formula,
         recalculableNames,
@@ -5084,6 +5251,7 @@ export function formulaKeepsCache(formula: string, hasCachedValue = true): boole
     const probe = supportedFunctionProbe
     const registryReady = probe === null || probe.ready()
     verdict = {
+      numberString: texts.some((text) => callsNumberString(text)),
       always,
       unsupportedFunction:
         !always &&
@@ -5095,7 +5263,11 @@ export function formulaKeepsCache(formula: string, hasCachedValue = true): boole
     // every function for the rest of the session.
     if (registryReady) keepsCacheMemo.set(formula, verdict)
   }
-  return verdict.always || (hasCachedValue && verdict.unsupportedFunction)
+  return (
+    verdict.always ||
+    (verdict.numberString && !calculatesNumberString()) ||
+    (hasCachedValue && verdict.unsupportedFunction)
+  )
 }
 
 /// Per-cell verdict shared by the cell installer and collectArrayFollowers,
@@ -5113,6 +5285,7 @@ export function formulaCellKeepsCache(cell: {
   if (!cell.formula) return false
   const usable = hasUsableCachedValue(cell.value)
   if (cell.arrayRef && usable) return true
+  noteWorkbookNumerals(cell.formula, cell.value)
   return formulaKeepsCache(cell.formula, usable)
 }
 
@@ -5545,6 +5718,20 @@ export function measureWrapRowsFromCells(
     wrapMeasureGate.pending.push({ worksheet, rows, keepTaller, fromCells })
     return
   }
+  const fallbackRows = fitRowsFromCells(runtime, worksheet, rows, fromCells, keepTaller)
+  measureWrapAutoFitRows(worksheet, fallbackRows, keepTaller)
+}
+
+/// The payload fit itself: measures with the font cache and writes the
+/// heights through the row auto-height mutation, neither of which needs the
+/// auto-height interceptor. Returns the rows it declined.
+function fitRowsFromCells(
+  runtime: UniverRuntime,
+  worksheet: UniverWorksheet,
+  rows: readonly number[],
+  fromCells: WrapMeasureFromCells,
+  keepTaller: boolean,
+): readonly number[] {
   const sheet = worksheet.getSheet()
   const current = readAutoHeights(worksheet, rows)
   const { heights, fallbackRows } = batchWrapRowHeights(
@@ -5569,7 +5756,36 @@ export function measureWrapRowsFromCells(
       journalSuppression.active = false
     }
   }
-  measureWrapAutoFitRows(worksheet, fallbackRows, keepTaller)
+  return fallbackRows
+}
+
+/// Print lays rows out at their stored heights, and a renderer that never
+/// reaches Rendered (the hidden headless-export window never draws its first
+/// frame) keeps every load-time wrap measure queued: the rows of wrapped text
+/// print one line high and the text is cut. Runs the measures fitted from
+/// chunk payloads now; the rows they decline, which need the interceptor,
+/// stay queued for the stage. A no-op once the gate is open.
+export function runPayloadWrapMeasuresNow(): void {
+  const runtime = wrapMeasureGate.runtime
+  if (wrapMeasureGate.ready || !runtime) return
+  const waiting: PendingWrapMeasure[] = []
+  for (const item of wrapMeasureGate.pending.splice(0)) {
+    if (!item.fromCells) {
+      waiting.push(item)
+      continue
+    }
+    const declined = fitRowsFromCells(
+      runtime,
+      item.worksheet,
+      item.rows,
+      item.fromCells,
+      item.keepTaller,
+    )
+    if (declined.length > 0) {
+      waiting.push({ worksheet: item.worksheet, rows: declined, keepTaller: item.keepTaller })
+    }
+  }
+  wrapMeasureGate.pending.push(...waiting)
 }
 
 function readAutoHeights(worksheet: UniverWorksheet, rows: readonly number[]): Map<number, number> {
@@ -5660,6 +5876,7 @@ export function patchWorksheetRangeInner(
   inheritedWrap?: (row: number, column: number) => boolean,
   pinnedKeys?: ReadonlySet<string>,
   hiddenRows?: HiddenRowsInfo,
+  stripeParity?: StripeParity,
 ): void {
   if (previousRange) evictWorksheetCells(worksheet, previousRange, freeze, pinnedKeys)
   const rows = range.endRow - range.startRow + 1
@@ -5847,7 +6064,7 @@ export function patchWorksheetRangeInner(
       if (anchor) anchor.custom = { ...anchor.custom, [CENTER_ACROSS_END_KEY]: end }
     }
   }
-  applyTableBanding(matrix, range, tables, hiddenRows)
+  applyTableBanding(matrix, range, tables, hiddenRows, stripeParity)
   applyPivotStyling(matrix, range, pivotTables)
   // Bake the row/col-default overrides only after banding: the table/pivot
   // stripes treat any present bg/cl as the cell's own and must see the raw
@@ -5872,6 +6089,10 @@ function styleHasFill(style: IStyleData): boolean {
   return Boolean((style.bg as { rgb?: string } | null | undefined)?.rgb)
 }
 
+/// Per table, its data rows' stripe (0 or 1) by visible order, for a caller
+/// that already knows it; undefined for a table with plain banding.
+export type StripeParity = ReadonlyArray<ReadonlyMap<number, number> | undefined>
+
 /// Approximates Excel table styles (header band + row stripes) for cells that
 /// carry no explicit fill of their own.
 export function applyTableBanding(
@@ -5879,8 +6100,9 @@ export function applyTableBanding(
   range: IRange,
   tables: WorkbookFile['sheets'][number]['tables'],
   hiddenRows?: HiddenRowsInfo,
+  stripeParity?: StripeParity,
 ): void {
-  for (const table of tables) {
+  for (const [tableIndex, table] of tables.entries()) {
     const rowStart = Math.max(range.startRow, table.range.startRow)
     const rowEnd = Math.min(range.endRow, table.range.endRow)
     const columnStart = Math.max(range.startColumn, table.range.startColumn)
@@ -5905,22 +6127,24 @@ export function applyTableBanding(
     // hidden rows keep the physical banding, so only filtered tables re-rank.
     // The scan needs full hidden knowledge from the table's top: past the
     // streamed coverage an absent row is merely unknown, not visible.
-    let visibleParity: Map<number, number> | undefined
+    let visibleParity: ReadonlyMap<number, number> | undefined = stripeParity?.[tableIndex]
     const scanEnd = Math.min(rowEnd, totalsStartRow - 1)
     if (
+      !stripeParity &&
       table.filterActive &&
       table.showRowStripes &&
       hiddenRows &&
       hiddenRows.rows.size > 0 &&
       scanEnd <= hiddenRows.coveredThrough
     ) {
-      visibleParity = new Map()
+      const parity = new Map<number, number>()
       let ordinal = 0
       for (let row = dataStartRow; row <= scanEnd; row += 1) {
         if (hiddenRows.rows.has(row)) continue
-        if (row >= rowStart) visibleParity.set(row, ordinal % 2)
+        if (row >= rowStart) parity.set(row, ordinal % 2)
         ordinal += 1
       }
+      visibleParity = parity
     }
     for (let row = rowStart; row <= rowEnd; row += 1) {
       const isHeader = row < dataStartRow
@@ -6314,6 +6538,9 @@ export function fontTextStyleOf(s: IStyleData | null | undefined): IStyleData {
 /// Guards the float underflow in size * (shrunk / measured): 9 * (6/9)
 /// is 5.999…, which must floor to 6, not 5.
 function scaledFontSize(size: number, scale: number): number {
+  // Without shrink-to-fit, keep the file's fractional size through editing
+  // and save; rounding here would permanently change a rich-text run.
+  if (scale === 1) return size
   return Math.max(1, Math.floor(size * scale + 1e-6))
 }
 
@@ -6756,8 +6983,8 @@ async function preloadEntireWorkbookInner(
   }
 }
 
-function recordHyperlinks(
-  state: LazyWorkbookState,
+export function recordHyperlinks(
+  state: Pick<LazyWorkbookState, 'hyperlinkTargets' | 'hyperlinkAreas'>,
   sheetId: string,
   hyperlinks: WorkbookRangeResult['hyperlinks'],
 ): void {
@@ -6768,8 +6995,41 @@ function recordHyperlinks(
     state.hyperlinkTargets.set(sheetId, targets)
   }
   for (const link of hyperlinks) {
-    targets.set(`${link.row}:${link.column}`, link.target)
+    const key = `${link.row}:${link.column}`
+    targets.set(key, link.target)
+    if (link.endRow === undefined || link.endColumn === undefined) continue
+    let areas = state.hyperlinkAreas.get(sheetId)
+    if (!areas) state.hyperlinkAreas.set(sheetId, (areas = new Map()))
+    areas.set(key, {
+      startRow: link.row,
+      startColumn: link.column,
+      endRow: link.endRow,
+      endColumn: link.endColumn,
+      target: link.target,
+    })
   }
+}
+
+/// The link the file puts on a cell: its own, or one whose range covers it.
+export function fileHyperlinkAt(
+  state: Pick<LazyWorkbookState, 'hyperlinkTargets' | 'hyperlinkAreas'>,
+  sheetId: string,
+  row: number,
+  column: number,
+): string | undefined {
+  const own = state.hyperlinkTargets.get(sheetId)?.get(`${row}:${column}`)
+  if (own !== undefined) return own
+  for (const area of state.hyperlinkAreas.get(sheetId)?.values() ?? []) {
+    if (
+      row >= area.startRow &&
+      row <= area.endRow &&
+      column >= area.startColumn &&
+      column <= area.endColumn
+    ) {
+      return area.target
+    }
+  }
+  return undefined
 }
 
 /// Wait for the file state available at EOF, including print settings and
@@ -6807,7 +7067,7 @@ export async function ensureSheetFileState(
 
 /// Records the sheet-wide, complete-only file state (protection, manual page
 /// breaks, allow-edit ranges) the first time a sheet finishes indexing.
-function captureSheetFileState(
+export function captureSheetFileState(
   state: LazyWorkbookState,
   sheetId: string,
   result: WorkbookRangeResult,
@@ -6837,7 +7097,7 @@ function captureSheetFileState(
   }
 }
 
-function applySheetFilter(
+export function applySheetFilter(
   runtime: UniverRuntime,
   worksheet: UniverWorksheet,
   state: LazyWorkbookState,
@@ -6875,6 +7135,13 @@ function applySheetFilter(
       .createFilter()
     if (autoFilter && autoFilterColumns.length > 0) {
       restoreFilterCriteria(runtime, worksheet, state, sheetId, range, autoFilterColumns)
+    } else if (!autoFilter) {
+      // The Excel-table branch: the table part's own criteria read back from
+      // the table metadata (table-relative colId, same restore path).
+      const tableColumns = sheet?.tables[0]?.filterColumns ?? []
+      if (tableColumns.length > 0) {
+        restoreFilterCriteria(runtime, worksheet, state, sheetId, range, tableColumns)
+      }
     }
   } catch {
     // A pre-existing filter is fine.
@@ -7044,12 +7311,9 @@ export function collectDvStates(
       rules: rules.map(({ rule }) => {
         const { ranges, ...rest } = rule
         return {
-          ranges: (ranges ?? []).map((range) => ({
-            startRow: range.startRow,
-            endRow: range.endRow,
-            startColumn: range.startColumn,
-            endColumn: range.endColumn,
-          })),
+          ranges: (ranges ?? []).map(({ startRow, endRow, startColumn, endColumn }) =>
+            areaOnGrid({ startRow, endRow, startColumn, endColumn }),
+          ),
           rule: rest,
         }
       }),
@@ -7376,12 +7640,18 @@ export function matrixBounds(value: unknown): IRange | null {
   return { startRow, endRow, startColumn, endColumn }
 }
 
+const hasContent = (cell: Nullable<ICellData>): boolean =>
+  !!cell &&
+  ('v' in cell || (cell.f?.length ?? 0) > 0 || (cell.si?.length ?? 0) > 0 || cell.p !== undefined)
+
 export function journalRangeSnapshot(
   runtime: UniverRuntime,
   state: LazyWorkbookState,
   sheetId: string,
   range: IRange,
   order?: Readonly<Record<number, number>>,
+  /** The tables in the range: their stripes and edges are no formats of the cells. */
+  bands?: TableBands | null,
 ): void {
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const worksheet = workbook?.getSheetBySheetId(sheetId)
@@ -7393,6 +7663,8 @@ export function journalRangeSnapshot(
     .getRange(range.startRow, range.startColumn, rows, columns)
     .getCellDatas()
   const styles = workbook.getWorkbook().getStyles()
+  const ownStyle = (cell: Nullable<ICellData>, row: number, column: number) =>
+    bands ? bands.ownStyle(cell?.s ?? undefined, row, column) : cell?.s
   // Reorder params map target row → source row; invert to find where the
   // cell that used to sit at a row ended up, so its style can be compared.
   const priorRowOf = new Map<number, number>()
@@ -7401,6 +7673,13 @@ export function journalRangeSnapshot(
   }
   const resets: Record<number, Record<number, { s: null }>> = {}
   const cellValue: Record<number, Record<number, unknown>> = {}
+  /// What a blank cell shows. In the file it has to have it as its own.
+  const columnLook = (column: number): IStyleData | undefined => {
+    const s = worksheet.getSheet().getColumnStyle?.(column)
+    return s ? (styles.getStyleByCell({ s }) ?? undefined) : undefined
+  }
+  // Formulas filled down past the sorted rows read the same in every row.
+  const unsorted = order && state.live?.unsortedColumns(sheetId, range)
   for (let rowOffset = 0; rowOffset < rows; rowOffset += 1) {
     const row = range.startRow + rowOffset
     const rowValues: Record<number, unknown> = {}
@@ -7409,21 +7688,20 @@ export function journalRangeSnapshot(
       const cell = cellDatas[rowOffset]?.[columnOffset]
       // Interned style ids mean nothing to the file; the pool resolves them
       // (and object styles) to the full style the sorted cell carries.
-      const style = cell?.s ? (styles.getStyleByCell(cell) ?? undefined) : undefined
+      const own = ownStyle(cell, row, column)
+      const style = own ? (styles.getStyleByCell({ s: own }) ?? undefined) : undefined
       const priorRow = order ? (priorRowOf.get(row) ?? row) : row
       const priorCell = cellDatas[priorRow - range.startRow]?.[columnOffset]
       // Without an order every cell counts as moved (move-range targets).
-      const styleMoved = order === undefined || !sameStyleRef(cell?.s, priorCell?.s)
-      const hasContent =
-        cell !== null &&
-        cell !== undefined &&
-        ('v' in cell ||
-          (typeof cell.f === 'string' && cell.f.length > 0) ||
-          (typeof cell.si === 'string' && cell.si.length > 0) ||
-          cell.p !== undefined ||
-          style !== undefined)
-      if (!hasContent) {
-        rowValues[column] = null
+      const styleMoved =
+        order === undefined || !sameStyleRef(own, ownStyle(priorCell, priorRow, column))
+      const holdsContent = hasContent(cell)
+      if (!cell || (!holdsContent && style === undefined)) {
+        // Where there was nothing before either, the look of the column stays.
+        if (order && !priorCell) continue
+        const look = columnLook(column)
+        rowValues[column] = look ? { v: null, f: null, s: look } : null
+        if (look) (resets[row] ??= {})[column] = { s: null }
         continue
       }
       // A moved cell replaces the target's formatting wholesale: reset
@@ -7431,13 +7709,26 @@ export function journalRangeSnapshot(
       if (styleMoved) (resets[row] ??= {})[column] = { s: null }
       const styleOut = styleMoved
         ? style
-        : typeof cell.s === 'object' && cell.s !== null
-          ? cell.s
+        : typeof own === 'object' && own !== null
+          ? own
           : undefined
+      if (unsorted?.has(column)) {
+        if (styleOut !== undefined) rowValues[column] = { s: styleOut }
+        continue
+      }
+      const formula = cell.f || state.live?.textAt(sheetId, row, column)
+      // A blank cell with a format empties the cell it lands on.
+      const empties = !holdsContent && (order === undefined || hasContent(priorCell))
       rowValues[column] = {
+        ...(empties ? { v: null } : {}),
         ...('v' in cell ? { v: cell.v } : {}),
         ...(cell.t != null ? { t: cell.t } : {}),
-        ...(typeof cell.f === 'string' && cell.f.length > 0 ? { f: cell.f } : {}),
+        // Told of none, the journal keeps a formula it has for the cell.
+        ...(typeof formula === 'string'
+          ? { f: formula }
+          : holdsContent || empties
+            ? { f: null }
+            : {}),
         // shared-formula followers carry si without f; the journal's
         // resolver materializes the real formula from the group master
         ...(typeof cell.si === 'string' && cell.si.length > 0 ? { si: cell.si } : {}),
@@ -7538,10 +7829,9 @@ export function toUniverDvRule(
         allowBlank: rule.allowBlank,
       }
     }
-    formula1 =
-      literal.startsWith('"') && literal.endsWith('"')
-        ? trimListItems(literal.slice(1, -1))
-        : `=${resolveDvListSource(literal.replace(/^=/, ''), file)}`
+    formula1 = isListLiteral(literal)
+      ? trimListItems(literal.slice(1, -1))
+      : `=${resolveDvListSource(literal.replace(/^=/, ''), file)}`
   } else if (type === 'custom' && formula1 !== undefined) {
     formula1 = `=${formula1.replace(/^=/, '')}`
   }
@@ -7672,7 +7962,7 @@ export function dropShadowedPaintOnceRules(
   )
 }
 
-async function applyConditionalRules(
+export async function applyConditionalRules(
   worksheet: UniverWorksheet,
   state: LazyWorkbookState,
   sheetId: string,
@@ -8248,6 +8538,10 @@ function buildHighlightCondition(
             isPercent: rule.percent,
             value: rule.rank,
           })
+    case 'aboveAverage':
+      return rule.operator === undefined
+        ? null
+        : builder.setAverage(rule.operator as Parameters<typeof builder.setAverage>[0])
     case 'expression':
       return rule.formulas[0] ? builder.whenFormulaSatisfied(`=${rule.formulas[0]}`) : null
     default:
@@ -8764,6 +9058,8 @@ export function clearLazyState(state: LazyWorkbookState | null): void {
   state.retryTimers.clear()
   state.loadingKeys.clear()
   state.loadedRanges.clear()
+  state.live?.close()
+  state.partial?.close()
 }
 
 /**

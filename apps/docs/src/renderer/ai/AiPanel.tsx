@@ -128,6 +128,7 @@ import { applyRevisionsBy } from '../editor/revisions'
 import { DOCS_CONTINUE_INSTRUCTION } from './continuation'
 import { waitForFullContent } from '../phased-content'
 import { currentDocGeneration } from '../file-actions'
+import { hasRedactionIn } from '../editor/redaction'
 import { createFilesSkill } from './files-skill'
 import { boundChatHistory } from './chat-retention'
 import {
@@ -855,6 +856,13 @@ function AiPanelInner({
       writerEpochRef.current++
       partialResolverRef.current?.(false)
       partialResolverRef.current = null
+      // the panel goes (another document, AI turned off): neither a send still being
+      // prepared nor the reply in flight goes on without it
+      if (pendingSendRef.current) pendingSendRef.current.aborted = true
+      pendingSendRef.current = null
+      loopRef.current?.reset()
+      // the next panel begins another chat (user MCP spec 7.6)
+      windowMcpState()?.newConversation()
     },
     [],
   )
@@ -1048,9 +1056,9 @@ function AiPanelInner({
     }
   }
   /**
-   * A new run or chat starts without the last run's marks. With tracking off no block
-   * keeps one either way (a redo can bring a cleared one back); with tracking on the
-   * yellow under the revisions stays for the Review tab, as before.
+   * A new run starts without the last run's marks. With tracking off no block keeps one
+   * either way (a redo can bring a cleared one back); with tracking on the yellow under
+   * the revisions stays for the Review tab, as before.
    */
   const dropRunMarks = () => {
     if (marksShownRef.current || !trackChangesRef.current) clearMarks()
@@ -1247,6 +1255,7 @@ function AiPanelInner({
       )
     },
     onNewChat: () => newChat(),
+    hidesSomething: () => hasRedactionIn(editor, 0, editor.state.doc.content.size),
   })
   projectRef.current = project
 
@@ -1342,6 +1351,7 @@ function AiPanelInner({
     })
     loopRef.current = new AgentLoop<ProseMirrorNode>({
       transport: transportRef.current,
+      sentWithDocument: true,
       systemSuffix: aiLangDirective,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () => localModelCapabilities(settingsRef.current).tools !== false,
@@ -1887,6 +1897,8 @@ function AiPanelInner({
     }
     abandonWriter()
     loopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    projectRef.current?.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     sendGate.reset()
@@ -1907,7 +1919,9 @@ function AiPanelInner({
     setAttachments([])
     setAttachNotice(null)
     sentAttachmentsRef.current = []
-    dropRunMarks()
+    // only a run's own marks: the chat of a document's project opens right after the
+    // document, and must not take the marks of an alignment with it
+    if (marksShownRef.current) clearMarks()
   }
 
   /** "New chat": a new chat of the chosen project, or (no project) today's reset (spec 5.3.7) */

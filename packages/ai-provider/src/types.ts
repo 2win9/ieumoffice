@@ -12,6 +12,7 @@ export type AiProviderId =
   | 'claude-code'
   | 'chatgpt'
   | 'antigravity'
+  | 'copilot'
   | 'anthropic'
   | 'gemini'
   | 'deepseek'
@@ -42,6 +43,7 @@ export type AiProviderId =
   | 'opencode-zen'
   | 'opencode-go'
   | 'commandcode'
+  | 'vercel'
   | 'upstage-free'
   | 'custom'
 
@@ -50,10 +52,11 @@ export type AiProviderId =
  * locally installed, already signed-in vendor CLIs, and the ChatGPT plan
  * reached directly with the app's own sign-in (decision 0081)
  */
-export type AiSubscriptionProviderId = 'claude-code' | 'codex' | 'chatgpt' | 'antigravity'
+export type AiSubscriptionProviderId =
+  'claude-code' | 'codex' | 'chatgpt' | 'antigravity' | 'copilot'
 
 /** The subscription providers behind a vendor CLI: found, installed, updated and signed in through the program */
-export type AiSubscriptionCliId = 'claude-code' | 'codex' | 'antigravity'
+export type AiSubscriptionCliId = 'claude-code' | 'codex' | 'antigravity' | 'copilot'
 
 /** What the provider setting holds: `auto` (first ready subscription) or one provider id */
 export type AiProviderSelection = 'auto' | AiProviderId
@@ -179,6 +182,8 @@ export const AI_SUBSCRIPTION_LOGIN_FAILURE_STEPS = [
   'callback-client-mismatch',
   /** the token endpoint refused the code (400, 401, 403) */
   'token-refused',
+  /** refused as `invalid_grant`, and again after signing in once more with the issued client id */
+  'token-refused-again',
   /** the code went out twice (the first try failed on the way) and was refused as used */
   'token-resent',
   /** the token endpoint answered another failing status */
@@ -593,6 +598,8 @@ export interface AiStreamChunk {
   errorResetsAt?: number
   /** why the free AI (`upstage-free`) stopped, on errorCode 'free-ai' */
   errorFreeCode?: FreePartnerStopCode
+  /** the shell's check that refused the run, by its name ('drive', 'ai-off'); see ai-run-guard */
+  refusedBy?: string
   /** normalized stop reason carried on 'done' ('max_tokens' = output cut off by the token limit) */
   stopReason?: string
   /** tokens the provider billed for this turn, carried on 'usage' (always sent before 'done') */

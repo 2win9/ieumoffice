@@ -12,6 +12,7 @@ export const he = {
   homeFolderLostMissing: 'התיקייה לא נמצאה. אם העברתם או מחקתם אותה, קשרו אותה מחדש.',
   homeFolderLost: 'אין גישה לתיקייה. קשרו אותה שוב.',
   homeFolderMenu: 'תפריט עבור {name}',
+  homeFolderRenameHint: 'רק השם שמוצג באפליקציה ישתנה. שם התיקייה במכשיר נשאר "{name}".',
   homeFolderRemove: 'הסרה',
   homeFolderRemoveTitle: 'להסיר את התיקייה "{name}"?',
   homeFolderRemoveBody:

@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -85,7 +86,7 @@ export interface EditorQuickActionItem {
   readonly pressed?: boolean
   /** A tool that opens and closes a panel (edit bar and tiles). */
   readonly expanded?: boolean
-  /** Disables the action in the edit bar, app bar and format/insert tiles. */
+  /** Disables the action in the edit bar, app bar, format/insert tiles and the [⋯] rows. */
   readonly disabled?: boolean
   /** Replaces the shell's own test id of the place it is drawn in. */
   readonly testId?: string
@@ -95,8 +96,11 @@ export interface EditorQuickActionItem {
   readonly visible?: boolean
   /** A view tool or [⋯] row for windows from 840px ('wide') or below ('narrow') only. */
   readonly only?: 'wide' | 'narrow'
-  /** Section placement inside the [⋯] More sheet (defaults to 'document'). */
-  readonly section?: 'file' | 'document'
+  /**
+   * Section placement inside the [⋯] More sheet (defaults to 'document'). Once a row is in 'find'
+   * or 'read', the sheet goes "Go to / Reading / Document" before the file's own section.
+   */
+  readonly section?: 'find' | 'read' | 'file' | 'document'
 }
 
 /** One quick action inside a paired row in the [⋯] More sheet. */
@@ -152,6 +156,27 @@ function isEditableElement(el: unknown): el is HTMLElement {
   return ce === '' || ce === 'true'
 }
 
+/** Whether a panel is open, kept by its owner outside React. */
+export interface EditorPanelOpen {
+  get(): boolean
+  /** False when it stays as it is for now (a stroke is being written on the page). */
+  set(open: boolean): boolean
+  subscribe(listener: () => void): () => void
+}
+const NO_PANEL: EditorPanelOpen = { get: () => false, set: () => false, subscribe: () => () => {} }
+
+/** A panel at the start side of the document on windows from 840px, with a header button. */
+export interface EditorStartPanel {
+  /** Name of the button and of the panel. */
+  readonly label: string
+  readonly icon: ReactNode
+  /** Read by the shell alone: opening the panel does not draw a long document's pages again. */
+  readonly open: EditorPanelOpen
+  readonly content: ReactNode
+  /** Test id of the button. */
+  readonly testId?: string
+}
+
 /** What the app bar says about saving (design system 5.2). */
 export type EditorSaveState = 'saved' | 'dirty' | 'saving' | 'error'
 
@@ -195,6 +220,13 @@ export interface EditorShellProps {
   readonly morePairs?: readonly EditorMorePair[]
   /** View-mode tools of the document area (page/flow switch, text size, fit width). */
   readonly viewTools?: readonly EditorQuickActionItem[]
+  /**
+   * View mode: a bar under the document (an EditBar, or one with its bottom inset), in place of
+   * the floating tools.
+   */
+  readonly viewBar?: ReactNode
+  /** Docked beside the document; it steps aside while the AI panel needs its room. */
+  readonly startPanel?: EditorStartPanel
   /** Enables the edit-mode keyboard lock toggle; defaults to true for text-centric formats. */
   readonly keyboardLockable?: boolean
   readonly aiPanelContent: ReactNode
@@ -342,6 +374,8 @@ export function EditorShell({
   moreItems = [],
   morePairs = [],
   viewTools = [],
+  viewBar,
+  startPanel,
   keyboardLockable,
   aiPanelContent,
   aiPanelHeader,
@@ -365,7 +399,7 @@ export function EditorShell({
   children,
 }: EditorShellProps) {
   const { t } = useMobileLocale()
-  const { isTablet, keyboardInsetPx } = useViewportLayout()
+  const { isTablet, windowClass, keyboardInsetPx } = useViewportLayout()
   const inputAccess = useInputAccess(client)
   const aiRun = useSyncExternalStore(subscribeMobileAiRunState, mobileAiRunState, mobileAiRunState)
   const aiBusy = aiEnabled && aiRun.running
@@ -474,10 +508,41 @@ export function EditorShell({
     }
   }, [isEdit, keyboardLocked])
 
-  // Back order (design system 5.11): sheets close first (they register later),
-  // then edit mode ends, then the editor screen closes.
-  useBackLayer(true, onBack)
-  useBackLayer(isEdit, onExitEdit)
+  // Back order (design system 5.11): sheets close first, also one that was open before edit mode
+  // began or opened with it, then edit mode ends, then the editor screen closes.
+  const screenLayer = useBackLayer(true, onBack)
+  useBackLayer(isEdit, onExitEdit, screenLayer)
+
+  // below 1200px the AI panel leaves no room for a second one beside the document
+  const startAside = aiEnabled && aiOpen && windowClass !== 'large'
+  const startOpen = startPanel?.open ?? NO_PANEL
+  const startWanted = useSyncExternalStore(startOpen.subscribe, startOpen.get)
+  const startShown = isTablet && startWanted && !startAside
+  const startPanelId = `${sheetId}-start`
+  const startButtonRef = useRef<HTMLButtonElement | null>(null)
+  const startPanelRef = useRef<HTMLElement | null>(null)
+  const enterStartPanel = useRef(false)
+  const startPanelFocused = useRef(false)
+  const toggleStartPanel = (byKeyboard: boolean) => {
+    if (!startOpen.set(!startShown)) return
+    // it comes after the document in reading order: whoever goes by that order is taken there
+    enterStartPanel.current = !startShown && (byKeyboard || inputAccess.screenReader === true)
+    if (startAside) setAiOpen(false)
+  }
+  // the focus goes into the panel with whoever needs that, and never gets lost with it
+  useLayoutEffect(() => {
+    const panel = startPanelRef.current
+    if (startShown && panel && enterStartPanel.current) {
+      const target =
+        panel.querySelector<HTMLElement>('[aria-current]') ??
+        panel.querySelector<HTMLElement>('button')
+      target?.focus({ preventScroll: true })
+    } else if (!startShown && startPanelFocused.current) {
+      startPanelFocused.current = false
+      startButtonRef.current?.focus()
+    }
+    enterStartPanel.current = false
+  }, [startShown])
 
   const barActions = quickActions.filter((item) => APP_BAR_ACTION_IDS.has(item.id))
   const toolActions = quickActions.filter((item) => !APP_BAR_ACTION_IDS.has(item.id))
@@ -503,10 +568,24 @@ export function EditorShell({
 
   // Split [⋯] More sheet into Document tools and File actions.
   const shownMoreItems = moreItems.filter((item) => item.only !== otherWidth)
-  const docMoreItems = shownMoreItems.filter((item) => item.section !== 'file')
+  const docMoreItems = shownMoreItems.filter((item) => (item.section ?? 'document') === 'document')
   const fileMoreItems = shownMoreItems.filter((item) => item.section === 'file')
   const docMorePairs = morePairs.filter((pair) => pair.section !== 'file')
   const fileMorePairs = morePairs.filter((pair) => pair.section === 'file')
+  const waySections = (
+    [
+      ['find', t('pdfLookGroupFind')],
+      ['read', t('pdfLookGroupRead')],
+    ] as const
+  )
+    .map(([id, title]) => ({
+      id,
+      title,
+      items: shownMoreItems.filter((item) => item.section === id),
+    }))
+    .filter(({ items }) => items.length > 0)
+  const docSectionTitle =
+    waySections.length > 0 ? t('pdfLookGroupDocument') : t('moreSectionDocument')
   const hasDocSection = docMorePairs.length > 0 || docMoreItems.length > 0 || isHwpFamily
 
   const saveLabel =
@@ -551,6 +630,7 @@ export function EditorShell({
     id: item.id,
     icon: rowIcon(item),
     label: item.label,
+    disabled: item.disabled,
     testId: item.testId ?? `editor-more-${item.id}`,
     onSelect: fromMore(item.onPress),
   })
@@ -690,6 +770,7 @@ export function EditorShell({
     shortLabel: item.shortLabel,
     icon: item.icon ?? actionIcon(item.id, 'l'),
     showLabel: item.showLabel,
+    pressed: item.pressed,
     onPress: item.onPress,
     testId: viewToolTestId(item),
   }))
@@ -723,6 +804,17 @@ export function EditorShell({
           onClick={onBack}
           data-testid="editor-back-btn"
         />
+        {isTablet && startPanel && (
+          <IconButton
+            ref={startButtonRef}
+            label={startPanel.label}
+            icon={startPanel.icon}
+            pressed={startShown}
+            aria-controls={startShown ? startPanelId : undefined}
+            onClick={(e) => toggleStartPanel(e.detail === 0)}
+            data-testid={startPanel.testId}
+          />
+        )}
 
         <div className="mobile-header-title-wrap">
           {!isEdit && <DocTypeIcon format={docFormat} size={20} />}
@@ -777,6 +869,7 @@ export function EditorShell({
                   key={item.id}
                   label={item.label}
                   icon={item.icon ?? actionIcon(item.id)}
+                  pressed={item.pressed}
                   onClick={item.onPress}
                   data-testid={viewToolTestId(item)}
                 />
@@ -854,6 +947,7 @@ export function EditorShell({
           ref={stageRef}
           className="mobile-editor-stage"
           data-keyboard-locked={isEdit && keyboardLocked ? 'true' : undefined}
+          data-start-panel={startPanel && startShown ? 'true' : undefined}
         >
           <FloatingVisibilityProvider
             wide={isTablet}
@@ -865,7 +959,7 @@ export function EditorShell({
             {(visibility) => (
               <FloatingRow wide={isTablet} visibility={visibility}>
                 {children}
-                {!isTablet && !isEdit && (
+                {!isTablet && !isEdit && !viewBar && (
                   <FloatingTools
                     label={t('viewToolsGroup')}
                     items={floatingTools.filter((item) => !away.has(item.id))}
@@ -875,7 +969,27 @@ export function EditorShell({
               </FloatingRow>
             )}
           </FloatingVisibilityProvider>
+          {!isEdit && viewBar}
         </section>
+
+        {/* after the document in reading order, before it on screen (shell.css) */}
+        {startPanel && startShown && (
+          <aside
+            ref={startPanelRef}
+            id={startPanelId}
+            className="mobile-start-panel"
+            aria-label={startPanel.label}
+            data-testid="start-panel"
+            onFocus={() => {
+              startPanelFocused.current = true
+            }}
+            onBlur={(e) => {
+              startPanelFocused.current = e.currentTarget.contains(e.relatedTarget)
+            }}
+          >
+            {startPanel.content}
+          </aside>
+        )}
 
         {isTablet && aiEnabled && aiOpen && (
           <aside className="mobile-tablet-ai-dock" data-testid="tablet-ai-dock">
@@ -974,18 +1088,29 @@ export function EditorShell({
         testId="editor-more-sheet"
       >
         <div className="mobile-menu-stack">
+          {waySections.map(({ id, title, items }) => (
+            <section
+              key={id}
+              className="mobile-menu-section"
+              aria-label={title}
+              data-testid={`more-section-${id}`}
+            >
+              <h3 className="mobile-menu-section-title">{title}</h3>
+              <ActionList items={items.map(moreRow)} />
+            </section>
+          ))}
           {hasDocSection && (
             <section
               className="mobile-menu-section"
-              aria-label={t('moreSectionDocument')}
+              aria-label={docSectionTitle}
               data-testid="more-section-document"
             >
-              <h3 className="mobile-menu-section-title">{t('moreSectionDocument')}</h3>
+              <h3 className="mobile-menu-section-title">{docSectionTitle}</h3>
               {docMorePairs.map(renderMorePair)}
               <ActionList items={docRows} />
             </section>
           )}
-          {hasDocSection && <hr className="mobile-menu-divider" />}
+          {(hasDocSection || waySections.length > 0) && <hr className="mobile-menu-divider" />}
           <section
             className="mobile-menu-section"
             aria-label={t('moreSectionFile')}

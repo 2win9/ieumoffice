@@ -41,6 +41,7 @@ import {
 import { dirname, join, resolve } from 'node:path'
 
 import { HEADLESS_EXIT } from '@genoffice/electron-utils/headless-export'
+import { hangulFileAsItReads, setHwp5WasmPathResolver } from '@genoffice/hwp5-wasm/load'
 
 export const HEADLESS_RENDER_PAGES_FLAG = '--headless-render-pages'
 
@@ -107,7 +108,9 @@ export function rhwpOpenForRender(wasmPath: () => string): OpenForRender {
       return mod
     })()
     const mod = await ready
-    return new mod.HwpDocument(bytes)
+    const beside = join(dirname(wasmPath()), HWP5_WASM_FILE)
+    if (existsSync(beside)) setHwp5WasmPathResolver(() => beside)
+    return new mod.HwpDocument(hangulFileAsItReads(bytes))
   }
 }
 
@@ -266,6 +269,8 @@ export const RENDER_PAGES_SCRIPT_DIR = 'render-pages'
 export const RENDER_PAGES_SCRIPT_DEV_DIR = join('out', RENDER_PAGES_SCRIPT_DIR)
 /** the engine's wasm file name: copied beside the script in a dev build, Resources/wasm when packaged */
 export const RENDER_WASM_FILE = 'rhwp_bg.wasm'
+/** What takes tracked changes out of a document first; it lies beside the engine's wasm */
+export const HWP5_WASM_FILE = 'hwp5_bg.wasm'
 
 export interface NodeRenderCommandHost extends RenderCommandHost {
   /** process.resourcesPath */

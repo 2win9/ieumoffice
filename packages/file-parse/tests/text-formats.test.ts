@@ -76,6 +76,43 @@ describe('parseFileToText: plain-text formats', () => {
     expect(result.text).toBeUndefined()
   })
 
+  it('rejects a NUL byte with no UTF-16 BOM instead of returning garbled text', async () => {
+    // .ts is also the MPEG transport stream extension: a real clip starts with
+    // the 0x47 sync byte and, being binary, almost certainly has a NUL inside.
+    const clip = Buffer.concat([
+      Buffer.from([0x47, 0x40, 0x00, 0x10]),
+      Buffer.alloc(100, 0),
+      Buffer.from([0x47, 0x41, 0x00, 0x11]),
+    ])
+    const result = await parseFileToText(writeFixture('clip.ts', clip))
+    expect(result.ok).toBe(false)
+    expect(result.kind).toBe('text')
+    expect(result.error).toContain('Content mismatch')
+    expect(result.text).toBeUndefined()
+  })
+
+  it('still reads real TypeScript source under the same .ts extension', async () => {
+    const source = 'export function hello(): string {\n  return "world"\n}\n'
+    const result = await parseFileToText(writeFixture('real.ts', source))
+    expect(result).toEqual({ ok: true, kind: 'text', text: source })
+  })
+
+  it.each(['csv', 'tsv'] as const)(
+    'still reads a BOM-less UTF-16LE and UTF-16BE .%s as text',
+    async (ext) => {
+      const csv =
+        ext === 'csv'
+          ? 'name,city\n홍길동,서울\nKim,Busan\n'
+          : 'name\tcity\n홍길동\t서울\nKim\tBusan\n'
+      for (const bytes of [Buffer.from(csv, 'utf16le'), Buffer.from(csv, 'utf16le').swap16()]) {
+        const result = await parseFileToText(writeFixture(`export.${ext}`, bytes))
+        expect(result.ok).toBe(true)
+        expect(result.kind).toBe('text')
+        expect(result.text).toBe(csv)
+      }
+    },
+  )
+
   it('returns the whole text for valid UTF-8 with a single stray 0xFF byte', async () => {
     const bytes = Buffer.concat([
       Buffer.from('hello '.repeat(500), 'utf8'),

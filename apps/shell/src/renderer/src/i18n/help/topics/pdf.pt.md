@@ -11,7 +11,7 @@ O editor de PDF tem cinco separadores no friso: **Página Inicial / Anotar / Edi
 - Rotação: por página ou em todas as páginas a partir do menu Páginas; as rotações são gravadas ao salvar.
 - Pesquisar: ctrl+F para procurar em todo o texto com todas as ocorrências realçadas.
 - Substituir: clique na seta à esquerda da barra de pesquisa ou pressione ctrl+H para abrir a linha de substituição. **Substituir** muda a ocorrência atual e **Substituir tudo**, o documento inteiro; basta desfazer uma vez. Se o novo texto tiver outro comprimento, o restante da linha se desloca, mas nada passa para a linha seguinte. O resultado indica as páginas em que uma linha pode sair da área de texto ou cobrir o texto ao lado. Palavras dentro de imagens digitalizadas não são substituídas.
-- PDFs encriptados: aparece um pedido de palavra-passe (uma pequena janela própria) para os abrir; a palavra-passe só é usada nesta sessão. Pode editar e guardar um documento assim; ao guardar, a palavra-passe mantém-se. **Anotar → Proteger** define, altera ou remove a palavra-passe e o que os leitores podem fazer.
+- PDFs encriptados: aparece um pedido de palavra-passe (uma pequena janela própria) para os abrir; a palavra-passe só é usada nesta sessão. Pode editar e guardar um documento assim; ao guardar, a palavra-passe mantém-se. Um PDF traduzido com **Traduzir documento** mantém a mesma palavra-passe e as mesmas restrições; os ficheiros Markdown e EPUB não têm palavra-passe. **Anotar → Proteger** define, altera ou remove a palavra-passe e o que os leitores podem fazer.
 - Na guia **Exibir**, selecione **Apresentar** ou pressione F5 para começar na primeira página em tela cheia. Ctrl+F5 começa na página atual. Use Page Up e Page Down para ir à página anterior ou seguinte. Pressione Esc para sair.
 
 ## Selecionar texto e marcar (Anotar)
@@ -47,6 +47,16 @@ Ferramentas de desenho: **Desenho livre, Retângulo, Elipse, Linha, Seta, Nota**
   3. Clique **Aplicar censura** e confirme — o resultado é uma cópia de trabalho em que o texto e as imagens cobertas são removidos a sério (não apenas tapados), e isso não pode ser anulado; o documento original fica intacto.
 
   Errou? O botão de limpar marcações apaga as marcações atuais para poder desenhar de novo.
+
+## Caneta e escrita à mão (Anotar)
+
+A guia Anotar tem quatro ferramentas para escrever à mão: **Caneta ▾**, **Marca-texto à mão**, **Caixa de texto de anotação** e **Borracha**. A caneta e as opções escolhidas ficam guardadas neste PC, e o que você escreve entra no arquivo ao salvar.
+
+- **Caneta**: em ▾ escolha **Caneta-tinteiro** ou **Esferográfica**, a espessura e a cor. A caneta-tinteiro muda de espessura conforme a pressão numa mesa digitalizadora; a esferográfica escreve sempre com a mesma espessura.
+- **Marca-texto à mão**: traça à mão uma linha translúcida que não segue o texto. Pause no fim para deixá-la reta. Clique com o botão direito para escolher cor e espessura.
+- **Caixa de texto de anotação**: clique na página para colocar uma caixa e digite. Dá para escolher fonte, tamanho, cor do texto e negrito. Arraste para mover, arraste a borda direita para mudar a largura e clique duas vezes para editar o texto. Outros apps de PDF a mostram como anotação, e o texto do documento não muda. É uma ferramenta diferente de **Adicionar texto**, que põe texto no documento. Uma caixa com respostas só pode ser movida ou excluída. Se outro app editar uma caixa e a redesenhar com a própria fonte, textos em alfabetos não latinos, como coreano ou chinês, podem ficar ilegíveis.
+- **Borracha**: remove inteiros os traços que toca, inclusive escrita, formas e marca-textos já salvos no arquivo. Nunca apaga assinaturas e pula destaques que têm nota; clique neles para excluí-los.
+- Se você apagar só alguns traços de uma escrita feita em outro app, o resto é redesenhado do jeito deste app e pode ficar um pouco diferente.
 
 ## Notas adesivas e fio de comentários
 

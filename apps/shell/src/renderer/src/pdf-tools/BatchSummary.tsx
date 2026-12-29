@@ -37,6 +37,7 @@ export function BatchSummary({
     if (item.status === 'target-not-met' && item.achievedBytes !== undefined) {
       return formatBytes(item.achievedBytes, lang)
     }
+    if (item.lockedKept) return t('annotsLockedKept', { n: item.lockedKept })
     return null
   }
 
@@ -62,6 +63,11 @@ export function BatchSummary({
                 {item.name}
               </span>
               {detail && <span className="pt-batch-reason">{detail}</span>}
+              {item.pageNotes?.map((note) => (
+                <span key={note} className="pt-batch-note">
+                  {note}
+                </span>
+              ))}
             </li>
           )
         })}

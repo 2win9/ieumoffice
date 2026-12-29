@@ -7,6 +7,7 @@ export const pt = {
   failEditor: 'Não foi possível iniciar o editor de vídeo.',
   btnRetry: 'Tentar novamente',
   menuOpenProject: 'Abrir projeto de vídeo…',
+  menuUpdate: 'Atualizar editor de vídeo…',
   menuExport: 'Exportar para MP4…',
   exportFailed: 'Falha ao exportar: {error}',
   exporting: 'Exportando… {percent}%',
@@ -30,4 +31,10 @@ export const pt = {
     'Excluir o modelo de fala ({size} MB)? As legendas já criadas continuam como estão. Ele será baixado de novo na próxima vez que você criar legendas a partir da fala.',
   speechRemoveYes: 'Excluir',
   speechNone: 'Nenhum modelo de fala foi baixado.',
+  musicDip: 'Baixar a música durante a fala',
+  musicNone: 'Este vídeo não tem música ajustada pelo aplicativo.',
+  musicNoSpeech: 'Nenhum clipe tem fala, então não há onde baixar a música.',
+  musicDipFailed: 'Não foi possível baixar a música durante a fala. {reason}',
+  musicStepChanged:
+    'O vídeo mudou desde então, então esta etapa não pode ser desfeita nem refeita.',
 } satisfies Record<keyof typeof zh, string>

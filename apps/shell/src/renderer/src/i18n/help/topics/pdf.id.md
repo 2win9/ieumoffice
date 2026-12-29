@@ -11,7 +11,7 @@ Editor PDF punya lima tab di pita: **Beranda / Anotasi / Edit / Halaman / Tampil
 - Rotasi: per halaman atau semua halaman dari menu Halaman; rotasi ditulis kembali saat menyimpan.
 - Cari: ctrl+F untuk mencari seluruh teks dengan semua hasil disorot.
 - Ganti: klik panah di sebelah kiri bilah pencarian, atau tekan ctrl+H, untuk membuka baris penggantian. **Ganti** mengubah hasil yang sedang aktif dan **Ganti Semua** mengubah seluruh dokumen; cukup satu kali urungkan untuk mengembalikannya. Jika panjang teks baru berbeda, sisa baris itu ikut bergeser, tetapi tidak ada yang turun ke baris berikutnya. Hasilnya menyebutkan halaman tempat baris mungkin melewati area teks atau menimpa teks di sebelahnya. Kata di dalam gambar hasil pindai tidak diganti.
-- PDF terenkripsi: akan muncul Kotak Dialog Kata Sandi (jendela kecil tersendiri) untuk membukanya; kata sandi hanya dipakai untuk sesi ini. Dokumen seperti ini dapat disunting dan disimpan; saat disimpan, kata sandinya tetap ada. **Anotasi → Lindungi** menetapkan, mengubah, atau menghapus kata sandi dan hal yang boleh dilakukan pembaca.
+- PDF terenkripsi: akan muncul Kotak Dialog Kata Sandi (jendela kecil tersendiri) untuk membukanya; kata sandi hanya dipakai untuk sesi ini. Dokumen seperti ini dapat disunting dan disimpan; saat disimpan, kata sandinya tetap ada. PDF hasil **Terjemahkan dokumen** memakai kata sandi dan pembatasan yang sama; file Markdown dan EPUB tidak memakai kata sandi. **Anotasi → Lindungi** menetapkan, mengubah, atau menghapus kata sandi dan hal yang boleh dilakukan pembaca.
 - Di tab **Tampilan**, pilih **Presentasikan** atau tekan F5 untuk memulai dari halaman pertama dalam layar penuh. Ctrl+F5 memulai dari halaman saat ini. Tekan Page Up dan Page Down untuk mundur atau maju satu halaman, lalu tekan Esc untuk keluar.
 
 ## Memilih teks dan memberi markup (Anotasi)
@@ -47,6 +47,16 @@ Alat gambar: **Gambar, Persegi, Elips, Garis lurus, Panah, Catatan**, ditambah *
   3. Klik **Terapkan redaksi** lalu konfirmasi — hasilnya adalah salinan kerja tempat teks dan gambar yang tertutup benar-benar dihapus (bukan sekadar ditutupi) dan tidak dapat dibatalkan; dokumen asli tidak tersentuh.
 
   Terlalu keliru? Tombol hapus tanda menghapus tanda saat ini sehingga Anda bisa menggambar ulang.
+
+## Pena dan tulisan tangan (Anotasi)
+
+Tab Anotasi punya empat alat untuk menulis tangan: **Pena ▾**, **Stabilo tangan**, **Kotak teks anotasi**, dan **Penghapus**. Pena dan pengaturan yang dipilih diingat di PC ini, dan tulisan Anda masuk ke file saat disimpan.
+
+- **Pena**: di ▾ pilih **Pena tinta** atau **Bolpoin**, ketebalan, dan warna. Pena tinta berubah tebal mengikuti tekanan pada tablet pena; bolpoin selalu menulis dengan ketebalan yang sama.
+- **Stabilo tangan**: menarik garis tembus pandang dengan tangan, tidak terikat pada teks. Berhenti sejenak di akhir untuk membuatnya lurus. Klik kanan untuk memilih warna dan ketebalan.
+- **Kotak teks anotasi**: klik halaman untuk menaruh kotak lalu ketik. Anda bisa memilih fon, ukuran, warna teks, dan tebal. Seret kotak untuk memindahkannya, seret tepi kanannya untuk mengubah lebar, dan klik dua kali untuk mengedit teks. Aplikasi PDF lain menampilkannya sebagai anotasi, dan teks dokumen tidak berubah. Ini alat yang berbeda dari **Tambah teks**, yang menaruh teks ke dalam dokumen. Kotak yang punya balasan hanya bisa dipindahkan atau dihapus. Jika aplikasi lain mengubah kotak dan menggambarnya ulang dengan fonnya sendiri, teks beraksara non-Latin seperti Korea atau Tionghoa bisa tampil rusak.
+- **Penghapus**: menghapus utuh goresan yang tersentuh, termasuk tulisan, bentuk, dan stabilo yang sudah tersimpan di file. Tanda tangan tidak pernah dihapus, dan sorotan yang punya catatan dilewati; klik sorotan itu untuk menghapusnya.
+- Jika Anda hanya menghapus sebagian goresan dari tulisan yang dibuat di aplikasi lain, sisanya digambar ulang dengan cara aplikasi ini dan bisa tampak sedikit berbeda.
 
 ## Catatan tempel dan utas komentar
 

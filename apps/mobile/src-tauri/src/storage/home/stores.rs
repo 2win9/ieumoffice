@@ -71,8 +71,19 @@ impl JsonFile {
 pub(crate) struct StoredFolder {
     pub(crate) id: String,
     pub(crate) uri: String,
+    /// The folder's own name on the device.
     pub(crate) name: String,
+    /// The name the person gave it in the app; the folder itself keeps `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) label: Option<String>,
     pub(crate) added_at: u64,
+}
+
+impl StoredFolder {
+    /// The name every screen shows.
+    pub(crate) fn shown_name(&self) -> &str {
+        self.label.as_deref().unwrap_or(&self.name)
+    }
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

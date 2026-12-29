@@ -7,6 +7,7 @@ export const ar = {
   failEditor: 'تعذّر بدء محرر الفيديو.',
   btnRetry: 'إعادة المحاولة',
   menuOpenProject: 'فتح مشروع فيديو…',
+  menuUpdate: 'تحديث محرر الفيديو…',
   menuExport: 'تصدير إلى MP4…',
   exportFailed: 'فشل التصدير: {error}',
   exporting: 'جارٍ التصدير… {percent}%',
@@ -29,4 +30,9 @@ export const ar = {
     'هل تريد حذف نموذج الكلام ({size} م.ب)؟ تبقى الترجمات التي أنشأتها كما هي. سيُنزَّل من جديد عند إنشاء ترجمة من الكلام في المرة القادمة.',
   speechRemoveYes: 'حذف',
   speechNone: 'لم يُنزَّل أي نموذج للكلام.',
+  musicDip: 'خفض الموسيقى أثناء الكلام',
+  musicNone: 'لا يحتوي هذا الفيديو على موسيقى يضبطها التطبيق.',
+  musicNoSpeech: 'لا يوجد مقطع فيه كلام، لذا لا يوجد موضع لخفض الموسيقى.',
+  musicDipFailed: 'تعذّر خفض الموسيقى أثناء الكلام. {reason}',
+  musicStepChanged: 'تغيّر الفيديو بعد ذلك، لذا لا يمكن التراجع عن هذه الخطوة أو إعادتها.',
 } satisfies Record<keyof typeof zh, string>

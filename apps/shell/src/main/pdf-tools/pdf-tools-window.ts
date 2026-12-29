@@ -16,9 +16,9 @@
  */
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { productName, type Lang } from '@genoffice/i18n'
@@ -31,14 +31,25 @@ import {
   showSaveDialogWithMemory,
 } from '@genoffice/electron-utils'
 import { fileHasUnsavedChanges } from '@genoffice/electron-utils/unsaved-files'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { writePdfAtomically } from '../../../../pdf/src/main/atomic-write'
 import { auditPdfSpace, compressPdfV2Bytes } from '../../../../pdf/src/main/compress'
 import { uniqueGeneratedPdfPath } from '../../../../pdf/src/main/generated-output'
 import { imagesToPdfBytes } from '../../../../pdf/src/main/images-to-pdf'
 import { mergePdfV2Bytes } from '../../../../pdf/src/main/merge-v2'
 import { hasOcrEngineHelper } from '../../../../pdf/src/main/ocr-pdf'
+import {
+  finishPiiMask,
+  type PiiCandidateKind,
+  type PiiEraseResult,
+  type PiiFindOptions,
+  type PiiFindResult,
+  type PiiMaskFailure,
+} from '../../../../pdf/src/main/pii-mask'
+import { readPageChars, type Rect4 } from '../../../../pdf/src/main/pii-boxes'
 import { readPdfText } from '../../../../pdf/src/main/read-text'
 import { uniqueSplitSubfolder } from '../../../../pdf/src/main/split-pdf'
+import { chainPdfium, loadPdfium, withDocument } from '../../../../pdf/src/main/text-edit'
 import { parsePageRange } from '../../../../pdf/src/renderer/convert/page-range'
 import { splitSubfolderName } from '../../../../pdf/src/shared/split-plan'
 import {
@@ -49,6 +60,15 @@ import {
   type PdfOrganizePageSpec,
   type PdfPickResult,
   type PdfPickedFileKind,
+  type PdfPiiAddRegionReply,
+  type PdfPiiFindReply,
+  type PdfPiiKind,
+  type PdfPiiRevealReply,
+  type PdfPiiRunFileOutcome,
+  type PdfPiiRunReply,
+  type PdfPiiSaveMappingReply,
+  type PdfPiiSettings,
+  type PdfPiiUnmaskReply,
   type PdfProgressEvent,
   type PdfRenderThumbsResult,
   type PdfToolAccept,
@@ -61,6 +81,7 @@ import {
   type PdfToolsTheme,
 } from '../../shared/pdf-tools-api'
 import { PDF_TOOLS_HOME_CHANNELS } from '../../shared/pdf-tools-home-channels'
+import { piiJobTakes } from '../../shared/pii-mask-files'
 import type {
   ImagesJobValue,
   OcrPdfJobValue,
@@ -69,6 +90,7 @@ import type {
   StructureJob,
 } from '../pdf-structure/protocol'
 import { pdfToolsText } from '../../renderer/src/i18n/strings-pdf-tools'
+import { lostPagesOnly, type ConvertedPages } from '../pdf-page-notes'
 import { runBatchItems, type BatchItemStepResult } from './batch-orchestrator'
 import { killAllHeadlessChildren, runHeadlessPdfExport } from './headless-runner'
 import {
@@ -79,6 +101,7 @@ import {
 } from './image-recode'
 import { createMixQueue, sweepOrphanMixFiles, type MixQueue } from './mix-queue'
 import { exportPdfPagesToImages } from './pdf-to-images'
+import { PiiSession } from './pii-session'
 import {
   MAX_TOOL_INPUT_BYTES,
   PdfToolRefusal,
@@ -111,6 +134,8 @@ export interface PdfToolsWindowDeps {
   /** the window the tools window sits above */
   parentWindow(): BrowserWindow | null
   lang(): Lang
+  /** what to say of a conversion's pages that did not become text (pdf-page-notes.ts) */
+  pageNotes(format: string, value: ConvertedPages): string[]
   theme(): PdfToolsTheme
   /**
    * Open a file this window just wrote. An open PDF tab on that path is
@@ -169,6 +194,11 @@ let running = false
 /** this window's inputs and outputs by id; cleared when it closes */
 const inputs = new Map<string, PickedInput>()
 const results = new Map<string, string>()
+/** A file a task wrote, made of the files the person picked for it */
+function keepResult(id: string, path: string): void {
+  results.set(id, path)
+  noteDocumentMade({ path, sources: [...inputs.values()].map((input) => input.path) })
+}
 /** memory-only unlocked passwords & decrypted bytes; cleared on window close */
 const unlockedSecrets = new Map<string, UnlockedSecret>()
 /** pending target-missed compress outputs awaiting user confirmation */
@@ -176,10 +206,14 @@ const pendingPartials = new Map<string, PendingPartialCompress>()
 /** pages the blank-page search found, by input id: the only pages blankPages removes */
 const blankFound = new Map<string, Set<number>>()
 /** active job ids for cancellation */
-let finding: string | null = null
+let finding: { jobId: string; tool: 'blankPages' | 'piiFind' } | null = null
 let thumbJob: string | null = null
 let runStop: AbortController | null = null
 let runningJob: string | null = null
+/** set by cancelFind so a multi-file PII find stops before the next file */
+let findStopped = false
+/** this window's PII review session: candidates, picks and the marker table */
+let piiSession: PiiSession | null = null
 /** a task the PDF editor's ribbon asked for, until the window takes it */
 let pendingStart: PdfToolsStart | null = null
 /** background converter queue for mixed-merge non-PDF files */
@@ -635,6 +669,7 @@ async function renderThumbsHandler(
   inputId: unknown,
   startPage: unknown,
   endPage: unknown,
+  large: unknown,
 ): Promise<PdfRenderThumbsResult> {
   const owner = win
   if (!owner || !deps) return { ok: false, error: 'failed' }
@@ -657,7 +692,8 @@ async function renderThumbsHandler(
         source: { pdfPath: input.path, ...(password !== undefined ? { password } : {}) },
         startPage: start,
         endPage: end,
-        longSide: 200,
+        // one page to point at needs legible text; a strip of pages does not
+        longSide: large === true && start === end ? 1600 : 200,
       },
       () => {},
     )
@@ -675,6 +711,7 @@ async function renderThumbsHandler(
         page: t.page,
         widthPt: t.widthPt,
         heightPt: t.heightPt,
+        rotation: t.rotation,
         thumb: thumbUrl(t),
       })),
     }
@@ -700,7 +737,7 @@ async function confirmSavePartial(pendingId: unknown, save: unknown): Promise<Pd
   if (await fileHasUnsavedChanges(target)) return { ok: false, error: 'unsaved-target' }
   await writePdfAtomically(target, pending.bytes)
   const id = randomUUID()
-  results.set(id, target)
+  keepResult(id, target)
   return {
     ok: true,
     outputs: [{ id, name: basename(target), size: pending.bytes.length }],
@@ -878,7 +915,7 @@ async function runPdfToImagesOne(
     const outputs: { id: string; name: string; size: number }[] = []
     for (const img of val.images) {
       const id = randomUUID()
-      results.set(id, img.file)
+      keepResult(id, img.file)
       const st = await stat(img.file).catch(() => ({ size: 0 }))
       outputs.push({ id, name: basename(img.file), size: st.size })
     }
@@ -923,7 +960,7 @@ async function runPdfToImagesOne(
     const outputs: { id: string; name: string; size: number }[] = []
     for (const p of exported.writtenPaths) {
       const id = randomUUID()
-      results.set(id, p)
+      keepResult(id, p)
       const st = await stat(p).catch(() => ({ size: 0 }))
       outputs.push({ id, name: basename(p), size: st.size })
     }
@@ -944,7 +981,7 @@ async function runConvertFromPdfOne(
   outPath: string,
   onProgress: (done: number, total: number) => void,
 ): Promise<
-  | { ok: true; output: { id: string; name: string; size: number } }
+  | { ok: true; output: { id: string; name: string; size: number }; pageNotes: string[] }
   | { ok: false; canceled: true }
   | { ok: false; error: PdfToolError }
 > {
@@ -994,8 +1031,12 @@ async function runConvertFromPdfOne(
   }
   const st = await stat(outPath).catch(() => ({ size: 0 }))
   const id = randomUUID()
-  results.set(id, outPath)
-  return { ok: true, output: { id, name: basename(outPath), size: st.size } }
+  keepResult(id, outPath)
+  return {
+    ok: true,
+    output: { id, name: basename(outPath), size: st.size },
+    pageNotes: deps.pageNotes(format, outcome.value as ConvertedPages),
+  }
 }
 
 /** Pick one folder once for multi-file batch outputs or folder-mode exports. */
@@ -1011,7 +1052,13 @@ async function pickOutputFolder(owner: BrowserWindow, defaultFrom: string): Prom
 }
 
 function uniqueOutputFile(dir: string, suggestedName: string, taken: Set<string>): string {
-  const target = uniqueGeneratedPdfPath(dir, suggestedName, (p) => existsSync(p) || taken.has(p))
+  const target = uniqueGeneratedPdfPath(
+    dir,
+    suggestedName,
+    (p) => existsSync(p) || taken.has(p),
+    // `…-가명.txt` and `…-images.zip` are not PDFs
+    extname(suggestedName) || '.pdf',
+  )
   taken.add(target)
   return target
 }
@@ -1022,6 +1069,9 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
   const req = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const tool = req.tool
   if (!isPdfToolId(tool)) return { ok: false, error: 'failed' }
+  // PII masking has its own channels (piiRun): it reads the review session rather
+  // than a tool request, and `runPdfTool` throws for it. A stray call stops here.
+  if (tool === 'piiMask') return { ok: false, error: 'failed' }
   const ids = Array.isArray(req.inputIds) ? req.inputIds : []
   const kind = toolInputKind(tool)
   const chosen = ids
@@ -1089,7 +1139,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
       if (await fileHasUnsavedChanges(target)) return { ok: false, error: 'unsaved-target' }
       await writePdfAtomically(target, made!)
       const id = randomUUID()
-      results.set(id, target)
+      keepResult(id, target)
       const notice = usedInputs.some((s) => s.encrypted && s.unlocked)
         ? ('unlocked-unencrypted' as const)
         : undefined
@@ -1143,7 +1193,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
             }
             const st = await stat(target).catch(() => ({ size: 0 }))
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return { status: 'ok', outputs: [{ id, name: basename(target), size: st.size }] }
           }
 
@@ -1195,7 +1245,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
               if ('canceled' in res) return { status: 'canceled' }
               return { status: 'failed', reason: res.error }
             }
-            return { status: 'ok', outputs: [res.output] }
+            return { status: 'ok', outputs: [res.output], pageNotes: res.pageNotes }
           }
 
           if (tool === 'compress') {
@@ -1220,7 +1270,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
               return { status: 'skipped', reason: 'same-as-source' }
             await writePdfAtomically(target, comp.bytes)
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return {
               status: comp.targetMissed ? 'target-not-met' : 'ok',
               outputs: [{ id, name: basename(target), size: comp.bytes.length }],
@@ -1250,7 +1300,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
             const target = uniqueOutputFile(outDir, suggested, taken)
             await writePdfAtomically(target, val.bytes)
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return {
               status: 'ok',
               outputs: [{ id, name: basename(target), size: val.bytes.length }],
@@ -1268,7 +1318,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
             const target = uniqueOutputFile(outDir, suggested, taken)
             await writePdfAtomically(target, res.bytes)
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return {
               status: 'ok',
               outputs: [{ id, name: basename(target), size: res.bytes.length }],
@@ -1279,8 +1329,10 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
           try {
             const pdfBytes = await readPdfInputBytes(source)
             const runInputs = bgBytes ? [pdfBytes, bgBytes] : [pdfBytes]
+            let lockedKept = 0
             const made = await runPdfTool(tool, runInputs, batchChecked.options, {
               recode: recodeWithChromium,
+              onLockedKept: (n) => (lockedKept = n),
               signal: stop.signal,
               onProgress: reportPage,
             })
@@ -1290,10 +1342,11 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
               return { status: 'skipped', reason: 'same-as-source' }
             await writePdfAtomically(target, made[0]!)
             const id = randomUUID()
-            results.set(id, target)
+            keepResult(id, target)
             return {
               status: 'ok',
               outputs: [{ id, name: basename(target), size: made[0]!.length }],
+              ...(lockedKept > 0 ? { lockedKept } : {}),
             }
           } catch (err) {
             if (err instanceof PdfToolRefusal) return { status: 'skipped', reason: err.reason }
@@ -1349,7 +1402,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
         sendProgress(contents, { done: 1, total: 1 })
         const st = await stat(target).catch(() => ({ size: 0 }))
         const id = randomUUID()
-        results.set(id, target)
+        keepResult(id, target)
         return { ok: true, outputs: [{ id, name: basename(target), size: st.size }] }
       }
 
@@ -1383,7 +1436,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
         })
         await writePdfAtomically(target, merged.bytes)
         const id = randomUUID()
-        results.set(id, target)
+        keepResult(id, target)
         return { ok: true, outputs: [{ id, name: basename(target), size: merged.bytes.length }] }
       } finally {
         await rm(workDir, { recursive: true, force: true }).catch(() => {})
@@ -1443,6 +1496,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
       return {
         ok: true,
         outputs: [res.output],
+        ...(res.pageNotes.length > 0 ? { pageNotes: res.pageNotes } : {}),
         ...(anyUnlocked ? { notice: 'unlocked-unencrypted' as const } : {}),
       }
     }
@@ -1476,7 +1530,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
       if (await fileHasUnsavedChanges(target)) return { ok: false, error: 'unsaved-target' }
       await writePdfAtomically(target, val.bytes)
       const id = randomUUID()
-      results.set(id, target)
+      keepResult(id, target)
       return {
         ok: true,
         outputs: [{ id, name: basename(target), size: val.bytes.length }],
@@ -1524,7 +1578,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
       if (await fileHasUnsavedChanges(target)) return { ok: false, error: 'unsaved-target' }
       await writePdfAtomically(target, comp.bytes)
       const id = randomUUID()
-      results.set(id, target)
+      keepResult(id, target)
       return {
         ok: true,
         outputs: [{ id, name: basename(target), size: comp.bytes.length }],
@@ -1622,6 +1676,8 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
     let made: Uint8Array[]
     let customNames: string[] | null = null
     let oversizedPages: number[] = []
+    let lockedKept = 0
+    let lostPages: number[] = []
     if (toolRunsAsJob(tool) && (tool === 'encrypt' || tool === 'decrypt' || tool === 'repair')) {
       const unlockedPw = unlockedSecrets.get(sources[0]!.id)?.password
       const job = await runToolJob(owner, tool, sources[0]!.path, checked.options, unlockedPw)
@@ -1634,6 +1690,8 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
           signal: stop.signal,
           onProgress: (done: number, totalCount: number) =>
             sendProgress(contents, { done, total: totalCount }),
+          onLockedKept: (n: number) => (lockedKept = n),
+          onLostPages: (pages: number[]) => (lostPages = pages),
           inputIds: sources.map((s) => s.id),
           sourceNames: sources.map((s) => s.name),
         }
@@ -1683,7 +1741,7 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
     for (let i = 0; i < made.length; i++) {
       await writePdfAtomically(targets[i]!, made[i]!)
       const id = randomUUID()
-      results.set(id, targets[i]!)
+      keepResult(id, targets[i]!)
       outputs.push({ id, name: basename(targets[i]!), size: made[i]!.length })
     }
     return {
@@ -1691,6 +1749,10 @@ async function run(raw: unknown): Promise<PdfToolRunResult> {
       outputs,
       ...(anyUnlocked ? { notice: 'unlocked-unencrypted' as const } : {}),
       ...(oversizedPages.length > 0 ? { oversizedPages } : {}),
+      ...(lockedKept > 0 ? { lockedKept } : {}),
+      ...(lostPages.length > 0
+        ? { pageNotes: deps!.pageNotes('pdf', lostPagesOnly(lostPages)) }
+        : {}),
     }
   } catch {
     return { ok: false, error: 'failed' }
@@ -1810,7 +1872,7 @@ async function findBlankPages(inputId: unknown): Promise<PdfBlankPagesResult> {
   if (input.encrypted && !input.unlocked) return { ok: false, error: 'failed' }
   if (finding || running) return { ok: false, error: 'busy' }
   const jobId = randomUUID()
-  finding = jobId
+  finding = { jobId, tool: 'blankPages' }
   try {
     const contents = owner.webContents
     const password = unlockedSecrets.get(input.id)?.password
@@ -1844,6 +1906,551 @@ async function findBlankPages(inputId: unknown): Promise<PdfBlankPagesResult> {
     return { ok: false, error: 'failed' }
   } finally {
     finding = null
+  }
+}
+
+// ── personal information (piiMask) ──────────────────────────────────────────
+
+/** Kinds the review table may ask for; 'classNo' is a detector switch, not a kind. */
+const PII_KINDS: readonly PdfPiiKind[] = [
+  'rrn',
+  'phone',
+  'email',
+  'card',
+  'account',
+  'bizno',
+  'name',
+  'address',
+  'other_id',
+  'custom',
+  'classNo',
+]
+
+const CSV_FILTER = { name: 'CSV', extensions: ['csv'] }
+
+/** Where the last PII find read from: the mapping CSV suggestion starts there. */
+let piiSourcePath: string | null = null
+
+/** This window's review session; created on first use, dropped when the window closes. */
+function pii(): PiiSession {
+  if (!piiSession) piiSession = new PiiSession()
+  return piiSession
+}
+
+function parsePiiSettings(req: Record<string, unknown>): PdfPiiSettings {
+  const rawKinds = Array.isArray(req.kinds) ? req.kinds : []
+  const kinds = rawKinds.filter(
+    (kind): kind is PdfPiiKind =>
+      typeof kind === 'string' && (PII_KINDS as readonly string[]).includes(kind),
+  )
+  const rawNames = Array.isArray(req.names) ? req.names : []
+  return {
+    kinds: [...new Set(kinds)],
+    strict: req.strict === true,
+    names: rawNames.filter((name): name is string => typeof name === 'string'),
+    classNo: req.classNo === true,
+  }
+}
+
+/** The find options the detector takes: 'classNo' moves out of `kinds` into its own switch. */
+function piiFindOptions(settings: PdfPiiSettings): PiiFindOptions {
+  return {
+    kinds: settings.kinds.filter((kind): kind is PiiCandidateKind => kind !== 'classNo'),
+    level: settings.strict ? 'strict' : 'standard',
+    customTerms: settings.names,
+    classNo: settings.classNo,
+  }
+}
+
+/** A job's answer, narrowed: a refusal reason travels as a value, not as an error. */
+function piiFindResultOf(value: unknown): PiiFindResult | null {
+  if (!value || typeof value !== 'object') return null
+  const result = value as {
+    ok?: unknown
+    candidates?: unknown
+    pageNotes?: unknown
+    reason?: unknown
+  }
+  if (result.ok === true) {
+    if (!Array.isArray(result.candidates) || !Array.isArray(result.pageNotes)) return null
+    return value as PiiFindResult
+  }
+  if (result.ok === false) {
+    const reason = result.reason
+    if (reason === 'form' || reason === 'encrypted' || reason === 'unreadable') {
+      return value as PiiFindResult
+    }
+  }
+  return null
+}
+
+/**
+ * Find personal information in the picked PDFs, one structure job per file, in
+ * sequence. Only the session keeps the values, offsets and rectangles.
+ */
+async function piiFind(raw: unknown): Promise<PdfPiiFindReply> {
+  const owner = win
+  const d = deps
+  if (!owner || !d) return { ok: false, error: 'failed' }
+  if (finding || running) return { ok: false, error: 'busy' }
+  const req = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const ids = Array.isArray(req.inputIds)
+    ? req.inputIds.filter((id): id is string => typeof id === 'string')
+    : []
+  const chosen = ids
+    .map((id) => inputs.get(id))
+    .filter((input): input is PickedInput => !!input && input.kind === 'pdf')
+  if (chosen.length === 0) return { ok: false, error: 'no-input' }
+  // files an earlier find left in the session belong to the same job
+  const held =
+    req.startOver === true ? [] : (piiSession?.state().files.map((file) => file.inputId) ?? [])
+  if (!piiJobTakes([...held, ...chosen.map((input) => input.id)])) {
+    return { ok: false, error: 'one-file' }
+  }
+  if (chosen.some((input) => !existsSync(input.path))) return { ok: false, error: 'missing' }
+  // A locked file is never unlocked silently: `findPii` refuses it as `encrypted` and
+  // the file row says to use [암호 풀기] first (spec R7).
+
+  const session = pii()
+  if (req.startOver === true) session.clear()
+  const settings = parsePiiSettings(req)
+  session.setSettings(settings)
+  const fileIds = chosen.map((input) => session.addFile({ inputId: input.id, name: input.name }))
+  const options = piiFindOptions(settings)
+  piiSourcePath = chosen[0]!.path
+
+  const contents = owner.webContents
+  findStopped = false
+  try {
+    for (let index = 0; index < chosen.length; index++) {
+      if (findStopped) return { ok: false, canceled: true }
+      const input = chosen[index]!
+      const fileId = fileIds[index]!
+      const jobId = randomUUID()
+      finding = { jobId, tool: 'piiFind' }
+      let pageCount = 0
+      const password = unlockedSecrets.get(input.id)?.password
+      const outcome = await d.runJob(
+        contents,
+        jobId,
+        {
+          op: 'piiFind',
+          source: { pdfPath: input.path, ...(password !== undefined ? { password } : {}) },
+          options,
+        },
+        (done, total) => {
+          pageCount = total
+          sendProgress(contents, {
+            done,
+            total,
+            fileDone: index,
+            fileTotal: chosen.length,
+            currentName: input.name,
+          })
+        },
+      )
+      if (!outcome.ok) {
+        if (outcome.error === 'cancelled') return { ok: false, canceled: true }
+        session.setFailed(fileId)
+        continue
+      }
+      const result = piiFindResultOf(outcome.value)
+      if (!result) {
+        session.setFailed(fileId)
+        continue
+      }
+      if (!result.ok) {
+        if (result.reason === 'unreadable') session.setFailed(fileId, 'unreadable')
+        else session.setRefused(fileId, result.reason)
+        continue
+      }
+      session.setFound(fileId, {
+        pageCount,
+        candidates: result.candidates,
+        pageNotes: result.pageNotes,
+      })
+    }
+    return { ok: true, state: session.state() }
+  } catch {
+    return { ok: false, error: 'failed' }
+  } finally {
+    finding = null
+    findStopped = false
+  }
+}
+
+function piiReveal(raw: unknown): PdfPiiRevealReply {
+  const session = piiSession
+  if (!session) return { ok: false, error: 'not-found' }
+  const ids = Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : []
+  const result = session.reveal(ids)
+  if (!result.ok) return { ok: false, error: 'not-found' }
+  return { ok: true, values: result.values }
+}
+
+/** The box two rectangles share, when they share any area at all. */
+function overlapsArea(
+  box: Rect4,
+  area: { x0: number; y0: number; x1: number; y1: number },
+): boolean {
+  return (
+    Math.min(box[2], area.x1) > Math.max(box[0], area.x0) &&
+    Math.min(box[3], area.y1) > Math.max(box[1], area.y0)
+  )
+}
+
+/**
+ * Add a hand-drawn rectangle as a candidate. The page text under the rectangle is
+ * read here, so the renderer keeps no page text and sends only the rectangle.
+ */
+async function piiAddRegion(raw: unknown): Promise<PdfPiiAddRegionReply> {
+  if (!deps) return { ok: false, error: 'not-found' }
+  if (running || finding) return { ok: false, error: 'busy' }
+  const session = piiSession
+  if (!session) return { ok: false, error: 'not-found' }
+  const req = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const fileId = typeof req.fileId === 'string' ? req.fileId : ''
+  const info = session.fileInfo(fileId)
+  if (!info) return { ok: false, error: 'not-found' }
+  const input = inputs.get(info.inputId)
+  if (!input || input.kind !== 'pdf' || !existsSync(input.path)) {
+    return { ok: false, error: 'not-found' }
+  }
+  if (input.encrypted && !input.unlocked) return { ok: false, error: 'not-found' }
+  const page = req.page
+  if (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > info.pageCount) {
+    return { ok: false, error: 'range' }
+  }
+  const drawn = req.rect as { x0?: unknown; y0?: unknown; x1?: unknown; y1?: unknown } | undefined
+  const nums = [drawn?.x0, drawn?.y0, drawn?.x1, drawn?.y1].filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value),
+  )
+  if (nums.length !== 4) return { ok: false, error: 'no-text' }
+  const area = {
+    x0: Math.min(nums[0]!, nums[2]!),
+    y0: Math.min(nums[1]!, nums[3]!),
+    x1: Math.max(nums[0]!, nums[2]!),
+    y1: Math.max(nums[1]!, nums[3]!),
+  }
+
+  try {
+    const bytes = await readPdfInputBytes(input)
+    const span = await chainPdfium(async () => {
+      const m = await loadPdfium()
+      return withDocument(m, bytes, async (doc) => {
+        const chars = readPageChars(m, doc, page - 1)
+        let first = -1
+        let last = -1
+        for (let i = 0; i < chars.boxes.length; i++) {
+          const box = chars.boxes[i]
+          if (!box || !overlapsArea(box, area)) continue
+          if (first < 0) first = i
+          last = i
+        }
+        if (first < 0) return null
+        const spanText = chars.text.slice(first, last + 1)
+        const lead = spanText.length - spanText.trimStart().length
+        const trail = spanText.length - spanText.trimEnd().length
+        const start = first + lead
+        const end = last + 1 - trail
+        return { start, end, value: chars.text.slice(start, end).trim() }
+      })
+    })
+    if (!span) {
+      // No text under the rectangle — a photo, a stamp, a signature. There is nothing
+      // to put into the pseudonym text, so the drawn area is erased from the PDF only
+      // and the row says so (spec R4).
+      const added = session.addRegion(fileId, {
+        pageIndex: page - 1,
+        start: -1,
+        end: -1,
+        value: '',
+        rect: [area.x0, area.y0, area.x1, area.y1],
+      })
+      if (!added.ok) return { ok: false, error: added.reason }
+      return { ok: true, state: session.state() }
+    }
+    const added = session.addRegion(fileId, {
+      pageIndex: page - 1,
+      start: span.start,
+      end: span.end,
+      value: span.value,
+      // Kept as well as the span: the drawn area is erased even where it holds no
+      // characters (a photo or a stamp under the text layer of a scanned page).
+      rect: [area.x0, area.y0, area.x1, area.y1],
+    })
+    if (!added.ok) return { ok: false, error: added.reason }
+    return { ok: true, state: session.state() }
+  } catch {
+    return { ok: false, error: 'no-text' }
+  }
+}
+
+/** The erase job's answer, narrowed like `piiFindResultOf`. */
+function piiEraseResultOf(value: unknown): PiiEraseResult | null {
+  if (!value || typeof value !== 'object') return null
+  const result = value as { ok?: unknown; counts?: unknown; reason?: unknown }
+  if (result.ok === true && result.counts && typeof result.counts === 'object') {
+    return value as PiiEraseResult
+  }
+  if (result.ok === false && typeof result.reason === 'string') return value as PiiEraseResult
+  return null
+}
+
+/** A mask refusal, told honestly and with nothing written for that file. */
+function piiFailureOf(
+  outcome: PdfPiiRunFileOutcome,
+  failure: PiiMaskFailure,
+): PdfPiiRunFileOutcome {
+  switch (failure.reason) {
+    case 'region-cap':
+      return { ...outcome, reason: 'region-cap', done: failure.done, total: failure.total }
+    case 'residual':
+      return { ...outcome, reason: 'residual', values: failure.values }
+    case 'blocked':
+      return {
+        ...outcome,
+        reason: 'blocked',
+        page: failure.pageIndex + 1,
+        values: failure.values,
+      }
+    case 'moved':
+      return { ...outcome, reason: 'moved' }
+  }
+}
+
+/** Minimal CSV quoting: a comma, quote or line break makes the cell quoted. */
+function csvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+/**
+ * Build the masked PDF and the pseudonym text for the rows the person kept. One
+ * destination choice for the whole run; each file is masked and written in turn,
+ * and a failed file writes nothing while the rest go on. The erasing runs in a structure
+ * job, so the app stays responsive; the markers are put in here, from the session.
+ */
+async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
+  const owner = win
+  const d = deps
+  if (!owner || !d) return { ok: false, error: 'failed' }
+  if (running || finding) return { ok: false, error: 'busy' }
+  const req = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const ids = Array.isArray(req.inputIds)
+    ? req.inputIds.filter((id): id is string => typeof id === 'string')
+    : []
+  const chosen = ids
+    .map((id) => inputs.get(id))
+    .filter((input): input is PickedInput => !!input && input.kind === 'pdf')
+  if (chosen.length === 0) return { ok: false, error: 'no-input' }
+  if (!piiJobTakes(chosen.map((input) => input.id))) return { ok: false, error: 'one-file' }
+  const session = piiSession
+  if (!session) return { ok: false, error: 'not-found' }
+  if (chosen.some((input) => !session.fileIdForInput(input.id))) {
+    return { ok: false, error: 'not-found' }
+  }
+  const picked = Array.isArray(req.picked)
+    ? req.picked.filter((id): id is string => typeof id === 'string')
+    : []
+  if (
+    !session.setPicked(
+      picked,
+      chosen.map((input) => input.id),
+    )
+  ) {
+    return { ok: false, error: 'not-found' }
+  }
+  const rawOutputs = req.outputs as { pdf?: unknown; text?: unknown } | undefined
+  const wantPdf = rawOutputs?.pdf === true
+  const wantText = rawOutputs?.text === true
+  if (!wantPdf && !wantText) return { ok: false, error: 'none-chosen' }
+  const pickedCount = chosen.reduce(
+    (sum, input) => sum + session.candidatesForPicked([input.id]).length,
+    0,
+  )
+  if (pickedCount === 0) return { ok: false, error: 'none-chosen' }
+
+  // one save dialog for a single file with a single output; a folder otherwise
+  let fileTarget: string | null = null
+  let folder: string | null = null
+  if (chosen.length === 1 && wantPdf !== wantText) {
+    const names = outputNames('piiMask', chosen[0]!.name, 1, {
+      piiOutputs: wantPdf ? ['pdf'] : ['text'],
+    })
+    const targets = await pickTargets(owner, chosen[0]!.path, names, wantPdf ? 'pdf' : 'txt')
+    if (!targets) return { ok: false, canceled: true }
+    fileTarget = targets[0]!
+  } else {
+    folder = await pickOutputFolder(owner, chosen[0]!.path)
+    if (!folder) return { ok: false, canceled: true }
+  }
+
+  const contents = owner.webContents
+  const taken = new Set<string>()
+  const files: PdfPiiRunFileOutcome[] = []
+  const stop = new AbortController()
+  running = true
+  runStop = stop
+  try {
+    for (let index = 0; index < chosen.length; index++) {
+      if (stop.signal.aborted) return { ok: false, canceled: true }
+      const input = chosen[index]!
+      const fileId = session.fileIdForInput(input.id)!
+      const base: PdfPiiRunFileOutcome = {
+        inputId: input.id,
+        fileId,
+        name: input.name,
+        status: 'failed',
+      }
+      if (!existsSync(input.path)) {
+        files.push({ ...base, reason: 'missing' })
+        continue
+      }
+      // Finding refuses a locked file even when its password is known, so none has rows.
+      if (input.encrypted) {
+        files.push({ ...base, reason: 'encrypted' })
+        continue
+      }
+      const candidates = session.candidatesForPicked([input.id])
+      const outputs: ('pdf' | 'text')[] = wantPdf
+        ? wantText
+          ? ['pdf', 'text']
+          : ['pdf']
+        : ['text']
+      const jobId = randomUUID()
+      runningJob = jobId
+      const outcome = await d.runJob(
+        contents,
+        jobId,
+        {
+          op: 'piiErase',
+          source: { pdfPath: input.path },
+          picked: candidates,
+          options: { outputs, kept: session.candidatesLeftOut([input.id]) },
+        },
+        (done, total) => {
+          sendProgress(contents, {
+            done,
+            total,
+            fileDone: index,
+            fileTotal: chosen.length,
+            currentName: input.name,
+          })
+        },
+      )
+      runningJob = null
+      if (!outcome.ok && outcome.error === 'cancelled') return { ok: false, canceled: true }
+      const erased = outcome.ok ? piiEraseResultOf(outcome.value) : null
+      if (!erased) {
+        files.push({ ...base, reason: 'failed' })
+        continue
+      }
+      const result = finishPiiMask(erased, candidates, session.vault, session.markers)
+      if (!result.ok) {
+        const failed = piiFailureOf(base, result)
+        // point the table at the rows that could not be removed, without naming them
+        files.push(
+          failed.values
+            ? { ...failed, rows: session.idsForValues(input.id, failed.values, failed.page) }
+            : failed,
+        )
+        continue
+      }
+      session.noteMapping(result.mapping)
+
+      const writes: { bytes: Uint8Array; name: string }[] = []
+      if (wantPdf && result.pdf) {
+        const name = outputNames('piiMask', input.name, 1, { piiOutputs: ['pdf'] })[0]!
+        writes.push({ bytes: result.pdf, name })
+      }
+      if (wantText && result.text) {
+        const name = outputNames('piiMask', input.name, 1, { piiOutputs: ['text'] })[0]!
+        writes.push({ bytes: result.text, name })
+      }
+
+      const written: { id: string; name: string; size: number }[] = []
+      const pending: { target: string; bytes: Uint8Array }[] = []
+      let failed: PdfPiiRunFileOutcome | null = null
+      for (const write of writes) {
+        const target =
+          fileTarget !== null ? fileTarget : uniqueOutputFile(folder!, write.name, taken)
+        if (samePath(input.path, target)) {
+          failed = { ...base, reason: 'same-as-source' }
+          break
+        }
+        if (await fileHasUnsavedChanges(target)) {
+          failed = { ...base, reason: 'unsaved-target' }
+          break
+        }
+        pending.push({ target, bytes: write.bytes })
+      }
+      if (failed) {
+        files.push(failed)
+        continue
+      }
+      for (const { target, bytes } of pending) {
+        await writePdfAtomically(target, bytes)
+        const id = randomUUID()
+        keepResult(id, target)
+        written.push({ id, name: basename(target), size: bytes.length })
+      }
+      files.push({
+        ...base,
+        status: 'ok',
+        outputs: written,
+        counts: {
+          redacted: result.counts.redactions,
+          info: result.counts.info,
+          outlines: result.counts.outlines,
+          attachments: result.counts.attachments,
+        },
+      })
+      sendProgress(contents, {
+        done: 1,
+        total: 1,
+        fileDone: index + 1,
+        fileTotal: chosen.length,
+        currentName: input.name,
+      })
+    }
+    return { ok: true, files }
+  } catch {
+    return { ok: false, error: 'failed' }
+  } finally {
+    running = false
+    runStop = null
+    runningJob = null
+  }
+}
+
+function piiUnmask(raw: unknown): PdfPiiUnmaskReply {
+  const session = piiSession
+  if (!session) return { ok: false, error: 'no-session' }
+  const result = session.unmask(typeof raw === 'string' ? raw : '')
+  if (!result.ok) return { ok: false, error: 'no-session' }
+  return { ok: true, text: result.text, unknown: result.unknown }
+}
+
+/** Save the marker table as CSV. The warning is the renderer's; this only writes. */
+async function piiSaveMapping(): Promise<PdfPiiSaveMappingReply> {
+  const owner = win
+  if (!owner) return { ok: false, error: 'failed' }
+  const entries = piiSession?.mappingEntries() ?? []
+  if (entries.length === 0) return { ok: false, error: 'no-mapping' }
+  const saved = await showSaveDialogWithMemory(dialog, owner, {
+    defaultPath: saveAsSuggestion(piiSourcePath, '가명-대응표.csv'),
+    filters: [CSV_FILTER],
+  })
+  if (saved.canceled || !saved.filePath) return { ok: false, canceled: true }
+  const path = saved.filePath.toLowerCase().endsWith('.csv')
+    ? saved.filePath
+    : `${saved.filePath}.csv`
+  const rows = ['marker,value', ...entries.map((e) => `${csvCell(e.marker)},${csvCell(e.value)}`)]
+  try {
+    await writeFile(path, `\uFEFF${rows.join('\n')}\n`, 'utf8')
+    return { ok: true }
+  } catch {
+    return { ok: false, error: 'failed' }
   }
 }
 
@@ -1960,9 +2567,9 @@ function registerIpc(): void {
   })
   ipcMain.handle(
     PDF_TOOLS_CHANNELS.renderThumbs,
-    (event, inputId: unknown, startPage: unknown, endPage: unknown) => {
+    (event, inputId: unknown, startPage: unknown, endPage: unknown, large: unknown) => {
       if (!fromWindow(event)) return { ok: false, error: 'failed' }
-      return renderThumbsHandler(inputId, startPage, endPage)
+      return renderThumbsHandler(inputId, startPage, endPage, large)
     },
   )
   ipcMain.handle(PDF_TOOLS_CHANNELS.cancelThumbs, (event) => {
@@ -2008,13 +2615,40 @@ function registerIpc(): void {
     if (!fromWindow(event)) return { ok: false, error: 'failed' }
     return findBlankPages(inputId)
   })
+  ipcMain.handle(PDF_TOOLS_CHANNELS.piiFind, (event, request: unknown) => {
+    if (!fromWindow(event)) return { ok: false, error: 'failed' }
+    return piiFind(request)
+  })
+  ipcMain.handle(PDF_TOOLS_CHANNELS.piiReveal, (event, ids: unknown) => {
+    if (!fromWindow(event)) return { ok: false, error: 'not-found' }
+    return piiReveal(ids)
+  })
+  ipcMain.handle(PDF_TOOLS_CHANNELS.piiAddRegion, (event, request: unknown) => {
+    if (!fromWindow(event)) return { ok: false, error: 'not-found' }
+    return piiAddRegion(request)
+  })
+  ipcMain.handle(PDF_TOOLS_CHANNELS.piiRun, (event, request: unknown) => {
+    if (!fromWindow(event)) return { ok: false, error: 'failed' }
+    return piiRun(request)
+  })
+  ipcMain.handle(PDF_TOOLS_CHANNELS.piiUnmask, (event, text: unknown) => {
+    if (!fromWindow(event)) return { ok: false, error: 'no-session' }
+    return piiUnmask(text)
+  })
+  ipcMain.handle(PDF_TOOLS_CHANNELS.piiSaveMapping, (event) => {
+    if (!fromWindow(event)) return { ok: false, error: 'failed' }
+    return piiSaveMapping()
+  })
   ipcMain.handle(PDF_TOOLS_CHANNELS.cancelRun, (event) => {
     if (!fromWindow(event)) return
     runStop?.abort()
     if (runningJob) deps?.cancelJob(event.sender.id, runningJob)
   })
   ipcMain.handle(PDF_TOOLS_CHANNELS.cancelFind, (event) => {
-    if (fromWindow(event) && finding) deps?.cancelJob(event.sender.id, finding)
+    if (!fromWindow(event) || !finding) return
+    // a multi-file find checks this before the next file
+    findStopped = true
+    deps?.cancelJob(event.sender.id, finding.jobId)
   })
   ipcMain.handle(PDF_TOOLS_CHANNELS.takeStart, (event) => {
     if (!fromWindow(event)) return null
@@ -2089,6 +2723,9 @@ export function openPdfToolsWindow(): void {
     unlockedSecrets.clear()
     pendingPartials.clear()
     blankFound.clear()
+    piiSession = null
+    findStopped = false
+    piiSourcePath = null
   })
   if (process.env.ELECTRON_RENDERER_URL) {
     void next.loadURL(`${process.env.ELECTRON_RENDERER_URL}/pdf-tools.html`)

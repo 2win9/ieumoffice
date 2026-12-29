@@ -17,7 +17,7 @@ Een apart venster voor dagelijkse PDF-taken, geordend op taak. Het resultaat wor
 | Opmaken                | Achtergrond toevoegen                                                                                                                                            |
 | Opschonen              | Aantekeningen verwijderen                                                                                                                                        |
 | Converteren            | Afbeeldingen naar pdf, Documenten naar PDF, Afbeeldingen exporteren, PDF converteren, Opslaan als tekst, Scan-PDF OCR                                            |
-| Grootte en beveiliging | Kleiner maken, Wachtwoord toevoegen, Wachtwoord verwijderen, Bestand herstellen                                                                                  |
+| Grootte en beveiliging | Kleiner maken, Wachtwoord toevoegen, Wachtwoord verwijderen, Bestand herstellen, Persoonsgegevens zwart maken                                                    |
 | In de PDF-editor       | Watermerk & kop-/voettekst, Pagina's bijsnijden, Bewerken, ondertekenen, zwart maken                                                                             |
 
 De kaarten onder **In de PDF-editor** openen de gekozen PDF in een editortabblad. Kies daar de opdracht op het lint.
@@ -25,7 +25,7 @@ De kaarten onder **In de PDF-editor** openen de gekozen PDF in een editortabblad
 ## Goed om te weten
 
 - U kunt een bronbestand of een geopend bestand met niet-opgeslagen wijzigingen niet overschrijven.
-- U kunt bestanden rechtstreeks in het venster slepen en neerzetten. Hulpmiddelen voor één PDF ondersteunen ook **Batchmodus** om meerdere PDF’s in één uitvoermap te verwerken (behalve PDF splitsen).
+- U kunt bestanden rechtstreeks in het venster slepen en neerzetten. Hulpmiddelen voor één PDF ondersteunen ook **Batchmodus** om meerdere PDF’s in één uitvoermap te verwerken (behalve PDF splitsen en Persoonsgegevens zwart maken).
 - Voegt u een met wachtwoord beveiligde PDF toe, vul het wachtwoord dan direct in om een onversleutelde kopie voor deze taak te ontgrendelen. Een bestand waarvan u het wachtwoord niet kent kan niet worden geopend.
 - **Kleiner maken** toont de ruimteverdeling (afbeeldingen, lettertypen, streams, metagegevens) en ondersteunt voorinstellingen, doelgrootte, grijstinten, weboptimalisatie en het verwijderen van metagegevens.
 - **Pagina’s ordenen** laat u pagina’s via miniaturen herschikken, draaien, dupliceren, verwijderen of lege pagina’s invoegen, en pagina’s uit meerdere PDF’s combineren.
@@ -35,6 +35,18 @@ De kaarten onder **In de PDF-editor** openen de gekozen PDF in een editortabblad
 - **Lege pagina’s verwijderen** toont alleen kandidaten. Alleen aangevinkte pagina’s worden verwijderd, en een pagina met ook maar één teken is nooit kandidaat.
 - **Aantekeningen verwijderen** behoudt formuliervelden en verwijdert links alleen wanneer u die aanvinkt. De inhoud van verwijderde opmerkingen blijft niet achter in het nieuwe bestand.
 - **PDF splitsen** splitst op eigen bereiken (desgewenst samengevoegd), pagina-aantal, bladwijzers of maximale bestandsgrootte, met naamgeving en optionele submap.
+
+## Persoonsgegevens zoeken en zwart maken
+
+**Persoonsgegevens zwart maken** zoekt persoonsgegevens in PDF’s met een tekstlaag, laat u elke vondst nakijken en schrijft daarna een zwartgemaakt PDF en een tekstbestand met pseudoniemen. Het werkt alleen op deze pc en gebruikt geen AI of netwerk.
+
+- Kies de soorten en de mate van overeenkomst. Zet namen die zonder label voorkomen, zoals in een paginakop, eerst in **Namen om zwart te maken**.
+- Koreaanse namen uit de lijst worden ook zonder achternaam gevonden en wanneer een regeleinde of spaties ze splitsen. Namen die ook gewone woorden zijn, zoals 지원 of 하늘, staan niet aangevinkt in de lijst met de tekst eromheen, zodat u kunt beslissen. Een voornaam van één lettergreep wordt niet apart gezocht.
+- Het hulpmiddel bewerkt één pdf tegelijk. **Zoeken** gaat elke pagina van het bestand langs; klik op **Nieuwe taak** voordat u een ander bestand toevoegt.
+- De controletabel toont pagina, soort, waarde en een opmerking. Namen en adressen zijn gemarkeerd als **Na te kijken**. **Waarde tonen** toont één waarde en **Deze waarde helemaal** vinkt elke plek met die waarde aan of uit.
+- Niets wordt vanzelf zwart gemaakt: alleen wat aangevinkt blijft, wordt verwijderd. Met **Meer markeren** sleept u een rechthoek over wat het zoeken heeft gemist.
+- Het zwartgemaakte PDF kan niet worden teruggedraaid, en het tekstbestand vervangt elke waarde door een markering zoals `{{성명1}}`. De koppeltabel blijft in het geheugen tot u op **Koppeltabel opslaan** drukt en wordt nooit naast de resultaten geschreven.
+- Ook documentinformatie, bladwijzers en bijlagen worden opgeschoond, en het resultaat wordt vóór het opslaan gecontroleerd. Een pagina die alleen een afbeelding is, kan niet worden doorzocht; het gereedschap zegt dat in plaats van het resultaat schoon te noemen.
 
 ## Probeer het voor
 

@@ -9,6 +9,10 @@ export interface HomeRenameSheetProps {
   readonly open: boolean
   /** Current file name, extension included. */
   readonly name: string
+  /** A folder's name has no extension: it is edited whole. */
+  readonly folder?: boolean
+  /** A line under the field on what the new name does. */
+  readonly hint?: string
   readonly onClose: () => void
   /**
    * Renames to `newBaseName` (the extension stays). Resolve when done (the caller closes the
@@ -21,14 +25,22 @@ export interface HomeRenameSheetProps {
  * Rename sheet (spec 3.6): edits the base name only and shows the extension read-only. Empty names
  * and names with `/` or `\` are refused here; the backend's refusals come back by messageKey.
  */
-export function HomeRenameSheet({ open, name, onClose, onRename }: HomeRenameSheetProps) {
+export function HomeRenameSheet({
+  open,
+  name,
+  folder = false,
+  hint,
+  onClose,
+  onRename,
+}: HomeRenameSheetProps) {
   const { t } = useMobileLocale()
-  const { base, ext } = splitFileName(name)
+  const { base, ext } = folder ? { base: name, ext: '' } : splitFileName(name)
   const [value, setValue] = useState(base)
   const [errorKey, setErrorKey] = useState<MobileStringKey | null>(null)
   const [pending, setPending] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const errorId = useId()
+  const hintId = useId()
 
   useEffect(() => {
     if (!open) return
@@ -79,7 +91,7 @@ export function HomeRenameSheet({ open, name, onClose, onRename }: HomeRenameShe
             data-testid="home-act-rename-input"
             aria-label={t('homeActNewName')}
             aria-invalid={errorKey !== null}
-            aria-describedby={errorKey ? errorId : undefined}
+            aria-describedby={errorKey ? errorId : hint ? hintId : undefined}
             value={value}
             onChange={(event) => {
               setValue(event.target.value)
@@ -95,6 +107,11 @@ export function HomeRenameSheet({ open, name, onClose, onRename }: HomeRenameShe
             </span>
           )}
         </div>
+        {hint && !errorKey && (
+          <p id={hintId} className="home-act-form-hint" data-testid="home-act-rename-hint">
+            {hint}
+          </p>
+        )}
         {errorKey && (
           <p
             id={errorId}

@@ -30,7 +30,8 @@ permissions:
 jobs:
   ios-testflight:
     runs-on: ${{ inputs.runner || 'macos-latest' }}
-    timeout-minutes: 90
+    # Close to 90 on an Intel Mac since the voice notes are in (2026-12-22).
+    timeout-minutes: 150
     env:
       # The mobile Vite bundle exceeds Node's default heap cap on macOS runners.
       NODE_OPTIONS: --max-old-space-size=6144
@@ -87,6 +88,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # A Mac has the same two spellings of one folder (/var, /private/var) as a real iPhone; the
+      # Simulator does not, so this is the only run that sees a path refused for its spelling.
+      - name: Check the app folder rule
+        working-directory: apps/mobile/src-tauri/plugins/tauri-plugin-ieum-mobile/ios
+        run: |
+          swiftc Sources/AppLocalPath.swift Checks/main.swift -o "$RUNNER_TEMP/app-local-path-check"
+          "$RUNNER_TEMP/app-local-path-check"
+          swiftc Sources/CopyLoop.swift Sources/RunningCopies.swift Checks/copies/main.swift -o "$RUNNER_TEMP/copy-check"
+          "$RUNNER_TEMP/copy-check"
+
       - name: Setup Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -126,8 +137,11 @@ jobs:
           IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+          # puts Google Drive in the app (docs/operations.md, decision 0288)
+          IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID: ${{ secrets.IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID }}
         run: |
           set -euo pipefail
+          [ -n "${IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID:-}" ] || echo "::warning::IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID is not set; this build ships without Google Drive"
           # CFBundleVersion must rise with every upload; the marketing version stays in tauri.conf.json.
           config="{\"build\":{\"beforeBuildCommand\":\"\"},\"bundle\":{\"iOS\":{\"bundleVersion\":\"$GITHUB_RUN_NUMBER\"}}}"
           npx --yes @tauri-apps/cli@2 ios build \
@@ -163,6 +177,12 @@ jobs:
           test "$bundle_id" = "com.ieumoffice.mobile"
           test "$build" = "$GITHUB_RUN_NUMBER"
           test -f "$app/PrivacyInfo.xcprivacy"
+          # More than three do not fit, and older linkers say nothing (src-tauri/apple_prelink.rs).
+          program="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          routines="$(xcrun llvm-objdump --macho --unwind-info "$program" | awk '/Number of personality functions/ { print $NF }')"
+          echo "program: $(stat -f %z "$program") bytes, personality routines: $routines"
+          test -n "$routines"
+          test "$((routines))" -le 3
           codesign -d --entitlements :- "$app" > "$work/entitlements.plist"
           debuggable="$(/usr/libexec/PlistBuddy -c 'Print :get-task-allow' "$work/entitlements.plist" 2>/dev/null || true)"
           if [ "$debuggable" = "true" ]; then

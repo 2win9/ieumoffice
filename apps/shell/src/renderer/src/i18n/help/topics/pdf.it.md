@@ -11,7 +11,7 @@ L'editor PDF ha cinque schede nella barra multifunzione: **Home / Annota / Modif
 - Rotazione: per singola pagina o per tutte dal menu Pagine; le rotazioni vengono riscritte al salvataggio.
 - Ricerca: ctrl+F a testo completo con tutte le occorrenze evidenziate.
 - Sostituisci: fare clic sulla freccia a sinistra della barra di ricerca o premere ctrl+H per aprire la riga di sostituzione. **Sostituisci** cambia l’occorrenza corrente e **Sostituisci tutto** l’intero documento; basta un solo annullamento per tornare indietro. Se il nuovo testo ha una lunghezza diversa, il resto della riga si sposta, ma nulla va a capo. Il risultato indica le pagine in cui una riga può uscire dall’area di testo o coprire il testo vicino. Le parole nelle immagini scansionate non vengono sostituite.
-- PDF cifrati: una richiesta della password (in una piccola finestra separata) li apre; la password viene usata solo per questa sessione. Puoi modificare e salvare un documento così; il salvataggio mantiene la password. **Annota → Proteggi** imposta, cambia o rimuove la password e ciò che i lettori possono fare.
+- PDF cifrati: una richiesta della password (in una piccola finestra separata) li apre; la password viene usata solo per questa sessione. Puoi modificare e salvare un documento così; il salvataggio mantiene la password. Un PDF tradotto con **Traduci documento** mantiene la stessa password e le stesse restrizioni; i file Markdown ed EPUB non hanno password. **Annota → Proteggi** imposta, cambia o rimuove la password e ciò che i lettori possono fare.
 - Nella scheda **Visualizza**, scegli **Presenta** o premi F5 per iniziare a schermo intero dalla prima pagina. Ctrl+F5 inizia dalla pagina corrente. Usa Pag Su (Page Up) e Pag Giù (Page Down) per andare alla pagina precedente o successiva. Premi Esc per uscire.
 
 ## Selezione del testo e marcatura (Annota)
@@ -47,6 +47,16 @@ Strumenti di disegno: **inchiostro, rettangolo, ellisse, linea, freccia, nota**,
   3. Fai clic su **Applica oscuramenti** e conferma — il risultato è una copia di lavoro in cui il testo e le immagini coperti vengono rimossi fisicamente (non semplicemente coperti) e l'operazione non è annullabile; il documento originale resta intatto.
 
   Hai sbagliato? Il pulsante cancella contrassegni elimina i segni attuali, così puoi ridisegnare.
+
+## Penna e scrittura a mano (Annota)
+
+La scheda Annota ha quattro strumenti per scrivere a mano: **Penna ▾**, **Evidenziatore a mano**, **Casella di testo di annotazione** e **Gomma**. La penna e le impostazioni scelte restano su questo PC, e ciò che scrivi entra nel file al salvataggio.
+
+- **Penna**: da ▾ scegli **Stilografica** o **Biro**, lo spessore e il colore. La stilografica cambia spessore con la pressione su una tavoletta grafica; la biro scrive sempre con lo stesso spessore.
+- **Evidenziatore a mano**: traccia a mano una linea trasparente non legata al testo. Fermati un attimo alla fine per renderla dritta. Con il clic destro scegli colore e spessore.
+- **Casella di testo di annotazione**: fai clic sulla pagina per posizionare una casella e scrivi. Puoi scegliere carattere, dimensione, colore del testo e grassetto. Trascinala per spostarla, trascina il bordo destro per cambiarne la larghezza e fai doppio clic per modificare il testo. Le altre app PDF la mostrano come annotazione e il testo del documento non cambia. È uno strumento diverso da **Aggiungi testo**, che inserisce testo nel documento. Una casella con risposte si può solo spostare o eliminare. Se un'altra app modifica una casella e la ridisegna con il proprio carattere, il testo in alfabeti non latini, come il coreano o il cinese, può diventare illeggibile.
+- **Gomma**: toglie per intero i tratti che tocca, anche scrittura, forme ed evidenziazioni già salvate nel file. Non cancella mai le firme e salta le evidenziazioni con una nota; fai clic su di esse per eliminarle.
+- Se cancelli solo alcuni tratti di una scrittura fatta in un'altra app, il resto viene ridisegnato nel modo di questa app e può sembrare un po' diverso.
 
 ## Post-it e fili di commenti
 

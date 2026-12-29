@@ -3,6 +3,7 @@ import type { AiChangeLine } from '@genoffice/ui'
 import type { AgentSkill } from '@genoffice/agent-core'
 import type { Lang, Params } from '@genoffice/i18n'
 import type { ActiveDocState } from '@genoffice/mobile-bridge/session-state'
+import type { HeldPdf } from '@genoffice/mobile-bridge/print'
 import type { DocumentJumpTarget } from '@genoffice/mobile-bridge/search'
 import type {
   MobileClient,
@@ -58,6 +59,10 @@ export interface EditorOpenRequest {
   readonly isUntitled: boolean
   readonly lang?: Lang
   readonly recoveryBytesBase64?: string
+  /** The same as `recoveryBytesBase64` without the encoding; only the PDF editor reads it. */
+  readonly recoveryBytes?: Uint8Array
+  /** What was done to `recoveryBytes` and not saved, for a copy that keeps the two apart. */
+  readonly recoveryEdits?: Uint8Array
   readonly initialLocation?: DocumentJumpTarget
 }
 
@@ -82,6 +87,12 @@ export interface EditorPdfExportOptions {
   onProgress?(done: number, total: number): void
 }
 
+/** A non-fatal thing to say about a made PDF (glyphs drawn with a stand-in, what it leaves out). */
+export interface PdfNotice {
+  readonly key: MobileStringKey
+  readonly params?: Readonly<Record<string, string | number>>
+}
+
 /** PDF output produced by an editor for native printing or PDF sharing. */
 export type EditorPdfExportResult =
   | {
@@ -90,6 +101,13 @@ export type EditorPdfExportResult =
       readonly fileName: string
       /** Optional non-fatal notice shown after export (e.g. missing glyphs). */
       readonly noticeKey?: MobileStringKey
+    }
+  | {
+      /** Written to a file on the device while it was made; whoever gets it closes it. */
+      readonly kind: 'file'
+      readonly file: HeldPdf
+      readonly fileName: string
+      readonly notices?: readonly PdfNotice[]
     }
   | {
       /** Unmodified PDF session: Rust copies and prints directly from the original URI. */
@@ -133,10 +151,14 @@ export interface EditorDocument {
    * document opened with a password: nothing of it is written outside the document.
    */
   readonly keepsAiChat?: boolean
+  /** Absent: the panel offers what suits any text. */
+  readonly aiStart?: EditorAiStart
   /** Links to places of this document in the AI's answers, when it can go to them. */
   readonly aiLinks?: EditorAiLinks
   /** Created once per document; renders EditorShell with `frame` plus its own bars and sheets. */
   readonly Workspace: ComponentType<EditorWorkspaceProps>
+  /** true: opens to be looked at also when it is new, as a recording is made before it is edited. */
+  readonly opensInView?: boolean
   /** false: this document is read-only even though its kind can edit. */
   readonly editable?: boolean
   /** false: the AI entry points stay hidden for this document (e.g. a file opened with a password). */
@@ -178,6 +200,8 @@ export interface EditorHost {
   dismissToast?(id: string): void
   /** Content changed (every keystroke, AI edit, undo): App restarts the 2 s recovery timer. */
   contentChanged(): void
+  /** A recovery copy is due although the person has not paused. */
+  wantRecovery?(): void
   refreshHome(): Promise<void>
   openSession(session: MobileDocSession): Promise<void>
   /** Closes a lost document and opens it again; home when a copy there has to be decided on. */
@@ -193,6 +217,18 @@ export interface EditorAiLinks {
   readonly scheme: string
   /** Shows the place; false when the document has no such place. */
   follow(href: string): boolean
+}
+
+/** What the AI panel offers before the first message, in place of the requests for any text. */
+export interface EditorAiStart {
+  /** An id, what the button says, and what is sent for it. */
+  readonly requests: readonly (readonly [
+    id: string,
+    label: MobileStringKey,
+    prompt: MobileStringKey,
+  ])[]
+  /** What the person should know about what is sent. */
+  lines(): readonly MobileStringKey[]
 }
 
 /** The part of the document a message is about. */

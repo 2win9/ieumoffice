@@ -42,7 +42,7 @@ export const ar = {
   splitColsDec: 'تقليل الأعمدة',
   splitColsInc: 'زيادة الأعمدة',
   splitEqualHeight: 'تقسيم ارتفاعات الصفوف بالتساوي',
-  splitMergeFirst: 'دمج الخلية قبل التقسيم',
+  splitMergeFirst: 'دمج الخلايا قبل التقسيم',
   splitApply: 'تقسيم',
   menuLabel: 'إجراءات الخلايا المحددة',
   menuMerge: 'دمج',

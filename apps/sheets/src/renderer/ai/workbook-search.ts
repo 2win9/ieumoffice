@@ -9,6 +9,7 @@
 import { formatAddress, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
 import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { readLiveWorksheetCells } from '../demo-sync'
+import { loadedSheet } from '../loaded-cells'
 import { findSheetCellsInFile, sidecarFindAvailable } from '../sidecar-find'
 import { ensureLazyRangeLoaded, readSheetRangeMapped } from '../univer-sync'
 import type { LazyWorkbookState } from '../univer-state'
@@ -238,6 +239,15 @@ async function findInLazyWorkbook(
   for (const worksheet of targets) {
     const sheetId = worksheet.getSheetId()
     const sheetName = worksheet.getSheetName()
+    const loaded = loadedSheet(state, worksheet)
+    if (loaded) {
+      for await (const { row, column, value, formula } of loaded.cells()) {
+        if (!test(value, formula)) continue
+        if (!push({ sheetName, address: formatAddress(row, column), value, formula })) break
+      }
+      if (truncated) break
+      continue
+    }
     // Session edits first: they shadow file cells at the same coordinates
     const journal = state.editJournal.cells.get(sheetId)
     const shadowed = new Set<string>()

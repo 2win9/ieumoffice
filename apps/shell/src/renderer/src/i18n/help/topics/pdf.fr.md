@@ -11,7 +11,7 @@ L’éditeur PDF a cinq onglets de ruban : **Accueil / Annoter / Édition / Page
 - Rotation : page par page ou pour toutes les pages depuis le menu Pages ; les rotations sont réécrites à l’enregistrement.
 - Recherche : ctrl+F en texte intégral, toutes les occurrences sont mises en évidence.
 - Remplacer : cliquez sur la flèche à gauche de la barre de recherche, ou appuyez sur ctrl+H, pour ouvrir la ligne de remplacement. **Remplacer** modifie l’occurrence en cours et **Remplacer tout** tout le document ; une seule annulation suffit pour revenir en arrière. Si le nouveau texte n’a pas la même longueur, la suite de la ligne se décale, mais rien ne passe à la ligne suivante. Le résultat indique les pages où une ligne peut dépasser la zone de texte ou recouvrir le texte voisin. Les mots contenus dans des images numérisées ne sont pas remplacés.
-- PDF chiffrés : une demande de mot de passe (dans sa propre petite fenêtre) permet de les ouvrir ; le mot de passe ne sert que pour cette session. Vous pouvez modifier et enregistrer un tel document ; l’enregistrement conserve son mot de passe. **Annoter → Protéger** définit, change ou retire le mot de passe et ce que les lecteurs peuvent faire.
+- PDF chiffrés : une demande de mot de passe (dans sa propre petite fenêtre) permet de les ouvrir ; le mot de passe ne sert que pour cette session. Vous pouvez modifier et enregistrer un tel document ; l’enregistrement conserve son mot de passe. Un PDF traduit avec **Traduire le document** garde le même mot de passe et les mêmes restrictions ; les fichiers Markdown et EPUB n’ont pas de mot de passe. **Annoter → Protéger** définit, change ou retire le mot de passe et ce que les lecteurs peuvent faire.
 - Dans l’onglet **Affichage**, choisissez **Présenter** ou appuyez sur F5 pour commencer en plein écran à la première page. Ctrl+F5 démarre à la page actuelle. Utilisez Page précédente (Page Up) et Page suivante (Page Down) pour changer de page. Appuyez sur Esc pour quitter.
 
 ## Sélection de texte et marquage (Annoter)
@@ -47,6 +47,16 @@ Outils de dessin : **Dessin, Rectangle, Ellipse, Ligne, Flèche, Note**, plus le
   3. Cliquez sur **Appliquer le caviardage** et confirmez — le résultat est une copie de travail où le texte et les images couverts sont physiquement supprimés (et non masqués), et cela est irréversible ; le document d’origine reste intact.
 
   Une erreur ? Le bouton effacer les marques supprime les marques actuelles pour vous permettre de redessiner.
+
+## Stylo et écriture manuscrite (Annoter)
+
+L’onglet Annoter propose quatre outils pour écrire à la main : **Stylo ▾**, **Surligneur libre**, **Zone de texte d’annotation** et **Gomme**. Le stylo et les réglages choisis restent sur ce PC, et ce que vous écrivez entre dans le fichier à l’enregistrement.
+
+- **Stylo** : choisissez **Stylo-plume** ou **Stylo à bille**, l’épaisseur et la couleur dans ▾. Le stylo-plume s’épaissit ou s’affine selon la pression sur une tablette graphique ; le stylo à bille garde toujours la même épaisseur.
+- **Surligneur libre** : trace à main levée un trait transparent, indépendant du texte. Marquez une pause à la fin pour obtenir un trait droit. Un clic droit choisit la couleur et l’épaisseur.
+- **Zone de texte d’annotation** : cliquez sur la page pour placer une zone et tapez. Vous pouvez choisir la police, la taille, la couleur du texte et le gras. Faites-la glisser pour la déplacer, tirez son bord droit pour changer sa largeur et double-cliquez pour modifier le texte. Les autres applications PDF l’affichent comme une annotation, et le texte du document ne change pas. C’est un outil distinct de **Ajouter du texte**, qui met du texte dans le document. Une zone qui a des réponses peut seulement être déplacée ou supprimée. Si une autre application modifie une zone et la redessine avec sa propre police, le texte dans un alphabet non latin, comme le coréen ou le chinois, peut devenir illisible.
+- **Gomme** : efface en entier les traits qu’elle touche, y compris l’écriture, les formes et les surlignages déjà enregistrés dans le fichier. Elle n’efface jamais les signatures et ignore les surlignages qui portent une note ; cliquez dessus pour les supprimer.
+- Si vous n’effacez que certains traits d’une écriture faite dans une autre application, le reste est redessiné à la manière de cette application et peut paraître un peu différent.
 
 ## Pense-bêtes et fils de commentaires
 

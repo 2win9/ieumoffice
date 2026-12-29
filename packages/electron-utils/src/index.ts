@@ -263,6 +263,7 @@ export {
   recordDiskState,
   setOpenPathProbe,
   shouldDeferAutoSave,
+  splitCopyGuard,
   type SaveConflictOptions,
   type SaveDiskState,
 } from './save-conflict'
@@ -289,3 +290,10 @@ export type {
 } from './version-timeline-channels'
 export { GENERATE_EDITOR_CHANNELS } from './generate-editor-channels'
 export type { GenerateEditorBridge, GenerateEditorOpenResult } from './generate-editor-channels'
+export {
+  captureScreenSource,
+  listScreenSources,
+  type ScreenCapture,
+  type ScreenSource,
+  type ScreenSourcesList,
+} from './screen-capture'

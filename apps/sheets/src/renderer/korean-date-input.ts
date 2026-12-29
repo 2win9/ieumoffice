@@ -37,7 +37,8 @@ import { getLang } from './i18n/locale'
 import type { UniverRuntime } from './univer-state'
 
 const HANGUL_WEEKDAY = '(?:일|월|화|수|목|금|토)'
-const WEEKDAY_SUFFIX = `(?:\\s*\\(?\\s*${HANGUL_WEEKDAY}(?:요일)?\\s*\\)?)?`
+const WEEKDAY = `${HANGUL_WEEKDAY}(?:요일)?`
+const WEEKDAY_SUFFIX = `(?:\\s*(?:${WEEKDAY}|\\(\\s*${WEEKDAY}\\s*\\)))?`
 const FULL_DATE = new RegExp(
   `^(\\d{4})\\s*년\\s*(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일${WEEKDAY_SUFFIX}$`,
 )
@@ -77,7 +78,15 @@ function parseParts(text: string, today: Date): KoreanDateParts | null {
 
 /// Applies to the app's Korean UI only; other languages keep Univer's input
 /// behavior. The returned handle belongs in the tab's cleanup list.
-export function installKoreanDateInput(runtime: UniverRuntime): { dispose(): void } {
+///
+/// `epochOffset` gives the days to take off the parser's 1900-system serial
+/// for the active workbook (1462 in a 1904-system one). The caller supplies
+/// it so this file, which the mobile app shares, does not pull the number
+/// format code and what it imports into that app.
+export function installKoreanDateInput(
+  runtime: UniverRuntime,
+  epochOffset?: () => number,
+): { dispose(): void } {
   const injector = runtime.univer.__getInjector()
   const instances = injector.get(IUniverInstanceService)
   const numfmtService = injector.get(INumfmtService)
@@ -91,6 +100,9 @@ export function installKoreanDateInput(runtime: UniverRuntime): { dispose(): voi
       const workbook = instances.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET)
       const worksheet = workbook?.getSheetBySheetId(params.subUnitId)
       if (!worksheet) return none
+      // The parser returns 1900-system serials, but the model and saved file
+      // retain the active workbook's epoch (the display adds this offset back).
+      const dateOffset = epochOffset?.() ?? 0
 
       const converted: IObjectMatrixPrimitiveType<ICellData> = {}
       const formatCells: { row: number; col: number; pattern: string }[] = []
@@ -113,7 +125,7 @@ export function installKoreanDateInput(runtime: UniverRuntime): { dispose(): voi
           const serial = parseKoreanDateText(cell.v)
           if (serial === null) continue
           converted[rowIndex] ??= {}
-          converted[rowIndex][colIndex] = { v: serial, t: CellValueType.NUMBER }
+          converted[rowIndex][colIndex] = { v: serial - dateOffset, t: CellValueType.NUMBER }
           convertedAny = true
           // Keep an explicit number format the user already chose; General
           // (or no format) gets the same short date Excel applies on input.

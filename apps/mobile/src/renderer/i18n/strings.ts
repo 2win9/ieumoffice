@@ -24,6 +24,7 @@ import { zhTW } from './zh-TW'
 import { aiStrings } from './ai'
 import { docSearchStrings } from './docSearch'
 import { docxStrings } from './docx'
+import { driveStrings } from './drive'
 import { homeStrings } from './home'
 import { mindmapStrings } from './mindmap'
 import { pdfStrings } from './pdf'
@@ -31,7 +32,12 @@ import { pdfToolsStrings } from './pdfTools'
 import { readersStrings } from './readers'
 import { scanStrings } from './scan'
 import { sheetsStrings } from './sheets'
+import { voiceStrings as wordsOfVoiceNotes } from './voice'
 import { webStrings } from './web'
+import { hasVoiceNotes } from '../editors/voice/released'
+
+/** Nothing in a build without voice notes, which then leaves all their words out of the app. */
+const voiceStrings = hasVoiceNotes ? wordsOfVoiceNotes : ({} as typeof wordsOfVoiceNotes)
 
 // Each language is the base dictionary followed by the per-track bundles
 // (see the index.ts of each bundle folder for its owner and key prefix).
@@ -44,11 +50,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.zh,
     ...readersStrings.zh,
     ...homeStrings.zh,
+    ...driveStrings.zh,
     ...aiStrings.zh,
     ...docxStrings.zh,
     ...mindmapStrings.zh,
     ...scanStrings.zh,
     ...docSearchStrings.zh,
+    ...voiceStrings.zh,
   },
   en: {
     ...en,
@@ -58,11 +66,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.en,
     ...readersStrings.en,
     ...homeStrings.en,
+    ...driveStrings.en,
     ...aiStrings.en,
     ...docxStrings.en,
     ...mindmapStrings.en,
     ...scanStrings.en,
     ...docSearchStrings.en,
+    ...voiceStrings.en,
   },
   ja: {
     ...ja,
@@ -72,11 +82,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.ja,
     ...readersStrings.ja,
     ...homeStrings.ja,
+    ...driveStrings.ja,
     ...aiStrings.ja,
     ...docxStrings.ja,
     ...mindmapStrings.ja,
     ...scanStrings.ja,
     ...docSearchStrings.ja,
+    ...voiceStrings.ja,
   },
   ko: {
     ...ko,
@@ -86,11 +98,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.ko,
     ...readersStrings.ko,
     ...homeStrings.ko,
+    ...driveStrings.ko,
     ...aiStrings.ko,
     ...docxStrings.ko,
     ...mindmapStrings.ko,
     ...scanStrings.ko,
     ...docSearchStrings.ko,
+    ...voiceStrings.ko,
   },
   fr: {
     ...fr,
@@ -100,11 +114,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.fr,
     ...readersStrings.fr,
     ...homeStrings.fr,
+    ...driveStrings.fr,
     ...aiStrings.fr,
     ...docxStrings.fr,
     ...mindmapStrings.fr,
     ...scanStrings.fr,
     ...docSearchStrings.fr,
+    ...voiceStrings.fr,
   },
   de: {
     ...de,
@@ -114,11 +130,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.de,
     ...readersStrings.de,
     ...homeStrings.de,
+    ...driveStrings.de,
     ...aiStrings.de,
     ...docxStrings.de,
     ...mindmapStrings.de,
     ...scanStrings.de,
     ...docSearchStrings.de,
+    ...voiceStrings.de,
   },
   es: {
     ...es,
@@ -128,11 +146,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.es,
     ...readersStrings.es,
     ...homeStrings.es,
+    ...driveStrings.es,
     ...aiStrings.es,
     ...docxStrings.es,
     ...mindmapStrings.es,
     ...scanStrings.es,
     ...docSearchStrings.es,
+    ...voiceStrings.es,
   },
   th: {
     ...th,
@@ -142,11 +162,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.th,
     ...readersStrings.th,
     ...homeStrings.th,
+    ...driveStrings.th,
     ...aiStrings.th,
     ...docxStrings.th,
     ...mindmapStrings.th,
     ...scanStrings.th,
     ...docSearchStrings.th,
+    ...voiceStrings.th,
   },
   id: {
     ...id,
@@ -156,11 +178,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.id,
     ...readersStrings.id,
     ...homeStrings.id,
+    ...driveStrings.id,
     ...aiStrings.id,
     ...docxStrings.id,
     ...mindmapStrings.id,
     ...scanStrings.id,
     ...docSearchStrings.id,
+    ...voiceStrings.id,
   },
   ru: {
     ...ru,
@@ -170,11 +194,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.ru,
     ...readersStrings.ru,
     ...homeStrings.ru,
+    ...driveStrings.ru,
     ...aiStrings.ru,
     ...docxStrings.ru,
     ...mindmapStrings.ru,
     ...scanStrings.ru,
     ...docSearchStrings.ru,
+    ...voiceStrings.ru,
   },
   ar: {
     ...ar,
@@ -184,11 +210,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.ar,
     ...readersStrings.ar,
     ...homeStrings.ar,
+    ...driveStrings.ar,
     ...aiStrings.ar,
     ...docxStrings.ar,
     ...mindmapStrings.ar,
     ...scanStrings.ar,
     ...docSearchStrings.ar,
+    ...voiceStrings.ar,
   },
   pt: {
     ...pt,
@@ -198,11 +226,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.pt,
     ...readersStrings.pt,
     ...homeStrings.pt,
+    ...driveStrings.pt,
     ...aiStrings.pt,
     ...docxStrings.pt,
     ...mindmapStrings.pt,
     ...scanStrings.pt,
     ...docSearchStrings.pt,
+    ...voiceStrings.pt,
   },
   it: {
     ...it,
@@ -212,11 +242,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.it,
     ...readersStrings.it,
     ...homeStrings.it,
+    ...driveStrings.it,
     ...aiStrings.it,
     ...docxStrings.it,
     ...mindmapStrings.it,
     ...scanStrings.it,
     ...docSearchStrings.it,
+    ...voiceStrings.it,
   },
   pl: {
     ...pl,
@@ -226,11 +258,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.pl,
     ...readersStrings.pl,
     ...homeStrings.pl,
+    ...driveStrings.pl,
     ...aiStrings.pl,
     ...docxStrings.pl,
     ...mindmapStrings.pl,
     ...scanStrings.pl,
     ...docSearchStrings.pl,
+    ...voiceStrings.pl,
   },
   cs: {
     ...cs,
@@ -240,11 +274,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.cs,
     ...readersStrings.cs,
     ...homeStrings.cs,
+    ...driveStrings.cs,
     ...aiStrings.cs,
     ...docxStrings.cs,
     ...mindmapStrings.cs,
     ...scanStrings.cs,
     ...docSearchStrings.cs,
+    ...voiceStrings.cs,
   },
   nl: {
     ...nl,
@@ -254,11 +290,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.nl,
     ...readersStrings.nl,
     ...homeStrings.nl,
+    ...driveStrings.nl,
     ...aiStrings.nl,
     ...docxStrings.nl,
     ...mindmapStrings.nl,
     ...scanStrings.nl,
     ...docSearchStrings.nl,
+    ...voiceStrings.nl,
   },
   ms: {
     ...ms,
@@ -268,11 +306,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.ms,
     ...readersStrings.ms,
     ...homeStrings.ms,
+    ...driveStrings.ms,
     ...aiStrings.ms,
     ...docxStrings.ms,
     ...mindmapStrings.ms,
     ...scanStrings.ms,
     ...docSearchStrings.ms,
+    ...voiceStrings.ms,
   },
   he: {
     ...he,
@@ -282,11 +322,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.he,
     ...readersStrings.he,
     ...homeStrings.he,
+    ...driveStrings.he,
     ...aiStrings.he,
     ...docxStrings.he,
     ...mindmapStrings.he,
     ...scanStrings.he,
     ...docSearchStrings.he,
+    ...voiceStrings.he,
   },
   hi: {
     ...hi,
@@ -296,11 +338,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.hi,
     ...readersStrings.hi,
     ...homeStrings.hi,
+    ...driveStrings.hi,
     ...aiStrings.hi,
     ...docxStrings.hi,
     ...mindmapStrings.hi,
     ...scanStrings.hi,
     ...docSearchStrings.hi,
+    ...voiceStrings.hi,
   },
   'zh-TW': {
     ...zhTW,
@@ -310,11 +354,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings['zh-TW'],
     ...readersStrings['zh-TW'],
     ...homeStrings['zh-TW'],
+    ...driveStrings['zh-TW'],
     ...aiStrings['zh-TW'],
     ...docxStrings['zh-TW'],
     ...mindmapStrings['zh-TW'],
     ...scanStrings['zh-TW'],
     ...docSearchStrings['zh-TW'],
+    ...voiceStrings['zh-TW'],
   },
   vi: {
     ...vi,
@@ -324,11 +370,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.vi,
     ...readersStrings.vi,
     ...homeStrings.vi,
+    ...driveStrings.vi,
     ...aiStrings.vi,
     ...docxStrings.vi,
     ...mindmapStrings.vi,
     ...scanStrings.vi,
     ...docSearchStrings.vi,
+    ...voiceStrings.vi,
   },
   tr: {
     ...tr,
@@ -338,11 +386,13 @@ export const MOBILE_DICTS = defineStrings({
     ...webStrings.tr,
     ...readersStrings.tr,
     ...homeStrings.tr,
+    ...driveStrings.tr,
     ...aiStrings.tr,
     ...docxStrings.tr,
     ...mindmapStrings.tr,
     ...scanStrings.tr,
     ...docSearchStrings.tr,
+    ...voiceStrings.tr,
   },
 })
 

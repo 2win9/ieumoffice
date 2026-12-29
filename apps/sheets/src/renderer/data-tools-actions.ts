@@ -4,6 +4,7 @@
  * Extracted from App.tsx; the App component passes a DataToolsContext built
  * fresh per call so refs and state never go stale.
  */
+import { CellValueType } from '@univerjs/core'
 import { ILayoutService } from '@univerjs/preset-sheets-core'
 
 import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
@@ -11,9 +12,11 @@ import {
   decodeCsvBuffer,
   isNumericCell,
   parseCsv,
+  quotedTextFormula,
   resolveImportDelimiter,
 } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import type { AdvancedFilterColumn, AdvancedFilterCriteria } from './AdvancedFilterDialog'
+import { takesContent } from './cell-tiles'
 import {
   buildLabelMatrix,
   buildPositionMatrix,
@@ -24,6 +27,7 @@ import {
   type OutputCell,
 } from './consolidate'
 import { isSheetRemoved, journalSize, recordStructuralOp } from './edit-journal'
+import { growGridTo } from './grid-growth'
 import { clearOutline, toggleOutlineGroup, type OutlineAxis } from './outline-actions'
 import { groupLevelOps, outlineGroups } from './outline-model'
 import { resolveGoToRef, type GoToNameEntry } from './goto'
@@ -42,7 +46,9 @@ import {
   univerDefinedNames,
   revealCellBelowFreeze,
 } from './univer-sync'
-import type { LazyWorkbookState, UniverRuntime, UniverWorksheet } from './univer-state'
+import { effectiveSheetProtection } from './sheet-protection'
+import { type LazyWorkbookState, type UniverRuntime, type UniverWorksheet } from './univer-state'
+import { cellsIn, WIDE_CELLS, type WideEdits } from './wide-edits'
 import { applyAiTableAdd } from './workbook-ops'
 
 /** The App refs/state the data-tool actions need; built fresh per call. */
@@ -52,10 +58,13 @@ export interface DataToolsContext {
   setMessage: (message: string) => void
   setPendingEdits: (count: number) => void
   setAdvancedFilterColumns: (columns: readonly AdvancedFilterColumn[] | null) => void
+  wideEdits?: WideEdits | null
+  /** Edits that come from outside of a command: they wait for a save under way. */
+  runEdits?: (edits: () => void) => Promise<void>
 }
 
-/// Matches the paste ceiling in spirit: one setValues command, journaled and
-/// undoable; larger files should open as their own workbook instead.
+/// What one setValues command takes where wide edits cannot write: a workbook
+/// that is not all in the grid.
 const CSV_IMPORT_MAX_CELLS = 50_000
 
 /// Excel writes CSV in the system's legacy charset; the UI language is the
@@ -76,18 +85,56 @@ export function handleImportCsv(ctx: DataToolsContext): void {
   input.onchange = () => {
     const file = input.files?.[0]
     if (!file) return
-    if (file.size > 32 * 1024 * 1024) {
-      ctx.setMessage(t('appCsvTooLarge'))
-      return
-    }
+    const runEdits = ctx.runEdits ?? (async (edits: () => void) => edits())
     void file
       .arrayBuffer()
       .then((buffer) => {
-        importCsvText(ctx, decodeCsvBuffer(new Uint8Array(buffer), CSV_CHARSET_BY_LANG[getLang()]))
+        const text = decodeCsvBuffer(new Uint8Array(buffer), CSV_CHARSET_BY_LANG[getLang()])
+        return runEdits(() => importCsvText(ctx, text))
       })
-      .catch(() => ctx.setMessage(t('appCsvTooLarge')))
+      .catch(() => ctx.setMessage(t('appCsvImportFailed')))
   }
   input.click()
+}
+
+function canWriteWide({ univerRef, lazyWorkbookRef, wideEdits }: DataToolsContext): boolean {
+  const runtime = univerRef.current
+  const workbook = runtime?.univerAPI.getActiveWorkbook()
+  const sheet = workbook?.getActiveSheet()
+  if (!wideEdits || !runtime || !workbook || !sheet) return false
+  return takesContent(runtime, lazyWorkbookRef.current, workbook.getId(), sheet.getSheetId())
+}
+
+/// The rows as one step to undo; false: the sheet ends before they do.
+function writeWide(
+  { univerRef, wideEdits }: DataToolsContext,
+  runtime: UniverRuntime,
+  worksheet: UniverWorksheet,
+  rows: readonly (readonly string[])[],
+  { row, column, columns }: { row: number; column: number; columns: number },
+): boolean {
+  const sheetId = worksheet.getSheetId()
+  const span = {
+    startRow: row,
+    endRow: row + rows.length - 1,
+    startColumn: column,
+    endColumn: column + columns - 1,
+  }
+  if (!growGridTo(runtime, sheetId, span.endRow + 1, span.endColumn + 1)) return false
+  const cells = new Array<string | number | null>(cellsIn(span)).fill(null)
+  rows.forEach((line, down) =>
+    line.forEach((text, right) => {
+      if (text === '') return
+      const quoted = quotedTextFormula(text)
+      cells[down * columns + right] = quoted ?? (isNumericCell(text) ? Number(text) : text)
+    }),
+  )
+  const unitId = univerRef.current!.univerAPI.getActiveWorkbook()!.getId()
+  const values = { cells, width: columns, row: 0, column: 0 }
+  return wideEdits!.write(
+    { unitId, sheetId },
+    { areas: [span], contents: [{ ...span, value: null, values }], formats: [], rich: [] },
+  )
 }
 
 /// Exported for tests; the file picker above is its only caller.
@@ -96,7 +143,7 @@ export function importCsvText(ctx: DataToolsContext, text: string): void {
   const workbook = runtime?.univerAPI.getActiveWorkbook()
   const worksheet = workbook?.getActiveSheet()
   const range = workbook?.getActiveRange()
-  if (!worksheet || !range) {
+  if (!runtime || !worksheet || !range) {
     ctx.setMessage(t('appSelectCellFirst'))
     return
   }
@@ -107,23 +154,39 @@ export function importCsvText(ctx: DataToolsContext, text: string): void {
     ctx.setMessage(t('appCsvEmpty'))
     return
   }
-  if (rows.length * columns > CSV_IMPORT_MAX_CELLS) {
-    ctx.setMessage(t('appCsvTooLarge'))
-    return
-  }
-  const values = rows.map((row) =>
-    Array.from({ length: columns }, (_, index) => {
-      const cell = row[index] ?? ''
-      return isNumericCell(cell) ? { v: Number(cell) } : { v: cell }
-    }),
-  )
   const row = range.getRow()
   const column = range.getColumn()
-  try {
-    worksheet.getRange(row, column, rows.length, columns).setValues(values)
-  } catch (error: unknown) {
-    ctx.setMessage(error instanceof Error ? error.message : t('appCsvImportFailed'))
-    return
+  if (rows.length * columns >= WIDE_CELLS && canWriteWide(ctx)) {
+    if (!writeWide(ctx, runtime, worksheet, rows, { row, column, columns })) {
+      ctx.setMessage(t('appCsvTooLarge'))
+      return
+    }
+  } else {
+    if (rows.length * columns > CSV_IMPORT_MAX_CELLS) {
+      const state = ctx.lazyWorkbookRef.current
+      const guard = state && effectiveSheetProtection(state, worksheet.getSheetId())
+      ctx.setMessage(t(guard?.protected ? 'appProtectedCellBlocked' : 'appCsvTooLarge'))
+      return
+    }
+    const values = rows.map((row) =>
+      Array.from({ length: columns }, (_, index) => {
+        const cell = row[index] ?? ''
+        const quoted = quotedTextFormula(cell)
+        if (quoted !== null) return { v: quoted, t: CellValueType.STRING }
+        if (cell === '') return { v: null }
+        return isNumericCell(cell) ? { v: Number(cell) } : { v: cell }
+      }),
+    )
+    if (!growGridTo(runtime, worksheet.getSheetId(), row + rows.length, column + columns)) {
+      ctx.setMessage(t('appCsvTooLarge'))
+      return
+    }
+    try {
+      worksheet.getRange(row, column, rows.length, columns).setValues(values)
+    } catch (error: unknown) {
+      ctx.setMessage(error instanceof Error ? error.message : t('appCsvImportFailed'))
+      return
+    }
   }
   ctx.setMessage(
     t('appCsvImported', {
@@ -214,13 +277,30 @@ export function handleApplyFormula(ctx: DataToolsContext, formula: string): stri
   if (!workbook || !worksheet || !range) return t('appSelectCellFirst')
   const trimmed = formula.trim()
   if (!trimmed.startsWith('=')) return t('appFormulaStartsEquals')
-  // Count the parens outside literals only: a paren inside "..." or a quoted
-  // sheet name is text, so counting it rejected valid formulas such as
-  // =LEN("a)b"). Same blanking pass cf-formula-fold.ts uses before scanning.
-  const bare = trimmed.replace(/"(?:[^"]|"")*"/g, '""').replace(/'(?:[^']|'')*'!?/g, '')
-  const opens = (bare.match(/\(/g) ?? []).length
-  const closes = (bare.match(/\)/g) ?? []).length
-  if (opens !== closes) return t('appUnbalancedParens')
+  // Parentheses in strings, quoted sheet names and table headers are literal.
+  let depth = 0
+  let brackets = 0
+  let quote = ''
+  for (let i = 1; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]
+    if (quote) {
+      if (ch === quote) {
+        if (trimmed[i + 1] === quote) i += 1
+        else quote = ''
+      }
+    } else if (brackets > 0) {
+      if (ch === "'" && "[]'#@".includes(trimmed[i + 1] ?? '')) i += 1
+      else if (ch === '[') brackets += 1
+      else if (ch === ']') brackets -= 1
+    } else if (ch === '[') brackets = 1
+    else if (ch === '"' || ch === "'") quote = ch
+    else if (ch === '(') depth += 1
+    else if (ch === ')') {
+      if (depth === 0) return t('appUnbalancedParens')
+      depth -= 1
+    }
+  }
+  if (depth !== 0) return t('appUnbalancedParens')
   try {
     worksheet.getRange(range.getRow(), range.getColumn(), 1, 1).setValue({ f: trimmed })
   } catch (error: unknown) {
@@ -237,7 +317,7 @@ function definedNameFromLabel(label: string): string | null {
   const cleaned = label.trim().replace(/[^\p{L}\p{N}_.]/gu, '_')
   if (!cleaned || /^\.+$/.test(cleaned)) return null
   const named = /^[\p{L}_]/u.test(cleaned) ? cleaned : `_${cleaned}`
-  const cellLike = /^[A-Za-z]{1,3}\d+$/.test(named) || /^[Rr]\d*([Cc]\d*)?$/.test(named)
+  const cellLike = /^[A-Za-z]{1,3}\d+$/.test(named) || /^(?:[Rr]\d*([Cc]\d*)?|[Cc])$/.test(named)
   return cellLike ? `_${named}` : named
 }
 
@@ -692,7 +772,7 @@ export function handleFormatAsTable(ctx: DataToolsContext, style: string): void 
     }
   }
   try {
-    applyAiTableAdd(runtime, state, {
+    void applyAiTableAdd(runtime, state, {
       op: 'add_table',
       sheetId,
       range: `${columnLabel(startColumn)}${startRow + 1}:${columnLabel(endColumn)}${endRow + 1}`,

@@ -11,7 +11,7 @@ El editor de PDF tiene cinco pestañas en la cinta de opciones: **Inicio / Anota
 - Rotación: por página o de todas las páginas desde el menú Páginas; las rotaciones se vuelven a escribir al guardar.
 - Búsqueda: ctrl+F en texto completo, con todas las coincidencias resaltadas.
 - Reemplazar: haga clic en la flecha a la izquierda de la barra de búsqueda o pulse ctrl+H para abrir la fila de reemplazo. **Reemplazar** cambia la coincidencia actual y **Reemplazar todo**, el documento entero; basta con deshacer una vez. Si el texto nuevo tiene otra longitud, el resto de la línea se desplaza, pero nada pasa a la línea siguiente. El resultado indica las páginas en las que una línea puede salirse del área de texto o tapar el texto contiguo. Las palabras dentro de imágenes escaneadas no se reemplazan.
-- PDF cifrados: una solicitud de contraseña (en su propia ventana pequeña) los abre; la contraseña solo se usa en esta sesión. Puede editar y guardar un documento así; al guardar se conserva su contraseña. **Anotar → Proteger** establece, cambia o quita la contraseña y lo que pueden hacer los lectores.
+- PDF cifrados: una solicitud de contraseña (en su propia ventana pequeña) los abre; la contraseña solo se usa en esta sesión. Puede editar y guardar un documento así; al guardar se conserva su contraseña. Un PDF traducido con **Traducir documento** conserva la misma contraseña y las mismas restricciones; los archivos Markdown y EPUB no llevan contraseña. **Anotar → Proteger** establece, cambia o quita la contraseña y lo que pueden hacer los lectores.
 - En la pestaña **Vista**, elige **Presentar** o pulsa F5 para empezar desde la primera página a pantalla completa. Ctrl+F5 empieza en la página actual. Usa Re Pág (Page Up) y Av Pág (Page Down) para retroceder o avanzar una página. Pulsa Esc para salir.
 
 ## Selección de texto y marcado (Anotar)
@@ -47,6 +47,16 @@ Herramientas de dibujo: **Dibujar, Rectángulo, Elipse, Línea, Flecha, Nota**, 
   3. Haga clic en **Aplicar censura** y confirme: el resultado es una copia de trabajo en la que el texto y las imágenes cubiertos se han eliminado físicamente (no solo ocultos) y no se puede deshacer; el documento original queda intacto.
 
   ¿Se equivocó? El botón de borrar marcas elimina las marcas actuales para que pueda volver a dibujar.
+
+## Pluma y escritura a mano (Anotar)
+
+La pestaña Anotar tiene cuatro herramientas para escribir a mano: **Pluma ▾**, **Resaltador a mano**, **Cuadro de texto de anotación** y **Borrador**. La pluma y los ajustes elegidos se guardan en este PC, y lo que escribes entra en el archivo al guardar.
+
+- **Pluma**: en ▾ elige **Pluma estilográfica** o **Bolígrafo**, el grosor y el color. La estilográfica cambia de grosor según la presión sobre una tableta gráfica; el bolígrafo escribe siempre con el mismo grosor.
+- **Resaltador a mano**: traza a mano una línea translúcida que no sigue el texto. Haz una pausa al final para que quede recta. Con clic derecho eliges el color y el grosor.
+- **Cuadro de texto de anotación**: haz clic en la página para colocar un cuadro y escribe. Puedes elegir la fuente, el tamaño, el color del texto y la negrita. Arrástralo para moverlo, arrastra su borde derecho para cambiar el ancho y haz doble clic para editar el texto. Otras apps de PDF lo muestran como anotación y el texto del documento no cambia. Es una herramienta distinta de **Añadir texto**, que pone texto en el documento. Un cuadro con respuestas solo se puede mover o eliminar. Si otra app edita un cuadro y lo vuelve a dibujar con su propia fuente, el texto en alfabetos no latinos, como el coreano o el chino, puede verse ilegible.
+- **Borrador**: quita enteros los trazos que toca, también la escritura, las formas y los resaltados ya guardados en el archivo. Nunca borra firmas, y omite los resaltados que tienen una nota; haz clic en ellos para eliminarlos.
+- Si borras solo algunos trazos de una escritura hecha en otra app, el resto se vuelve a dibujar al modo de esta app y puede verse algo distinto.
 
 ## Notas adhesivas y cadenas de comentarios
 

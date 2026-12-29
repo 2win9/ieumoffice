@@ -640,6 +640,14 @@ function cellInlineObjectOffsets(doc, listId, { sec, para, path }, chars) {
     if (width === 1) continue
     const anchor = hasFields ? characterAt(stops[i]) : i
     if (!Number.isInteger(anchor) || anchor < 0 || anchor > chars.length) return null
+    // a character outside the basic plane (an emoji, a rare hanja) takes two places
+    if (
+      width === 2 &&
+      chars[anchor - 1]?.length === 2 &&
+      (!hasFields || characterAt(stops[i - 1]) < anchor)
+    ) {
+      continue
+    }
     if (
       width === 8 &&
       chars[anchor - 1] === '\t' &&
@@ -1347,6 +1355,20 @@ export function findMatches(doc, options = {}, deferTableDetails = false) {
     matches: result.matches,
     ...(result.unsupportedScopes.length > 0 ? { unsupportedScopes: result.unsupportedScopes } : {}),
   }
+}
+
+/**
+ * The captions (as the plugin lists them, each with its `paragraphs`) a query matches, under
+ * the same case, whole-word and regex rules as the document's text. None without a query or
+ * with a pattern that is not valid.
+ */
+export function captionsMatching(captions, options = {}) {
+  const query = typeof options?.query === 'string' ? options.query : ''
+  const matcher = compileQueryMatcher(query, Boolean(options?.caseSensitive), options?.regex)
+  if (!matcher.ok || matcher.mode === 'none') return []
+  const hit = (text) =>
+    matchTextHits(text, buildCodePointMap(text), matcher, Boolean(options?.wholeWord)).length > 0
+  return captions.filter((caption) => caption.paragraphs.some(hit) || hit(caption.text))
 }
 
 export function findMatchDetails(doc, matches, cache = {}) {

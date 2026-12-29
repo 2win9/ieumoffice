@@ -177,7 +177,9 @@ export const vi = {
     'AI trong ứng dụng này chạy bằng gói ChatGPT của bạn. Ngắt kết nối chỉ có tác dụng với ứng dụng này; các chương trình khác trên máy tính này vẫn giữ trạng thái đăng nhập.',
   actionContinueWithChatGpt: 'Tiếp tục với ChatGPT',
   actionManageUsage: 'Quản lý mức sử dụng',
-  browserPageDoneBody: 'Bạn có thể đóng thẻ này và quay lại ứng dụng.',
+  browserPageDoneTitle: 'Đang hoàn tất trong ứng dụng',
+  browserPageDoneBody:
+    'Hãy đóng thẻ này và quay lại ứng dụng. Ứng dụng sẽ hoàn tất kết nối và cho bạn biết kết quả.',
   browserPageFailedTitle: 'Không kết nối được',
   browserPageFailedBody: 'Hãy quay lại ứng dụng và thử lại.',
   cardOff: 'Đã tắt trong ứng dụng này',
@@ -198,6 +200,8 @@ export const vi = {
     'Đăng nhập vào chương trình Antigravity của Google bằng tài khoản Google để dùng gói Google AI của bạn.',
   antigravityCardNote:
     'Chạy trong bảng AI và chế độ Tác tử qua giao thức ACP chính thức của Antigravity CLI. Theo điều khoản của Google, nhân viên và nhà thầu của Google có thể xem nội dung trao đổi, và nội dung có thể được dùng để cải thiện sản phẩm Google, vì vậy đừng gửi tài liệu mật. Việc dùng để cải thiện được đặt trong cài đặt Antigravity. Chỉ dành cho người từ 18 tuổi trở lên. Khi chạy từ ứng dụng này, tín dụng AI không bị dùng sau khi hết hạn mức gói.',
+  copilotCardNote:
+    'Kết nối này đang được thử nghiệm. Chế độ “Tự động” không chọn kết nối này, nên hãy tự chọn nếu muốn dùng. Chỉ hoạt động trong bảng AI. Mỗi yêu cầu sẽ tiêu tốn tín dụng AI của gói Copilot, và gói miễn phí có thể nhanh chóng chạm giới hạn. Với gói cá nhân, nội dung bạn trao đổi có thể được dùng để huấn luyện mô hình trừ khi bạn tắt trong cài đặt GitHub, vì vậy đừng gửi tài liệu mật. Nếu bạn đã đăng nhập GitHub CLI, thông tin đăng nhập đó sẽ được dùng. Tài liệu trên Google Drive không được gửi qua kết nối này.',
   errChatOnly:
     'Kết nối {provider} chỉ dùng được trong trò chuyện AI. Với việc này, hãy chọn AI khác trong Cài đặt → AI.',
   freeSolarDesc:

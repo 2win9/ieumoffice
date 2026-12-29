@@ -36,8 +36,10 @@ import {
   type PageSelectionLayout,
 } from '../../hwpPageSelectionModel'
 import { selectionQuads, textRunsOf, type TextRun } from '../features/annot/textRuns'
+import { runsWithOcr } from '../ocr/ocrPages'
 import type { PdfPageLayout } from './layout'
-import { pdfPageGeom, type PdfOpenedDocument } from './model'
+import type { PageGeom, PdfOpenedDocument } from './model'
+import { pageTouches } from './pagePresses'
 import {
   allTextRange,
   clientToPdf,
@@ -53,6 +55,8 @@ import {
 } from './textSelectionModel'
 
 const HOLD_MS = 460
+/** How long a still press waits before it selects a word (writing from view mode waits as long). */
+export const PDF_TEXT_HOLD_MS = HOLD_MS
 const MOVE_SLOP = 10
 const transport = createTauriMobileTransport()
 
@@ -69,6 +73,10 @@ export interface PdfSelectionOptions {
   readonly moreActions?: readonly PdfSelectionAction[]
   /** Called when a long-press lands on a page that has no selectable text layer. */
   readonly onNoTextAtHold?: () => void
+  /** A pen's long press selects too (view mode: a pen held on text picks it, spec S4). */
+  readonly pen?: boolean
+  /** A pen's long press found a word (true) or none (false). */
+  readonly onPenHold?: (pointerId: number, word: boolean) => void
 }
 
 interface Selection {
@@ -82,7 +90,8 @@ interface Props {
   scrollRef: RefObject<HTMLDivElement | null>
   model: PdfOpenedDocument
   layout: PdfPageLayout
-  rotationDeltas?: ReadonlyMap<number, number>
+  /** The viewer's own page geometry (unsaved rotation and margin included). */
+  geomOf: (pageIndex: number) => PageGeom
   options: PdfSelectionOptions
 }
 
@@ -114,7 +123,7 @@ async function readPageTextRuns(page: PDFPageProxy): Promise<TextRun[]> {
   return textRunsOf(items, styles)
 }
 
-export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, options }: Props) {
+export function PdfTextSelection({ scrollRef, model, layout, geomOf, options }: Props) {
   const { enabled, modeKey, lang } = options
   const [selection, setSelection] = useState<Selection | null>(null)
   const [menuVisible, setMenuVisible] = useState(false)
@@ -133,10 +142,12 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
   const generation = useRef(0)
   const runCache = useRef(new Map<number, Promise<readonly TextRun[]>>())
   const grip = useRef<{ id: number; edge: 'start' | 'end'; dx: number; dy: number } | null>(null)
-  const geometry = useRef(rotationDeltas)
-  geometry.current = rotationDeltas
+  const geometry = useRef(geomOf)
+  geometry.current = geomOf
   const noTextRef = useRef(options.onNoTextAtHold)
   noTextRef.current = options.onNoTextAtHold
+  const penRef = useRef({ on: options.pen === true, onHold: options.onPenHold })
+  penRef.current = { on: options.pen === true, onHold: options.onPenHold }
 
   const publish = useCallback((next: Selection | null) => {
     current.current = next
@@ -173,17 +184,19 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
     [model],
   )
   const loadRuns = useCallback(
-    (pageIndex: number) => {
+    async (pageIndex: number) => {
       const cache = runCache.current
-      const loaded = cache.get(pageIndex)
-      if (loaded) return loaded
-      const oldest = cache.keys().next().value
-      if (cache.size >= 5 && oldest !== undefined) cache.delete(oldest)
-      const next = readRuns(pageIndex)
-      cache.set(pageIndex, next)
-      return next
+      let loaded = cache.get(pageIndex)
+      if (!loaded) {
+        const oldest = cache.keys().next().value
+        if (cache.size >= 5 && oldest !== undefined) cache.delete(oldest)
+        loaded = readRuns(pageIndex)
+        cache.set(pageIndex, loaded)
+      }
+      // a scanned page can be read at any time after its (empty) runs were kept
+      return runsWithOcr(model, pageIndex, await loaded)
     },
-    [readRuns],
+    [model, readRuns],
   )
 
   useLayoutEffect(() => {
@@ -216,7 +229,7 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
       const active = current.current
       const page = pageElement(surface, p.pageIndex)
       if (!p.word || !active || !page) return
-      const geom = pdfPageGeom(model, p.pageIndex, geometry.current?.get(p.pageIndex))
+      const geom = geometry.current(p.pageIndex)
       const at = clientToPdf(geom, page.getBoundingClientRect(), p.latestX, p.latestY)
       const caret = selectionCaret(active.runs, ...at)
       if (caret) publish({ ...active, range: extendWord(p.word, caret) })
@@ -227,7 +240,8 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
       cancel()
       generation.current += 1
       const target = event.target as HTMLElement
-      if (event.pointerType !== 'touch' || event.isPrimary === false) return
+      const pen = event.pointerType === 'pen' && penRef.current.on
+      if ((event.pointerType !== 'touch' && !pen) || event.isPrimary === false) return
       if (
         target.closest(
           'button:not(.m-pdf-link), input, textarea, [contenteditable], .m-pdf-text-insert-preview, .m-pdf-text-edit-preview',
@@ -255,11 +269,12 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
         p.held = true
         setMenuVisible(false)
         const request = ++generation.current
-        const geom = pdfPageGeom(model, pageIndex, geometry.current?.get(pageIndex))
+        const geom = geometry.current(pageIndex)
         const at = clientToPdf(geom, page.getBoundingClientRect(), p.x, p.y)
         void runs.then((list) => {
           if (request !== generation.current || page !== pageElement(surface, pageIndex)) return
           p.word = wordAt(list, ...at)
+          if (pen) penRef.current.onHold?.(p.id, p.word !== null)
           if (!p.word) {
             if (list.length === 0) noTextRef.current?.()
             clear()
@@ -322,14 +337,14 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
       }
     }
     const pinch = (event: TouchEvent) => {
-      if (event.touches.length < 2) return
+      if (pageTouches(event).length < 2) return
       if (press?.held) clear()
       generation.current += 1
       cancel()
       setMenuVisible(false)
     }
     const holdScroll = (event: TouchEvent) => {
-      if (press?.word && event.touches.length === 1 && event.cancelable) event.preventDefault()
+      if (press?.word && pageTouches(event).length === 1 && event.cancelable) event.preventDefault()
     }
     const scroll = () => {
       setMenuVisible(false)
@@ -388,7 +403,7 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
       if (!selected) continue
       const { range, runs } = selected
       const box = page.getBoundingClientRect()
-      const geom = pdfPageGeom(model, pageIndex, rotationDeltas?.get(pageIndex))
+      const geom = geomOf(pageIndex)
       const scale = box.width / geomDispSize(geom).width
       const offsetX = box.left - left
       const offsetY = box.top - top
@@ -411,7 +426,7 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
       }
     }
     setVisual({ layout: edges, width, height, highlights })
-  }, [layout, model, revision, rotationDeltas, scrollRef, selection])
+  }, [geomOf, layout, revision, scrollRef, selection])
 
   const showMenu = enabled && menuVisible && !!visual?.layout
   useLayoutEffect(() => {
@@ -433,7 +448,8 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
     const request = ++generation.current
     const all = new Map<number, Pick<Selection, 'runs' | 'range'>>()
     for (let index = 0; index < model.pages.length; index++) {
-      const runs = index === active.pageIndex ? active.runs : await readRuns(index)
+      const runs =
+        index === active.pageIndex ? active.runs : runsWithOcr(model, index, await readRuns(index))
       if (generation.current !== request) return
       const range = allTextRange(runs)
       if (range) all.set(index, { runs, range })
@@ -496,7 +512,7 @@ export function PdfTextSelection({ scrollRef, model, layout, rotationDeltas, opt
     if (!drag || drag.id !== event.pointerId || !active || !scroll) return
     const page = pageElement(scroll, active.pageIndex)
     if (!page) return
-    const geom = pdfPageGeom(model, active.pageIndex, rotationDeltas?.get(active.pageIndex))
+    const geom = geomOf(active.pageIndex)
     const at = clientToPdf(
       geom,
       page.getBoundingClientRect(),

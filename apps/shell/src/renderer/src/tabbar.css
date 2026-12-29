@@ -270,6 +270,61 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   white-space: nowrap;
 }
 
+/* Something to look at in a project's tab: a dot right after the name. The room for it
+ * comes out of the name's, so the tab stays as wide as it was. */
+.tab-title:has(+ .tab-mark) {
+  flex: 0 1 auto;
+}
+
+.tab-mark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  /* 6px after the name, of the 8px gap */
+  margin-inline: -2px auto;
+  border-radius: 999px;
+  background: var(--accent);
+  forced-color-adjust: none;
+}
+
+/* the tab in which sound is recorded, and the way back to a recording without one */
+.tab-recording,
+.tab-recording-btn {
+  flex-shrink: 0;
+  border: 1px solid var(--danger-border);
+  border-radius: 999px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+.tab-recording {
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.tab-recording-btn {
+  -webkit-app-region: no-drag;
+  align-self: center;
+  height: 24px;
+  margin-right: 16px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab-recording-btn:hover {
+  border-color: var(--danger);
+}
+
+.tab-recording-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .tab-close {
   -webkit-app-region: no-drag;
   flex-shrink: 0;

@@ -6,7 +6,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY } from '@univerjs/core'
+import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY, Direction } from '@univerjs/core'
+import { MoveCursorOperation } from '@univerjs/docs-ui'
 import { createCompositionTracker } from '../src/renderer/editors/sheets/grid/composition'
 import { FormulaKeyboardBar } from '../src/renderer/editors/sheets/grid/FormulaKeyboardBar'
 import type { MobileGrid } from '../src/renderer/editors/sheets/grid/mobileGrid'
@@ -16,14 +17,23 @@ interface FakeCell {
   f?: string
 }
 
-function fakeGrid(cell: FakeCell, editorText = '') {
+function fakeGrid(cell: FakeCell, editorText = '', typing = false) {
   const endEditingAsync = vi.fn(async () => true)
+  const isCellEditing = vi.fn(() => false)
   const grid = {
     element: document.createElement('div'),
+    typing: () => typing,
     runtime: {
       univer: {
         __getInjector: () => ({
           get: () => ({
+            // the caret's steps back
+            syncExecuteCommand: (id: string, params: { direction: Direction }) => {
+              if (id === MoveCursorOperation.id && params.direction === Direction.LEFT) {
+                arrows.push(typed.length)
+              }
+              return true
+            },
             getEditLocation: () => ({ sheetId: 's1', row: 0, column: 0 }),
             getEditor: () => ({
               getDocumentData: () => ({ body: { dataStream: `${editorText}\r\n` } }),
@@ -34,12 +44,13 @@ function fakeGrid(cell: FakeCell, editorText = '') {
       univerAPI: {
         getActiveWorkbook: () => ({
           endEditingAsync,
+          isCellEditing,
           getSheetBySheetId: () => ({ getRange: () => ({ getCellData: () => cell }) }),
         }),
       },
     },
   } as unknown as MobileGrid
-  return { grid, endEditingAsync }
+  return { grid, endEditingAsync, isCellEditing }
 }
 
 let root: Root | null = null
@@ -55,9 +66,6 @@ beforeEach(() => {
   editorInput.id = `__editor_${DOCS_NORMAL_EDITOR_UNIT_ID_KEY}`
   editorInput.contentEditable = 'true'
   editorInput.tabIndex = 0
-  editorInput.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowLeft') arrows.push(typed.length)
-  })
   document.body.appendChild(editorInput)
   editorInput.focus()
   document.execCommand = vi.fn((_command: string, _ui?: boolean, value?: string) => {
@@ -119,11 +127,11 @@ describe('the keyboard bar', () => {
     expect(document.activeElement).toBe(editorInput)
   })
 
-  it('Σ types =SUM() and steps the caret back inside the brackets', () => {
+  it('Σ types =SUM() and steps the caret back inside the brackets', async () => {
     render(fakeGrid({}).grid)
     press(button('sum'))
     expect(typed).toEqual(['=SUM()'])
-    expect(arrows).toEqual([1])
+    await vi.waitFor(() => expect(arrows).toEqual([1]))
   })
 
   it('Σ in a formula already started types SUM() only', () => {
@@ -155,6 +163,30 @@ describe('the keyboard bar', () => {
     expect(endEditingAsync).toHaveBeenCalledWith(false)
   })
 
+  it.each([
+    [
+      'puts the keyboard away on a phone on its side, where it covers the sheet',
+      true,
+      false,
+      false,
+    ],
+    ['keeps it there when the text was refused', true, true, true],
+    ['keeps it for the next cell where the sheet can be seen', false, false, true],
+  ])('confirm %s', async (_name, short, refused, focused) => {
+    // what is left of the window above the keyboard (useViewportLayout)
+    vi.stubGlobal('innerHeight', short ? 200 : 480)
+    const { grid, isCellEditing } = fakeGrid({})
+    isCellEditing.mockReturnValue(refused)
+    render(grid)
+    press(button('confirm'))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+    vi.unstubAllGlobals()
+    document.documentElement.removeAttribute('data-short')
+    expect(document.activeElement === editorInput).toBe(focused)
+  })
+
   it('a number cell opens on the numeric keyboard; [123] switches back and forth', () => {
     render(fakeGrid({ v: 1200 }).grid)
     expect(editorInput.getAttribute('inputmode')).toBe('decimal')
@@ -164,6 +196,12 @@ describe('the keyboard bar', () => {
     expect(button('numeric').getAttribute('aria-pressed')).toBe('false')
     press(button('numeric'))
     expect(editorInput.getAttribute('inputmode')).toBe('decimal')
+  })
+
+  it('a number cell that is being typed over on iOS keeps the keyboard it is typed with', () => {
+    render(fakeGrid({ v: 1200 }, '', true).grid)
+    expect(editorInput.hasAttribute('inputmode')).toBe(false)
+    expect(button('numeric').getAttribute('aria-pressed')).toBe('false')
   })
 
   it('a text or formula cell opens on the full keyboard, and leaving clears the keypad', () => {

@@ -28,6 +28,8 @@ export function emptyEditSnapshot(): EditSnapshot {
     deleted: new Set(),
     order: null,
     metadata: null,
+    margins: new Map(),
+    annotMoves: [],
   }
 }
 
@@ -52,7 +54,12 @@ export function snapshotHasEdits(s: EditSnapshot): boolean {
     s.rotations.size > 0 ||
     s.deleted.size > 0 ||
     s.order !== null ||
-    s.metadata !== null
+    s.metadata !== null ||
+    (s.margins?.size ?? 0) > 0 ||
+    (s.annotMoves?.length ?? 0) > 0 ||
+    (s.pictureMoves?.length ?? 0) > 0 ||
+    (s.outline ?? null) !== null ||
+    [s.bookmarks, s.recordings].some((b) => b && Object.values(b).some((list) => list.length > 0))
   )
 }
 
@@ -68,10 +75,18 @@ export interface PdfEditStore {
   dispatch(ops: Op[], options?: PdfDispatchOptions): PlanResult
   /** Plans the batch against the current edits without applying it (PC `applyOps` dry run). */
   plan(ops: Op[]): PlanResult
+  /** The pending edits as they would be with `ops` added, without applying them; ops that fail are left out. */
+  preview(ops: Op[]): EditSnapshot
   /** The snapshots Undo would restore, oldest first (the AI run's undo-as-one check reads them). */
   undoSnapshots(): readonly EditSnapshot[]
+  /** The snapshot the next Redo would restore; undefined when there is none. */
+  nextRedo(): EditSnapshot | undefined
   undo(): boolean
   redo(): boolean
+  /** The step of this coalesce key was not meant: it goes, and both histories are as before it. */
+  takeBack(coalesceKey: string): boolean
+  /** Grows with every undo and redo. */
+  historyMoves(): number
   canUndo(): boolean
   canRedo(): boolean
   hasEdits(): boolean
@@ -85,6 +100,8 @@ export interface PdfEditStoreOptions {
   /** The op context of the next plan (read-only flag, page count, claimed images…). */
   readonly context: (snapshot: EditSnapshot) => OpContext
   readonly newId?: () => string
+  /** What is pending from the start (a restored recovery copy); there is nothing to undo then. */
+  readonly initial?: EditSnapshot
 }
 
 function refused(ops: Op[], error: string): PlanResult {
@@ -98,10 +115,13 @@ function refused(ops: Op[], error: string): PlanResult {
 
 export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
   const newId = options.newId ?? newEditId
-  let state = emptyEditSnapshot()
+  let state = options.initial ?? emptyEditSnapshot()
   let undoStack: EditSnapshot[] = []
   let redoStack: EditSnapshot[] = []
   let coalesceKey: string | null = null
+  /** Both histories before the last step (`takeBack`). */
+  let earlier = { undoStack, redoStack }
+  let moves = 0
   let locked = false
   const listeners = new Set<() => void>()
 
@@ -122,6 +142,7 @@ export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
       if (plan.failures.length > 0 || plan.ops.length === 0) return plan
       const key = dispatchOptions?.coalesceKey
       if (!(key && coalesceKey === key)) {
+        earlier = { undoStack, redoStack }
         undoStack = [...undoStack.slice(-(PDF_UNDO_LIMIT - 1)), state]
       }
       coalesceKey = key ?? null
@@ -130,13 +151,19 @@ export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
       return plan
     },
     plan: (ops) => planEditOps(ops, options.context(state), newId),
+    preview(ops) {
+      const plan = planEditOps(ops, options.context(state), newId)
+      return plan.failures.length > 0 ? state : reduceEditOps(state, plan.ops)
+    },
     undoSnapshots: () => undoStack,
+    nextRedo: () => redoStack[redoStack.length - 1],
     undo() {
       const top = undoStack[undoStack.length - 1]
       if (locked || !top) return false
       undoStack = undoStack.slice(0, -1)
       redoStack = [...redoStack, state]
       coalesceKey = null
+      moves += 1
       commit(top)
       return true
     },
@@ -146,9 +173,20 @@ export function createPdfEditStore(options: PdfEditStoreOptions): PdfEditStore {
       redoStack = redoStack.slice(0, -1)
       undoStack = [...undoStack, state]
       coalesceKey = null
+      moves += 1
       commit(top)
       return true
     },
+    takeBack(key) {
+      const top = undoStack[undoStack.length - 1]
+      if (locked || coalesceKey !== key || !top) return false
+      undoStack = earlier.undoStack
+      redoStack = earlier.redoStack
+      coalesceKey = null
+      commit(top)
+      return true
+    },
+    historyMoves: () => moves,
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
     hasEdits: () => snapshotHasEdits(state),

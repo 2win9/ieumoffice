@@ -3,7 +3,7 @@
  * IPC call parameters.
  *
  * Format scope:
- *  - shape/text: fill (none/solid/gradient; picture and pattern fills stay on the target),
+ *  - shape/text: fill (none/solid/gradient/pattern; a picture fill stays on the target),
  *    line (color, width, dash, cap, join, compound, gradient line; no line clears it),
  *    effects (shadow, glow, reflection, soft edge), the first text run's character format
  *    (font, size, bold, italic, underline, strike, color) and the first paragraph's alignment
@@ -13,25 +13,32 @@
  *
  * This module has no side effects; clipboard-actions.ts calls it.
  */
-import type {
-  ShapeRenderNode,
-  PictureRenderNode,
-  RenderNode,
-  RenderFill,
-  RenderStroke,
-  RenderShadow,
-  RenderGlow,
-  RenderReflection,
+import {
+  statedPt,
+  type ShapeRenderNode,
+  type PictureRenderNode,
+  type RenderNode,
+  type RenderFill,
+  type RenderStroke,
+  type RenderShadow,
+  type RenderGlow,
+  type RenderReflection,
 } from '@genoffice/pptx-render'
-import type { EditStrokeOp, GradientFillSpec, SetEffectsPatch } from '../shared/ipc'
+import type {
+  EditStrokeOp,
+  GradientFillSpec,
+  PatternFillSpec,
+  SetEffectsPatch,
+} from '../shared/ipc'
 
 type StrokeSpec = EditStrokeOp['stroke']
+type BrushFill = string | GradientFillSpec | PatternFillSpec
 
 /** Format container captured by the render layer (pure data, serializable) */
 export interface BrushFormat {
   sourceType: 'shape' | 'text' | 'picture' | 'line'
   /** 'none', solid color (#RRGGBB or #RRGGBBAA) or gradient; undefined = no fill info */
-  fill?: string | GradientFillSpec
+  fill?: BrushFill
   /** Line spec; null = no line; undefined = no line info */
   stroke?: StrokeSpec
   /** Every effect key is set: a value applies it, null clears it on the target */
@@ -51,20 +58,16 @@ export interface BrushFormat {
   align?: 'left' | 'center' | 'right' | 'justify'
 }
 
-/** px→pt conversion (96dpi) at render scale 1 */
-function pxToPt(px: number): number {
-  return Math.round(((px * 72) / 96) * 100) / 100
-}
-
 /** Canvas px (scaled by the slide's render scale) → EMU */
 function pxToEmu(px: number, scale: number): number {
   return Math.round((px / (scale || 1)) * 9525)
 }
 
-/** RenderFill → fill spec; undefined when the fill can't be carried over (picture/pattern) */
-function renderFillToSpec(fill: RenderFill | undefined): string | GradientFillSpec | undefined {
+/** RenderFill → fill spec; undefined when the fill can't be carried over (picture) */
+function renderFillToSpec(fill: RenderFill | undefined): BrushFill | undefined {
   if (!fill || fill.kind === 'none') return 'none'
   if (fill.kind === 'solid') return fill.color
+  if (fill.kind === 'pattern') return { pattern: fill.preset, fg: fill.fg, bg: fill.bg }
   if (fill.kind === 'gradient' && fill.stops.length) {
     const path = fill.path ?? (fill.radial ? 'circle' : undefined)
     return {
@@ -96,7 +99,17 @@ function renderStrokeToSpec(stroke: RenderStroke | undefined): StrokeSpec {
     ...(stroke.gradient
       ? { gradient: { stops: stroke.gradient.stops, angleDeg: stroke.gradient.angleDeg } }
       : {}),
+    ...(stroke.headEnd ? { headEnd: stroke.headEnd } : {}),
+    ...(stroke.tailEnd ? { tailEnd: stroke.tailEnd } : {}),
   }
+}
+
+/** A line takes the arrowheads too, and loses its own to a source without any; a closed shape has no place for them. */
+function strokeOn(target: RenderNode, stroke: StrokeSpec): StrokeSpec {
+  if (!stroke) return stroke
+  const none = { type: 'none' } as const
+  const { headEnd = none, tailEnd = none, ...line } = stroke
+  return 'looseEnds' in target ? { ...line, headEnd, tailEnd } : line
 }
 
 /** Render effects → a full setEffects patch (absent effects become null so they clear) */
@@ -169,11 +182,9 @@ export function extractBrushFormat(node: RenderNode, scale = 1): BrushFormat | n
         .flatMap((l) => l.runs)
         .find((r) => !r.isBullet && r.text.trim())
       if (firstRun) {
-        // Glyph sizes carry the render scale and any autofit shrink; the file size has neither
-        const fontScale = shape.text.fontScale || 1
         fmt.run = {
           ...(firstRun.srcFontFamily ? { fontFamily: firstRun.srcFontFamily } : {}),
-          fontSize: pxToPt(firstRun.fontSizePx / (scale || 1) / fontScale),
+          fontSize: statedPt(firstRun, scale),
           bold: firstRun.bold,
           italic: firstRun.italic,
           underline: firstRun.underline,
@@ -202,7 +213,7 @@ export function extractBrushFormat(node: RenderNode, scale = 1): BrushFormat | n
 /** Format application result (caller invokes IPC as needed) */
 export interface BrushApplyPlan {
   /** editFill parameters */
-  fill?: string | GradientFillSpec
+  fill?: BrushFill
   /** editStroke parameters (null = no line) */
   stroke?: StrokeSpec
   /** setEffects parameters */
@@ -223,14 +234,14 @@ export function computeBrushApply(fmt: BrushFormat, targetNode: RenderNode): Bru
   const isLine = (targetNode.type === 'shape' || targetNode.type === 'text') && !!targetNode.line
 
   if (targetNode.type === 'picture' || isLine) {
-    if (fmt.stroke !== undefined) plan.stroke = fmt.stroke
+    if (fmt.stroke !== undefined) plan.stroke = strokeOn(targetNode, fmt.stroke)
     if (fmt.effects) plan.effects = fmt.effects
     return plan
   }
 
   if (targetNode.type === 'shape' || targetNode.type === 'text') {
     if (fmt.fill !== undefined) plan.fill = fmt.fill
-    if (fmt.stroke !== undefined) plan.stroke = fmt.stroke
+    if (fmt.stroke !== undefined) plan.stroke = strokeOn(targetNode, fmt.stroke)
     if (fmt.effects) plan.effects = fmt.effects
     if (fmt.run && (targetNode as ShapeRenderNode).text?.lines.length) plan.runFormat = fmt.run
     if (fmt.align && (targetNode as ShapeRenderNode).text?.lines.length) plan.align = fmt.align

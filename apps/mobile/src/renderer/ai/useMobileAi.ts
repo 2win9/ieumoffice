@@ -13,6 +13,7 @@ import {
 import {
   AgentLoop,
   composeSkills,
+  SENT_WITH_DOCUMENT_NOTE,
   type AgentImage,
   type AgentMessage,
   type AgentRunStop,
@@ -54,14 +55,22 @@ import type {
   EditorAiUndo,
   EditorDocument,
 } from '../editors/editorKind'
+import { findEditorKind } from '../editors/registry'
 import { translateMobile } from '../i18n'
 import type { SettingsScreenProps } from '../settings/SettingsScreen'
 import type { MobileAiSettingsSlot } from './settingsSlot'
-import { chatFromText, chatToText } from './chatStore'
+import { chatFromText, chatHoldsDrive, chatToText } from './chatStore'
 import { AI_CHATS_CLEARED_EVENT } from './AiChatsRows'
 import { AiChangeReview } from './AiChangeReview'
 import { AiReportHost, type AiReportTarget } from './AiReportHost'
 import { isMobileAiBlocked } from './blocked'
+import {
+  createDriveConversation,
+  driveDocumentRefusal,
+  drivePictureRefusal,
+  driveRefusal,
+  type DriveConversation,
+} from './driveAi'
 import { bindMobileFreeSolar, syncMobileFreeSolar } from './freeSolar'
 import {
   mobileCurrentModel,
@@ -80,7 +89,11 @@ import { inAppScript } from './liveText'
 import { stepName } from './stepNames'
 import { useAiTurns, type AiTurn } from './turns'
 import { pickPhotoFile, preparePhoto, type PendingPhoto } from './photos'
-import { publishMobileAiRunState, registerMobileAiStopAll } from './runState'
+import {
+  consumeMobileAiPanelRequest,
+  publishMobileAiRunState,
+  registerMobileAiStopAll,
+} from './runState'
 import {
   abortMobileAiToolCalls,
   addMobileAiAttachment,
@@ -112,7 +125,7 @@ const BLOCKED_TOOL_OUTPUT =
  * their bare words, without the document they were about; Solar Free, which answers
  * document work only, then refused the follow-up questions ("summarize this", 2026-12).
  */
-const SENT_WITH_DOCUMENT = '(Sent from the editor with the document open.)'
+const SENT_WITH_DOCUMENT = SENT_WITH_DOCUMENT_NOTE
 /**
  * Goes before the message that follows a run the person took back: the conversation still says
  * the run did its work, and the model did it again with the next request.
@@ -370,6 +383,10 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   })
   const outbound = outboundRef.current
 
+  // Google Drive's part in this conversation; a new conversation starts a new one
+  const driveRef = useRef<DriveConversation | null>(null)
+  driveRef.current ??= createDriveConversation(client)
+
   useEffect(
     () =>
       bindMobileAiTools({
@@ -377,6 +394,13 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         getAiEnabled: () => aiEnabledRef.current,
         getAiSettings: () => aiSettingsRef.current,
         getChatgptStatus: () => chatgptStatusRef.current,
+        pictureRefusal: async (provider, model) => {
+          const settings = aiSettingsRef.current
+          if (!settings) return null
+          // without the document it cannot be told where it is from, which refuses as well
+          const sessionId = optionsRef.current.getActiveDoc()?.session.sessionId ?? ''
+          return drivePictureRefusal(client, sessionId, { provider, model }, settings)
+        },
       }),
     [client],
   )
@@ -519,8 +543,10 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     const runs = messageRunsRef.current
     writeChat(
       key,
-      chatToText(aiMemoryRef.current.getMessages(), (index) =>
-        turnStoreRef.current.latest().get(runs[index] ?? 0),
+      chatToText(
+        aiMemoryRef.current.getMessages(),
+        (index) => turnStoreRef.current.latest().get(runs[index] ?? 0),
+        driveRef.current?.holdsDrive() === true,
       ),
     )
   }, [chatKey, writeChat])
@@ -531,7 +557,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       const key = chatKey()
       if (key === null) return
       const gen = convGenRef.current
-      const kept = chatFromText(await readMobileAiChat(client, key).catch(() => null))
+      const text = await readMobileAiChat(client, key).catch(() => null)
+      const kept = chatFromText(text)
       if (gen !== convGenRef.current || kept.length === 0) return
       if (aiMemoryRef.current.getMessages().length > 0) return
       const turns: AiTurn[] = []
@@ -550,6 +577,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         }
         runs.push(runSeqRef.current)
       }
+      if (chatHoldsDrive(text)) driveRef.current?.markHeld()
       aiMemoryRef.current.setMessages(kept.map(({ role, text }) => ({ role, text })))
       messageRunsRef.current = runs
       turnStoreRef.current.restore(turns)
@@ -683,6 +711,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       inlineQuestionsRef.current.resetConversation()
       // a new conversation: the allowed addresses, the attached photos and the pages read go
       outboundRef.current?.reset()
+      driveRef.current = null
       clearMobileAiAttachments()
       resetMobileAiTools()
       undoPendingRef.current = null
@@ -704,15 +733,55 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     [setCardsBoth, setPending],
   )
 
+  const pendingPanelDocRef = useRef<string | null>(null)
+  const canOpenAiForCurrentDoc = useCallback((): boolean => {
+    if (!aiEnabledRef.current) return false
+    const doc = optionsRef.current.getOpenedDocument()
+    if (!doc || doc.aiAvailable === false) return false
+    const active = optionsRef.current.getActiveDoc()
+    if (!active) return false
+    const kind = findEditorKind(active.session.format)
+    return Boolean(kind?.hasAi)
+  }, [])
+
   const resetForDocument = useCallback(
     (nextDocKey: string | null) => {
       clearConversation(nextDocKey)
       // the next document's own conversation is read when the AI is used on it
       chatLoadRef.current = null
+      pendingPanelDocRef.current = null
+      if (nextDocKey !== null && consumeMobileAiPanelRequest()) {
+        if (!aiEnabledRef.current) {
+          setPanelOpen(false)
+          return
+        }
+        const curActive = optionsRef.current.getActiveDoc()
+        if (curActive?.session.docKey === nextDocKey) {
+          setPanelOpen(canOpenAiForCurrentDoc())
+          return
+        }
+        // In App.tsx, controller.switchTo calls resetForDocument right before
+        // openedDocRef.current and activeDoc state update on the next commit.
+        pendingPanelDocRef.current = nextDocKey
+        setPanelOpen(false)
+        return
+      }
       setPanelOpen(false)
     },
-    [clearConversation, setPanelOpen],
+    [canOpenAiForCurrentDoc, clearConversation, setPanelOpen],
   )
+
+  const currentDocKey = options.getActiveDoc()?.session.docKey ?? null
+  const currentOpenedDoc = options.getOpenedDocument()
+  useEffect(() => {
+    const target = pendingPanelDocRef.current
+    if (target === null) return
+    if (currentDocKey !== target || !currentOpenedDoc) return
+    pendingPanelDocRef.current = null
+    if (canOpenAiForCurrentDoc()) {
+      setPanelOpen(true)
+    }
+  }, [currentDocKey, currentOpenedDoc, canOpenAiForCurrentDoc, setPanelOpen])
 
   // deleted in the settings, with a document open behind them
   useEffect(() => {
@@ -751,6 +820,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     const stale = () => gen !== convGenRef.current
     let stopped = false
     let blocked = false
+    /** the message goes back into the composer, with this notice */
+    let notSent: AiNotice | null = null
     let classifiedError = false
     // the reply so far, kept when the run ends without finishing it
     let partial = ''
@@ -823,6 +894,19 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       await outbound.prime()
       if (stopped || stale()) return
 
+      // Drive data goes to no AI that may train on it: not the document, not the tools' answers
+      const current = mobileCurrentModel(aiSettingsRef.current, chatgptStatusRef.current)
+      const settings = aiSettingsRef.current
+      const refusal = await driveDocumentRefusal(client, doc.session.sessionId, current, settings)
+      if (stopped || stale()) return
+      if (refusal) {
+        notSent = { kind: refusal }
+        return
+      }
+      const drive = (driveRef.current ??= createDriveConversation(client))
+      await drive.prepare(driveRefusal(current, settings))
+      if (stopped || stale()) return
+
       // the document's tools (read before the run; failing to prepare them is a connection error)
       try {
         run = await editorDoc.createAiRun({
@@ -855,13 +939,12 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       const composed = composeSkills(base.id, '', [
         base,
         inlineQuestionsRef.current.askQuestionsSkill,
+        drive.skill,
       ])
       // the address check reads the loop's whole history, tool results included
       const watched = watchBlocked(composed, markBlocked)
-      const skill = guardMobileOutbound(
-        run.layOut?.(watched) ?? watched,
-        outbound,
-        () => loop?.messages ?? [],
+      const skill = drive.guard(
+        guardMobileOutbound(run.layOut?.(watched) ?? watched, outbound, () => loop?.messages ?? []),
       )
 
       const transport = createMobileAgentTransport(client, {
@@ -959,7 +1042,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         )
       })
     } finally {
-      if (blocked && !stale()) {
+      if (blocked) notSent = { kind: 'blocked-hidden' }
+      if (notSent && !stale()) {
         // not sent: the message goes back into the composer, its photos back to the chips,
         // and the queue holds (the next message would be refused for the same reason)
         queueRef.current.hold()
@@ -970,7 +1054,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         if (scope) setScope(scope)
         restoreSeqRef.current += 1
         setRestoreDraft({ text: prompt, nonce: restoreSeqRef.current })
-        setNotice({ kind: 'blocked-hidden' })
+        setNotice(notSent)
       } else if (!stale()) {
         // stopped or cut off half way: what was already on screen stays
         if (partial) appendMessage({ role: 'assistant', text: partial }, runId)
@@ -1221,6 +1305,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     canMutate,
     readOnlyKind: aiEditing === 'readOnly',
     canPolish: aiEditing === 'text' && canMutate,
+    start: options.getOpenedDocument()?.aiStart,
     spreadsheet: SPREADSHEETS.has(options.getActiveDoc()?.session.format ?? ''),
     autoSwitchedNotice: aiAutoSwitched && aiStreaming,
     recoveryNotice: notice?.kind ?? null,

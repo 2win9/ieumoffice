@@ -123,6 +123,19 @@ describe('the key-provider notices', () => {
     expect(mounted.openSettings.calls).toBe(1)
   })
 
+  it('drive-free-ai: a document from Drive does not go to a free connection', async () => {
+    const rust = makeFakeAiRust({ snapshot: freeOpenRouter(), fromDrive: true })
+    const mounted = await mountAi(rust)
+    await typeAndSend('hello')
+    await waitFor(() => byTestId('ai-recovery-drive-free-ai') !== null)
+    expect(byTestId('ai-recovery-drive-free-ai')!.textContent).toContain(
+      translateMobile('ko', 'driveFreeAi'),
+    )
+    expect(rust.relayStarts).toHaveLength(0)
+    await click(byTestId('ai-notice-drive'))
+    expect(mounted.openSettings.calls).toBe(1)
+  })
+
   it('network: the connection error with the key-provider title and [try again]', async () => {
     await failWith({ refuse: { code: 'NETWORK_ERROR', messageKey: 'mobile.ai.networkError' } })
     await waitFor(() => byTestId('ai-recovery-error') !== null)

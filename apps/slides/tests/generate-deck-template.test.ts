@@ -8,16 +8,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { listSlideTemplates, presentationStyleSheet } from '@genoffice/pipelines/slides/templates'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
-import {
-  createTemplateSelectionState,
-  styleWithRequests,
-} from '../src/renderer/ai/template-selection-state'
+import { createTemplateSelectionState } from '../src/renderer/ai/template-selection-state'
 import {
   normalizeTemplateSelection,
   type TemplateSelection,
 } from '../src/shared/template-selection'
 import type { AgentToolCall } from '../src/shared/ipc'
-import { buildPageSystemPrompt } from '../src/renderer/ai/page-system-prompt'
+import { buildPageSystemPrompt, styleWithRequests } from '@genoffice/pipelines/slides/writer-prompt'
 
 vi.mock('@genoffice/pipelines/slides/templates', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@genoffice/pipelines/slides/templates')>()

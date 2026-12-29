@@ -56,7 +56,9 @@ export type RendererHost =
   | 'diagram'
   | 'whiteboard'
   | 'image'
+  | 'voice'
   | 'video'
+  | 'project'
   | 'help'
 
 export const MAX_RENDERER_QUERY_ENTRIES = 20

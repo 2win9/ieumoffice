@@ -79,7 +79,7 @@ cd apps/shell && npx vitest run tests/<파일>.test.ts   # 파일 하나만
 | `GENOFFICE_PARSE_SIDECAR_PATH`                                  | `ieum-parse-sidecar` 실행 파일의 경로를 직접 지정한다(시험·개발용)                                                 | `packages/file-parse`                                                                                             |
 | `GENOFFICE_PDF_PDFIUM`                                          | `0` 또는 `off`면 PDF 텍스트 추출의 PDFium WASM 기본 경로를 끄고 `pdfjs-dist`로 내린다                              | `packages/file-parse`                                                                                             |
 | `GENOFFICE_PDFIUM_WASM_PATH`                                    | PDF 텍스트 추출에 쓸 `pdfium.wasm` 파일의 경로를 직접 지정한다(시험·개발용)                                        | `packages/file-parse`                                                                                             |
-| `GENOFFICE_HWP5_WASM`                                           | `0` 또는 `off`면 `@genoffice/hwp5-wasm`을 끄고 JS `cfb` 경로로 내린다                                              | `apps/hwp` 메인, `packages/cli`(`hwp apply`)                                                                      |
+| `GENOFFICE_HWP5_WASM`                                           | `0` 또는 `off`면 `@genoffice/hwp5-wasm`을 끄고 JS `cfb` 경로로 내린다. `.hwpx`의 변경 추적은 풀지 않는다           | `apps/hwp` 메인, `packages/cli`(`hwp apply`)                                                                      |
 | `GENOFFICE_HWP5_WASM_PATH`                                      | `hwp5_bg.wasm` 파일의 경로를 직접 지정한다                                                                         | `apps/hwp` 메인, `packages/cli`                                                                                   |
 | `GENOFFICE_PRINT_LAYOUT_RUST`                                   | `0` 또는 `off`면 고급 인쇄 배치의 Rust WASM을 끄고 기존 JS(`pdf-lib`·`node:zlib`) 경로로 내린다                    | `packages/print-layout`                                                                                           |
 | `GENOFFICE_PRINT_LAYOUT_WASM_PATH`                              | `print_layout_bg.wasm` 파일의 경로를 직접 지정한다(시험·개발용)                                                    | `packages/print-layout`                                                                                           |
@@ -112,6 +112,17 @@ cd apps/shell && npx vitest run tests/<파일>.test.ts   # 파일 하나만
 7. 공개 전: 게시 상태를 "프로덕션"으로 바꾼다. `drive.file`은 일반 등급이라 브랜딩 검증(Search Console의 도메인 소유 확인, 홈페이지와 같은 도메인의 개인정보 처리방침)만 있으면 되고, 제한 권한의 시연 영상과 연간 보안 심사(CASA)는 없다. 예전에 `drive`로 낸 검증 신청이 남아 있으면 데이터 액세스에서 `drive`를 빼고 Google에 범위를 좁혔다고 답한다. 검증이 끝나기 전에는 공개 설치 파일에 클라이언트를 넣지 않는다.
 
 확인할 것(시험 계정으로): 학습 확인에 체크하기 전에는 연결 버튼이 눌리지 않는지, 연결, "Google 드라이브에서 고르기"로 Google 선택 창이 뜨고 고른 파일(여러 개)이 탭으로 열리는지, "고른 파일" 목록과 그 안의 검색, PDF·워드·Google 문서 열기, Google 문서 저장 때 Office 파일이 같은 폴더나 내 드라이브에 생기는지, 두 번째 고르기 뒤에도 처음 고른 파일이 열리는지, 저장 뒤 드라이브에 올라갔는지, 다른 곳에서 고친 뒤 저장할 때의 질문, 보기 전용 파일 저장, AI 창의 "드라이브에서 찾아 요약해 줘", 드라이브를 읽은 대화에서 웹 검색이 거절되는지, 연결 끊기 뒤 Google 계정의 "서드 파티 앱" 목록에서 사라졌는지.
+
+### 휴대폰용 클라이언트 (결정 0288)
+
+PC와 **같은 프로젝트**에 클라이언트를 더 만든다. 범위(`drive.file`)와 브랜딩은 그대로 쓴다. 2026-12-27에 아래 1~3을 모두 했다. 빌드에 값(4)이 없으면 휴대폰 앱에 드라이브가 나오지 않는다.
+
+1. **API 및 서비스 → 라이브러리**에서 **Google Picker API**를 켠다. 휴대폰용 안내에는 켜라고 적혀 있다.
+2. **Android 클라이언트**를 만든다. 패키지 이름은 `com.ieumoffice.mobile`이고 SHA-1은 Play Console의 "앱 서명 키 인증서" 값이다. 내려받는 앱은 Play가 이 키로 서명한다. 이 앱은 키를 바꾼 적이 있어 현재 키, 이전 키, 양자 내성 키의 셋이 있고, 기기에 따라 어느 것이든 쓰일 수 있어 셋을 따로 등록했다. 직접 만든 APK로 시험하려면 그 서명 키의 SHA-1(디버그는 `~/.android/debug.keystore`)과 그 앱의 패키지 이름으로 하나를 더 만든다. 시험판의 패키지 이름은 `com.ieumoffice.mobile.v2test`다.
+3. **iOS 클라이언트**를 만든다. 번들 ID는 `com.ieumoffice.mobile`이다. 비밀값은 없다.
+4. 앱을 빌드할 때 환경변수를 준다. Android는 `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID=1`(값은 앱에 들어가지 않는다. 등록이 끝났다는 표시다), iOS는 `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>`다. GitHub의 빌드는 저장소 변수(Variables) `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID`와 비밀(Secrets) `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID`를, Codemagic은 `ios_signing` 묶음의 같은 이름을 읽는다. 없으면 경고만 남기고 드라이브 없이 만든다.
+
+실제 기기에서 확인할 것: 연결, 선택 창에서 여러 개 고르기, 고른 파일 열기와 저장, 다른 곳에서 고친 뒤 저장할 때의 질문, Google 문서의 첫 저장, 비행기 모드에서 저장한 뒤 다시 연결했을 때 올라가는지, 한 시간 뒤에도 묻지 않고 되는지, PC에서 고른 파일이 휴대폰 목록에 보이는지, 휴대폰에서 끊은 뒤 PC의 연결이 그대로인지. iPhone에서는 선택 창이 뜨는지부터 본다.
 
 ## 무료 모델 점검
 
@@ -240,7 +251,7 @@ npm run typecheck
 - 엔진 밖의 파일까지 고치는 커밋은 엔진 쪽 변경만 받는다. 화면 문구 파일, 껍데기 앱의 뒷단, AI 연결부에서 충돌이 나면 이 프로젝트의 것을 남긴다.
 - 원본이 화면 문구 키를 늘렸으면 22개 언어 모두에 들어왔는지 형 검사로 확인한다.
 - 옮긴 뒤 위의 검사 전체와, 건드린 엔진 패키지의 테스트를 돌린다.
-- `packages/pdf2docx`(결정 0058)에는 원본과 다른 동작이 있다. `packages/docx-engine`(결정 0092)은 지금 원본과 같지만, 다시 고치게 되면 같은 절에 적는다. 그 패키지의 `AGENTS.md` "원본과 다른 점"에 적힌 시험이 옮긴 뒤에도 통과하는지 본다. 충돌이 나면 그 목록의 동작을 남긴다. 원본이 같은 수정을 받아들였으면 그 항목을 지운다.
+- `packages/pdf2docx`(결정 0058, 0278)에는 원본과 다른 동작이 있다. `packages/docx-engine`(결정 0092)은 지금 원본과 같지만, 다시 고치게 되면 같은 절에 적는다. 그 패키지의 `AGENTS.md` "원본과 다른 점"에 적힌 시험이 옮긴 뒤에도 통과하는지 본다. 충돌이 나면 그 목록의 동작을 남긴다. 원본이 같은 수정을 받아들였으면 그 항목을 지운다.
 - `packages/pptx-engine`·`packages/pptx-ops`에도 원본과 다른 동작이 있다(결정 0094: 강조 색·문자 간격 쓰기, 도형 숨기기·이름). 두 패키지의 `AGENTS.md` "원본과 다른 점"의 시험으로 같은 확인을 한다.
 - HTML·슬라이드 편집기의 옛 질문 도구 `ask_clarification`과 그 카드(`ClarifyCard`, 슬라이드 `question-card-adapter.ts`)는 이 프로젝트에서 없앴다(결정 0164). 원본에는 남아 있으니, 원본의 AI 쪽 변경이 그 도구를 다시 들고 오면 받지 않는다. 질문은 공용 `ask_questions`(A2UI v1.0 카드) 하나로 한다.
 - `packages/xlsx-gateway`에도 원본과 다른 동작이 있다(결정 0112: 한셀 `styles.xml`의 호환 블록 보존). 같은 방식으로 그 패키지 `AGENTS.md` "원본과 다른 점"의 시험을 돌린다.
@@ -284,7 +295,7 @@ npm run test -w @genoffice/hwp                      # 엔진 시험(engine-layou
 
 ## HWP 5 컨테이너 WASM(`hwp5-wasm`) 다시 빌드하기
 
-HWP 5 OLE2 컨테이너 읽기·다시 쓰기·변경 추적 스트림 제거를 맡는 `packages/hwp5-wasm`은 미리 빌드해 `packages/hwp5-wasm/pkg/`에 커밋해 둔다(결정 0156). 일반 앱 빌드(`npm run build:all`)와 CI는 `wasm-pack`을 돌리지 않는다. `packages/hwp5-wasm/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
+HWP 5 OLE2 컨테이너 읽기·다시 쓰기와 변경 추적 기록 빼기(`.hwp`, `.hwpx`)를 맡는 `packages/hwp5-wasm`은 미리 빌드해 `packages/hwp5-wasm/pkg/`에 커밋해 둔다(결정 0156). 일반 앱 빌드(`npm run build:all`)와 CI는 `wasm-pack`을 돌리지 않는다. `packages/hwp5-wasm/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
 
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -332,6 +343,61 @@ npm run test -w @genoffice/image-engine             # freshness(소스·WASM SHA
 ```
 
 - `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/image-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
+
+## 필기 계산 WASM(`ink-engine`) 다시 빌드하기
+
+PDF 편집기(모바일·PC)의 떨림 보정, 윤곽, 점 줄이기, 도형 인식, 지우개, 올가미, 묶음 계획을 맡는 `packages/ink-engine/rust`는 미리 빌드해 `packages/ink-engine/pkg/`에 커밋해 둔다. 일반 앱 빌드와 CI는 `wasm-pack`을 돌리지 않는다. `packages/ink-engine/rust/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
+
+```bash
+cargo test --manifest-path packages/ink-engine/rust/Cargo.toml   # CI가 돌리지 않는다. 먼저 돌린다
+node tools/build-ink-engine.mjs                   # wasm-pack --target web --release(SIMD 끔) → 경로 치환·누출 검사 → pkg/manifest.json 갱신
+npm run test -w @genoffice/ink-engine             # freshness(소스·WASM SHA-256), 경로 누출, WASM 왕복, Vite 번들 시험
+```
+
+- `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/ink-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
+- `cargo`가 만든 `packages/ink-engine/rust/target/`은 커밋하지 않는다(`packages/ink-engine/.gitignore`).
+
+## 녹음 노트의 프로그램과 엔진 (결정 0260, 0261)
+
+녹음 노트는 켜져 있다(`apps/voice/release.json`). 개발 실행에서는 프로그램과 엔진을 직접 만들어야 한다. Rust와 CMake가 필요하다. Windows에서는 Visual Studio Build Tools에 든 CMake와 Ninja를 빌드 스크립트가 찾아 쓰고, Linux에는 ALSA 헤더(`libasound2-dev`)도 있어야 한다.
+
+```bash
+export PATH="$HOME/.cargo/bin:$PATH"
+npm run native:build -w @genoffice/voice-recorder   # 녹음기와 소리 도구(native/target/release)
+node vendor/speech-kit/prepare.mjs                  # 받아쓰기 엔진을 받아 packages/speech/out/kit에 놓는다
+npm run test -w @genoffice/voice-recorder           # 6~10분. 소리 파일을 마이크처럼 튼다
+node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소리 파일 풀기. Linux는 xvfb-run으로
+```
+
+- **개발 실행은 녹음기를 스스로 찾지 않는다.** `target/release`의 녹음기는 실제 마이크를 연다. 녹음을 해 보려면 시험용 녹음기(`target/debug`)의 전체 경로를 `IEUM_VOICE_RECORDER`에, 마이크 대신 틀 소리 파일을 `IEUM_VOICE_TEST_INPUT`에 적는다. 시험용 녹음기는 `npm run native:test -w @genoffice/voice-recorder`가 만든다.
+- **모델로 재기.** `packages/speech/scripts/check-models.ts`가 무음에서 글이 나오지 않는지, 속도, 메모리, 끊었다 잇기를 본다. 쓰는 법은 파일 맨 위에 있다. 저장소에 사람의 음성을 넣지 않는다.
+- **설치 프로그램의 시험은 GitHub의 Windows 기계에서만 한다.** 설치·제거 프로그램은 다른 프로그램을 끝낸다. `installer.nsh`를 고쳤으면 `windows-build.yml`을 돌려 "Install over a running app…" 단계를 본다.
+- **휴대폰.** iPhone의 녹음기는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 시뮬레이터에서 시험한다. 라이브러리마다 일부러 패닉을 내 보는 검사(`unwind`)도 여기서 돈다. 나머지는 `apps/mobile/AGENTS.md`에 있다.
+
+켤 때의 순서(저장소 주인이 정한 뒤). 1~6은 한 가지에서 함께 하고, 시험이 모두 통과한 뒤 합친다. 2026-12-21에 이 순서로 켰다. 다시 끄려면 그 커밋들을 되돌린다.
+
+1. `apps/voice/release.json`과 `apps/mobile/voice-release.json`을 `true`로 바꾸고, `apps/shell/build/installer.nsh`의 `GENOFFICE_VOICE_RELEASED`를 켠다. 셋이 어긋나면 시험이 실패한다. 휴대폰만 켜면 "PC로 보내 옮기세요"가 없는 기능을 가리킨다.
+2. `packages/agent-core/src/skill-editors.ts`의 `SKILL_EDITORS`에 `'voice'`를 넣는다. 넣지 않으면 `packages/ui/tests/editors-skill-scope.test.ts`가 실패한다.
+3. 켜면 실패하는 시험을 켠 상태에 맞춘다.
+   - PC: `apps/shell/tests/voice-notes-on.test.ts`("are not released yet"), `apps/shell/tests/third-party-notices.test.ts`(크레이트 줄이 9에서 10으로 늘고, `beforePack`이 녹음기 프로그램을 찾는다), `apps/shell/tests/packaged-cli-version.test.ts`(같은 까닭). 뒤의 둘은 `voiceReleased`를 시험이 넣어 주게 고친다.
+   - 모바일: `home-help`, `track-build`, `native-config-slots`, `native-backup-and-name`, `voice-recorder-native`의 다섯 시험은 이제 `apps/mobile/voice-release.json`을 따라 켜도 꺼도 통과한다. 바꿀 것은 스위치 한 줄이다.
+4. 도움말을 옮긴다. `apps/shell/src/renderer/src/i18n/help/held/voice.*.md`(22개)와 `held/img/voice-*.png`를 `topics/`와 `topics/img/`로 옮긴다. 앱 안에서는 옮기지 않아도 보이지만, 소개 사이트의 질문 도우미는 `topics/`만 읽는다.
+5. "배포 전"과 "on trial" 표시를 지운다. `PRIVACY.md`, `docs/contracts.md`, `docs/architecture.md`, `docs/business-rules.md`, `docs/security.md`, `CLAUDE.md`와 `AGENTS.md`의 목록, `apps/voice/AGENTS.md`, `docs/plans/voice-note.md`, `docs/tracking/status.md`에서 녹음 노트 줄을 찾아 고친다. README의 기능 목록에 녹음 노트를 더한다.
+6. `npm run notices`로 고지를 다시 만들어 녹음 노트 절이 나오는지 본다.
+7. 세 운영체제의 설치 파일 빌드를 돌린다. `tools/prepare-voice.mjs`가 프로그램과 엔진을 만들고, `tools/check-voice-packaged.mjs`가 모두 들어갔는지 본다. 꺼져 있으면 하나도 없는지 본다.
+   - Codemagic `mac-desktop`에는 CMake를 설치하는 단계가 없다(iOS 워크플로에만 있다). opus를 빌드하려면 먼저 더한다.
+   - Mac: universal 프로그램(`lipo`)과 두 프로그램의 `audio-input` 권한을 본다. 서명된 앱 안의 utilityProcess에서 엔진 라이브러리가 라이브러리 검증을 통과하는지 본다(`check-voice-packaged`는 보통 Node로만 엔진을 돌린다).
+   - Linux: 녹음기를 앱 데이터 폴더로 옮겨 쓰는 것(`packages/voice-recorder/src/program.ts`)을 본다.
+   - Windows: VC 런타임 DLL이 들어갔는지 본다.
+   - Windows: 녹음 중에 손으로 설치하면 설치 프로그램이 기본 문구(`$(appRunning)`)만 보인다. 확인을 누르면 녹음이 저장되고 끝난다는 문구를 `installer.nsh`에 언어마다 넣는다. 설치 프로그램은 경고를 오류로 보므로 빠진 언어가 있으면 빌드가 멈춘다. `windows-build.yml`로 확인한다.
+   - Mac 녹음기 시험은 스위치와 상관없이 일회용 작업으로 돌린다. 마지막으로 초록이었던 것은 `3c1da0ec5`(실행 50682119767)이고, 그 뒤 녹음기가 바뀌었으니 켜기 전에 한 번 더 돌린다.
+8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 대신 꾸러미가 쓰이는 동안 업데이트를 미룬다(`AppxManifest.xml`의 `uap17:UpdateWhileInUse`, Windows 11 24H2부터). 실제 스토어 설치본에서 미뤄지는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다(`findings.md`).
+9. 스토어와 사이트를 맞춘다.
+   - Google Play: 포그라운드 서비스 신고 둘과 시연 영상, Data safety. 신고는 `microphone`(`:recorder`, 녹음 중 알림과 [마치기])과 `dataSync`(`:hearing`, 기기 안 받아쓰기, 하루 6시간 제한)다. `dataSync`에는 모델 내려받기도 든다. 쓰임새, 설명, 영상에 보일 것, 데이터 보안 양식에서 볼 것은 `docs/plans/voice-note.md` 14절에 있다.
+   - App Store: 개인정보 라벨과 배경 오디오 설명. 마이크 문구(`NSMicrophoneUsageDescription`)는 `voice-fragment.plist`(영어)와 21개 `*.lproj/InfoPlist.voice.strings`에 있다. 배경 모드는 `audio` 하나이고 녹음을 이어 가는 데만 쓴다.
+   - Microsoft Store: 마이크 선언.
+   - 소개 사이트의 처리방침(마이크, Hugging Face와 사본 주소). 스토어에 내기 전에 먼저 게시한다. `/updates`와 지식베이스는 릴리스 뒤다.
+10. 새 버전 소식에 실제 기기에서 보지 못한 것(Mac, Linux, iPhone 전체, 갤럭시 S21의 남은 항목, Windows에서 손으로 하지 않은 것)을 그대로 적는다.
 
 ## draw.io 판 올리기
 

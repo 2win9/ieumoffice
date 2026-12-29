@@ -13,6 +13,7 @@ export type AiProtocol =
   | 'claude-code-cli'
   | 'chatgpt-responses'
   | 'antigravity-acp'
+  | 'copilot-acp'
   | 'upstage-free'
 
 export interface ProviderCapabilities {
@@ -23,6 +24,7 @@ export interface ProviderCapabilities {
     | 'claude-subscription'
     | 'chatgpt-plan'
     | 'antigravity-subscription'
+    | 'copilot-subscription'
     | 'free-partner-token'
   /** chat models accept image input (declarative; for custom endpoints it is assumed, not known) */
   vision: boolean
@@ -93,6 +95,8 @@ export function modelLacksVision(model: string): boolean {
   // input_modalities ["text"]; zai-org/GLM-5.3 is covered above). Its DeepSeek
   // V4.1 Flash, GLM-5.3-Flash and Kimi K2.6 ids take images and fall through.
   if (/^(?:qwen\/qwen3\.8-flash|openai\/gpt-oss-120b)$/i.test(model)) return true
+  // Vercel serves these two text-only (GET ai-gateway.vercel.sh/v1/models)
+  if (/^(?:zai\/glm-5\.3|amazon\/ergo-1\.0)$/i.test(model)) return true
   return (
     /(^|\/)deep-?seek-v4-(?:pro(?:$|-)|flash(?!-vision))/i.test(model) ||
     /(^|\/)(?:ling-(?:3\.0-flash(?!-vl)|3\.0-tiny|2\.6-1t|2\.6-flash)|ring-2\.6-1t|longcat-2\.0(?:$|-))/i.test(
@@ -181,7 +185,7 @@ function appendPath(base: string, path: string): string {
 
 function opencodeEndpoint(
   root: string,
-  routes: { anthropic: RegExp; gemini?: RegExp },
+  routes: { anthropic?: RegExp; gemini?: RegExp },
 ): (config: AiProviderConfig) => ResolvedEndpoint {
   return (config) => {
     // a stored base URL replaces the gateway root; the documented `/v1` API base is tolerated
@@ -191,7 +195,7 @@ function opencodeEndpoint(
     // lab-prefixed (moonshotai/Kimi-K3), as Command Code does
     const omit = model !== '' && (modelHasFixedSampling(model) || /(^|\/)kimi-/i.test(model))
     const sampling = omit ? { omitTemperature: true as const } : {}
-    if (routes.anthropic.test(model)) return { protocol: 'anthropic', baseUrl: base, ...sampling }
+    if (routes.anthropic?.test(model)) return { protocol: 'anthropic', baseUrl: base, ...sampling }
     if (routes.gemini?.test(model)) {
       return { protocol: 'gemini', baseUrl: appendPath(base, '/v1'), ...sampling }
     }
@@ -260,6 +264,13 @@ export const AI_PROVIDER_ADAPTERS: Record<AiProviderId, ProviderAdapter> = {
     capabilities: { auth: 'antigravity-subscription', vision: true },
     resolveEndpoint() {
       return { protocol: 'antigravity-acp', baseUrl: '' }
+    },
+  },
+  copilot: {
+    meta: metaOf('copilot'),
+    capabilities: { auth: 'copilot-subscription', vision: true },
+    resolveEndpoint() {
+      return { protocol: 'copilot-acp', baseUrl: '' }
     },
   },
   anthropic: {
@@ -464,6 +475,12 @@ export const AI_PROVIDER_ADAPTERS: Record<AiProviderId, ProviderAdapter> = {
     resolveEndpoint: opencodeEndpoint('https://api.commandcode.ai/provider', {
       anthropic: /^claude-/,
     }),
+  },
+  vercel: {
+    meta: metaOf('vercel'),
+    capabilities: { auth: 'api-key', vision: true },
+    // chat-completions for every lab; the gateway translates to each vendor
+    resolveEndpoint: opencodeEndpoint('https://ai-gateway.vercel.sh', {}),
   },
   'upstage-free': {
     meta: metaOf('upstage-free'),

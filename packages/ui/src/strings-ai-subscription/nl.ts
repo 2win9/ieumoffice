@@ -180,7 +180,9 @@ export const nl = {
     'AI in deze app draait op je ChatGPT-abonnement. Als je de verbinding verbreekt, geldt dat alleen voor deze app; andere programma’s op deze pc blijven aangemeld.',
   actionContinueWithChatGpt: 'Doorgaan met ChatGPT',
   actionManageUsage: 'Gebruik beheren',
-  browserPageDoneBody: 'Je kunt dit tabblad sluiten en teruggaan naar de app.',
+  browserPageDoneTitle: 'Wordt afgerond in de app',
+  browserPageDoneBody:
+    'Sluit dit tabblad en ga terug naar de app. De app rondt de verbinding af en laat je het resultaat zien.',
   browserPageFailedTitle: 'De verbinding is niet gelukt',
   browserPageFailedBody: 'Ga terug naar de app en probeer het opnieuw.',
   cardOff: 'Uit in deze app',
@@ -202,6 +204,8 @@ export const nl = {
     'Log met je Google-account in bij het Antigravity-programma van Google om je Google AI-abonnement te gebruiken.',
   antigravityCardNote:
     'Werkt in het AI-paneel en in de agentmodus via het officiële ACP-protocol van Antigravity CLI. Volgens de voorwaarden van Google kunnen medewerkers en contractanten van Google bekijken wat wordt uitgewisseld en kan het worden gebruikt om Google-producten te verbeteren. Stuur daarom geen vertrouwelijk materiaal. Of het voor verbetering wordt gebruikt, stel je in bij Antigravity. Alleen voor 18 jaar en ouder. Vanuit deze app wordt na het bereiken van de limiet van je abonnement geen AI-tegoed gebruikt.',
+  copilotCardNote:
+    'Deze verbinding is een proef. ‘Automatisch’ kiest deze niet; selecteer de verbinding zelf om haar te gebruiken. Ze werkt alleen in het AI-paneel. Elk verzoek kost AI-tegoed van je Copilot-abonnement, en een gratis abonnement kan snel aan de limiet zitten. Bij individuele abonnementen kan wat je uitwisselt worden gebruikt om modellen te trainen, tenzij je dat in de GitHub-instellingen uitzet. Stuur dus niets vertrouwelijks. Als je bij de GitHub CLI bent aangemeld, wordt die aanmelding gebruikt. Google Drive-documenten worden niet via deze verbinding verzonden.',
   errChatOnly:
     'De verbinding met {provider} werkt alleen in de AI-chat. Kies voor deze taak een andere AI in Instellingen → AI.',
   freeSolarDesc:

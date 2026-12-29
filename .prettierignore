@@ -18,13 +18,17 @@ scripts/drivers/driver.*.mjs
 packages/*/src/vendor/
 vendor/rhwp-core/
 
-# Prebuilt wasm-pack output (tools/build-hwp5-wasm.mjs, tools/build-print-layout-wasm.mjs, tools/build-image-engine.mjs), kept verbatim.
+# Prebuilt wasm-pack output (tools/build-hwp5-wasm.mjs, tools/build-print-layout-wasm.mjs, tools/build-image-engine.mjs, tools/build-ink-engine.mjs), kept verbatim.
 packages/hwp5-wasm/pkg/
 packages/print-layout/wasm/pkg/
 packages/image-engine/pkg/
+packages/ink-engine/pkg/
 
 # Recorded filter results, one case per line.
 packages/image-engine/rust/tests/golden.json
+
+# PowerPoint's answers and the boxes that still differ, written by tools/slides-parity and the parity test.
+packages/pptx-render/tests/ppt-parity/*.json
 
 # LLM prompt text: prettier rewrites *_* markers and list indentation, changing what the model reads.
 apps/slides/src/renderer/ai/prompts/*.md
@@ -47,3 +51,6 @@ packages/pipelines/src/slides/template-samples/design-diversity/*.ts
 
 # Infographic output fixtures: written by apps/html/tests/infographic-output.test.ts (UPDATE_INFOGRAPHIC_FIXTURES=1), compared byte for byte.
 apps/html/tests/fixtures/infographics/*.html
+
+# Cells as Hancom Hangul puts them on the clipboard: keep byte-identical.
+apps/hwp/tests/fixtures/hangul-copied-cells.html

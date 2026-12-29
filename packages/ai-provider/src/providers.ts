@@ -73,6 +73,16 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     needsCliPath: true,
   },
   {
+    id: 'copilot',
+    label: 'GitHub Copilot',
+    // Populated at runtime from the program's `models.list`. Empty leaves the
+    // choice to Copilot, which is all a free or student plan offers.
+    models: [],
+    defaultModel: '',
+    keyPlaceholder: '',
+    needsCliPath: true,
+  },
+  {
     id: 'anthropic',
     label: 'Claude',
     // current lineup per platform.claude.com models overview (2026-10-27):
@@ -564,6 +574,25 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     keyPlaceholder: 'CMD API key',
   },
   {
+    id: 'vercel',
+    label: 'Vercel AI Gateway',
+    // One key for every lab (vercel.com/docs/ai-gateway). The ids listed here are
+    // the ones the Token Pass subscription ($5 or $20 a month, usable from any
+    // app) covers, as its docs list them (2026-12-25); any other id is billed to
+    // the account's gateway credits, and so is a covered one past the allowance
+    // unless the key is restricted to Token Pass.
+    models: [
+      'deepseek/deepseek-v4.1-flash',
+      'zai/glm-5.3-flash',
+      'zai/glm-5.3',
+      'moonshotai/kimi-k3',
+      'moonshotai/kimi-k3.1-pro',
+      'amazon/ergo-1.0',
+    ],
+    defaultModel: 'deepseek/deepseek-v4.1-flash',
+    keyPlaceholder: 'API Key',
+  },
+  {
     id: FREE_PARTNER_ID,
     label: FREE_SOLAR_NAME,
     // Upstage's free Solar with no sign-in: one fixed model name, which the service
@@ -683,14 +712,25 @@ export function headlessSubscriptionOn(
  * for interactive surfaces (Basic AI Panel and Agent Mode).
  * `AI_BRAIN_SUBSCRIPTION_PROVIDERS` (= `AI_BATCH_SUBSCRIPTION_PROVIDERS`) is
  * the subset allowed for non-interactive batch jobs (PDF/EPUB document jobs)
- * and headless CLI commands; Antigravity runs strictly interactively via ACP.
+ * and headless CLI commands; Antigravity and Copilot run strictly interactively via ACP.
  */
 export const AI_SUBSCRIPTION_PROVIDERS: readonly AiSubscriptionProviderId[] = [
   'claude-code',
   'chatgpt',
   'codex',
   'antigravity',
+  'copilot',
 ]
+
+/**
+ * What `auto` chooses from. Copilot is left out while it is a trial: it signs in
+ * with the GitHub CLI's login by itself, so it can be ready on a PC whose owner
+ * never meant to spend its allowance here.
+ */
+export const AI_AUTO_SUBSCRIPTION_PROVIDERS: readonly Exclude<
+  AiSubscriptionProviderId,
+  'copilot'
+>[] = ['claude-code', 'chatgpt', 'codex', 'antigravity']
 
 /** Subscription providers eligible for batch jobs and headless single-turn calls */
 export const AI_BRAIN_SUBSCRIPTION_PROVIDERS: readonly AiSubscriptionProviderId[] = [
@@ -706,6 +746,7 @@ export const AI_SUBSCRIPTION_CLIS: readonly AiSubscriptionCliId[] = [
   'claude-code',
   'codex',
   'antigravity',
+  'copilot',
 ]
 
 /** A subscription provider behind a vendor CLI (found, installed, updated and signed in through the program) */
@@ -724,6 +765,7 @@ export function sanitizeMeteredAccepted(stored: unknown): Record<AiSubscriptionC
     'claude-code': raw['claude-code'] === true,
     codex: raw.codex === true,
     antigravity: raw.antigravity === true,
+    copilot: raw.copilot === true,
   }
 }
 

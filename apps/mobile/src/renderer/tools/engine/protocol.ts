@@ -2,13 +2,19 @@
  * Messages between the screen (client.ts) and the engine worker (host.ts).
  * One job runs at a time. Input bytes cross one file at a time, when the
  * worker asks for them, and are transferred, not copied; result bytes come
- * back the same way. Passwords travel only inside a run's options and are
- * never put in any other message.
+ * back the same way. Passwords travel only inside the options of a run or a
+ * conversion and are never put in any other message.
  */
 import type { SourceImage } from '@genoffice/pdf-ops'
 import type { CoreBlankOutcome } from './core'
 import type {
+  ConvertOptions,
+  ConvertOutcome,
   InspectResult,
+  OcrPageCallbackResult,
+  OcrPageRender,
+  OcrScanOptions,
+  OcrScanOutcome,
   PdfToolId,
   PdfToolOptions,
   ToolResultFile,
@@ -25,6 +31,8 @@ export type ToWorker =
       options: PdfToolOptions
     }
   | { type: 'blank'; job: number; bytes: Uint8Array }
+  | { type: 'ocr-scan'; job: number; bytes: Uint8Array; options: OcrScanOptions }
+  | { type: 'convert'; job: number; name: string; bytes: Uint8Array; options: ConvertOptions }
   | { type: 'zip'; job: number; files: ToolResultFile[]; zipName: string }
   /** the input the worker asked for */
   | { type: 'input'; job: number; index: number; bytes: Uint8Array }
@@ -32,6 +40,8 @@ export type ToWorker =
   | { type: 'input-failed'; job: number; index: number; outOfMemory: boolean }
   /** the screen thread's answer to a picture call */
   | { type: 'picture-done'; call: number; result: PictureResult }
+  /** the screen thread's answer to one rendered OCR page */
+  | { type: 'ocr-page-done'; call: number; result: OcrPageCallbackResult }
 
 export type PictureCall =
   | { op: 'decodable'; bytes: Uint8Array; mime: string }
@@ -49,6 +59,8 @@ export type JobResult =
   | { kind: 'inspect'; result: InspectResult }
   | { kind: 'run'; result: ToolRunOutcome }
   | { kind: 'blank'; result: CoreBlankOutcome }
+  | { kind: 'ocr-scan'; result: OcrScanOutcome }
+  | { kind: 'convert'; result: ConvertOutcome }
   | {
       kind: 'zip'
       result: { ok: true; file: ToolResultFile } | { ok: false; outOfMemory: boolean }
@@ -62,6 +74,8 @@ export type FromWorker =
   | { type: 'done'; job: number; result: JobResult }
   /** picture work for the screen thread (the worker has no 2d OffscreenCanvas) */
   | { type: 'picture'; call: number; request: PictureCall }
+  /** one rendered PDF page handed to the screen thread for on-device OCR */
+  | { type: 'ocr-page'; job: number; call: number; page: OcrPageRender }
 
 /**
  * The buffer to transfer for `bytes`, and the array to send: the array itself
@@ -81,7 +95,7 @@ export function transferable(bytes: Uint8Array): { bytes: Uint8Array; transfer: 
 /** Every buffer of a result to transfer back */
 export function resultTransfer(result: JobResult): ArrayBuffer[] {
   const buffers: ArrayBuffer[] = []
-  if (result.kind === 'run' && result.result.ok) {
+  if ((result.kind === 'run' || result.kind === 'convert') && result.result.ok) {
     for (const file of result.result.files) buffers.push(file.bytes.buffer as ArrayBuffer)
   } else if (result.kind === 'blank' && result.result.ok) {
     for (const c of result.result.candidates) if (c.thumb) buffers.push(c.thumb.rgba.buffer)

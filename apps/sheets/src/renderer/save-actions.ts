@@ -5,7 +5,12 @@
  * Extracted from App.tsx; the App component passes a SaveContext built fresh
  * per call so refs and state never go stale.
  */
-import type { WorkbookFile, WorkbookFilterState, WorkbookSaveRequest } from '../shared/desktop-api'
+import {
+  MAX_PATCH_ENTRY_BYTES,
+  type WorkbookFile,
+  type WorkbookFilterState,
+  type WorkbookSaveRequest,
+} from '../shared/desktop-api'
 import {
   carryLateChartEdits,
   carryLateJournalCells,
@@ -17,6 +22,7 @@ import {
   type JournalCellSnapshot,
   toSaveChartEdits,
   toSaveBulkConstantFills,
+  toSaveRangeStyles,
   toSaveEdits,
   toSaveHyperlinkEdits,
   toSavePageSetupStates,
@@ -29,10 +35,17 @@ import {
   toSaveVisualAdds,
   toSaveVisualEdits,
 } from './edit-journal'
-import { activeCsvSheet, handleExportCsv, serializeActiveSheetCsv } from './csv-export'
+import { calculated } from './await-recalc'
+import { activeCsvSheet, handleExportCsv, serializeSheetCsv } from './csv-export'
 import type { CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { verifiedFormulaValues } from './formula-values'
+import { isLoadedWhole } from './full-load'
 import { t } from './i18n/locale'
+import {
+  editsReachFormulas,
+  refreshedFormulaValues,
+  type SaveFormulaValues,
+} from './save-formula-values'
 import { abortStagedEditsTransfer, stageEditsForSave, type StagedEdits } from './save-edits-staging'
 import { showToast } from './toast-bus'
 import { captureUndoCarry, hasPendingUndoCarry, stashUndoCarry } from './undo-carry'
@@ -170,9 +183,32 @@ export async function handleSave(
     }
     return { ok: false }
   }
-  const edits = toSaveEdits(state.editJournal)
+  // Results of formulas the edits reach (save-formula-values.ts). Before the
+  // journal is read: it waits for the last edit's calculation, and nothing may
+  // come between its values and the edits they belong to. The recovery copy
+  // does not wait; the app calculates it again when it is restored.
+  const runtime = ctx.univerRef.current
+  let refreshed: SaveFormulaValues | null = null
+  if (mode !== 'recovery' && runtime && editsReachFormulas(state)) {
+    if ((mode === 'save' || mode === 'save-as') && !quiet) {
+      ctx.setMessage(t('appSavingEdits', { count: journalSize(state.editJournal) }))
+    }
+    refreshed = await refreshedFormulaValues(
+      runtime,
+      state,
+      () => ctx.lazyWorkbookRef.current === state,
+    )
+    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+  }
+  // The live formulas have followed the rows and columns that moved since.
+  const live = state.live?.ready ? state.live : undefined
+  const edits = toSaveEdits(state.editJournal, live && ((...cell) => live.textAt(...cell)))
   const cellsAtSave = snapshotJournalCells(state.editJournal)
-  const bulkConstantFills = toSaveBulkConstantFills(state.editJournal)
+  const bulkConstantFills = toSaveBulkConstantFills(
+    state.editJournal,
+    live && ((sheetId, range) => live.formulasIn(sheetId, range)),
+  )
+  const rangeStyles = toSaveRangeStyles(state.editJournal)
   const structuralOps = toSaveStructuralOps(state.editJournal)
   const chartEdits = toSaveChartEdits(state.editJournal)
   const visualEdits = toSaveVisualEdits(state.editJournal)
@@ -263,7 +299,8 @@ export async function handleSave(
   // Journaled formulas an MCP batch saw settle (see formula-values.ts) were left
   // out above because the overlay could be stale; their values are read live here.
   const journaledValues = ctx.readCells ? verifiedFormulaValues(ctx.readCells) : []
-  const formulaValues = [...overlayValues, ...journaledValues]
+  const formulaValues = refreshed?.values ?? [...overlayValues, ...journaledValues]
+  const formulaColumns = refreshed?.columns ?? []
   // The gateway fails closed when these additions ride with structural or
   // sheet changes (their coordinates entangle). Instead of bouncing the
   // user, hold them back and save in two sequential phases: structure
@@ -303,6 +340,7 @@ export async function handleSave(
   const total =
     edits.length +
     bulkConstantFills.length +
+    rangeStyles.length +
     structuralOps.length +
     chartEdits.length +
     sheetOps.length +
@@ -370,12 +408,19 @@ export async function handleSave(
       }
       if (state.flags.preloadComplete) confirmedCsvSaves.add(csvPath)
     }
-    if (!state.flags.preloadComplete) {
-      ctx.setMessage(t('appCsvExportNeedsFullLoad'))
+    const runtime = ctx.univerRef.current
+    const isWhole =
+      runtime !== null &&
+      (await isLoadedWhole(runtime, ctx.lazyWorkbookRef, ctx.setMessage, () =>
+        ctx.setMessage(t('appCsvExportNeedsFullLoad')),
+      ))
+    if (!isWhole || ctx.lazyWorkbookRef.current !== state) {
+      ctx.setMessage(t(isWhole ? 'appSaveFailed' : 'appCsvExportTooLarge'))
       return { ok: false }
     }
-    const active = activeCsvSheet(ctx.univerRef.current)
-    const serialized = active === null ? null : serializeActiveSheetCsv(active.sheet, state)
+    if (runtime) await calculated(runtime, state.live)
+    const active = ctx.lazyWorkbookRef.current === state ? activeCsvSheet(runtime) : null
+    const serialized = runtime && active ? serializeSheetCsv(runtime, active.sheet, state) : null
     if (serialized === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
       return { ok: false }
@@ -425,6 +470,7 @@ export async function handleSave(
       : {}),
     edits: staged.edits,
     bulkConstantFills,
+    rangeStyles,
     ...(staged.editsTransferId === undefined ? {} : { editsTransferId: staged.editsTransferId }),
     structuralOps,
     chartEdits,
@@ -446,6 +492,7 @@ export async function handleSave(
     sheetProtections,
     sparklineAdditions,
     formulaValues,
+    formulaColumns,
     definedNamesState,
     themeState,
     workbookProtectionState,
@@ -499,6 +546,7 @@ export async function handleSave(
         : {}),
       edits: staged.edits,
       bulkConstantFills,
+      rangeStyles,
       ...(staged.editsTransferId === undefined ? {} : { editsTransferId: staged.editsTransferId }),
       structuralOps,
       chartEdits,
@@ -520,6 +568,7 @@ export async function handleSave(
       sheetProtections,
       sparklineAdditions,
       formulaValues,
+      formulaColumns,
       definedNamesState: splitSave ? null : definedNamesState,
       themeState,
       workbookProtectionState,
@@ -572,7 +621,9 @@ export async function handleSave(
       const carryUndo = sheetStructureOps.length === 0 && !hasPendingUndoCarry()
       const captureUndo = (): void =>
         stashUndoCarry(
-          carryUndo ? captureUndoCarry(ctx.univerRef.current, result.file.sha256) : null,
+          carryUndo
+            ? captureUndoCarry(ctx.univerRef.current, result.file.sha256, state.formulaMode)
+            : null,
         )
       captureUndo()
       ctx.stashViewRestore(viewAtSave)
@@ -584,7 +635,7 @@ export async function handleSave(
         captureUndo,
       )
       if (!reopened) return { ok: false }
-      reportSaved(ctx, t('appSaved'), reopened, quiet)
+      reportSaved(ctx, t('appSaved'), reopened, quiet, refreshed?.complete === false)
       return {
         ok: true,
         ...(result.file.path !== undefined ? { path: result.file.path } : {}),
@@ -641,7 +692,7 @@ export async function handleSave(
       ctx.stashViewRestore(viewAtSave)
       const reopened = await reopenCarryingLateEdits(ctx, state, cellsAtSave, second.file)
       if (!reopened) return { ok: false }
-      reportSaved(ctx, t('appSavedTwoPhase'), reopened, quiet)
+      reportSaved(ctx, t('appSavedTwoPhase'), reopened, quiet, refreshed?.complete === false)
       return {
         ok: true,
         ...(second.file.path !== undefined ? { path: second.file.path } : {}),
@@ -719,11 +770,17 @@ function reportSaved(
   saved: string,
   reopened: 'clean' | 'pending' | 'lost',
   quiet: boolean,
+  staleFormulas = false,
 ): void {
   if (reopened === 'lost') return
-  const text = reopened === 'pending' ? t('appTypedWhileSaving') : saved
+  const text =
+    reopened === 'pending'
+      ? t('appTypedWhileSaving')
+      : staleFormulas
+        ? t('appSavedFormulasStale')
+        : saved
   ctx.setMessage(text)
-  if (!quiet) showToast(text, reopened === 'pending' ? 'info' : 'success')
+  if (!quiet) showToast(text, reopened === 'pending' || staleFormulas ? 'info' : 'success')
 }
 
 /// Errors thrown by main-process handlers arrive wrapped as
@@ -731,6 +788,15 @@ function reportSaved(
 /// only <message> is meant for the user.
 export function stripIpcErrorWrapper(message: string): string {
   return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+}
+
+const PATCHABLE_MB = Math.round(MAX_PATCH_ENTRY_BYTES / 1024 / 1024)
+
+/** What to say about a workbook with a sheet whose changes cannot be saved; null for any other. */
+export function unsavableSheetNotice({ sheets }: Pick<WorkbookFile, 'sheets'>): string | null {
+  return sheets.some((sheet) => (sheet.sourceXmlBytes ?? 0) > MAX_PATCH_ENTRY_BYTES)
+    ? t('appSheetTooLargeToSave', { limit: PATCHABLE_MB })
+    : null
 }
 
 /// Gateway save errors users can trigger through normal editing, keyed by a
@@ -749,6 +815,8 @@ const SAVE_ERROR_PATTERNS = [
   // which stays usable), so it must pass through untouched.
   ['The workbook changed on disk while saving', 'appSaveErrChangedOnDisk'],
   ['The save target is locked by another program', 'appSaveErrTargetLocked'],
+  ['The process that writes the workbook ended', 'appSaveErrProcessEnded'],
+  ['too large to edit', 'appSheetTooLargeToSave'],
   ['style edits cannot be saved', 'appSaveErrStylesheetLimited'],
   ['Saving would change the workbook package structure', 'appSaveErrPackageGuard'],
   ['was not found in the workbook', 'appSaveErrSheetNotFound'],
@@ -759,9 +827,10 @@ const SAVE_ERROR_PATTERNS = [
   ['overlaps the moved rows', 'appSaveErrMoveOverlap'],
   ['Moving the header row of table', 'appSaveErrMoveOverlap'],
   ['Moving the totals row of table', 'appSaveErrMoveOverlap'],
+  ['off the end of the sheet', 'appSaveErrPushedOff'],
 ] as const
 
 export function localizeSaveError(message: string): string | null {
   const hit = SAVE_ERROR_PATTERNS.find(([pattern]) => message.includes(pattern))
-  return hit ? t(hit[1]) : null
+  return hit ? t(hit[1], { limit: PATCHABLE_MB }) : null
 }

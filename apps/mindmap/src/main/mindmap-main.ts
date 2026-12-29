@@ -36,17 +36,15 @@ import type { WebContents } from 'electron'
 import {
   RENDERER_SCHEME,
   configuredDefaultSaveDir,
-  confirmOverwriteIfConflicted,
   contextMenuLabels,
   installContextMenu,
   installNavigationGuard,
   installRendererProtocol,
-  isPathOpenElsewhere,
   recordDiskState,
   registerRecoveryEditor,
   registerRendererScheme,
-  shouldDeferAutoSave,
   showSaveDialogWithMemory,
+  splitCopyGuard,
 } from '@genoffice/electron-utils'
 import type {
   RecoveryIdentity,
@@ -60,6 +58,12 @@ import { importThinkWise, MAX_THINKWISE_BYTES } from './thinkwise'
 import { registerMindmapAiIpc } from './ai-attachments'
 import { registerMindmapImageIpc } from './ai-image'
 import { registerLinkPreviewIpc } from './link-preview'
+import {
+  overwriteDocument,
+  withDocumentWriteLock,
+  type OverwriteGuard,
+} from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
 import {
   grantSaveAsExport,
@@ -195,25 +199,19 @@ function forgetDiskState(wcId: number, path: string): void {
   if (states.size === 0) docDiskStates.delete(wcId)
 }
 
-/** True when this save must stop instead of writing: the sibling copy changed
- *  the disk since this view's last read or write, and either the automatic
- *  save defers or the user chose to keep the disk copy. */
-async function conflictStopsSave(
-  contents: WebContents,
-  path: string,
-  auto: boolean,
-): Promise<boolean> {
-  if (!isPathOpenElsewhere(path)) return false
-  const recorded = docDiskStates.get(contents.id)?.get(path)
-  if (auto) return shouldDeferAutoSave(path, recorded)
-  return (
-    (await confirmOverwriteIfConflicted({
-      parent: BrowserWindow.fromWebContents(contents),
-      path,
-      recorded,
-      lang: getUiLang(),
-    })) === 'cancel'
-  )
+/**
+ * The conflict check of a save onto the view's own file (`overwriteDocument`):
+ * a change by the sibling copy makes an automatic save stand down and a manual
+ * one ask, and so does what another writer left while the save waited.
+ */
+function ownFileGuard(contents: WebContents, path: string, auto: boolean): OverwriteGuard {
+  return splitCopyGuard({
+    parent: BrowserWindow.fromWebContents(contents),
+    path,
+    recorded: () => docDiskStates.get(contents.id)?.get(path),
+    auto,
+    lang: getUiLang(),
+  })
 }
 
 /** Fired after a save lands on a NEW path (untitled first save / Save As): the shell syncs tab title, recents, projects */
@@ -564,14 +562,15 @@ function bytesOf(value: unknown): Uint8Array | null {
 
 /**
  * The view's map now lives at `target` (just written): later saves go there,
- * a reload loads it, its recovery copies are done, and the shell hears of a
- * new path.
+ * a reload loads it, its recovery copies are done, the shell hears of a new
+ * path, and whoever follows the content hears of the save.
  */
-async function adoptWrittenPath(
+function adoptWrittenPath(
   contents: WebContents,
   target: string,
   previousPath: string | undefined,
-): Promise<void> {
+  auto: boolean,
+): void {
   const wcId = contents.id
   savePathByWc.set(wcId, target)
   // keep the reload path in sync: a stale openPathByWc would make a
@@ -583,10 +582,11 @@ async function adoptWrittenPath(
   dirtyByWc.delete(wcId)
   // the map is on disk: its recovery copies have done their part
   viewSaved(wcId)
-  // Refresh the record for the written bytes; the view no longer edits a moved-away path
-  await rememberDiskState(wcId, target)
+  // the view no longer edits a moved-away path
   if (previousPath && previousPath !== target) forgetDiskState(wcId, previousPath)
   if (previousPath !== target) fileSavedHook?.(contents, target)
+  // the hook may have moved a new file into a folder: the path is the view's now
+  noteDocumentWritten({ path: savePathByWc.get(wcId) ?? target, webContentsId: wcId, auto })
 }
 
 let ipcRegistered = false
@@ -693,13 +693,6 @@ function registerMindmapIpc(): void {
     const mode: SaveMode = rawMode === 'saveAs' ? 'saveAs' : 'save'
     // Request input is untrusted: only an explicit automatic-save flag counts
     const auto = (request as { auto?: unknown } | null)?.auto === true
-    // A copy pair saving onto the map's own path settles the conflict first
-    if (mode === 'save') {
-      const current = savePathByWc.get(wcId)
-      if (current && (await conflictStopsSave(e.sender, current, auto))) {
-        return done({ ok: false, error: 'external-modified' })
-      }
-    }
     try {
       const target = await resolveSaveTarget(
         e,
@@ -714,11 +707,26 @@ function registerMindmapIpc(): void {
         return done({ ok: true, export: { format: target.kind, path: target.path } })
       }
       const previousPath = savePathByWc.get(wcId)
-      await atomicWriteFile(
-        target.path,
-        Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-      )
-      await adoptWrittenPath(e.sender, target.path, previousPath)
+      const write = async (): Promise<void> => {
+        await atomicWriteFile(
+          target.path,
+          Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+        )
+        // before the lock is free: the record is of these bytes, not of the next writer's
+        await rememberDiskState(wcId, target.path)
+      }
+      if (mode === 'save' && target.path === previousPath) {
+        const guard = ownFileGuard(e.sender, target.path, auto)
+        const saved = await overwriteDocument(target.path, guard, async () => {
+          // renamed or closed while this save asked or waited: this is not its file any more
+          if (savePathByWc.get(wcId) !== target.path) throw new Error('external-modified')
+          await write()
+        })
+        if (!saved) return done({ ok: false, error: 'external-modified' })
+      } else {
+        await withDocumentWriteLock(target.path, write)
+      }
+      adoptWrittenPath(e.sender, target.path, previousPath, auto)
       return done({ ok: true, path: target.path })
     } catch (err) {
       return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
@@ -755,7 +763,8 @@ function registerMindmapIpc(): void {
         const written = await write(wcId, `${base || tm('untitledFile')}${MAP_EXTENSION}`, bytes)
         // no project chosen, or a save that asked where landed meanwhile
         if (!written || savePathByWc.has(wcId)) return { ok: false, skipped: true }
-        await adoptWrittenPath(e.sender, written, undefined)
+        await rememberDiskState(wcId, written)
+        adoptWrittenPath(e.sender, written, undefined, false)
         return { ok: true, path: written }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }

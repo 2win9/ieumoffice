@@ -11,6 +11,7 @@ import {
   type SavedAnnotCounts,
 } from '../../../../../../pdf/src/renderer/annotation-catalog'
 import type { OutlineNode } from '../../../../../../pdf/src/renderer/OutlinePanel'
+import { isSavedDrawnAnnot, isSavedOtherAnnot } from '../../../../../../pdf/src/renderer/edit-state'
 import { pendingNoteKey } from '../../../../../../pdf/src/renderer/note-threads'
 import { renderStaticFormMark } from '../../../../../../pdf/src/renderer/static-form-fill'
 import type { PdfAiDeps } from '../../../../../../pdf/src/renderer/ai/tools'
@@ -35,6 +36,7 @@ import {
 } from '../features/form/formModel'
 import { pageDisplaySize } from '../features/pages/pageOps'
 import { pdfPageGeom, type PdfOpenedDocument } from '../view'
+import { indexWithOcr, ocrPagesOf } from '../ocr/ocrPages'
 import type { PdfAiEnv } from './createAiRun'
 
 /** Author of everything the AI writes into notes (PC `aiApi`). */
@@ -126,12 +128,14 @@ export function pendingSummaryOf(s: EditSnapshot): string {
   add(s.annotDeletes.length, 'annotation deletions')
   add(s.noteEdits.length, 'note edits')
   add(s.drawings.length, 'drawings')
+  add(s.annotMoves?.length ?? 0, 'moved handwriting and text boxes')
   add(s.formEdits.size, 'form field changes')
   add(s.formFields.length, 'new form fields (Form Design)')
   add(s.blankPages.length, 'blank pages added')
   add(s.formWidgetEdits.size, 'existing form field changes (Form Design)')
   add(s.rotations.size, 'page rotations')
   add(s.deleted.size, 'page deletions')
+  add(s.margins?.size ?? 0, 'page margin changes')
   if (s.order) parts.push('page order changed')
   if (s.metadata) parts.push('document properties changed')
   return parts.length > 0
@@ -152,6 +156,9 @@ function annotationSummaryOf(s: EditSnapshot, counts: SavedAnnotCounts | null): 
   let deletedMarkups = 0
   for (const d of s.annotDeletes) {
     if (s.deleted.has(d.annot.pageIndex)) continue
+    // a pen, shape or text box (ink spec S15), or a stamp, link or other annotation a
+    // margin removal takes (spec S11), is neither a note nor a markup
+    if (isSavedDrawnAnnot(d.annot) || isSavedOtherAnnot(d.annot)) continue
     if (d.annot.type === 'note') {
       if (d.annot.inReplyTo === null) deletedThreads++
     } else deletedMarkups++
@@ -233,19 +240,28 @@ export function createMobilePdfAiDeps(env: PdfAiEnv, options: MobilePdfDepsOptio
       const reason = model().readOnlyReason
       return reason === 'encrypted' || reason === 'damaged'
     },
-    ocrText: () => null,
+    // asked only for a page without text; one that was not read says on screen what can be done
+    ocrText: (pageIndex) => {
+      const text = ocrPagesOf(model()).get(pageIndex)?.data.entry.text ?? null
+      if (text === null) env.wantText?.(pageIndex)
+      return text
+    },
     // the text selection of the highlighter stays in its feature; questions name the passage
     selection: () => null,
     pendingSummary: () => pendingSummaryOf(edits()),
     annotationSummary: () => annotationSummaryOf(edits(), factsOf(model()).counts),
     outline: () => factsOf(model()).outline,
-    searchIndex: () => model().searchIndex.get(model().proxy),
+    searchIndex: () => {
+      const current = model()
+      return current.searchIndex.get(current.proxy).then((index) => indexWithOcr(current, index))
+    },
     isDeleted: (i) => edits().deleted.has(i),
     gotoPage: (page) => {
       const index = page - 1
       if (edits().deleted.has(index)) return false
-      // pending blank pages are not drawn by the viewer yet; they are still valid targets
-      if (index < model().pages.length) env.viewer()?.scrollToPage(index)
+      // pages added while editing are on screen too, in their place
+      if (index < model().pages.length + edits().blankPages.length)
+        env.viewer()?.scrollToPage(index)
       return true
     },
     addMarkup: (type, pageIndex, rects, color) => {
@@ -274,7 +290,13 @@ export function createMobilePdfAiDeps(env: PdfAiEnv, options: MobilePdfDepsOptio
         markups: [
           ...saved.markups
             .filter((a) => !pendingDeleted.has(a.objNum))
-            .map((a) => ({ key: `S${a.objNum}`, type: a.type, quads: a.quads, saved: true })),
+            .map((a) => ({
+              key: `S${a.objNum}`,
+              type: a.type,
+              quads: a.quads,
+              saved: true,
+              ...(a.locked ? { locked: true as const } : {}),
+            })),
           ...s.markups
             .filter((m) => m.pageIndex === pageIndex)
             .map((m) => ({ key: `P${m.id}`, type: m.type, quads: m.quads, saved: false })),
@@ -290,7 +312,7 @@ export function createMobilePdfAiDeps(env: PdfAiEnv, options: MobilePdfDepsOptio
       const s = edits()
       const pendingDeleted = new Set(s.annotDeletes.map((d) => d.annot.objNum))
       const saved = savedList.filter(
-        (a) => savedNums.has(a.objNum) && !pendingDeleted.has(a.objNum),
+        (a) => savedNums.has(a.objNum) && !pendingDeleted.has(a.objNum) && !a.locked,
       )
       if (pendingIds.size === 0 && saved.length === 0) return
       dispatch([

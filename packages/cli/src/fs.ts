@@ -249,8 +249,49 @@ export function isUtf32Bom(bytes: Uint8Array): boolean {
 const UTF32_UNSUPPORTED: ErrorHints = { reason: 'unsupported' }
 
 /**
+ * UTF-16 without a BOM: NUL bytes sit on every other byte for ASCII-heavy text
+ * (JSON, XML, HTML, Markdown). Legacy encodings never carry 0x00, so a
+ * consistent NUL pattern means UTF-16. Sparse NULs (CJK text with a newline)
+ * still count when the bytes are not valid UTF-8 and the UTF-16 reading is
+ * ordinary text.
+ */
+export function sniffUtf16WithoutBom(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | null {
+  if (bytes.length < 4 || bytes.length % 2 !== 0) return null
+  const sample = bytes.subarray(0, Math.min(bytes.length, 1024))
+  let pairs = 0
+  let evenNul = 0
+  let oddNul = 0
+  for (let i = 0; i + 1 < sample.length; i += 2) {
+    pairs += 1
+    if (sample[i] === 0) evenNul += 1
+    if (sample[i + 1] === 0) oddNul += 1
+  }
+  if (pairs < 2) return null
+  const nuls = evenNul + oddNul
+  if (nuls === 0) return null
+  const leading = Math.max(evenNul, oddNul)
+  if (leading < nuls * 0.75) return null
+  const endian = oddNul >= evenNul ? 'utf-16le' : 'utf-16be'
+  const density = nuls / (pairs * 2)
+  if (density >= 0.05 && leading >= 2) return endian
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return null
+  } catch {
+    const text = new TextDecoder(endian).decode(bytes)
+    if (text.includes('\0') || text.includes('\uFFFD')) return null
+    for (const character of text) {
+      const code = character.codePointAt(0) ?? 0
+      if (code < 0x20 && character !== '\n' && character !== '\r' && character !== '\t') return null
+    }
+    return endian
+  }
+}
+
+/**
  * A text file's bytes as text: UTF-16 with a byte order mark (what Windows PowerShell's `>` writes) is
- * decoded as UTF-16, anything else as UTF-8. A UTF-8 BOM stays for `stripBom`, as before.
+ * decoded as UTF-16, BOM-less UTF-16 is recognised by its NUL pattern, anything else as UTF-8.
+ * A UTF-8 BOM stays for `stripBom`, as before.
  */
 export function decodeText(bytes: Uint8Array): string {
   if (isUtf32Bom(bytes)) {
@@ -263,6 +304,8 @@ export function decodeText(bytes: Uint8Array): string {
   }
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  const bomless = sniffUtf16WithoutBom(bytes)
+  if (bomless) return new TextDecoder(bomless).decode(bytes)
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf-8')
 }
 

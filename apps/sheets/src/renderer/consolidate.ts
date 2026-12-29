@@ -3,6 +3,7 @@
 /// formulas referencing the sources, so they journal and save like any edit.
 
 import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { t } from './i18n/locale'
 
 export type ConsolidateFn = 'sum' | 'count' | 'average' | 'max' | 'min'
@@ -22,7 +23,7 @@ export interface ConsolidateArea {
 }
 
 const REFERENCE_PATTERN =
-  /^(?:('(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?)$/
+  /^(?:('(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?(\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?)$/u
 
 /// "B2:D9", "Sheet2!A1:C4", or "'My Sheet'!A1" — qualifier optional.
 export function parseConsolidateReference(
@@ -38,7 +39,9 @@ export function parseConsolidateReference(
         ? qualifier.slice(1, -1).replaceAll("''", "'")
         : qualifier
   try {
-    return { sheetName, range: parseRange(match[2]?.toUpperCase().replaceAll('$', '') ?? '') }
+    const range = parseRange(match[2]?.toUpperCase().replaceAll('$', '') ?? '')
+    if (range.endRow >= MAX_GRID_ROWS || range.endColumn >= MAX_GRID_COLUMNS) return null
+    return { sheetName, range }
   } catch {
     return null
   }
@@ -144,8 +147,17 @@ export function buildLabelMatrix(
         line.push({ v: null })
         continue
       }
-      const sumIfs = parts.map((part) => `SUMIF(${part.labelRange},${criteria},${part.valueRange})`)
-      const countIfs = parts.map((part) => `COUNTIF(${part.labelRange},${criteria})`)
+      // EXACT keeps wildcard/operator characters literal; LOWER preserves case-insensitive matching.
+      const literal = /^[<>=]|[~*?]/.test(label)
+      const matches = parts.map((part) => `--EXACT(LOWER(${part.labelRange}),LOWER(${criteria}))`)
+      const sumIfs = parts.map((part, index) =>
+        literal
+          ? `SUMPRODUCT(${matches[index]},${part.valueRange})`
+          : `SUMIF(${part.labelRange},${criteria},${part.valueRange})`,
+      )
+      const countIfs = parts.map((part, index) =>
+        literal ? `SUMPRODUCT(${matches[index]})` : `COUNTIF(${part.labelRange},${criteria})`,
+      )
       const formula =
         fn === 'sum'
           ? sumIfs.join('+')

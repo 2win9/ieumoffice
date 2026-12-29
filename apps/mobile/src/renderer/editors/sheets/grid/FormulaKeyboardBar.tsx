@@ -72,7 +72,8 @@ export function FormulaKeyboardBar({
   }, [grid])
 
   useEffect(() => {
-    const startNumeric = editedCellIsNumber(grid)
+    // Typing over a number: another keyboard would take the focus from the syllable being typed.
+    const startNumeric = !grid.typing() && editedCellIsNumber(grid)
     const input = cellEditorInput()
     if (input) setNumericKeyboard(input, startNumeric)
     setNumeric(startNumeric)
@@ -96,7 +97,7 @@ export function FormulaKeyboardBar({
     const key = FORMULA_KEYS.find((candidate) => candidate.id === id)
     if (!key) return
     composition.afterComposition(() => {
-      typeIntoCellEditor(formulaKeyInput(key, cellEditorText(grid.runtime)))
+      typeIntoCellEditor(grid.runtime, formulaKeyInput(key, cellEditorText(grid.runtime)))
     })
   }
 
@@ -112,7 +113,14 @@ export function FormulaKeyboardBar({
 
   const endEditing = (confirm: boolean) => {
     composition.afterComposition(() => {
-      void workbook()?.endEditingAsync(confirm)
+      void workbook()
+        ?.endEditingAsync(confirm)
+        .then(() => {
+          // It stays for the next cell, but on a phone on its side it covers all of them.
+          // (A refused text stays open, and Univer says `true` all the same.)
+          const short = document.documentElement.hasAttribute('data-short')
+          if (short && !workbook()?.isCellEditing()) hideKeyboard()
+        })
     })
   }
 

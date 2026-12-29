@@ -7,6 +7,7 @@ export const it = {
   failEditor: 'Impossibile avviare l’editor video.',
   btnRetry: 'Riprova',
   menuOpenProject: 'Apri progetto video…',
+  menuUpdate: 'Aggiorna editor video…',
   menuExport: 'Esporta in MP4…',
   exportFailed: 'Esportazione non riuscita: {error}',
   exporting: 'Esportazione in corso… {percent}%',
@@ -30,4 +31,10 @@ export const it = {
     'Eliminare il modello vocale ({size} MB)? I sottotitoli già creati restano. Verrà scaricato di nuovo la prossima volta che crei sottotitoli dal parlato.',
   speechRemoveYes: 'Elimina',
   speechNone: 'Nessun modello vocale scaricato.',
+  musicDip: 'Abbassa la musica quando si parla',
+  musicNone: 'Questo video non ha musica adattata dall’app.',
+  musicNoSpeech: 'Nessuna clip contiene parlato, quindi non c’è dove abbassare la musica.',
+  musicDipFailed: 'Impossibile abbassare la musica durante il parlato. {reason}',
+  musicStepChanged:
+    'Il video è cambiato nel frattempo, quindi questo passaggio non può essere annullato né ripetuto.',
 } satisfies Record<keyof typeof zh, string>

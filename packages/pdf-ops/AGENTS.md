@@ -12,11 +12,13 @@ PC "PDF 도구" 창과 모바일 [도구] 화면이 함께 쓰는 PDF 도구 처
 - PDFium과 qpdf는 이 패키지가 불러오지 않는다. 부르는 쪽이 만든 모듈을 넣어 준다(PC는 Node에서 wasm 파일을 읽고, 모바일은 앱 묶음의 wasm 주소로 부른다).
 - 그림 해독·크기 조정·JPEG 인코딩(`ImageRecoder`)도 부르는 쪽이 넣는다(PC는 Chromium `nativeImage`, 모바일은 웹뷰 캔버스).
 - `apps/pdf/src/main/save-pdf.ts`·`read-text.ts`·`text-edit.ts`는 원본(GenOffice)에서 함께 받아오는 파일이라 여기로 옮기지 않는다. 모바일이 필요한 그 함수는 같은 결과를 내는 거울 함수(`mirror-pages.ts`, `mirror-text.ts`)로 둔다.
+- 개인정보 가리기(`piiMask`, 결정 0243)는 **규칙과 이름만** 여기서 정한다(`checkOptions`가 찾기 세션 id와 결과 종류를 보고 `none-chosen`으로 거절, `outputNames`가 `-지움.pdf`·`-가명.txt`). 찾기·가리기·잔여 검사는 이 패키지에 없고 `apps/pdf/src/main/pii-*.ts`가 한다. `runPdfTool`은 `piiMask`를 "runs as a job"으로 던진다. 찾기 전에는 만들 것이 없으므로 이 도구는 `piiFindId` 없이는 시작할 수 없다.
 
 ## 항상 지켜야 하는 것
 
 - `src/**`는 Node 내장 모듈(`node:*`, `fs`, `path`, `crypto`, `zlib`, `buffer`, `os`, `module`, `process`), `electron`을 가져오지 않고, 전역 `Buffer`·`process`·`require`·`__dirname`·`__filename`을 쓰지 않고, `apps/` 아래 파일을 가져오지 않는다. 네트워크(`fetch`, `XMLHttpRequest`, `WebSocket`)를 쓰지 않는다. `tests/no-node.test.ts`가 지킨다.
 - PC 결과는 이 패키지로 옮기기 전과 같다. `apps/shell/tests/pdf-tools-golden.test.ts`의 기록 표를 바꾸지 않는다. PC 결과를 일부러 바꾸기로 저장소 주인이 정했을 때만 그 시험 파일에 적힌 방법으로 다시 기록한다(2026-12-18 모아찍기 6개가 첫 예다).
+- **화면이나 사람에게서 온 쪽 번호는 `page-seats.ts`를 거쳐 pdf-lib에 넘긴다(결정 0278).** pdf-lib의 `getPages()`와 `getPageCount()`는 파일에 없는 쪽을 세지 않아, 그대로 넘기면 그다음 쪽을 고친다. 고른 쪽이 없을 때 멈춰야 하는 도구는 `seatedPages`(`MissingPageError`), 있는 쪽에만 하면 되는 도구는 `pagesThere`를 쓴다. 쪽 수는 `pageSeats(doc).length`다. `pageSeats`는 목록에 없는 자리가 하나라도 있고 `/Count`가 1 이상 1,048,575 미만(PDFium이 믿는 범위)일 때만 모자란 자리를 채운다. `/Type`이 적히지 않은 사전도 `/Kids`가 있으면 가지로 보고 그 안의 쪽 수만큼 자리를 둔다. PDFium이 그렇게 세고, pdf-lib는 그 쪽들에 닿지 못한다. 빠진 쪽은 `RunDeps.onLostPages`로 알린다(순서 뒤집기, 모아찍기, 나누기). `PageEngine.removePages`만 pdf-lib의 번호를 받는다. 시험 `tests/page-seats.test.ts`, `tests/lost-page-tools.test.ts`.
 - 거울 함수는 PC 원래 함수와 같은 바이트(텍스트는 같은 글자)를 낸다. `tests/mirror-pages.test.ts`·`tests/mirror-text.test.ts`가 원래 함수와 맞춰 본다. 원본 받아오기로 원래 함수가 바뀌어 이 시험이 깨지면 거울 함수를 같이 고친다.
 - 페이지를 다른 장에 얹는 도구(`nup`)는 페이지 내용만 옮긴다. 그래서 양식 값과 주석을 먼저 페이지에 그려 넣는다(엔진의 `flattenAnnotsBytes`, `annot-flatten.ts`). 한글 값은 저장할 때 글자 그림 없이 `NeedAppearances`만 남으므로, 부르는 쪽이 준 글꼴로 먼저 그린다(`drawFieldValues`). PC와 모바일 엔진에 모두 있다.
 - 원래 자리(`apps/pdf/src/main/*.ts` 등)에서 옮긴 이름은 그 자리에서 같은 이름으로 다시 내보낸다. 가져오는 쪽은 고치지 않는다.
@@ -40,5 +42,5 @@ PC "PDF 도구" 창과 모바일 [도구] 화면이 함께 쓰는 PDF 도구 처
 ## 진입점과 pdf-lib
 
 - `.`(`src/index.ts`)는 모든 모듈을 내보낸다. pdf-lib을 쓰는 모듈(`tools.ts`의 실행기, `split.ts`, `images.ts`, `compress.ts` …)도 들어 있다. 패키지는 `"sideEffects": false`다.
-- 화면·preload 코드는 pdf-lib 없는 진입점만 가져온다: `./tool-ids`(도구 id·선택지·옵션 형·용량 단계), `./tool-rules`(`checkOptions`, `outputNames`, 입력 수, `splitPlanFromOptions`, `PdfToolRefusal` …), `./split-plan`(분할 계획·이름), `./page-range`. 이 넷은 pdf-lib·다른 무거운 모듈을 가져오지 않는다. pdf-lib 모듈을 여기에 섞으면 PC 도구 창 화면 묶음(0.35MB → 1.1MB)과 모바일 도구 화면 덩어리가 다시 커진다.
+- 화면·preload 코드는 pdf-lib 없는 진입점만 가져온다: `./tool-ids`(도구 id·선택지·옵션 형·용량 단계), `./tool-rules`(`checkOptions`, `outputNames`, 입력 수, `splitPlanFromOptions`, `PdfToolRefusal` …), `./split-plan`(분할 계획·이름), `./page-range`, `./locked-annot`(다른 앱이 잠근 주석인지 가리는 규칙. 편집기도 이것을 쓴다). 이 다섯은 pdf-lib·다른 무거운 모듈을 가져오지 않는다. pdf-lib 모듈을 여기에 섞으면 PC 도구 창 화면 묶음(0.35MB → 1.1MB)과 모바일 도구 화면 덩어리가 다시 커진다.
 - 모듈 사이에서 같은 이름을 두 번 내보내지 않는다(`index.ts`가 `export *`로 모은다).

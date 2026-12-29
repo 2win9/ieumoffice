@@ -23,6 +23,7 @@ import type {
   SheetNoteState,
   SheetProtectedRangesState,
   SheetProtectionState,
+  SheetRangeStyle,
   SheetTabColorState,
   SheetPivotAddition,
   SheetSparklineAddition,
@@ -87,6 +88,7 @@ export interface StreamingSaveRequest {
   readonly targetPath: string
   readonly edits: readonly CellEdit[]
   readonly bulkConstantFills?: readonly BulkConstantFill[] | undefined
+  readonly rangeStyles?: readonly SheetRangeStyle[] | undefined
   readonly structuralOps?: readonly SheetStructuralOps[] | undefined
   readonly chartEdits?: readonly WorkbookChartEdit[] | undefined
   readonly sheetPlan?: SheetEditPlan | undefined
@@ -187,6 +189,7 @@ export async function saveWorkbookViaSidecar(
       request.tableEdits ?? [],
       request.cellImageAdditions ?? [],
       request.externalLinkOps ?? null,
+      request.rangeStyles ?? null,
     )
 
     const replacements = await writePlanContents(workDir, 'replace', plan.replaced)

@@ -29,6 +29,13 @@ describe('the desktop code behind the phone edit journal', () => {
     // 2026-12-06: the desktop added dashboard sync calls in this listener (filter cells after
     // a value edit, chart refs after a sheet rename). They follow live charts, so the phone
     // journal carries nothing over; the recording itself is unchanged.
+    // 2026-12-23: a one-cell merge is not recorded, and undoing an auto-fit records the row's
+    // own height (upstream #3192, #3253). Both are carried over.
+    // 2026-12-27 (decision 0290): the desktop loads a large workbook whole and keeps its formulas
+    // itself (`live`, `partial`, waiting commands, table stripes laid again), which the phone does
+    // not. Carried over: an undo puts the journal back (undo-journal.ts), what follows inserted and
+    // deleted lines (line-changes.ts), sizes of any number of lines, and the kind of a typed value.
+    // 2026-12-28: an edit names the formulas it leaves with an old result. Carried over.
     expect(
       blockDigest(
         'App.tsx',
@@ -36,7 +43,7 @@ describe('the desktop code behind the phone edit journal', () => {
         'const structuralDisposable =',
       ),
       'App.tsx journalDisposable',
-    ).toBe('526b2e8a58b4a17a17f3558b21ea5245af83d10f40e93a40d2d76ccf4a7ef396')
+    ).toBe('7c8adab1f5fa4fae266eb0ced9923b5531ce6d273f5907460d3a0247dbb39e90')
     expect(
       blockDigest(
         'App.tsx',
@@ -44,7 +51,7 @@ describe('the desktop code behind the phone edit journal', () => {
         '// File-menu accelerators',
       ),
       'App.tsx structuralDisposable',
-    ).toBe('0cc26c4c25b4e99e776c19c9376196a0071d3a8fbf5fc2920e2d9db284804c2e')
+    ).toBe('59306a61aeb81ef336255ebb3c42b0e50fd0fb880c181fb6645fd3dace9999aa')
   })
 
   it('exports the journal functions the phone calls', () => {

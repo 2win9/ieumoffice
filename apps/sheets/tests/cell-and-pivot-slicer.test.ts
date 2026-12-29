@@ -87,6 +87,12 @@ function makeMockWorkbook(
       getMaxRows: () => 200,
       getMaxColumns: () => 26,
       getDataValidations: () => (spec.validations ?? []).map((rule) => ({ rule })),
+      getSheet: () => ({
+        getColumnStyle: () => undefined,
+        getRowStyle: () => undefined,
+        getDefaultCellStyleInternal: () => undefined,
+        getCellMatrix: () => ({ getValue: () => undefined }),
+      }),
       getRange: (rowOrRef: number | string, col?: number, numRows?: number, numCols?: number) => {
         const bounds =
           typeof rowOrRef === 'string'
@@ -110,6 +116,7 @@ function makeMockWorkbook(
           return rows
         }
         return {
+          getRange: () => bounds,
           getRow: () => bounds.startRow,
           getColumn: () => bounds.startColumn,
           getHeight: () => bounds.endRow - bounds.startRow + 1,
@@ -137,6 +144,7 @@ function makeMockWorkbook(
       getActiveRange: () => sheetObjects[0]?.getRange(0, 0, 1, 1),
       getSheetBySheetId: (id: string) => sheetObjects.find((s) => s.getSheetId() === id),
       getDefinedNames: () => [],
+      getWorkbook: () => ({ getStyles: () => ({ get: () => undefined }) }),
     },
   }
 }

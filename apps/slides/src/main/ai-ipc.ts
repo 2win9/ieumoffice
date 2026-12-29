@@ -40,7 +40,7 @@ import {
   safeExternalUrl,
   writeJsonAtomic,
 } from '@genoffice/electron-utils'
-import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { aiRunRefusal, checkedToolResult } from '@genoffice/electron-utils/ai-run-guard'
 import {
   ACP_TOOL_RESULT_CHANNEL,
   createAcpToolBroker,
@@ -174,6 +174,7 @@ export function registerAiIpc(): void {
       broadcastToWindows('ai:settings-changed')
     },
     dataDir: app.getPath('userData'),
+    appVersion: app.getVersion(),
     broadcast: broadcastToWindows,
     loginWindowText: (provider) => aiSubscriptionLoginWindowText(getUiLang(), provider),
     // the ChatGPT sign-in is the app's own (decision 0081): OpenAI's page in the system browser
@@ -232,11 +233,12 @@ export function registerAiIpc(): void {
       if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
     }
     // a free provider is only ever the explicit selection, never what `auto` lands on
-    const refusal = aiRunRefusal({
+    const run = {
       senderId: event.sender.id,
       provider: settings.provider,
       model: settings.providers[settings.provider as keyof typeof settings.providers]?.model ?? '',
-    })
+    }
+    const refusal = aiRunRefusal(run)
     if (refusal) {
       send({ requestId, type: 'error', error: refusal })
       return
@@ -252,6 +254,7 @@ export function registerAiIpc(): void {
         controller.abort()
         abortMediaCalls(senderId)
       },
+      owner: senderId,
     })
     try {
       await runAiStream({
@@ -270,12 +273,12 @@ export function registerAiIpc(): void {
           })
           send({ requestId, type: 'acp-tool-call', callId, toolCall })
           const result = await pending
-          return {
+          return checkedToolResult(run, {
             id: toolCall.id,
             name: toolCall.name,
             output: result.output,
             ...(result.isError ? { isError: true } : {}),
-          }
+          })
         },
       })
     } finally {
@@ -405,7 +408,12 @@ export function registerSlidesOnlyAiIpc(): void {
               imageSize: op.imageSize ? String(op.imageSize) : undefined,
               transparentBackground: op.transparentBackground === true,
             },
-            { mediaRoots: slidesMediaRoots(event.sender.id), context: screenToolContext(), signal },
+            {
+              mediaRoots: slidesMediaRoots(event.sender.id),
+              context: screenToolContext(),
+              owner: { senderId: event.sender.id },
+              signal,
+            },
           ),
         (error) => ({ error, errorCode: 'unavailable' as const }),
       )
@@ -424,7 +432,12 @@ export function registerSlidesOnlyAiIpc(): void {
               mediaUrls: (op.mediaUrls ?? []).map(String),
               requirements: String(op.requirements ?? ''),
             },
-            { mediaRoots: slidesMediaRoots(event.sender.id), context: screenToolContext(), signal },
+            {
+              mediaRoots: slidesMediaRoots(event.sender.id),
+              context: screenToolContext(),
+              owner: { senderId: event.sender.id },
+              signal,
+            },
           ),
         (error) => ({ error, errorCode: 'unavailable' as const }),
       )

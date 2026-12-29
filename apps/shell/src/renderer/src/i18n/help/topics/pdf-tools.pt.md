@@ -17,7 +17,7 @@ Uma janela para tarefas diárias com PDF, começando pela tarefa desejada. O res
 | Decorar                 | Adicionar um fundo                                                                                                                                   |
 | Limpar                  | Remover anotações                                                                                                                                    |
 | Converter               | Imagens para PDF, Documentos para PDF, Exportar imagens, Converter PDF, Salvar como texto, OCR de PDF digitalizado                                   |
-| Tamanho e segurança     | Reduzir tamanho, Adicionar senha, Remover senha, Reparar arquivo                                                                                     |
+| Tamanho e segurança     | Reduzir tamanho, Adicionar senha, Remover senha, Reparar arquivo, Ocultar dados pessoais                                                             |
 | No editor de PDF        | Marca d'água e cabeçalho/rodapé, Recortar páginas, Editar, assinar, ocultar                                                                          |
 
 Os cartões de **No editor de PDF** abrem o PDF escolhido em uma guia do editor. Escolha o comando na faixa de opções.
@@ -25,7 +25,7 @@ Os cartões de **No editor de PDF** abrem o PDF escolhido em uma guia do editor.
 ## Bom saber
 
 - Não é possível sobrescrever um arquivo de origem nem um arquivo aberto com alterações não salvas.
-- Você pode arrastar e soltar arquivos diretamente na janela. Ferramentas de PDF único também aceitam **Modo em lote** para processar vários PDFs em uma pasta de saída (exceto Dividir PDF).
+- Você pode arrastar e soltar arquivos diretamente na janela. Ferramentas de PDF único também aceitam **Modo em lote** para processar vários PDFs em uma pasta de saída (exceto Dividir PDF e Ocultar dados pessoais).
 - Ao adicionar um PDF protegido por senha, digite a senha no próprio painel para desbloquear uma cópia sem criptografia para esta tarefa. Arquivos cuja senha você não conhece não podem ser abertos.
 - **Reduzir tamanho** mostra o uso de espaço (imagens, fontes, fluxos, metadados) e oferece níveis prontos, tamanho-alvo, tons de cinza, otimização para web e remoção de metadados.
 - **Organizar páginas** permite reordenar, girar, duplicar, excluir ou inserir páginas em branco com miniaturas e combinar páginas de vários PDFs.
@@ -35,6 +35,18 @@ Os cartões de **No editor de PDF** abrem o PDF escolhido em uma guia do editor.
 - **Remover páginas em branco** exibe apenas candidatas. Só as páginas marcadas são removidas, e qualquer página com pelo menos um caractere nunca aparece como candidata.
 - **Remover anotações** mantém campos de formulário e remove links apenas quando marcados. O conteúdo das anotações removidas não permanece no novo arquivo.
 - **Dividir PDF** separa por intervalos personalizados (com opção de mesclar), número de páginas, marcadores ou tamanho máximo, com escolha de nomenclatura e subpasta.
+
+## Procurar e ocultar dados pessoais
+
+**Ocultar dados pessoais** encontra dados pessoais em PDF com camada de texto, deixa você revisar cada achado e depois grava um PDF ocultado e um arquivo de texto com pseudônimos. Trabalha só neste PC e não usa IA nem rede.
+
+- Escolha os tipos a procurar e o nível de correspondência. Ponha primeiro em **Nomes a ocultar** os nomes que aparecem sem rótulo, como no cabeçalho de uma página.
+- Os nomes coreanos da lista também são encontrados sem o sobrenome e quando uma quebra de linha ou espaços os dividem. Os nomes que também são palavras comuns, como 지원 ou 하늘, aparecem desmarcados com o texto ao redor para que você decida. Um nome de uma só sílaba não é procurado sozinho.
+- A ferramenta trabalha com um PDF por vez. **Procurar** passa por cada página do arquivo; clique em **Nova tarefa** antes de adicionar outro.
+- A tabela de revisão mostra a página, o tipo, o valor e uma observação. Nomes e endereços aparecem como **Precisa de revisão**. **Ver valor** mostra um valor e **Todo este valor** marca ou desmarca todos os locais em que ele aparece.
+- Nada é ocultado sozinho: só o que ficar marcado é removido. **Marcar mais** permite arrastar um retângulo sobre o que a procura não viu.
+- O PDF ocultado não pode ser desfeito, e o arquivo de texto troca cada valor por uma marca como `{{성명1}}`. A tabela de correspondência fica na memória a menos que você pressione **Salvar tabela**, e nunca é gravada junto aos resultados.
+- As informações do documento, os marcadores e os anexos também são limpos, e o resultado é conferido antes de ser salvo. Uma página que é só imagem não pode ser procurada, e a ferramenta diz isso em vez de afirmar que o resultado está limpo.
 
 ## Experimente para
 

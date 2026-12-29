@@ -11,7 +11,7 @@ Der PDF-Editor hat fünf Tabs im Menüband: **Start / Anmerken / Bearbeiten / Se
 - Drehung: einzelne oder alle Seiten über das Menü „Seiten“; Drehungen werden beim Speichern zurückgeschrieben.
 - Suche: Strg+F als Volltextsuche, alle Treffer werden hervorgehoben.
 - Ersetzen: Klicken Sie auf den Pfeil links in der Suchleiste oder drücken Sie Strg+H, um die Ersetzen-Zeile zu öffnen. **Ersetzen** ändert den aktuellen Treffer, **Alle ersetzen** das ganze Dokument; ein einziges Rückgängig nimmt alles zurück. Ist der neue Text anders lang, rückt der Rest der Zeile nach, es wird aber nichts in die nächste Zeile umbrochen. Das Ergebnis nennt die Seiten, auf denen eine Zeile über den Textbereich hinausragen oder benachbarten Text überdecken kann. Wörter in gescannten Bildern werden nicht ersetzt.
-- Verschlüsselte PDFs: Eine Passwortabfrage (in einem eigenen kleinen Fenster) öffnet sie; das Passwort gilt nur für diese Sitzung. Sie können ein solches Dokument bearbeiten und speichern; beim Speichern bleibt das Kennwort erhalten. **Anmerken → Schützen** legt das Kennwort und die erlaubten Aktionen für Leser fest, ändert oder entfernt sie.
+- Verschlüsselte PDFs: Eine Passwortabfrage (in einem eigenen kleinen Fenster) öffnet sie; das Passwort gilt nur für diese Sitzung. Sie können ein solches Dokument bearbeiten und speichern; beim Speichern bleibt das Kennwort erhalten. Ein mit **Dokument übersetzen** erstelltes PDF behält dasselbe Kennwort und dieselben Einschränkungen; Markdown- und EPUB-Dateien haben kein Kennwort. **Anmerken → Schützen** legt das Kennwort und die erlaubten Aktionen für Leser fest, ändert oder entfernt sie.
 - Wählen Sie unter **Ansicht** die Schaltfläche **Präsentieren** oder drücken Sie F5, um ab der ersten Seite im Vollbild zu beginnen. Ctrl+F5 beginnt auf der aktuellen Seite. Mit Bild auf (Page Up) und Bild ab (Page Down) blättern Sie zurück und weiter, mit Esc beenden Sie die Präsentation.
 
 ## Textauswahl und Markierungen (Anmerken)
@@ -47,6 +47,16 @@ Zeichenwerkzeuge: **Freihand, Rechteck, Ellipse, Linie, Pfeil, Notiz** sowie **B
   3. Klicken Sie auf **Schwärzungen anwenden** und bestätigen — das Ergebnis ist eine Arbeitskopie, in der der überdeckte Text und die Bilder physisch entfernt sind (nicht bloß verdeckt), und das lässt sich nicht rückgängig machen; das Originaldokument bleibt unberührt.
 
   Ein Fehler? Die Schaltfläche „Markierungen löschen“ entfernt die aktuellen Markierungen, damit Sie neu zeichnen können.
+
+## Stift und Handschrift (Anmerken)
+
+Die Registerkarte Anmerken hat vier Werkzeuge zum Schreiben von Hand: **Stift ▾**, **Freihand-Textmarker**, **Anmerkungs-Textfeld** und **Radierer**. Stift und Einstellungen bleiben auf diesem PC gespeichert; was Sie schreiben, kommt beim Speichern in die Datei.
+
+- **Stift**: Wählen Sie unter ▾ **Füller** oder **Kugelschreiber**, Stärke und Farbe. Der Füller schreibt je nach Druck auf einem Grafiktablett dicker oder dünner; der Kugelschreiber schreibt immer gleich breit.
+- **Freihand-Textmarker**: zieht frei Hand einen durchscheinenden Strich, unabhängig vom Text. Halten Sie am Ende kurz inne, wird der Strich gerade. Mit einem Rechtsklick wählen Sie Farbe und Stärke.
+- **Anmerkungs-Textfeld**: Klicken Sie auf die Seite, um ein Feld zu setzen, und tippen Sie los. Schrift, Schriftgröße, Textfarbe und Fett sind wählbar. Ziehen Sie das Feld zum Verschieben, ziehen Sie seinen rechten Rand für die Breite und doppelklicken Sie, um den Text zu ändern. Andere PDF-Apps zeigen es als Anmerkung, und der Text des Dokuments ändert sich nicht. Es ist ein anderes Werkzeug als **Text hinzufügen**, das Text ins Dokument setzt. Ein Feld mit Antworten lässt sich nur verschieben oder löschen. Bearbeitet eine andere App ein Feld und zeichnet es mit ihrer eigenen Schrift neu, können nicht lateinische Schriftzeichen wie Koreanisch oder Chinesisch unleserlich werden.
+- **Radierer**: entfernt berührte Striche ganz, auch bereits in der Datei gespeicherte Handschrift, Formen und Textmarker. Unterschriften löscht er nie, und Markierungen mit Notiz überspringt er; klicken Sie diese an, um sie zu löschen.
+- Löschen Sie nur einige Striche einer Handschrift aus einer anderen App, wird der Rest auf die Art dieser App neu gezeichnet und kann leicht anders aussehen.
 
 ## Haftnotizen und Kommentarverläufe
 

@@ -11,7 +11,7 @@ De pdf-editor heeft vijf linttabs: **Start / Annoteren / Bewerken / Pagina's / B
 - Draaien: per pagina of voor alle pagina's via het menu Pagina's; draaiingen worden bij opslaan teruggeschreven.
 - Zoeken: ctrl+F op volledige tekst met alle treffers gemarkeerd.
 - Vervangen: klik op de pijl links in de zoekbalk of druk op ctrl+H om de vervangregel te openen. **Vervangen** wijzigt het huidige resultaat en **Alles vervangen** het hele document; één keer ongedaan maken draait alles terug. Is de nieuwe tekst langer of korter, dan schuift de rest van de regel mee, maar er gaat niets naar de volgende regel. Het resultaat noemt de pagina’s waar een regel buiten het tekstgebied of over tekst ernaast kan lopen. Woorden in gescande afbeeldingen worden niet vervangen.
-- Versleutelde pdf's: een wachtwoordvraag (in een eigen klein venster) opent ze; het wachtwoord wordt alleen voor deze sessie gebruikt. Zo'n document kunt u bewerken en opslaan; bij opslaan blijft het wachtwoord behouden. **Annoteren → Beveiligen** stelt het wachtwoord en wat lezers mogen in, wijzigt of verwijdert ze.
+- Versleutelde pdf's: een wachtwoordvraag (in een eigen klein venster) opent ze; het wachtwoord wordt alleen voor deze sessie gebruikt. Zo'n document kunt u bewerken en opslaan; bij opslaan blijft het wachtwoord behouden. Een PDF die met **Document vertalen** is vertaald, houdt hetzelfde wachtwoord en dezelfde beperkingen; Markdown- en EPUB-bestanden hebben geen wachtwoord. **Annoteren → Beveiligen** stelt het wachtwoord en wat lezers mogen in, wijzigt of verwijdert ze.
 - Kies op het tabblad **Beeld** voor **Presenteren** of druk op F5 om vanaf de eerste pagina op volledig scherm te beginnen. Ctrl+F5 begint bij de huidige pagina. Met Page Up en Page Down gaat u naar de vorige of volgende pagina. Druk op Esc om te stoppen.
 
 ## Tekst selecteren en markeren (Annoteren)
@@ -47,6 +47,16 @@ Tekengereedschappen: **inkt, rechthoek, ellips, lijn, pijl, notitie**, plus de *
   3. Klik op **Zwart maken toepassen** en bevestig — het resultaat is een werkexemplaar waarin de bedekte tekst en afbeeldingen fysiek zijn verwijderd (niet alleen bedekt) en dit kan niet ongedaan worden gemaakt; het oorspronkelijke document blijft ongewijzigd.
 
   Een fout gemaakt? De knop om markeringen te wissen haalt de huidige markeringen weg, zodat je opnieuw kunt tekenen.
+
+## Pen en handschrift (Annoteren)
+
+Het tabblad Annoteren heeft vier hulpmiddelen om met de hand te schrijven: **Pen ▾**, **Markeerstift uit de hand**, **Tekstvak voor aantekening** en **Gum**. De gekozen pen en instellingen worden op deze pc bewaard, en wat je schrijft komt bij het opslaan in het bestand.
+
+- **Pen**: kies bij ▾ **Vulpen** of **Balpen**, de dikte en de kleur. De vulpen wordt dikker of dunner met de druk op een tekentablet; de balpen schrijft altijd even dik.
+- **Markeerstift uit de hand**: trekt met de hand een doorschijnende lijn, los van de tekst. Houd aan het eind even stil voor een rechte lijn. Met rechtsklikken kies je kleur en dikte.
+- **Tekstvak voor aantekening**: klik op de pagina om een vak te plaatsen en typ. Je kunt lettertype, grootte, tekstkleur en vet kiezen. Sleep het vak om het te verplaatsen, sleep de rechterrand om de breedte te wijzigen en dubbelklik om de tekst te bewerken. Andere pdf-apps tonen het als aantekening en de tekst van het document verandert niet. Het is een ander hulpmiddel dan **Tekst toevoegen**, dat tekst in het document zet. Een vak met reacties kan alleen worden verplaatst of verwijderd. Als een andere app een vak bewerkt en het met een eigen lettertype opnieuw tekent, kan tekst in een niet-Latijns schrift, zoals Koreaans of Chinees, onleesbaar worden.
+- **Gum**: wist aangeraakte lijnen helemaal, ook handschrift, vormen en markeringen die al in het bestand zijn opgeslagen. Handtekeningen wist hij nooit, en markeringen met een notitie slaat hij over; klik daarop om ze te verwijderen.
+- Wis je maar enkele lijnen van handschrift uit een andere app, dan wordt de rest op de manier van deze app opnieuw getekend en kan het er iets anders uitzien.
 
 ## Plaknotities en reactiedraden
 

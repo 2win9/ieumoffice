@@ -88,6 +88,8 @@ import type { Editor } from '@tiptap/core'
 import { aiLangDirective, t as tGlobal, useI18n } from '../i18n/locale'
 import { aiMarks, clearAiHighlights } from '../editor/aiHighlight'
 import { setInactiveSelectionShown } from '../editor/inactiveSelection'
+import { hasRedactionIn } from '../editor/Redaction'
+import { isSourceMode, textModeForPath } from '../../shared/text-mode'
 import { uiOp } from '../editor/ops'
 import { createMarkdownSkill, MARKDOWN_RULES } from './markdown-skill'
 import { MindMapCard } from './MindMapCard'
@@ -695,7 +697,7 @@ export function AiPanel({
     lang,
     busy,
     loop: () => loopRef.current,
-    onOpen: (opened) => openProjectChat(opened),
+    onOpen: (opened, initial) => openProjectChat(opened, initial),
     onRemoteMessages: (entries, running) =>
       setChat((prev) =>
         placeRemoteEntries(
@@ -713,6 +715,14 @@ export function AiPanel({
       }
       settingsRef.current = await window.markdownApi.getAiSettings()
       return { transport: transportRef.current!, gate: sendGateRef.current.peek }
+    },
+    hidesSomething: () => {
+      const editor = depsRef.current.getEditor()
+      // a .txt or .json file is edited as source, away from this editor: its text is asked for
+      if (!editor || (filePath && isSourceMode(textModeForPath(filePath)))) {
+        return templateDocument?.redacted() ?? true
+      }
+      return hasRedactionIn(editor, 0, editor.state.doc.content.size)
     },
   })
   const projectPanelRef = useRef(projectPanel)
@@ -903,6 +913,7 @@ export function AiPanel({
   if (!loopRef.current) {
     loopRef.current = new AgentLoop<DocSnapshot>({
       transport: transportRef.current,
+      sentWithDocument: true,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () =>
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
@@ -1090,6 +1101,10 @@ export function AiPanel({
 
   /** bumped whenever a project chat opens: a per-document load still in flight is dropped */
   const documentChatEpochRef = useRef(0)
+  /** bumped when a conversation is left: a request still being prepared for it never starts */
+  const conversationRef = useRef(0)
+  /** a request is being prepared: the loop does not run yet */
+  const preparingRef = useRef(false)
 
   // ── chat-history persistence: bind to the file, restore prior transcript ──
   const loadDocumentChat = (): void => {
@@ -1161,7 +1176,11 @@ export function AiPanel({
     documents.reset()
     msgQueue.clear()
     sendGate.reset()
+    conversationRef.current++
+    preparingRef.current = false
     loopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    projectPanelRef.current.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     setBusy(false)
@@ -1184,8 +1203,10 @@ export function AiPanel({
   }
 
   /** a project chat, this document's earlier chat, or (no project) the per-document chat */
-  const openProjectChat = (opened: ProjectChatOpened): void => {
+  const openProjectChat = (opened: ProjectChatOpened, initial = false): void => {
     documentChatEpochRef.current++
+    // a request made while the panel started (one handed to this tab) keeps its chat
+    if (initial && (preparingRef.current || loopRef.current?.busy)) return
     resetConversation()
     if (opened.kind === 'document') {
       loadDocumentChat()
@@ -1307,23 +1328,29 @@ export function AiPanel({
     // persist what the user saw — a restored transcript must not surface the
     // internal batch protocol text behind a queue submission
     persistMessage('user', displayText ?? instruction, undefined, scope, skillUse.chips)
+    preparingRef.current = true
+    const conversation = conversationRef.current
+    /** the panel went away or another conversation took it: whoever did that ended the run */
+    const left = () => !mountedRef.current || conversationRef.current !== conversation
     void (async () => {
       try {
         const [settings] = await Promise.all([
           window.markdownApi.getAiSettings(),
           refreshImageGenAvailable(),
         ])
+        if (left()) return
         settingsRef.current = settings
-        if (!mountedRef.current) return
         applyAiSettings(settings)
         // the chosen project's context for this request (after the send gate, right before the run)
         await projectPanelRef.current.prepareSend()
-        if (!mountedRef.current) return
+        if (left()) return
+        preparingRef.current = false
         // the skill text rides with this request only; the bubble and the record keep the chips
         await loop.run(instruction + skillUse.text)
       } catch (err) {
+        if (left()) return
+        preparingRef.current = false
         projectPanelRef.current.finishSend()
-        if (!mountedRef.current) return
         patchLast({
           streaming: false,
           text: err instanceof Error ? err.message : String(err),

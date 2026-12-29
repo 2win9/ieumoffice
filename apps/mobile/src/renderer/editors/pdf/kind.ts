@@ -26,7 +26,7 @@ export interface PdfKindDeps {
   /** Replaces the edit frame with the bare viewer and these options (view-only tests). */
   readonly documentOptions?: PdfDocumentOptions
   /** Options of the edit frame (tests: feature slots, the recovery clock). */
-  readonly edit?: Pick<PdfEditDocumentOptions, 'features' | 'now' | 'engine'>
+  readonly edit?: Pick<PdfEditDocumentOptions, 'features' | 'now' | 'engine' | 'ocr'>
 }
 
 const OPEN_ERROR_KEYS: Record<PdfOpenErrorKind, MobileStringKey> = {
@@ -41,6 +41,12 @@ export function base64ToBytes(b64: string): Uint8Array {
   for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i)
   return out
 }
+
+/** The file itself, as raw bytes where the client has them: as text a large one takes far longer. */
+const fileBytes = async (client: MobileClient, sessionId: string): Promise<Uint8Array> =>
+  client.readPdfBytes
+    ? client.readPdfBytes(sessionId)
+    : base64ToBytes((await client.readFileBytes(sessionId)).bytesBase64)
 
 // An empty saved language means "follow the phone" (settings/defaultPrefs.ts), as in App;
 // normalizeLang alone turns it into English, so the password sheet came up in English.
@@ -67,23 +73,28 @@ export function createPdfEditorKind(deps: PdfKindDeps = {}): EditorKind {
       client,
       isUntitled,
       recoveryBytesBase64,
+      recoveryBytes,
+      recoveryEdits,
       initialLocation,
     }): Promise<EditorOpened> {
       const lang = await appLang(client)
       const [view, edit] = await Promise.all([import('./view'), import('./edit')])
       let model: PdfOpenedDocument
+      const pending = recoveryEdits ? await edit.readPendingEdits(recoveryEdits) : undefined
       try {
-        const bytes = recoveryBytesBase64
-          ? base64ToBytes(recoveryBytesBase64)
-          : isUntitled
-            ? await (deps.blankPdf ?? view.pcBlankPdfBytes)()
-            : base64ToBytes((await client.readFileBytes(session.sessionId)).bytesBase64)
+        const bytes =
+          recoveryBytes ??
+          (recoveryBytesBase64
+            ? base64ToBytes(recoveryBytesBase64)
+            : isUntitled
+              ? await (deps.blankPdf ?? view.pcBlankPdfBytes)()
+              : await fileBytes(client, session.sessionId))
         model = await view.openPdfModel({
           bytes,
           fileName: session.name,
           writable: session.writable,
           isUntitled,
-          fromRecovery: recoveryBytesBase64 !== undefined,
+          fromRecovery: recoveryBytesBase64 !== undefined || recoveryBytes !== undefined,
           askPassword: (deps.askPassword ?? view.createSheetPasswordPrompt)(lang),
           unlockProbe: deps.unlockProbe ?? view.pcUnlockProbe,
         })
@@ -115,6 +126,7 @@ export function createPdfEditorKind(deps: PdfKindDeps = {}): EditorKind {
             : edit.startPdfEditDocument(host, model, {
                 ...deps.edit,
                 session,
+                pending,
                 unlockProbe: deps.unlockProbe ?? view.pcUnlockProbe,
                 ...(jumpLocation ? { initialLocation: jumpLocation } : {}),
                 onModelReplaced: (next) => {
@@ -126,9 +138,11 @@ export function createPdfEditorKind(deps: PdfKindDeps = {}): EditorKind {
             get: () => current.readOnlyReason === null,
             enumerable: true,
           })
+          const stop = doc.dispose
           return Object.assign(doc, {
             // closed or replaced: free the PDF.js document and the engine worker (PDFium)
             dispose: () => {
+              stop?.()
               release()
               void import('./engine').then((engine) => engine.disposePdfEngine())
             },

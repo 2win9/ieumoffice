@@ -1,13 +1,14 @@
 /**
- * The video editor, on trial: off unless a development run turns it on
- * (`videoKitDir`); a packaged app never does.
+ * The video editor. Its editing kit is not in the installer: it runs once the
+ * person adds it in Settings (`addon.ts`, decision 0254), and a packaged app
+ * offers that only after the trial (`apps/video/release.json`, decision 0247).
  *
  * The kit's local server runs in a utility process (`host/`). The tab is this
  * module's page: the kit's page in a frame, and the shared AI panel beside it.
  * Its session reaches only the app's own files and that server. An export of
  * cuts and captions goes straight through ffmpeg.
  */
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, delimiter, join, relative } from 'node:path'
 import { showSaveDialogWithMemory } from '@genoffice/electron-utils'
 import {
@@ -15,6 +16,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  net,
   session,
   shell,
   utilityProcess,
@@ -31,23 +33,32 @@ import { RENDERER_SCHEME, resolveRendererFile } from '@genoffice/electron-utils/
 import { uiFontResponse } from '@genoffice/electron-utils/ui-font-response'
 import { uiFontsDir } from '@genoffice/electron-utils/ui-fonts-dir'
 import { getUiLang } from '@genoffice/i18n'
+import release from '../../release.json'
+import type { VideoAddonState } from '../shared/addon'
 import { VIDEO_CHANNELS } from '../shared/ipc'
 import type {
   VideoApplyResult,
+  VideoDipResult,
   VideoExportOutcome,
   VideoProject,
   VideoSpeechResult,
   VideoStart,
+  VideoRedoResult,
   VideoUndoResult,
 } from '../shared/ipc'
+import { VideoAddon, type VideoPack } from './addon'
 import { registerVideoAiIpc } from './ai-attachments'
+import { tv } from './i18n-main'
 import { rendererResponse } from './renderer-files'
+import { createLinger } from './linger'
+import { createMusicFetcher, musicFilesIn, musicSource, type MusicFetchResult } from './music-fetch'
 import { closeFilmPages, filmPageRequest } from './film-page'
 import {
   answerSpeech,
   canHearSpeech,
   hearSpeech,
   readySpeech,
+  speechModelHere,
   stopSpeech,
   stopSpeechOf,
   type SpeechTab,
@@ -60,6 +71,8 @@ export type { VideoProject }
 export interface VideoRuntime {
   preloadPath: string
   rendererDir: string
+  /** the local server's own files */
+  hostDir: string
   /** the app's theme now: `light`, `dark` or `system` */
   theme(): string
 }
@@ -84,18 +97,56 @@ interface Server {
 }
 
 const START_MS = 60_000
+/** the server stays this long after its last tab, for the edits still being written and a tab opened again */
+const LINGER_MS = 20_000
+/** how long it has to end by itself before it is ended */
+const CLOSE_MS = 5_000
 const HOST = 'video'
 
 /**
- * The kit's folder when the video editor is on, else null. It is on in a
- * development run with IEUM_VIDEO=1 (the trial, `tools/video-trial.mjs`);
- * IEUM_VIDEO_KIT names another folder of the kit to try. A packaged app never
- * turns it on until the trial is over (decision 0247).
+ * The pack this app was built for. None in an installed app until the trial is
+ * over (decision 0247); a development run takes the one it made itself
+ * (vendor/video-kit/pack.mjs).
+ */
+function packOfThisApp(): VideoPack | null {
+  let packs = release.packs as Record<string, VideoPack>
+  if (!app.isPackaged) {
+    const made = join(app.getAppPath(), '..', 'video', 'out', 'pack', 'pack.json')
+    if (existsSync(made)) packs = JSON.parse(readFileSync(made, 'utf8'))
+  } else if (!release.released) return null
+  return packs[`${process.platform}-${process.arch}`] ?? null
+}
+
+let addon: VideoAddon | null = null
+let addonChanged: (state: VideoAddonState) => void = () => {}
+/** What the person added in Settings, or can add. */
+export function videoAddon(): VideoAddon {
+  return (addon ??= new VideoAddon({
+    root: join(app.getPath('userData'), 'video', 'addon'),
+    pack: packOfThisApp(),
+    fetch: (url, init) => net.fetch(url, init),
+    inUse: () => tabs.size > 0,
+    release: endServer,
+    onChange: (state) => addonChanged(state),
+  }))
+}
+export function onVideoAddonChanged(handler: typeof addonChanged): void {
+  addonChanged = handler
+}
+
+/**
+ * The kit's folder when the video editor can run, else null: the one the
+ * person added. A development run with IEUM_VIDEO=1 (the trial,
+ * `tools/video-trial.mjs`) takes the one that was built, and IEUM_VIDEO_KIT
+ * names another folder to try.
  */
 export function videoKitDir(): string | null {
-  if (app.isPackaged) return null
-  const built = join(app.getAppPath(), '..', 'video', 'out', 'kit', 'node_modules', 'openfilm')
-  const dir = process.env.IEUM_VIDEO_KIT || (process.env.IEUM_VIDEO === '1' ? built : '')
+  const built = join(app.getAppPath(), '..', 'video', 'out', 'kit')
+  const inside = (dir: string): string => join(dir, 'node_modules', 'openfilm')
+  const added = videoAddon().dir()
+  let dir = added && inside(join(added, 'kit'))
+  if (!app.isPackaged && process.env.IEUM_VIDEO === '1') dir = inside(built)
+  if (!app.isPackaged && process.env.IEUM_VIDEO_KIT) dir = process.env.IEUM_VIDEO_KIT
   return dir && existsSync(join(dir, 'studio/server/server.mjs')) ? dir : null
 }
 
@@ -107,7 +158,12 @@ let editorOrigin: string | null = null
 /** addresses the tab's session refused, host only */
 const refused: string[] = []
 let nextId = 1
-const calls = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
+interface Call {
+  child: UtilityProcess
+  resolve(value: unknown): void
+  reject(error: Error): void
+}
+const calls = new Map<number, Call>()
 const progress = new Map<number, (done: number) => void>()
 
 let videoSession: Session | null = null
@@ -159,11 +215,35 @@ export function videoLibraryDir(): string {
   return dir
 }
 
+/**
+ * Where music of the app's sound library is kept once fetched: outside the
+ * added pack's folder (`video/addon`), so a new pack leaves it as it is.
+ */
+export function videoMusicDir(): string {
+  return join(app.getPath('userData'), 'video', 'sounds')
+}
+
+let musicFetcher: ((slug: unknown) => Promise<MusicFetchResult>) | null = null
+/**
+ * Fetches a piece of the app's music into the music folder, asked by the
+ * server when the person first hears or adds it (music-fetch.ts).
+ */
+function fetchMusic(slug: unknown): Promise<MusicFetchResult> {
+  musicFetcher ??= createMusicFetcher({
+    dir: videoMusicDir(),
+    files: musicFilesIn(join(runtime!.hostDir, '..', 'sounds', 'sounds.json')),
+    fetch: (url, init) => net.fetch(url, init),
+    from: musicSource({ isPackaged: app.isPackaged, env: process.env }),
+  })
+  return musicFetcher(slug)
+}
+
 function serverEnv(kit: string): NodeJS.ProcessEnv {
   const home = join(app.getPath('userData'), 'video')
-  const guard = join(hostDir(), 'guard.cjs').replace(/\\/g, '/')
+  const guard = join(runtime!.hostDir, 'guard.cjs').replace(/\\/g, '/')
   // the media tools to use in place of the PC's own (a folder holding ffmpeg and ffprobe)
-  const tools = process.env.IEUM_VIDEO_FFMPEG
+  const added = videoAddon().dir()
+  const tools = process.env.IEUM_VIDEO_FFMPEG ?? (added && join(added, 'ffmpeg', 'bin'))
   // Windows spells it `Path`; a second spelling beside it would be a second variable
   const pathName = Object.keys(process.env).find((name) => /^path$/i.test(name)) ?? 'PATH'
   return {
@@ -181,15 +261,16 @@ function serverEnv(kit: string): NodeJS.ProcessEnv {
     IEUM_VIDEO_LANGUAGE: getUiLang(),
     IEUM_VIDEO_THEME: runtime?.theme() ?? 'system',
     IEUM_VIDEO_SPEECH: canHearSpeech() ? '1' : '',
+    // the app's sounds come with it, beside the server's files (dev: apps/video/sounds,
+    // installed: modules/video/sounds), and are no part of the pack
+    IEUM_VIDEO_SOUNDS: join(runtime!.hostDir, '..', 'sounds'),
+    IEUM_VIDEO_MUSIC: videoMusicDir(),
   }
 }
 
-// a development run only: the app's folder is apps/shell
-const hostDir = (): string => join(app.getAppPath(), '..', 'video', 'host')
-
 function startServer(kit: string): Promise<Server> {
   return new Promise((resolve, reject) => {
-    const child = utilityProcess.fork(join(hostDir(), 'studio-host.mjs'), [], {
+    const child = utilityProcess.fork(join(runtime!.hostDir, 'studio-host.mjs'), [], {
       env: serverEnv(kit),
       serviceName: 'ieum-video',
       stdio: 'pipe',
@@ -213,6 +294,7 @@ function startServer(kit: string): Promise<Server> {
         calls.delete(message.id)
         if (message.error === undefined) call?.resolve(message.value)
         else call?.reject(Object.assign(new Error(message.error), { code: message.code }))
+        linger.look()
       } else if (message.type === 'progress') {
         progress.get(message.job)?.(message.done)
       } else if (message.type === 'ask') {
@@ -221,11 +303,17 @@ function startServer(kit: string): Promise<Server> {
     })
     child.on('exit', (code) => {
       clearTimeout(timer)
-      if (running === child) running = null
-      server = null
+      // one that was let go may end after its successor started
+      if (running === child) {
+        running = null
+        server = null
+      }
       const gone = new Error(`the video editor stopped (${code})`)
-      for (const call of calls.values()) call.reject(gone)
-      calls.clear()
+      for (const [id, call] of calls) {
+        if (call.child !== child) continue
+        calls.delete(id)
+        call.reject(gone)
+      }
       reject(gone)
     })
   })
@@ -243,7 +331,22 @@ async function answer(
     } else if (ask.op === 'hearSpeech') {
       value = await hearSpeech(Number(ask.args.run), String(ask.args.samples))
     } else if (ask.op === 'stopSpeech') stopSpeech(Number(ask.args.run))
-    else {
+    else if (ask.op === 'fetchMusic') value = await fetchMusic(ask.args.slug)
+    else if (ask.op === 'hasSpeechModel') value = await speechModelHere()
+    else if (ask.op === 'showsProject') value = tabsOf(String(ask.args.root)).length > 0
+    else if (ask.op === 'musicStep') {
+      // a dip of the app's own: the page keeps it in its history, so its undo takes it back
+      for (const tab of tabsOf(String(ask.args.root))) {
+        tab.contents.send(VIDEO_CHANNELS.musicStep, {
+          token: String(ask.args.token),
+          film: String(ask.args.film),
+          project: tab.project!.id,
+        })
+      }
+    } else if (ask.op === 'musicNote') {
+      const text = tv('musicDipFailed', { reason: String(ask.args.reason ?? '') }).trim()
+      for (const tab of tabsOf(String(ask.args.root))) tab.speech.show({ kind: 'note', text })
+    } else {
       // the film is served for this one export on a port of its own
       if (ask.op === 'page.open') {
         const url = new URL(String(ask.args.url))
@@ -268,11 +371,33 @@ function videoServer(): Promise<Server> {
   return server
 }
 
+/** Lets the server finish what it writes and end; a tab opened from here on starts another. */
+async function endServer(): Promise<void> {
+  linger.forget()
+  const child = running
+  if (!child) return
+  running = null
+  server = null
+  closeFilmPages()
+  const ended = new Promise<void>((done) => child.once('exit', () => done()))
+  child.postMessage({ type: 'call', id: nextId++, op: 'close', args: {} })
+  const timer = setTimeout(() => child.kill(), CLOSE_MS)
+  await ended
+  clearTimeout(timer)
+}
+
+/** Without a tab and without work left (an export goes on after its tab), the server only takes memory. */
+const linger = createLinger({
+  ms: LINGER_MS,
+  idle: () => running !== null && tabs.size === 0 && calls.size === 0,
+  end: () => void endServer(),
+})
+
 async function ask<T>(op: string, args: unknown): Promise<T> {
   const { process: child } = await videoServer()
   return new Promise<T>((resolve, reject) => {
     const id = nextId++
-    calls.set(id, { resolve: (value) => resolve(value as T), reject })
+    calls.set(id, { child, resolve: (value) => resolve(value as T), reject })
     child.postMessage({ type: 'call', id, op, args })
   })
 }
@@ -296,11 +421,17 @@ export function setVideoProjectHook(hook: typeof projectHook): void {
   projectHook = hook
 }
 
+/** The tabs that show the project in `root`. */
+function tabsOf(root: string): VideoTab[] {
+  return [...tabs.values()].filter(
+    ({ project, contents }) =>
+      project && !contents.isDestroyed() && relative(project.path, root) === '',
+  )
+}
+
 /** The tab that shows the project in `root`: its person is asked, and told how far it is. */
 function speechTabOf(root: string): SpeechTab {
-  const tab = [...tabs.values()].find(
-    ({ project }) => project && relative(project.path, root) === '',
-  )
+  const tab = tabsOf(root)[0]
   if (!tab) throw new Error('no tab shows this project')
   return tab.speech
 }
@@ -318,6 +449,8 @@ async function startTab(tab: VideoTab): Promise<VideoStart> {
     ? await ask<VideoProject>('openProject', { path: again })
     : await ask<VideoProject>('createProject', { name: tab.name })
   setProject(tab, project)
+  // what the project's music was waiting for when the editor last stopped (music-fit.mjs)
+  void ask('resumeMusic', { path: project.path }).catch(() => {})
   const to = `/projects/${encodeURIComponent(project.id)}`
   return { url: `${origin}/open?key=${key}&to=${encodeURIComponent(to)}`, project }
 }
@@ -335,6 +468,7 @@ async function frameMoved(tab: VideoTab, url: string): Promise<void> {
   if (!project || tab.contents.isDestroyed()) return
   setProject(tab, project)
   tab.contents.send(VIDEO_CHANNELS.projectChanged, project)
+  void ask('resumeMusic', { path: project.path }).catch(() => {})
 }
 
 /** Runs in the frame: the clips the person has picked, and the playhead in seconds. */
@@ -380,15 +514,25 @@ function registerVideoIpc(): void {
   }
   ipcMain.handle(VIDEO_CHANNELS.start, (e) => startTab(tabOf(e.sender)))
   ipcMain.handle(VIDEO_CHANNELS.read, (e) => readVideo(tabOf(e.sender)))
-  ipcMain.handle(VIDEO_CHANNELS.apply, (e, ops: unknown) =>
-    ask<VideoApplyResult>('applyFilm', {
-      path: projectPath(e.sender),
+  ipcMain.handle(VIDEO_CHANNELS.apply, async (e, ops: unknown) => {
+    const path = projectPath(e.sender)
+    // the playhead, where a song the AI lays starts when it names no time
+    const seen = (await editingFrame(tabOf(e.sender))
+      ?.executeJavaScript(READ_SEEN)
+      .catch(() => null)) as Seen | null | undefined
+    return ask<VideoApplyResult>('applyFilm', {
+      path,
       ops: Array.isArray(ops) ? ops : [],
-    }),
-  )
+      seen: seen ?? null,
+    })
+  })
   ipcMain.handle(VIDEO_CHANNELS.undo, (e, token: unknown) => {
     projectPath(e.sender)
     return ask<VideoUndoResult>('undoFilm', { token: String(token) })
+  })
+  ipcMain.handle(VIDEO_CHANNELS.redo, (e, token: unknown) => {
+    projectPath(e.sender)
+    return ask<VideoRedoResult>('redoFilm', { token: String(token) })
   })
   ipcMain.handle(VIDEO_CHANNELS.background, (e, clip: unknown) =>
     ask<string | null>('backgroundOf', { path: projectPath(e.sender), clip: String(clip) }),
@@ -398,6 +542,13 @@ function registerVideoIpc(): void {
       ...tabOf(e.sender).project,
       path: projectPath(e.sender),
       replace: replace === true,
+    }),
+  )
+  // the AI's "dip the music while people speak": as the menu's, with the clips it names
+  ipcMain.handle(VIDEO_CHANNELS.dipMusic, (e, clips: unknown) =>
+    ask<VideoDipResult>('dipMusic', {
+      path: projectPath(e.sender),
+      clips: Array.isArray(clips) ? clips.map(String) : [],
     }),
   )
   ipcMain.on(VIDEO_CHANNELS.captionSpeechStop, (e) => {
@@ -455,6 +606,7 @@ export function createVideoView(name: string, path?: string): WebContentsView {
   contents.once('destroyed', () => {
     tabs.delete(id)
     stopSpeechOf(speech)
+    linger.look()
   })
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // the page stays where it is; its frame may move within the local server
@@ -507,6 +659,36 @@ async function exportFromTab(tab: VideoTab): Promise<VideoExportOutcome> {
   }
 }
 
+/**
+ * "Dip the music while people speak", picked in the app's menu: the songs the person picked, else every song of the
+ * app's that still dips. What came of it is said only when nothing could be done.
+ */
+export async function dipVideoMusic(contents: WebContents): Promise<void> {
+  const tab = tabs.get(contents.id)
+  const project = tab?.project
+  if (!tab || !project) return
+  const seen = (await editingFrame(tab)
+    ?.executeJavaScript(READ_SEEN)
+    .catch(() => null)) as Seen | null | undefined
+  const done = await ask<{ kind: string; reason?: string }>('dipMusic', {
+    path: project.path,
+    seen: seen ?? null,
+  }).catch((error: Error) => ({ kind: 'failed', reason: error.message }))
+  const text =
+    done.kind === 'noMusic'
+      ? tv('musicNone')
+      : done.kind === 'none'
+        ? tv('musicNoSpeech')
+        : done.kind === 'failed'
+          ? tv('musicDipFailed', { reason: done.reason ?? '' }).trim()
+          : null
+  if (!text) return
+  const win = BrowserWindow.fromWebContents(contents) ?? BrowserWindow.getFocusedWindow()
+  const options = { type: 'info' as const, message: text }
+  if (win) await dialog.showMessageBox(win, options)
+  else await dialog.showMessageBox(options)
+}
+
 /** Export picked in the app's menu: the same as the editor's own button. */
 export function requestVideoExport(contents: WebContents): void {
   contents.send(VIDEO_CHANNELS.exportRequest)
@@ -536,6 +718,7 @@ export function cancelVideoExport(job: number): void {
 
 /** Ends the server and the hidden pages; called on every way out of the app. */
 export function stopVideoEditor(): void {
+  linger.forget()
   closeFilmPages()
   running?.kill()
   running = null

@@ -34,6 +34,15 @@ import {
   PROJECT_FOLDER_BRIDGE_KEY,
   projectFolderBridge,
 } from '@genoffice/electron-utils/project-folder-bridge'
+import {
+  PROJECT_BUNDLE_BRIDGE_KEY,
+  projectBundleBridge,
+} from '@genoffice/electron-utils/project-bundle-bridge'
+import {
+  PROJECT_WORK_BRIDGE_KEY,
+  projectWorkBridge,
+} from '@genoffice/electron-utils/project-work-bridge'
+import { SPLIT_PANE_BRIDGE_KEY, splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { USER_SKILLS_BRIDGE_KEY } from '@genoffice/electron-utils/user-skills-channels'
 import type { UpdateUiState } from '../shared/update-api'
 import { normalizeAiPanelPrefs } from '@genoffice/ui/ai-panel-prefs'
@@ -58,6 +67,7 @@ import { HOME_CHANNELS } from '../shared/home-api'
 import { createInbox } from './inbox'
 import { normalizeSlidesAiFonts } from '@genoffice/ui/slides-ai-fonts'
 import { RECOVERY_LIST_CHANNELS } from '../shared/recovery-list-api'
+import { VOICE_SHELL_CHANNELS, type VoiceShellApi } from '../shared/voice-api'
 import type {
   RecoveryListApi,
   RecoveryListItem,
@@ -88,6 +98,12 @@ import {
   type FilePanelState,
 } from '../shared/file-panel-api'
 import type { SplitHint, SplitViewState } from '../shared/split-view-api'
+import {
+  SAVE_NOTICE_BRIDGE_KEY,
+  SAVE_NOTICE_CHANNELS,
+  type SaveNoticeApi,
+  type SaveNoticeLine,
+} from '../shared/save-notice-api'
 import type { GenerateHomeApi } from '../shared/generate-api'
 import { GENERATE_HOME_CHANNELS } from '../shared/generate-home-channels'
 import type { PdfToolsHomeApi } from '../shared/pdf-tools-api'
@@ -111,6 +127,11 @@ import {
   normalizeMobileStoreState,
   type MobileStoreApi,
 } from '../shared/mobile-store'
+import {
+  VIDEO_ADDON_CHANNELS,
+  type VideoAddonApi,
+  type VideoAddonState,
+} from '../../../video/src/shared/addon'
 import type { SubscriptionApi } from '../shared/subscription-api'
 import {
   SHELL_SUBSCRIPTION_CHANNELS,
@@ -266,6 +287,9 @@ const homeApi: HomeApi = {
       scope === undefined ? { path, offset } : { path, offset, scope },
     )
   },
+  async kbNewConversation() {
+    await ipcRenderer.invoke('kb:new-conversation')
+  },
   async kbOpenScope(group) {
     const scope: unknown = await ipcRenderer.invoke('kb:open-scope', group)
     if (typeof scope !== 'string' || !scope) throw new Error('knowledge-base scope is not open')
@@ -324,6 +348,9 @@ const homeApi: HomeApi = {
   },
   async newWhiteboard(opts) {
     await ipcRenderer.invoke(HOME_CHANNELS.newWhiteboard, opts)
+  },
+  async newVoice(opts) {
+    await ipcRenderer.invoke(HOME_CHANNELS.newVoice, opts)
   },
   async newHwp(opts) {
     await ipcRenderer.invoke(HOME_CHANNELS.newHwp, opts)
@@ -415,6 +442,13 @@ const homeApi: HomeApi = {
   async setLanguage(lang) {
     if (!isUiLanguage(lang)) throw new Error('Invalid language.')
     await ipcRenderer.invoke(HOME_CHANNELS.setLanguage, lang)
+  },
+  onLanguageChanged(handler) {
+    const listener = (_event: IpcRendererEvent, lang: unknown) => {
+      if (isUiLanguage(lang)) handler(lang)
+    }
+    ipcRenderer.on('app:language-changed', listener)
+    return () => ipcRenderer.removeListener('app:language-changed', listener)
   },
   async getUpdateChannel() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getUpdateChannel)
@@ -570,6 +604,12 @@ const homeApi: HomeApi = {
   },
   async setAiPanelPrefs(patch) {
     return normalizeAiPanelPrefs(await ipcRenderer.invoke(HOME_CHANNELS.setAiPanelPrefs, patch))
+  },
+  onAiPanelPrefsChanged(handler) {
+    const listener = (_event: IpcRendererEvent, prefs: unknown) =>
+      handler(normalizeAiPanelPrefs(prefs))
+    ipcRenderer.on('app:ai-panel-prefs-changed', listener)
+    return () => ipcRenderer.removeListener('app:ai-panel-prefs-changed', listener)
   },
   async getDocDefaultZoom() {
     return normalizeDocZoom(await ipcRenderer.invoke(HOME_CHANNELS.getDocDefaultZoom))
@@ -779,6 +819,25 @@ const homeApi: HomeApi = {
 
 contextBridge.exposeInMainWorld('aiOffice', homeApi)
 
+/** recordings: what runs, what is in no file yet, and the models that write them down */
+const listen = <T>(channel: string, handler: (value: T) => void): (() => void) => {
+  const listener = (_event: IpcRendererEvent, value: T): void => handler(value)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
+const voiceShellApi: VoiceShellApi = {
+  recording: () => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.recording),
+  onRecording: (handler) => listen(VOICE_SHELL_CHANNELS.recordingChanged, handler),
+  showRecording: () => void ipcRenderer.invoke(VOICE_SHELL_CHANNELS.showRecording),
+  unsaved: () => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.unsaved),
+  onUnsavedChanged: (handler) => listen(VOICE_SHELL_CHANNELS.unsavedChanged, handler),
+  openUnsaved: (session) => void ipcRenderer.invoke(VOICE_SHELL_CHANNELS.openUnsaved, session),
+  deleteUnsaved: (session) => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.deleteUnsaved, session),
+  modelsSize: () => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.modelsSize),
+  removeModels: () => ipcRenderer.invoke(VOICE_SHELL_CHANNELS.removeModels),
+}
+contextBridge.exposeInMainWorld('aiOfficeVoice', voiceShellApi)
+
 const integrationsApi: IntegrationsApi = {
   async status() {
     return (await ipcRenderer.invoke(INTEGRATIONS_CHANNELS.status)) as IntegrationsStatus
@@ -908,8 +967,14 @@ contextBridge.exposeInMainWorld(MCP_SERVERS_SETTINGS_KEY, mcpServersApi)
 // the person's skills: settings → skills, the home AI question's `/` list,
 // skill reads and cards (the main process checks every request again)
 contextBridge.exposeInMainWorld(USER_SKILLS_BRIDGE_KEY, userSkillsBridge())
-// project folders (decision 0088): the home ask and the home project screen
+// project folders (decision 0088): home's list of projects and a project's own tab
 contextBridge.exposeInMainWorld(PROJECT_FOLDER_BRIDGE_KEY, projectFolderBridge(ipcRenderer))
+// a project's linked documents (decision 0287): its own tab, and home's list of projects.
+// The editors do not get this bridge; main decides by the asking window what each may do
+contextBridge.exposeInMainWorld(PROJECT_BUNDLE_BRIDGE_KEY, projectBundleBridge(ipcRenderer))
+contextBridge.exposeInMainWorld(PROJECT_WORK_BRIDGE_KEY, projectWorkBridge(ipcRenderer))
+// a project's tab beside a document folds its AI panel while the other pane is in use
+contextBridge.exposeInMainWorld(SPLIT_PANE_BRIDGE_KEY, splitPaneBridge(ipcRenderer))
 // the home AI question's outbound guard: the internet-tools switch and the address
 // question (decision 0062); without it the guard in the renderer blocks nothing
 contextBridge.exposeInMainWorld('aiOfficeOutbound', outboundBridge())
@@ -1189,6 +1254,26 @@ const filePanelApi: FilePanelApi = {
 
 contextBridge.exposeInMainWorld('aiOfficeFilePanel', filePanelApi)
 
+// the line under the tab strip after a shared value was changed in one document
+const saveNoticeApi: SaveNoticeApi = {
+  get: () => ipcRenderer.invoke(SAVE_NOTICE_CHANNELS.get),
+  onChanged(listener) {
+    const wrapped = (_event: IpcRendererEvent, lines: SaveNoticeLine[]) => listener(lines)
+    ipcRenderer.on(SAVE_NOTICE_CHANNELS.changed, wrapped)
+    return () => ipcRenderer.removeListener(SAVE_NOTICE_CHANNELS.changed, wrapped)
+  },
+  answer: (number, answer) => ipcRenderer.send(SAVE_NOTICE_CHANNELS.answer, number, answer),
+  measured: (number, height) => ipcRenderer.send(SAVE_NOTICE_CHANNELS.measured, number, height),
+  onFocus(listener) {
+    const wrapped = (_event: IpcRendererEvent, number: number) => listener(number)
+    ipcRenderer.on(SAVE_NOTICE_CHANNELS.focus, wrapped)
+    return () => ipcRenderer.removeListener(SAVE_NOTICE_CHANNELS.focus, wrapped)
+  },
+  leave: () => ipcRenderer.send(SAVE_NOTICE_CHANNELS.leave),
+}
+
+contextBridge.exposeInMainWorld(SAVE_NOTICE_BRIDGE_KEY, saveNoticeApi)
+
 // Home's entry points into the generate window ("make a new document from these files")
 const generateHomeApi: GenerateHomeApi = {
   async openWithPaths(paths) {
@@ -1279,14 +1364,29 @@ const mobileStoreApi: MobileStoreApi = {
   async get() {
     return normalizeMobileStoreState(await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.get))
   },
-  async open() {
-    await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.open)
+  async open(store) {
+    await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.open, store)
   },
   async dismiss() {
     await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.dismiss)
   },
 }
 contextBridge.exposeInMainWorld('aiOfficeMobileStore', mobileStoreApi)
+
+// The video editor as an add-on (decision 0254): Settings → Editors and AI
+const videoAddonApi: VideoAddonApi = {
+  get: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.get),
+  add: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.add),
+  addFile: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.addFile),
+  cancel: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.cancel),
+  remove: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.remove),
+  onChange(handler) {
+    const listener = (_event: IpcRendererEvent, state: VideoAddonState) => handler(state)
+    ipcRenderer.on(VIDEO_ADDON_CHANNELS.changed, listener)
+    return () => ipcRenderer.removeListener(VIDEO_ADDON_CHANNELS.changed, listener)
+  },
+}
+contextBridge.exposeInMainWorld('aiOfficeVideoAddon', videoAddonApi)
 
 // Which editors are on and whether AI is on; the running AI job count and "stop all"
 // (EditorChoiceApi in ../shared/editor-choice)

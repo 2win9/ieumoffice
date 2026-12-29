@@ -26,6 +26,7 @@ import {
   QuickPrintButton,
   useAutoSavePref,
   useAiSidebarEnabled,
+  useAlignMarks,
   useSplitPaneFocusPing,
   LiveSplit,
   templateDocumentOf,
@@ -117,6 +118,7 @@ import {
 import { ZoteroDocumentController } from './zotero/controller'
 import { AiPanel, AI_REVISION_AUTHOR } from './ai/AiPanel'
 import { useAiDock } from './ai/use-ai-dock'
+import { showAlignMarks } from './ai/align-marks'
 import { isAiMarksClear, sliceWithoutAiMarks } from './ai/run-changes'
 import { useAiVisible } from './ai-visibility'
 import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
@@ -1537,10 +1539,15 @@ export function App() {
     // typing in the main document takes ribbon routing back from any textbox
     onFocus: () => setActiveSubEditor(null),
     onUpdate: ({ transaction }) => {
-      // taking the AI's marks off is no change of the document
+      // taking the AI's marks off, or an alignment's on, is no change of the document
       if (!isAiMarksClear(transaction)) dirtyRef.current = true
       forceRender()
     },
+  })
+
+  // aiPanelKey counts the documents this window opened
+  useAlignMarks(editor && doc && !docLoading ? aiPanelKey : null, (marks) => {
+    if (editor) showAlignMarks(editor, marks)
   })
 
   // every header/footer consumer (strips, gaps, heights, preview, AI, save) reads

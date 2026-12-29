@@ -14,6 +14,8 @@ export const vi = {
     'Không tìm thấy thư mục này. Nếu bạn đã chuyển hoặc xóa nó, hãy liên kết lại.',
   homeFolderLost: 'Không truy cập được thư mục. Hãy liên kết lại.',
   homeFolderMenu: 'Menu của {name}',
+  homeFolderRenameHint:
+    'Chỉ tên hiển thị trong ứng dụng thay đổi. Thư mục trên thiết bị vẫn có tên “{name}”.',
   homeFolderRemove: 'Gỡ',
   homeFolderRemoveTitle: 'Gỡ thư mục "{name}"?',
   homeFolderRemoveBody:

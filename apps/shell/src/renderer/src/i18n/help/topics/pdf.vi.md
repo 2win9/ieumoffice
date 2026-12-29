@@ -11,7 +11,7 @@ Trình soạn thảo PDF có năm thẻ ruy-bâng: **Trang chủ / Chú thích /
 - Xoay: theo từng trang hoặc tất cả các trang từ menu Trang; góc xoay được ghi lại khi lưu.
 - Tìm kiếm: ctrl+F tìm trong toàn văn, tô sáng mọi kết quả.
 - Thay thế: nhấp vào mũi tên ở bên trái thanh tìm kiếm hoặc nhấn ctrl+H để mở hàng thay thế. **Thay thế** đổi kết quả hiện tại, **Thay thế tất cả** đổi cả tài liệu; chỉ cần hoàn tác một lần để quay lại. Nếu chữ mới có độ dài khác, phần còn lại của dòng sẽ dịch theo nhưng không xuống dòng tiếp theo. Kết quả nêu các trang có dòng có thể vượt ra ngoài vùng văn bản hoặc đè lên chữ bên cạnh. Chữ trong ảnh quét không được thay thế.
-- PDF có mã hóa: một lời nhắc mật khẩu (một cửa sổ nhỏ riêng) mở tệp; mật khẩu chỉ dùng cho phiên làm việc này. Bạn có thể sửa và lưu tài liệu như vậy; khi lưu, mật khẩu vẫn được giữ. **Chú thích → Bảo vệ** đặt, đổi hoặc gỡ mật khẩu và những việc người đọc được phép làm.
+- PDF có mã hóa: một lời nhắc mật khẩu (một cửa sổ nhỏ riêng) mở tệp; mật khẩu chỉ dùng cho phiên làm việc này. Bạn có thể sửa và lưu tài liệu như vậy; khi lưu, mật khẩu vẫn được giữ. Bản dịch PDF tạo bằng **Dịch tài liệu** giữ nguyên mật khẩu và các hạn chế đó; tệp Markdown và EPUB không có mật khẩu. **Chú thích → Bảo vệ** đặt, đổi hoặc gỡ mật khẩu và những việc người đọc được phép làm.
 - Trong thẻ **Xem**, chọn **Trình chiếu** hoặc nhấn F5 để bắt đầu từ trang đầu ở chế độ toàn màn hình. Ctrl+F5 bắt đầu từ trang hiện tại. Dùng Page Up và Page Down để chuyển đến trang trước hoặc sau. Nhấn Esc để thoát.
 
 ## Chọn văn bản và đánh dấu (Chú thích)
@@ -47,6 +47,16 @@ Công cụ vẽ: **Vẽ, Hình chữ nhật, Hình elip, Đường thẳng, Mũi
   3. Nhấp **Áp dụng che nội dung** và xác nhận — kết quả là một bản làm việc trong đó văn bản và hình ảnh bị che đã bị gỡ bỏ hẳn (không phải phủ lên) và không thể hoàn tác; tài liệu gốc hoàn toàn không đổi.
 
   Làm nhầm? Nút xóa các dấu đã đánh sẽ xoá dấu hiện tại để bạn vẽ lại.
+
+## Bút và viết tay (Chú thích)
+
+Thẻ Chú thích có bốn công cụ để viết tay: **Bút ▾**, **Bút dạ quang tay**, **Hộp văn bản chú thích** và **Tẩy**. Bút và thiết lập đã chọn được nhớ trên PC này, và những gì bạn viết được đưa vào tệp khi lưu.
+
+- **Bút**: trong ▾ chọn **Bút máy** hoặc **Bút bi**, độ dày và màu. Bút máy đổi độ dày theo lực ấn trên bảng vẽ; bút bi luôn viết cùng một độ dày.
+- **Bút dạ quang tay**: kẻ tay một đường trong suốt, không bám theo chữ. Dừng lại một chút ở cuối để đường thành thẳng. Nhấp chuột phải để chọn màu và độ dày.
+- **Hộp văn bản chú thích**: nhấp vào trang để đặt hộp rồi gõ. Có thể chọn phông chữ, cỡ chữ, màu chữ và in đậm. Kéo hộp để di chuyển, kéo cạnh phải để đổi độ rộng, và nhấp đúp để sửa chữ. Các ứng dụng PDF khác hiển thị nó như một chú thích, và chữ của tài liệu không đổi. Đây là công cụ khác với **Thêm văn bản**, công cụ đưa chữ vào tài liệu. Hộp có trả lời chỉ có thể di chuyển hoặc xóa. Nếu một ứng dụng khác sửa hộp và vẽ lại bằng phông chữ của nó, chữ tiếng Việt có dấu và chữ không phải Latinh có thể bị lỗi hiển thị.
+- **Tẩy**: xóa trọn các nét chạm vào, kể cả chữ viết, hình và phần tô sáng đã lưu trong tệp. Tẩy không bao giờ xóa chữ ký, và bỏ qua phần tô sáng có ghi chú; hãy nhấp vào đó để xóa.
+- Nếu bạn chỉ tẩy một số nét của chữ viết tay từ ứng dụng khác, phần còn lại được vẽ lại theo cách của ứng dụng này và có thể trông hơi khác.
 
 ## Ghi chú dán và chuỗi bình luận
 

@@ -2,11 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  hancomCellBlockKey,
-  hancomCellKey,
-  hancomCellShiftArrow,
-} from '../studio-plugin/hancom-keys.mjs'
+import { hancomCellBlockKey, hancomCellShiftArrow } from '../studio-plugin/hancom-keys.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = join(HERE, '..', '..', '..')
@@ -463,7 +459,7 @@ describe('hancomCellShiftArrow and shift-promoted cell block selection', () => {
     expect(ih._ieumShiftCellSelection).toBe(true)
 
     const f5 = keyEvent({ key: 'F5' })
-    expect(hancomCellBlockKey(ih, f5)).toBe(false)
+    expect(hancomCellBlockKey(ih, f5)).toBe(true)
     expect(ih._ieumShiftCellSelection).toBe(false)
 
     // After F5 cleared the flag, Shift+Arrow resizes again
@@ -490,7 +486,7 @@ describe('hancomCellShiftArrow and shift-promoted cell block selection', () => {
     expect(hancomCellShiftArrow(ih, start, null, 1)).toBe(true)
     expect(ih._ieumShiftCellSelection).toBe(true)
 
-    expect(hancomCellKey(ih, keyEvent({ key: 'F7' }))).toBe(true)
+    expect(hancomCellBlockKey(ih, keyEvent({ key: 'F7' }))).toBe(true)
     expect(ih._ieumShiftCellSelection).toBe(false)
 
     const resize = keyEvent({ key: 'ArrowRight', shiftKey: true })

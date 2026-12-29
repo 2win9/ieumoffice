@@ -157,11 +157,14 @@ function embedPrefixBefore(editor: Editor, range: Range): string {
 async function createNoteAndComplete(
   props: SuggestionProps<WikiSuggestItem>,
   embed: boolean,
+  getPath: () => string,
 ): Promise<void> {
   // the browser test harness has no Electron channel: nothing to create with
   if (typeof window.markdownApi?.createWikiNote !== 'function') return
   const name = createNameOf(props)
-  if (!name) return
+  if (!name || !props.editor.isEditable) return
+  const source = props.editor.state.doc
+  const path = getPath()
   let result: WikiCreateNoteResult
   try {
     result = await window.markdownApi.createWikiNote({ target: name })
@@ -170,6 +173,8 @@ async function createNoteAndComplete(
   }
   if (!result.ok || props.editor.isDestroyed) return
   invalidateWikiNotes()
+  // The suggestion offsets only apply to the note that started the request.
+  if (!props.editor.isEditable || props.editor.state.doc !== source || getPath() !== path) return
   const open = embed ? '![[' : '[['
   const text = `${open}${result.target}${querySuffixPart(props.query)}]]`
   insertCompletion(props.editor, props.range, text, embed)
@@ -185,8 +190,10 @@ function querySuffixPart(query: string): string {
 }
 
 export function filterWikiNotes(entries: WikiNoteEntry[], query: string): WikiNoteEntry[] {
-  const q = queryNamePart(query).trim().toLowerCase()
+  const q = queryNamePart(query).trim().replaceAll('\\', '/').toLowerCase()
   if (!q) return entries
+  if (q.includes('/'))
+    return entries.filter((entry) => entry.relPath.replaceAll('\\', '/').toLowerCase().includes(q))
   return entries.filter(
     (entry) => entry.name.toLowerCase().includes(q) || entry.file.toLowerCase().includes(q),
   )
@@ -206,7 +213,14 @@ export function wikiQueryOpen(query: string): boolean {
 function completionFor(entry: WikiNoteEntry, query: string, embed: boolean): string {
   const open = embed ? '![[' : '[['
   const suffix = querySuffixPart(query)
-  return `${open}${entry.name}${suffix}]]`
+  let target = entry.name
+  const typed = queryNamePart(query).replaceAll('\\', '/')
+  if (typed.includes('/')) {
+    const path = entry.relPath.replaceAll('\\', '/')
+    const explicit = typed.toLowerCase().endsWith(entry.file.toLowerCase())
+    target = explicit ? path : path.slice(0, -entry.file.length) + entry.name
+  }
+  return `${open}${target}${suffix}]]`
 }
 
 function insertCompletion(editor: Editor, range: Range, text: string, embed: boolean): void {
@@ -257,6 +271,7 @@ export interface WikiSuggestController {
 const cache = new Map<string, WikiNoteEntry>()
 let cacheAt = 0
 let inflight: Promise<void> | null = null
+let listingVersion = 0
 
 const CACHE_TTL_MS = 15_000
 
@@ -266,21 +281,26 @@ export function refreshWikiNotes(): void {
   // The browser test harness has no Electron channel; an unlistable vault
   // just means an empty suggestion list.
   if (typeof window.markdownApi?.listWikiNotes !== 'function') return
+  const version = listingVersion
   inflight = window.markdownApi
     .listWikiNotes()
     .then((entries) => {
+      if (version !== listingVersion) return
       cache.clear()
       for (const entry of entries) cache.set(entry.path, entry)
       cacheAt = Date.now()
     })
     .catch(() => undefined)
     .finally(() => {
-      inflight = null
+      if (version === listingVersion) inflight = null
     })
 }
 
 /** Forget the cached listing: a note just created must join the next suggestion */
 export function invalidateWikiNotes(): void {
+  // A request started before the note was created cannot refresh this listing.
+  listingVersion++
+  inflight = null
   cache.clear()
   cacheAt = 0
   refreshWikiNotes()
@@ -323,7 +343,8 @@ export const WikiSuggest = Extension.create<WikiSuggestOptions>({
         clientRect: props.clientRect?.() ?? null,
         command: (item) => props.command(item),
         createName: offeredCreateName(props),
-        create: () => void createNoteAndComplete(props, embed),
+        create: () =>
+          void createNoteAndComplete(props, embed, () => this.options.getDocumentPath?.() ?? ''),
       }
     }
     return [

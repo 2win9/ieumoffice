@@ -57,6 +57,12 @@ interface CodexAppServerTurn {
   }>
 }
 
+/**
+ * Cross-layer contract with the agent loop (see agent-core `loop.ts`): a turn
+ * that fails with this mark and delivered nothing is replayed.
+ */
+const EMPTY_STREAM_MARK = '(empty stream)'
+
 export interface RpcMessage {
   id?: unknown
   method?: unknown
@@ -830,7 +836,7 @@ export function parseCodexAppServerTurn(
     })
   }
   if (!parsed.text && toolCalls.length === 0) {
-    throw new Error('Codex app-server returned no content')
+    throw new Error(`Codex app-server returned no content ${EMPTY_STREAM_MARK}`)
   }
   return { text: parsed.text, toolCalls }
 }

@@ -42,7 +42,7 @@ export const ru = {
   splitColsDec: 'Уменьшить число столбцов',
   splitColsInc: 'Увеличить число столбцов',
   splitEqualHeight: 'Распределить высоту строк поровну',
-  splitMergeFirst: 'Объединить ячейку перед разбиением',
+  splitMergeFirst: 'Объединить ячейки перед разбиением',
   splitApply: 'Разбить',
   menuLabel: 'Действия с выбранными ячейками',
   menuMerge: 'Объединить',

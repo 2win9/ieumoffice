@@ -248,6 +248,57 @@ describe('folders tab', () => {
     expect(byTestId('home-folders-remove-confirm')).toBeNull()
   })
 
+  it('gives a folder another name in the app and says that the folder keeps its own', async () => {
+    let folders: LinkedFolder[] = [{ ...okFolder, name: '2026.수업' }]
+    const fake = fakeHost(
+      folderHandlers({
+        mobile_home_list_folders: () => folders,
+        mobile_home_rename_folder: (args) => {
+          const { name } = args as { name: string }
+          if (name === '안 됨') {
+            throw { code: 'INVALID_ARGUMENT', messageKey: 'mobile.home.nameInvalid' }
+          }
+          folders = [{ ...okFolder, name, originalName: '2026.수업' }]
+          return folders[0]
+        },
+      }),
+    )
+    render(<FoldersTab host={fake.host} />)
+    await flush()
+    const input = () => byTestId('home-act-rename-input') as HTMLInputElement
+    const type = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input(),
+          value,
+        )
+        input().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    await click(byTestId('home-folders-more-f1'))
+    await click(byTestId('home-folders-menu-rename'))
+    // what follows a dot is no extension here
+    expect(input().value).toBe('2026.수업')
+    expect(byTestId('home-act-rename-ext')).toBeNull()
+    expect(byTestId('home-act-rename-hint')?.textContent).toContain('“2026.수업” 그대로')
+
+    type('안 됨')
+    await click(byTestId('home-act-rename-submit'))
+    expect(byTestId('home-act-rename-error')).not.toBeNull()
+    expect(fake.refreshHome).not.toHaveBeenCalled()
+
+    type('국어 자료')
+    await click(byTestId('home-act-rename-submit'))
+    expect(fake.calls('mobile_home_rename_folder').at(-1)).toEqual({ id: 'f1', name: '국어 자료' })
+    expect(byTestId('home-act-rename-input')).toBeNull()
+    expect(byTestId('home-folders-folder-f1')?.textContent).toContain('국어 자료')
+    expect(fake.refreshHome).toHaveBeenCalled()
+
+    await click(byTestId('home-folders-more-f1'))
+    await click(byTestId('home-folders-menu-rename'))
+    expect(input().value).toBe('국어 자료')
+    expect(byTestId('home-act-rename-hint')?.textContent).toContain('“2026.수업” 그대로')
+  })
+
   it('cancelling the remove confirm leaves the folder linked', async () => {
     const fake = fakeHost(
       folderHandlers({ mobile_home_count_folder_entries: () => ({ count: 0 }) }),

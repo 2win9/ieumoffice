@@ -7,6 +7,7 @@ export const nl = {
   failEditor: 'De video-editor kon niet worden gestart.',
   btnRetry: 'Opnieuw proberen',
   menuOpenProject: 'Videoproject openen…',
+  menuUpdate: 'Video-editor bijwerken…',
   menuExport: 'Exporteren naar MP4…',
   exportFailed: 'Exporteren mislukt: {error}',
   exporting: 'Exporteren… {percent}%',
@@ -30,4 +31,11 @@ export const nl = {
     'Het spraakmodel ({size} MB) verwijderen? Ondertitels die al zijn gemaakt, blijven staan. Het wordt opnieuw gedownload als u weer ondertitels van spraak maakt.',
   speechRemoveYes: 'Verwijderen',
   speechNone: 'Er is geen spraakmodel gedownload.',
+  musicDip: 'Muziek zachter bij spraak',
+  musicNone: 'Deze video heeft geen muziek die de app aanpast.',
+  musicNoSpeech:
+    'Geen enkele clip bevat spraak, dus er is geen plek om de muziek zachter te zetten.',
+  musicDipFailed: 'De muziek kon bij spraak niet zachter worden gezet. {reason}',
+  musicStepChanged:
+    'De video is sindsdien gewijzigd, dus deze stap kan niet ongedaan worden gemaakt of opnieuw worden uitgevoerd.',
 } satisfies Record<keyof typeof zh, string>

@@ -457,3 +457,41 @@ fn recovery_lifecycle_and_prefs_persistence() {
     .unwrap();
     assert_eq!(bridge.app_theme(), "light");
 }
+
+#[test]
+fn hwpx_with_tracked_changes_opens_as_it_reads_now() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bridge = Arc::new(HostFileBridge::new());
+    let svc = MobileFileService::new(tmp.path().to_path_buf(), bridge.clone()).unwrap();
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, text) in [
+        ("mimetype", "application/hwp+zip"),
+        (
+            "Contents/header.xml",
+            r#"<hh:head><hh:trackChanges itemCnt="1"><hh:trackChange type="Delete" id="1"/></hh:trackChanges></hh:head>"#,
+        ),
+        (
+            "Contents/section0.xml",
+            r#"<hs:sec><hp:p><hp:run><hp:t>kept<hp:deleteBegin Id="1" TcId="1"/> deleted<hp:deleteEnd Id="1" TcId="1" paraend="0"/></hp:t></hp:run></hp:p></hs:sec>"#,
+        ),
+    ] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    bridge.set_next_pick_open(MockPickedDoc {
+        uri: "content://docs/tracked.hwpx".into(),
+        name: "tracked.hwpx".into(),
+        bytes: zip.finish().unwrap().into_inner(),
+        writable: true,
+        ephemeral: false,
+    });
+    let session = svc.pick_open_file(&["hwpx".into()]).unwrap();
+    let read = svc.read_file_bytes(&session.session_id).unwrap();
+    assert_eq!(read.tracking_dropped, Some(true));
+    let bytes = B64.decode(read.bytes_base64).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let section =
+        std::io::read_to_string(archive.by_name("Contents/section0.xml").unwrap()).unwrap();
+    assert!(section.contains("<hp:t>kept</hp:t>"), "{section}");
+}
