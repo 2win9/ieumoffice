@@ -23,11 +23,13 @@ const ILLEGAL_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF\r
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
 
 export function encodeXlsxEscapes(text: string): string {
+  // Drop lone surrogates first: removing one after the `_x005F_` guard can
+  // join `_` and `xHHHH_` into a new escape the guard never saw.
   return text
+    .replace(LONE_SURROGATE, '')
     .replace(/_(?=x[0-9A-Fa-f]{4}_)/g, '_x005F_')
     .replace(
       ILLEGAL_XML_CHARS,
       (character) => `_x${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}_`,
     )
-    .replace(LONE_SURROGATE, '')
 }

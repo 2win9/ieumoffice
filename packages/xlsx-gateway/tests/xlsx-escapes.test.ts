@@ -20,6 +20,14 @@ describe('encodeXlsxEscapes', () => {
   it('still escapes a literal _xHHHH_ marker prefix', () => {
     expect(encodeXlsxEscapes('see _x0001_ raw')).toBe('see _x005F_x0001_ raw')
   })
+
+  it('strips a lone surrogate before the _x005F_ guard so a split marker stays literal', () => {
+    // Guard-then-strip would store "_x0041_", which reopens as "A".
+    expect(encodeXlsxEscapes('_\uD800x0041_')).toBe('_x005F_x0041_')
+    expect(decodeXlsxEscapes(encodeXlsxEscapes('_\uD800x0041_'))).toBe('_x0041_')
+    expect(encodeXlsxEscapes('a_\uD83Dx0001_')).toBe('a_x005F_x0001_')
+    expect(decodeXlsxEscapes(encodeXlsxEscapes('a_\uD83Dx0001_'))).toBe('a_x0001_')
+  })
 })
 
 describe('decodeXlsxEscapes', () => {
