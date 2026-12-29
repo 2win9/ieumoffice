@@ -212,16 +212,12 @@ export class PseudonymVault {
         const tail = text.slice(end)
         const adjusted = adjustFollowingParticle(entry.value, tail)
         if (adjusted !== tail) {
-          const pm = tail.match(
-            /^(으로부터|으로서|으로써|으로|로부터|로서|로써|로|이나|이랑|이며|이든|은|는|이|가|을|를|과|와|아|야|나|랑|며|든)/,
-          )
-          const origParticle = pm?.[1]
-          if (origParticle) {
-            const newParticle = adjustFollowingParticle(entry.value, origParticle)
-            result += newParticle
-            cursor = end + origParticle.length
-            continue
-          }
+          // only the head changed; what both end with is text still to be read
+          let same = 0
+          while (same < tail.length && adjusted.at(-1 - same) === tail.at(-1 - same)) same++
+          result += adjusted.slice(0, adjusted.length - same)
+          cursor = end + tail.length - same
+          continue
         }
       }
       cursor = end
