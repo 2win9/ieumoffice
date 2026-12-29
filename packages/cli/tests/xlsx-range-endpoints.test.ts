@@ -37,15 +37,24 @@ beforeEach(() => {
   }))
 })
 describe('sheet read requires both range endpoints', () => {
-  it.each(['', 'A1:', 'B2:', 'XFD1048576:', ':B2', ':', 'A1::B2', 'A1:B2:'])(
+  it.each(['A1:', 'B2:', 'XFD1048576:', ':B2', ':', 'A1::B2', 'A1:B2:'])(
     'rejects the incomplete range %j',
     async (range) => {
       await expect(readSheet('unused.xlsx', { range })).rejects.toMatchObject({
         reason: 'invalid_argument',
+        suggestion: 'use A1 or A1:D20',
       })
       expect(native.read).not.toHaveBeenCalled()
     },
   )
+  it('treats an empty --range as no range and reads the used area', async () => {
+    const result = await readSheet('unused.xlsx', { range: '' })
+    expect(result.range).toBe('A1:B2')
+    expect(result.rows).toEqual([
+      [1, 2],
+      [3, 4],
+    ])
+  })
   it('still reads the used area when no range is supplied', async () => {
     const result = await readSheet('unused.xlsx', {})
     expect(result.range).toBe('A1:B2')

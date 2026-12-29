@@ -409,6 +409,7 @@ function parseRangeChecked(range: string): Bounds {
   if (parts.length > 2 || !parts[0] || (parts.length === 2 && !parts[1]))
     throw new CliError(EXIT.usage, `invalid range: ${range}`, undefined, {
       reason: 'invalid_argument',
+      suggestion: 'use A1 or A1:D20',
     })
   const first = parseAddressChecked(parts[0], 'range')
   const second = parts[1] ? parseAddressChecked(parts[1], 'range') : first
@@ -424,15 +425,14 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
   const cols = opts.cols ? parseCols(opts.cols) : undefined
   return withOpenWorkbook(path, async (client, wb) => {
     const meta = pickSheet(wb, opts.sheet)
-    const bounds =
-      opts.range !== undefined
-        ? parseRangeChecked(opts.range)
-        : {
-            startRow: 0,
-            startColumn: 0,
-            endRow: Math.max(0, Math.min(meta.rowCount, READ_ROW_CAP) - 1),
-            endColumn: Math.max(0, Math.min(meta.columnCount, READ_COL_CAP) - 1),
-          }
+    const bounds = opts.range
+      ? parseRangeChecked(opts.range)
+      : {
+          startRow: 0,
+          startColumn: 0,
+          endRow: Math.max(0, Math.min(meta.rowCount, READ_ROW_CAP) - 1),
+          endColumn: Math.max(0, Math.min(meta.columnCount, READ_COL_CAP) - 1),
+        }
     const truncated =
       !opts.range && (meta.rowCount > READ_ROW_CAP || meta.columnCount > READ_COL_CAP)
     // a range beyond the used area is simply empty, not an error; the sheet-wide
