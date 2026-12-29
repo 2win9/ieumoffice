@@ -1,4 +1,4 @@
-import { isUtf32Bom } from '../fs'
+import { isUtf32Bom, sniffUtf16WithoutBom } from '../fs'
 import { CliError, EXIT } from '../result'
 
 /**
@@ -15,7 +15,7 @@ export function decodeHtmlBytes(bytes: Uint8Array): string {
       { reason: 'unsupported' },
     )
   }
-  const label = bomCharset(bytes) ?? metaCharset(bytes) ?? 'utf-8'
+  const label = bomCharset(bytes) ?? sniffUtf16WithoutBom(bytes) ?? metaCharset(bytes) ?? 'utf-8'
   try {
     return new TextDecoder(label.toLowerCase()).decode(bytes)
   } catch {
