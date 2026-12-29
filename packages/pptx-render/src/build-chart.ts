@@ -4921,7 +4921,7 @@ function buildScatterNode(
   const smooth = st.startsWith('smooth')
   const defaultMarker = st !== 'line' && st !== 'smooth' && st !== 'none'
   const lineW = defaultLineWidthPx(model, vp.scale)
-  const markerR = Math.max(2, ptToPx(3, vp.scale))
+  const defaultMarkerR = Math.max(2, ptToPx(3, vp.scale))
   // Bubble: largest bubble diameter = 25% of the smaller plot side × bubbleScale%; radius ∝ √size
   const maxBubbleSize = Math.max(
     ...model.series.flatMap((s) => (s.bubbleSizes ?? []).map((v) => Math.abs(v ?? 0))),
@@ -4935,6 +4935,9 @@ function buildScatterNode(
     const pts = points[si]!
     const bubbles = ser.bubbleSizes
     const showMarker = ser.marker ?? defaultMarker
+    const markerR = ser.markerSizePt
+      ? Math.max(2, ptToPx(ser.markerSizePt / 2, vp.scale))
+      : defaultMarkerR
     const flat: number[] = []
     const at: PickPoint[] = []
     // the "category name" of an X Y point is its X value
