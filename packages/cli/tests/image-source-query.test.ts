@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { buildBlankDocx } from '@genoffice/docx-engine'
@@ -71,5 +71,64 @@ describe('local image paths with a query or fragment', () => {
     expect((op as unknown as { bytes: unknown }).bytes).toBeInstanceOf(Uint8Array)
     expect(Buffer.from((op as unknown as { bytes: Uint8Array }).bytes)).toEqual(PNG)
     expect((op as { ext?: string }).ext).toBe('png')
+  })
+
+  it('does not treat a directory as the stripped image path', async () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'sub'))
+    await expect(readImageSource('sub?x', { cwd: dir, env: {} })).resolves.toBeNull()
+    await expect(readImageSource('sub?raw=true', { cwd: dir, env: {} })).resolves.toBeNull()
+  })
+
+  it('leaves a Windows extended path prefix intact', async () => {
+    const dir = tempDir()
+    await expect(
+      readImageSource('\\\\?\\C:\\pics\\missing.png', { cwd: dir, env: {} }),
+    ).resolves.toBeNull()
+  })
+
+  it('does not embed an extensionless sibling that is not an image', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'menu'), 'not an image')
+    await expect(readImageSource('menu#x.png', { cwd: dir, env: {} })).resolves.toBeNull()
+  })
+
+  it('does not inline a directory or a non-image sibling for slide pictures', () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'sub'))
+    writeFileSync(join(dir, 'pic'), 'not an image')
+    const [dirOp] = inlineLocalFiles(
+      [{ op: 'addPicture', target: { slide: 0 }, bytes: 'sub?x' } as never],
+      { cwd: dir, env: {} },
+    )
+    expect((dirOp as unknown as { bytes: unknown }).bytes).toBe('sub?x')
+    const [fileOp] = inlineLocalFiles(
+      [{ op: 'addPicture', target: { slide: 0 }, bytes: 'pic#x.png' } as never],
+      { cwd: dir, env: {} },
+    )
+    expect((fileOp as unknown as { bytes: unknown }).bytes).toBe('pic#x.png')
+  })
+
+  it('reports a missing image instead of EISDIR for a directory query path', async () => {
+    const dir = tempDir(),
+      input = join(dir, 'source.docx'),
+      output = join(dir, 'result.docx'),
+      ops = join(dir, 'ops.json')
+    mkdirSync(join(dir, 'sub'))
+    writeFileSync(input, Buffer.from(await buildBlankDocx()))
+    writeFileSync(
+      ops,
+      JSON.stringify([
+        {
+          op: 'insert_picture',
+          url: 'sub?raw=true',
+          afterBlockIndex: -1,
+          width: '12pt',
+        },
+      ]),
+    )
+    const r = await run(['docs', 'apply', input, '--ops', ops, '--out', output, '--json'])
+    expect(r.code, r.stdout).not.toBe(3)
+    expect(r.stdout + r.stderr).not.toMatch(/EISDIR/)
   })
 })

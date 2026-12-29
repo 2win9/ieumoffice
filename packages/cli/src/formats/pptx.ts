@@ -1,7 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { assertAllowed, type PathContext } from '../fs'
 import { isAbsolute, resolve } from 'node:path'
+import { existingImageFile, localImagePathCandidates } from './image-source'
+import { imageSize } from './image-size'
 import {
   builtinTableStyleName,
   createBlankPptx,
@@ -108,18 +110,22 @@ export function inlineLocalFiles(ops: Op[], ctx: PathContext): Op[] {
     for (const field of fields) {
       const value = getPath(next, field)
       if (typeof value !== 'string' || value.startsWith('data:')) continue
-      const locals = [value]
-      const bare = value.replace(/[?#].*$/s, '')
-      if (bare && bare !== value) locals.push(bare)
-      const path = locals
-        .map((item) => (isAbsolute(item) ? item : resolve(ctx.cwd, item)))
-        .find((p) => existsSync(p))
-      if (!path) continue
-      assertAllowed(path, ctx.env, 'read')
-      setPath(next, field, new Uint8Array(readFileSync(path)))
+      let chosen: { path: string; bytes: Uint8Array } | undefined
+      for (const item of localImagePathCandidates(value)) {
+        const path = isAbsolute(item.path) ? item.path : resolve(ctx.cwd, item.path)
+        if (!existingImageFile(path)) continue
+        const bytes = new Uint8Array(readFileSync(path))
+        if (item.stripped && !imageSize(bytes)) continue
+        chosen = { path, bytes }
+        break
+      }
+      if (!chosen) continue
+      assertAllowed(chosen.path, ctx.env, 'read')
+      setPath(next, field, chosen.bytes)
       // the op's sibling "ext" is implied by the file name
       const extField = field.replace(/bytes$/, 'ext')
-      if (!getPath(next, extField)) setPath(next, extField, extname(path).slice(1).toLowerCase())
+      if (!getPath(next, extField))
+        setPath(next, extField, extname(chosen.path).slice(1).toLowerCase())
     }
     return next
   })

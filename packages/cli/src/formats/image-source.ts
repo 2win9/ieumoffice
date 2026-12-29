@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { extname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -24,6 +24,32 @@ export interface ImageSource {
 /** Same byte budget as remote image downloads; checked on the encoded text
  *  (x4/3) before a single byte is allocated. */
 const MAX_DATA_URL_BASE64_CHARS = Math.ceil((MAX_REMOTE_IMAGE_BYTES * 4) / 3)
+
+/** Drop a ?query or #fragment from the last path segment only, keeping \\?\ and \\.\ prefixes. */
+export function stripLocalImageQuery(path: string): string {
+  const prefix = /^(?:\\\\\?\\|\\\\\.\\)/.exec(path)?.[0] ?? ''
+  const rest = path.slice(prefix.length)
+  const sep = Math.max(rest.lastIndexOf('/'), rest.lastIndexOf('\\'))
+  const dir = sep >= 0 ? rest.slice(0, sep + 1) : ''
+  const base = sep >= 0 ? rest.slice(sep + 1) : rest
+  const cut = base.search(/[?#]/)
+  return prefix + dir + (cut >= 0 ? base.slice(0, cut) : base)
+}
+
+export function localImagePathCandidates(path: string): Array<{ path: string; stripped: boolean }> {
+  const out = [{ path, stripped: false }]
+  const bare = stripLocalImageQuery(path)
+  if (bare && bare !== path) out.push({ path: bare, stripped: true })
+  return out
+}
+
+export function existingImageFile(path: string): boolean {
+  try {
+    return existsSync(path) && statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
 
 export async function readImageSource(
   url: string,
@@ -63,23 +89,22 @@ export async function readImageSource(
       return null
     }
   }
-  const locals = [local]
-  if (!isFileUrl) {
-    // a ?query or #fragment is not part of the file name (markdown already strips these);
-    // tried last, so a file whose literal name holds one of them still wins
-    const bare = local.replace(/[?#].*$/s, '')
-    if (bare && bare !== local) locals.push(bare)
-  }
+  const locals = isFileUrl ? [{ path: local, stripped: false }] : localImagePathCandidates(local)
   const candidates = locals.flatMap((item) =>
-    isAbsolute(item)
-      ? [item]
-      : [resolve(ctx.cwd, item), ...(baseDir ? [resolve(baseDir, item)] : [])],
+    (isAbsolute(item.path)
+      ? [item.path]
+      : [resolve(ctx.cwd, item.path), ...(baseDir ? [resolve(baseDir, item.path)] : [])]
+    ).map((path) => ({ path, stripped: item.stripped })),
   )
-  const path = candidates.find((p) => existsSync(p))
-  if (!path) return null
-  assertAllowed(path, ctx.env, 'read')
-  const bytes = new Uint8Array(readFileSync(path))
-  return withType(bytes, extname(path).slice(1).toLowerCase())
+  for (const candidate of candidates) {
+    if (!existingImageFile(candidate.path)) continue
+    assertAllowed(candidate.path, ctx.env, 'read')
+    const bytes = new Uint8Array(readFileSync(candidate.path))
+    // a stripped sibling such as "menu" for "menu#x.png" is only used when it is an image
+    if (candidate.stripped && !imageSize(bytes)) continue
+    return withType(bytes, extname(candidate.path).slice(1).toLowerCase())
+  }
+  return null
 }
 
 /** Sniffed type wins over what the name or header claims (a .jpg holding PNG bytes is common). */
