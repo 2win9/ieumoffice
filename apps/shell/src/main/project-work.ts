@@ -38,6 +38,7 @@ import { ProjectWork } from './projects/work'
 import { registerProjectWorkIpc, type WorkIpcController } from './projects/work/ipc'
 import { createSourceReader } from './projects/work/source-reader'
 import { keepPcAwake, showSystemNotice } from './projects/work/system-signs'
+import type { MakeDeps } from './projects/work/types'
 import { createSlidesWriter } from './projects/work/writers/slides'
 import { createTextWriter } from './projects/work/writers/text'
 import { createWorkbookWriter } from './projects/work/writers/workbook'
@@ -142,7 +143,19 @@ export class ShellProjectWork {
   private readonly attention: ReturnType<typeof createAttention>
   private readonly awake: ReturnType<typeof createStayAwake>
 
+  /** One at a time, whether a document is made or changed */
+  private readonly converters: MakeDeps
+
   constructor(private readonly deps: ShellWorkDeps) {
+    this.converters = {
+      cli: { run: (args, options) => deps.cli().run(args, options) },
+      docxFromMarkdown: deps.docxFromMarkdown,
+      // the Word bytes only carry what was written in Markdown
+      hangulFromDocx: async (docx, format, signal) =>
+        (await hwpCopy.convert(docx, format, 'hangul', signal)).bytes,
+      withTempDir,
+      alone: createAlone(),
+    }
     this.aiSettings = createSettingsReader(deps.aiSettingsPath, deps.readAiSettings)
     const settings = (projectId: ProjectId) => this.work.service.settingsOf(projectId)
     this.attention = createAttention({
@@ -198,15 +211,7 @@ export class ShellProjectWork {
         xlsx: createWorkbookWriter,
         pptx: createSlidesWriter,
       },
-      make: {
-        cli: { run: (args, options) => deps.cli().run(args, options) },
-        docxFromMarkdown: deps.docxFromMarkdown,
-        // the Word bytes only carry what was written in Markdown
-        hangulFromDocx: async (docx, format, signal) =>
-          (await hwpCopy.convert(docx, format, 'hangul', signal)).bytes,
-        withTempDir,
-        alone: createAlone(),
-      },
+      make: this.converters,
       reviser: deps.reviser(),
       sourceReader: createSourceReader({ index: deps.index }),
       openTabs: () => this.openTabs(),
