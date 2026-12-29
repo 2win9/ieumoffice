@@ -181,16 +181,19 @@ export type DateHit = {
 
 const DATE_WITH_DAY_RE =
   /(?:((?:19|20)\d{2})\s*\.\s*)?(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?\s*[(（]\s*([월화수목금토일])\s*(?:요일)?\s*[)）]/g
-const FULL_DATE_RE = /((?:19|20)\d{2})\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}/
+const FULL_DATE_RE = /((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*\d{1,2}/
 
 /**
  * Dates written with a day (`2026. 11. 16.(월)`) whose day is wrong, or which do not exist
  * (`2. 30.`). A date without its year counts only after a full date in the same paragraph
- * (`2026. 3. 2.(월)~3. 6.(금)`), whose year it takes; with no year before it, it is skipped.
+ * (`2026. 3. 2.(월)~3. 6.(금)`), whose year it takes; with no year before it, it is skipped. One that comes earlier in the year
+ * than the date before it may be in the next year (`2026. 12. 30.(수)~1. 2.(토)`): its day of the
+ * week tells.
  */
 export function readWrongWeekdays(text: string): DateHit[] {
   const out: DateHit[] = []
   let year: number | null = null
+  let lastMonth = 0
   const firstYear = FULL_DATE_RE.exec(text)
   for (const m of text.matchAll(DATE_WITH_DAY_RE)) {
     if (m[1]) year = Number(m[1])
@@ -198,10 +201,16 @@ export function readWrongWeekdays(text: string): DateHit[] {
       // a year-less date before any full one: use that one's year only when it comes first
       if (!firstYear || (firstYear.index ?? 0) > (m.index ?? 0)) continue
       year = Number(firstYear[1])
+      lastMonth = Number(firstYear[2])
     }
     const month = Number(m[2])
     const day = Number(m[3])
     if (month < 1 || month > 12 || day < 1) continue
+    if (!m[1] && month < lastMonth) {
+      const next = new Date(Date.UTC(year + 1, month - 1, day))
+      if (next.getUTCMonth() === month - 1 && WEEKDAYS[next.getUTCDay()] === m[4]) year += 1
+    }
+    lastMonth = month
     const date = new Date(Date.UTC(year, month - 1, day))
     const exists = date.getUTCMonth() === month - 1 && date.getUTCDate() === day
     if (!exists) {
