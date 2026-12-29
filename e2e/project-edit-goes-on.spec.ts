@@ -256,7 +256,7 @@ test('documents that may not be changed are named with the reason, and nothing o
     await expect(line(POST)).toContainText('가린 곳이 있어 고치지 않습니다')
     await expect(line(NOTICE)).toContainText('변경 내용 추적이 켜져 있거나')
     await expect(line(BUDGET)).toContainText('읽기 전용 파일입니다')
-    await expect(line(LAST_YEAR)).toContainText('참고 자료라 고치지 않습니다')
+    await expect(line(LAST_YEAR)).toContainText('참고 자료로 정한 문서라 고치지 않습니다')
     for (const name of [POST, NOTICE]) {
       await expect(line(name).getByRole('button', { name: `문서 열기: ${name}` })).toBeVisible()
     }
