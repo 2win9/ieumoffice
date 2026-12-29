@@ -281,17 +281,20 @@ test('a password goes on in its dialog when the cell editor asks for the keyboar
     const field = dialog.getByLabel('Password to open', { exact: true })
     await field.click()
     await editor.keyboard.type('se')
-    // Univer does this by itself while a slow PC is still opening the workbook
-    await editor.evaluate(async () => {
-      const { univerAPI } = (
-        window as unknown as {
-          __genofficeDebug: { univerAPI: { getActiveWorkbook(): { startEditing(): boolean } } }
-        }
-      ).__genofficeDebug
-      univerAPI.getActiveWorkbook().startEditing()
-      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-      for (let n = 0; n < 5; n++) await frame()
-    })
+    // Univer does this by itself while a slow PC is still opening the workbook. It needs its first
+    // selected cell for it, which can come after the dialog is up.
+    await expect(() =>
+      editor.evaluate(async () => {
+        const { univerAPI } = (
+          window as unknown as {
+            __genofficeDebug: { univerAPI: { getActiveWorkbook(): { startEditing(): boolean } } }
+          }
+        ).__genofficeDebug
+        univerAPI.getActiveWorkbook().startEditing()
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+        for (let n = 0; n < 5; n++) await frame()
+      }),
+    ).toPass({ timeout: 30_000 })
     await editor.keyboard.type('cret')
     await expect(field).toHaveValue('secret')
     await expect(field).toBeFocused()
