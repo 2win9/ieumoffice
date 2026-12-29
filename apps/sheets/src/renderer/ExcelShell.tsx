@@ -79,6 +79,7 @@ import { alignmentEcho, numberFormatLabel, type SelectionFormat } from './select
 import { fontFamilyGroups, useSystemFontFamilies } from './system-fonts'
 import {
   isFormulaBarKeyTarget,
+  isObjectKeyTarget,
   isGridKeyTarget,
   shouldInterceptClearSelection,
   shouldInterceptRedoRepeat,
@@ -159,6 +160,7 @@ import {
   writeQuickAccess,
   type QuickAccessBuiltin,
 } from './quick-access'
+import { giveBackFocusAfterClick, giveBackFocusAfterKey } from './ribbon-focus'
 import { SHEET_ZOOM_MAX, SHEET_ZOOM_MIN, clampZoomPercent } from './zoom-range'
 import { ZoomDialog } from './ZoomDialog'
 
@@ -358,6 +360,8 @@ interface ExcelShellProps {
   /// True while Univer's in-cell editor is open (Backspace must delete
   /// characters, not clear the selection).
   readonly onIsCellEditing: () => boolean
+  /// Hands the keyboard to the selected object, the open cell editor or the grid.
+  readonly onFocusSheet: () => void
   /// Left side of the status bar (ready / streaming / AI progress messages).
   readonly statusMessage: string
   readonly emptyCsvNotice: boolean
@@ -653,6 +657,7 @@ export function ExcelShell({
   onAiCitation,
   onCommand,
   onIsCellEditing,
+  onFocusSheet,
   openingWorkbook,
   statusMessage,
   emptyCsvNotice,
@@ -923,6 +928,7 @@ export function ExcelShell({
         cellEditing: onIsCellEditingRef.current(),
         gridTarget: isGridKeyTarget(event.target),
         formulaBarTarget: isFormulaBarKeyTarget(event.target),
+        objectTarget: isObjectKeyTarget(event.target),
         currencySymbol: ribbonCurrencySymbol(getLang()),
         datePattern: ribbonDatePattern(getLang()),
       })
@@ -1068,7 +1074,12 @@ export function ExcelShell({
       inert={openingWorkbook}
       aria-busy={openingWorkbook}
     >
-      <header className={`excel-header ${collapse.rootClass}`} ref={collapse.rootRef}>
+      <header
+        className={`excel-header ${collapse.rootClass}`}
+        ref={collapse.rootRef}
+        onClick={(event) => giveBackFocusAfterClick(event, onFocusSheet)}
+        onKeyDown={(event) => giveBackFocusAfterKey(event, onFocusSheet)}
+      >
         <nav
           // a row longer than the default gives the tabs their room back in a
           // narrow window (styles.css)
@@ -1290,7 +1301,12 @@ export function ExcelShell({
             )}
           </section>
           {/* Status bar spans the sheet column only — the AI dock keeps the full window height (unified with docs/slides). */}
-          <footer className="status-bar" onContextMenu={openStatsMenu}>
+          <footer
+            className="status-bar"
+            onContextMenu={openStatsMenu}
+            onClick={(event) => giveBackFocusAfterClick(event, onFocusSheet)}
+            onKeyDown={(event) => giveBackFocusAfterKey(event, onFocusSheet)}
+          >
             <div className="status-left">
               {/* Formula view is per sheet and survives a save, so a sheet can
                   open showing formulas instead of values. Say so in the status

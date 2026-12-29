@@ -23,9 +23,11 @@ import { useBackLayer } from '../shell/backStack'
 import { useViewportLayout } from '../shell/useViewportLayout'
 import { IconBack } from '../components/MobileIcons'
 import { Button, IconButton, iconPx } from '../ds'
+import { useDriveState } from '../home/drive/driveStore'
 import { useHomeRuntime } from '../home/homeRuntime'
 import { AiSection } from './sections/AiSection'
 import { BackupsSection } from './sections/BackupsSection'
+import { DriveSection } from './sections/DriveSection'
 import { FoldersSection } from './sections/FoldersSection'
 import { AboutSection, GuideSection } from './sections/HelpSection'
 import { KindsSection } from './sections/KindsSection'
@@ -39,6 +41,7 @@ const PAGE_TITLES: Readonly<Record<Exclude<SettingsPageId, 'solar'>, MobileStrin
   ai: 'settingsAiSection',
   kinds: 'homeSetKindsTitle',
   folders: 'homeSetFoldersTitle',
+  drive: 'driveTitle',
   storage: 'homeSetStoragePage',
   backups: 'homeSetStorageBackups',
   guide: 'homeSetGuideTitle',
@@ -63,6 +66,8 @@ export interface SettingsContentProps {
   readonly onRestoreBackup: (backupId: string, target: MobileRestoreTarget) => Promise<void>
   readonly onDeleteBackup: (backupId: string) => Promise<void>
   readonly aiSlot?: MobileAiSettingsSlot
+  /** The document under the settings. */
+  readonly openSessionId?: string | undefined
   /** Leaves the settings so the welcome guide can show. */
   readonly onReplayGuide: () => void
   /** The page shown first; leaving it leaves the settings (opened from the AI panel, a menu). */
@@ -90,6 +95,7 @@ export function SettingsContent({
   onRestoreBackup,
   onDeleteBackup,
   aiSlot,
+  openSessionId,
   onReplayGuide,
   initialPage = 'root',
   onBack,
@@ -101,12 +107,14 @@ export function SettingsContent({
   const runtime = useHomeRuntime()
   const info = useAppInfo(runtime?.client ?? null)
   const freeSolar = useFreeSolarStatus(false)
+  const drive = useDriveState(runtime?.client ?? null)
 
   const [asked, setAsked] = useState<SettingsPageId>(initialPage)
   const state = {
     aiEnabled: prefs.aiEnabled,
     freeSolarOn: freeSolar.on,
     hasClient: runtime !== null,
+    hasDrive: drive !== null,
   }
   const page = availablePage(asked, state)
   // side by side, the second column is never empty
@@ -125,8 +133,10 @@ export function SettingsContent({
 
   const [storageBytes, setStorageBytes] = useState<number | null>(null)
   const [aiResultBytes, setAiResultBytes] = useState<number | null>(null)
+  const [voiceModelBytes, setVoiceModelBytes] = useState(0)
   const [folderCount, setFolderCount] = useState<number | null>(null)
-  const usedBytes = storageBytes === null ? null : storageBytes + (aiResultBytes ?? 0)
+  const usedBytes =
+    storageBytes === null ? null : storageBytes + (aiResultBytes ?? 0) + voiceModelBytes
 
   // ── Where the reader stands after a page change ──
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -179,6 +189,7 @@ export function SettingsContent({
             freeSolar={freeSolar}
             hasClient={runtime !== null}
             folderCount={folderCount}
+            drive={drive}
             usedBytes={usedBytes}
             version={info?.version ?? null}
             current={split ? rootRowOf(inner) : null}
@@ -243,6 +254,18 @@ export function SettingsContent({
             ),
           )}
           {panel(
+            'drive',
+            runtime && drive && (
+              <DriveSection
+                host={runtime}
+                drive={drive}
+                aiEnabled={prefs.aiEnabled}
+                platform={info?.platform}
+                openSessionId={openSessionId}
+              />
+            ),
+          )}
+          {panel(
             'storage',
             <StorageSection
               aiSlot={aiSlot}
@@ -252,6 +275,7 @@ export function SettingsContent({
               usedBytes={usedBytes}
               onUsage={setStorageBytes}
               onAiResults={setAiResultBytes}
+              onVoiceModels={setVoiceModelBytes}
               onOpenBackups={() => open('backups')}
             />,
           )}
@@ -264,7 +288,7 @@ export function SettingsContent({
               onDeleteBackup={onDeleteBackup}
             />,
           )}
-          {panel('guide', <GuideSection onClose={onReplayGuide} />)}
+          {panel('guide', <GuideSection hasDrive={drive !== null} onClose={onReplayGuide} />)}
           {panel('about', <AboutSection />)}
         </SettingsBar>
       </div>

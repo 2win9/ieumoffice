@@ -8,6 +8,7 @@ import {
   type FreePartnerStatus,
 } from '@genoffice/ai-provider/browser'
 import { aiSubscriptionText } from '@genoffice/ui'
+import type { DriveState } from '@genoffice/mobile-bridge/drive'
 import type {
   MobileAiSettingsSnapshot,
   MobileAppPrefs,
@@ -15,6 +16,7 @@ import type {
   MobileChatGptStatus,
   MobileTheme,
 } from '@genoffice/mobile-bridge/transport'
+import { DriveIcon } from '../../components/icons/drive'
 import {
   SetAboutIcon,
   SetAiIcon,
@@ -75,6 +77,8 @@ export interface RootSectionProps {
   readonly hasClient: boolean
   /** Linked folders; null until they were read. */
   readonly folderCount: number | null
+  /** null: this build has no Google Drive. */
+  readonly drive: DriveState | null
   /** What the app keeps besides the documents; null until it was read. */
   readonly usedBytes: number | null
   readonly version: string | null
@@ -106,6 +110,7 @@ export function RootSection({
   freeSolar,
   hasClient,
   folderCount,
+  drive,
   usedBytes,
   version,
   current,
@@ -214,6 +219,13 @@ export function RootSection({
               : folderCount === 0
                 ? t('homeSetFoldersNone')
                 : t('homeSetFoldersCount', { count: folderCount }),
+          )}
+        {drive &&
+          row(
+            'drive',
+            <DriveIcon size={iconPx('m')} />,
+            t('driveTitle'),
+            drive.connected ? drive.email : t('driveOffHint'),
           )}
         {row(
           'storage',

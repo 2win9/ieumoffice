@@ -3,6 +3,7 @@
  * export. Each function takes the ActionCtx built fresh per call.
  * (Printing lives in components/PrintDialog.tsx — preview + options dialog.)
  */
+import type { VideoExportOptions } from './video-export/export-video'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { ExportPdfLink } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
@@ -280,4 +281,31 @@ export async function exportPdf(ctx: ActionCtx, outPath?: string): Promise<boole
     ctx.setStatus(t('appExportPdfFailed', { error: String(err) }))
     return false
   }
+}
+
+/**
+ * Export as Video: asks where to, then plays the show into the file. False when no place was
+ * picked; what came of it is in the status bar.
+ */
+export async function exportVideo(
+  ctx: ActionCtx,
+  opts: VideoExportOptions,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (ctx.slides.every((s) => s.hidden)) {
+    ctx.setStatus(t('appExportNoSlides'))
+    return true
+  }
+  const file = await window.slidesApi.videoFileOpen(`${exportBaseName(ctx)}.mp4`)
+  if (!file) return false
+  onProgress(0)
+  // the encoder and the muxer come with it: loaded when a video is made
+  const { exportVideo: make } = await import('./video-export/export-video')
+  const { slides, images } = ctx
+  const r = await make({ slides, images, file }, opts, onProgress, signal)
+  if (r.ok) ctx.setStatus(t('appExportVideoDone', { path: r.path }))
+  else if (r.reason === 'unsupported') ctx.setStatus(t('appExportVideoUnsupported'))
+  else if (r.reason === 'failed') ctx.setStatus(t('appExportVideoFailed', { error: r.error }))
+  return true
 }

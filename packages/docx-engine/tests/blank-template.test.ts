@@ -331,6 +331,25 @@ describe('a new document starts in the current Word layout mode', () => {
     expect(parsed.compatibilityMode).toBe(15)
   })
 
+  it('names a complex-script font only for a document Word would create', async () => {
+    const defaultFonts = async (wordDefaults: boolean) => {
+      const bytes = await buildBlankDocx({ wordDefaults, eastAsiaFont: 'Malgun Gothic' })
+      const styles = await (await JSZip.loadAsync(bytes)).file('word/styles.xml')!.async('string')
+      const parsed = await parseDocx(bytes)
+      return { xml: /<w:rFonts [^>]*>/.exec(styles)![0], cs: parsed.docDefaults?.csFont }
+    }
+    // Word 16's own new document: Arial for Hebrew and Arabic
+    expect(await defaultFonts(true)).toEqual({
+      xml: '<w:rFonts w:ascii="Calibri" w:eastAsia="Malgun Gothic" w:hAnsi="Calibri" w:cs="Arial"/>',
+      cs: 'Arial',
+    })
+    // the converters build on this one and set their own fonts
+    expect(await defaultFonts(false)).toEqual({
+      xml: '<w:rFonts w:ascii="Calibri" w:eastAsia="Malgun Gothic" w:hAnsi="Calibri"/>',
+      cs: undefined,
+    })
+  })
+
   it('carries the current Office theme Word lays a theme-less document out in', async () => {
     const bytes = await buildBlankDocx({ wordDefaults: true, eastAsiaFont: 'Yu Mincho' })
     const zip = await JSZip.loadAsync(bytes)

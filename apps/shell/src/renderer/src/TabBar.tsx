@@ -24,6 +24,7 @@ import iconVideo from './assets/file-video.svg'
 import iconVoice from './assets/file-voice.svg'
 import type { RecordingNow } from '../../shared/voice-api'
 import { voiceNotesOffered } from '../../shared/voice-notes-query'
+import { projectTabText } from './i18n/project-tab'
 import { voiceText } from './i18n/strings-voice'
 
 declare global {
@@ -44,7 +45,7 @@ function FileKindIcon({ src }: { src: string }) {
 /**
  * Formats hover tooltip for document tab:
  * - Tabs with a saved filePath show the full title on line 1, and the full absolute path on line 2.
- * - Untitled or Home/Help tabs without a filePath show the title alone.
+ * - Untitled, project or Home/Help tabs without a filePath show the title alone.
  */
 export function formatTabTooltip(tab: TabSummary): string {
   return tab.filePath ? `${tab.title}\n${tab.filePath}` : tab.title
@@ -85,6 +86,21 @@ function HomeIcon() {
   )
 }
 
+/** the project icon of the home sidebar */
+function ProjectIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M1.9 4.3c0-.7.6-1.3 1.3-1.3h2.9l1.4 1.5h5.3c.7 0 1.3.6 1.3 1.3v6.3c0 .7-.6 1.3-1.3 1.3H3.2c-.7 0-1.3-.6-1.3-1.3z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path d="M5 8.4h6M5 10.6h3.6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   home: <HomeIcon />,
   docs: <FileKindIcon src={iconDocx} />,
@@ -101,6 +117,7 @@ const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   image: <FileKindIcon src={iconImage} />,
   video: <FileKindIcon src={iconVideo} />,
   voice: <FileKindIcon src={iconVoice} />,
+  project: <ProjectIcon />,
   help: <HelpIcon />,
 }
 
@@ -619,6 +636,13 @@ export function TabBar({ split, filePanel = null }: TabBarProps) {
                 <span className="tab-title">
                   {tab.kind === 'home' ? productName(lang) : tab.title}
                 </span>
+              )}
+              {tab.marked && (
+                <span
+                  className="tab-mark"
+                  role="img"
+                  aria-label={projectTabText(lang, 'workSigns', 'tabMark')}
+                />
               )}
               {tab.recording && <span className="tab-recording">{recordingText}</span>}
               {tab.closable && (

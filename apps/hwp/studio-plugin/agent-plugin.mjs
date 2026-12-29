@@ -20,6 +20,7 @@ import {
   checkCharCountLabels,
   countCollector,
 } from './char-count.mjs'
+import { directly, pasteHtmlIntoCell, takeFromCell } from './cell-edits.mjs'
 import { documentStats, engineChars, engineLength, engineSlice } from './document-info.mjs'
 import {
   MARK_PREFIXES,
@@ -90,6 +91,9 @@ import {
   titleBoxCells,
 } from './document-looks.mjs'
 import { equationSvgForThisPc, isEquationSvgFamily } from './equation-fonts.mjs'
+import { settleTables } from './hancom-keys.mjs'
+import { holdsCell } from './table-grid.mjs'
+import { measureAnew } from './table-structure.mjs'
 import { gridOf as sizeGridOf, spanUpdates } from './table-sizes.mjs'
 import {
   fontOnPc,
@@ -99,7 +103,13 @@ import {
   whenPcFontsSettled,
 } from './pc-fonts.mjs'
 import { printSvgForThisPc, screenFonts } from './print-fonts.mjs'
-import { findMatches, findMatchDetails, replaceFindMatches, revealFindMatch } from './find.mjs'
+import {
+  captionsMatching,
+  findMatches,
+  findMatchDetails,
+  replaceFindMatches,
+  revealFindMatch,
+} from './find.mjs'
 import {
   changeOutlineLevel,
   moveOutlineSection,
@@ -426,6 +436,8 @@ const MAX_TABLE_DEPTH = 3
 /** Cells and characters of a table shown in the list of tables. */
 const PREVIEW_CELLS = 5
 const PREVIEW_CHARS = 24
+/** Characters of a caption a list or a search answer carries; readText and readTable give it whole. */
+const MAX_CAPTION_CHARS = 200
 /** Lines one readText looks for inside other lines of the plain-text export before adding them. */
 const MAX_CONTAINMENT_CHECKS = 2000
 /** Font sizes a format request may ask for, in points. */
@@ -1041,13 +1053,12 @@ function gatherSelection(doc, seen, out) {
     const key = tableKey(sec, para, path)
     return tablesNow().findIndex((table) => tableKey(table.sec, table.para, table.path) === key)
   }
-  /** the cells a block between two corners covers, a merged cell by any of its places */
-  const within = (range, skip) => (cell) =>
+  /** the cells a stretch between two of them covers, a merged one by any of its places */
+  const within = (range) => (cell) =>
     cell.row <= range.endRow &&
     cell.row + cell.rowSpan - 1 >= range.startRow &&
     cell.col <= range.endCol &&
-    cell.col + cell.colSpan - 1 >= range.startCol &&
-    !skip.has(`${cell.row},${cell.col}`)
+    cell.col + cell.colSpan - 1 >= range.startCol
   let inTable = false
   if (seen.block) {
     const { table, range, excluded } = seen.block
@@ -1057,7 +1068,9 @@ function gatherSelection(doc, seen, out) {
         : [{ controlIndex: table.ci, cellIndex: 0, cellParaIndex: 0 }]
     const index = tableAt(table.sec, table.ppi, path)
     if (index < 0) return { ok: false, reason: 'unsupported' }
-    collectTable(doc, tablesNow(), index, out, within(range, new Set(excluded)))
+    const skip = new Set(excluded)
+    const held = (cell) => holdsCell(range, cell) && !skip.has(`${cell.row},${cell.col}`)
+    collectTable(doc, tablesNow(), index, out, held)
     inTable = true
   } else {
     const start = endOf(seen.start)
@@ -1088,7 +1101,7 @@ function gatherSelection(doc, seen, out) {
         startCol: Math.min(a.col, b.col),
         endCol: Math.max(a.col + a.colSpan - 1, b.col + b.colSpan - 1),
       }
-      collectTable(doc, tablesNow(), index, out, within(range, new Set()))
+      collectTable(doc, tablesNow(), index, out, within(range))
       inTable = true
     } else {
       // across the body: an end inside a table takes that table whole
@@ -1607,6 +1620,33 @@ function breakOutcome(meta, kind) {
 }
 
 /**
+ * The tables in which the change under way can have left a row too tall, by document: the engine
+ * leaves it as tall as what was taken out of a cell, and one that holds a table as tall as that was.
+ */
+const LOOSE_TABLES = new WeakMap()
+
+function noteLoose(doc, sec, para, path) {
+  const tables = LOOSE_TABLES.get(doc) ?? new Map()
+  tables.set(tableKey(sec, para, path), { sec, para, path })
+  LOOSE_TABLES.set(doc, tables)
+}
+
+/** The last step of a change: rows as low as what is left in them asks, and tables as tall. */
+function settleLoose(doc) {
+  const tables = LOOSE_TABLES.get(doc)
+  if (!LOOSE_TABLES.delete(doc)) return
+  const bridge = directly(doc)
+  measureAnew(bridge, { sec: 0, ppi: 0 })
+  for (const { sec, para, path } of tables.values()) settleTables(bridge, { sec, ppi: para }, path)
+}
+
+/** Takes something out of a cell from the paragraph at the end of a path on, by an engine call. */
+function takeOut(doc, sec, para, path, what, call) {
+  expectOk(takeFromCell(directly(doc), sec, para, path, call), what)
+  noteLoose(doc, sec, para, path)
+}
+
+/**
  * The run of paragraphs a match sits in (the body of a section, or one table cell) with the
  * engine calls that address a paragraph of it by index. `index` is the matched paragraph.
  */
@@ -1773,15 +1813,21 @@ function containerOf(doc, hit) {
     deleteText: (k, count) =>
       expectOk(doc.deleteTextInCellByPath(sec, para, at(k), 0, count), 'delete'),
     deleteRange: (k1, o1, k2, o2) =>
-      expectOk(doc.deleteRangeInCellByPath(sec, para, at(k1), k1, o1, k2, o2), 'delete'),
+      takeOut(doc, sec, para, parse(at(k1)), 'delete', () =>
+        doc.deleteRangeInCellByPath(sec, para, at(k1), k1, o1, k2, o2),
+      ),
     // the engine removes a paragraph of the body only
     remove: (k) =>
-      expectOk(
+      takeOut(doc, sec, para, parse(at(k - 1)), 'remove the paragraph', () =>
         doc.deleteRangeInCellByPath(sec, para, at(k - 1), k - 1, lengthOf(k - 1), k, lengthOf(k)),
-        'remove the paragraph',
       ),
     pasteHtml: (k, html) =>
-      expectOk(doc.pasteHtmlInCellByPath(sec, para, at(k), 0, html), 'insert the table'),
+      expectOk(
+        pasteHtmlIntoCell(directly(doc), sec, para, parse(at(k)), () =>
+          doc.pasteHtmlInCellByPath(sec, para, at(k), 0, html),
+        ),
+        'insert the table',
+      ),
     formatChars: (k, start, end, json) =>
       expectOk(
         doc.applyCharFormatInCellByPath(sec, para, at(k), start, end, json),
@@ -5005,8 +5051,12 @@ const squash = (text) => text.replace(/\s+/g, ' ').trim()
  *
  * A paragraph that holds a click-here field is not compared: the export writes the field's
  * guide into it, so the two never match and the line would come out twice.
+ *
+ * Neither the export nor the walk reaches the caption of a table or a picture. With
+ * `withCaptions` each one is put in as a line of its own where its object is, marked
+ * `[table caption]`: the mark keeps it apart from a title typed as body text.
  */
-function textOf(doc) {
+function textOf(doc, withCaptions = false) {
   const flat = decodeEntities(parse(doc.getTextFileText()))
   const lines = flat.split(/\r?\n/)
   // where each line of the export is: its places in order, one per occurrence
@@ -5065,6 +5115,18 @@ function textOf(doc) {
     add(text.trim())
   }
 
+  /** the captions of each body paragraph, by `sec/para` */
+  const captions = new Map()
+  for (const caption of withCaptions ? captionsOf(doc) : []) {
+    const key = `${caption.sec}/${caption.para}`
+    const list = captions.get(key)
+    if (list) list.push(caption)
+    else captions.set(key, [caption])
+  }
+  const addCaptions = (list) => {
+    for (const caption of list) add(`[${caption.kind} caption] ${caption.text}`)
+  }
+
   const sections = doc.getSectionCount()
   for (let sec = 0; sec < sections; sec++) {
     const paragraphs = doc.getParagraphCount(sec)
@@ -5072,13 +5134,19 @@ function textOf(doc) {
       const length = doc.getParagraphLength(sec, para)
       if (length > 0 && !fielded.has(`${sec}/${para}`)) see(doc.getTextRange(sec, para, 0, length))
       const controls = parse(doc.getControlTextPositions(sec, para)).length
+      const held = captions.get(`${sec}/${para}`) ?? []
       for (let ctrl = 0; ctrl < controls; ctrl++) {
+        // the captions of this object, and of the objects inside it
+        const own = held.filter((c) => (c.cellPath[0]?.controlIndex ?? c.controlIndex) === ctrl)
         let dims
         try {
           dims = parse(doc.getTableDimensions(sec, para, ctrl))
         } catch {
+          addCaptions(own)
           continue
         }
+        const above = own.filter((c) => c.cellPath.length === 0 && c.above)
+        addCaptions(above)
         const texts = []
         for (let cell = 0; cell < dims.cellCount; cell++) {
           const count = doc.getCellParagraphCount(sec, para, ctrl, cell)
@@ -5098,6 +5166,7 @@ function textOf(doc) {
           if (known) see(text)
           else if (squash(text)) add(text.trim())
         }
+        addCaptions(own.filter((c) => !above.includes(c)))
       }
     }
   }
@@ -5110,6 +5179,46 @@ function textOf(doc) {
   })
   return out.join('\n')
 }
+
+/**
+ * The captions of the document in reading order: what each belongs to (`table`, `picture`,
+ * `shape`), its text on one line and by paragraph, whether it stands above its object, and
+ * the address of the object. `key` is the object's address as `tableKey` writes it. Empty
+ * for an engine that cannot list them. The engine does not list the caption of an equation.
+ */
+function captionsOf(doc) {
+  if (typeof doc.listObjectCaptions !== 'function') return []
+  const listed = tryOr(() => parse(doc.listObjectCaptions()), [])
+  if (!Array.isArray(listed)) return []
+  return listed.flatMap((entry) => {
+    const text = squash(entry.text ?? '')
+    if (!text) return []
+    const cellPath = Array.isArray(entry.cellPath) ? entry.cellPath : []
+    return [
+      {
+        kind: entry.kind,
+        text,
+        paragraphs: Array.isArray(entry.paragraphs) ? entry.paragraphs : [text],
+        above: entry.direction === 'Top' || entry.direction === 'Left',
+        sec: entry.sec,
+        para: entry.para,
+        controlIndex: entry.controlIndex,
+        cellPath,
+        key: tableKey(entry.sec, entry.para, [...cellPath, { controlIndex: entry.controlIndex }]),
+      },
+    ]
+  })
+}
+
+/** The caption texts of the document by the address of their object (`tableKey`). */
+const captionTexts = (doc) => new Map(captionsOf(doc).map((c) => [c.key, c.text]))
+
+/** The address of a picture of `picturesOf`, as `captionsOf` keys it. */
+const pictureKey = (picture) =>
+  tableKey(picture.sec, picture.para, [
+    ...(picture.cellPath ?? []),
+    { controlIndex: picture.control },
+  ])
 
 /**
  * The pictures of the document in reading order, with the text beside each one: first the
@@ -6066,13 +6175,43 @@ function refusingDrawnBorders(refusal, edit) {
   }
 }
 
+/** The calls of tableCalls after which a table can be taller or lower than it was. */
+const SIZING_CALLS = [
+  'setCellProps',
+  'resizeCells',
+  'insertRow',
+  'insertColumn',
+  'deleteRow',
+  'deleteColumn',
+  'merge',
+  'unmerge',
+  'split',
+]
+
 /**
- * The engine's calls on one table. A body table takes the calls by table and cell number, as
- * it always did; a table inside another table's cell takes the same calls by its cell path,
- * which change that table alone (rhwp patch 0055).
+ * The engine's calls on one table. The ones around a table in a cell get as tall as that asks at the
+ * end of the change (settleLoose).
  */
 function tableCalls(doc, table) {
   const { sec, para, path } = table
+  const calls = engineTableCalls(doc, table)
+  if (path.length === 1) return calls
+  const noted = SIZING_CALLS.map((name) => [
+    name,
+    (...args) => {
+      noteLoose(doc, sec, para, path)
+      return calls[name](...args)
+    },
+  ])
+  return { ...calls, ...Object.fromEntries(noted) }
+}
+
+/**
+ * A body table takes the calls by table and cell number, as it always did; a table inside another
+ * table's cell takes the same calls by its cell path, which change that table alone (rhwp patch
+ * 0055).
+ */
+function engineTableCalls(doc, { sec, para, path }) {
   if (path.length === 1) {
     const control = path[0].controlIndex
     return {
@@ -8126,6 +8265,80 @@ function markRects(doc, mark) {
     : []
 }
 
+/** The paragraph at a place, a cell's where it has a path; '' when there is none any more. */
+function textAt(doc, { sec, para, path }) {
+  try {
+    if (!path) {
+      const length = doc.getParagraphLength(sec, para)
+      return length > 0 ? doc.getTextRange(sec, para, 0, length) : ''
+    }
+    const json = JSON.stringify(path)
+    const length = doc.getCellParagraphLengthByPath(sec, para, json)
+    return length > 0 ? doc.getTextInCellByPath(sec, para, json, 0, length) : ''
+  } catch {
+    return ''
+  }
+}
+
+/** Every paragraph with text: the body's, and after each the ones of its tables and text boxes. */
+function textsOf(doc) {
+  const held = new Map()
+  const hold = ({ sec, para, path, cells }) => {
+    const key = `${sec}/${para}`
+    const own = held.get(key)
+    if (own) own.push({ path, cells })
+    else held.set(key, [{ path, cells }])
+  }
+  tablesOf(doc).tables.forEach(hold)
+  for (const { sec, para, control } of bodyTextBoxes(doc)) {
+    hold({ sec, para, path: [{ controlIndex: control, cellIndex: 0, cellParaIndex: 0 }], cells: 1 })
+  }
+  const texts = []
+  const add = (place) => {
+    const text = textAt(doc, place)
+    if (text) texts.push({ ...place, text })
+  }
+  for (let sec = 0; sec < doc.getSectionCount(); sec++) {
+    const paragraphs = doc.getParagraphCount(sec)
+    for (let para = 0; para < paragraphs; para++) {
+      add({ sec, para })
+      for (const { path, cells } of held.get(`${sec}/${para}`) ?? []) {
+        for (let cell = 0; cell < cells; cell++) {
+          const first = JSON.stringify(cellAt(path, cell, 0))
+          const count = doc.getCellParagraphCountByPath(sec, para, first)
+          for (let k = 0; k < count; k++) add({ sec, para, path: cellAt(path, cell, k) })
+        }
+      }
+    }
+  }
+  return texts
+}
+
+/**
+ * A marked text where it is after an edit, as a list of one or none: `delta` body paragraphs
+ * came to its section. Its paragraph, there or moved, still reads the same, or was changed
+ * before or after the text only.
+ */
+function textAgain(doc, mark, delta) {
+  const here = [mark.para, ...(delta === 0 ? [] : [mark.para + delta])].map((para) => ({
+    ...mark,
+    para,
+    paragraph: textAt(doc, { ...mark, para }),
+  }))
+  const same = here.find(({ paragraph }) => paragraph === mark.paragraph)
+  if (same) return [same]
+  const text = engineSlice(mark.paragraph, mark.offset, mark.offset + mark.length)
+  const length = engineLength(mark.paragraph)
+  for (const now of here) {
+    for (const offset of [mark.offset, mark.offset + engineLength(now.paragraph) - length]) {
+      if (offset >= 0 && engineSlice(now.paragraph, offset, offset + mark.length) === text) {
+        return [{ ...now, offset }]
+      }
+    }
+  }
+  return []
+}
+
 /**
  * The rectangles with those that overlap on a line made one: a place changed more than once
  * has a mark for each change, and fills drawn over each other would hide the text.
@@ -8615,6 +8828,8 @@ export const agentPlugin = {
     })
     // the text is read for every request; it only changes when the document does
     let text = null
+    // the same with the captions put in, as the assistant reads it
+    let captionedText = null
     // the pictures of the document, in reading order, as the last listPictures read them
     let pictures = null
     // the places this plugin changed since the panel last cleared them, as they are now
@@ -8624,6 +8839,41 @@ export const agentPlugin = {
       const was = marks.length > 0
       marks = next
       if (was !== marks.length > 0) announce(MARKS_EVENT, { shown: marks.length > 0 })
+    }
+    // the texts the app had marked (markTexts), with their paragraphs as they read then, and
+    // the body paragraphs per section when they were last looked for
+    let texts = []
+    let textParagraphs = []
+    let textsTimer = null
+    const findTexts = (next) => {
+      host.read((doc) => {
+        const paragraphs = []
+        for (let sec = 0; sec < doc.getSectionCount(); sec++) {
+          paragraphs.push(doc.getParagraphCount(sec))
+        }
+        texts = next.flatMap((mark) =>
+          textAgain(
+            doc,
+            mark,
+            next === texts ? (paragraphs[mark.sec] ?? 0) - (textParagraphs[mark.sec] ?? 0) : 0,
+          ),
+        )
+        textParagraphs = paragraphs
+      })
+    }
+    /** After an edit, whoever made it: the marked texts are looked for once the typing stops. */
+    const followTexts = () => {
+      if (texts.length === 0) return
+      if (textsTimer) clearTimeout(textsTimer)
+      textsTimer = setTimeout(() => {
+        textsTimer = null
+        try {
+          findTexts(texts)
+          refreshMarks()
+        } catch {
+          // no document, or the editor is gone: nothing to mark
+        }
+      }, MARK_SETTLE_MS)
     }
     const isMobileStudioHost = (() => {
       try {
@@ -9054,7 +9304,9 @@ export const agentPlugin = {
       findDetailCache = {}
       revision += 1
       text = null
+      captionedText = null
       pictures = null
+      followTexts()
       if (!own) {
         foreign += 1
         // an edit of the user's own moves text under the marks: they would point astray
@@ -9139,7 +9391,8 @@ export const agentPlugin = {
         }
       }
       layer.replaceChildren()
-      if (marks.length === 0) return
+      const places = [...marks, ...texts]
+      if (places.length === 0) return
       const input = services && services.getInputHandler ? services.getInputHandler() : null
       const scroll = input ? input.virtualScroll : null
       const viewport =
@@ -9148,7 +9401,7 @@ export const agentPlugin = {
       const zoom = viewport.getZoom()
       const width = content.clientWidth
       const rects = host.read((doc) =>
-        marks.flatMap((mark) => {
+        places.flatMap((mark) => {
           try {
             return markRects(doc, mark)
           } catch {
@@ -9814,6 +10067,7 @@ export const agentPlugin = {
       // not left to the editor's event alone: a stale text would send the model after
       // words that are no longer there
       text = null
+      captionedText = null
       pictures = null
       try {
         let done
@@ -9827,7 +10081,9 @@ export const agentPlugin = {
             const watched = MEMO_CHANGES.has(label) || allowMemoRemoval ? null : memoEntriesOf(doc)
             const appMarksBefore = trackAppMarks ? appMarkLabelsOf(doc) : null
             const known = headsBefore(doc)
+            LOOSE_TABLES.delete(doc)
             const changed = fn(doc)
+            settleLoose(doc)
             const { heads, taller } = settleHeads(doc, known)
             const result = options?.settled ? options.settled(changed, heads) : changed
             if (watched && watched.length > 0) {
@@ -10098,6 +10354,29 @@ export const agentPlugin = {
         return pictures
       })
 
+    /** Captions as the assistant is told of them: the table or picture number, and the text. */
+    const describeCaptions = (doc, captions) => {
+      if (captions.length === 0) return []
+      const numbers = new Map()
+      if (captions.some((caption) => caption.kind === 'table')) {
+        tablesOf(doc).tables.forEach((table, index) =>
+          numbers.set(tableKey(table.sec, table.para, table.path), index + 1),
+        )
+      }
+      if (captions.some((caption) => caption.kind === 'picture')) {
+        pictures ??= picturesOf(doc)
+        pictures.forEach((picture, index) => numbers.set(pictureKey(picture), index + 1))
+      }
+      return captions.map((caption) => {
+        const number = numbers.get(caption.key)
+        return {
+          kind: caption.kind,
+          ...(number === undefined ? {} : { number }),
+          text: clip(caption.text, MAX_CAPTION_CHARS),
+        }
+      })
+    }
+
     const editPicture = (label, number, edit, options) => {
       if (!Number.isInteger(number) || number < 1) {
         throw fail('BAD_ARGUMENT', 'picture must be a positive integer from list_pictures')
@@ -10335,9 +10614,16 @@ export const agentPlugin = {
         return globalThis.rhwpStudio.notifySaved(fileName)
       }),
 
-      /** The whole document as plain text, table cells included, in reading order. */
-      readText: guarded(() => {
-        text ??= host.read(textOf)
+      /**
+       * The whole document as plain text, table cells included, in reading order. With
+       * `options.captions` the captions of tables and pictures are lines of it too.
+       */
+      readText: guarded((options) => {
+        if (options?.captions === true) {
+          captionedText ??= host.read((doc) => textOf(doc, true))
+          return captionedText
+        }
+        text ??= host.read((doc) => textOf(doc))
         return text
       }),
 
@@ -10347,8 +10633,10 @@ export const agentPlugin = {
         return {
           count: all.length,
           limited: all.length >= MAX_LISTED_PICTURES,
-          pictures: host.read((doc) =>
-            all.map((picture, index) => {
+          pictures: host.read((doc) => {
+            const captions = captionTexts(doc)
+            return all.map((picture, index) => {
+              const caption = captions.get(pictureKey(picture))
               let placement
               try {
                 const props = pictureProperties(doc, picture)
@@ -10365,10 +10653,11 @@ export const agentPlugin = {
                 page: picture.page,
                 near: picture.near,
                 table: picture.table,
+                ...(caption ? { caption: clip(caption, MAX_CAPTION_CHARS) } : {}),
                 ...(placement ? { placement } : {}),
               }
-            }),
-          ),
+            })
+          }),
         }
       }),
 
@@ -10400,11 +10689,22 @@ export const agentPlugin = {
        */
       documentProfile: guarded(() => host.read(profileOf)),
 
-      /** Where a piece of text occurs. Exact, case-sensitive. */
+      /**
+       * Where a piece of text occurs. Exact, case-sensitive. The captions that hold it are
+       * named apart from the matches: no replace path reaches a caption.
+       */
       findText: guarded((find) =>
         host.read((doc) => {
           const hits = searchAll(doc, find)
-          return { count: hits.length, matches: listMatches(doc, hits) }
+          const captions = describeCaptions(
+            doc,
+            captionsMatching(captionsOf(doc), { query: find, caseSensitive: true }),
+          )
+          return {
+            count: hits.length,
+            matches: listMatches(doc, hits),
+            ...(captions.length > 0 ? { captions } : {}),
+          }
         }),
       ),
 
@@ -11163,6 +11463,7 @@ export const agentPlugin = {
       listTables: guarded(() =>
         host.read((doc) => {
           const { tables, partial } = tablesOf(doc)
+          const captions = captionTexts(doc)
           const near = (table) => {
             if (table.parent !== null) return ''
             // the line the table follows usually says what it is
@@ -11188,14 +11489,18 @@ export const agentPlugin = {
           return {
             count: tables.length,
             partial,
-            tables: tables.slice(0, MAX_LISTED_TABLES).map((table, index) => ({
-              table: index + 1,
-              rows: table.rows,
-              cols: table.cols,
-              ...(table.parent === null ? {} : { inTable: table.parent + 1 }),
-              near: near(table),
-              preview: preview(table),
-            })),
+            tables: tables.slice(0, MAX_LISTED_TABLES).map((table, index) => {
+              const caption = captions.get(tableKey(table.sec, table.para, table.path))
+              return {
+                table: index + 1,
+                rows: table.rows,
+                cols: table.cols,
+                ...(table.parent === null ? {} : { inTable: table.parent + 1 }),
+                ...(caption ? { caption: clip(caption, MAX_CAPTION_CHARS) } : {}),
+                near: near(table),
+                preview: preview(table),
+              }
+            }),
           }
         }),
       ),
@@ -11251,6 +11556,7 @@ export const agentPlugin = {
           const covered = coveredCells(doc, table)
           const bullets = table.path.length > 1 ? new Map() : bulletChars(doc)
           const key = tableKey(table.sec, table.para, table.path)
+          const caption = captionTexts(doc).get(key)
           const cells = grid.slice(0, end).map((place) => {
             const held = fields.get(`${key}:${place.cell}`)
             const box = boxBulletsOf(doc, table, place.cell, bullets).find(
@@ -11274,6 +11580,7 @@ export const agentPlugin = {
             table: number,
             rows: table.rows,
             cols: table.cols,
+            ...(caption ? { caption } : {}),
             cells,
             ...(end < grid.length ? { nextRow: grid[end].row + 1 } : {}),
           }
@@ -11295,8 +11602,11 @@ export const agentPlugin = {
        * are laid out as withPrintWidths says (the screen's layout where the editor can
        * answer for its fonts, else the portable text widths) and drawn in the fonts the
        * screen shows (printSvgOf); the screen's state is put back before the call returns.
+       * With `options.textLayout` each page also carries the engine's text layout of it
+       * (`getPageTextLayout`, JSON), read under the same layout as the SVG. It holds text the
+       * page does not draw (a form field's prompt): never treat it as what the page shows.
        */
-      printPages: guarded((from) =>
+      printPages: guarded((from, options) =>
         host.read((doc) => {
           const screen = screenFonts()
           return withPrintWidths(doc, screen, () => {
@@ -11305,7 +11615,9 @@ export const agentPlugin = {
             const began = Date.now()
             const pages = []
             for (let page = start; page < pageCount; page++) {
-              pages.push(printPageOf(doc, page, screen))
+              const drawn = printPageOf(doc, page, screen)
+              if (options?.textLayout === true) drawn.textLayout = doc.getPageTextLayout(page)
+              pages.push(drawn)
               if (Date.now() - began > PRINT_BATCH_MS) break
             }
             return { pageCount, from: start, pages }
@@ -12871,12 +13183,13 @@ export const agentPlugin = {
           number,
           (doc, picture) => {
             const { sec, para, control, cellPath } = picture
-            expectOk(
-              cellPath
-                ? doc.deleteCellPictureControlByPath(sec, para, JSON.stringify(cellPath), control)
-                : doc.deletePictureControl(sec, para, control),
-              'delete the picture',
-            )
+            const what = 'delete the picture'
+            if (!cellPath) expectOk(doc.deletePictureControl(sec, para, control), what)
+            else {
+              takeOut(doc, sec, para, cellPath, what, () =>
+                doc.deleteCellPictureControlByPath(sec, para, JSON.stringify(cellPath), control),
+              )
+            }
             return { ok: true, place: picturePlace(picture) }
           },
           options,
@@ -13090,10 +13403,15 @@ export const agentPlugin = {
                 // every call would leave one more empty paragraph (a second call an empty
                 // page). Joined to the paragraph in front, it is gone, and the engine's
                 // answer says which break it carried: the only way to read a paragraph's.
+                // An empty paragraph takes the look and the number of what is joined to it, as
+                // Hangul has it. Not here: a letter keeps the one in front as it is.
+                const isEmpty = doc.getParagraphLength(hit.sec, para - 1) === 0
+                if (isEmpty) expectOk(doc.insertText(hit.sec, para - 1, 0, 'x'), 'hold the look')
                 const joined = parse(doc.mergeParagraph(hit.sec, para))
                 if (!joined || joined.ok !== true) {
                   throw fail('ENGINE', 'the break could not be made')
                 }
+                if (isEmpty) expectOk(doc.deleteText(hit.sec, para - 1, 0, 1), 'let go of it')
                 const outcome = breakOutcome(joined.removedParaMeta, kind)
                 // the first half also keeps what the engine ties to the place of a paragraph
                 // (a page number that starts anew, a hidden page number, a bookmark), and
@@ -13992,17 +14310,15 @@ export const agentPlugin = {
               const { sec, para, path } = table
               const last = path[path.length - 1]
               const cellPath = path.slice(0, -1)
-              expectOk(
-                cellPath.length === 0
-                  ? doc.deleteTableControl(sec, para, last.controlIndex)
-                  : doc.deleteCellTableControlByPath(
-                      sec,
-                      para,
-                      JSON.stringify(cellPath),
-                      last.controlIndex,
-                    ),
-                'remove the table',
-              )
+              const what = 'remove the table'
+              if (cellPath.length === 0) {
+                expectOk(doc.deleteTableControl(sec, para, last.controlIndex), what)
+              } else {
+                const inCell = JSON.stringify(cellPath)
+                takeOut(doc, sec, para, cellPath, what, () =>
+                  doc.deleteCellTableControlByPath(sec, para, inCell, last.controlIndex),
+                )
+              }
               const box = containerOf(
                 doc,
                 cellPath.length === 0 ? { sec, para } : { sec, para, cellPath },
@@ -15891,6 +16207,7 @@ export const agentPlugin = {
         }
         if (result.ok && result.changed) {
           text = null
+          captionedText = null
           pictures = null
           if (marks.length > 0) {
             setMarks([])
@@ -16515,10 +16832,25 @@ export const agentPlugin = {
         ),
       ),
 
-      /** Search across body, tables (including nested), text boxes, and footnotes/endnotes. */
+      /**
+       * Search across body, tables (including nested), text boxes, and footnotes/endnotes.
+       * With `options.captions` the captions that match are named beside the matches, never
+       * among them: a caption cannot be replaced or revealed. A style or format filter does
+       * not reach captions; `captionsSkipped` then says they were left out.
+       */
       findMatches: guarded((options, deferTableDetails) => {
         findDetailCache = {}
-        return host.read((doc) => findMatches(doc, options, deferTableDetails))
+        return host.read((doc) => {
+          const found = findMatches(doc, options, deferTableDetails)
+          if (!found.ok || options?.captions !== true) return found
+          const all = captionsOf(doc)
+          if (all.length === 0) return found
+          if (options.style || options.charFormat) {
+            return { ...found, captionsSkipped: true }
+          }
+          const captions = describeCaptions(doc, captionsMatching(all, options))
+          return captions.length > 0 ? { ...found, captions } : found
+        })
       }),
       findMatchDetails: guarded((matches, expectedRevision) =>
         expectedRevision === revision
@@ -16678,6 +17010,26 @@ export const agentPlugin = {
         }
       }),
 
+      /** The paragraphs with their places, for the app to find texts in (markTexts). Reads only. */
+      paragraphTexts: guarded(() => host.read(textsOf)),
+
+      /**
+       * Mark these texts on the pages like the changes, and no others marked this way: a run in
+       * a paragraph that reads `paragraph`. They stay on their text through edits, and are none
+       * of the changes clearMarks takes off and MARKS_EVENT tells of.
+       */
+      markTexts: guarded((places) => {
+        if (
+          !Array.isArray(places) ||
+          !places.every((place) => typeof place?.paragraph === 'string')
+        ) {
+          throw fail('BAD_ARGUMENT', 'places must be a list of marked texts')
+        }
+        findTexts(places.slice(0, MAX_MARKS))
+        refreshMarks()
+        return { ok: true, count: texts.length }
+      }),
+
       /** Take the marks of the changes made so far off the pages. */
       clearMarks: guarded(() => {
         setMarks([])
@@ -16731,6 +17083,7 @@ export const agentPlugin = {
         let undone = 0
         own = true
         text = null
+        captionedText = null
         try {
           for (let i = 0; i < steps; i++) {
             const result = host.automation.execute('edit:undo')

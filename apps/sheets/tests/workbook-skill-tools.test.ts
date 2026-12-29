@@ -242,6 +242,7 @@ describe('getActiveSheetInfo: the run selection scope', () => {
 describe('getActiveSheetInfo: lazy extents after structural ops', () => {
   function lazyReadContext(
     structuralOps: Map<string, unknown[]>,
+    state: Record<string, unknown> = {},
   ): Parameters<typeof getActiveSheetInfo>[0] {
     const worksheet = {
       getSheetId: () => 'sh1',
@@ -274,6 +275,9 @@ describe('getActiveSheetInfo: lazy extents after structural ops', () => {
             cells: new Map(),
             bulkConstantFills: new Map(),
           },
+          formulaMode: false,
+          flags: { preloadComplete: false },
+          ...state,
         },
       },
       adapterRef: { current: { getSnapshot: () => ({ revision: 0, sheets: [] }) } },
@@ -312,6 +316,58 @@ describe('getActiveSheetInfo: lazy extents after structural ops', () => {
   it('matches the file extent when no structural ops ran', () => {
     const info = getActiveSheetInfo(lazyReadContext(new Map()))
     expect(info.sheets[0]).toMatchObject({ id: 'sh1', rows: 100, columns: 8 })
+  })
+
+  it('tells of the streaming limits only while the grid lacks part of the workbook', () => {
+    const contextOf = (state: Record<string, unknown>): string => {
+      const info = getActiveSheetInfo(lazyReadContext(new Map(), state))
+      return buildWorkbookContext(fakeDeps({ getActiveSheetInfo: () => info }))
+    }
+    vi.stubGlobal('window', { desktopApi: { systemMemoryBytes: 16 * 1024 ** 3 } })
+    try {
+      expect(contextOf({})).toContain('LARGE-FILE STREAMING MODE')
+      const loaded = contextOf({ flags: { preloadComplete: true }, live: { ready: true } })
+      expect(loaded).not.toContain('LARGE-FILE STREAMING MODE')
+      expect(loaded).toContain('Range-level ops may cover up to 23,860,929 cells each here')
+      expect(contextOf({ formulaMode: true })).not.toContain('Range-level ops may cover')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('executeWorkbookTool: formulas under way', () => {
+  it('reads only once they have their results', async () => {
+    let done = false
+    const deps = fakeDeps({
+      awaitResults: async () => {
+        await Promise.resolve()
+        done = true
+        return true
+      },
+      readCells: () => ({ A1: { value: done ? 5 : null } }),
+    })
+    const { output } = await executeWorkbookTool(call('read_cells', { addresses: ['A1'] }), deps)
+    expect(output).toContain('5')
+    expect(output).not.toContain('still being calculated')
+  })
+
+  it('says so when some are still without a result', async () => {
+    const deps = fakeDeps({
+      awaitResults: () => Promise.resolve(false),
+      readCells: () => ({ A1: { value: 1 } }),
+    })
+    const { output } = await executeWorkbookTool(call('read_cells', { addresses: ['A1'] }), deps)
+    expect(output).toContain('formulas of this workbook are still being calculated')
+  })
+
+  it('answers at once when nothing is calculated, and where results do not matter', () => {
+    const awaitResults = vi.fn(() => undefined)
+    const deps = fakeDeps({ awaitResults, readCells: () => ({ A1: { value: 1 } }) })
+    expect(execSync(call('read_cells', { addresses: ['A1'] }), deps).output).toContain('1')
+    expect(awaitResults).toHaveBeenCalledTimes(1)
+    execSync(call('get_workbook_context', {}), deps)
+    expect(awaitResults).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { getHeapStatistics } from 'node:v8'
 import { appendCrashLog, CRASH_LOG_FILE, errorReason } from './crash-log'
 import type { CrashEntry, CrashMemory } from './crash-log'
+import { isLowMemory } from './low-memory'
 import { wasReleasedRenderer } from './renderer-disposal'
+
+export { isLowMemory, LOW_MEMORY_FLOOR_MB, LOW_MEMORY_SHARE } from './low-memory'
 
 /**
  * Records abnormal process ends in `<userData>/crash-log.jsonl` (see
@@ -115,15 +118,6 @@ export function memoryFigures(counts: {
     cliChildren: counts.cliChildren(),
     ...mainProcessFigures(),
   }
-}
-
-/** below this much free memory the PC counts as short, whatever its size */
-export const LOW_MEMORY_FLOOR_MB = 512
-/** …and below this share of its physical memory */
-export const LOW_MEMORY_SHARE = 0.08
-
-export function isLowMemory(freeMB: number, totalMB: number): boolean {
-  return freeMB < Math.max(LOW_MEMORY_FLOOR_MB, totalMB * LOW_MEMORY_SHARE)
 }
 
 /** past this share of its limit the main process's heap counts as short */

@@ -5,6 +5,7 @@
  * WorkbookReadContext closing over its refs.
  */
 import type { IRange } from '@univerjs/core'
+import { isHidingName } from '@genoffice/agent-core/hiding-name'
 import { columnLabel, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { MAX_PATCH_ENTRY_BYTES } from '../../shared/desktop-api'
 import type { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
@@ -16,9 +17,15 @@ import {
   parseInteractiveBindings,
   type InteractiveBindings,
 } from '../interactive-bindings'
+import { rangeOpLimit } from '../load-budget'
 import { toSelectionFormat } from '../selection-format'
-import { lazyCellReader } from '../univer-sync'
-import { lazySheetScreenExtent, type LazyWorkbookState, type UniverRuntime } from '../univer-state'
+import { lazyCellReader, univerDefinedNames } from '../univer-sync'
+import {
+  gridHasWorkbook,
+  lazySheetScreenExtent,
+  type LazyWorkbookState,
+  type UniverRuntime,
+} from '../univer-state'
 import type { ActiveSheetInfo, FrozenSelection } from './tools'
 
 /** The App refs the readers need; passed per call so they never go stale. */
@@ -26,6 +33,20 @@ export interface WorkbookReadContext {
   univerRef: { readonly current: UniverRuntime | null }
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null }
   adapterRef: { readonly current: InMemoryWorkbookAdapter }
+}
+
+/**
+ * Whether the open workbook, as edited now, has cells hidden from AIs. The mark is a defined
+ * name (@genoffice/agent-core/hiding-name); names the grid could not take in are still in the
+ * file and count too. True while there is no workbook to look at.
+ */
+export function workbookHidesSomething(
+  ctx: Pick<WorkbookReadContext, 'univerRef' | 'lazyWorkbookRef'>,
+): boolean {
+  if (!ctx.univerRef.current?.univerAPI.getActiveWorkbook()) return true
+  const names = univerDefinedNames(ctx.univerRef.current).map((name) => name.getName())
+  const fileOnly = ctx.lazyWorkbookRef.current?.uninstalledDefinedNames ?? []
+  return [...names, ...fileOnly].some(isHidingName)
 }
 
 /// Feature-state report for the AI: what already exists before it edits.
@@ -320,7 +341,7 @@ export function readFormats(
  * Without this, cells pasted into a newly created blank `.xlsx` sheet (whose
  * file extent is 0x0) would be rejected by `read_range` as empty.
  */
-function effectiveLazySheetExtent(
+export function effectiveLazySheetExtent(
   state: LazyWorkbookState,
   worksheet: ReturnType<
     NonNullable<ReturnType<UniverRuntime['univerAPI']['getActiveWorkbook']>>['getSheets']
@@ -346,7 +367,7 @@ function effectiveLazySheetExtent(
   const fills = state.editJournal.bulkConstantFills.get(sheetId)
   if (fills) {
     for (const fill of fills) {
-      if (fill.value === null) continue
+      if (fill.value === null && !fill.values && fill.formula === undefined) continue
       hasExtraData = true
       if (fill.endRow + 1 > rows) rows = fill.endRow + 1
       if (fill.endColumn + 1 > columns) columns = fill.endColumn + 1
@@ -417,7 +438,8 @@ export function getActiveSheetInfo(
       : undefined
     return {
       mode: 'lazy',
-      streaming: !state.formulaMode,
+      streaming: !gridHasWorkbook(state),
+      rangeOpCells: rangeOpLimit(state),
       sheetId,
       sheetName: worksheet.getSheetName(),
       knownAddresses: [],

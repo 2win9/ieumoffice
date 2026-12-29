@@ -5376,6 +5376,13 @@ th.cell-rev-del {
   unicode-bidi: isolate;
 }
 
+/* the wrapper is only decided when the paragraph is drawn: an rtl run typed into it since
+   gives the line its RTL base back */
+.doc-ltr-runs:has([data-rtl]) {
+  direction: inherit;
+  unicode-bidi: normal;
+}
+
 .doc-link {
   color: var(--docs-paper-link);
   text-decoration: underline;

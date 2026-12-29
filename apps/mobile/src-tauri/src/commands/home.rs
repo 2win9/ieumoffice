@@ -50,6 +50,15 @@ pub async fn mobile_home_link_folder(
 }
 
 #[tauri::command]
+pub async fn mobile_home_rename_folder(
+    state: Home<'_>,
+    id: String,
+    name: String,
+) -> MobileResult<LinkedFolder> {
+    blocking(state, move |s| s.rename_folder(&id, &name)).await
+}
+
+#[tauri::command]
 pub async fn mobile_home_unlink_folder(
     state: Home<'_>,
     search: State<'_, Arc<DocSearchService>>,

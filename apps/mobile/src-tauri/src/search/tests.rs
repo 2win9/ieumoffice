@@ -517,6 +517,7 @@ fn doc_search_service_walks_streams_paginates_opens_and_handles_pdfs() {
                 id: folder_id.clone(),
                 uri: picked_folder.uri.clone(),
                 name: picked_folder.name.clone(),
+                label: None,
                 added_at: 1,
             });
             Ok(())
@@ -854,6 +855,7 @@ fn large_folder_cold_and_warm_search_benchmark_stays_fast_and_compact() {
                 id: folder_id.clone(),
                 uri: tree_uri.to_string(),
                 name: "대용량 폴더".to_string(),
+                label: None,
                 added_at: 1,
             });
             Ok(())
@@ -1160,6 +1162,7 @@ fn pdf_backpressure_caps_staged_cache_and_folder_unlink_prevents_index_revival()
                 id: folder_id.clone(),
                 uri: tree_uri.to_string(),
                 name: "PDFs".to_string(),
+                label: None,
                 added_at: 1,
             });
             Ok(())
@@ -1380,12 +1383,14 @@ fn orphan_index_files_and_revoked_folder_indices_are_purged_on_startup() {
                 id: "f-revoked".to_string(),
                 uri: tree_revoked.to_string(),
                 name: "Revoked".to_string(),
+                label: None,
                 added_at: 1,
             });
             list.push(crate::storage::home::StoredFolder {
                 id: "f-alive".to_string(),
                 uri: tree_alive.to_string(),
                 name: "Alive".to_string(),
+                label: None,
                 added_at: 2,
             });
             Ok(())
@@ -1423,4 +1428,35 @@ fn orphan_index_files_and_revoked_folder_indices_are_purged_on_startup() {
         IndexLookup::Blocks(_)
     ));
     assert!(!svc2.index().dir().join("docs").join("revoked_doc.z").exists());
+}
+
+#[test]
+fn hwpx_search_passes_over_what_was_deleted_with_changes_tracked() {
+    use crate::search::extract_hwp::extract_hwpx_file;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let hwpx = tmp.path().join("tracked.hwpx");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&hwpx).unwrap());
+    let opts = zip::write::SimpleFileOptions::default();
+    for (name, xml) in [
+        (
+            "Contents/header.xml",
+            r#"<hh:head><hh:trackChanges itemCnt="1"><hh:trackChange type="Delete" id="1"/></hh:trackChanges></hh:head>"#,
+        ),
+        (
+            "Contents/section0.xml",
+            r#"<hs:sec><hp:p><hp:run><hp:t>앞<hp:deleteBegin Id="1" TcId="1"/> 지운 글<hp:deleteEnd Id="1" TcId="1" paraend="1"/></hp:t></hp:run></hp:p><hp:p><hp:run><hp:t> 뒤</hp:t></hp:run></hp:p></hs:sec>"#,
+        ),
+    ] {
+        z.start_file(name, opts).unwrap();
+        z.write_all(xml.as_bytes()).unwrap();
+    }
+    z.finish().unwrap();
+
+    let cancel = AtomicBool::new(false);
+    let ExtractOutcome::Ok(blocks) = extract_hwpx_file(&hwpx, &cancel).unwrap() else {
+        panic!("expected hwpx blocks");
+    };
+    let texts: Vec<&str> = blocks.iter().map(|block| block.text.as_str()).collect();
+    assert_eq!(texts, ["앞 뒤"]);
 }

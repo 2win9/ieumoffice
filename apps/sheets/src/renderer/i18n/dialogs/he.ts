@@ -554,6 +554,7 @@ export const he = {
   dlgFrReplaceAll: 'החלף הכל',
   dlgFrMatches: '{position} מתוך {count}',
   dlgFrNoMatch: 'לא נמצאו התאמות',
+  dlgFrSearching: 'מחפש…',
   dlgFrReplacedAll: 'הוחלפו {count} מופעים',
   dlgFrReplaceFailed: 'לא ניתן היה להחליף {count}',
   dlgFrResultSheet: 'גיליון',

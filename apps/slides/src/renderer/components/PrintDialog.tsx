@@ -39,7 +39,7 @@ import {
 import { useEscOverlay } from '../esc-overlay'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import { useI18n } from '../i18n/locale'
-import type { PrintSlidesOp } from '../../shared/ipc'
+import type { HandoutPages, NotesPages, PrintSlidesOp } from '../../shared/ipc'
 import {
   buildPrintDocumentHtml,
   currentRangeIndices,
@@ -119,6 +119,9 @@ export function PrintDialog({
   const { t, lang } = useI18n()
   const [pngs, setPngs] = useState<string[] | null>(null)
   const [notes, setNotes] = useState<string[]>([])
+  /** What the notes master and the handout master put on their pages; a deck without them prints plain ones */
+  const [notesPages, setNotesPages] = useState<NotesPages | null>(null)
+  const [handoutPages, setHandoutPages] = useState<HandoutPages | null>(null)
   const [layout, setLayout] = useState<PrintLayout>('full')
   const [rangeMode, setRangeMode] = useState<RangeMode>('all')
   const [customRange, setCustomRange] = useState('')
@@ -154,8 +157,15 @@ export function PrintDialog({
     void (async () => {
       try {
         const rendered = await renderSlidesToPngBase64(slides, images)
-        const noteTexts = await Promise.all(slides.map((_s, i) => window.slidesApi.getNotes(i)))
+        const all = slides.map((_s, i) => i)
+        const [noteTexts, onNotes, onHandouts] = await Promise.all([
+          Promise.all(all.map((i) => window.slidesApi.getNotes(i))),
+          window.slidesApi.notesPages(all),
+          window.slidesApi.handoutPages(slides.length),
+        ])
         if (!alive) return
+        setNotesPages(onNotes?.fromMaster ? onNotes : null)
+        setHandoutPages(onHandouts?.texts.some((page) => page.length) ? onHandouts : null)
         blobUrlsRef.current = rendered.map((b64) =>
           URL.createObjectURL(
             new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }),
@@ -262,6 +272,16 @@ export function PrintDialog({
   const showSchematic = useLivePreview || showsLayoutSchematic(effectiveOptions)
   const layoutRunning = layoutJob.progress !== null
 
+  /** What the masters add to the layout picked, for the pages that print */
+  const masterParts = useMemo((): Pick<PrintSlidesOp, 'notesPages' | 'handoutPages'> => {
+    if (layout === 'notes' && notesPages) {
+      const { frames, texts } = notesPages
+      return { notesPages: { frames, texts: selected.map((i) => texts[i] ?? []) } }
+    }
+    if (!layout.startsWith('handout') || !handoutPages) return {}
+    return { handoutPages: { ...handoutPages, texts: handoutPages.texts.slice(0, pageCount) } }
+  }, [layout, notesPages, handoutPages, selected, pageCount])
+
   const previewHtml = useMemo(() => {
     if (!pngs || selected.length === 0) return null
     const first = slides[selected[0]]
@@ -270,11 +290,12 @@ export function PrintDialog({
       ratio: first.widthPx / first.heightPx,
       layout,
       notes: selected.map((i) => notes[i] ?? ''),
+      ...masterParts,
       orientation,
       frame,
       preview: true,
     })
-  }, [pngs, selected, slides, layout, notes, orientation, frame])
+  }, [pngs, selected, slides, layout, notes, masterParts, orientation, frame])
 
   /** Scale the preview document so one page fits the pane width (iframe body zoom) */
   const applyZoom = useCallback(() => {
@@ -305,10 +326,11 @@ export function PrintDialog({
       heightPx: first.heightPx,
       layout,
       ...(layout === 'notes' ? { notes: selected.map((i) => notes[i] ?? '') } : {}),
+      ...masterParts,
       ...(layout !== 'full' ? { orientation } : {}),
       ...(frame && layout === 'full' ? { frame: true } : {}),
     }
-  }, [pngs, selected, slides, layout, notes, orientation, frame])
+  }, [pngs, selected, slides, layout, notes, masterParts, orientation, frame])
 
   // A job still running when the dialog closes sends nothing
   const layoutRunningRef = useRef(false)
@@ -468,7 +490,9 @@ export function PrintDialog({
     ['full', t('appPrintLayoutFull')],
     ['handout2', t('appPrintLayoutHandout2')],
     ['handout3', t('appPrintLayoutHandout3')],
+    ['handout4', t('appPrintLayoutHandout4')],
     ['handout6', t('appPrintLayoutHandout6')],
+    ['handout9', t('appPrintLayoutHandout9')],
     ['notes', t('appPrintLayoutNotes')],
   ]
   const problemText = layoutProblem
@@ -525,6 +549,7 @@ export function PrintDialog({
               faceSizes={faceSizes}
               grayscale={effectiveOptions.grayscale}
               disabled={!pngs || selected.length === 0 || printing || layoutRunning}
+              onOpenPrinterPreferences={window.slidesApi.printLayout.openPrinterPreferences}
             />
             <fieldset>
               <legend>{t('appPrintRange')}</legend>

@@ -566,6 +566,7 @@ export const id = {
   dlgFrReplaceAll: 'Ganti Semua',
   dlgFrMatches: '{position} dari {count}',
   dlgFrNoMatch: 'Tidak ada yang cocok',
+  dlgFrSearching: 'Mencari…',
   dlgFrReplacedAll: '{count} kemunculan diganti',
   dlgFrReplaceFailed: '{count} tidak dapat diganti',
   dlgFrResultSheet: 'Lembar',

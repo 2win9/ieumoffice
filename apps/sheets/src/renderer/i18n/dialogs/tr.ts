@@ -565,6 +565,7 @@ export const tr = {
   dlgFrReplaceAll: 'Tümünü değiştir',
   dlgFrMatches: '{position} / {count}',
   dlgFrNoMatch: 'Eşleşme bulunamadı',
+  dlgFrSearching: 'Aranıyor…',
   dlgFrReplacedAll: '{count} geçiş değiştirildi',
   dlgFrReplaceFailed: '{count} geçiş değiştirilemedi',
   dlgFrResultSheet: 'Sayfa',

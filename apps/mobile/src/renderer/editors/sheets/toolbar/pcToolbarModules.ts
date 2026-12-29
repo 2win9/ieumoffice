@@ -55,6 +55,7 @@ export interface PcRibbonCommandContext {
   setEquationDialogOpen: (open: boolean) => void
   openRecommendedCharts: () => void
   setPendingEdits: (count: number) => void
+  wideEditsRef: { readonly current: null }
   visualContext: () => never
   dataToolsContext: () => never
   tableDesignContext: () => never
@@ -85,6 +86,7 @@ export const PC_RIBBON_CONTEXT_KEYS = [
   'setEquationDialogOpen',
   'openRecommendedCharts',
   'setPendingEdits',
+  'wideEditsRef',
   'visualContext',
   'dataToolsContext',
   'tableDesignContext',

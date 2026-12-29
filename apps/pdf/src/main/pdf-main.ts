@@ -53,6 +53,7 @@ import {
 } from '@genoffice/ai-search'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { copyFileReplacing } from '@genoffice/electron-utils/atomic-write'
 import { copyFileExclusiveSync } from '@genoffice/electron-utils/copy-file'
@@ -63,7 +64,12 @@ import {
   SIGNATURE_KEPT_ERROR,
   type PdfToolsHandoffTool,
 } from '../shared/ipc'
-import { CertificateEncryptionError, WrongPasswordError, decryptDocument } from './pdf-crypt'
+import {
+  CertificateEncryptionError,
+  WrongPasswordError,
+  canRelock,
+  decryptDocument,
+} from './pdf-crypt'
 import { killAllOcrHelpers, ocrPagePng } from './ocr'
 import { AI_OFF_FALLBACK, createScreenAiJobs } from './screen-ai-jobs'
 import {
@@ -1875,6 +1881,7 @@ function registerPdfIpc(): void {
         permissions: opened.permissions,
         neededPassword: opened.neededPassword,
         unlockedAs: opened.unlockedAs,
+        relockable: canRelock(opened),
       }
     } catch (err) {
       if (err instanceof WrongPasswordError) return { ok: false as const, reason: 'wrong-password' }
@@ -2492,6 +2499,7 @@ function registerPdfIpc(): void {
           String(suggestedName || 'pages.pdf'),
         )
         await writeFile(targetPath, bytes)
+        noteDocumentMade({ path: targetPath, webContentsId: e.sender.id })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath }
       } catch (err) {
@@ -2901,6 +2909,7 @@ function registerPdfIpc(): void {
 
         if (singleTarget) {
           await writePdfAtomically(singleTarget, result.parts[0]!.bytes)
+          noteDocumentMade({ path: singleTarget, webContentsId: sender.id })
           shell.showItemInFolder(singleTarget)
           return {
             ok: true,
@@ -2929,6 +2938,7 @@ function registerPdfIpc(): void {
           )
           taken.add(target)
           await writePdfAtomically(target, part.bytes)
+          noteDocumentMade({ path: target, webContentsId: sender.id })
           written.push(target)
         }
         const firstPath = written[0]!
@@ -2974,6 +2984,11 @@ function registerPdfIpc(): void {
           String(suggestedName || 'merged.pdf'),
         )
         await writeFile(targetPath, merged)
+        noteDocumentMade({
+          path: targetPath,
+          webContentsId: e.sender.id,
+          sources: picked.filePaths,
+        })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath, appendedCount: appended }
       } catch (err) {
@@ -3003,6 +3018,7 @@ function registerPdfIpc(): void {
           String(suggestedName || 'merged-pages.pdf'),
         )
         await writeFile(targetPath, bytes)
+        noteDocumentMade({ path: targetPath, webContentsId: e.sender.id })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath }
       } catch (err) {
@@ -3105,6 +3121,7 @@ function registerPdfIpc(): void {
           String(suggestedName || 'split-pages.pdf'),
         )
         await writeFile(targetPath, bytes)
+        noteDocumentMade({ path: targetPath, webContentsId: e.sender.id })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath }
       } catch (err) {
@@ -3155,6 +3172,7 @@ function registerPdfIpc(): void {
         try {
           for (const [i, b64] of images.entries()) {
             await writeFile(outputPaths[i]!, Buffer.from(b64, 'base64'))
+            noteDocumentMade({ path: outputPaths[i]!, webContentsId: e.sender.id })
           }
           // Reveal the exported images so success is never silent
           shell.showItemInFolder(outputPaths[0]!)
@@ -3176,6 +3194,7 @@ function registerPdfIpc(): void {
         const outputPaths = buildExportImagePaths(dir, baseName, pageNumbers, ext)
         for (const [i, b64] of images.entries()) {
           await writeFile(outputPaths[i]!, Buffer.from(b64, 'base64'))
+          noteDocumentMade({ path: outputPaths[i]!, webContentsId: e.sender.id })
         }
         // Reveal the exported images so success is never silent
         shell.showItemInFolder(outputPaths[0]!)
@@ -3213,6 +3232,7 @@ function registerPdfIpc(): void {
             ),
             // a user request from the AI panel: the connected subscription may be used
             context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+            owner: { senderId },
             signal,
           },
         ),
@@ -3224,6 +3244,7 @@ function registerPdfIpc(): void {
           abortMediaCalls(senderId)
           return run.catch(() => undefined)
         },
+        owner: senderId,
       })
       try {
         return await run

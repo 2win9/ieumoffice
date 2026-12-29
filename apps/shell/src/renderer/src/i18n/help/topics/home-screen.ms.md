@@ -8,7 +8,7 @@ Laman Utama ialah halaman permulaan GenOffice: bar navigasi di kiri; di kanan ad
 - **Berbintang**: fail yang anda tandakan dengan bintang. Halakan kursor ke baris fail dan klik bintang untuk menambah atau membuangnya. **Alih ke kumpulan** dalam menu ⋯ menyusun fail berbintang ke kumpulan bernama; paparan Berbintang menapis mengikutnya.
 - **Panduan Pengguna**: membuka manual ini.
 - **Ask AI**: panel pangkalan pengetahuan — ajukan soalan dan terima jawapan yang memetik fail anda yang berbintang (lihat bawah).
-- **Projek**: folder (projek) yang boleh digunakan oleh AI. Cipta projek atau guna folder sedia ada, dan buka satu untuk mengurus arahan, ingatan, fail dan perbualannya. Lihat [Projek](help://projects).
+- **Projek**: senarai folder (projek) tempat anda bekerja. Cipta projek atau gunakan folder sedia ada. Klik salah satu untuk membukanya dalam tab bersama dokumen, kandungan bersama dan perbualannya. Tempat lama dan dokumen yang perlu disemak dipaparkan di sebelah namanya. Lihat [Projek](help://projects).
 - **Folder**: direktori yang anda tambah ke bar sisi dengan **Tambah folder…**, atau yang anda seret masuk daripada pengurus fail. Setiap satu menjadi lokasi yang boleh dibuka, boleh dicipta subdirektori di dalamnya, boleh dinamakan semula dan boleh dibuang; lokasi yang menjadi luar talian ditandakan sebagai tidak tersedia dan boleh dibuang daripada senarai. **Folder baharu** mencipta satu lagi.
 - **Baris di bahagian bawah**: menunjukkan sama ada AI sudah disambungkan — **Sambungkan AI**, atau nama langganan yang disambungkan — dan membuka Tetapan.
 
@@ -64,6 +64,6 @@ Di bawah jubin, butang **Buka fail** membuka pemilih fail sistem untuk Word (.do
 - Bintangi fail dahulu (jenis apa pun yang aplikasi baca); kepala panel mengira korpus, dan pangkalan kosong menjemput anda membintangi sesuatu.
 - Jawapan memetik fail sumbernya; klik petikan untuk membuka fail dalam penyuntingnya.
 - Memerlukan AI yang disambungkan; lihat [Sambungan langganan](help://subscription). Perbualan hanya hidup dalam ingatan — menutup aplikasi mengakhirinya.
-- Pilih projek di bawah kotak input dan fail dalam folder itu turut dicari dan dibaca, dan perbualan disimpan dalam folder itu supaya anda boleh meneruskannya dalam editor lain. Tanpa projek, perbualan hanya hidup dalam ingatan seperti di atas.
+- Ask AI di Laman Utama tidak mempunyai projek. Untuk bertanya tentang folder sesuatu projek, buka projek itu daripada **Projek** dan gunakan sembang projek dalam tabnya. Sembang itu disimpan dalam folder, jadi anda boleh meneruskannya dalam editor lain.
 - Carian berjalan pada indeks fail setempat, seperti carian Laman Utama; fail yang hilang gugur senyap daripada korpus.
 - Kumpulan hanya menyusun senarai Berbintang — pangkalan pengetahuan sentiasa merangkumi semua fail berbintang.

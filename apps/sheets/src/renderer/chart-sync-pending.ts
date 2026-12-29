@@ -1,5 +1,8 @@
 import type { CellBounds } from '@genoffice/xlsx-gateway/domain/chart-visual'
 
+/// The sheet's cells are still being read. Asking again later gives them.
+export class CellsStillComing extends Error {}
+
 export interface FormulaCellLike {
   readonly f?: string | null | undefined | void
   readonly si?: string | null | undefined | void

@@ -258,3 +258,41 @@
 | [0264](0264-mobile-pdf-page-panel.md)                         | 모바일 PDF의 쪽 미리보기는 넓은 창에서 문서 옆 패널, 좁은 창에서 시트이고 저장 전 내용도 보인다                   | 2026-12-23 |
 | [0265](0265-image-editor-released.md)                         | 이미지 편집기를 0.14.4부터 배포한다                                                                               | 2026-12-23 |
 | [0266](0266-hwp-engine-on-rhwp-0-9-3.md)                      | 한글 엔진과 편집기를 rhwp v0.9.3 배포판에 맞추고, 상위에 들어간 패치를 뺀다                                       | 2026-12-24 |
+| [0267](0267-copilot-subscription-trial.md)                    | GitHub Copilot 구독을 시험 연결로 붙이고, `자동`은 고르지 않는다                                                  | 2026-12-25 |
+| [0268](0268-voice-note-pad-and-tables.md)                     | 녹음하면서 적는 노트는 문단 하나가 메모 하나이고, 녹취록 표(엑셀·CSV)는 앱이 만든다                               | 2026-12-25 |
+| [0269](0269-epub-pictures.md)                                 | EPUB 편집기의 AI가 삽화를 만들어 책에 넣고, 엔진의 저장이 새 그림을 더한다                                        | 2026-12-25 |
+| [0270](0270-mobile-scan-screens-redesigned.md)                | 모바일 스캔 화면을 쪽 정리와 파일 만들기로 나누고, 앱이 꺼졌을 때만 넣기용 쪽을 묶음으로 남긴다                   | 2026-12-25 |
+| [0271](0271-mobile-pdf-written-while-made.md)                 | 모바일 한글·엑셀·워드 PDF에 보이는 글자만 얹고, 만드는 대로 파일에 쓴다. 화질 낮추기와 크기 상한을 없앤다         | 2026-12-25 |
+| [0272](0272-pdf-import-keeps-hangul-tables.md)                | PDF를 한글 문서로 바꿀 때 표 안의 글을 칸에 담는다                                                                | 2026-12-25 |
+| [0273](0273-mobile-pdf-study.md)                              | 모바일 PDF의 읽기·공부 도구가 더하는 것도 PDF 안에 표준 모양으로 남긴다                                           | 2026-12-25 |
+| [0274](0274-slides-engine-upstream-and-text-language.md)      | 슬라이드 엔진을 원본 최신과 맞추고, 쓰는 글에 언어 표시를 넣는다                                                  | 2026-12-25 |
+| [0275](0275-mobile-pdf-editor-reads-scans-when-asked.md)      | 모바일 PDF 편집기는 스캔한 쪽의 글자를 물어본 뒤에 읽고, 읽기만으로는 문서를 바꾸지 않는다                        | 2026-12-25 |
+| [0276](0276-translated-pdf-keeps-protection.md)               | 암호나 제한이 걸린 PDF의 번역 PDF에는 원본의 암호와 제한을 다시 건다                                              | 2026-12-25 |
+| [0277](0277-slide-text-by-measured-powerpoint-rules.md)       | 슬라이드의 글 배치는 Windows용 PowerPoint에서 잰 규칙을 따른다                                                    | 2026-12-26 |
+| [0278](0278-pdf-engine-fixes.md)                              | PDF 변환 엔진의 결함을 더 고치고, 저장된 번역은 원문을 잘못 읽던 곳 말고는 지킨다                                 | 2026-12-26 |
+| [0279](0279-slide-motion-as-powerpoint-windows.md)            | 슬라이드의 전환과 애니메이션은 Windows용 PowerPoint에서 잰 대로 재생한다                                          | 2026-12-26 |
+| [0281](0281-printer-features-in-driver-window.md)             | 스테이플 같은 프린터 고유 기능은 드라이버의 설정 창에서 고른다                                                    | 2026-12-26 |
+| [0282](0282-large-decks-stay-in-their-file.md)                | 큰 슬라이드 덱은 그림과 영상을 파일에 둔 채 연다                                                                  | 2026-12-26 |
+| [0283](0283-hwp-tables-as-hangul-does.md)                     | 한글 편집기의 표 편집은 한컴 한글 2024에서 해 본 결과를 따르고, 표를 고치는 코드를 앱 모듈로 모은다               | 2026-12-26 |
+| [0284](0284-slide-text-tools-as-powerpoint.md)                | 슬라이드의 글 도구는 PowerPoint에서 잰 규칙대로 하고, 글을 고치는 동안의 되돌리기는 편집기가 맡는다               | 2026-12-26 |
+| [0285](0285-slide-tables-as-powerpoint.md)                    | 슬라이드의 표는 PowerPoint에서 잰 규칙대로 그리고 고치며, 되돌리기는 고친 자리로 돌아간다                         | 2026-12-27 |
+| [0286](0286-mobile-pdf-recovery-edits.md)                     | 모바일 PDF의 복구 사본은 연 문서 한 벌과 그 뒤에 바뀐 것의 기록이다                                               | 2026-12-27 |
+| [0287](0287-project-as-linked-documents.md)                   | 프로젝트의 가운데에 문서를 두고, 문서끼리 맞추는 일은 앱이 AI 없이 한다                                           | 2026-12-27 |
+| [0288](0288-mobile-google-drive.md)                           | 휴대폰도 앱이 직접 Google 드라이브에 연결한다(Android는 Play 서비스, iOS는 앱의 클라이언트)                       | 2026-12-27 |
+| [0289](0289-new-objects-look-from-theme.md)                   | 슬라이드에 새로 넣는 도형·선·글상자의 모양은 덱의 테마가 정한다                                                   | 2026-12-27 |
+| [0290](0290-large-sheets-loaded-and-calculated-here.md)       | 큰 스프레드시트는 통째로 올려 앱이 계산하고, 답은 Excel에 맞춘다                                                  | 2026-12-27 |
+| [0291](0291-line-ends-and-partial-stroke.md)                  | 슬라이드의 선은 PowerPoint가 그리는 모양대로 그리고, 고칠 때는 고른 것만 적는다                                   | 2026-12-27 |
+| [0292](0292-hwp-tables-engine-gaps.md)                        | 한글 표에서 한컴과 남은 차이는 엔진을 고쳐 메우고, 규칙은 한컴에서 잰 줄로 정한다                                 | 2026-12-27 |
+| [0293](0293-preset-shapes-from-definitions.md)                | 기본 도형은 규격의 도형 정의로 그린다                                                                             | 2026-12-27 |
+| [0294](0294-effects-from-drawn-outline.md)                    | 그림과 도형의 효과는 실제로 그려진 윤곽에서 만든다                                                                | 2026-12-27 |
+| [0295](0295-views-locks-and-theme-colors.md)                  | 눈금·안내선·마스터·잠금은 파일에 있는 것을 고치고, 고른 테마 색은 테마에 묶어 적는다                              | 2026-12-28 |
+| [0296](0296-show-setup-ink-and-actions.md)                    | 쇼의 설정과 잉크는 파일에 남기고, 개체의 실행은 묻고 나서 밖으로 나간다                                           | 2026-12-28 |
+| [0297](0297-media-playback-and-narration.md)                  | 비디오와 소리는 파일에 적힌 옵션대로 재생하고, 마이크는 녹음하는 창에만 녹음하는 동안 연다                        | 2026-12-28 |
+| [0298](0298-export-show-as-video.md)                          | 비디오는 쇼를 화면 밖에서 한 장면씩 그려 PC 안에서 만든다                                                         | 2026-12-28 |
+| [0299](0299-new-charts-as-powerpoint-gives-them.md)           | 새 차트는 PowerPoint가 넣는 꼴로 파일에 적고, 고쳐도 그 꼴을 지킨다                                               | 2026-12-28 |
+| [0300](0300-smartart-as-one-diagram.md)                       | SmartArt는 진짜 다이어그램으로 넣고, 한 덩어리로 다룬다                                                           | 2026-12-28 |
+| [0301](0301-hand-over-documents.md)                           | 새 문서 여럿을 프로젝트에서 맡기고, 앱이 창 없이 계획에 적힌 것까지만 쓴다                                        | 2026-12-28 |
+| [0302](0302-paste-from-other-programs.md)                     | 다른 프로그램에서 복사한 것은 글은 덱의 모양으로, 표는 제 모양으로 붙인다                                         | 2026-12-28 |
+| [0303](0303-accessibility-check-and-threaded-comments.md)     | 접근성 검사는 PowerPoint가 지적하는 것을 따르고, 메모는 덱에 있는 형식으로 적는다                                 | 2026-12-28 |
+| [0304](0304-table-pen-and-command-search.md)                  | 표의 펜과 지우개는 PowerPoint에서 잰 대로 나누고 합치고, 명령 찾기는 진짜 단추를 누른다                           | 2026-12-29 |
+| [0305](0305-compare-two-decks.md)                             | 두 덱의 비교는 지금도 다른 것만 보여 주고, 고른 것만 가져온다                                                     | 2026-12-29 |

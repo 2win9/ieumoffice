@@ -17,17 +17,15 @@ import {
 import type { WebContents } from 'electron'
 import {
   configuredDefaultSaveDir,
-  confirmOverwriteIfConflicted,
   contextMenuLabels,
   installContextMenu,
   installNavigationGuard,
   isHeadlessMode,
-  isPathOpenElsewhere,
   recordDiskState,
   safeExternalUrl,
-  shouldDeferAutoSave,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
+  splitCopyGuard,
   type HeadlessExportFormat,
   type HeadlessExportTarget,
   type RecoveryIdentity,
@@ -71,6 +69,12 @@ import {
   diagramPictureExtOf,
   diagramPictureExtOfName,
 } from '@genoffice/file-parse'
+import {
+  overwriteDocument,
+  withDocumentWriteLock,
+  type OverwriteGuard,
+} from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
 import type { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import {
@@ -1002,25 +1006,19 @@ export function htmlRecoveryIdentity(webContentsId: number): RecoveryIdentity | 
   return recovery.identityOf(webContentsId)
 }
 
-/** True when this save must stop instead of writing: the sibling copy changed
- *  the disk since this view's last read or write, and either the automatic
- *  save defers or the user chose to keep the disk copy. */
-async function conflictStopsSave(
-  contents: WebContents,
-  path: string,
-  auto: boolean,
-): Promise<boolean> {
-  if (!isPathOpenElsewhere(path)) return false
-  const recorded = docDiskStates.get(contents.id)?.get(path)
-  if (auto) return shouldDeferAutoSave(path, recorded)
-  return (
-    (await confirmOverwriteIfConflicted({
-      parent: BrowserWindow.fromWebContents(contents),
-      path,
-      recorded,
-      lang: getUiLang(),
-    })) === 'cancel'
-  )
+/**
+ * The conflict check of a save onto the view's own file (`overwriteDocument`):
+ * a change by the sibling copy makes an automatic save stand down and a manual
+ * one ask, and so does what another writer left while the save waited.
+ */
+function ownFileGuard(contents: WebContents, path: string, auto: boolean): OverwriteGuard {
+  return splitCopyGuard({
+    parent: BrowserWindow.fromWebContents(contents),
+    path,
+    recorded: () => docDiskStates.get(contents.id)?.get(path),
+    auto,
+    lang: getUiLang(),
+  })
 }
 
 /** Fired after a save lands on a NEW path (untitled first save / Save As) — the shell syncs tab title, recents, projects */
@@ -1188,6 +1186,7 @@ async function renderHtmlDocx(
 
 /** The Word export to a path already chosen (its dialog, Save As or the command line). */
 async function writeHtmlDocx(
+  owner: number,
   html: string,
   docPath: string | undefined,
   target: string,
@@ -1199,6 +1198,7 @@ async function writeHtmlDocx(
   try {
     const docx = await renderHtmlDocx(html, docPath, workDir)
     await writeFile(target, docx)
+    noteDocumentMade({ path: target, webContentsId: owner })
     openExportedDocx(target)
     return { ok: true, path: target }
   } catch (err) {
@@ -1224,6 +1224,7 @@ export async function htmlToDocxBytes(html: string): Promise<Uint8Array> {
 
 /** The ODT export: the Word export's bytes converted by docxToOdt, a change report confirmed. */
 async function writeHtmlOdt(
+  owner: number,
   html: string,
   docPath: () => string | undefined,
   win: BrowserWindow | undefined,
@@ -1249,12 +1250,16 @@ async function writeHtmlOdt(
     prepare: async (path) => !docxExportPrepareHook || docxExportPrepareHook(path),
     write: (path, bytes) => writeFile(path, bytes),
   })
-  if ('path' in outcome) openExportedDocx(outcome.path)
+  if ('path' in outcome) {
+    noteDocumentMade({ path: outcome.path, webContentsId: owner })
+    openExportedDocx(outcome.path)
+  }
   return outcome
 }
 
 /** The PDF export to a path already chosen (its dialog, Save As or the command line). */
 async function writeHtmlPdf(
+  owner: number,
   html: string,
   docPath: string | undefined,
   target: string,
@@ -1262,6 +1267,7 @@ async function writeHtmlPdf(
   const workDir = await mkdtemp(join(tmpdir(), 'genoffice-html-pdf-'))
   try {
     await writeFile(target, await renderPrintPdf(html, docPath, workDir))
+    noteDocumentMade({ path: target, webContentsId: owner })
     openExportedPdf(target)
     return { ok: true, path: target }
   } catch (err) {
@@ -1669,7 +1675,11 @@ async function aiImageCall<T>(
   run: () => Promise<T>,
 ): Promise<T | { error: string }> {
   if (!aiFeaturesOn()) return { error: AI_OFF_ERROR }
-  const end = registerAiJob({ kind: 'chat', stop: () => abortMediaCalls(senderId) })
+  const end = registerAiJob({
+    kind: 'chat',
+    stop: () => abortMediaCalls(senderId),
+    owner: senderId,
+  })
   try {
     return await run()
   } finally {
@@ -1827,15 +1837,6 @@ function registerHtmlIpc(): void {
       const auto = (request as { auto?: unknown } | null)?.auto === true
       const pathAtRequest = savePathByWc.get(e.sender.id)
       const recoveryAtRequest = recovery.identityOf(e.sender.id)
-      // A copy pair saving onto the document's own path settles the conflict
-      // before anything is prepared or written
-      if (
-        mode === 'save' &&
-        pathAtRequest &&
-        (await conflictStopsSave(e.sender, pathAtRequest, auto))
-      ) {
-        return done({ ok: false, error: 'external-modified' })
-      }
       const pendingAtRequest = pathAtRequest
         ? await pendingOwnedAssetsForDocument(pathAtRequest)
         : []
@@ -1866,10 +1867,11 @@ function registerHtmlIpc(): void {
             BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
           const exported =
             exportAs === 'pdf'
-              ? await writeHtmlPdf(html, pathAtRequest, target)
+              ? await writeHtmlPdf(e.sender.id, html, pathAtRequest, target)
               : exportAs === 'docx'
-                ? await writeHtmlDocx(html, pathAtRequest, target)
+                ? await writeHtmlDocx(e.sender.id, html, pathAtRequest, target)
                 : await writeHtmlOdt(
+                    e.sender.id,
                     html,
                     () => pathAtRequest,
                     win,
@@ -1894,9 +1896,26 @@ function registerHtmlIpc(): void {
             : null
         const textToWrite = prepared?.text ?? request.text
         const savedImageSources = prepared?.imageSources ?? imageSources
+        const write = async () => {
+          await writeTextAtomic(target, textToWrite)
+          // before the lock is free: the record is of these bytes, not of the next writer's
+          await rememberDiskState(e.sender.id, target)
+        }
         try {
-          // a page placed in the project was written by the project's write guard
-          if (!placed) await writeTextAtomic(target, textToWrite)
+          if (placed) {
+            // a page placed in the project was written by the project's write guard
+            await rememberDiskState(e.sender.id, target)
+          } else if (mode === 'save' && !isNewPath) {
+            const guard = ownFileGuard(e.sender, target, auto)
+            const saved = await overwriteDocument(target, guard, async () => {
+              // renamed or closed while this save asked or waited: this is not its file any more
+              if (savePathByWc.get(e.sender.id) !== target) throw new Error('external-modified')
+              await write()
+            })
+            if (!saved) return done({ ok: false, error: 'external-modified' })
+          } else {
+            await withDocumentWriteLock(target, write)
+          }
         } catch (error) {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
           throw error
@@ -1912,8 +1931,7 @@ function registerHtmlIpc(): void {
         dirtyByWc.delete(e.sender.id)
         // the document is saved: its recovery copy goes ('saved' passes even while quitting)
         recovery.saved(e.sender.id, recoveryAtRequest)
-        // Refresh the record for the written bytes; the view no longer edits a moved-away path
-        await rememberDiskState(e.sender.id, target)
+        // the view no longer edits a moved-away path
         if (currentPath && currentPath !== target) forgetDiskState(e.sender.id, currentPath)
         const pendingNames = prepared
           ? prepared.created.map((record) => record.name)
@@ -1934,6 +1952,9 @@ function registerHtmlIpc(): void {
           }
         }
         if (isNewPath) fileSavedHook?.(e.sender, target)
+        // the hook may have moved a new file into a folder: the path is the view's now
+        const path = savePathByWc.get(e.sender.id) ?? target
+        noteDocumentWritten({ path, webContentsId: e.sender.id, auto })
         return done({
           ok: true,
           path: target,
@@ -2086,6 +2107,7 @@ function registerHtmlIpc(): void {
               ),
               // screen path: the statuses of the process-wide subscription service decide the route
               context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+              owner: { senderId: e.sender.id },
               signal,
             },
           ),
@@ -2156,7 +2178,12 @@ function registerHtmlIpc(): void {
               configuredDefaultSaveDir(app),
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
-      return writeHtmlDocx(request.html, savePathByWc.get(e.sender.id), picked.filePath)
+      return writeHtmlDocx(
+        e.sender.id,
+        request.html,
+        savePathByWc.get(e.sender.id),
+        picked.filePath,
+      )
     },
   )
 
@@ -2176,6 +2203,7 @@ function registerHtmlIpc(): void {
           ? request.outPath
           : null
       return writeHtmlOdt(
+        e.sender.id,
         request.html,
         () => savePathByWc.get(e.sender.id),
         win,
@@ -2219,7 +2247,7 @@ function registerHtmlIpc(): void {
               configuredDefaultSaveDir(app),
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
-      return writeHtmlPdf(request.html, savePathByWc.get(e.sender.id), picked.filePath)
+      return writeHtmlPdf(e.sender.id, request.html, savePathByWc.get(e.sender.id), picked.filePath)
     },
   )
 
@@ -2335,6 +2363,7 @@ function registerHtmlIpc(): void {
       try {
         const { html, skipped } = await inlineImagesForSingleFile(request.html, docPath)
         await writeFile(picked.filePath, html, 'utf8')
+        noteDocumentMade({ path: picked.filePath, webContentsId: e.sender.id })
         if (!isHeadlessMode()) shell.showItemInFolder(picked.filePath)
         return skipped.length
           ? { ok: true, path: picked.filePath, skipped }

@@ -4997,6 +4997,7 @@ describe('pictures', () => {
   })
 
   it('tells the model how a ChatGPT plan makes pictures when none can be made', () => {
+    expect(IMAGE_GEN_OFF_NOTE).toContain('Google Antigravity')
     expect(IMAGE_GEN_OFF_NOTE).toContain(
       'If the user uses a ChatGPT plan, making pictures needs the Codex program signed in with the same ChatGPT account (Settings > AI > Codex).',
     )
@@ -7017,6 +7018,7 @@ describe('outline and multi-scope find tools (workpane bundle)', () => {
       query: '논문',
       wholeWord: true,
       charFormat: { bold: true, size: 11 },
+      captions: true,
     })
     expect(ok.output).toContain('"kind":"footnote"')
     expect(ok.output).toContain('"page":3')

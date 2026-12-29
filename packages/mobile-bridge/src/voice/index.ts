@@ -43,6 +43,10 @@ export interface RecorderStatus {
   readonly durationMs: number
   readonly level: number
   readonly noSound: boolean
+  /** While it gives no sound: those the person may `pick`. A recorder of 1.0.8 does not say. */
+  readonly others?: readonly VoiceMicrophone[]
+  /** What was picked. `silent`: it was tried, and gives nothing either. */
+  readonly pick?: { readonly device: VoiceMicrophone; readonly silent: boolean } | null
   readonly microphone: VoiceMicrophone | null
   readonly openGap: { atMs: number; reason: string; since: string } | null
   readonly confirmFromMs: number | null
@@ -69,6 +73,8 @@ export interface RecorderState {
 
 export type RecorderRequest =
   | { type: 'pause' | 'resume' | 'finish' }
+  /** one of the status' `others` */
+  | { type: 'pick'; device: string }
   | { type: 'keep-recording' | 'discard-and-finish'; confirmFromMs: number }
 
 // ---- writing down ---------------------------------------------------------------
@@ -309,6 +315,8 @@ export function voiceBridge(transport: MobileTransport) {
     /** Hands it to another app; the build is used up by it. */
     shareBuild: (build: string, name: string) =>
       file<null>('mobile_voice_build_share', { build, name }),
+    /** Deletes one that nobody needs any more; it may be gone already. */
+    dropBuild: (build: string) => file<null>('mobile_voice_build_drop', { build }),
     /** Null: the person backed out. The copy has no file yet. */
     pickPlace: (name: string) => file<NoteCopy | null>('mobile_voice_note_pick', { name }),
     writeNote: (key: string, build: string) =>

@@ -3,6 +3,7 @@ import type { AiChangeLine } from '@genoffice/ui'
 import type { AgentSkill } from '@genoffice/agent-core'
 import type { Lang, Params } from '@genoffice/i18n'
 import type { ActiveDocState } from '@genoffice/mobile-bridge/session-state'
+import type { HeldPdf } from '@genoffice/mobile-bridge/print'
 import type { DocumentJumpTarget } from '@genoffice/mobile-bridge/search'
 import type {
   MobileClient,
@@ -58,6 +59,10 @@ export interface EditorOpenRequest {
   readonly isUntitled: boolean
   readonly lang?: Lang
   readonly recoveryBytesBase64?: string
+  /** The same as `recoveryBytesBase64` without the encoding; only the PDF editor reads it. */
+  readonly recoveryBytes?: Uint8Array
+  /** What was done to `recoveryBytes` and not saved, for a copy that keeps the two apart. */
+  readonly recoveryEdits?: Uint8Array
   readonly initialLocation?: DocumentJumpTarget
 }
 
@@ -82,6 +87,12 @@ export interface EditorPdfExportOptions {
   onProgress?(done: number, total: number): void
 }
 
+/** A non-fatal thing to say about a made PDF (glyphs drawn with a stand-in, what it leaves out). */
+export interface PdfNotice {
+  readonly key: MobileStringKey
+  readonly params?: Readonly<Record<string, string | number>>
+}
+
 /** PDF output produced by an editor for native printing or PDF sharing. */
 export type EditorPdfExportResult =
   | {
@@ -90,6 +101,13 @@ export type EditorPdfExportResult =
       readonly fileName: string
       /** Optional non-fatal notice shown after export (e.g. missing glyphs). */
       readonly noticeKey?: MobileStringKey
+    }
+  | {
+      /** Written to a file on the device while it was made; whoever gets it closes it. */
+      readonly kind: 'file'
+      readonly file: HeldPdf
+      readonly fileName: string
+      readonly notices?: readonly PdfNotice[]
     }
   | {
       /** Unmodified PDF session: Rust copies and prints directly from the original URI. */
@@ -182,6 +200,8 @@ export interface EditorHost {
   dismissToast?(id: string): void
   /** Content changed (every keystroke, AI edit, undo): App restarts the 2 s recovery timer. */
   contentChanged(): void
+  /** A recovery copy is due although the person has not paused. */
+  wantRecovery?(): void
   refreshHome(): Promise<void>
   openSession(session: MobileDocSession): Promise<void>
   /** Closes a lost document and opens it again; home when a copy there has to be decided on. */

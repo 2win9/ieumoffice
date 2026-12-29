@@ -2,9 +2,9 @@
  * The phone's save request mapping: a COPY of the desktop main process's
  * `writeWorkbookTo` (apps/sheets/src/main/sheets-main.ts, not exported from
  * that Electron file). Only the signature differs: the engine client is the
- * gateway's `ArchiveClient` (the phone's is `createMobileArchiveClient`) and
- * the session is the phone's (`MobileWorkbookSession`, the two fields the
- * desktop function reads). The body is the desktop's, line for line, so a
+ * gateway's `ArchiveClient` (the phone's is `createMobileArchiveClient`), the
+ * session is the phone's (`MobileWorkbookSession`), and a large save has no
+ * process of its own here. The rest of the body is the desktop's, line for line, so a
  * save request maps to the same `saveWorkbookViaSidecar` call on both;
  * `tests/sheets-save-write-workbook-to.test.ts` runs the desktop function's
  * text next to this copy and fails when they drift apart.
@@ -19,6 +19,7 @@ import {
   type ArchiveClient,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
 import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+import { fillsToWrite, formulaResultsToWrite } from '../../../../../../sheets/src/shared/cell-list'
 import type { WorkbookSaveRequest } from '../../../../../../sheets/src/shared/desktop-api'
 import type { MobileWorkbookSession } from '../desktop-api/sessions'
 
@@ -101,15 +102,18 @@ export async function writeWorkbookTo(
     rich: edit.rich,
     styleReset: edit.styleReset,
   }))
-  const bulkConstantFills = (request.bulkConstantFills ?? []).map(({ sheetId, ...fill }) => ({
+  const bulkConstantFills = fillsToWrite(request, resolveSheetName)
+  const rangeStyles = (request.rangeStyles ?? []).map(({ sheetId, ...range }) => ({
     sheetName: resolveSheetName(sheetId),
-    ...fill,
+    ...range,
   }))
   const opsBySheet = new Map<string, SheetStructuralOps['ops'][number][]>()
   for (const op of request.structuralOps) {
     const sheetName = resolveSheetName(op.sheetId)
     const sheetOps = opsBySheet.get(sheetName) ?? []
-    if ('range' in op) {
+    if ('from' in op) {
+      sheetOps.push({ kind: op.kind, area: op.area, from: op.from })
+    } else if ('range' in op) {
       sheetOps.push({ kind: op.kind, range: op.range })
     } else if ('size' in op) {
       sheetOps.push({ kind: op.kind, start: op.start, end: op.end, size: op.size })
@@ -241,21 +245,8 @@ export async function writeWorkbookTo(
   }))
   // Recalculated formula values: sheetId → file sheet name, the same
   // resolution the cell edits use.
-  const formulaValuesBySheet = new Map<
-    string,
-    { row: number; column: number; value: string | number | boolean | null | { error: string } }[]
-  >()
-  for (const cell of request.formulaValues) {
-    const sheetName = resolveSheetName(cell.sheetId)
-    const list = formulaValuesBySheet.get(sheetName) ?? []
-    list.push({ row: cell.row, column: cell.column, value: cell.value })
-    formulaValuesBySheet.set(sheetName, list)
-  }
-  const formulaValues = [...formulaValuesBySheet].map(([sheetName, cells]) => ({
-    sheetName,
-    cells,
-  }))
-  const mutation = await saveWorkbookViaSidecar({
+  const formulaValues = formulaResultsToWrite(request, resolveSheetName)
+  return saveWorkbookViaSidecar({
     client,
     // The snapshot, not the live path: the save base must be the bytes this
     // session's pending edits were made against, regardless of what other
@@ -264,6 +255,7 @@ export async function writeWorkbookTo(
     targetPath,
     edits,
     bulkConstantFills,
+    rangeStyles,
     structuralOps,
     chartEdits: request.chartEdits,
     // Located by package-absolute drawingPath, so no sheet-name mapping.
@@ -304,5 +296,4 @@ export async function writeWorkbookTo(
           }),
     })),
   })
-  return mutation
 }

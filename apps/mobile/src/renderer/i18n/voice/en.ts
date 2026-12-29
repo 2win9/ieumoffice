@@ -52,7 +52,7 @@ export const en = {
     'The recording could not be finished. The sound so far is on this phone. Press again.',
   voiceCommandFailed: 'That is not possible right now. Press again in a moment.',
   voiceWave: 'Loudness of the recording',
-  voiceMemos: 'Memos',
+  voiceNotes: 'Notes',
   voiceMark: 'Mark',
   voiceWriteMemo: 'Write a memo',
   voiceMemoHint: 'The memo gets the time of this moment',
@@ -70,6 +70,9 @@ export const en = {
   voiceNoticeNotRecording: 'A call or another app holds the microphone.',
   voiceNoticeOpenApp: 'Keep the app open to go on recording.',
   voiceNoticeNoSound: 'No sound comes from the microphone. Recording goes on.',
+  voiceOtherMicrophones: 'Try another microphone',
+  voiceTryingMicrophone: 'Checking {name}. Say something.',
+  voiceSilentToo: 'No sound comes from {name} either.',
   voiceNoticeNoSpeech: 'Nobody has spoken for 30 minutes. Are you still recording?',
   voiceNoticePausedLong:
     'The recording has been paused for 30 minutes. Go on recording, or finish?',
@@ -140,7 +143,8 @@ export const en = {
   voiceStaysWhileFetchingAndroid: 'The download goes on when you leave the app.',
   voiceStaysWhileFetchingIos:
     'The download rests when you leave the app and goes on when you come back.',
-  voiceStaysWhileHearingAndroid: 'This goes on when you leave the app.',
+  voiceStaysWhileHearingAndroid:
+    'This goes on when you leave the app. It is done sooner while the app stays open.',
   voiceStaysWhileHearingIos:
     'The screen stays on while this is written down. It rests when you leave the app and goes on when you come back.',
   voiceSendToPc: 'Send to computer',
@@ -265,7 +269,10 @@ export const en = {
   voiceDocumentKind: 'Format',
   voiceKindHwp: 'HWP document',
   voiceKindWord: 'Word document',
+  voiceKindExcel: 'Excel workbook',
+  voiceKindCsv: 'CSV',
   voiceKindMarkdown: 'Markdown',
+  voiceKindText: 'Plain text (TXT)',
   voiceKindSubtitles: 'Subtitles (SRT)',
   voiceWhatToPutIn: 'Put in',
   voicePartNames: 'Names',

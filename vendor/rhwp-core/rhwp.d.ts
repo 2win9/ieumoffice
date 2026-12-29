@@ -698,6 +698,12 @@ export class HwpDocument {
      */
     evaluateTableFormulaEx(options_json: string): string;
     /**
+     * [ieum] A small HWP document holding what the engine's clipboard does, and nothing else of this
+     * one: another window opens it and takes it in with `importParagraphBlock`. Throws when the
+     * clipboard is empty or holds something that cannot be carried over.
+     */
+    exportClipboardDocument(): Uint8Array;
+    /**
      * 컨트롤 객체를 HTML 문자열로 변환한다.
      */
     exportControlHtml(section_idx: number, para_idx: number, cell_path_json: string, control_idx: number): string;
@@ -3910,6 +3916,7 @@ export interface InitOutput {
     readonly hwpdocument_eraseControlCodes: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_evaluateTableFormula: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly hwpdocument_evaluateTableFormulaEx: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly hwpdocument_exportClipboardDocument: (a: number) => [number, number, number, number];
     readonly hwpdocument_exportControlHtml: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly hwpdocument_exportHml: (a: number) => [number, number, number, number];
     readonly hwpdocument_exportHwp: (a: number) => [number, number, number, number];

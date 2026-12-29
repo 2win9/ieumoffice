@@ -38,10 +38,10 @@ Docs, Sheets, Slides, Hangul, HTML ve zihin haritası düzenleyicilerinin AI pan
 
 ## Projeler
 
-- Bir proje (bilgisayarınızdaki bir klasör) seçmek için girişin altında, soldaki proje adına tıklayın. AI bundan sonra o klasörün dosyalarını, yönergelerini ve belleğini bilerek yanıtlar ve sohbet klasörde tutulur; böylece başka bir düzenleyicide devam edebilirsiniz. Bkz. [Projeler](help://projects).
+- Bir proje (bilgisayarınızdaki bir klasör) seçmek için girişin altında, soldaki proje adına tıklayın. AI bundan sonra o klasörün dosyalarını, yönergelerini ve belleğini bilerek yanıtlar ve sohbet klasörde tutulur; böylece başka bir düzenleyicide devam edebilirsiniz. Adın yanındaki küçük simge düğmesi, **Projeyi aç**, onun sekmesini açar. Bkz. [Projeler](help://projects).
 - Bir proje seçiliyken geçerli sohbetin başlığı panelin üstünde görünür. Bu projenin sohbet listesi ve **Yeni sohbet** için ona tıklayın.
 - Girişteki `@` listesi açık belgelerden sonra "Bu projedeki dosyalar" gösterir.
-- Proje seçiliyken yapılan bir istek, o projenin yönergelerini (klasörün en üstündeki `AGENTS.md` ve `CLAUDE.md` ile birlikte; bunları projenin sayfasından kapatabilirsiniz), belleğini ve dosya adları listesini, AI klasörde arama yaptığında bulduğu her dosyadan kısa bir alıntıyı ve AI’ın okuduğu her dosyanın metnini de kullandığınız AI’a gönderir.
+- Proje seçiliyken yapılan bir istek, o projenin yönergelerini (klasörün en üstündeki `AGENTS.md` ve `CLAUDE.md` ile birlikte; bunları projenin ayarlarından kapatabilirsiniz), belleğini, ortak içeriğini ve dosya adları listesini, AI klasörde arama yaptığında bulduğu her dosyadan kısa bir alıntıyı ve AI’ın okuduğu her dosyanın metnini de kullandığınız AI’a gönderir.
 
 ## Geri alma ve güvenlik
 

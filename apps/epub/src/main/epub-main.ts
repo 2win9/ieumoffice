@@ -60,8 +60,10 @@ import { buildTranslatedEpub, epubTranslationUnits, openEpub } from '@genoffice/
 import { ResultStore } from '@genoffice/pdf-structure/store'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { registerEpubAiIpc } from './ai-attachments'
+import { registerEpubImageIpc } from './ai-image'
 import { EPUB_ASSET_SCHEME_PRIVILEGE, serveEpubAsset } from './asset-protocol'
 import { atomicWriteFile } from './atomic-write'
 import { EpubBookSession } from './book-session'
@@ -426,7 +428,7 @@ export function registerEpubAssetProtocol(): void {
   protocol.handle(EPUB_ASSET_SCHEME, (request) =>
     serveEpubAsset(request, (token) => {
       const wcId = wcByToken.get(token)
-      return wcId === undefined ? null : (sessionByWc.get(wcId)?.book ?? null)
+      return wcId === undefined ? null : (sessionByWc.get(wcId)?.assets ?? null)
     }),
   )
 }
@@ -619,6 +621,7 @@ async function writeTranslated(
     const again = resultPathCheck(wcId, path)
     if (!again.ok) return { ok: false, error: 'invalid-target', message: again.reason }
     await writeAtomically(path, built.bytes)
+    noteDocumentMade({ path, webContentsId: wcId })
     resultTargetsByWc.get(wcId)?.delete(pathKey(path))
     return { ok: true, path, report: built.report, identifier: built.identifier }
   } catch (err) {
@@ -708,6 +711,11 @@ function registerEpubIpc(): void {
     if (!session || !mayWrite(e.sender.id)) return { ok: false, error: 'not-open' }
     const { spineIndex, version, replacements } = (request ?? {}) as Record<string, unknown>
     return session.replaceRanges(spineIndex, version, replacements)
+  })
+
+  registerEpubImageIpc({
+    filePathOf: (wcId) => savePathByWc.get(wcId) ?? null,
+    sessionOf: (wcId) => (mayWrite(wcId) ? (sessionByWc.get(wcId) ?? null) : null),
   })
 
   ipcMain.handle(EPUB_CHANNELS.setTranslationLock, (e, locked: unknown): boolean => {

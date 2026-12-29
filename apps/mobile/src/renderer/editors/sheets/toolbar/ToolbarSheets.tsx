@@ -144,6 +144,7 @@ export default function ToolbarSheets(props: ToolbarSheetsProps) {
             },
             onFullLoadPrompt: setPrompt,
             held: live.isBusy ?? live.edits.held,
+            commitTyping: live.commitTyping,
             onHeld: () => {
               if (live.refuseBusy) live.refuseBusy()
               else host.showToast({ message: host.translate('sheetsSaveBusy'), tone: 'error' })

@@ -110,6 +110,7 @@ export function saveRequestChangeCount(request: WorkbookSaveRequest): number {
   return (
     request.edits.length +
     (request.bulkConstantFills?.length ?? 0) +
+    (request.rangeStyles?.length ?? 0) +
     request.structuralOps.length +
     request.chartEdits.length +
     request.sheetOps.length +
@@ -132,7 +133,8 @@ export function saveRequestChangeCount(request: WorkbookSaveRequest): number {
     (request.tableEdits?.length ?? 0) +
     request.pivotAdditions.length +
     request.sparklineAdditions.length +
-    request.formulaValues.length
+    request.formulaValues.length +
+    (request.formulaColumns?.length ?? 0)
   )
 }
 

@@ -12,7 +12,14 @@ import { useMobileLocale } from '../i18n'
 import { useAppInfo } from '../settings/sections/settingsHooks'
 import { editorLabel } from '../settings/sections/homeSettingsModel'
 import { HomeConfirmDialog } from './actions'
-import { runAppUpdate, shouldTellOnHome, updateNoticeKey, updateToast } from './appUpdate'
+import {
+  isRecording,
+  runAppUpdate,
+  shouldTellOnHome,
+  updateNoticeKey,
+  updateToast,
+} from './appUpdate'
+import { DriveLayer } from './drive/DriveLayer'
 import { setEditorOffHandler } from './editorGate'
 import {
   markWhatsNewSeen,
@@ -284,6 +291,8 @@ export function HomeAppLayer({
     void (async () => {
       const check = await checkAppUpdate(hostRef.current.client)
       if (!shouldTellOnHome(check, getHomePrefs())) return
+      // Told the next time the app starts instead.
+      if (await isRecording(hostRef.current.client)) return
       const tell = () => {
         const host = hostRef.current
         host.showToast(
@@ -311,6 +320,7 @@ export function HomeAppLayer({
   return (
     <>
       {screen === 'home' && <OpeningOverlay />}
+      <DriveLayer host={host} />
       <TipLayer active={tipsActive} mode={mode} client={client} />
       {batch && <ReceiveScreen key={batch.id} batch={batch} host={host} onClose={closeBatch} />}
       {shortcutScanOpen && <ScanFlow host={host} onClose={() => setShortcutScanOpen(false)} />}

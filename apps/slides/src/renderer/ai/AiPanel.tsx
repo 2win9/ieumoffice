@@ -102,7 +102,11 @@ import { runSlidesStaticQualityAudit } from './slides-static-qc'
 import type { QualityFinding } from '@genoffice/agent-core'
 import { extractJsonObject, parseOutlineJson } from './outline-json'
 import { createDeckContextGate } from './deck-context-gate'
-import { buildPageSystemPrompt } from './page-system-prompt'
+import { redactionCount } from './redact-view'
+import {
+  buildPageSystemPrompt,
+  STYLE_SKILL_STRUCTURE,
+} from '@genoffice/pipelines/slides/writer-prompt'
 import { defaultFontsPageNote, defaultFontsStyleNote } from './default-fonts'
 import { slidesAiFontRoles } from '@genoffice/ui/slides-ai-fonts'
 import { createWindowTemplateSelectionState } from './template-selection-state'
@@ -135,7 +139,6 @@ import {
 } from './edit-queue'
 import { createFilesSkill } from './files-skill'
 import { useGenerateHandoff } from './generate-handoff'
-import { STYLE_SKILL_STRUCTURE } from './style-skill-prompt'
 import { createElectronTransport, type TransportHooks } from './transport'
 import {
   blockedRunOf,
@@ -974,7 +977,7 @@ export function AiPanel({
     lang,
     busy,
     loop: () => loopRef.current,
-    onOpen: (opened) => openProjectChat(opened),
+    onOpen: (opened, initial) => openProjectChat(opened, initial),
     onRemoteMessages: (entries, running) =>
       setChat((prev) =>
         placeRemoteEntries(
@@ -994,6 +997,7 @@ export function AiPanel({
       })
       return { transport, gate: sendGate.peek }
     },
+    hidesSomething: () => slidesRef.current.some((slide) => redactionCount(slide) > 0),
   })
   const projectPanelRef = useRef(projectPanel)
   projectPanelRef.current = projectPanel
@@ -1151,6 +1155,9 @@ export function AiPanel({
 
   /** Synchronous re-entry guard between runWith trigger and loop.run (see the comment inside runWith) */
   const runStartingRef = useRef(false)
+  /** bumped when a conversation is left: a request still being prepared for it never starts */
+  const conversationRef = useRef(0)
+  const mountedRef = useRef(true)
   /**
    * Resolves the in-flight queue page run: AgentLoop reports completion through
    * events rather than a promise, so onDone/onError hand the outcome back here.
@@ -1486,10 +1493,7 @@ export function AiPanel({
           const all = await window.slidesApi.getAllComments()
           return Array.isArray(all) ? (all[slideIndex] ?? []) : []
         },
-        addComment: async (op) => {
-          await window.slidesApi.addComment({ slideIndex: op.slideIndex, text: op.text })
-        },
-        fitWidthPx: () => fitWidthPx,
+        addComment: (op) => window.slidesApi.addComment(op),
       },
       applySlide: (i, updated) => applySlideRef.current(i, updated),
       applyDeck: (all, goTo) => applyDeckRef.current(all, goTo),
@@ -2335,6 +2339,7 @@ export function AiPanel({
     setMarks(null)
     // Persist the user message (store display text + attachment metadata; loop.restore rebuilds model context on file reopen)
     persistMessage('user', shown, undefined, sentAtts, scope, skillUse.chips)
+    const isCurrent = conversationGuard()
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
         // AI Beautify sends the current slide's rendering along, so the model sees what it edits;
@@ -2352,21 +2357,72 @@ export function AiPanel({
             modelInstruction += `\n\n(${NO_SCREENSHOT_NOTE})`
           }
         }
-        // Clear the flag before run: loop.run sets running synchronously, leaving no re-entry window
-        runStartingRef.current = false
-        await onBeforeRunRef.current?.()
-        runBaseRef.current = deckFingerprint(slidesRef.current)
-        if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
-        // the chosen project's context for this request (after the send gate, right before the run)
-        await projectPanelRef.current.prepareSend()
-        loop.run(modelInstruction, images)
+        if (await prepareRun(isCurrent)) loop.run(modelInstruction, images)
       })
       .catch(() => {
+        if (!isCurrent()) return
         runStartingRef.current = false
         projectPanelRef.current.finishSend()
         void finishHistoryBatch().finally(() => setBusy(false))
       })
   }
+
+  /** Whether the conversation a request was made in still goes on, asked after each wait */
+  const conversationGuard = () => {
+    const conversation = conversationRef.current
+    return () => mountedRef.current && conversationRef.current === conversation
+  }
+
+  /**
+   * What every run waits for right before it starts: pending edits of the app, its undo batch
+   * and the chosen project's context for this request. False: the conversation was left
+   * meanwhile (`leaveRun` ended what was open), so nothing may start.
+   */
+  const prepareRun = async (isCurrent: () => boolean): Promise<boolean> => {
+    if (!isCurrent()) return false
+    await onBeforeRunRef.current?.()
+    if (!isCurrent()) return false
+    runBaseRef.current = deckFingerprint(slidesRef.current)
+    const batchOpened = await window.slidesApi.beginHistoryBatch()
+    if (!isCurrent()) {
+      if (batchOpened) await window.slidesApi.endHistoryBatch()
+      return false
+    }
+    if (batchOpened) historyBatchActiveRef.current = true
+    await projectPanelRef.current.prepareSend()
+    if (!isCurrent()) return false
+    // cleared last: loop.run follows synchronously, so no second request gets in between
+    runStartingRef.current = false
+    return true
+  }
+
+  /**
+   * The run in flight, or the request being prepared, stops being this panel's. A reset loop
+   * reports neither done nor error, so everything a run holds is given back here.
+   */
+  const leaveRun = () => {
+    conversationRef.current++
+    runStartingRef.current = false
+    loopRef.current?.reset()
+    // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
+    windowMcpState()?.newConversation()
+    projectPanelRef.current.finishSend()
+    if (historyBatchActiveRef.current) {
+      historyBatchActiveRef.current = false
+      void window.slidesApi.endHistoryBatch()
+    }
+    queueRunResolverRef.current?.(false)
+    queueRunResolverRef.current = null
+  }
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      // only what is open: a remount of the same panel (StrictMode) keeps a request that has
+      // opened nothing yet, and after a real unmount `conversationGuard` drops it
+      if (loopRef.current?.busy || historyBatchActiveRef.current) leaveRun()
+    }
+  }, [])
 
   /** One page of a queue submission — runWith's bookkeeping minus the composer and the user bubble */
   const runQueuePage = (instruction: string) =>
@@ -2399,19 +2455,13 @@ export function AiPanel({
       setBusy(true)
       setMarks(null)
       queueRunResolverRef.current = resolve
-      void Promise.resolve(onBeforeRunRef.current?.())
-        .then(() => {
-          runBaseRef.current = deckFingerprint(slidesRef.current)
-          return window.slidesApi.beginHistoryBatch()
-        })
-        .then(async (ok) => {
-          if (ok) historyBatchActiveRef.current = true
-          runStartingRef.current = false
-          // the chosen project's context for this page's request, right before the run
-          await projectPanelRef.current.prepareSend()
-          loop.run(instruction)
+      const isCurrent = conversationGuard()
+      void prepareRun(isCurrent)
+        .then((ready) => {
+          if (ready) loop.run(instruction)
         })
         .catch(() => {
+          if (!isCurrent()) return
           runStartingRef.current = false
           projectPanelRef.current.finishSend()
           queueRunResolverRef.current = null
@@ -2648,8 +2698,15 @@ export function AiPanel({
   }
 
   /** a project chat, this document's earlier chat, or (no project) the per-document chat */
-  const openProjectChat = (opened: ProjectChatOpened) => {
+  const openProjectChat = (opened: ProjectChatOpened, initial = false) => {
     documentChatEpochRef.current++
+    // a request made while the panel started (one handed to this tab) keeps its chat
+    if (
+      initial &&
+      (chatRef.current.length > 0 || runStartingRef.current || loopRef.current?.busy)
+    ) {
+      return
+    }
     resetConversation()
     if (opened.kind === 'document') {
       loadDocumentChat()
@@ -2671,9 +2728,7 @@ export function AiPanel({
     // question cards belong to the chat: an open one answers skip, all states go
     inlineQuestions.resetConversation()
     qcAbortRef.current?.abort()
-    loopRef.current?.reset()
-    // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
-    windowMcpState()?.newConversation()
+    leaveRun()
     setBusy(false)
     setChat([])
     setMarks(null)

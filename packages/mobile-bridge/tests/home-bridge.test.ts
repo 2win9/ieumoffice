@@ -24,6 +24,7 @@ import {
   readFileRefBytes,
   recentMeta,
   renameFile,
+  renameFolder,
   requestDeviceDocsAccess,
   saveGroup,
   setFavorite,
@@ -101,6 +102,12 @@ const CASES: readonly Case[] = [
     run: (c) => linkFolder(c, 'f1'),
     command: 'mobile_home_link_folder',
     args: { replaceId: 'f1' },
+  },
+  {
+    name: 'renameFolder',
+    run: (c) => renameFolder(c, 'f1', '수업 자료'),
+    command: 'mobile_home_rename_folder',
+    args: { id: 'f1', name: '수업 자료' },
   },
   {
     name: 'unlinkFolder',

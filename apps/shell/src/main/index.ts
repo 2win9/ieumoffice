@@ -80,7 +80,12 @@ import menuVoiceIcon2x from './assets/menu-voice@2x.png?asset'
 import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
 import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
-import { DEV_USER_DATA_DIR_NAME, PRODUCT_CONTACT_EMAIL, productName } from '@genoffice/i18n'
+import {
+  DEV_USER_DATA_DIR_NAME,
+  PRODUCT_APP_ID,
+  PRODUCT_CONTACT_EMAIL,
+  productName,
+} from '@genoffice/i18n'
 import {
   DEFAULT_SAVE_DIR_KEY,
   defaultSaveDirFallback,
@@ -274,7 +279,7 @@ import { createOpenDocumentsControl, createOpenTargetResolver } from './mcp/open
 import { createDiagramControl } from './mcp/diagram-bridge'
 import { createWhiteboardControl } from './mcp/whiteboard-bridge'
 import { sanitizeFileBase } from './mcp/file-base'
-import { createFileViaCli } from './mcp/headless-cli'
+import { createFileViaCli, markdownDocxViaCli } from './mcp/headless-cli'
 import {
   configureSheetsRuntime,
   exportSheetsPdfHeadless,
@@ -283,6 +288,7 @@ import {
   hasQueuedWorkbookForView,
   installSheetsMenu,
   markSheetsShuttingDown,
+  resetSheetsShuttingDown,
   notifyQueuedWorkbookLoadFailed,
   nudgeQueuedWorkbook,
   queueWorkbookForView,
@@ -322,6 +328,7 @@ import {
   setSlidesShellWindow,
   setSlidesShowBleed,
   slidesFileRenamed,
+  letGoOfDeckFile,
 } from '../../../slides/src/main/slides-main'
 import { moveSlidesTemplateSelection } from '../../../slides/src/main/template-selection-ipc'
 import {
@@ -572,8 +579,8 @@ import {
   DOC_ZOOM_SETTING_KEY,
   normalizeDocZoom,
 } from '@genoffice/ui/doc-zoom-pref'
-import type { DocumentTabKind, TabKind } from '../shared/tabs-api'
-import { TABS_CHANNELS } from '../shared/tabs-api'
+import type { TabKind } from '../shared/tabs-api'
+import { TABS_CHANNELS, isDocumentTabKind } from '../shared/tabs-api'
 import { SPLIT_TABS_CHANNELS, splitsInEditor } from '../shared/split-view-api'
 import type {
   SplitDropIntent,
@@ -593,7 +600,7 @@ import {
   subscriptionConnectHelpUrl,
   trackedSubscriptionChildCount,
 } from '@genoffice/ai-provider/subscription'
-import { closeAllAntigravityPanelSessions } from '@genoffice/ai-provider'
+import { closeAcpPanelSessions } from '@genoffice/ai-provider'
 import { showErrorDialog } from './error-dialog'
 import { startRendererWatchdog } from './renderer-watchdog'
 import { crashLogPath, memoryFigures, startCrashWatch, startLowMemoryWatch } from './crash-watch'
@@ -657,7 +664,12 @@ import {
 import extractWorkerPath from './file-index/extract-worker?modulePath'
 import { FileIndexer } from './file-index/indexer'
 import { FileIndexStore } from './file-index/store'
-import { normalizeFileSearchSettings, probeDecision, SearchReranker } from './file-index/rerank'
+import {
+  normalizeFileSearchSettings,
+  probeDecision,
+  SearchReranker,
+  withoutDriveCopies,
+} from './file-index/rerank'
 import {
   createKnowledgeDocument,
   KB_NOT_IN_BASE,
@@ -697,11 +709,18 @@ import {
   projectFolderRoots,
 } from './projects/project-index'
 import {
+  PROJECT_IPC_OTHER_PROJECT,
+  namesOtherProject,
   registerProjectFolderIpc,
   waitForPageReturn,
   type ProjectIpcController,
   type ProjectWindow,
 } from './projects/project-ipc'
+import { createProjectWorkspace, isInProjectFolder } from './projects/project-workspace'
+import { ProjectBundles } from './project-bundles'
+import { ShellProjectWork } from './project-work'
+import { workHoldsQuit, workSystemIsEnding } from './projects/work/ask-before-closing'
+import { forgetAiRun, noteAiRun } from '@genoffice/electron-utils/ai-activity'
 import { PROJECT_UNAVAILABLE, ProjectFolderTools, type DownloadAsk } from './projects/project-tools'
 import {
   runExporterWithLegacyConversion,
@@ -756,6 +775,7 @@ import {
   configurePdfToolsWindow,
   openPdfToolsWithFile,
 } from './pdf-tools/pdf-tools-window'
+import { pageNotes, withLostPages, type PageNotice } from './pdf-page-notes'
 import {
   closeFilePanelQuickLook,
   configureQuickLookWindow,
@@ -925,6 +945,9 @@ if (!app.isPackaged) {
     // are this product's own: a profile of the upstream app is never adopted.
     app.setPath('userData', join(app.getPath('appData'), DEV_USER_DATA_DIR_NAME))
   }
+} else if (process.platform === 'win32' && !process.windowsStore) {
+  // the Store gives its package an id of its own
+  app.setAppUserModelId(PRODUCT_APP_ID)
 }
 
 /**
@@ -1073,23 +1096,11 @@ function bundledCliRunner(): ReturnType<typeof createCliRunner> {
 
 /**
  * Markdown made into .docx bytes by the bundled CLI in an app temp folder, for
- * a home create_document with a project (spec 6): the file reaches the
+ * a create_document asked in a project's tab (spec 6): the file reaches the
  * project folder only through its write guard, after the conversion succeeded.
  */
-async function markdownDocxBytes(markdown: string): Promise<Uint8Array> {
-  const dir = mkdtempSync(join(tmpdir(), 'ieumoffice-kb-docx-'))
-  try {
-    const out = join(dir, 'document.docx')
-    await createFileViaCli(bundledCliRunner(), {
-      type: 'docx',
-      input: { name: 'content.md', content: markdown },
-      out,
-    })
-    return new Uint8Array(readFileSync(out))
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
+const markdownDocxBytes = (markdown: string, signal?: AbortSignal): Promise<Uint8Array> =>
+  markdownDocxViaCli(bundledCliRunner(), markdown, signal)
 
 configureDocsRuntime({
   preloadPath: join(DOCS_OUT, 'preload', 'index.js'),
@@ -1142,8 +1153,8 @@ configurePdfRuntime({
   openGeneratedPath: (path) => openGeneratedDocument(path),
   createDocument: createAiDocument,
   // "create the file only" of the annotation list's document while its editor is off
-  writeDocumentFile: (request, owner) =>
-    writeDocumentFileOnly(
+  writeDocumentFile: async (request, owner) => {
+    const made = await writeDocumentFileOnly(
       {
         fileBase: sanitizeAiDocFileBase,
         htmlToDocx: htmlToDocxBytes,
@@ -1153,7 +1164,10 @@ configurePdfRuntime({
       },
       request,
       owner,
-    ),
+    )
+    if (made.path) driveService?.documents.madeByAi(owner, made.path)
+    return made
+  },
   openPdfTools: (path, tool) => openPdfToolsWithFile(path, tool),
   openNote: (path) => openNoteTab(noteTabHost, path) !== null,
   insertIntoNote: (path, text) => insertIntoNoteTab(noteTabHost, path, text),
@@ -1196,12 +1210,18 @@ configureHwpRuntime({
   openMarkdownAsDocument: (_id, path, request) =>
     openMarkdownAsHangul(markdownImportDeps, path, request),
   // the AI's build_document: a built .hwpx as a new, untitled Hangul tab
-  openUntitledCopy: (path, title) => {
+  openUntitledCopy: (path, title, askedBy) => {
     if (!tabManager) return null
     const tabId = tabManager.openHwpTab(path, { untitledCopy: { title } })
-    return tabManager.webContentsForTab(tabId)?.id ?? null
+    const contents = tabManager.webContentsForTab(tabId)
+    if (contents) driveService?.documents.madeIn(contents, askedBy)
+    return contents?.id ?? null
   },
-  nameUntitledTab: (id, title) => tabManager?.setTabTitleFor(id, title),
+  nameUntitledTab: (id, title, askedBy) => {
+    const contents = webContents.fromId(id)
+    if (contents) driveService?.documents.madeIn(contents, askedBy)
+    tabManager?.setTabTitleFor(id, title)
+  },
   noteAiRunStop: (stop) => {
     const entry = runStopEntry('hwp', stop)
     if (entry) appendCrashLog(crashLogPath(), entry)
@@ -1284,6 +1304,8 @@ const publishOpenDocumentsIfOwner = (paths: readonly string[]) => {
 /** every open file: the shell's tabs plus the detached editor windows */
 function publishAllOpenDocuments(): void {
   publishOpenDocumentsIfOwner([...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()])
+  projectBundles.tabsChanged()
+  projectWork.tabsChanged()
 }
 setDetachedChangedListener(() => {
   publishAllOpenDocuments()
@@ -1349,6 +1371,7 @@ let mainHeartbeat: HeartbeatHandle | null = null
 const endForOsSession = createOsSessionEnd({
   markShuttingDown: () => {
     systemIsEnding()
+    workSystemIsEnding()
     appQuitting = true
     markSheetsShuttingDown()
     markAppShuttingDown()
@@ -1552,6 +1575,7 @@ const tMain = createI18n({
     untitledWhiteboard: '未命名白板',
     untitledImage: '无标题图片',
     untitledVoice: '未命名录音笔记',
+    tabProject: '项目',
     clipboardNoImage: '剪贴板中没有图片。请先截屏或复制图片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
@@ -1653,6 +1677,8 @@ const tMain = createI18n({
     pdfDocxLocalScannedDetail: '本地转换已按图片保真导出各页，未能识别出可编辑的文本。',
     pdfDocxLocalDegradedMsg: '部分页面已按图片导出',
     pdfDocxLocalDegradedDetail: '第 {pages} 页版面无法可靠重建，已按整页图片保真导出。',
+    pdfPagesLostMsg: '部分页面未包含在结果中',
+    pdfPagesLostDetail: '第 {pages} 页在 PDF 文件中缺失，因此未包含在结果中。',
     pdfDocxLocalOcrMsg: '扫描页已转换为可编辑文本',
     pdfDocxLocalOcrDetail:
       '第 {pages} 页为扫描件，已通过本地 OCR 识别为可编辑文字，建议校对识别结果。',
@@ -1735,6 +1761,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Untitled Whiteboard',
     untitledImage: 'Untitled Image',
     untitledVoice: 'Untitled Voice Note',
+    tabProject: 'Project',
     clipboardNoImage:
       'There is no image on the clipboard. Take a screenshot or copy an image first.',
     untitledHwp: 'Untitled HWP',
@@ -1838,6 +1865,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Some pages were exported as images',
     pdfDocxLocalDegradedDetail:
       'Page(s) {pages} could not be reliably reconstructed and were exported as full-page images.',
+    pdfPagesLostMsg: 'Some pages were left out',
+    pdfPagesLostDetail: 'Page(s) {pages} are missing from the PDF file itself and were left out.',
     pdfDocxLocalOcrMsg: 'Scanned pages converted to editable text',
     pdfDocxLocalOcrDetail:
       'Page(s) {pages} were scans; their text was recovered with on-device OCR. Please proofread the result.',
@@ -1920,6 +1949,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Bảng trắng chưa đặt tên',
     untitledImage: 'Hình ảnh chưa đặt tên',
     untitledVoice: 'Ghi chú giọng nói chưa đặt tên',
+    tabProject: 'Dự án',
     clipboardNoImage:
       'Không có ảnh trong bộ nhớ tạm. Hãy chụp màn hình hoặc sao chép một ảnh trước.',
     untitledHwp: 'HWP chưa có tiêu đề',
@@ -2027,6 +2057,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Một số trang được xuất dưới dạng hình ảnh',
     pdfDocxLocalDegradedDetail:
       '(Các) trang {pages} không thể tái cấu trúc đáng tin cậy và đã được xuất dưới dạng hình ảnh toàn trang.',
+    pdfPagesLostMsg: 'Một số trang đã bị bỏ qua',
+    pdfPagesLostDetail: '(Các) trang {pages} không có trong chính tệp PDF nên đã bị bỏ qua.',
     pdfDocxLocalOcrMsg: 'Các trang quét đã được chuyển đổi thành văn bản có thể chỉnh sửa',
     pdfDocxLocalOcrDetail:
       '(Các) trang {pages} là bản quét; văn bản của chúng đã được phục hồi bằng OCR trên thiết bị. Vui lòng kiểm tra lại kết quả.',
@@ -2114,6 +2146,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Adsız Beyaz Tahta',
     untitledImage: 'Adsız Görüntü',
     untitledVoice: 'Adsız Sesli Not',
+    tabProject: 'Proje',
     clipboardNoImage: 'Panoda görüntü yok. Önce ekran görüntüsü alın veya bir görüntü kopyalayın.',
     untitledHwp: 'Başlıksız HWP',
     untitledPdf: 'Başlıksız PDF',
@@ -2216,6 +2249,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Bazı sayfalar görüntü olarak dışa aktarıldı',
     pdfDocxLocalDegradedDetail:
       '{pages} sayfası güvenilir şekilde yeniden oluşturulamadı ve tam sayfa görüntü olarak dışa aktarıldı.',
+    pdfPagesLostMsg: 'Bazı sayfalar sonuçta yer almıyor',
+    pdfPagesLostDetail: '{pages} sayfası PDF dosyasının içinde bulunmadığı için sonuca eklenmedi.',
     pdfDocxLocalOcrMsg: 'Taranmış sayfalar düzenlenebilir metne dönüştürüldü',
     pdfDocxLocalOcrDetail:
       '{pages} sayfası tarama idi; metinleri cihaz üzerinde OCR ile geri kazanıldı. Lütfen sonucu gözden geçirin.',
@@ -2298,6 +2333,7 @@ const tMain = createI18n({
     untitledWhiteboard: '無題のホワイトボード',
     untitledImage: '無題の画像',
     untitledVoice: '無題の録音ノート',
+    tabProject: 'プロジェクト',
     clipboardNoImage:
       'クリップボードに画像がありません。先に画面をキャプチャするか、画像をコピーしてください。',
     untitledHwp: '無題の HWP',
@@ -2405,6 +2441,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: '一部のページを画像として書き出しました',
     pdfDocxLocalDegradedDetail:
       'ページ {pages} はレイアウトを正確に再構築できなかったため、ページ全体を画像として書き出しました。',
+    pdfPagesLostMsg: '一部のページが含まれていません',
+    pdfPagesLostDetail:
+      'ページ {pages} は PDF ファイル内に存在しないため、結果に含まれていません。',
     pdfDocxLocalOcrMsg: 'スキャンページを編集可能なテキストに変換しました',
     pdfDocxLocalOcrDetail:
       'ページ {pages} はスキャン画像のため、ローカル OCR でテキストを復元しました。内容の確認をおすすめします。',
@@ -2489,6 +2528,7 @@ const tMain = createI18n({
     untitledWhiteboard: '제목 없는 화이트보드',
     untitledImage: '제목 없는 이미지',
     untitledVoice: '제목 없는 녹음 노트',
+    tabProject: '프로젝트',
     clipboardNoImage: '클립보드에 이미지가 없습니다. 먼저 화면을 캡처하거나 이미지를 복사하세요.',
     untitledHwp: '제목 없는 한글 문서',
     untitledPdf: '제목 없는 PDF',
@@ -2595,6 +2635,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: '일부 페이지가 이미지로 내보내졌습니다',
     pdfDocxLocalDegradedDetail:
       '{pages}쪽은 레이아웃을 안정적으로 재구성할 수 없어 전체 페이지 이미지로 내보냈습니다.',
+    pdfPagesLostMsg: '빠진 쪽이 있습니다',
+    pdfPagesLostDetail: '{pages}쪽은 PDF 파일 안에 없어서 결과에서 빠졌습니다.',
     pdfDocxLocalOcrMsg: '스캔 페이지를 편집 가능한 텍스트로 변환했습니다',
     pdfDocxLocalOcrDetail:
       '{pages}페이지는 스캔 이미지로, 로컬 OCR로 텍스트를 복원했습니다. 결과를 검토해 주세요.',
@@ -2676,6 +2718,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Tableau blanc sans titre',
     untitledImage: 'Image sans titre',
     untitledVoice: 'Note vocale sans titre',
+    tabProject: 'Projet',
     clipboardNoImage:
       'Le presse-papiers ne contient pas d’image. Faites d’abord une capture d’écran ou copiez une image.',
     untitledHwp: 'HWP sans titre',
@@ -2783,6 +2826,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Certaines pages ont été exportées en images',
     pdfDocxLocalDegradedDetail:
       "Les pages {pages} n'ont pas pu être reconstruites de manière fiable et ont été exportées en images pleine page.",
+    pdfPagesLostMsg: 'Certaines pages ont été omises',
+    pdfPagesLostDetail:
+      'Les pages {pages} sont absentes du fichier PDF lui-même et ont été omises.',
     pdfDocxLocalOcrMsg: 'Pages numérisées converties en texte modifiable',
     pdfDocxLocalOcrDetail:
       'Les pages {pages} étaient des numérisations ; leur texte a été restitué par OCR local. Veuillez relire le résultat.',
@@ -2868,6 +2914,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Unbenanntes Whiteboard',
     untitledImage: 'Unbenanntes Bild',
     untitledVoice: 'Unbenannte Sprachnotiz',
+    tabProject: 'Projekt',
     clipboardNoImage:
       'In der Zwischenablage ist kein Bild. Machen Sie zuerst einen Screenshot oder kopieren Sie ein Bild.',
     untitledHwp: 'Unbenanntes HWP',
@@ -2976,6 +3023,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Einige Seiten wurden als Bilder exportiert',
     pdfDocxLocalDegradedDetail:
       'Seite(n) {pages} konnten nicht zuverlässig rekonstruiert werden und wurden als ganzseitige Bilder exportiert.',
+    pdfPagesLostMsg: 'Einige Seiten wurden ausgelassen',
+    pdfPagesLostDetail: 'Seite(n) {pages} fehlen in der PDF-Datei selbst und wurden ausgelassen.',
     pdfDocxLocalOcrMsg: 'Gescannte Seiten in bearbeitbaren Text umgewandelt',
     pdfDocxLocalOcrDetail:
       'Seite(n) {pages} waren Scans; der Text wurde per lokaler OCR wiederhergestellt. Bitte prüfen Sie das Ergebnis.',
@@ -3060,6 +3109,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Pizarra sin título',
     untitledImage: 'Imagen sin título',
     untitledVoice: 'Nota de voz sin título',
+    tabProject: 'Proyecto',
     clipboardNoImage:
       'No hay ninguna imagen en el portapapeles. Haga antes una captura de pantalla o copie una imagen.',
     untitledHwp: 'HWP sin título',
@@ -3167,6 +3217,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Algunas páginas se exportaron como imágenes',
     pdfDocxLocalDegradedDetail:
       'Las páginas {pages} no se pudieron reconstruir de forma fiable y se exportaron como imágenes de página completa.',
+    pdfPagesLostMsg: 'Se han omitido algunas páginas',
+    pdfPagesLostDetail: 'Las páginas {pages} faltan en el propio archivo PDF y se han omitido.',
     pdfDocxLocalOcrMsg: 'Páginas escaneadas convertidas en texto editable',
     pdfDocxLocalOcrDetail:
       'Las páginas {pages} eran escaneos; su texto se recuperó con OCR local. Revise el resultado.',
@@ -3251,6 +3303,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'ไวท์บอร์ดไม่มีชื่อ',
     untitledImage: 'รูปภาพไม่มีชื่อ',
     untitledVoice: 'บันทึกเสียงไม่มีชื่อ',
+    tabProject: 'โปรเจกต์',
     clipboardNoImage: 'ไม่มีรูปในคลิปบอร์ด โปรดจับภาพหน้าจอหรือคัดลอกรูปก่อน',
     untitledHwp: 'HWP ไม่มีชื่อ',
     untitledPdf: 'PDF ไม่มีชื่อ',
@@ -3356,6 +3409,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'บางหน้าถูกส่งออกเป็นรูปภาพ',
     pdfDocxLocalDegradedDetail:
       'หน้า {pages} ไม่สามารถสร้างเลย์เอาต์ใหม่ได้อย่างน่าเชื่อถือ จึงส่งออกเป็นรูปภาพทั้งหน้า',
+    pdfPagesLostMsg: 'บางหน้าไม่อยู่ในผลลัพธ์',
+    pdfPagesLostDetail: 'หน้า {pages} ไม่มีอยู่ในไฟล์ PDF จึงไม่รวมอยู่ในผลลัพธ์',
     pdfDocxLocalOcrMsg: 'แปลงหน้าสแกนเป็นข้อความที่แก้ไขได้แล้ว',
     pdfDocxLocalOcrDetail:
       'หน้า {pages} เป็นภาพสแกน ระบบกู้คืนข้อความด้วย OCR ในเครื่องแล้ว โปรดตรวจทานผลลัพธ์',
@@ -3437,6 +3492,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Papan Tulis Tanpa Judul',
     untitledImage: 'Gambar Tanpa Judul',
     untitledVoice: 'Catatan Suara Tanpa Judul',
+    tabProject: 'Proyek',
     clipboardNoImage:
       'Tidak ada gambar di papan klip. Ambil tangkapan layar atau salin gambar terlebih dahulu.',
     untitledHwp: 'HWP tanpa judul',
@@ -3544,6 +3600,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Beberapa halaman diekspor sebagai gambar',
     pdfDocxLocalDegradedDetail:
       'Halaman {pages} tidak dapat direkonstruksi dengan andal dan diekspor sebagai gambar satu halaman penuh.',
+    pdfPagesLostMsg: 'Beberapa halaman tidak disertakan',
+    pdfPagesLostDetail:
+      'Halaman {pages} tidak ada di dalam file PDF itu sendiri sehingga tidak disertakan.',
     pdfDocxLocalOcrMsg: 'Halaman pindaian diubah menjadi teks yang dapat diedit',
     pdfDocxLocalOcrDetail:
       'Halaman {pages} adalah hasil pindaian; teksnya dipulihkan dengan OCR lokal. Harap periksa hasilnya.',
@@ -3628,6 +3687,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Доска без названия',
     untitledImage: 'Изображение без названия',
     untitledVoice: 'Голосовая заметка без названия',
+    tabProject: 'Проект',
     clipboardNoImage:
       'В буфере обмена нет изображения. Сначала сделайте снимок экрана или скопируйте изображение.',
     untitledHwp: 'HWP без названия',
@@ -3735,6 +3795,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Некоторые страницы экспортированы как изображения',
     pdfDocxLocalDegradedDetail:
       'Страницы {pages} не удалось надёжно реконструировать; они экспортированы как полностраничные изображения.',
+    pdfPagesLostMsg: 'Некоторые страницы пропущены',
+    pdfPagesLostDetail: 'Страницы {pages} отсутствуют в самом PDF-файле и поэтому пропущены.',
     pdfDocxLocalOcrMsg: 'Отсканированные страницы преобразованы в редактируемый текст',
     pdfDocxLocalOcrDetail:
       'Страницы {pages} были сканами; текст восстановлен локальным OCR. Проверьте результат.',
@@ -3818,6 +3880,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'لوح أبيض بدون عنوان',
     untitledImage: 'صورة بلا عنوان',
     untitledVoice: 'ملاحظة صوتية بلا عنوان',
+    tabProject: 'مشروع',
     clipboardNoImage: 'لا توجد صورة في الحافظة. التقط لقطة شاشة أو انسخ صورة أولاً.',
     untitledHwp: 'HWP بدون عنوان',
     untitledPdf: 'PDF بدون عنوان',
@@ -3923,6 +3986,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'تم تصدير بعض الصفحات كصور',
     pdfDocxLocalDegradedDetail:
       'تعذّرت إعادة بناء الصفحات {pages} بشكل موثوق، وتم تصديرها كصور لكامل الصفحة.',
+    pdfPagesLostMsg: 'لم تُضمَّن بعض الصفحات',
+    pdfPagesLostDetail: 'الصفحات {pages} غير موجودة في ملف PDF نفسه، ولذلك لم تُضمَّن في النتيجة.',
     pdfDocxLocalOcrMsg: 'تم تحويل الصفحات الممسوحة ضوئيًا إلى نص قابل للتحرير',
     pdfDocxLocalOcrDetail:
       'الصفحات {pages} كانت صورًا ممسوحة؛ تم استرداد النص عبر OCR المحلي. يُرجى مراجعة النتيجة.',
@@ -4004,6 +4069,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Quadro branco sem título',
     untitledImage: 'Imagem sem título',
     untitledVoice: 'Nota de voz sem título',
+    tabProject: 'Projeto',
     clipboardNoImage:
       'Não há imagem na área de transferência. Primeiro faça uma captura de tela ou copie uma imagem.',
     untitledHwp: 'HWP sem título',
@@ -4111,6 +4177,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Algumas páginas foram exportadas como imagens',
     pdfDocxLocalDegradedDetail:
       'As páginas {pages} não puderam ser reconstruídas de forma confiável e foram exportadas como imagens de página inteira.',
+    pdfPagesLostMsg: 'Algumas páginas foram omitidas',
+    pdfPagesLostDetail: 'As páginas {pages} não existem no próprio arquivo PDF e foram omitidas.',
     pdfDocxLocalOcrMsg: 'Páginas digitalizadas convertidas em texto editável',
     pdfDocxLocalOcrDetail:
       'As páginas {pages} eram digitalizações; o texto foi recuperado com OCR local. Revise o resultado.',
@@ -4195,6 +4263,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Lavagna senza titolo',
     untitledImage: 'Immagine senza titolo',
     untitledVoice: 'Nota vocale senza titolo',
+    tabProject: 'Progetto',
     clipboardNoImage:
       'Negli appunti non c’è un’immagine. Prima cattura una schermata o copia un’immagine.',
     untitledHwp: 'HWP senza titolo',
@@ -4302,6 +4371,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Alcune pagine sono state esportate come immagini',
     pdfDocxLocalDegradedDetail:
       'Non è stato possibile ricostruire in modo affidabile le pagine {pages}; sono state esportate come immagini a pagina intera.',
+    pdfPagesLostMsg: 'Alcune pagine sono state omesse',
+    pdfPagesLostDetail: 'Le pagine {pages} mancano nel file PDF stesso e sono state omesse.',
     pdfDocxLocalOcrMsg: 'Pagine scansionate convertite in testo modificabile',
     pdfDocxLocalOcrDetail:
       'Le pagine {pages} erano scansioni; il testo è stato recuperato con OCR locale. Si consiglia di rileggere il risultato.',
@@ -4386,6 +4457,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Tablica bez tytułu',
     untitledImage: 'Obraz bez tytułu',
     untitledVoice: 'Notatka głosowa bez tytułu',
+    tabProject: 'Projekt',
     clipboardNoImage: 'W schowku nie ma obrazu. Najpierw zrób zrzut ekranu lub skopiuj obraz.',
     untitledHwp: 'HWP bez tytułu',
     untitledPdf: 'PDF bez tytułu',
@@ -4492,6 +4564,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Niektóre strony wyeksportowano jako obrazy',
     pdfDocxLocalDegradedDetail:
       'Stron {pages} nie udało się wiarygodnie odtworzyć; wyeksportowano je jako obrazy całych stron.',
+    pdfPagesLostMsg: 'Niektóre strony zostały pominięte',
+    pdfPagesLostDetail: 'Stron {pages} nie ma w samym pliku PDF, dlatego zostały pominięte.',
     pdfDocxLocalOcrMsg: 'Zeskanowane strony przekonwertowano na edytowalny tekst',
     pdfDocxLocalOcrDetail:
       'Strony {pages} były skanami; tekst odzyskano lokalnym OCR. Sprawdź wynik.',
@@ -4575,6 +4649,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Tabule bez názvu',
     untitledImage: 'Obrázek bez názvu',
     untitledVoice: 'Hlasová poznámka bez názvu',
+    tabProject: 'Projekt',
     clipboardNoImage:
       'Ve schránce není obrázek. Nejprve pořiďte snímek obrazovky nebo zkopírujte obrázek.',
     untitledHwp: 'HWP bez názvu',
@@ -4682,6 +4757,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Některé stránky byly exportovány jako obrázky',
     pdfDocxLocalDegradedDetail:
       'Stránky {pages} nebylo možné spolehlivě rekonstruovat a byly exportovány jako celostránkové obrázky.',
+    pdfPagesLostMsg: 'Některé stránky byly vynechány',
+    pdfPagesLostDetail: 'Stránky {pages} v samotném souboru PDF chybí, a proto byly vynechány.',
     pdfDocxLocalOcrMsg: 'Naskenované stránky převedeny na upravitelný text',
     pdfDocxLocalOcrDetail:
       'Stránky {pages} byly skeny; jejich text byl obnoven pomocí OCR v zařízení. Výsledek si prosím zkontrolujte.',
@@ -4764,6 +4841,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Naamloos whiteboard',
     untitledImage: 'Naamloze afbeelding',
     untitledVoice: 'Naamloze spraaknotitie',
+    tabProject: 'Project',
     clipboardNoImage:
       'Er staat geen afbeelding op het klembord. Maak eerst een schermafbeelding of kopieer een afbeelding.',
     untitledHwp: 'Naamloos HWP',
@@ -4871,6 +4949,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: "Sommige pagina's zijn als afbeeldingen geëxporteerd",
     pdfDocxLocalDegradedDetail:
       "Pagina's {pages} konden niet betrouwbaar worden gereconstrueerd en zijn als paginagrote afbeeldingen geëxporteerd.",
+    pdfPagesLostMsg: "Sommige pagina's zijn weggelaten",
+    pdfPagesLostDetail: "Pagina's {pages} ontbreken in het PDF-bestand zelf en zijn weggelaten.",
     pdfDocxLocalOcrMsg: 'Gescande pagina’s omgezet naar bewerkbare tekst',
     pdfDocxLocalOcrDetail:
       'Pagina(’s) {pages} waren scans; de tekst is hersteld met lokale OCR. Controleer het resultaat.',
@@ -4956,6 +5036,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'Papan Putih Tanpa Tajuk',
     untitledImage: 'Imej Tanpa Tajuk',
     untitledVoice: 'Nota Suara Tanpa Tajuk',
+    tabProject: 'Projek',
     clipboardNoImage: 'Tiada imej pada papan klip. Ambil tangkapan skrin atau salin imej dahulu.',
     untitledHwp: 'HWP tanpa tajuk',
     untitledPdf: 'PDF tanpa tajuk',
@@ -5062,6 +5143,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Sesetengah halaman dieksport sebagai imej',
     pdfDocxLocalDegradedDetail:
       'Halaman {pages} tidak dapat dibina semula dengan pasti dan telah dieksport sebagai imej halaman penuh.',
+    pdfPagesLostMsg: 'Sesetengah halaman tidak disertakan',
+    pdfPagesLostDetail:
+      'Halaman {pages} tiada dalam fail PDF itu sendiri, jadi ia tidak disertakan.',
     pdfDocxLocalOcrMsg: 'Halaman imbasan ditukar kepada teks boleh edit',
     pdfDocxLocalOcrDetail:
       'Halaman {pages} ialah imbasan; teksnya dipulihkan dengan OCR setempat. Sila semak hasilnya.',
@@ -5144,6 +5228,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'לוח לבן ללא כותרת',
     untitledImage: 'תמונה ללא שם',
     untitledVoice: 'הערה קולית ללא שם',
+    tabProject: 'פרויקט',
     clipboardNoImage: 'אין תמונה בלוח. צלמו קודם את המסך או העתיקו תמונה.',
     untitledHwp: 'HWP ללא שם',
     untitledPdf: 'PDF ללא שם',
@@ -5249,6 +5334,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'חלק מהעמודים יוצאו כתמונות',
     pdfDocxLocalDegradedDetail:
       'לא ניתן היה לשחזר באופן אמין את עמודים {pages}, והם יוצאו כתמונות של עמוד מלא.',
+    pdfPagesLostMsg: 'חלק מהעמודים הושמטו',
+    pdfPagesLostDetail: 'עמודים {pages} חסרים בקובץ ה-PDF עצמו ולכן הושמטו.',
     pdfDocxLocalOcrMsg: 'עמודים סרוקים הומרו לטקסט הניתן לעריכה',
     pdfDocxLocalOcrDetail:
       'עמודים {pages} היו סריקות; הטקסט שוחזר באמצעות OCR מקומי. מומלץ להגיה את התוצאה.',
@@ -5331,6 +5418,7 @@ const tMain = createI18n({
     untitledWhiteboard: 'शीर्षकहीन व्हाइटबोर्ड',
     untitledImage: 'शीर्षकहीन चित्र',
     untitledVoice: 'शीर्षकहीन वॉइस नोट',
+    tabProject: 'प्रोजेक्ट',
     clipboardNoImage: 'क्लिपबोर्ड पर कोई छवि नहीं है। पहले स्क्रीनशॉट लें या कोई छवि कॉपी करें।',
     untitledHwp: 'अनाम HWP',
     untitledPdf: 'अनाम PDF',
@@ -5437,6 +5525,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'कुछ पृष्ठ छवियों के रूप में निर्यात किए गए',
     pdfDocxLocalDegradedDetail:
       'पृष्ठ {pages} का लेआउट विश्वसनीय रूप से पुनर्निर्मित नहीं हो सका, इसलिए उन्हें पूर्ण-पृष्ठ छवियों के रूप में निर्यात किया गया।',
+    pdfPagesLostMsg: 'कुछ पृष्ठ शामिल नहीं किए गए',
+    pdfPagesLostDetail:
+      'पृष्ठ {pages} स्वयं PDF फ़ाइल में मौजूद नहीं हैं, इसलिए उन्हें शामिल नहीं किया गया।',
     pdfDocxLocalOcrMsg: 'स्कैन किए गए पृष्ठ संपादन योग्य टेक्स्ट में बदले गए',
     pdfDocxLocalOcrDetail:
       'पृष्ठ {pages} स्कैन थे; स्थानीय OCR से टेक्स्ट पुनर्प्राप्त किया गया। कृपया परिणाम जाँचें।',
@@ -5520,6 +5611,7 @@ const tMain = createI18n({
     untitledWhiteboard: '未命名白板',
     untitledImage: '未命名圖片',
     untitledVoice: '未命名錄音筆記',
+    tabProject: '專案',
     clipboardNoImage: '剪貼簿中沒有圖片。請先擷取螢幕畫面或複製圖片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
@@ -5621,6 +5713,8 @@ const tMain = createI18n({
     pdfDocxLocalScannedDetail: '本機轉換已將各頁以圖片方式保真匯出，未能辨識出可編輯的文字。',
     pdfDocxLocalDegradedMsg: '部分頁面已以圖片匯出',
     pdfDocxLocalDegradedDetail: '第 {pages} 頁的版面無法可靠重建，已以整頁圖片保真匯出。',
+    pdfPagesLostMsg: '部分頁面未包含在結果中',
+    pdfPagesLostDetail: '第 {pages} 頁在 PDF 檔案中遺失，因此未包含在結果中。',
     pdfDocxLocalOcrMsg: '掃描頁已轉換為可編輯文字',
     pdfDocxLocalOcrDetail:
       '第 {pages} 頁為掃描件，已透過本機 OCR 辨識為可編輯文字，建議校對辨識結果。',
@@ -5787,6 +5881,7 @@ function applyPendingDir(wcId: number, filePath: string): string {
     return filePath
   }
   afterFileMoved(filePath, target)
+  projectFileMoved(filePath, target)
   return target
 }
 
@@ -5796,6 +5891,8 @@ function applyPendingDir(wcId: number, filePath: string): string {
  * open tab (which re-grants the new path and refreshes its title).
  */
 function afterFileMoved(oldPath: string, newPath: string): void {
+  // a Drive copy moved out of the folder of the copies
+  driveService?.documents.copied([oldPath], newPath)
   replaceRecentFile(oldPath, newPath)
   projectFileRenamed(oldPath, newPath)
   documentLinkFileMoved(oldPath, newPath)
@@ -5858,6 +5955,13 @@ function fileTargetSources(): FileTargetSources {
 /** a folder moved/renamed: re-key every tracked file that lived under it */
 function afterFolderMoved(oldDir: string, newDir: string, filesBefore: readonly string[]): void {
   for (const file of filesBefore) afterFileMoved(file, rebasePath(file, oldDir, newDir))
+  projectFileMoved(oldDir, newDir)
+}
+
+/** The projects' linked documents and the work in them follow: once for a folder */
+function projectFileMoved(oldPath: string, newPath: string): void {
+  projectBundles.moved(oldPath, newPath)
+  projectWork.moved(oldPath, newPath)
 }
 
 const folderWatchers = new Map<string, FolderWatcher>()
@@ -6078,6 +6182,9 @@ function applyMenuFor(kind: TabKind): void {
     case 'video':
       buildVideoMenu()
       break
+    case 'project':
+      buildHomeMenu('tab')
+      break
     default:
       buildHomeMenu()
   }
@@ -6293,6 +6400,11 @@ function installTabShortcuts(): void {
           return
         }
       }
+      // Ctrl+F6: from a document to the line above it, while there is one
+      if (projectBundles.saveNotices.takesKey(contents.id, input)) {
+        event.preventDefault()
+        return
+      }
       // Global Quick Switcher (Ctrl+Shift+P / Cmd+Shift+P), preserving Ctrl+K hyperlink in editors
       if (
         input.type === 'keyDown' &&
@@ -6468,6 +6580,8 @@ function createShellWindow(): void {
   win.on('focus', () => {
     tabManager?.refreshActiveTargets()
     tabManager?.focusActiveView()
+    projectBundles.looked()
+    projectWork.looked()
   })
 
   const manager = new TabManager(
@@ -6476,6 +6590,8 @@ function createShellWindow(): void {
       win.webContents.send(TABS_CHANNELS.changed, manager.list())
       syncShellWindowTitle()
       publishOpenDocumentsIfOwner([...manager.openFilePaths(), ...detachedFilePaths()])
+      projectBundles.tabsChanged()
+      projectWork.tabsChanged()
       refreshDocumentLinkMenu()
       pushHwpRecoveryTitles(manager)
       noteLiveSession()
@@ -6486,35 +6602,38 @@ function createShellWindow(): void {
     (kind) =>
       kind === 'help'
         ? tm('menuUserGuide')
-        : kind === 'video'
-          ? tv('untitled')
-          : kind === 'docs'
-            ? tm('untitledDoc')
-            : kind === 'slides'
-              ? tm('untitledDeck')
-              : kind === 'markdown'
-                ? tm('untitledMarkdown')
-                : kind === 'html'
-                  ? tm('untitledHtml')
-                  : kind === 'mindmap'
-                    ? tm('untitledMindmap')
-                    : kind === 'hwp'
-                      ? tm('untitledHwp')
-                      : kind === 'diagram'
-                        ? tm('untitledDiagram')
-                        : kind === 'whiteboard'
-                          ? tm('untitledWhiteboard')
-                          : kind === 'image'
-                            ? tm('untitledImage')
-                            : kind === 'voice'
-                              ? tm('untitledVoice')
-                              : tm('untitledSheet'),
+        : kind === 'project'
+          ? tm('tabProject')
+          : kind === 'video'
+            ? tv('untitled')
+            : kind === 'docs'
+              ? tm('untitledDoc')
+              : kind === 'slides'
+                ? tm('untitledDeck')
+                : kind === 'markdown'
+                  ? tm('untitledMarkdown')
+                  : kind === 'html'
+                    ? tm('untitledHtml')
+                    : kind === 'mindmap'
+                      ? tm('untitledMindmap')
+                      : kind === 'hwp'
+                        ? tm('untitledHwp')
+                        : kind === 'diagram'
+                          ? tm('untitledDiagram')
+                          : kind === 'whiteboard'
+                            ? tm('untitledWhiteboard')
+                            : kind === 'image'
+                              ? tm('untitledImage')
+                              : kind === 'voice'
+                                ? tm('untitledVoice')
+                                : tm('untitledSheet'),
     // the tab strip is interface chrome, so its height follows the scale
     () => currentUiScale,
     // every split change: remember it, re-role the pane views, tell the strip
     (state) => handleSplitChanged(win, manager, state),
   )
   tabManager = manager
+  manager.setLinesListener(() => projectBundles.saveNotices.send())
   manager.setClosedListener((closed) => {
     if (currentRecentFileSettings().record) recentlyClosed.push(closed)
   })
@@ -6618,7 +6737,9 @@ function createShellWindow(): void {
       const manager = ensureTabManager()
       const tabId = manager.openDocsTab(undefined, { newBlank: true, aiContent: content })
       const contents = manager.webContentsForTab(tabId)
-      if (contents) followOpenerProject(contents, { kind: 'window', webContentsId: owner })
+      if (!contents) return
+      driveService?.documents.madeIn(contents, owner)
+      followOpenerProject(contents, { kind: 'window', webContentsId: owner })
     },
     newDocumentDir: (id) => newDocumentFolderFor(id),
     writeNewDocument: (id, fileName, bytes) => writeProjectNewDocument(id, fileName, bytes),
@@ -6649,17 +6770,15 @@ function createShellWindow(): void {
   })
   // When ⌘O opens a file inside a tab, sync the tab title/path (used for de-dup by path) and record it as recent.
   // The first save / save-as fires this too, so applyPendingDir also runs here.
-  setSheetsWorkbookOpenedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+  setSheetsWorkbookOpenedHook((wc, path, how) => {
+    if (how === 'saved') documentSaved(wc, path)
+    else documentShown(wc, path)
   })
   // a .ppt picked inside a slides tab opens as a converted copy, like one from Home
   setSlidesLegacyOpenHook((path) => void openDocumentPath(path))
-  setSlidesOpenedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+  setSlidesOpenedHook((wc, path, how) => {
+    if (how === 'saved') documentSaved(wc, path)
+    else documentShown(wc, path)
     noteDocumentSaved(wc, path, { mayBeOpen: true })
     applyPendingDir(wc.id, path)
   })
@@ -6698,40 +6817,30 @@ function createShellWindow(): void {
   setHwpGosuBuilder(gosuBuilder())
   // docs' save-as / silent first save lands on a new path → sync the tab title too
   setDocsFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     return applyPendingDir(wc.id, path)
   })
   // ⌘O / open-path inside a docs tab: sync the tab title immediately, same
   // contract as the sheets/slides opened hooks (a plain save to the original
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
-    manager.setTabFileFor(wcId, path)
-    detachedSetFileFor(wcId, path)
-    recordRecentFile(path)
+    documentShown({ id: wcId }, path)
     applyPendingDir(wcId, path)
   })
   // markdown untitled first save / Save As lands on a new path
   setMarkdownFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     noteDocumentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   setHtmlFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     noteDocumentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // mind map untitled first save / Save As lands on a new path
   setMindmapFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     noteDocumentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
@@ -6739,23 +6848,17 @@ function createShellWindow(): void {
   setMindmapMakeFromDocumentHook((wc) => makeFromDocument(wc))
   // hwp Save As lands on a new path
   setHwpFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // a book's Save As lands on a new path
   setEpubFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
   })
   // a diagram's first save / Save As lands on a new path (an imported Visio
   // drawing's first save gives the untitled tab its file)
   setDiagramFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // draw.io's Help opens the app's own manual at the diagram topic
@@ -6791,15 +6894,14 @@ function createShellWindow(): void {
   })
   setVideoProjectHook((wc, project) => manager.setTabTitleFor(wc.id, project.name))
   setWhiteboardFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
-  setImageFileSavedHook((_wc, path) => recordRecentFile(path))
+  setImageFileSavedHook((wc, path) => documentSaved(wc, path))
   setImageOpenClipboardHook(openClipboardPicture)
   setImageOpenNewHook((png) => void manager.openImageTab(null, png))
   setImageFileShownHook((wc, path) => {
+    driveService?.documents.opened(wc.id, path)
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
   })
@@ -6809,9 +6911,7 @@ function createShellWindow(): void {
   })
   // A redacted copy becomes this tab's document; the source still exists.
   setPdfRedactionSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // pdf content-derived auto-rename: the file moved on disk, follow it everywhere
@@ -7346,6 +7446,7 @@ async function openLegacyCopyTab(filePath: string): Promise<void> {
     if (dir) rmSync(dir, { recursive: true, force: true })
     return
   }
+  driveService?.documents.madeOf(opened.contents, [filePath])
   legacyCopyTabs.set(key, opened.tabId)
   opened.contents.once('destroyed', () => {
     if (legacyCopyTabs.get(key) === opened.tabId) legacyCopyTabs.delete(key)
@@ -7695,7 +7796,7 @@ const projectTrackedContents = new Set<number>()
 
 /**
  * The "not on this PC" check for lists that are read often (the context file
- * names of every send, the project screen): a verdict is reused for a short
+ * names of every send, a project's settings): a verdict is reused for a short
  * while instead of starting the detector each time. Reads never use it.
  */
 const projectListCloudOnly = createCachedCloudResolver((paths) => resolveCloudOnly(paths))
@@ -7719,6 +7820,8 @@ function projectFolderServices(): ProjectFolderRuntime {
       resolveCloudOnly: projectListCloudOnly,
       list: projectFileLister,
     }),
+    sharedForAi: (project, asking) => projectBundles.service.sharedForAi(project, asking),
+    workNow: (projectId) => projectWork.now(projectId),
   })
   const chats = new ProjectChatStore({ guide, trash: (path) => shell.trashItem(path) })
   const scopes = new KbRunScopes()
@@ -7733,6 +7836,7 @@ function projectFolderServices(): ProjectFolderRuntime {
     listCloudOnly: projectListCloudOnly,
     listFiles: projectFileLister,
     askDownload: (ask) => askProjectDownload(ask),
+    noteGiven: (owner, paths) => projectWork.noteGiven(owner, paths),
   })
   projectFolderRuntime = { guide, chats, tools, scopes }
   return projectFolderRuntime
@@ -7754,6 +7858,20 @@ const newDocuments = new NewDocumentPlacer({
   },
 })
 
+/** A window shows the document of this file now */
+function documentShown(contents: { readonly id: number }, path: string): void {
+  driveService?.documents.opened(contents.id, path)
+  tabManager?.setTabFileFor(contents.id, path)
+  detachedSetFileFor(contents.id, path)
+  recordRecentFile(path)
+}
+
+/** A window's document was saved to another file than before: Save As, or a first save */
+function documentSaved(contents: { readonly id: number }, path: string): void {
+  driveService?.documents.written(contents.id, path)
+  documentShown(contents, path)
+}
+
 /** The folder an untitled document's save dialog opens in (spec 6); null: the default folder */
 function newDocumentFolderFor(webContentsId: number): Promise<string | null> {
   return newDocuments.saveDialogFolder(webContentsId).catch(() => null)
@@ -7768,12 +7886,8 @@ async function writeProjectNewDocument(
   const written = await newDocuments.writeFor(webContentsId, fileName, bytes)
   // the new file belongs in the next file list right away
   if (written) projectFileLister.invalidate()
+  if (written) void projectBundles.service.documentMade(written, [])
   return written
-}
-
-/** The home renderer's webContents id, when the shell window is up */
-function homeContentsId(): number | null {
-  return shellWindow && !shellWindow.isDestroyed() ? shellWindow.webContents.id : null
 }
 
 /**
@@ -7791,7 +7905,7 @@ function followOpenerProject(
 ): void {
   if (!opener || contents.isDestroyed()) return
   const id = contents.id
-  newDocuments.preset(id, newDocuments.placementOfOpener(opener, homeContentsId()))
+  newDocuments.preset(id, newDocuments.placementOfOpener(opener))
   contents.once('destroyed', () => newDocuments.forget(id))
 }
 
@@ -7809,29 +7923,48 @@ async function projectMessageBox(owner: number, options: MessageBoxOptions): Pro
   return result.response
 }
 
-/** "'<file>' is not on this PC; download it?" over the asking window (spec 5.8) */
-async function askProjectDownload(ask: DownloadAsk): Promise<boolean> {
-  const response = await projectMessageBox(
-    ask.owner,
-    downloadPromptOptions(currentLang(), ask.fileName),
-  )
-  return response === 0
+/**
+ * "'<file>' is not on this PC; download it?" over the asking window (spec 5.8). Work without a
+ * window asks over the app's, and nobody agreed when there is none.
+ */
+async function askProjectDownload({ owner, fileName }: DownloadAsk): Promise<boolean> {
+  const window =
+    typeof owner === 'number'
+      ? owner
+      : shellWindow && !shellWindow.isDestroyed()
+        ? shellWindow.webContents.id
+        : null
+  if (window === null) return false
+  return (await projectMessageBox(window, downloadPromptOptions(currentLang(), fileName))) === 0
 }
 
 const PROJECT_EDITOR_KINDS = new Set<string>(PROJECT_EDITORS.filter((kind) => kind !== 'home'))
 
-/** The AI window behind a webContents: the home renderer, an editor tab, or a detached editor */
+/** The AI window behind a webContents: the home renderer, a project's tab, an editor tab, or a detached editor */
 function projectWindowOf(id: number): ProjectWindow | null {
   if (shellWindow && !shellWindow.isDestroyed() && shellWindow.webContents.id === id) {
     return { kind: 'home' }
   }
-  const doc = tabManager?.describeWebContents(id) ?? detachedDocumentFor(id)
+  const tab = tabManager?.describeWebContents(id)
+  if (tab?.kind === 'project') {
+    return tab.projectId ? { kind: 'project', projectId: tab.projectId } : null
+  }
+  const doc = tab ?? detachedDocumentFor(id)
   if (!doc || !PROJECT_EDITOR_KINDS.has(doc.kind)) return null
   return {
     kind: 'editor',
     editor: doc.kind as Exclude<ProjectEditor, 'home'>,
     docPath: doc.filePath ?? null,
   }
+}
+
+/** `path` is a file of the project whose own tab `contentsId` shows */
+function isFileOfProjectTab(contentsId: number, path: string): boolean {
+  const win = projectWindowOf(contentsId)
+  return (
+    win?.kind === 'project' &&
+    isInProjectFolder(projectFolderServices().guide.projectRoot(win.projectId), path)
+  )
 }
 
 /** Follows a window's close (forget it) and page loads (its listeners are gone) */
@@ -7842,13 +7975,124 @@ function trackProjectContents(contents: WebContents): void {
   contents.once('destroyed', () => {
     projectTrackedContents.delete(id)
     projectFolderIpc?.forget(id)
+    projectWorkspace.forget(id)
+    projectBundles.forget(id)
+    projectWork.forget(id)
+    forgetAiRun(id)
   })
   contents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) projectFolderIpc?.reset(id)
+    if (!details.isMainFrame || details.isSameDocument) return
+    projectFolderIpc?.reset(id)
+    projectWorkspace.reset(id)
+    projectBundles.forget(id)
+    projectWork.forget(id)
+    forgetAiRun(id)
   })
 }
 
+/** one event to one page; false when it is gone */
+function sendToContents(target: number, channel: string, payload: unknown): boolean {
+  const contents = webContents.fromId(target)
+  if (!contents || contents.isDestroyed()) return false
+  contents.send(channel, payload)
+  return true
+}
+
+/**
+ * Projects' own tabs: `open` is the one way to one, from anywhere in the app.
+ * Whoever answers the bundle bridge's `open` tells it that the asking page
+ * listens (`listens`), which lets a waiting view through.
+ */
+const projectWorkspace = createProjectWorkspace({
+  guide: {
+    projectRoot: (id) => projectFolderServices().guide.projectRoot(id),
+    getProject: (id) => projectFolderServices().guide.getProject(id),
+  },
+  openTab: (projectId, title) => {
+    // the request may come from a detached window or while the shell is minimized
+    revealShellWindow()
+    const manager = ensureTabManager()
+    const contents = manager.webContentsForTab(manager.openProjectTab(projectId, title))
+    if (!contents) return null
+    trackProjectContents(contents)
+    return contents.id
+  },
+  tabs: () => (tabManager?.list() ?? []).flatMap((tab) => (tab.projectId ? [tab.projectId] : [])),
+  setTitle: (projectId, title) => tabManager?.setProjectTitle(projectId, title),
+  send: sendToContents,
+})
+
+/** The projects' linked documents: the shared content, aligning, taking back */
+const projectBundles = new ProjectBundles({
+  guide: () => projectFolderServices().guide,
+  scopes: () => projectFolderServices().scopes,
+  settingsPath: APP_SETTINGS_PATH,
+  tabs: () => tabManager,
+  files: projectFileLister,
+  resolveCloudOnly: (paths) => resolveCloudOnly(paths),
+  index: () => (ensureFileIndexer() ? fileIndexStore : null),
+  refreshIndex: () => fileIndexer?.refresh(),
+  recentFiles: () => readRecentFiles(),
+  saveFolder: () => defaultSaveDir(),
+  language: () => currentLang(),
+  windowOf: projectWindowOf,
+  // a project's tab is never in a window of its own
+  dialogParent: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow : null),
+  shellPage: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow.webContents : null),
+  openDocument: async (path) => (await openDocumentPathAnswered(path)) === true,
+  openWorkspace: (projectId, view) => projectWorkspace.open(projectId, view),
+  listens: (sender) => projectWorkspace.listens(sender),
+  track: trackProjectContents,
+  send: sendToContents,
+  alignMarksChanged: (path) => projectFolderIpc?.alignMarksChanged(path),
+  letGoOfFile: letGoOfDeckFile,
+  projectShownAnew: (projectId) => projectWork.sharedChanged(projectId),
+})
+
+/** The documents a person handed to the AI in a project */
+const projectWork = new ShellProjectWork({
+  settingsPath: APP_SETTINGS_PATH,
+  aiSettingsPath: () => join(app.getPath('userData'), 'ai-settings.json'),
+  readAiSettings: () => readStoredAiSettings(),
+  projects: () => projectFolderServices(),
+  projectIpc: () => projectFolderIpc,
+  bundles: () => projectBundles.service,
+  placer: newDocuments,
+  files: projectFileLister,
+  resolveCloudOnly: projectListCloudOnly,
+  cli: () => bundledCliRunner(),
+  docxFromMarkdown: (markdown, signal) => markdownDocxBytes(markdown, signal),
+  documentWritten: (path) => {
+    recordRecentFile(path)
+    fileIndexer?.refresh()
+  },
+  drive: () => driveService,
+  tabs: () => tabManager,
+  shellWindow: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow : null),
+  revealShell: () => revealShellWindow(),
+  contentsOf: (id) => {
+    const contents = webContents.fromId(id)
+    return contents && !contents.isDestroyed() ? contents : null
+  },
+  windowOf: projectWindowOf,
+  openTab: (projectId) => projectWorkspace.openPage(projectId),
+  track: trackProjectContents,
+  send: sendToContents,
+  quitIsOff: () => resetSheetsShuttingDown(),
+  language: () => currentLang(),
+})
+
+/** The AI settings a window asks with: a project's own tab may have an AI of its own */
+function aiSettingsAsked(window?: number): AiSettings {
+  const asking = window === undefined ? null : projectWindowOf(window)
+  return asking?.kind === 'project'
+    ? projectWork.talkSettings(asking.projectId)
+    : readStoredAiSettings()
+}
+
 function registerProjectFolderChannels(): void {
+  projectBundles.registerIpc()
+  projectWork.registerIpc()
   projectFolderIpc = registerProjectFolderIpc({
     services: projectFolderServices,
     handle: (channel, handler) =>
@@ -7857,12 +8101,7 @@ function registerProjectFolderChannels(): void {
         return handler(event.sender.id, args)
       }),
     windowOf: projectWindowOf,
-    send: (target, channel, payload) => {
-      const contents = webContents.fromId(target)
-      if (!contents || contents.isDestroyed()) return false
-      contents.send(channel, payload)
-      return true
-    },
+    send: sendToContents,
     dialogs: {
       pickFolder: async (owner, purpose) => {
         const options = folderPickerOptions(currentLang(), purpose)
@@ -7892,19 +8131,26 @@ function registerProjectFolderChannels(): void {
       trackProjectContents(found.webContents)
       return found.webContents.id
     },
-    showHome: () => {
-      revealShellWindow()
-      tabManager?.openHomeTab()
-      const contents = shellWindow?.webContents
-      if (!contents || contents.isDestroyed()) return null
-      trackProjectContents(contents)
-      return contents.id
-    },
+    openProjectTab: (projectId) => projectWorkspace.openPage(projectId),
     // the index walks the listed project folders: follow additions, removals and moves
     projectsChanged: () => {
+      projectBundles.projectsChanged()
       projectFileLister.invalidate()
       fileIndexer?.refresh()
     },
+    projectChanged: (projectId, part) => {
+      if (part === 'settings') void projectWorkspace.refreshTitles(projectId)
+      if (part === 'settings') projectBundles.projectChanged(projectId)
+    },
+    noteRun: (sender, active) => {
+      noteAiRun(sender, active)
+      if (!active) projectWork.runEnded()
+    },
+    firstChatOf: (projectId) => projectWork.firstChat(projectId),
+    projectRemoved: (projectId) => projectWork.projectRemoved(projectId),
+    chatWritten: (sender, ref) => projectWork.chatWritten(sender, ref),
+    chatShown: (window, ref) => projectWork.chatShown(window, ref),
+    alignMarks: (docPath) => projectBundles.service.marksOf(docPath),
     resolveCloudOnly: projectListCloudOnly,
     presetProjectOf: (sender) => newDocuments.presetProjectOf(sender),
   })
@@ -8002,6 +8248,10 @@ function registerHomeIpc(): void {
   const kbRunScopes = new KbRunScopes()
   ipcMain.handle('kb:open-scope', async (event, raw: unknown): Promise<string> => {
     const { group, projectId } = parseKbOpenScope(raw)
+    // a project's tab reads its own folder (with the starred part it names), no other project's
+    if (namesOtherProject(projectWindowOf(event.sender.id), projectId)) {
+      throw new Error(PROJECT_IPC_OTHER_PROJECT)
+    }
     if (projectId === null) return kbRunScopes.open(event.sender.id, group, readStarredGroupMap())
     if (!(await projectFolderServices().tools.isAvailable(projectId))) {
       throw new Error(PROJECT_UNAVAILABLE)
@@ -8020,7 +8270,8 @@ function registerHomeIpc(): void {
       readStarredFiles(),
       readStarredGroupMap,
     )
-    return listKnowledgeFiles(starred)
+    const files = listKnowledgeFiles(starred)
+    return driveService?.knowledge.list(files, event.sender.id) ?? files
   })
 
   ipcMain.handle('kb:search', async (event, raw: unknown): Promise<unknown> => {
@@ -8036,6 +8287,8 @@ function registerHomeIpc(): void {
     const starred = store.pathsIndexedAsOnDisk(readStarredFiles())
     // a group-scoped ask searches its group only: a further filter on the set above, never a wider one
     const inScope = kbRunScopes.narrow(event.sender.id, raw, starred, readStarredGroupMap)
+    // copies of Drive files are not quoted to a free connection
+    const quotable = driveService?.knowledge.searchable(inScope, event.sender.id) ?? inScope
     // a scope that also holds a project searches that folder's AI-visible files too
     const projectId = kbRunScopes.projectOf(event.sender.id, raw)
     const within = projectId ? await projectFolderServices().tools.visibleTest(projectId) : null
@@ -8050,10 +8303,14 @@ function registerHomeIpc(): void {
           snippetText: (h.snippet ?? []).map((part) => part.text).join(''),
         })),
       q,
-      inScope,
+      quotable,
       Math.min(limit, 20),
       within,
       (paths) => store.pathsIndexedAsOnDisk(paths),
+    )
+    driveService?.knowledge.noteRead(
+      event.sender,
+      hits.map((hit) => hit.path),
     )
     return hits
   })
@@ -8074,9 +8331,10 @@ function registerHomeIpc(): void {
     const starredAllowed =
       readStarredFiles().includes(path) &&
       kbRunScopes.narrow(owner, raw, [path], readStarredGroupMap).includes(path)
+    driveService?.knowledge.assertReadable(path, owner)
     // anything else is read only as a file of the run's project: visibility,
     // unsaved changes, size and the "not on this PC" question all apply there
-    return readKnowledgeOrProjectPage(
+    const page = await readKnowledgeOrProjectPage(
       path,
       offset,
       starredAllowed,
@@ -8084,13 +8342,23 @@ function registerHomeIpc(): void {
         ? (target, at) => projectFolderServices().tools.readPath(owner, projectId, target, at)
         : null,
     )
+    driveService?.knowledge.noteRead(event.sender, [path])
+    return page
+  })
+
+  // The question panel begins an empty conversation: what the one before read
+  // from Drive is no longer in what it sends. An editor's tab keeps its mark until
+  // it closes, for the content may be in its document.
+  ipcMain.handle('kb:new-conversation', (event): void => {
+    const kind = projectWindowOf(event.sender.id)?.kind
+    if (kind === 'home' || kind === 'project') driveService?.forgetMaterials(event.sender.id)
   })
 
   ipcMain.handle('kb:create-document', async (event, raw: unknown): Promise<unknown> => {
     const req = parseKbCreateRequest(raw)
-    // a project chosen at home: the new document goes to its folder's top (spec 6)
+    // asked in a project's tab: the new document goes to its folder's top (spec 6)
     const placement = await newDocuments.placementFor(event.sender.id)
-    return createKnowledgeDocument(
+    const made = await createKnowledgeDocument(
       {
         dir: defaultSaveDir,
         uniquePath: uniquePathIn,
@@ -8116,6 +8384,8 @@ function registerHomeIpc(): void {
       },
       req,
     )
+    driveService?.documents.madeByAi(event.sender.id, made.path)
+    return made
   })
 
   ipcMain.handle(
@@ -8135,13 +8405,18 @@ function registerHomeIpc(): void {
         : []
       if (!q || paths.length < 2 || !ensureFileIndexer() || !fileIndexStore) return null
       // what a project's `ignore` lists stays out of the excerpts sent out (spec 5.9)
+      const sendable = withoutDriveCopies(
+        paths,
+        settings,
+        (path) => driveService?.isDriveCopy(path) ?? false,
+      )
       searchReranker ??= new SearchReranker(
         fileIndexStore,
         undefined,
         createRerankIgnoreFilter({ guide: projectFolderServices().guide }),
       )
       // excerpts leave the machine here: only from files indexed as they are on disk
-      return searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(paths), settings)
+      return searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(sendable), settings)
     },
   )
 
@@ -8378,6 +8653,7 @@ function registerHomeIpc(): void {
         return { ok: false, error: err instanceof Error ? err.message : tm('errRenameFailed') }
       }
       afterFileMoved(path, target)
+      projectFileMoved(path, target)
       return { ok: true, path: target }
     },
   )
@@ -8404,6 +8680,7 @@ function registerHomeIpc(): void {
     removeRecentFiles(list)
     // the files were deliberately destroyed — stars must not survive as ghosts
     removeStarredFiles(list)
+    projectWork.filesChanged()
   })
 
   ipcMain.handle(HOME_CHANNELS.openTrash, async () => {
@@ -8770,7 +9047,10 @@ function registerHomeIpc(): void {
       for (const { from, to } of result.moved) {
         const files = dirFiles.get(from)
         if (files) afterFolderMoved(from, to, files)
-        else afterFileMoved(from, to)
+        else {
+          afterFileMoved(from, to)
+          projectFileMoved(from, to)
+        }
       }
       return result
     },
@@ -9016,6 +9296,7 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   image: 'image',
   voice: 'voice',
   video: 'home',
+  project: 'home',
   help: 'home',
 }
 
@@ -9373,6 +9654,8 @@ function persistSplitMemory(manager: TabManager, state: SplitViewState | null): 
       {
         aTabIdPath: tabs.get(state.aTabId)?.filePath,
         bTabIdPath: tabs.get(state.bTabId)?.filePath,
+        aProjectId: tabs.get(state.aTabId)?.projectId,
+        bProjectId: tabs.get(state.bTabId)?.projectId,
         orientation: state.orientation,
         ratio: state.ratio,
         focus: state.focus,
@@ -9422,8 +9705,8 @@ function restoreSplitMemoryOrHome(): void {
 }
 
 /**
- * Reopen the remembered arrangement when its documents are still on disk,
- * else the home screen as always. A remembered
+ * Reopen the remembered arrangement when its documents are still on disk (and
+ * the project beside one still in the list), else the home screen as always. A remembered
  * path that is gone is skipped — one remaining document opens alone, both gone
  * falls back to home. The memory is left untouched: the next split change
  * rewrites it.
@@ -9433,13 +9716,25 @@ function placeSplitMemoryOrHome(): void {
   const memory = readRememberedSplit()
   const aPath = fileOnDisk(memory?.a)
   const bPath = fileOnDisk(memory?.b)
+  const orientation = memory?.orientation ?? 'side'
+  const ratio = memory?.ratio ?? SPLIT_EVEN_RATIO
+  const focus = memory?.focus ?? 'b'
+  const project = memory?.project
+  if (project) {
+    const docTabId = openRememberedTab(aPath)
+    if (projectWorkspace.open(project.id).status === 'ok') {
+      const projectTabId = manager.list().find((tab) => tab.projectId === project.id)?.id
+      if (docTabId !== undefined && projectTabId !== undefined) {
+        const [a, b] = project.pane === 'a' ? [projectTabId, docTabId] : [docTabId, projectTabId]
+        manager.beginSplit(a, b, orientation, ratio, focus)
+      }
+    } else if (docTabId === undefined) manager.openHomeTab()
+    return
+  }
   if (aPath === undefined && bPath === undefined) {
     manager.openHomeTab()
     return
   }
-  const orientation = memory?.orientation ?? 'side'
-  const ratio = memory?.ratio ?? SPLIT_EVEN_RATIO
-  const focus = memory?.focus ?? 'b'
   // both panes held the same file: one tab, duplicated for the second pane
   if (aPath !== undefined && bPath !== undefined && canonicalPath(aPath) === canonicalPath(bPath)) {
     const aTabId = openRememberedTab(aPath)
@@ -9651,7 +9946,10 @@ const recentlyClosed = createRecentlyClosedTracker()
 function duplicateFile(path: string): Promise<string | undefined> {
   return duplicateDocumentFile(path, {
     copySuffix: tm('copySuffix'),
-    recordRecentFile,
+    recordRecentFile: (target) => {
+      driveService?.documents.copied([path], target)
+      recordRecentFile(target)
+    },
     onError: (error) => showErrorDialog(shellWindow, tm('errDuplicateFailed'), error),
   })
 }
@@ -9846,8 +10144,8 @@ function registerTabsIpc(): void {
       tm,
       actions: tabMenuActions(),
     })
-    // in-app split entries: document tabs only, right after the window actions
-    if (tabManager.canDetachTab(id) && tab.kind !== 'help') {
+    // in-app split entries: document and project tabs, right after the window actions
+    if (tabManager.canSplitTab(id)) {
       const applySplitMenu = (dropped: SplitOrientation): void => {
         if (!tabManager) return
         const intent = decideSplitDrop({
@@ -9912,7 +10210,8 @@ async function openFileViaDialog(): Promise<void> {
   if (!result.canceled) void requestOpenPaths(result.filePaths)
 }
 
-function buildHomeMenu(): void {
+/** Home's menu; a project's tab has the same one, with a Close that closes the tab */
+function buildHomeMenu(closes: 'window' | 'tab' = 'window'): void {
   const isMac = process.platform === 'darwin'
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [macAppMenuTemplate(appMenuLabels(currentLang()))] : []),
@@ -9927,7 +10226,13 @@ function buildHomeMenu(): void {
           click: () => void openFileViaDialog(),
         },
         { type: 'separator' },
-        { role: 'close', label: tm('menuClose') },
+        closes === 'tab'
+          ? {
+              label: tm('menuClose'),
+              accelerator: 'CmdOrCtrl+W',
+              click: () => closeFocusedEditor(),
+            }
+          : { role: 'close', label: tm('menuClose') },
       ],
     },
     viewMenuTemplate(),
@@ -11241,6 +11546,7 @@ async function savePdfAsPick(tab = activePdfTarget()): Promise<(() => Promise<vo
       })
       return
     }
+    driveService?.documents.written(tab.webContents.id, target)
     openMadeDocument(target)
   } catch (err) {
     console.error('[shell] pdf save as failed:', err)
@@ -11346,38 +11652,38 @@ async function exportPdfAsDocxLocal(preset?: PdfExportPreset): Promise<void> {
     // user should proofread machine-read text), never the image-export notice
     const ocrPages = result.pageResults.filter((r) => r.status === 'ocr').map((r) => r.page)
     const imagePages = result.pageResults
-      .filter((r) => r.status !== 'ok' && r.status !== 'ocr')
+      .filter((r) => r.status !== 'ok' && r.status !== 'ocr' && r.status !== 'lost')
       .map((r) => r.page)
+    let notice: PageNotice | null = null
     if (result.scannedDocument) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalScannedMsg'),
         detail: tm('pdfDocxLocalScannedDetail'),
-      })
+      }
     } else if (imagePages.length > 0 && ocrPages.length > 0) {
       // mixed documents surface BOTH facts in one dialog: which pages shipped
       // as images and which carry machine-read text the user should proofread
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalDegradedMsg'),
         detail:
           tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }) +
           '\n\n' +
           tm('pdfDocxLocalOcrDetail', { pages: ocrPages.join(', ') }),
-      })
+      }
     } else if (imagePages.length > 0) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalDegradedMsg'),
         detail: tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }),
-      })
+      }
     } else if (ocrPages.length > 0) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalOcrMsg'),
         detail: tm('pdfDocxLocalOcrDetail', { pages: ocrPages.join(', ') }),
-      })
+      }
     }
+    notice = withLostPages(notice, result.pageResults, tm)
+    if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
+    driveService?.documents.written(tab.webContents.id, picked.filePath)
     openMadeDocument(picked.filePath)
   } catch (err) {
     if (host && !host.isDestroyed()) {
@@ -11490,20 +11796,24 @@ async function exportPdfAsPptxLocal(preset?: PdfExportPreset): Promise<void> {
 
     // degrade transparency (same split as the Word export): whole scan vs
     // individual image-fallback pages
-    const imagePages = result.pageResults.filter((r) => r.status !== 'ok').map((r) => r.page)
+    const imagePages = result.pageResults
+      .filter((r) => r.status !== 'ok' && r.status !== 'lost')
+      .map((r) => r.page)
+    let notice: PageNotice | null = null
     if (result.scannedDocument) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalScannedMsg'),
         detail: tm('pdfPptxLocalScannedDetail'),
-      })
+      }
     } else if (imagePages.length > 0) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalDegradedMsg'),
         detail: tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }),
-      })
+      }
     }
+    notice = withLostPages(notice, result.pageResults, tm)
+    if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
+    driveService?.documents.written(tab.webContents.id, picked.filePath)
     openMadeDocument(picked.filePath)
   } catch (err) {
     if (host && !host.isDestroyed()) {
@@ -11610,20 +11920,24 @@ async function exportPdfAsXlsxLocal(preset?: PdfExportPreset): Promise<void> {
 
     // degrade transparency: pages that could not become cells got a notice
     // row on their worksheet instead of an image (a spreadsheet has none)
-    const noticePages = result.pageResults.filter((r) => r.status !== 'ok').map((r) => r.page)
+    const noticePages = result.pageResults
+      .filter((r) => r.status !== 'ok' && r.status !== 'lost')
+      .map((r) => r.page)
+    let notice: PageNotice | null = null
     if (result.scannedDocument) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalScannedMsg'),
         detail: tm('pdfXlsxLocalScannedDetail'),
-      })
+      }
     } else if (noticePages.length > 0) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfXlsxLocalSkippedMsg'),
         detail: tm('pdfXlsxLocalSkippedDetail', { pages: noticePages.join(', ') }),
-      })
+      }
     }
+    notice = withLostPages(notice, result.pageResults, tm)
+    if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
+    driveService?.documents.written(tab.webContents.id, picked.filePath)
     openMadeDocument(picked.filePath)
   } catch (err) {
     if (host && !host.isDestroyed()) {
@@ -11705,10 +12019,12 @@ const markdownImportDeps: MarkdownImportDeps = {
       ...(typeof reason === 'string' ? { reason } : {}),
     }
   },
-  openCopy: (path, title) => {
+  openCopy: (path, title, source) => {
     if (!tabManager) return null
     const tabId = tabManager.openHwpTab(path, { untitledCopy: { title } })
-    return tabManager.webContentsForTab(tabId) ?? null
+    const contents = tabManager.webContentsForTab(tabId) ?? null
+    if (contents) driveService?.documents.madeOf(contents, [source])
+    return contents
   },
   queueHandoff: (contents, handoff) => queueSkillHandoffFor(contents, handoff),
   newId: () => randomUUID(),
@@ -11731,6 +12047,7 @@ function openPdfCopyAsHwp(pdfPath: string): void {
     throw err
   }
   const contents = tabManager.webContentsForTab(tabId)
+  if (contents) driveService?.documents.madeOf(contents, [pdfPath])
   if (contents) contents.once('destroyed', () => rmSync(dir, { recursive: true, force: true }))
   else rmSync(dir, { recursive: true, force: true })
 }
@@ -11909,6 +12226,7 @@ watchAiFeatures({
   choice: editorChoice,
   turnedOff: () => {
     closeAgentWindow()
+    projectWork.aiOff()
     stopAiBackgroundWork()
   },
   turnedOn: resumeAiBackgroundWork,
@@ -12083,6 +12401,7 @@ const templateTabs = createTemplateTabs({
   // a skill template's copy follows the project of the panel that asked (spec 6)
   copyOpenedFor: (contents, openerId) =>
     followOpenerProject(contents, { kind: 'window', webContentsId: openerId }),
+  previewOpenedFor: (contents, ownerId) => driveService?.documents.copyOf(contents, ownerId),
   // "Open a new document from the template" in a document with content: the
   // asking tab's file goes along only when it is saved without unsaved changes
   // (docs/security.md "저장하지 않은 파일은 읽지 않는다")
@@ -12228,8 +12547,9 @@ app.whenReady().then(async () => {
     diagram: join(DIAGRAM_OUT, 'renderer'),
     whiteboard: join(WHITEBOARD_OUT, 'renderer'),
     image: join(IMAGE_OUT, 'renderer'),
-    // the manual shares the shell's own renderer bundle (help mode)
+    // the manual and a project's tab share the shell's own renderer bundle (help and project mode)
     help: join(__dirname, '../renderer'),
+    project: join(__dirname, '../renderer'),
   })
   // the open books' pictures, styles and fonts (only entries of a book a tab has open)
   registerEpubAssetProtocol()
@@ -12346,13 +12666,16 @@ app.whenReady().then(async () => {
         (open) => resolve(open).toLowerCase() === resolve(path).toLowerCase(),
       ),
     parse: (path) => parseFileToText(path),
-    freeAi: () => freeAiInUse(readStoredAiSettings()),
-    solarFreeTrains: () => {
-      const settings = readStoredAiSettings()
+    freeAi: (window) => freeAiInUse(aiSettingsAsked(window)),
+    solarFreeTrains: (window) => {
+      const settings = aiSettingsAsked(window)
       return settings.provider === FREE_PARTNER_ID && solarFreeTrains(settings)
     },
     documentOf: (id) =>
       (tabManager?.describeWebContents(id) ?? detachedDocumentFor(id))?.filePath ?? null,
+    madeFromDrive: (path) => projectWork.isFromDrive(path),
+    markFile: (path) => projectWork.markFromDrive(path),
+    taskHoldsDrive: (taskId) => projectWork.taskHoldsDrive(taskId),
   })
   // The person's own MCP servers: one connection per server for every window;
   // Settings changes them through a channel only the shell window may use.
@@ -12493,6 +12816,7 @@ app.whenReady().then(async () => {
   configurePdfToolsWindow({
     parentWindow: () => shellWindow,
     lang: () => currentLang(),
+    pageNotes: (format, value) => pageNotes(format, value, tm),
     theme: () => currentTheme(),
     openResult: (path) => {
       revealShellWindow()
@@ -12542,12 +12866,13 @@ app.whenReady().then(async () => {
       revealShellWindow()
       openDocumentPath(filePath)
     },
+    mayPreview: isFileOfProjectTab,
     showShellWindow: () => {
       revealShellWindow()
     },
     quitApp: () => {
       // the icon is the way back to a window that a recording only hid
-      if (!voiceIsBusy()) stopQuickLookRuntime()
+      if (!voiceIsBusy() && projectWork.remaining() === 0) stopQuickLookRuntime()
       app.quit()
     },
     filePanelLayout: () => {
@@ -12570,13 +12895,14 @@ app.whenReady().then(async () => {
     parentWindow: () => shellWindow,
     lang: () => currentLang(),
     theme: () => currentTheme(),
+    mayOpenFrom: isFileOfProjectTab,
     // the new tab follows the project of the window the create window was opened from (spec 6)
     openTargetTab: (handoff, opener) => {
       revealShellWindow()
       const manager = ensureTabManager()
       const contents = manager.webContentsForTab(manager.openGenerateTargetTab(handoff))
       if (contents) {
-        driveService?.trackMaterials(
+        driveService?.documents.madeOf(
           contents,
           handoff.materials.map((material) => material.path),
         )
@@ -12598,7 +12924,7 @@ app.whenReady().then(async () => {
       const manager = ensureTabManager()
       const contents = manager.webContentsForTab(manager.openConversionResult(doc))
       if (contents) {
-        driveService?.trackMaterials(contents, doc.sources)
+        driveService?.documents.madeOf(contents, doc.sources)
         followOpenerProject(contents, opener)
       }
     },
@@ -12649,6 +12975,8 @@ app.whenReady().then(async () => {
     menuKind: () => linkMenuKind(),
     applyMenu: (kind) => applyMenuFor(kind),
   })
+  projectBundles.start()
+  projectWork.start()
   configureMcpRuntime({
     version: app.getVersion(),
     defaultSaveDir: () => defaultSaveDir(),
@@ -12851,9 +13179,7 @@ app.whenReady().then(async () => {
       reveal: revealShellWindow,
       manager: () => tabManager,
       fileSaved: (contents, path) => {
-        tabManager?.setTabFileFor(contents.id, path)
-        detachedSetFileFor(contents.id, path)
-        recordRecentFile(path)
+        documentSaved(contents, path)
         pendingDirByWc.delete(contents.id)
       },
       titleChanged: (contents, title) => {
@@ -12872,9 +13198,13 @@ app.whenReady().then(async () => {
       },
       isOpen: isDocumentOpen,
       openDocument: (path) => void openMadeDocument(path),
-      writeNewDocument: async (contents, fileName, bytes) =>
-        (await writeProjectNewDocument(contents.id, fileName, bytes)) ??
-        writeInDefaultSaveFolder(fileName, bytes),
+      writeNewDocument: async (contents, fileName, bytes) => {
+        const path =
+          (await writeProjectNewDocument(contents.id, fileName, bytes)) ??
+          (await writeInDefaultSaveFolder(fileName, bytes))
+        driveService?.documents.madeByAi(contents.id, path)
+        return path
+      },
       trayIcon: () => {
         try {
           return menuIcons().home
@@ -12912,7 +13242,9 @@ app.whenReady().then(async () => {
     },
     documentOf: (wc) => {
       const doc = tabManager?.describeWebContents(wc.id) ?? detachedDocumentFor(wc.id)
-      return doc && doc.kind !== 'home' && doc.kind !== 'help' ? doc : null
+      return doc && doc.kind !== 'home' && doc.kind !== 'help' && doc.kind !== 'project'
+        ? doc
+        : null
     },
     parentWindow: (wc) => detachedWindowForWebContents(wc.id) ?? shellWindow,
     closeDocument: (wc) => {
@@ -12932,11 +13264,12 @@ app.whenReady().then(async () => {
       return crashedUntitledCopy({ ...doc, ...(id ? { id } : {}) }, wc)
     },
     reopenUntitled: (doc, copy) => {
-      if (doc.kind === 'home' || doc.kind === 'help' || doc.kind === 'video') return
+      const { kind } = doc as { kind: TabKind }
+      if (!isDocumentTabKind(kind)) return
       revealShellWindow()
       reopenUntitledCopy(
         ensureTabManager(),
-        doc.kind as DocumentTabKind,
+        kind,
         doc.title,
         copy as RecoveryUntitledIdentity,
         restoredTabDeps,
@@ -12986,7 +13319,11 @@ app.whenReady().then(async () => {
     openLaunchPaths,
     restoreSplitMemoryOrHome,
     afterSheetsOpen: restoredTabDeps.afterSheetsOpen,
-    sessionChanged: noteLiveSession,
+    sessionChanged: () => {
+      noteLiveSession()
+      // the record names a restored project by its id only
+      void projectWorkspace.refreshTitles()
+    },
     reopenedByInstaller: reopenedByInstaller(),
     // restored tabs of turned-off editors ask before the strip is rebuilt (spec 7.5)
     askRestore: (tabs, { fromList }) =>
@@ -13041,6 +13378,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', (event) => {
+  if (workHoldsQuit()) return event.preventDefault()
   if (recordingHoldsQuit()) return event.preventDefault()
   // "Restart & Install": the tabs as they are now come back after the update,
   // whatever the closing windows report on the way out
@@ -13081,6 +13419,8 @@ function releaseAppResources(): void {
     // the settings file is not writable now; the list order is only a convenience
   }
   fileIndexer?.stop()
+  projectWork.close()
+  projectBundles.close()
   stopParseSidecar()
   fileIndexStore?.close()
   for (const watcher of folderWatchers.values()) watcher.close()
@@ -13088,7 +13428,7 @@ function releaseAppResources(): void {
   // a second instance that lost the lock quits too; it must not delete the running editor's list
   if (ownsOpenDocumentsRegistry) clearOpenDocuments(OPEN_DOCUMENTS_PATH())
   stopAgentSessions()
-  void closeAllAntigravityPanelSessions()
+  void closeAcpPanelSessions()
   driveService?.stop()
   void mcpHub?.stopAll()
   stopQuickLookRuntime()
@@ -13107,6 +13447,8 @@ function releaseAppResources(): void {
 // the app. A process killed outright runs nothing: the next start cleans up.
 process.on('exit', () => {
   fileIndexer?.stop()
+  projectWork.close()
+  projectBundles.close()
   stopParseSidecar()
   cleanupPdfToolsOnQuit()
   stopGosuBuilds()

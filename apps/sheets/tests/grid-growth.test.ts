@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { CommandType, ICommandService, IUndoRedoService, LogLevel, Univer } from '@univerjs/core'
+import {
+  CommandType,
+  ICommandService,
+  IUndoRedoService,
+  IUniverInstanceService,
+  LocaleType,
+  LogLevel,
+  Univer,
+} from '@univerjs/core'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
 import '@univerjs/sheets/facade'
 import { FUniver } from '@univerjs/core/lib/facade'
@@ -179,7 +187,11 @@ const SHEET_ID = 'grid-growth-undo-sheet'
 const BLANK_SHEET_SIZE = { rowCount: 1000, columnCount: 26 }
 
 function bootBlankWorkbook() {
-  const univer = new Univer({ logLevel: LogLevel.SILENT })
+  const univer = new Univer({
+    logLevel: LogLevel.SILENT,
+    locale: LocaleType.EN_US,
+    locales: {},
+  })
   univer.registerPlugin(UniverSheetsPlugin)
   const univerAPI = FUniver.newAPI(univer)
   univerAPI.createWorkbook({
@@ -278,6 +290,39 @@ describe('grid growth and the undo stack', () => {
     } finally {
       dispose()
       vi.useRealTimers()
+    }
+  })
+
+  it('holds the selection that deleted lines leave past the last one', async () => {
+    const { univer, univerAPI, commandService, undoRedoService, worksheet } = bootBlankWorkbook()
+    const dispose = installGridGrowth({ univer, univerAPI } as unknown as UniverRuntime)
+    try {
+      univer.__getInjector().get(IUniverInstanceService).focusUnit(UNIT_ID)
+      const target = { unitId: UNIT_ID, subUnitId: SHEET_ID }
+      worksheet.getRange('A950').setValue('last')
+      worksheet.setActiveRange(worksheet.getRange('A100:C900'))
+      await commandService.executeCommand('sheet.command.remove-row', {
+        ...target,
+        range: { startRow: 99, endRow: 899, startColumn: 0, endColumn: 25 },
+      })
+      expect(univerAPI.getActiveWorkbook()!.getActiveRange()?.getRow()).toBe(99)
+      expect(worksheet.getMaxRows()).toBe(900)
+      expect(worksheet.getRange('A149').getValue()).toBe('last')
+      expect(undoStackLength(undoRedoService)).toBe(2)
+
+      await commandService.executeCommand('sheet.command.remove-col', {
+        ...target,
+        range: { startRow: 0, endRow: 899, startColumn: 1, endColumn: 25 },
+      })
+      expect(univerAPI.getActiveWorkbook()!.getActiveRange()).not.toBeNull()
+      expect(worksheet.getMaxColumns()).toBeGreaterThanOrEqual(3)
+
+      await univerAPI.undo()
+      await univerAPI.undo()
+      expect(worksheet.getRange('A950').getValue()).toBe('last')
+      expect(worksheet.getRange('A149').getValue()).toBeNull()
+    } finally {
+      dispose()
     }
   })
 

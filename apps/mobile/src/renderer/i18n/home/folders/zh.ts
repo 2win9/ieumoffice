@@ -11,6 +11,7 @@ export const zh = {
   homeFolderLostMissing: '找不到此文件夹。如果已移动或删除，请重新关联。',
   homeFolderLost: '无法访问该文件夹。请重新关联文件夹。',
   homeFolderMenu: '{name} 菜单',
+  homeFolderRenameHint: '只更改在应用中显示的名称。设备上的文件夹仍叫“{name}”。',
   homeFolderRemove: '移除',
   homeFolderRemoveTitle: '要移除“{name}”文件夹吗？',
   homeFolderRemoveBody:

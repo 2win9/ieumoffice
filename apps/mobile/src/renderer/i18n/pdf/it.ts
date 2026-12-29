@@ -16,6 +16,17 @@ import { it as inkLasso } from './parts/inkLasso/it'
 import { it as inkText } from './parts/inkText/it'
 import { it as inkZoom } from './parts/inkZoom/it'
 import { it as inkPages } from './parts/inkPages/it'
+import { it as ocr } from './parts/ocr/it'
+import { it as look } from './parts/look/it'
+import { it as marks } from './parts/marks/it'
+import { it as flow } from './parts/flow/it'
+import { it as aloud } from './parts/aloud/it'
+import { it as convert } from './parts/convert/it'
+import { it as pens } from './parts/pens/it'
+import { it as tape } from './parts/tape/it'
+import { it as picture } from './parts/picture/it'
+import { it as record } from './parts/record/it'
+import { it as words } from './parts/words/it'
 
 // Each feature of track T2 fills its own part under ./parts; this file only joins them.
 export const it = {
@@ -36,4 +47,15 @@ export const it = {
   ...inkText,
   ...inkZoom,
   ...inkPages,
+  ...ocr,
+  ...look,
+  ...marks,
+  ...flow,
+  ...aloud,
+  ...convert,
+  ...pens,
+  ...tape,
+  ...picture,
+  ...record,
+  ...words,
 } as const satisfies Record<keyof typeof zh, string>

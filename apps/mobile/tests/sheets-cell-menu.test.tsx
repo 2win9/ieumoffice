@@ -49,13 +49,13 @@ import {
 import { LONG_PRESS_MS, TAP_SLOP_PX } from '../src/renderer/editors/sheets/grid/gestureJudge'
 import {
   CELL_MENU_COMMANDS,
-  isCellInSelection,
   runCellMenuAction,
   selectCellForMenu,
   selectionA1Label,
   type CellMenuAction,
 } from '../src/renderer/editors/sheets/grid/cellMenu'
 import { CellMenuSheet } from '../src/renderer/editors/sheets/grid/CellMenuSheet'
+import { isCellInSelection } from '../src/renderer/editors/sheets/grid/cellSelection'
 import type { MobileGrid } from '../src/renderer/editors/sheets/grid/mobileGrid'
 
 const mounts: Array<{ div: HTMLElement; root: Root }> = []
@@ -291,6 +291,13 @@ describe('cell menu selection and commands', () => {
     expect(sel?.primary?.isMerged).toBe(true)
     expect(sel?.primary?.startRow).toBe(1)
     expect(sel?.primary?.endRow).toBe(2)
+  })
+
+  it('sends a paste with params: Univer reads their value before anything else and throws without', async () => {
+    const { grid, recordedCommands } = bootHeadless()
+    await runCellMenuAction(grid, 'paste')
+    const paste = recordedCommands.find((entry) => entry.id === CELL_MENU_COMMANDS.paste)
+    expect(paste?.params).toEqual({})
   })
 
   it('dispatches the exact PC Univer commands for clipboard, paste special, clear, and 4-way shift', async () => {

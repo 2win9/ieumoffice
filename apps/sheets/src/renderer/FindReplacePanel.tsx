@@ -24,6 +24,7 @@ import {
   pushHistory,
   REPLACE_HISTORY_KEY,
 } from './find-replace-session'
+import { fileSearches$ } from './lazy-find'
 
 /// Excel caps its own list around the tens of thousands; 500 keeps the DOM
 /// light while the footer still reports the real total.
@@ -119,6 +120,7 @@ export function FindReplacePanel({
   const state = useFindReplaceState(service)
   const currentMatch = useObservableValue(service.currentMatch$, null)
   const replaceables = useObservableValue(service.replaceables$, [])
+  const searchesFile = useObservableValue(fileSearches$, 0) > 0
 
   const [showResults, setShowResults] = useState(false)
   const [replaceReport, setReplaceReport] = useState<IReplaceAllResult | null>(null)
@@ -315,7 +317,7 @@ export function FindReplacePanel({
           count: String(state.matchesCount),
         })
       : state.findCompleted && state.findString !== ''
-        ? t('dlgFrNoMatch')
+        ? t(searchesFile ? 'dlgFrSearching' : 'dlgFrNoMatch')
         : ''
 
   return (

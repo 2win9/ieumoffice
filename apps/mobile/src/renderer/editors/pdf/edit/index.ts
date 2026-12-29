@@ -23,6 +23,7 @@ export {
   type PdfFeatureSet,
 } from './features'
 export { pickPdfFile } from './pickPdfFile'
+export { readPendingEdits, type PendingEdits } from './recovery/pendingEdits'
 export { createRecoveryGate, type RecoveryGate } from './recoveryGate'
 export {
   assertAnnotationChoice,

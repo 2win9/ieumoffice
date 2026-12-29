@@ -14,6 +14,8 @@ export const cs = {
     'Tuto složku nelze najít. Pokud jste ji přesunuli nebo smazali, připojte ji znovu.',
   homeFolderLost: 'Ke složce nelze přistoupit. Připojte ji znovu.',
   homeFolderMenu: 'Nabídka pro {name}',
+  homeFolderRenameHint:
+    'Změní se jen název zobrazený v aplikaci. Složka v zařízení se bude dál jmenovat „{name}“.',
   homeFolderRemove: 'Odebrat',
   homeFolderRemoveTitle: 'Odebrat složku „{name}“?',
   homeFolderRemoveBody:
