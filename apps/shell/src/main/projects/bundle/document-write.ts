@@ -29,12 +29,13 @@ export type Replaced =
       denied?: true
     }
 
-/** What came of opening a written document anew */
-export interface ShownAnew {
-  /** An open tab still shows the text of before */
-  stuck: boolean
-  /** An editor's save that was already waiting wrote its own text over the new one */
-  overwritten: boolean
+export interface WrittenChange {
+  /** Of what was written */
+  hash: string
+  /** What the document held */
+  before: Uint8Array
+  /** As for `replace` */
+  isAligning?: boolean
 }
 
 /** What became of a change once the tabs were told of it */
@@ -45,6 +46,10 @@ export type Became =
   | { status: 'overwritten' }
   /** Somebody had begun to write on the text of before: the document holds that again */
   | { status: 'taken-out'; why: DocumentRefusal }
+
+/** What the person is told of one that did not last */
+export const whyNotIn = (became: Exclude<Became, { status: 'in' }>): DocumentRefusal =>
+  became.status === 'taken-out' ? became.why : 'changed-since'
 
 /** Thrown at the last look before the file is replaced */
 class NotNow extends Error {
@@ -92,7 +97,7 @@ export class DocumentWriter {
 
   /**
    * One change of a document by the app at a time, from its write to the end of its record. Only
-   * then does `showAnew` meet no text but that of an editor: another change of the app builds on
+   * then does `settle` meet no text but that of an editor: another change of the app builds on
    * this one, and would look like a save that lost it. Saves do not wait for a turn: they take
    * the write lock only, which is taken inside of the turn, never around it.
    */
@@ -152,17 +157,19 @@ export class DocumentWriter {
   ): Promise<Replaced> {
     const follow = isAligning ? await this.aligning(ask) : null
     const replaced = await this.put(ask, was, next)
-    if (replaced.written) {
-      await follow?.().catch((error: unknown) => {
-        this.deps.log('[bundle] an aligned document could not be followed', error)
-      })
-    }
+    if (replaced.written) await follow?.()
     return replaced
   }
 
+  /** What to call right after the write. Neither of the two rejects */
   private async aligning({ projectId, document }: StandingAsk) {
     try {
-      return await this.deps.aligning?.(projectId, document.relPath)
+      const follow = await this.deps.aligning?.(projectId, document.relPath)
+      return async () => {
+        await follow?.().catch((error: unknown) => {
+          this.deps.log('[bundle] an aligned document could not be followed', error)
+        })
+      }
     } catch (error) {
       this.deps.log('[bundle] nobody hears of an aligned document', error)
       return null
@@ -202,11 +209,11 @@ export class DocumentWriter {
    * It shows the text of before, and its save would lose the change without a word: the document
    * gets the bytes of before back then, as if the change had come a moment later. Never rejects.
    */
-  async settle(ask: StandingAsk, change: { hash: string; before: Uint8Array }): Promise<Became> {
+  async settle(ask: StandingAsk, change: WrittenChange): Promise<Became> {
     const { path } = ask.document
     const stuck = await this.reopen(path)
     const why = stuck ? await this.standingNow(ask) : null
-    if (why && (await this.putBack(path, change)) === 'ok') return { status: 'taken-out', why }
+    if (why && (await this.putBack(ask, change))) return { status: 'taken-out', why }
     // last: a save that came before the tab was asked, or that waited for the lock, is seen here
     const now = await this.locked(path, () => this.deps.reader.hashOf(path)).catch(() => null)
     if (now === null || now === change.hash) return { status: 'in', stuck }
@@ -225,39 +232,32 @@ export class DocumentWriter {
 
   /**
    * Puts back what the document held before the app wrote it, though somebody has it open: that
-   * one works on the text of before. 'other': by now it holds something else
+   * one works on the text of before. False when it holds something else by now, or cannot be
+   * written
    */
   private async putBack(
-    path: string,
-    { hash: was, before }: { hash: string; before: Uint8Array },
-  ): Promise<'ok' | 'other' | 'failed'> {
+    ask: StandingAsk,
+    { hash: was, before, isAligning }: WrittenChange,
+  ): Promise<boolean> {
+    const { path } = ask.document
     try {
-      await this.locked(path, () =>
-        this.deps.writeFile(path, before, async () => {
+      await this.locked(path, async () => {
+        const follow = isAligning ? await this.aligning(ask) : null
+        await this.deps.writeFile(path, before, async () => {
           const stamp = stampOf(path)
           const hash = await this.deps.reader.hashOf(path)
           if (hash !== was || stampOf(path) !== stamp) throw new NotNow('changed-since')
-        }),
-      )
+        })
+        await follow?.()
+      })
       this.deps.noteWritten(path)
-      return 'ok'
+      return true
     } catch (error) {
-      if (error instanceof NotNow) return 'other'
-      this.deps.log('[bundle] a document could not be put back', error)
-      return 'failed'
+      if (!(error instanceof NotNow)) {
+        this.deps.log('[bundle] a document could not be put back', error)
+      }
+      return false
     }
-  }
-
-  /**
-   * After the lock is let go, still inside the turn: every tab reads the file anew, before
-   * anything slow is done
-   */
-  async showAnew(path: string, hash: string): Promise<ShownAnew> {
-    const stuck = await this.reopen(path)
-    // a save that waited for the lock has had its turn once the lock is ours again
-    const now = await this.locked(path, () => this.deps.reader.hashOf(path)).catch(() => null)
-    if (now === null || now === hash) return { stuck, overwritten: false }
-    return { stuck: await this.reopen(path), overwritten: true }
   }
 
   private async reopen(path: string): Promise<boolean> {

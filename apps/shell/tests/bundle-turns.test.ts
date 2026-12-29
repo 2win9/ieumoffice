@@ -1,4 +1,4 @@
-/** Several changes of one document by the app at the same time, and an editor's save among them */
+/** Changes of one document by the app at the same time, or just as somebody begins to write in it */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -150,5 +150,105 @@ describe('an editor among two changes of the app', () => {
     world.onReopen = null
     expect(await both()).toMatchObject([{ status: 'done' }, { status: 'done' }])
     expect([times('Bring a cup.'), times('Bring a hat.')]).toEqual([1, 1])
+  })
+})
+
+describe('somebody begins to write in a tab just as the app writes the document', () => {
+  const kinds = ['an alignment', 'a place taken after all', 'a taking back', 'its undoing'] as const
+  type Kind = (typeof kinds)[number]
+  const REFUSED = (why: string) => ({ status: 'refused', why })
+  const revert = () => world.aligner.revert(PROJECT, 'sub/a.md', { force: false })
+  const aligned = async () => {
+    const result = await world.align(['sub/a.md'])
+    if (result.status !== 'ok') return result
+    const [{ refused }] = result.documents as [{ refused?: string }]
+    return refused ? REFUSED(refused) : { status: 'ok' }
+  }
+
+  /** What has to be there first; answers with the press of the button */
+  const ready: Record<Kind, () => Promise<() => Promise<unknown>>> = {
+    'an alignment': async () => {
+      await aligned()
+      await revert()
+      return aligned
+    },
+    'a place taken after all': async () => {
+      writeFileSync(path, doc(TEXT.with(1, 'Lunch is a sandwich.')))
+      await land('one', [BUFFET, CUP])
+      const [{ id }] = (await runs()) as [{ id: string }]
+      return () => world.aligner.revisions.takeLeft(PROJECT, 'sub/a.md', id, '1')
+    },
+    'a taking back': async () => {
+      await land('one', [BUFFET])
+      await aligned()
+      await revert()
+      return revert
+    },
+    'its undoing': async () => {
+      await land('one', [BUFFET])
+      await revert()
+      return () => world.aligner.undoRevert(PROJECT, 'sub/a.md', { force: false })
+    },
+  }
+  const begins = () => {
+    world.states.set(path, 'clean')
+    world.onReopen = () => {
+      world.states.set(path, 'dirty')
+      return 'stuck'
+    }
+  }
+  const saves = (own: string) => {
+    writeFileSync(path, own)
+    world.states.set(path, 'clean')
+    world.onReopen = null
+  }
+  const all = async () => ({
+    text: text(),
+    changes: await world.aligner.changes(PROJECT, 'sub/a.md'),
+    copies: world.copies(),
+    marks: await world.aligner.marksOf(path),
+  })
+
+  it.each(kinds)('%s is refused, and everything is as it was', async (kind) => {
+    const press = await ready[kind]()
+    world.states.set(path, 'clean')
+    const before = await all()
+    begins()
+    // a list that is drawn meanwhile settles nothing
+    const reopen = world.onReopen!
+    world.onReopen = async (at) => {
+      await all()
+      return reopen(at)
+    }
+    expect(await press()).toEqual(REFUSED('unsaved'))
+    world.states.set(path, 'clean')
+    expect(await all()).toEqual(before)
+    world.onReopen = null
+    expect(await press()).toEqual({ status: 'ok' })
+    expect(text()).not.toBe(before.text)
+  })
+
+  it.each(kinds)('%s did not last when that was saved at once', async (kind) => {
+    const press = await ready[kind]()
+    const mine = `${text()}\nMine.\n`
+    begins()
+    const { visibility } = world.deps
+    world.deps.visibility = (...about) => {
+      if (world.states.get(path) === 'dirty') saves(mine)
+      return visibility(...about)
+    }
+    expect(await press()).toEqual(REFUSED('changed-since'))
+    expect(text()).toBe(mine)
+  })
+
+  it('and the documents written from it hear of an alignment that is taken out again', async () => {
+    const heard: string[] = []
+    world.deps.aligning = async () => {
+      const was = text()
+      return async () => void heard.push(`${was.includes('03-13')} ${text().includes('03-13')}`)
+    }
+    begins()
+    expect(await aligned()).toEqual(REFUSED('unsaved'))
+    expect(heard).toEqual(['true false', 'false true'])
   })
 })

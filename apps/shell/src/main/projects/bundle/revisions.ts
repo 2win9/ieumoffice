@@ -5,7 +5,7 @@ import type { CannotChange, WaitsForDocument, WorkStop } from '@genoffice/projec
 import type { AlignerDeps } from './aligner'
 import { hasChanged, type Landing, type StoredLeft, type StoredRun } from './copy-records'
 import { readWithHash, type CopyStore } from './copies'
-import type { DocumentWriter, Replaced } from './document-write'
+import { whyNotIn, type DocumentWriter, type Replaced, type WrittenChange } from './document-write'
 import { extOf } from './documents'
 import { bundlePath } from './file'
 import { samePath } from '../paths'
@@ -72,8 +72,7 @@ export type Landed =
 
 type Project = { id: ProjectId; root: string }
 type Answer<T> = { answer: T }
-/** `hash`: of what was written, `before`: what there was */
-type Written = { run: StoredRun; hash: string; before: Uint8Array }
+type Written = WrittenChange & { run: StoredRun }
 /** One version of a document */
 type Version = { bytes: Uint8Array; hash: string }
 /**
@@ -375,16 +374,17 @@ export class Revisions {
   }
 
   /** After the lock was let go */
-  private async tookLeft(ask: StandingAsk, { run, hash }: Written): Promise<TakeLeftResult> {
+  private async tookLeft(ask: StandingAsk, written: Written): Promise<TakeLeftResult> {
     const { copies, marks, writer } = this.parts
     const { projectId } = ask
     const { path, relPath } = ask.document
-    const shown = await writer.showAnew(path, hash)
-    await (shown.overwritten ? copies.drop(projectId, run) : copies.finish(projectId, run))
+    const { run } = written
+    const became = await writer.settle(ask, written)
+    await (became.status === 'in' ? copies.finish(projectId, run) : copies.drop(projectId, run))
     marks.changed(path)
-    if (shown.overwritten) return { status: 'refused', why: 'changed-since' }
+    if (became.status !== 'in') return { status: 'refused', why: whyNotIn(became) }
     await followKept(this.deps, projectId, relPath, run.moved)
-    return { status: 'ok', ...(shown.stuck && { reopen: 'stuck' as const }) }
+    return { status: 'ok', ...(became.stuck && { reopen: 'stuck' as const }) }
   }
 
   /** A place that is left still, in a document that may be written now */

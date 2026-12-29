@@ -10,7 +10,7 @@ import { canonicalPath, relativeInside } from '../paths'
 import type { AlignerDeps } from './aligner'
 import { hasChanged, type StoredRun } from './copy-records'
 import { readWithHash, type CopyStore } from './copies'
-import type { DocumentWriter } from './document-write'
+import { whyNotIn, type DocumentWriter, type WrittenChange } from './document-write'
 import { bundlePath } from './file'
 import { followKept } from './kept-places'
 import type { AlignMarks } from './marks'
@@ -32,16 +32,14 @@ export interface ChangedParts {
 
 type Written =
   | { answer: RevertResult }
-  | {
-      /** Of the document as it was written */
-      hash: string
+  | (WrittenChange & {
       /** What its paragraphs were and are, as hashes */
       moved: StoredRun['moved']
       /** After the tabs opened it anew and it still is what was written */
-      lasted?: () => Promise<void>
-      /** An editor's waiting save was faster, and its text stays */
-      overwritten: () => Promise<void>
-    }
+      lasted: () => Promise<void>
+      /** The text of before is there again, by an editor's save or because one works on it */
+      lost: () => Promise<void>
+    })
 
 const refused = (why: DocumentRefusal) => ({ answer: { status: 'refused', why } as const })
 const ASK = { answer: { status: 'ask', reason: 'changed-since' } } as const
@@ -141,11 +139,13 @@ export class ChangedDocuments {
         else copies.leaveTakingBack(takenBack)
         return refused(replaced.why)
       }
-      await copies.finishTakingBack(projectId, takenBack)
       return {
         hash: run.beforeHash,
+        before: now.bytes,
+        isAligning: !run.ai,
         moved: run.moved.map(({ from, to }) => ({ from: to, to: from })),
-        overwritten: () => copies.abandonTakingBack(projectId, takenBack),
+        lasted: () => copies.finishTakingBack(projectId, takenBack),
+        lost: () => copies.abandonTakingBack(projectId, takenBack),
       }
     })
   }
@@ -174,12 +174,13 @@ export class ChangedDocuments {
         else copies.leaveUndo(takenBack)
         return refused(replaced.why)
       }
-      copies.leaveUndo(takenBack)
       return {
         hash: takenBack.hash,
+        before: now.bytes,
+        isAligning: !run.ai,
         moved: run.moved,
         lasted: () => copies.finishUndo(projectId, takenBack),
-        overwritten: () => copies.abandonUndo(projectId, takenBack),
+        lost: () => copies.abandonUndo(projectId, takenBack),
       }
     })
   }
@@ -228,12 +229,12 @@ export class ChangedDocuments {
     }
     if ('answer' in written) return written.answer
 
-    const shown = await writer.showAnew(onDisk, written.hash)
-    await (shown.overwritten ? written.overwritten() : written.lasted?.())
+    const became = await writer.settle(ask, written)
+    await (became.status === 'in' ? written.lasted() : written.lost())
     marks.changed(onDisk)
-    if (shown.overwritten) return { status: 'refused', why: 'changed-since' }
+    if (became.status !== 'in') return { status: 'refused', why: whyNotIn(became) }
     await followKept(this.deps, projectId, relPath, written.moved)
-    return { status: 'ok', ...(shown.stuck ? { reopen: 'stuck' as const } : {}) }
+    return { status: 'ok', ...(became.stuck ? { reopen: 'stuck' as const } : {}) }
   }
 
   /** The document as it is, when it may be written. `known`: the hash it has when nobody edited it */
