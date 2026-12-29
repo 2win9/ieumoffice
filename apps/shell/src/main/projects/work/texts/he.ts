@@ -26,11 +26,11 @@ export const he: WorkTexts = {
     reflectMany: 'שילוב השינויים מקובצי המקור: {count}',
   },
   shell: {
-    closingMessage: 'ה-AI עדיין כותב מסמכים.',
+    closingMessage: 'יש מסמכים שעדיין לא מוכנים.',
     closingDetail:
       'מסמכים שנותרו: {count}. אם תסגרו עכשיו הם ייעצרו, ותוכלו להמשיך אותם בפעם הבאה שתפתחו את האפליקציה.',
     stopAndClose: 'לעצור ולסגור',
-    keepWriting: 'להמשיך לכתוב',
+    keepWriting: 'להמשיך לעבוד',
     notifyAsking: 'יש שאלות לגבי {name}.',
     notifyStopped: 'נעצרו: {names}',
     notifyFinished: 'כל המסמכים החדשים מוכנים: {names}',

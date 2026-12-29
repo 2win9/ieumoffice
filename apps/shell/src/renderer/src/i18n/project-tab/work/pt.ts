@@ -12,7 +12,7 @@ export const pt = {
   takenOff: '{count, plural, one {# documento removido} other {# documentos removidos}}.',
   putBack: 'Colocar todos de volta',
   startsNow: 'Começa agora',
-  startsBehind: 'Começa depois do que está sendo escrito',
+  startsBehind: 'Começa depois dos documentos em andamento',
   startsNth: 'Número {place} na fila',
   startsAfter: 'Depois de {names}',
   answersAfter: 'Quando os documentos estiverem prontos, a IA escreverá mais uma resposta.',
@@ -30,8 +30,7 @@ export const pt = {
   checking: 'Verificando a conexão com a IA…',
   notConnected: 'Conecte uma IA primeiro. O painel de IA mostra como.',
   noticeDue: 'Leia primeiro o aviso no painel de IA.',
-  noTools:
-    'O modelo de IA escolhido não consegue criar documentos. Escolha outra IA em Configurações.',
+  noTools: 'O modelo de IA escolhido não consegue fazer isso. Escolha outra IA em Configurações.',
   aiIsOff: 'A IA está desativada.',
   planGone: 'Este plano não existe mais.',
   documentGone: 'Este documento não está mais na lista.',
@@ -75,7 +74,7 @@ export const pt = {
   waitsTurn: 'Começa depois de {name}',
   waitsAfter: 'Começa quando {name} estiver pronto',
   waitsMemory: 'Em espera porque falta memória no PC',
-  waitsConnection: 'Espera a sua vez: esta conexão escreve um documento de cada vez',
+  waitsConnection: 'Espera a sua vez: esta conexão trabalha em um documento de cada vez',
   waitsSoon: 'Começa em breve',
   stepThinking: 'Preparando-se',
   stepReading: 'Lendo {file}',
@@ -92,8 +91,8 @@ export const pt = {
   stopDrive: 'Ele tem conteúdo do Google Drive, que não é enviado por esta conexão',
   stopLimit: 'O limite da IA foi atingido',
   stopConnection: 'A conexão com a IA está bloqueada',
-  stopNoDocument: 'A IA terminou sem escrever o documento',
-  stopBuild: 'Não foi possível criar o arquivo',
+  stopNoDocument: 'A IA terminou sem concluir o documento',
+  stopBuild: 'Não foi possível criar ou alterar o arquivo',
   stopModel: 'Não foi possível usar as respostas da IA',
 
   stopGone: 'O documento não existe mais ou foi movido fora do aplicativo',
@@ -120,8 +119,7 @@ export const pt = {
   madeFrom: 'Feito a partir de: {names}',
   madeFromMore: 'Feito a partir de: {names} e mais {count}',
 
-  questionLead:
-    'Ao escrever este documento, a IA encontrou informações que não estão em nenhum dos arquivos.',
+  questionLead: 'Este documento precisa de informações que não estão em nenhum dos arquivos.',
   questionBlank: 'O que você deixar sem resposta fica em branco no documento.',
   questionSend: 'Responder e continuar',
   questionGone: 'Não é mais possível responder a estas perguntas.',

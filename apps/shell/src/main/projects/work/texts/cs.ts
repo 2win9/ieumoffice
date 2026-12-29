@@ -29,11 +29,11 @@ export const cs: WorkTexts = {
     reflectMany: 'Promítnout změny ze zdrojových souborů: {count}',
   },
   shell: {
-    closingMessage: 'AI ještě píše dokumenty.',
+    closingMessage: 'Některé dokumenty ještě nejsou hotové.',
     closingDetail:
       'Zbývající dokumenty: {count}. Když teď aplikaci zavřete, zastaví se. Pokračovat v nich můžete po dalším otevření aplikace.',
     stopAndClose: 'Zastavit a zavřít',
-    keepWriting: 'Psát dál',
+    keepWriting: 'Pokračovat v práci',
     notifyAsking: 'K dokumentu „{name}“ jsou otázky.',
     notifyStopped: 'Zastaveno: {names}',
     notifyFinished: 'Všechny nové dokumenty jsou hotové: {names}',

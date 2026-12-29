@@ -27,11 +27,11 @@ export const th: WorkTexts = {
     reflectMany: 'ปรับตามสิ่งที่เปลี่ยนในไฟล์ต้นทาง: {count}',
   },
   shell: {
-    closingMessage: 'AI ยังเขียนเอกสารอยู่',
+    closingMessage: 'ยังมีเอกสารที่ทำไม่เสร็จ',
     closingDetail:
-      'เหลือเอกสารอีก {count} ฉบับ ถ้าปิดตอนนี้ การเขียนจะหยุด และทำต่อได้เมื่อเปิดแอปครั้งถัดไป',
+      'เหลือเอกสารอีก {count} ฉบับ ถ้าปิดตอนนี้ งานจะหยุด และทำต่อได้เมื่อเปิดแอปครั้งถัดไป',
     stopAndClose: 'หยุดแล้วปิด',
-    keepWriting: 'เขียนต่อ',
+    keepWriting: 'ทำงานต่อ',
     notifyAsking: 'มีคำถามเกี่ยวกับ {name}',
     notifyStopped: 'หยุดแล้ว: {names}',
     notifyFinished: 'สร้างเอกสารใหม่ครบแล้ว: {names}',

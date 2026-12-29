@@ -31,11 +31,11 @@ export const de: WorkTexts = {
     reflectMany: 'Änderungen aus den Quelldateien übernehmen: {count}',
   },
   shell: {
-    closingMessage: 'Die KI schreibt noch an Dokumenten.',
+    closingMessage: 'Einige Dokumente sind noch nicht fertig.',
     closingDetail:
       'Noch offene Dokumente: {count}. Wenn Sie jetzt schließen, werden sie angehalten. Beim nächsten Öffnen der App können Sie sie fortsetzen.',
     stopAndClose: 'Anhalten und schließen',
-    keepWriting: 'Weiterschreiben',
+    keepWriting: 'Weiterarbeiten',
     notifyAsking: 'Es gibt Fragen zu „{name}“.',
     notifyStopped: 'Angehalten: {names}',
     notifyFinished: 'Alle neuen Dokumente sind fertig: {names}',

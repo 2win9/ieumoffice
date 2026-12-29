@@ -29,11 +29,11 @@ export const pt: WorkTexts = {
     reflectMany: 'Incorporar as alterações dos arquivos de origem: {count}',
   },
   shell: {
-    closingMessage: 'A IA ainda está escrevendo documentos.',
+    closingMessage: 'Alguns documentos ainda não estão prontos.',
     closingDetail:
       'Documentos restantes: {count}. Se você fechar agora, eles param, e você poderá retomá-los na próxima vez que abrir o aplicativo.',
     stopAndClose: 'Parar e fechar',
-    keepWriting: 'Continuar escrevendo',
+    keepWriting: 'Continuar trabalhando',
     notifyAsking: 'Há perguntas sobre {name}.',
     notifyStopped: 'Parou: {names}',
     notifyFinished: 'Todos os documentos novos estão prontos: {names}',

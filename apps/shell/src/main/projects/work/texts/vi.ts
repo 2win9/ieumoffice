@@ -27,11 +27,11 @@ export const vi: WorkTexts = {
     reflectMany: 'Cập nhật theo thay đổi trong các tệp nguồn: {count}',
   },
   shell: {
-    closingMessage: 'AI vẫn đang viết tài liệu.',
+    closingMessage: 'Một số tài liệu chưa xong.',
     closingDetail:
-      'Còn {count} tài liệu. Nếu đóng bây giờ, việc viết sẽ dừng lại và bạn có thể tiếp tục vào lần mở ứng dụng sau.',
+      'Còn {count} tài liệu. Nếu đóng bây giờ, việc này sẽ dừng lại và bạn có thể tiếp tục vào lần mở ứng dụng sau.',
     stopAndClose: 'Dừng và đóng',
-    keepWriting: 'Viết tiếp',
+    keepWriting: 'Tiếp tục làm',
     notifyAsking: 'Có câu hỏi về {name}.',
     notifyStopped: 'Đã dừng: {names}',
     notifyFinished: 'Đã tạo xong tất cả tài liệu mới: {names}',

@@ -28,11 +28,11 @@ export const ru: WorkTexts = {
     reflectMany: 'Учесть изменения в исходных файлах: {count}',
   },
   shell: {
-    closingMessage: 'ИИ ещё пишет документы.',
+    closingMessage: 'Некоторые документы ещё не готовы.',
     closingDetail:
       'Осталось документов: {count}. Если закрыть сейчас, работа над ними остановится. Продолжить можно, когда вы снова откроете приложение.',
     stopAndClose: 'Остановить и закрыть',
-    keepWriting: 'Писать дальше',
+    keepWriting: 'Продолжить работу',
     notifyAsking: 'Есть вопросы по документу «{name}».',
     notifyStopped: 'Остановлено: {names}',
     notifyFinished: 'Все новые документы готовы: {names}',

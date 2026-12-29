@@ -29,11 +29,11 @@ export const hi: WorkTexts = {
     reflectMany: 'स्रोत फ़ाइलों में हुए बदलाव शामिल करें: {count}',
   },
   shell: {
-    closingMessage: 'AI अभी दस्तावेज़ लिख रहा है।',
+    closingMessage: 'कुछ दस्तावेज़ अभी पूरे नहीं हुए हैं।',
     closingDetail:
       'बाकी दस्तावेज़: {count}। अभी बंद करने पर इनका काम रुक जाएगा, और अगली बार ऐप खोलने पर आप इसे जारी रख सकते हैं।',
     stopAndClose: 'रोकें और बंद करें',
-    keepWriting: 'लिखना जारी रखें',
+    keepWriting: 'काम जारी रखें',
     notifyAsking: '{name} के बारे में सवाल हैं।',
     notifyStopped: 'रुके हुए: {names}',
     notifyFinished: 'सभी नए दस्तावेज़ तैयार हैं: {names}',

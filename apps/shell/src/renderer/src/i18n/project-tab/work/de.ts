@@ -12,7 +12,7 @@ export const de = {
   takenOff: '{count, plural, one {# Dokument} other {# Dokumente}} weggelassen.',
   putBack: 'Alle zurückholen',
   startsNow: 'Startet sofort',
-  startsBehind: 'Startet nach dem, was gerade geschrieben wird',
+  startsBehind: 'Startet nach den Dokumenten, die gerade in Arbeit sind',
   startsNth: 'Platz {place} in der Reihe',
   startsAfter: 'Nach {names}',
   answersAfter: 'Sind die Dokumente fertig, schreibt die KI noch eine Antwort.',
@@ -31,8 +31,7 @@ export const de = {
   checking: 'Die KI-Verbindung wird geprüft…',
   notConnected: 'Verbinden Sie zuerst eine KI. Wie das geht, steht im KI-Bereich.',
   noticeDue: 'Lesen Sie zuerst den Hinweis im KI-Bereich.',
-  noTools:
-    'Das gewählte KI-Modell kann keine Dokumente erstellen. Wählen Sie in den Einstellungen eine andere KI.',
+  noTools: 'Das gewählte KI-Modell kann das nicht. Wählen Sie in den Einstellungen eine andere KI.',
   aiIsOff: 'Die KI ist ausgeschaltet.',
   planGone: 'Diesen Plan gibt es nicht mehr.',
   documentGone: 'Dieses Dokument ist nicht mehr in der Liste.',
@@ -78,7 +77,7 @@ export const de = {
   waitsAfter: 'Startet, sobald „{name}“ fertig ist',
   waitsMemory: 'Wartet, weil der Arbeitsspeicher des PCs knapp ist',
   waitsConnection:
-    'Wartet, bis es an der Reihe ist: Diese Verbindung schreibt immer nur ein Dokument auf einmal',
+    'Wartet, bis es an der Reihe ist: Diese Verbindung bearbeitet immer nur ein Dokument auf einmal',
   waitsSoon: 'Startet gleich',
   stepThinking: 'Wird vorbereitet',
   stepReading: 'Liest {file}',
@@ -95,8 +94,8 @@ export const de = {
   stopDrive: 'Enthält Inhalte aus Google Drive, die diese Verbindung nicht bekommt',
   stopLimit: 'Das Limit der KI ist erreicht',
   stopConnection: 'Mit dieser KI-Verbindung geht es nicht weiter',
-  stopNoDocument: 'Die KI hat aufgehört, ohne das Dokument zu schreiben',
-  stopBuild: 'Daraus ließ sich keine Datei erstellen',
+  stopNoDocument: 'Die KI hat aufgehört, ohne das Dokument fertigzustellen',
+  stopBuild: 'Die Datei ließ sich nicht erstellen oder ändern',
   stopModel: 'Die Antworten der KI waren nicht verwendbar',
 
   stopGone: 'Das Dokument ist nicht mehr da oder wurde außerhalb der App verschoben',
@@ -123,8 +122,7 @@ export const de = {
   madeFrom: 'Erstellt aus: {names}',
   madeFromMore: 'Erstellt aus: {names} und {count} weiteren',
 
-  questionLead:
-    'Beim Schreiben dieses Dokuments fehlten der KI Angaben, die in keiner der Dateien stehen.',
+  questionLead: 'Für dieses Dokument fehlen Angaben, die in keiner der Dateien stehen.',
   questionBlank: 'Was Sie offen lassen, bleibt im Dokument leer.',
   questionSend: 'Antworten und fortsetzen',
   questionGone: 'Diese Fragen lassen sich nicht mehr beantworten.',

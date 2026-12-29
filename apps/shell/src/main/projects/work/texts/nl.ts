@@ -30,11 +30,11 @@ export const nl: WorkTexts = {
     reflectMany: 'Wijzigingen uit de bronbestanden overnemen: {count}',
   },
   shell: {
-    closingMessage: 'De AI schrijft nog documenten.',
+    closingMessage: 'Sommige documenten zijn nog niet klaar.',
     closingDetail:
       'Documenten over: {count}. Als je nu sluit, stoppen ze. De volgende keer dat je de app opent, kun je ze hervatten.',
     stopAndClose: 'Stoppen en sluiten',
-    keepWriting: 'Doorgaan met schrijven',
+    keepWriting: 'Doorgaan met werken',
     notifyAsking: 'Er zijn vragen over {name}.',
     notifyStopped: 'Gestopt: {names}',
     notifyFinished: 'Alle nieuwe documenten zijn gemaakt: {names}',

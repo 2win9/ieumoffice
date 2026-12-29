@@ -30,11 +30,11 @@ export const en = {
     reflectMany: 'Bring in what changed in the files it was written from: {count}',
   },
   shell: {
-    closingMessage: 'The AI is still writing documents.',
+    closingMessage: 'Some documents are not finished yet.',
     closingDetail:
       'Documents left: {count}. If you close now, they stop, and you can go on with them the next time you open the app.',
     stopAndClose: 'Stop and close',
-    keepWriting: 'Keep writing',
+    keepWriting: 'Keep working',
     notifyAsking: 'There are questions about {name}.',
     notifyStopped: 'Stopped: {names}',
     notifyFinished: 'All new documents are made: {names}',

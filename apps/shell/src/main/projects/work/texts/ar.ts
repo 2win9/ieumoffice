@@ -27,11 +27,11 @@ export const ar: WorkTexts = {
     reflectMany: 'إدراج التغييرات من الملفات المصدر: {count}',
   },
   shell: {
-    closingMessage: 'ما زال الذكاء الاصطناعي يكتب المستندات.',
+    closingMessage: 'بعض المستندات لم تكتمل بعد.',
     closingDetail:
       'المستندات المتبقية: {count}. إذا أغلقت التطبيق الآن فستتوقف، ويمكنك متابعتها عندما تفتحه في المرة القادمة.',
     stopAndClose: 'إيقاف وإغلاق',
-    keepWriting: 'مواصلة الكتابة',
+    keepWriting: 'مواصلة العمل',
     notifyAsking: 'توجد أسئلة عن {name}.',
     notifyStopped: 'توقف: {names}',
     notifyFinished: 'اكتملت كل المستندات الجديدة: {names}',

@@ -28,11 +28,11 @@ export const tr: WorkTexts = {
     reflectMany: 'Kaynak dosyalardaki değişiklikleri yansıt: {count}',
   },
   shell: {
-    closingMessage: 'AI hâlâ belge yazıyor.',
+    closingMessage: 'Bazı belgeler henüz tamamlanmadı.',
     closingDetail:
-      'Kalan belge: {count}. Şimdi kapatırsanız yazma durur. Uygulamayı bir sonraki açışınızda kaldığı yerden devam edebilirsiniz.',
+      'Kalan belge: {count}. Şimdi kapatırsanız çalışma durur. Uygulamayı bir sonraki açışınızda kaldığı yerden devam edebilirsiniz.',
     stopAndClose: 'Durdur ve kapat',
-    keepWriting: 'Yazmaya devam et',
+    keepWriting: 'Çalışmaya devam et',
     notifyAsking: '“{name}” hakkında sorular var.',
     notifyStopped: 'Duran belgeler: {names}',
     notifyFinished: 'Yeni belgelerin tümü hazır: {names}',
