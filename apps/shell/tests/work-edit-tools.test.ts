@@ -73,7 +73,7 @@ describe('the lines', () => {
   })
   const none = new Map<number, string>()
   const shown = (lines: readonly ViewLine[], part: ReadPart = {}, notes = none) => {
-    const answer = readLines(lines, part, notes)
+    const answer = readLines({ hash: 'h', lines }, part, notes)
     return 'text' in answer ? answer.text : `problem: ${answer.problem}`
   }
   const numbers = (text: string) => [...text.matchAll(/^(\d+)\| /gm)].map(([, at]) => Number(at))

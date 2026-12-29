@@ -16,7 +16,7 @@ export interface Command {
   /** A file of this conversion's own folder */
   path(name: string): string
   /** Rejects with `CommandFailed` */
-  run(args: string[]): Promise<CliJsonOk>
+  run(args: string[], timeoutMs?: number): Promise<CliJsonOk>
 }
 
 /**
@@ -49,10 +49,10 @@ export function withCommand<T>(
     deps.withTempDir((dir) =>
       make({
         path: (name) => `${dir}/${name}`,
-        async run(args) {
+        async run(args, timeoutMs = COMMAND_TIMEOUT_MS) {
           signal?.throwIfAborted()
           const outcome = await deps.cli.run(args, {
-            timeoutMs: COMMAND_TIMEOUT_MS,
+            timeoutMs,
             ...(signal ? { signal } : {}),
           })
           signal?.throwIfAborted()
