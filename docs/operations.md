@@ -79,7 +79,7 @@ cd apps/shell && npx vitest run tests/<파일>.test.ts   # 파일 하나만
 | `GENOFFICE_PARSE_SIDECAR_PATH`                                  | `ieum-parse-sidecar` 실행 파일의 경로를 직접 지정한다(시험·개발용)                                                 | `packages/file-parse`                                                                                             |
 | `GENOFFICE_PDF_PDFIUM`                                          | `0` 또는 `off`면 PDF 텍스트 추출의 PDFium WASM 기본 경로를 끄고 `pdfjs-dist`로 내린다                              | `packages/file-parse`                                                                                             |
 | `GENOFFICE_PDFIUM_WASM_PATH`                                    | PDF 텍스트 추출에 쓸 `pdfium.wasm` 파일의 경로를 직접 지정한다(시험·개발용)                                        | `packages/file-parse`                                                                                             |
-| `GENOFFICE_HWP5_WASM`                                           | `0` 또는 `off`면 `@genoffice/hwp5-wasm`을 끄고 JS `cfb` 경로로 내린다                                              | `apps/hwp` 메인, `packages/cli`(`hwp apply`)                                                                      |
+| `GENOFFICE_HWP5_WASM`                                           | `0` 또는 `off`면 `@genoffice/hwp5-wasm`을 끄고 JS `cfb` 경로로 내린다. `.hwpx`의 변경 추적은 풀지 않는다           | `apps/hwp` 메인, `packages/cli`(`hwp apply`)                                                                      |
 | `GENOFFICE_HWP5_WASM_PATH`                                      | `hwp5_bg.wasm` 파일의 경로를 직접 지정한다                                                                         | `apps/hwp` 메인, `packages/cli`                                                                                   |
 | `GENOFFICE_PRINT_LAYOUT_RUST`                                   | `0` 또는 `off`면 고급 인쇄 배치의 Rust WASM을 끄고 기존 JS(`pdf-lib`·`node:zlib`) 경로로 내린다                    | `packages/print-layout`                                                                                           |
 | `GENOFFICE_PRINT_LAYOUT_WASM_PATH`                              | `print_layout_bg.wasm` 파일의 경로를 직접 지정한다(시험·개발용)                                                    | `packages/print-layout`                                                                                           |
@@ -295,7 +295,7 @@ npm run test -w @genoffice/hwp                      # 엔진 시험(engine-layou
 
 ## HWP 5 컨테이너 WASM(`hwp5-wasm`) 다시 빌드하기
 
-HWP 5 OLE2 컨테이너 읽기·다시 쓰기·변경 추적 스트림 제거를 맡는 `packages/hwp5-wasm`은 미리 빌드해 `packages/hwp5-wasm/pkg/`에 커밋해 둔다(결정 0156). 일반 앱 빌드(`npm run build:all`)와 CI는 `wasm-pack`을 돌리지 않는다. `packages/hwp5-wasm/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
+HWP 5 OLE2 컨테이너 읽기·다시 쓰기와 변경 추적 기록 빼기(`.hwp`, `.hwpx`)를 맡는 `packages/hwp5-wasm`은 미리 빌드해 `packages/hwp5-wasm/pkg/`에 커밋해 둔다(결정 0156). 일반 앱 빌드(`npm run build:all`)와 CI는 `wasm-pack`을 돌리지 않는다. `packages/hwp5-wasm/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
 
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"

@@ -186,6 +186,8 @@
 | 필드 여는 글자 종류              | 결정 0026: rhwp가 여는 글자를 `%unk`로 다시 써서 메모가 메모로 읽히지 않는다                     | 고침(제어 기록의 종류로 되돌림)                     | `apps/hwp/tests/field-kinds.test.ts`          |
 | 수식 캡션                        | 결정 0028: 엔진이 수식 제어 기록 아래의 캡션 목록을 쓰지 않는다                                  | 고침(저장 때 다시 붙임)                             | `apps/hwp/tests/section-tails.test.ts`        |
 | 변경 추적 두 번째 본문           | 결정 0027: 두 번째 본문(ViewText)을 그대로 읽고 쓰면 한컴이 열지 못한다                          | 처리(지금의 내용으로 열고, 저장하면 추적 기록 없이) | `apps/hwp/tests/tracked-changes.test.ts`      |
+| `.hwpx`의 지운 글                | 결정 0027: 엔진이 `deleteBegin`~`deleteEnd`를 지나쳐, 지운 글이 보통 글로 보이고 저장된다        | 처리(엔진에 주기 전에 뺀다)                         | `packages/hwp5-wasm/src/hwpx_track.rs`        |
+| `.hwp` 표 칸의 지운 글           | 결정 0027: 한글은 표 칸·각주·머리말의 지운 글을 `BodyText`에도 범위 표시와 함께 남긴다           | 처리(`ViewText`를 뺄 때 함께 뺀다)                  | `packages/hwp5-wasm/src/hwp5_track.rs`        |
 | 미리보기 글·그림                 | 결정 0146: rhwp가 연 파일의 `PrvText`·`PrvImage`를 저장마다 그대로 다시 써서 지운 글이 남는다    | 고침(저장 때 지금 문서로 다시 씀)                   | `apps/hwp/tests/save-preview.test.ts`         |
 | OLE2 컨테이너 표식·빈 FAT 슬롯   | 결정 0156: JS `cfb`가 `' Sh33tJ5'` 스트림과 잘못된 `0xfffffffe` FAT 빈 칸을 남긴다               | 고침(`@genoffice/hwp5-wasm` 기본 경로로 전환)       | `apps/hwp/tests/hwp5-wasm-risk.test.ts`       |
 
