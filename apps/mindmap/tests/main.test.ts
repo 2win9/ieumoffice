@@ -105,8 +105,10 @@ import {
   resetGenerateHandoffsForTest,
   type GenerateHandoff,
 } from '@genoffice/electron-utils/generate-handoff'
+import { PRINT_LAYOUT_SHARED_CHANNELS } from '@genoffice/electron-utils/print-layout-channels'
 import { AI_CHANNELS, APP_CHANNELS, MINDMAP_CHANNELS } from '../src/shared/ipc'
 import type { MindmapHandoff, OpenFileResult, SaveMindmapResult } from '../src/shared/ipc'
+import { thinkWiseFixture } from './helpers/thinkwise-fixture'
 
 let dir: string
 beforeEach(() => {
@@ -147,8 +149,14 @@ describe('channel names', () => {
     for (const channel of handlers.keys()) {
       expect(Object.values(AI_CHANNELS)).not.toContain(channel)
       expect(channel).not.toMatch(/^ai:/)
-      // the language getter is the one shell channel every editor answers
-      if (!channel.startsWith('mindmap:')) expect(channel).toBe(APP_CHANNELS.getLanguage)
+      // the language getter is the one shell channel every editor answers, and the
+      // print layout's label grid store is registered once by whichever editor comes first
+      if (!channel.startsWith('mindmap:')) {
+        expect([
+          APP_CHANNELS.getLanguage,
+          ...Object.values(PRINT_LAYOUT_SHARED_CHANNELS),
+        ]).toContain(channel)
+      }
     }
   })
 
@@ -218,6 +226,72 @@ describe('opening', () => {
     expect(result).toEqual({ status })
     expect(result).not.toHaveProperty('bytes')
   })
+})
+
+describe('a FreeMind / Freeplane map (.mm) is imported, never written', () => {
+  const MM = '<map version="1.0.1"><node TEXT="Root"/></map>'
+
+  it('hands over its bytes as an import named after the file; the map is untitled', async () => {
+    const path = join(dir, 'Team plan.mm')
+    writeFileSync(path, MM)
+    const contents = view(path)
+    expect(call(MINDMAP_CHANNELS.consumePending, contents)).toBe(path)
+    const result = await open(contents, path)
+    expect(result).toMatchObject({ status: 'import', importer: 'freemind', title: 'Team plan' })
+    expect(result.status === 'import' && Buffer.from(result.bytes).toString()).toBe(MM)
+    expect(mindmapFilePath(contents.id)).toBeUndefined()
+  })
+
+  it('the first save asks where, offering an .xmind beside the .mm, and leaves the .mm as it was', async () => {
+    const path = join(dir, 'Team plan.mm')
+    writeFileSync(path, MM)
+    const contents = view(path)
+    await open(contents, path)
+    const target = join(dir, 'Team plan.xmind')
+    showSaveDialog.mockResolvedValue({ canceled: false, filePath: target })
+    const result = await save(contents, {
+      bytes: await mapBytes(),
+      mode: 'save',
+      defaultName: 'Root',
+    })
+    expect(result).toEqual({ ok: true, path: target })
+    const options = showSaveDialog.mock.calls[0]!.at(-1) as { defaultPath: string }
+    expect(options.defaultPath).toBe(target)
+    expect(readFileSync(path, 'utf8')).toBe(MM)
+    expect((await openXmind(new Uint8Array(readFileSync(target)))).status).toBe('ok')
+    expect(mindmapFilePath(contents.id)).toBe(target)
+  })
+
+  it('a .mm larger than an import reads opens nothing and nothing is written for it', async () => {
+    const path = join(dir, 'huge.mm')
+    writeFileSync(path, Buffer.alloc(32 * 1024 * 1024 + 1, 0x20))
+    const contents = view(path)
+    expect(await open(contents, path)).toEqual({ status: 'unreadable' })
+    expect(await save(contents, { bytes: await mapBytes(), mode: 'saveAs' })).toMatchObject({
+      ok: false,
+    })
+    expect(showSaveDialog).not.toHaveBeenCalled()
+  })
+})
+
+it('opens a ThinkWise import with no save target and saves beside the original as .xmind', async () => {
+  const path = join(dir, 'Team plan.TWD')
+  const original = thinkWiseFixture()
+  writeFileSync(path, original)
+  const contents = view(path)
+  const result = await open(contents, path)
+  expect(result).toMatchObject({ status: 'import', importer: 'thinkwise', title: 'Team plan' })
+  expect(mindmapFilePath(contents.id)).toBeUndefined()
+  if (result.status !== 'import') throw new Error('ThinkWise did not open')
+  const target = join(dir, 'Team plan.xmind')
+  showSaveDialog.mockResolvedValue({ canceled: false, filePath: target })
+  expect(await save(contents, { bytes: result.bytes, mode: 'save' })).toEqual({
+    ok: true,
+    path: target,
+  })
+  expect(showSaveDialog.mock.calls[0]!.at(-1)).toMatchObject({ defaultPath: target })
+  expect(readFileSync(path)).toEqual(original)
+  expect((await openXmind(readFileSync(target))).status).toBe('ok')
 })
 
 describe('a file that did not open is never written', () => {

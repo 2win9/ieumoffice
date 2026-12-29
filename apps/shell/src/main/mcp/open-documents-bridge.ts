@@ -92,6 +92,14 @@ export interface OpenDocumentsBridgeDeps {
     read: (contents: WebContents) => Promise<string>
     save: (contents: WebContents, filePath: string) => Promise<void>
   }
+  whiteboard?: {
+    read: (contents: WebContents) => Promise<string>
+    save: (contents: WebContents, filePath: string) => Promise<void>
+  }
+  /** voice note: its text only, never its sound; saved by the person */
+  voice?: {
+    read: (contents: WebContents) => Promise<string>
+  }
 }
 
 type MaybePromise<T> = T | Promise<T>
@@ -207,11 +215,21 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
         await deps.diagram.save(await requireContents(tab, deps), filePath)
         return
       }
+      case 'whiteboard': {
+        if (!deps.whiteboard) throw new Error('the whiteboard editor is unavailable in this build')
+        await deps.whiteboard.save(await requireContents(tab, deps), filePath)
+        return
+      }
       case 'pdf':
         throw new Error('a PDF cannot be saved through this tool: the pdf app is a viewer')
       case 'hwp':
         throw new Error(
           'an HWP document cannot be saved through this tool: it is saved by the user in its ' +
+            'editor. Pass unsaved:"discard" to close it without its changes, or leave it open',
+        )
+      case 'voice':
+        throw new Error(
+          'a voice note cannot be saved through this tool: it is saved by the user in its ' +
             'editor. Pass unsaved:"discard" to close it without its changes, or leave it open',
         )
       default:
@@ -251,6 +269,12 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
       case 'diagram':
         if (!deps.diagram) throw new Error('the diagram editor is unavailable in this build')
         return deps.diagram.read(await requireContents(tab, deps))
+      case 'whiteboard':
+        if (!deps.whiteboard) throw new Error('the whiteboard editor is unavailable in this build')
+        return deps.whiteboard.read(await requireContents(tab, deps))
+      case 'voice':
+        if (!deps.voice) throw new Error('the voice note editor is unavailable in this build')
+        return deps.voice.read(await requireContents(tab, deps))
       default:
         throw new Error(`cannot read a ${tab.kind} tab`)
     }
@@ -319,7 +343,7 @@ export function createOpenDocumentsControl(deps: OpenDocumentsBridgeDeps): OpenD
       }
       if (!deps.closeTab(live.id)) {
         throw new Error(
-          `"${live.title}" could not be closed: it is already closed or waiting on a prompt`,
+          `"${live.title}" could not be closed: it is already closed, waiting on a prompt or recording`,
         )
       }
       return savedPath ? { savedPath } : {}

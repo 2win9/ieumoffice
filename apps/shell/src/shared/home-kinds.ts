@@ -12,6 +12,8 @@ export const HOME_KINDS = [
   'html',
   'xmind',
   'drawio',
+  'whiteboard',
+  'voice',
   'hwp',
   'pdf',
   'pdfTools',

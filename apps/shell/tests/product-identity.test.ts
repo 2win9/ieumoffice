@@ -8,6 +8,7 @@ import {
   createI18n,
   DEV_USER_DATA_DIR_NAME,
   LANGS,
+  PRODUCT_APP_ID,
   PRODUCT_NAME,
   UPSTREAM_NAME_LITERAL,
   UPSTREAM_PRODUCT_NAME,
@@ -139,6 +140,7 @@ describe('the name in the shell UI', () => {
 describe('coexistence with the upstream app on one machine', () => {
   it('installs under its own product id and install name', () => {
     expect(config.appId).toBe('io.github.pblsketch.ieumoffice')
+    expect(PRODUCT_APP_ID).toBe(config.appId)
     expect(config.appId).not.toBe(UPSTREAM.appId)
     expect(config.productName).not.toBe(UPSTREAM.productName)
     expect(config.nsis.artifactName).toBe('${productName}-Setup-${version}.${ext}')
@@ -290,7 +292,7 @@ describe('repository coordinates', () => {
   })
 
   it('names the same repository in the package metadata', () => {
-    expect(GITHUB_REPO_URL).toBe('https://github.com/pblsketch/openoffice')
+    expect(GITHUB_REPO_URL).toBe('https://github.com/pblsketch/ieumoffice')
     expect(shellPackage.homepage).toBe(GITHUB_REPO_URL)
     expect((rootPackage.repository as { url: string }).url).toBe(`git+${GITHUB_REPO_URL}.git`)
   })

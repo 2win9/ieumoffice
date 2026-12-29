@@ -946,11 +946,25 @@ describe('Claude Code bridge: the structured turn', () => {
     expect(() => parseClaudeCodeTurn('{"text":1,"toolCalls":[]}', tools)).toThrow(/text/)
     expect(() => parseClaudeCodeTurn('{"text":"x","toolCalls":{}}', tools)).toThrow(/toolCalls/)
     expect(() => parseClaudeCodeTurn('{"text":"x","toolCalls":[{}]}', tools)).toThrow(/tool call/)
-    const many = Array.from({ length: MAX_STREAM_TOOL_CALLS + 1 }, () => ({
+  })
+
+  it('runs the first calls of a long list and tells the model the rest were not run', () => {
+    const many = Array.from({ length: MAX_STREAM_TOOL_CALLS + 14 }, (_, i) => ({
       name: 'replace_text',
-      inputJson: '{}',
+      inputJson: JSON.stringify({ a: i }),
     }))
-    expect(() => parseClaudeCodeTurn(turnJson('', many), tools)).toThrow(/Too many/)
+    const { toolCalls } = parseClaudeCodeTurn(turnJson('', many), tools)
+    expect(toolCalls).toHaveLength(MAX_STREAM_TOOL_CALLS + 1)
+    expect(toolCalls[MAX_STREAM_TOOL_CALLS - 1]).toMatchObject({
+      name: 'replace_text',
+      input: { a: MAX_STREAM_TOOL_CALLS - 1 },
+    })
+    expect(toolCalls.slice(0, -1).some((call) => call.inputError)).toBe(false)
+    expect(toolCalls.at(-1)).toMatchObject({ name: 'replace_text', input: {} })
+    expect(toolCalls.at(-1)?.inputError).toContain('this one and the 13 after it were not')
+    expect(new Set(toolCalls.map((call) => call.id)).size).toBe(toolCalls.length)
+    const full = parseClaudeCodeTurn(turnJson('', many.slice(0, MAX_STREAM_TOOL_CALLS)), tools)
+    expect(full.toolCalls.some((call) => call.inputError)).toBe(false)
   })
 
   it('finds the structure inside surrounding prose', () => {
@@ -1156,6 +1170,7 @@ describe('Claude Code bridge: only the allowed tool, or no run', () => {
           cells: { type: 'array', items: { type: 'object' } },
           note: { type: 'string' },
           options: { type: 'object' },
+          header: { type: 'boolean' },
         },
       },
     }
@@ -1179,10 +1194,17 @@ describe('Claude Code bridge: only the allowed tool, or no run', () => {
         options: { fit: true },
       },
     })
+    // seen live: a yes/no written as a string, which the loop refused three times over
+    expect(directCallInput(fill, { header: 'true', note: 'true' })).toEqual({
+      input: { header: true, note: 'true' },
+    })
+    expect(directCallInput(fill, { header: 'false' })).toEqual({ input: { header: false } })
     // a string that is not the declared shape stays as it is, for the loop to report
     expect(directCallInput(fill, { cells: 'three cells' })).toEqual({
       input: { cells: 'three cells' },
     })
+    expect(directCallInput(fill, { header: 'yes' })).toEqual({ input: { header: 'yes' } })
+    expect(directCallInput(fill, { header: '1' })).toEqual({ input: { header: '1' } })
     expect(directCallInput(fill, 'not an object')).toEqual({ input: {} })
   })
 

@@ -307,7 +307,19 @@ function setContentControl(
     const anyShell = doc.parsed.blocks.some((b) =>
       (b.sdtShells ?? (b.sdtShell ? [b.sdtShell] : [])).some((shell) => shell.tag === tag),
     )
-    if (!anyShell) return { error: `no content control is tagged ${tag}` }
+    if (!anyShell) {
+      // an inline (run-level) control is real and `docs read` lists it under
+      // inlineContentControls, so "no content control" would mislead; unwrap
+      // is a block-level op (genoffice#2554)
+      const inline = doc.parsed.blocks.some((b) =>
+        (b.inlineContentControls ?? []).some((c) => c.tag === tag),
+      )
+      if (inline)
+        return {
+          error: `the content control tagged ${tag} is inline (run-level); inline controls are reported but not unwrapped — unwrap_content_control works on block-level controls`,
+        }
+      return { error: `no content control is tagged ${tag}` }
+    }
     side.contentControls = { ...controls, unwrap: [...(controls.unwrap ?? []), { tag }] }
     return { output: `unwrap the content control tagged ${tag}` }
   }
@@ -891,6 +903,9 @@ export async function applyDocOps(
         pageSetup,
         extras,
         notes,
+        undefined,
+        // Scripted replacements supply literal HTML without an AI read session.
+        'literal-html',
       )
       // the in-app executor reports a target that matched nothing as a soft result; for a
       // scripted batch that is a wrong index, so the op counts as rejected
@@ -1110,12 +1125,22 @@ const keywordOf = (instr: string) => /^\s*([A-Za-z]+)/.exec(instr)?.[1]?.toUpper
 function xmlFields(xml: string): Array<Pick<FieldSummary, 'instr' | 'result' | 'dirty'>> {
   const out: Array<Pick<FieldSummary, 'instr' | 'result' | 'dirty'>> = []
   const decode = (t: string) =>
-    t
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;/g, "'")
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&amp;/g, '&')
+    t.replace(/&(?:quot|apos|lt|gt|amp|#\d+|#x[0-9a-fA-F]+);/g, (entity) => {
+      const named: Record<string, string> = {
+        '&quot;': '"',
+        '&apos;': "'",
+        '&lt;': '<',
+        '&gt;': '>',
+        '&amp;': '&',
+      }
+      if (named[entity] !== undefined) return named[entity]!
+      const code = entity.startsWith('&#x')
+        ? parseInt(entity.slice(3, -1), 16)
+        : Number(entity.slice(2, -1))
+      return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+        ? String.fromCodePoint(code)
+        : entity
+    })
   let depth = 0
   let instr = ''
   let result: string | null = null

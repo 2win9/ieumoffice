@@ -67,7 +67,7 @@ export function diagramPictureExtOfName(fileName: string): DiagramPictureExt | n
 }
 
 /** office/pdf formats get text extracted via `parseFileToText`; images skip extraction and go multimodal */
-export const ATTACHABLE_EXTS: ReadonlySet<string> = new Set([
+const attachable = new Set([
   ...TEXT_EXTS,
   'doc',
   'docx',
@@ -79,12 +79,19 @@ export const ATTACHABLE_EXTS: ReadonlySet<string> = new Set([
   'xlsm',
   'xls',
   'xmind',
+  'whiteboard',
   'hwp',
   'hwpx',
   'epub',
   ...DIAGRAM_EXTS,
   ...ATTACHABLE_IMAGE_EXTS,
 ])
+export const ATTACHABLE_EXTS: ReadonlySet<string> = attachable
+
+/** Voice notes can be attached once their editor is offered: the shell says so when it starts. */
+export function allowVoiceNotes(): void {
+  attachable.add('voicenote')
+}
 
 /** the largest file read whole as an attachment (formats in `SIZE_FREE_EXTS` excepted) */
 export const ATTACHABLE_MAX_BYTES = 50 * 1024 * 1024
@@ -105,6 +112,8 @@ const SIZE_FREE_EXTS = new Set([
   'odt',
   'epub',
   'xmind',
+  'whiteboard',
+  'voicenote',
   'pdf',
 ])
 

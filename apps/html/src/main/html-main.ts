@@ -1,13 +1,5 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs'
-import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -25,17 +17,15 @@ import {
 import type { WebContents } from 'electron'
 import {
   configuredDefaultSaveDir,
-  confirmOverwriteIfConflicted,
   contextMenuLabels,
   installContextMenu,
   installNavigationGuard,
   isHeadlessMode,
-  isPathOpenElsewhere,
   recordDiskState,
   safeExternalUrl,
-  shouldDeferAutoSave,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
+  splitCopyGuard,
   type HeadlessExportFormat,
   type HeadlessExportTarget,
   type RecoveryIdentity,
@@ -45,15 +35,30 @@ import {
   rendererUrl,
   printHtmlDocument,
   type PrintDialogOutcome,
+  isBesideDocument,
+  sharedPathGrants,
   assertFileSaved,
 } from '@genoffice/electron-utils'
+import { askBeforeMakeAndOpen } from '@genoffice/electron-utils/editor-entrance'
 import { fetchImageBytes } from '@genoffice/electron-utils/fetch-image-bytes'
+import {
+  ensurePrintLayoutIpc,
+  imageSaveDialogSpec,
+  LABEL_SPEC_FILE_NAME,
+} from '@genoffice/electron-utils/print-arranged'
 import { createI18n, getUiLang } from '@genoffice/i18n'
 import {
   sharedSubscriptionStatuses,
   shutdownSubscriptionChildren,
 } from '@genoffice/ai-provider/subscription'
-import { generateImageTool, documentMediaRoots, withMediaCallSignal } from '@genoffice/ai-search'
+import {
+  abortMediaCalls,
+  generateImageTool,
+  documentMediaRoots,
+  withMediaCallSignal,
+} from '@genoffice/ai-search'
+import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
+import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import {
   parseFileToText,
   ATTACHABLE_EXTS,
@@ -64,9 +69,14 @@ import {
   diagramPictureExtOf,
   diagramPictureExtOfName,
 } from '@genoffice/file-parse'
-import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
+import {
+  overwriteDocument,
+  withDocumentWriteLock,
+  type OverwriteGuard,
+} from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
-import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
+import type { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import {
   copyImageIntoOwnedAssets,
   discardPendingOwnedAssets,
@@ -87,13 +97,14 @@ import {
   editableImageMime,
   extensionlessAssetMime,
 } from './asset-mime'
-import { buildPreviewDocument } from './preview-document'
+import { ASSET_SCHEME, buildPreviewDocument } from './preview-document'
 import { confirmOdtReport, exportOdt, odtFilterName } from './odt-export'
 import { inlineImagesForSingleFile, singleFileExportBaseName } from './single-file-html'
 import { registerHtmlHandoffIpc } from './generate-handoff-ipc'
 import { registerHtmlSeedIpc } from './seed-main'
 import { createTextRecovery } from './recovery'
 import { registerHtmlAiSearchIpc } from './ai-search-ipc'
+import { registerHtmlPrintLayout } from './print-layout'
 import {
   assetBaseHref,
   previewUrlFor,
@@ -199,6 +210,33 @@ const tDlg = createI18n({
     errImageNoText:
       'Tệp đính kèm hình ảnh không có văn bản; hình ảnh được gửi cùng với tin nhắn của người dùng',
     errNotImage: 'loại hình ảnh không được hỗ trợ',
+  },
+  tr: {
+    dlgSaveTitle: 'HTML Belgesini Kaydet',
+    filterHtml: 'HTML Belgeleri',
+    filterPdf: 'PDF Belgesi',
+    filterWord: 'Word Belgesi',
+    dlgPickImage: 'Bir Resim Seç',
+    filterImages: 'Resimler',
+    untitledFile: 'Adsız',
+    closeUnsavedMsg: 'Bu belgede kaydedilmemiş değişiklikler var.',
+    closeUnsavedDetail: 'Kapatmadan önce kaydedilsin mi?',
+    btnSave: 'Kaydet',
+    btnDontSave: 'Kaydetme',
+    btnCancel: 'İptal',
+    dlgAddAttachment: 'Ek Dosya Ekle',
+    filterSupported: 'Desteklenen Dosyalar',
+    filterAll: 'Tüm Dosyalar',
+    errUnsupportedExt: '.{ext} dosyaları desteklenmiyor',
+    errNotFile: 'dosya değil',
+    errTooLarge: '{mb}MB sınırını aşıyor',
+    errImageTooLarge: 'resim 5MB sınırını aşıyor',
+    errUnreadable: 'okunamıyor',
+    errFileTooLarge: 'Dosya boyut sınırını aşıyor',
+    errParseFailed: 'Dosya ayrıştırılamadı',
+    errImageNoText:
+      'Resim eklerinde metin yok; resim, kullanıcı iletisiyle birlikte gönderildiğinden doğrudan resme bakabilirsiniz',
+    errNotImage: 'desteklenen bir resim türü değil',
   },
   ja: {
     dlgSaveTitle: 'HTML ドキュメントを保存',
@@ -877,8 +915,14 @@ const allowedByWc = new Map<number, Set<string>>()
 const savePathByWc = new Map<number, string>()
 /** Unsaved-changes flags mirrored from the renderer; drives the save prompt before closing a tab/window */
 const dirtyByWc = new Set<number>()
+
+function canReadAttachment(wcId: number, filePath: string): boolean {
+  const docPath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+  return sharedPathGrants().has(wcId, filePath) || isBesideDocument(docPath, filePath)
+}
 /** Latest buffer text pushed by each renderer; served by html-preview:// to the preview iframe */
 const previewTextByWc = new Map<number, string>()
+const previewBytesCacheByWc = new Map<number, { baseHref: string | null; bytes: Buffer }>()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 /** Resolvers for menu-triggered saves, resolved when the renderer's save invoke completes */
 const saveWaiters = new Map<number, (ok: boolean) => void>()
@@ -893,8 +937,8 @@ const readTextInFlight = new Map<number, Promise<string>>()
 // overwriting it; an automatic save defers silently to the next manual one.
 const docDiskStates = new Map<number, Map<string, SaveDiskState>>()
 
-async function rememberDiskState(wcId: number, path: string): Promise<void> {
-  const state = await recordDiskState(path)
+async function rememberDiskState(wcId: number, path: string, read?: Uint8Array): Promise<void> {
+  const state = await recordDiskState(path, read)
   if (!state) return
   const states = docDiskStates.get(wcId) ?? new Map<string, SaveDiskState>()
   states.set(path, state)
@@ -962,25 +1006,19 @@ export function htmlRecoveryIdentity(webContentsId: number): RecoveryIdentity | 
   return recovery.identityOf(webContentsId)
 }
 
-/** True when this save must stop instead of writing: the sibling copy changed
- *  the disk since this view's last read or write, and either the automatic
- *  save defers or the user chose to keep the disk copy. */
-async function conflictStopsSave(
-  contents: WebContents,
-  path: string,
-  auto: boolean,
-): Promise<boolean> {
-  if (!isPathOpenElsewhere(path)) return false
-  const recorded = docDiskStates.get(contents.id)?.get(path)
-  if (auto) return shouldDeferAutoSave(path, recorded)
-  return (
-    (await confirmOverwriteIfConflicted({
-      parent: BrowserWindow.fromWebContents(contents),
-      path,
-      recorded,
-      lang: getUiLang(),
-    })) === 'cancel'
-  )
+/**
+ * The conflict check of a save onto the view's own file (`overwriteDocument`):
+ * a change by the sibling copy makes an automatic save stand down and a manual
+ * one ask, and so does what another writer left while the save waited.
+ */
+function ownFileGuard(contents: WebContents, path: string, auto: boolean): OverwriteGuard {
+  return splitCopyGuard({
+    parent: BrowserWindow.fromWebContents(contents),
+    path,
+    recorded: () => docDiskStates.get(contents.id)?.get(path),
+    auto,
+    lang: getUiLang(),
+  })
 }
 
 /** Fired after a save lands on a NEW path (untitled first save / Save As) — the shell syncs tab title, recents, projects */
@@ -1111,7 +1149,18 @@ async function renderHtmlDocx(
     const base = docPath ? assetBaseHref(dirname(docPath)) : null
     const htmlPath = join(workDir, 'export.html')
     await writeFile(htmlPath, buildPreviewDocument(html, base), 'utf8')
-    driver = await ElectronBrowserDriver.create(HTML2DOCX_VIEWPORT)
+    // The page may be a file someone sent. It keeps what the preview gives it
+    // (its folder's assets through html-asset://, the web), but no file:// URL
+    // other than its own: from file://, its scripts could read other local files.
+    const [{ convertHtmlToDocx }, { ElectronBrowserDriver }, { isFileUrlOf }] = await Promise.all([
+      import('../../../../packages/html2docx/src'),
+      import('../../../../packages/html2docx/src/drivers/electron'),
+      import('../../../../packages/html2docx/src/drivers/file-url'),
+    ])
+    driver = await ElectronBrowserDriver.create(HTML2DOCX_VIEWPORT, {
+      allowRequest: (url) => isFileUrlOf(url, htmlPath) || /^(?:https?|html-asset):/i.test(url),
+      protocols: { [ASSET_SCHEME]: serveHtmlAsset },
+    })
     // AI-generated markup with a script that never yields keeps
     // executeJavaScript pending forever, which would strand the hidden
     // window and this handler; race a watchdog and destroy the window on
@@ -1137,6 +1186,7 @@ async function renderHtmlDocx(
 
 /** The Word export to a path already chosen (its dialog, Save As or the command line). */
 async function writeHtmlDocx(
+  owner: number,
   html: string,
   docPath: string | undefined,
   target: string,
@@ -1148,6 +1198,7 @@ async function writeHtmlDocx(
   try {
     const docx = await renderHtmlDocx(html, docPath, workDir)
     await writeFile(target, docx)
+    noteDocumentMade({ path: target, webContentsId: owner })
     openExportedDocx(target)
     return { ok: true, path: target }
   } catch (err) {
@@ -1157,8 +1208,23 @@ async function writeHtmlDocx(
   }
 }
 
+/**
+ * A Word file's bytes from restricted HTML, the way the Word export makes
+ * them: for "create the file only" of a document that would otherwise open
+ * as a new Word tab while the Word editor is off (editor choice spec 7.3).
+ */
+export async function htmlToDocxBytes(html: string): Promise<Uint8Array> {
+  const workDir = await mkdtemp(join(tmpdir(), 'genoffice-html-docx-'))
+  try {
+    return await renderHtmlDocx(html, undefined, workDir)
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
 /** The ODT export: the Word export's bytes converted by docxToOdt, a change report confirmed. */
 async function writeHtmlOdt(
+  owner: number,
   html: string,
   docPath: () => string | undefined,
   win: BrowserWindow | undefined,
@@ -1184,12 +1250,16 @@ async function writeHtmlOdt(
     prepare: async (path) => !docxExportPrepareHook || docxExportPrepareHook(path),
     write: (path, bytes) => writeFile(path, bytes),
   })
-  if ('path' in outcome) openExportedDocx(outcome.path)
+  if ('path' in outcome) {
+    noteDocumentMade({ path: outcome.path, webContentsId: owner })
+    openExportedDocx(outcome.path)
+  }
   return outcome
 }
 
 /** The PDF export to a path already chosen (its dialog, Save As or the command line). */
 async function writeHtmlPdf(
+  owner: number,
   html: string,
   docPath: string | undefined,
   target: string,
@@ -1197,6 +1267,7 @@ async function writeHtmlPdf(
   const workDir = await mkdtemp(join(tmpdir(), 'genoffice-html-pdf-'))
   try {
     await writeFile(target, await renderPrintPdf(html, docPath, workDir))
+    noteDocumentMade({ path: target, webContentsId: owner })
     openExportedPdf(target)
     return { ok: true, path: target }
   } catch (err) {
@@ -1540,36 +1611,42 @@ async function resolveSaveTarget(
  * "Save page as, complete" assets by signature / requesting slot.
  */
 function registerImageProtocol(): void {
-  protocol.handle('html-asset', async (request) => {
-    let target: string
-    try {
-      target = decodeURIComponent(new URL(request.url).pathname)
-    } catch {
-      return new Response(null, { status: 400 })
+  protocol.handle(ASSET_SCHEME, serveHtmlAsset)
+}
+
+async function serveHtmlAsset(request: Request): Promise<Response> {
+  let target: string
+  try {
+    target = decodeURIComponent(new URL(request.url).pathname)
+  } catch {
+    return new Response(null, { status: 400 })
+  }
+  if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
+  target = resolve(target)
+  const knownExt = PREVIEW_ASSET_EXTS.has(extname(target).toLowerCase())
+  try {
+    if (!(await stat(target)).isFile()) return new Response(null, { status: 404 })
+  } catch {
+    return new Response(null, { status: 404 })
+  }
+  let inDocDir = false
+  for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
+    const dir = resolve(dirname(doc))
+    if (!isInDocDir(target, dir)) continue
+    if (await resolveSafeRelativeImagePath(doc, relative(dir, target))) {
+      inDocDir = true
+      break
     }
-    if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
-    target = resolve(target)
-    const knownExt = PREVIEW_ASSET_EXTS.has(extname(target).toLowerCase())
-    if (!existsSync(target)) return new Response(null, { status: 404 })
-    let inDocDir = false
-    for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
-      const dir = resolve(dirname(doc))
-      if (!isInDocDir(target, dir)) continue
-      if (await resolveSafeRelativeImagePath(doc, relative(dir, target))) {
-        inDocDir = true
-        break
-      }
-    }
-    if (!inDocDir) return new Response(null, { status: 403 })
-    let mime: string | null = null
-    if (!knownExt) {
-      mime = extensionlessAssetMime(target, await readHead(target), request.headers.get('accept'))
-      if (!mime) return new Response(null, { status: 404 })
-    }
-    const res = await net.fetch(pathToFileURL(target).toString())
-    if (!mime || !res.ok) return res
-    return new Response(res.body, { status: 200, headers: { 'Content-Type': mime } })
-  })
+  }
+  if (!inDocDir) return new Response(null, { status: 403 })
+  let mime: string | null = null
+  if (!knownExt) {
+    mime = extensionlessAssetMime(target, await readHead(target), request.headers.get('accept'))
+    if (!mime) return new Response(null, { status: 404 })
+  }
+  const res = await net.fetch(pathToFileURL(target).toString())
+  if (!mime || !res.ok) return res
+  return new Response(res.body, { status: 200, headers: { 'Content-Type': mime } })
 }
 
 async function readHead(target: string): Promise<Uint8Array> {
@@ -1585,6 +1662,31 @@ async function readHead(target: string): Promise<Uint8Array> {
 
 let ipcRegistered = false
 
+/** what a picture call answers while AI is off; the model reads it, so it stays English */
+const AI_OFF_ERROR = 'AI features are turned off in Settings.'
+
+/**
+ * A tab's AI picture call: refused while AI is off (Settings › Editors and
+ * AI), else one running AI job that turning AI off stops the way the tab's
+ * Stop does (ending its media calls ends the program the call started).
+ */
+async function aiImageCall<T>(
+  senderId: number,
+  run: () => Promise<T>,
+): Promise<T | { error: string }> {
+  if (!aiFeaturesOn()) return { error: AI_OFF_ERROR }
+  const end = registerAiJob({
+    kind: 'chat',
+    stop: () => abortMediaCalls(senderId),
+    owner: senderId,
+  })
+  try {
+    return await run()
+  } finally {
+    end()
+  }
+}
+
 function registerHtmlIpc(): void {
   if (ipcRegistered) return
   ipcRegistered = true
@@ -1594,7 +1696,14 @@ function registerHtmlIpc(): void {
     const text = previewTextByWc.get(wcId)
     if (text === undefined) return null
     const doc = savePathByWc.get(wcId)
-    return { text, baseHref: doc ? assetBaseHref(dirname(doc)) : null }
+    const baseHref = doc ? assetBaseHref(dirname(doc)) : null
+    let cached = previewBytesCacheByWc.get(wcId)
+    if (!cached || cached.baseHref !== baseHref) {
+      const bytes = Buffer.from(buildPreviewDocument(text, baseHref), 'utf8')
+      cached = { baseHref, bytes }
+      previewBytesCacheByWc.set(wcId, cached)
+    }
+    return { text, baseHref, bytes: cached.bytes }
   })
 
   ipcMain.handle(HTML_CHANNELS.consumePending, (e) => openPathByWc.get(e.sender.id) ?? null)
@@ -1621,7 +1730,10 @@ function registerHtmlIpc(): void {
   })
 
   ipcMain.on(HTML_CHANNELS.previewUpdate, (e, text: unknown) => {
-    if (typeof text === 'string') previewTextByWc.set(e.sender.id, text)
+    if (typeof text === 'string') {
+      previewTextByWc.set(e.sender.id, text)
+      previewBytesCacheByWc.delete(e.sender.id)
+    }
   })
 
   ipcMain.handle(HTML_CHANNELS.previewInfo, (e) => ({
@@ -1689,10 +1801,10 @@ function registerHtmlIpc(): void {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('html: path not granted to this view')
     }
-    const text = await readFile(path, 'utf8')
+    const bytes = await readFile(path)
     // The reader's copy: this view's save guard compares against this state
-    await rememberDiskState(e.sender.id, path)
-    return text
+    await rememberDiskState(e.sender.id, path, bytes)
+    return bytes.toString('utf8')
   })
 
   ipcMain.handle(HTML_CHANNELS.recoveryOpen, (e) => recovery.resolveOpen(e.sender))
@@ -1725,15 +1837,6 @@ function registerHtmlIpc(): void {
       const auto = (request as { auto?: unknown } | null)?.auto === true
       const pathAtRequest = savePathByWc.get(e.sender.id)
       const recoveryAtRequest = recovery.identityOf(e.sender.id)
-      // A copy pair saving onto the document's own path settles the conflict
-      // before anything is prepared or written
-      if (
-        mode === 'save' &&
-        pathAtRequest &&
-        (await conflictStopsSave(e.sender, pathAtRequest, auto))
-      ) {
-        return done({ ok: false, error: 'external-modified' })
-      }
       const pendingAtRequest = pathAtRequest
         ? await pendingOwnedAssetsForDocument(pathAtRequest)
         : []
@@ -1764,10 +1867,11 @@ function registerHtmlIpc(): void {
             BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
           const exported =
             exportAs === 'pdf'
-              ? await writeHtmlPdf(html, pathAtRequest, target)
+              ? await writeHtmlPdf(e.sender.id, html, pathAtRequest, target)
               : exportAs === 'docx'
-                ? await writeHtmlDocx(html, pathAtRequest, target)
+                ? await writeHtmlDocx(e.sender.id, html, pathAtRequest, target)
                 : await writeHtmlOdt(
+                    e.sender.id,
                     html,
                     () => pathAtRequest,
                     win,
@@ -1792,14 +1896,32 @@ function registerHtmlIpc(): void {
             : null
         const textToWrite = prepared?.text ?? request.text
         const savedImageSources = prepared?.imageSources ?? imageSources
+        const write = async () => {
+          await writeTextAtomic(target, textToWrite)
+          // before the lock is free: the record is of these bytes, not of the next writer's
+          await rememberDiskState(e.sender.id, target)
+        }
         try {
-          // a page placed in the project was written by the project's write guard
-          if (!placed) await writeTextAtomic(target, textToWrite)
+          if (placed) {
+            // a page placed in the project was written by the project's write guard
+            await rememberDiskState(e.sender.id, target)
+          } else if (mode === 'save' && !isNewPath) {
+            const guard = ownFileGuard(e.sender, target, auto)
+            const saved = await overwriteDocument(target, guard, async () => {
+              // renamed or closed while this save asked or waited: this is not its file any more
+              if (savePathByWc.get(e.sender.id) !== target) throw new Error('external-modified')
+              await write()
+            })
+            if (!saved) return done({ ok: false, error: 'external-modified' })
+          } else {
+            await withDocumentWriteLock(target, write)
+          }
         } catch (error) {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
           throw error
         }
         savePathByWc.set(e.sender.id, target)
+        previewBytesCacheByWc.delete(e.sender.id)
         // keep the reload path in sync — a stale openPathByWc would make a
         // reloaded renderer load the OLD file and then save it over the new one
         openPathByWc.set(e.sender.id, target)
@@ -1809,8 +1931,7 @@ function registerHtmlIpc(): void {
         dirtyByWc.delete(e.sender.id)
         // the document is saved: its recovery copy goes ('saved' passes even while quitting)
         recovery.saved(e.sender.id, recoveryAtRequest)
-        // Refresh the record for the written bytes; the view no longer edits a moved-away path
-        await rememberDiskState(e.sender.id, target)
+        // the view no longer edits a moved-away path
         if (currentPath && currentPath !== target) forgetDiskState(e.sender.id, currentPath)
         const pendingNames = prepared
           ? prepared.created.map((record) => record.name)
@@ -1831,6 +1952,9 @@ function registerHtmlIpc(): void {
           }
         }
         if (isNewPath) fileSavedHook?.(e.sender, target)
+        // the hook may have moved a new file into a folder: the path is the view's now
+        const path = savePathByWc.get(e.sender.id) ?? target
+        noteDocumentWritten({ path, webContentsId: e.sender.id, auto })
         return done({
           ok: true,
           path: target,
@@ -1854,17 +1978,24 @@ function registerHtmlIpc(): void {
       properties: ['openFile', 'multiSelections'],
     })
     if (picked.canceled || picked.filePaths.length === 0) return null
+    sharedPathGrants().grant(e.sender.id, picked.filePaths)
     return collectAttachments(picked.filePaths)
   })
 
-  ipcMain.handle(HTML_CHANNELS.filesAdd, (_e, paths: unknown) =>
-    collectAttachments(Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : []),
-  )
+  ipcMain.handle(HTML_CHANNELS.filesAdd, (_e, paths: unknown) => {
+    // panel drops and clipboard file pastes are recorded by the preload bridge
+    // before this runs; minting a grant for renderer-named paths here would
+    // let a compromised renderer read whatever it names
+    return collectAttachments(
+      Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : [],
+    )
+  })
 
   ipcMain.handle(
     HTML_CHANNELS.filesAddPastedImage,
-    (_e, data: unknown, ext: unknown): AttachmentAddResult => {
+    (e, data: unknown, ext: unknown): AttachmentAddResult => {
       const filePath = savePastedImage(data, ext)
+      if (filePath) sharedPathGrants().grant(e.sender.id, [filePath])
       return filePath
         ? collectAttachments([filePath])
         : { accepted: [], rejected: [tm('errNotImage')] }
@@ -1874,11 +2005,13 @@ function registerHtmlIpc(): void {
   ipcMain.handle(
     HTML_CHANNELS.filesRead,
     async (
-      _e,
+      e,
       filePath: string,
       offset: number,
       maxChars: number,
     ): Promise<AttachmentReadResult> => {
+      if (!canReadAttachment(e.sender.id, filePath))
+        return { ok: false, error: 'html: path not granted to this view' }
       const name = basename(filePath)
       const ext = diagramPictureExtOf(filePath) ?? name.split('.').pop()?.toLowerCase() ?? ''
       if (!ATTACHABLE_EXTS.has(ext)) return { ok: false, error: tm('errUnsupportedExt', { ext }) }
@@ -1900,21 +2033,26 @@ function registerHtmlIpc(): void {
     },
   )
 
-  ipcMain.handle(HTML_CHANNELS.filesReadImage, (_e, filePath: string): AttachmentImageResult => {
-    const name = basename(filePath)
-    const ext = name.split('.').pop()?.toLowerCase() ?? ''
-    const mime = ATTACHMENT_IMAGE_MIME[ext]
-    if (!mime) return { ok: false, error: `${name}: ${tm('errNotImage')}` }
-    try {
-      const stat = statSync(filePath)
-      if (stat.size > ATTACHABLE_IMAGE_MAX_BYTES) {
-        return { ok: false, error: `${name}: ${tm('errImageTooLarge')}` }
+  ipcMain.handle(
+    HTML_CHANNELS.filesReadImage,
+    async (e, filePath: string): Promise<AttachmentImageResult> => {
+      if (!canReadAttachment(e.sender.id, filePath))
+        return { ok: false, error: 'html: path not granted to this view' }
+      const name = basename(filePath)
+      const ext = name.split('.').pop()?.toLowerCase() ?? ''
+      const mime = ATTACHMENT_IMAGE_MIME[ext]
+      if (!mime) return { ok: false, error: `${name}: ${tm('errNotImage')}` }
+      try {
+        const info = await stat(filePath)
+        if (info.size > ATTACHABLE_IMAGE_MAX_BYTES) {
+          return { ok: false, error: `${name}: ${tm('errImageTooLarge')}` }
+        }
+        return { ok: true, base64: (await readFile(filePath)).toString('base64'), mime }
+      } catch {
+        return { ok: false, error: `${name}: ${tm('errUnreadable')}` }
       }
-      return { ok: true, base64: readFileSync(filePath).toString('base64'), mime }
-    } catch {
-      return { ok: false, error: `${name}: ${tm('errUnreadable')}` }
-    }
-  })
+    },
+  )
 
   ipcMain.handle(HTML_CHANNELS.pickImage, async (e): Promise<string | null> => {
     const docPath = savePathByWc.get(e.sender.id)
@@ -1948,26 +2086,34 @@ function registerHtmlIpc(): void {
   // shell-registered, but image generation is gated per app
   ipcMain.handle(
     HTML_CHANNELS.aiGenerateImage,
-    (e, op: { prompt?: unknown; aspectRatio?: unknown }) =>
-      // ends with its tab, or when the tab's AI run is stopped
-      withMediaCallSignal(e.sender, (signal) =>
-        generateImageTool(
-          join(app.getPath('userData'), 'ai-settings.json'),
-          {
-            prompt: String(op?.prompt ?? ''),
-            aspectRatio: op?.aspectRatio ? String(op.aspectRatio) : undefined,
-          },
-          {
-            mediaRoots: documentMediaRoots(
-              htmlFilePath(e.sender.id),
-              join(app.getPath('temp'), 'genoffice-pasted'),
-            ),
-            // screen path: the statuses of the process-wide subscription service decide the route
-            context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
-            signal,
-          },
+    (e, op: { prompt?: unknown; aspectRatio?: unknown; model?: unknown }) => {
+      // the model the user named, as given: the shared tool decides whether the route offers it
+      const model = typeof op?.model === 'string' ? op.model.trim() : ''
+      // refused while AI is off, else one running AI job; ends with its tab,
+      // or when the tab's AI run is stopped
+      return aiImageCall(e.sender.id, () =>
+        withMediaCallSignal(e.sender, (signal) =>
+          generateImageTool(
+            join(app.getPath('userData'), 'ai-settings.json'),
+            {
+              prompt: String(op?.prompt ?? ''),
+              aspectRatio: op?.aspectRatio ? String(op.aspectRatio) : undefined,
+              ...(model ? { model } : {}),
+            },
+            {
+              mediaRoots: documentMediaRoots(
+                htmlFilePath(e.sender.id),
+                join(app.getPath('temp'), 'genoffice-pasted'),
+              ),
+              // screen path: the statuses of the process-wide subscription service decide the route
+              context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+              owner: { senderId: e.sender.id },
+              signal,
+            },
+          ),
         ),
-      ),
+      )
+    },
   )
 
   const MIME_BY_EXT: Record<string, ImageData['mime']> = {
@@ -2007,9 +2153,20 @@ function registerHtmlIpc(): void {
       }
       const win =
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
+      const headless = isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+      // the Word copy opens in a Word tab: while that editor is off the export asks
+      // first (editor choice spec 7.3); "create the file only" shows it in its folder
+      if (
+        !headless &&
+        (await askBeforeMakeAndOpen('docs', {
+          fileName: `${exportFileName(request.suggestedName)}.docx`,
+        })) === 'cancel'
+      ) {
+        return { ok: true, canceled: true }
+      }
       // Headless export has no dialog to authorize a path; the CLI already chose one.
       const picked =
-        isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+        headless && typeof request.outPath === 'string'
           ? { canceled: false, filePath: request.outPath }
           : await showSaveDialogWithMemory(
               dialog,
@@ -2021,7 +2178,12 @@ function registerHtmlIpc(): void {
               configuredDefaultSaveDir(app),
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
-      return writeHtmlDocx(request.html, savePathByWc.get(e.sender.id), picked.filePath)
+      return writeHtmlDocx(
+        e.sender.id,
+        request.html,
+        savePathByWc.get(e.sender.id),
+        picked.filePath,
+      )
     },
   )
 
@@ -2041,6 +2203,7 @@ function registerHtmlIpc(): void {
           ? request.outPath
           : null
       return writeHtmlOdt(
+        e.sender.id,
         request.html,
         () => savePathByWc.get(e.sender.id),
         win,
@@ -2084,7 +2247,7 @@ function registerHtmlIpc(): void {
               configuredDefaultSaveDir(app),
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
-      return writeHtmlPdf(request.html, savePathByWc.get(e.sender.id), picked.filePath)
+      return writeHtmlPdf(e.sender.id, request.html, savePathByWc.get(e.sender.id), picked.filePath)
     },
   )
 
@@ -2120,6 +2283,56 @@ function registerHtmlIpc(): void {
     },
   )
 
+  // Advanced print (decision 0141): an option on, or a typed page range, makes
+  // the job PDF from the page loaded as printHtml loads it (scripting on, the
+  // readiness probe), never from the export's script-free window.
+  ensurePrintLayoutIpc({
+    ipcMain,
+    labelSpecPath: () => join(app.getPath('userData'), LABEL_SPEC_FILE_NAME),
+  })
+  registerHtmlPrintLayout({
+    ipcMain,
+    documentOf: (event, html) => {
+      const docPath = savePathByWc.get(event.sender.id)
+      return buildPreviewDocument(html, docPath ? assetBaseHref(dirname(docPath)) : null)
+    },
+    createJobWindow: () => new BrowserWindow({ show: false, webPreferences: { sandbox: true } }),
+    createPrintWindow: () => new BrowserWindow({ show: false, webPreferences: { sandbox: true } }),
+    pickSavePath: async (event, suggestedName) => {
+      const win =
+        BrowserWindow.fromWebContents(event.sender as WebContents) ??
+        BrowserWindow.getFocusedWindow() ??
+        undefined
+      const picked = await showSaveDialogWithMemory(
+        dialog,
+        win,
+        {
+          defaultPath: `${exportFileName(suggestedName)}.pdf`,
+          filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        },
+        configuredDefaultSaveDir(app),
+      )
+      return picked.canceled || !picked.filePath ? null : picked.filePath
+    },
+    pickImageSavePath: async (event, suggestedName, image) => {
+      const win =
+        BrowserWindow.fromWebContents(event.sender as WebContents) ??
+        BrowserWindow.getFocusedWindow() ??
+        undefined
+      const spec = imageSaveDialogSpec(exportFileName(suggestedName), image)
+      const picked = await showSaveDialogWithMemory(
+        dialog,
+        win,
+        {
+          defaultPath: spec.defaultFileName,
+          filters: spec.filters,
+        },
+        configuredDefaultSaveDir(app),
+      )
+      return picked.canceled || !picked.filePath ? null : picked.filePath
+    },
+  })
+
   ipcMain.handle(
     HTML_CHANNELS.exportHtml,
     async (e, request: ExportHtmlRequest): Promise<ExportResult> => {
@@ -2150,6 +2363,7 @@ function registerHtmlIpc(): void {
       try {
         const { html, skipped } = await inlineImagesForSingleFile(request.html, docPath)
         await writeFile(picked.filePath, html, 'utf8')
+        noteDocumentMade({ path: picked.filePath, webContentsId: e.sender.id })
         if (!isHeadlessMode()) shell.showItemInFolder(picked.filePath)
         return skipped.length
           ? { ok: true, path: picked.filePath, skipped }
@@ -2221,6 +2435,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     dirtyByWc.delete(wcId)
     docDiskStates.delete(wcId)
     previewTextByWc.delete(wcId)
+    previewBytesCacheByWc.delete(wcId)
     closeSaveWaiters.get(wcId)?.(false)
     closeSaveWaiters.delete(wcId)
     saveWaiters.get(wcId)?.(false)
