@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import * as CFB from 'cfb'
+import JSZip from 'jszip'
 import { assertZipInflatesWithinLimits } from '@genoffice/docx-engine'
 import { hangulFileAsItReads } from '@genoffice/hwp5-wasm/load'
 import {
@@ -302,6 +304,46 @@ function withMissingText(
 }
 
 const hwpxZipOptions = { allowHwpxBinDataTrailer: true }
+const HWP_TRACKED = 0x4000
+
+/** Whether a Hangul file still holds text deleted while changes were tracked. */
+async function hangulFileHasTrackedChanges(bytes: Uint8Array): Promise<boolean> {
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    const zip = await JSZip.loadAsync(bytes)
+    const header = Object.keys(zip.files).find((name) => /^contents\/header\.xml$/i.test(name))
+    if (!header) return false
+    const xml = await zip.file(header)!.async('string')
+    return /<(?:[\w.-]+:)?trackChanges[\s>]/.test(xml)
+  }
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+    try {
+      const cfb = CFB.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), {
+        type: 'buffer',
+      })
+      const header = CFB.find(cfb, '/FileHeader')
+      if (!header?.content || header.content.length < 40) return false
+      const flags = Buffer.from(header.content as Uint8Array).readUInt32LE(36)
+      return (flags & HWP_TRACKED) !== 0 && cfb.FullPaths.some((path) => /\/ViewText\//i.test(path))
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+/**
+ * Bytes the engine may read: tracked deletions already taken out, or the file
+ * itself when it has none. If those deletions cannot be taken out, the read
+ * stops rather than handing the deleted text on as ordinary text.
+ */
+async function hangulBytesForRead(bytes: Uint8Array): Promise<Uint8Array> {
+  const prepared = hangulFileAsItReads(bytes)
+  if (prepared !== bytes) return prepared
+  if (await hangulFileHasTrackedChanges(bytes)) {
+    throw new Error('The document has tracked changes that cannot be applied')
+  }
+  return prepared
+}
 
 /** One memo as the engine lists it: where its anchor sits in the body, and the note itself. */
 export interface HwpMemo {
@@ -366,7 +408,7 @@ export async function checkedHwpBytes(bytes: Uint8Array, ext: string): Promise<U
   const fits = ext === 'hwpx' ? zip : ext === 'hwp' ? zip || ole || hwp3 : false
   if (!fits) throw new Error(`Content mismatch: the .${ext} file is not a Hangul document`)
   if (zip) await assertZipInflatesWithinLimits(bytes, undefined, hwpxZipOptions)
-  return hangulFileAsItReads(bytes)
+  return hangulBytesForRead(bytes)
 }
 
 /**
@@ -384,7 +426,7 @@ export async function hwpToText(bytes: Uint8Array): Promise<string> {
   let doc: HwpDocument
   try {
     // a copy: the engine may keep or change the buffer it is given
-    doc = new HwpDocument(new Uint8Array(hangulFileAsItReads(bytes)))
+    doc = new HwpDocument(new Uint8Array(await hangulBytesForRead(bytes)))
   } catch (thrown) {
     throw engineError(thrown)
   }
