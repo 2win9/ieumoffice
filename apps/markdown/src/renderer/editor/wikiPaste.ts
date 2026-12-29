@@ -1,3 +1,4 @@
+import { wikiEscapedAt } from './wikiEscape'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { Transaction } from '@tiptap/pm/state'
@@ -41,11 +42,11 @@ function conversions(doc: PmNode, from: number, to: number): Conversion[] {
         const open = text.indexOf('[[', at)
         if (open < 0) break
         // `\[[` is an escaped literal, as the tokenizers read it
-        if (open > 0 && text[open - 1] === '\\') {
+        if (wikiEscapedAt(text, open)) {
           at = open + 2
           continue
         }
-        const bang = open > 0 && text[open - 1] === '!' && !(open > 1 && text[open - 2] === '\\')
+        const bang = open > 0 && text[open - 1] === '!' && !wikiEscapedAt(text, open - 1)
         const start = bang ? open - 1 : open
         const match = (bang ? WIKI_EMBED_RE : WIKI_LINK_RE).exec(text.slice(start))
         if (!match) {

@@ -1,3 +1,4 @@
+import { wikiEscapedAt } from './wikiEscape'
 import { Mark, Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { Selection } from '@tiptap/pm/state'
@@ -33,7 +34,7 @@ export const WIKI_LINK_RE = /^\[\[([^[\]|\n]+?)(?:\|([^[\]\n]+))?\]\]/
 export function wikilinkStart(src: string): number {
   for (let i = 0; i < src.length - 1; i++) {
     if (src[i] !== '[' || src[i + 1] !== '[') continue
-    if (i > 0 && src[i - 1] === '\\') continue // `\[` is an escaped literal
+    if (wikiEscapedAt(src, i)) continue
     return i
   }
   return -1
