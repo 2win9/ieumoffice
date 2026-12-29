@@ -152,7 +152,9 @@ export function wikiFragmentPosition(doc: PmNode, fragment: string): number | nu
   let found: number | null = null
   doc.descendants((node, pos) => {
     if (found !== null || node.type.name !== 'heading') return
-    if (node.textContent.replace(/\s+/g, ' ').trim().toLowerCase() === want) found = pos + 1
+    const title = node.textContent.replace(/\s+/g, ' ').trim().toLowerCase()
+    // The suggester omits a heading's block marker. Keep full-title links working too.
+    if (title === want || title.replace(/ \^[a-z0-9-]+$/, '') === want) found = pos + 1
   })
   return found
 }
