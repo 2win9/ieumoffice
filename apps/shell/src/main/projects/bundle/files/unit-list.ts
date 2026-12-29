@@ -84,6 +84,11 @@ export class UnitList {
   private readonly outer: { list: UnitSource[]; branches: UnitSource[][] }[] = []
   private readonly claimed = new Set<string>()
 
+  /** How many units there are so far, which is the id of the next one */
+  get size(): number {
+    return this.current.length
+  }
+
   /** Takes a part on. False when it has been read already: two slides can show one chart. */
   claim(part: string): boolean {
     if (this.claimed.has(part)) return false
