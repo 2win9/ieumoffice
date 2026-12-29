@@ -285,6 +285,9 @@ const ROWS: Record<RibbonTab, Row[]> = {
     'paneFormatFill',
     'paneFormatOutline',
     'ribbonShapeEffects',
+    'ribbonTextFill',
+    'ribbonTextOutline',
+    ['ribbonTextEffects', 'ribbonFxTransform'],
   ],
   tableDesign: [
     'ribbonHeaderRow',

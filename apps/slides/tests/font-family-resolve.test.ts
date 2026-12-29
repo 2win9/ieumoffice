@@ -96,6 +96,12 @@ beforeAll(() => {
     join(store, 'IeumProbePairB.ttf'),
     fontBytes('Ieum Probe Pair', 'Bold', { weight: 700, advance: 700 }),
   )
+  // the same in files that do not say so, the regular one first (malgun.ttf, malgunbd.ttf)
+  writeFileSync(join(store, 'first.ttf'), fontBytes('Ieum Probe Duo', 'Regular'))
+  writeFileSync(
+    join(store, 'second.ttf'),
+    fontBytes('Ieum Probe Duo', 'Bold', { weight: 700, advance: 700 }),
+  )
   setUserFontDir(store)
   resetFontRegistry()
 })
@@ -144,6 +150,22 @@ describe('the bold of a family', () => {
   it('is the bold file of the same family', () => {
     expect(measure('Ieum Probe Pair', false)).toBeCloseTo(60, 6)
     expect(measure('Ieum Probe Pair', true)).toBeCloseTo(70, 6)
+  })
+
+  it.each(['Ieum Probe Pair', 'Ieum Probe Duo'])('is what its bold italic leans: %s', (family) => {
+    const metrics = createSystemFontMetrics()
+    const style = { fontFamily: family, fontSizePx: 100, bold: true, italic: true }
+    expect(metrics.measure('A', style)).toBeCloseTo(70, 6)
+    expect(metrics.textOutline!('A', style)).toMatchObject({ advance: 700, slant: true })
+    expect(metrics.textOutline!('A', style)).not.toHaveProperty('thicken')
+    const plain = { ...style, italic: false }
+    expect(metrics.textOutline!('A', plain)).not.toHaveProperty('slant')
+    // a family without a bold is made bold, and without an italic made to lean
+    const made = { ...style, fontFamily: 'Ieum Probe Family' }
+    expect(metrics.textOutline!('A', made)).toMatchObject({ slant: true, thicken: true })
+    expect(metrics.textOutline!('힣', { ...made, fontFamily: 'Ieum Probe Nowhere' })?.d).not.toBe(
+      '',
+    )
   })
 
   // PowerPoint for Windows: Pretendard has a bold, and yet "Pretendard Bold" is its regular

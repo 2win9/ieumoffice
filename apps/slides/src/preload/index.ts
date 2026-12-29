@@ -146,6 +146,7 @@ import type {
   UiTheme,
   SetAltTextOp,
   SetEffectsOp,
+  SetTextEffectsOp,
   SetViewSettingsOp,
 } from '../shared/ipc'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
@@ -331,6 +332,7 @@ const api: SlidesApi = {
     slideIndex: number
     sourceId: string
     adjust: Record<string, number>
+    warp?: string
     groupId?: string
     preview?: boolean
   }) => ipcRenderer.invoke('slides:set-shape-adjust', op),
@@ -344,6 +346,7 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:set-text-body-props', op),
   clipboardContents: () => ipcRenderer.invoke('slides:clipboard-contents'),
   setEffects: (op: SetEffectsOp) => ipcRenderer.invoke('slides:set-effects', op),
+  setTextEffects: (op: SetTextEffectsOp) => ipcRenderer.invoke('slides:set-text-effects', op),
   clipboardExternal: (only?: 'image' | 'text' | 'html') =>
     ipcRenderer.invoke('slides:clipboard-external', only),
   pasteContent: (op: PasteContentOp) => ipcRenderer.invoke('slides:paste-content', op),

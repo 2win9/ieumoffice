@@ -118,6 +118,22 @@ export interface SetEffectsOp {
   targets?: ElementTarget[]
 }
 
+/** What Text Effects changes: those of the letters are written to every run, a warp and what
+ *  makes the text a body in space to the text as a whole. null takes an effect off. */
+export type TextEffectsPatch = Pick<
+  SetEffectsPatch,
+  'shadow' | 'glow' | 'reflection' | 'camera' | 'bevel' | 'extrusion'
+> & { warp?: { prst: string; adj?: Record<string, number> } | null }
+
+export interface SetTextEffectsOp {
+  slideIndex: number
+  /** every shape to change, as one undo step */
+  targets: ElementTarget[]
+  effects?: TextEffectsPatch
+  /** the line around the letters; what is left out stays, null takes it off */
+  outline?: { color?: string; widthEmu?: number } | null
+}
+
 /** Effects patch for setEffects (mirrors pptx-engine's EffectsPatch): null clears an
  * effect, undefined leaves it untouched. Distances/radii in EMU (12700 per pt),
  * colors #RRGGBB or #RRGGBBAA. */
@@ -2560,6 +2576,8 @@ export interface SlidesApi {
     slideIndex: number
     sourceId: string
     adjust: Record<string, number>
+    /** the handle is that of the text's warp of this name, not of the shape */
+    warp?: string
     groupId?: string
     preview?: boolean
   }) => Promise<RenderSlide | null>
@@ -2577,6 +2595,7 @@ export interface SlidesApi {
   }) => Promise<RenderSlide | null>
   /** Shape/picture effects (shadow / glow / soft edge); null clears an effect */
   setEffects: (op: SetEffectsOp) => Promise<RenderSlide | null>
+  setTextEffects: (op: SetTextEffectsOp) => Promise<RenderSlide | null>
   /** Text box body properties (direction / autofit / internal margins / wrap) */
   setTextBodyProps: (op: {
     slideIndex: number
