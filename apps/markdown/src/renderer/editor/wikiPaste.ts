@@ -32,7 +32,12 @@ function conversions(doc: PmNode, from: number, to: number): Conversion[] {
     node.forEach((child, offset) => {
       if (!child.isText) return
       // already a link; or code, where brackets are brackets
-      if (child.marks.some((mark) => mark.type.name === 'wikiLink' || mark.type.name === 'code'))
+      if (
+        child.marks.some(
+          (mark) =>
+            mark.type.name === 'link' || mark.type.name === 'wikiLink' || mark.type.name === 'code',
+        )
+      )
         return
       const text = child.text ?? ''
       const base = pos + 1 + offset
