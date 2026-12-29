@@ -25,6 +25,25 @@ function clock(hour: number, minute: number): string | null {
 }
 
 /**
+ * The hour on the 24-hour clock of an hour up to 12 with its part of the day. 12 is noon with
+ * 오후 and 낮 and midnight with the others; 낮 runs from the late morning into the afternoon and
+ * 밤 from the evening past midnight.
+ */
+function hourOfDay(part: string, hour: number): number {
+  switch (part) {
+    case '오후':
+      return hour === 12 ? 12 : hour + 12
+    case '낮':
+      return hour >= 10 ? hour : hour + 12
+    case '저녁':
+    case '밤':
+      return hour === 12 ? 0 : hour >= 6 || part === '저녁' ? hour + 12 : hour
+    default:
+      return hour === 12 ? 0 : hour
+  }
+}
+
+/**
  * Times written in words (`오후 2시`, `14시 30분`) where the official rule wants the 24-hour
  * clock with a colon (`14:00`, `14:30`), and clock times whose hour under ten lacks its zero
  * (`9:30` → `09:30`). Durations (`2시간`, `30분간`) are not times.
@@ -40,9 +59,7 @@ export function readWordTimes(text: string): TimeHit[] {
     let hour = Number(m[2])
     const minute = m[4] ? 30 : m[3] ? Number(m[3]) : 0
     if (hour > 12) continue
-    const pm = m[1] === '오후' || m[1] === '저녁' || (m[1] === '밤' && hour >= 6)
-    if (pm && hour < 12) hour += 12
-    if (m[1] === '오전' && hour === 12) hour = 0
+    hour = hourOfDay(m[1]!, hour)
     const suggested = clock(hour, minute)
     if (!suggested) continue
     taken.push([start, start + m[0].length])

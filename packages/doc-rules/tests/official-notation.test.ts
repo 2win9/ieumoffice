@@ -47,6 +47,20 @@ describe('times', () => {
     expect(readWordTimes('16시부터')).toEqual([{ text: '16시', suggested: '16:00' }])
   })
 
+  it('knows noon from midnight, and the hours of the afternoon called 낮', () => {
+    const clockOf = (text: string) => readWordTimes(text)[0]?.suggested
+    expect(clockOf('낮 12시')).toBe('12:00')
+    expect(clockOf('낮 1시 30분')).toBe('13:30')
+    expect(clockOf('낮 11시')).toBe('11:00')
+    expect(clockOf('오후 12시')).toBe('12:00')
+    expect(clockOf('밤 12시')).toBe('00:00')
+    expect(clockOf('새벽 12시 30분')).toBe('00:30')
+    expect(clockOf('밤 10시')).toBe('22:00')
+    expect(clockOf('밤 1시')).toBe('01:00')
+    expect(clockOf('저녁 6시')).toBe('18:00')
+    expect(clockOf('새벽 5시')).toBe('05:00')
+  })
+
   it('gives an hour under ten its zero', () => {
     expect(readWordTimes('9:30에 모입니다.')).toEqual([{ text: '9:30', suggested: '09:30' }])
     expect(readWordTimes('09:30~12:20')).toEqual([])
