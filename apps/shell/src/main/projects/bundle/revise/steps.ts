@@ -68,7 +68,7 @@ const HAS_TEXT = /\S/
 const count = (text: string, char: string): number => text.split(char).length - 1
 
 /** Why a text cannot take the place of `was` as one paragraph */
-function textProblem(ext: string, was: string, text: string): string | null {
+export function textProblem(ext: string, was: string, text: string): string | null {
   if (IS_CONTROL.test(text) || HALF_CHARACTER.test(text))
     return 'The text holds a control character.'
   if (count(text, '\n') > count(was, '\n')) {

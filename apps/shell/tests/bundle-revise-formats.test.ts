@@ -276,7 +276,8 @@ describe('a workbook', () => {
     })
     const { lines } = await view('xlsx', base)
     const { at } = lines.find(({ text }) => text === '5000')!
-    expect(await reason('xlsx', base, { at, text: '6000' })).toContain('`value`')
+    const number = await revise({ ext: 'xlsx', base, now: base, changes: [{ at, text: '6000' }] })
+    expect(number).toMatchObject({ status: 'ok', made: [{ was: '5000', now: '6000' }] })
   })
 
   it('has no lines that are added by their number', async () => {
@@ -284,6 +285,14 @@ describe('a workbook', () => {
     for (const change of [{ after: 2, add: ['가'] }, { remove: 2 }, { removeRow: 2 }] as Change[]) {
       expect(await reason('xlsx', base, change)).toContain('neither added nor removed')
     }
+  })
+
+  it('needs the command for a formula', async () => {
+    const changes: Change[] = [{ sheet: '표', cell: 'B3', value: '=B2*2' }]
+    expect(await revise({ ext: 'xlsx', base, now: base, changes })).toEqual({
+      status: 'check-failed',
+      why: 'the command is needed',
+    })
   })
 })
 

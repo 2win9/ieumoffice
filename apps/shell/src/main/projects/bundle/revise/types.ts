@@ -19,10 +19,21 @@ export type Change =
    */
   | { rowAfter: number; cells: string[] }
   | { removeRow: number }
-  /** Workbooks. A text that begins with `=` is a formula; null empties the cell */
-  | { sheet: string; cell: string; value: string | number | null }
-  | { sheet: string; rowsAfter: number; count: number }
+  /**
+   * Workbooks. The numbers of rows are those of the view, whatever is added or removed beside.
+   * A text that begins with `=` is a formula; null empties the cell
+   */
+  | { sheet: string; cell: string; value: SheetValue }
+  /**
+   * New rows below row `rowsAfter`, with the look of the rows beside them. `cells`: for each new
+   * row its values by the letter of the column. In a formula of a new row `{row}` stands for the
+   * number of that row: `=B{row}*C{row}`. A range of a formula that ends in row `rowsAfter`
+   * takes the new rows in by itself
+   */
+  | { sheet: string; rowsAfter: number; count: number; cells?: Record<string, SheetValue>[] }
   | { sheet: string; removeRows: [first: number, last: number] }
+
+export type SheetValue = string | number | null
 
 /** One line of the view. The numbers belong to the bytes of `DocumentView.hash` */
 export interface ViewLine {
@@ -33,13 +44,18 @@ export interface ViewLine {
   table?: TableSpot
   /** Why the app does not change it */
   fixed?: ManualReason
-  /** Workbooks: the formula of the cell */
+  /** Workbooks: the formula of the cell, with `=`; `text` is what it gave when the file was saved */
   formula?: string
 }
 
 export interface DocumentView {
   hash: string
+  /** Of a workbook only the cells that hold something; it can be a part of the lines (`next`) */
   lines: ViewLine[]
+  /** Workbooks: every sheet with the cells it uses (`A1:F20`, '' for an empty one) and its first line */
+  sheets?: { name: string; used: string; at: number }[]
+  /** There is more: the first line of the next part */
+  next?: number
 }
 
 /** As the person sees it: `was` is '' for an added line, `now` for a removed one */
@@ -53,7 +69,10 @@ export interface MadeChange {
   mark?: AlignMark
 }
 
-/** The person changed the place meanwhile, so theirs stays */
+/**
+ * The person changed the place meanwhile, so theirs stays. For rows of a sheet `where.cell` is a
+ * range. For a cell `wanted` is what the AI gave, so that it can be given again as `value`.
+ */
 export interface LeftChange {
   where: PlaceWhere
   /** What is there now; '' when the paragraph is gone */

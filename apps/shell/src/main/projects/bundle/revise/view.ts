@@ -10,6 +10,7 @@ import type { BlankCell, TableSpot } from '../files/lines/types'
 import { parseCell } from '../files/sheet-refs'
 import type { DocumentText, ManualReason, PlaceWhere, TextUnit } from '../files/types'
 import type { MatchLine } from './match'
+import { isWorkbook, viewOfWorkbook } from './sheet-view'
 import type { DocumentView, ViewLine } from './types'
 
 /** The kinds of documents an AI may change; lowercase, without the dot */
@@ -127,13 +128,21 @@ export function rowsOf(lines: readonly Line[]): Map<string, number[]> {
   return rows
 }
 
+/**
+ * Changing a workbook takes three of it at once: as the AI read it, as it is by now, and as it
+ * will be. A worker has the memory for three of 600,000 cells.
+ */
+const MAX_WORKBOOK_XML = 32 * 1024 * 1024
+
 /** Reads a document to change it, or says why that is not to be */
 export async function openDocument(
   ext: string,
   bytes: Uint8Array,
 ): Promise<OpenDocument | NotRevisable> {
   if (!REVISABLE_EXTS.has(ext)) return { refused: 'unsupported' }
-  if (holdsTooMuch(ext, bytes)) return { refused: 'too-large' }
+  if (holdsTooMuch(ext, bytes, isWorkbook(ext) ? MAX_WORKBOOK_XML : undefined)) {
+    return { refused: 'too-large' }
+  }
   const text = readDocument(ext, bytes)
   if ('refused' in text) return text
   if (text.tracked) return { refused: 'tracked' }
@@ -143,10 +152,15 @@ export async function openDocument(
   return { ext, bytes, text, lines, rows: rowsOf(lines) }
 }
 
-/** The numbered lines of a document; none of them when it may not be changed */
-export async function viewOf(ext: string, bytes: Uint8Array): Promise<DocumentView | NotRevisable> {
+/** The numbered lines of a document; none of them when it may not be changed. `from`: `DocumentView.next` */
+export async function viewOf(
+  ext: string,
+  bytes: Uint8Array,
+  from = 1,
+): Promise<DocumentView | NotRevisable> {
   const document = await openDocument(ext, bytes)
   if ('refused' in document) return document
+  if (isWorkbook(ext)) return viewOfWorkbook(document, from)
   return { hash: document.text.hash, lines: document.lines.map(({ view }) => view) }
 }
 

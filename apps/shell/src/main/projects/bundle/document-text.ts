@@ -57,11 +57,11 @@ function lineUnits(text: string): TextUnit[] {
 const MAX_XML_BYTES = 56 * 1024 * 1024
 const ZIPPED: ReadonlySet<string> = new Set(['docx', 'xlsx', 'xlsm', 'pptx', 'hwpx'])
 
-export function holdsTooMuch(ext: string, bytes: Uint8Array): boolean {
+export function holdsTooMuch(ext: string, bytes: Uint8Array, most = MAX_XML_BYTES): boolean {
   if (!ZIPPED.has(ext)) return false
   try {
     const parts = openZip(bytes).entries.filter(({ name }) => /\.xml$/i.test(name))
-    return parts.reduce((sum, { size }) => sum + size, 0) > MAX_XML_BYTES
+    return parts.reduce((sum, { size }) => sum + size, 0) > most
   } catch {
     // its reader says what is wrong with it
     return false
