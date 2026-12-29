@@ -98,6 +98,7 @@ export const mergeCommand: CommandDef = {
       fresh: true,
     })
     const merged = await MERGE[format as Format](path, values, output, ctx)
+    assertFilledXmlText(format as Format, merged, values)
     const report = describe(merged, values)
     const nested = report.unresolved.some((u) => u.reason === 'unreachable_nested')
     const nestedRemedy =
@@ -185,13 +186,25 @@ function readData(
   const values: Values = new Map()
   const ignored: string[] = []
   flatten(parsed, '', values, ignored)
-  for (const [key, value] of values) {
-    if (
-      typeof value === 'string' &&
-      // Keep the existing NUL cleanup; reject other XML-invalid input instead of losing it.
-      // eslint-disable-next-line no-control-regex
-      /[\u0001-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(value)
-    ) {
+  return { values, ignored }
+}
+
+/** Reject XML-invalid replacement text only for placeholders the template actually fills. */
+function assertFilledXmlText(format: Format, merged: Merged, values: Values) {
+  const filled = new Set(
+    merged.found.filter((hit) => !hit.reason && values.has(hit.key)).map((hit) => hit.key),
+  )
+  // xlsx already round-trips C0 controls as _xHHHH_ escapes; still reject lone
+  // surrogates and U+FFFE/U+FFFF, which the writer turns into U+FFFD.
+  const invalid =
+    format === 'xlsx'
+      ? /[\ud800-\udfff\ufffe\uffff]/u
+      : // Keep the existing NUL cleanup; reject other XML-invalid input instead of losing it.
+        // eslint-disable-next-line no-control-regex
+        /[\u0001-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u
+  for (const key of filled) {
+    const value = values.get(key)
+    if (typeof value === 'string' && invalid.test(value)) {
       throw new CliError(
         EXIT.usage,
         `--data value for "${key}" contains a character XML cannot represent`,
@@ -200,7 +213,6 @@ function readData(
       )
     }
   }
-  return { values, ignored }
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {

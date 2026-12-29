@@ -3,7 +3,10 @@ import { join } from 'node:path'
 import JSZip from 'jszip'
 import { buildBlankDocx } from '@genoffice/docx-engine'
 import { expect, it } from 'vitest'
+import { xlsxSidecarPath } from '../src/resources'
 import { run, tempDir } from './helpers'
+
+const sidecar = Boolean(xlsxSidecarPath())
 
 async function fixture() {
   const dir = tempDir(),
@@ -83,4 +86,66 @@ it('preserves the documented NUL cleanup', async () => {
   expect(r.code, r.stdout).toBe(0)
   const read = await run(['docs', 'read', output, '--full', '--json'])
   expect(read.json().detail.items[0].text).toBe('AB')
+})
+
+it('ignores XML-invalid characters in unused merge keys', async () => {
+  const { input, output } = await fixture()
+  const r = await run([
+    'merge',
+    input,
+    '--data',
+    JSON.stringify({ name: 'Ada', notes: 'page1\fpage2' }),
+    '--out',
+    output,
+    '--json',
+  ])
+  expect(r.code, r.stdout).toBe(0)
+  expect(r.json().detail.unused_keys).toEqual(['notes'])
+  const read = await run(['docs', 'read', output, '--full', '--json'])
+  expect(read.json().detail.items[0].text).toBe('Ada')
+})
+
+it.skipIf(!sidecar)('lets xlsx merge keep C0 controls that already round-trip', async () => {
+  const dir = tempDir()
+  const table = join(dir, 'template.json')
+  writeFileSync(table, JSON.stringify([['{{v}}']]))
+  const input = join(dir, 'template.xlsx')
+  expect((await run(['create', '--type', 'xlsx', '--from', table, '--out', input])).code).toBe(0)
+  const output = join(dir, 'result.xlsx')
+  const r = await run([
+    'merge',
+    input,
+    '--data',
+    JSON.stringify({ v: 'L\u000bR' }),
+    '--out',
+    output,
+    '--json',
+  ])
+  expect(r.code, r.stdout).toBe(0)
+  const read = await run(['sheet', 'read', output, '--json'])
+  expect(read.code, read.stdout).toBe(0)
+  expect(read.json().detail.rows[0][0]).toBe('L\u000bR')
+})
+
+it.skipIf(!sidecar)('still refuses lone surrogates in filled xlsx merge values', async () => {
+  const dir = tempDir()
+  const table = join(dir, 'template.json')
+  writeFileSync(table, JSON.stringify([['{{v}}']]))
+  const input = join(dir, 'template.xlsx')
+  expect((await run(['create', '--type', 'xlsx', '--from', table, '--out', input])).code).toBe(0)
+  const output = join(dir, 'result.xlsx')
+  writeFileSync(output, 'keep output')
+  const r = await run([
+    'merge',
+    input,
+    '--data',
+    JSON.stringify({ v: 'Before\ud800After' }),
+    '--out',
+    output,
+    '--force',
+    '--json',
+  ])
+  expect(r.code, r.stdout).toBe(1)
+  expect(r.json().error).toBe('invalid_argument')
+  expect(readFileSync(output, 'utf8')).toBe('keep output')
 })
