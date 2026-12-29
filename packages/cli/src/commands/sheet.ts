@@ -6,6 +6,7 @@ import {
   READ_WHERE,
   readSheet,
   workbookSummary,
+  parseJsonWithExactIntegers,
   writeWorkbook,
   type CellInput,
   type ReadWhere,
@@ -388,8 +389,9 @@ function readJsonList(spec: string, flag: string, ctx: CommandContext): unknown[
   )
   let parsed: unknown
   try {
-    parsed = JSON.parse(text)
+    parsed = parseJsonWithExactIntegers(text)
   } catch (err) {
+    if (err instanceof CliError) throw err
     throw new CliError(
       EXIT.usage,
       `${flag}: not valid JSON (${(err as Error).message})`,

@@ -23,6 +23,7 @@ import {
   blankWorkbook,
   cellEditsFromTable,
   csvTable,
+  parseJsonWithExactIntegers,
   writeWorkbook,
   type CsvTableOptions,
   type TableInput,
@@ -464,8 +465,9 @@ function readTables(
   }
   let parsed: unknown
   try {
-    parsed = JSON.parse(stripBom(readTextFile(source)))
+    parsed = parseJsonWithExactIntegers(stripBom(readTextFile(source)))
   } catch (err) {
+    if (err instanceof CliError) throw err
     throw new CliError(
       EXIT.usage,
       `${source}: not valid JSON (${(err as Error).message})`,

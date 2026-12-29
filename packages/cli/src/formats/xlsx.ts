@@ -57,6 +57,29 @@ import { xlsxSidecarPath } from '../resources'
 
 export type Scalar = string | number | boolean | null
 
+/** Parse JSON and reject integer literals that JavaScript cannot represent exactly. */
+export function parseJsonWithExactIntegers(text: string): unknown {
+  return JSON.parse(
+    text,
+    (_key: string, value: unknown, context?: { source?: string }): unknown => {
+      if (typeof value !== 'number' || !context?.source || !/^-?\d+$/.test(context.source))
+        return value
+      if (BigInt(context.source) !== BigInt(value)) {
+        throw new CliError(
+          EXIT.usage,
+          `integer ${context.source} is outside the safe range`,
+          undefined,
+          {
+            reason: 'invalid_argument',
+            suggestion: 'supply large integers as a string to preserve every digit',
+          },
+        )
+      }
+      return value
+    },
+  )
+}
+
 interface CellArea {
   startRow: number
   endRow: number
@@ -1213,7 +1236,25 @@ function cellEdit(
   raw: Scalar,
   style?: WorkbookStyleEdit,
 ): CellEdit {
+  const invalid = (message: string, suggestion?: string): never => {
+    const cell = `${columnLabel(column)}${row + 1}`
+    throw new CliError(
+      EXIT.usage,
+      `${sheet ? `${sheet}!` : ''}${cell}: ${message}`,
+      { sheet, cell },
+      { reason: 'invalid_argument', suggestion },
+    )
+  }
+  // With the Unicode flag, valid surrogate pairs match as one code point.
+  if (typeof raw === 'string' && /[\uD800-\uDFFF]/u.test(raw)) {
+    invalid('cell text contains an unpaired UTF-16 surrogate')
+  }
   const formula = typeof raw === 'string' && raw.startsWith('=') ? raw : undefined
+  // Cell text can use SpreadsheetML escapes; formula XML cannot.
+  // eslint-disable-next-line no-control-regex -- XML 1.0 forbids these characters
+  if (formula && /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/.test(formula)) {
+    invalid('formula contains a character forbidden in XML 1.0')
+  }
   return {
     sheetName: sheet,
     row,
