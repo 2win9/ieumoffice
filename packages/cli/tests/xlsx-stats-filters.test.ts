@@ -76,23 +76,32 @@ it('counts disjoint selected columns once', async () => {
     formulas: 2,
   })
 })
-it('counts the shown rows and reports their actual scanned bounds', async () => {
+it('keeps full scanned-range statistics when --max-rows only caps listed rows', async () => {
   const r = await readSheet('fixture.xlsx', { stats: true, cols: 'B', maxRows: 2 })
   expect(r.stats).toMatchObject({
-    nonEmpty: 2,
+    nonEmpty: 3,
     numbers: 1,
     text: 1,
-    booleans: 0,
+    booleans: 1,
     formulas: 0,
-    scanned: 'A1:C2',
+    scanned: 'A1:C4',
     rows: 4,
     columns: 3,
   })
   expect(r).toMatchObject({ rowsShown: 2, rowsTotal: 4, truncated: true })
 })
-it('combines range, column and row limits', async () => {
+it('follows --range and --cols, but not --max-rows, when counting', async () => {
   const r = await readSheet('fixture.xlsx', { stats: true, range: 'A2:C4', cols: 'C', maxRows: 1 })
-  expect(r.stats).toMatchObject({ nonEmpty: 1, numbers: 1, text: 0, formulas: 1, scanned: 'A2:C2' })
+  expect(r.stats).toMatchObject({ nonEmpty: 3, numbers: 2, text: 1, formulas: 2, scanned: 'A2:C4' })
+})
+it('preserves full scanned-range statistics even when the listed rows are capped', async () => {
+  const r = await readSheet('fixture.xlsx', { stats: true, range: 'A1:C4', maxRows: 1 })
+  expect(r.stats).toMatchObject({
+    scanned: 'A1:C4',
+    nonEmpty: 11,
+    numbers: 5,
+    formulas: 2,
+  })
 })
 it('keeps unfiltered workbook dimensions and counts', async () => {
   const r = await readSheet('fixture.xlsx', { stats: true })
