@@ -826,6 +826,9 @@ const FILE_ASSOCIATIONS = [
 const config = {
   appId: APP_ID,
   productName: PRODUCT_NAME,
+  // Document links from web pages (src/main/web-open.ts). macOS and Linux
+  // register the scheme from here; NSIS does it in build/installer.nsh.
+  protocols: [{ name: PRODUCT_NAME, schemes: [PACKAGED_APP_NAME], role: 'Viewer' }],
   // Resolved from the installed electron package so dependency bumps can
   // never leave a stale hard-coded pin behind (packaging would silently ship
   // the old runtime).

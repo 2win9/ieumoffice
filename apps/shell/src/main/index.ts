@@ -215,6 +215,7 @@ import { createDocPicker } from './doc-picker/doc-picker-window'
 import { createConnectorPicker } from './connector-picker/picker-window'
 import { handleDroppedFiles, type DroppedFilesDeps } from './dropped-files'
 import { collectLaunchPaths } from './launch-paths'
+import { createWebOpen, isWebOpenLink, listenForWebOpenLinks } from './web-open'
 
 import {
   buildDocsMenu,
@@ -12181,7 +12182,24 @@ app.on('open-file', (event, filePath) => {
   else openLaunchPaths([filePath])
 })
 
+// Document links from web pages (web-open.ts): an event on macOS, an argument elsewhere
+const webOpen = createWebOpen({
+  lang: () => currentLang(),
+  window: () => shellWindow,
+  reveal: revealShellWindow,
+  save: writeInDefaultSaveFolder,
+  openPaths: openLaunchPaths,
+})
+listenForWebOpenLinks(webOpen)
+const launchLink = process.argv.find(isWebOpenLink)
+if (launchLink) webOpen.receive(launchLink)
+
 app.on('second-instance', (_event, argv, _cwd, additionalData) => {
+  const link = argv.find(isWebOpenLink)
+  if (link) {
+    webOpen.receive(link)
+    return
+  }
   const paths = collectLaunchPaths(argv, additionalData)
   revealShellWindow()
   if (launchListGate.blocking()) deferredLaunchPaths.push(...paths)
@@ -13335,8 +13353,10 @@ app.whenReady().then(async () => {
       const paths = deferredLaunchPaths
       deferredLaunchPaths = []
       if (paths.length > 0) openLaunchPaths(paths)
+      webOpen.start()
     },
   })
+  if (!launchListGate.blocking()) webOpen.start()
   // macOS and Linux announce a shutdown here (Windows through the window session-end)
   // (the typings omit the event; preventDefault asks the OS to wait for the copies)
   const onShutdown = (event?: { preventDefault?: () => void }): void => {
