@@ -25,7 +25,8 @@
     "./chart-subkind": "./src/chart-subkind.ts",
     "./pattern-presets": "./src/pattern-presets.ts",
     "./preset-shape": "./src/preset-shape.ts",
-    "./preset-shapes": "./src/preset-shapes.ts"
+    "./preset-shapes": "./src/preset-shapes.ts",
+    "./text-warp": "./src/text-warp.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

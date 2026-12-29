@@ -101,6 +101,7 @@ import { shapeEffectSections } from '../effect-presets'
 import { PictureIcon } from './picture-icons'
 import { EffectsMenu } from './RibbonPictureMenus'
 import { DropButton, RibbonPictureTab } from './RibbonPictureTab'
+import { RibbonWordArtGroup } from './RibbonWordArt'
 import { RibbonPlaybackTab } from './RibbonPlaybackTab'
 import { RibbonTableDesignTab, RibbonTableLayoutTab } from './RibbonTableTabs'
 import { RibbonTransitionsTab } from './RibbonTransitionsTab'
@@ -894,6 +895,7 @@ export function Ribbon({
   curAlign,
   table,
   pictures,
+  textEffects,
   media,
   text,
   curRtl,
@@ -2833,6 +2835,12 @@ export function Ribbon({
                 />
               </DropButton>
             </Group>
+            <div className="ribbon-sep" />
+            <RibbonWordArtGroup
+              rb={tabCtx}
+              tools={textEffects}
+              onFill={(hex, theme) => (editing ? onTextColor : onElementTextColor)(hex, theme)}
+            />
           </>
         ) : null}
       </div>

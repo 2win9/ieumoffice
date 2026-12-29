@@ -40,6 +40,7 @@ const workspaceAlias = {
     here,
     '../../packages/pptx-engine/src/preset-shape.ts',
   ),
+  '@genoffice/pptx-engine/text-warp': resolve(here, '../../packages/pptx-engine/src/text-warp.ts'),
   '@genoffice/pptx-engine/anim-presets': resolve(
     here,
     '../../packages/pptx-engine/src/anim-presets.ts',
