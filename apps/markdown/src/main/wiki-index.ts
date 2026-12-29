@@ -45,6 +45,36 @@ export function nodeVaultFs(): VaultFs {
   }
 }
 
+/** Only an equally long run closes a code span. Unmatched runs stay in the prose. */
+function withoutInlineCode(line: string): string {
+  if (!line.includes('`')) return line
+  // Know which openers can close without repeatedly scanning the rest of a long line.
+  const last = new Map<number, number>()
+  for (const run of line.matchAll(/`+/g)) last.set(run[0].length, run.index)
+  let width = 0
+  let from = 0
+  let out = ''
+  for (const run of line.matchAll(/`+/g)) {
+    const size = run[0].length
+    if (width) {
+      if (size === width) {
+        from = run.index + size
+        width = 0
+      }
+      continue
+    }
+    // A backslash can escape the first tick of an opener, never a closing tick.
+    let start = run.index
+    while (start > 0 && line[start - 1] === '\\') start--
+    const escaped = (run.index - start) % 2
+    const opener = size - escaped
+    if ((last.get(opener) ?? -1) <= run.index) continue
+    out += line.slice(from, run.index + escaped) + ' '
+    width = opener
+  }
+  return out + line.slice(from)
+}
+
 /**
  * The wiki targets one document carries, in order, deduplicated. Fenced code
  * blocks and inline code spans are stripped first — they are where a vault
@@ -72,7 +102,7 @@ export function extractWikiTargets(text: string): string[] {
       continue
     }
     if (inFence) continue
-    const clean = line.replace(/`[^`\n]*`/g, ' ')
+    const clean = withoutInlineCode(line)
     for (const match of clean.matchAll(WIKI_TARGET_RE)) {
       const target = match[1]!
       if (!seen.has(target)) {
@@ -116,8 +146,7 @@ export function extractTags(text: string): string[] {
       continue
     }
     if (inFence) continue
-    const clean = line
-      .replace(/`[^`\n]*`/g, ' ')
+    const clean = withoutInlineCode(line)
       .replace(/\]\([^)\n]*\)/g, ']')
       .replace(/<[a-z][a-z0-9+.-]*:[^>\s]*>/gi, ' ')
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ')
