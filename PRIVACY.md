@@ -555,7 +555,9 @@ Also on this PC only, in the data folder, and never uploaded by the app:
   That file, the text and the answers are deleted once the document is done; the
   rest once you have opened or checked every document. A document that has been
   stopped for 60 days is dropped when the app starts, and removing the project
-  from the list deletes all of it.
+  from the list deletes all of it. While a file is made or a workbook changed, a
+  copy is in a temporary folder (`ieumoffice-work-…`); if the app ends before
+  that is over, the folder is deleted when the app starts again.
 - **What documents were written from** (`project-work`, in a folder `sources` for
   each project): for each document the AI made or changed for you, the text of
   the files it read for it, up to the first 200,000 characters of each, compressed

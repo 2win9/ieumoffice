@@ -46,10 +46,11 @@ export interface SheetDone {
   worksOut: boolean
 }
 
-/** `problem`: what the command does not take, for the AI */
+/** `problem`: what the command does not take, for the AI. Rejects once it was stopped */
 export type RunSheet = (
   draft: Uint8Array,
   run: SheetRun,
+  signal?: AbortSignal,
 ) => Promise<SheetDone | { problem: string }>
 
 /** A cell as it has to be in the new file */

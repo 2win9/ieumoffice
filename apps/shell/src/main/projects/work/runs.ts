@@ -374,12 +374,10 @@ export class WorkRuns {
       const document = { path, format, said: ready?.said ?? '', changed: { made, left } }
       return this.setMade(now, document, !live.halted)
     }
-    const stop =
-      applied.status === 'stop'
-        ? applied.stop
-        : live.halted && stopsReady(live.halted)
-          ? live.halted
-          : null
+    const halted = live.halted && stopsReady(live.halted) ? live.halted : null
+    // the end of the app ends the command, too: that is no failure of the document
+    const isCutShort = halted && applied.status === 'stop' && applied.stop.why === 'failed'
+    const stop = applied.status === 'stop' && !isCutShort ? applied.stop : halted
     if (stop) return this.owner.stop(stop, stop.why === 'folder' ? { projectId } : { id })
     if (applied.status !== 'wait' || !board.advance(now, { type: 'hold' })) return
     this.steps.delete(id)

@@ -39,9 +39,9 @@ export function sheetCommand(deps: Pick<MakeDeps, 'cli' | 'withTempDir' | 'alone
     await writeFile(file, JSON.stringify(list), 'utf8')
     await command.run(['sheet', 'apply', command.path(BOOK), option, file], TIMEOUT_MS)
   }
-  return async (draft, { first, rows, cells }) => {
+  return async (draft, { first, rows, cells }, signal) => {
     try {
-      return await withCommand(deps, undefined, async (command) => {
+      return await withCommand(deps, signal, async (command) => {
         await Promise.all([BOOK, DRAFT].map((name) => writeFile(command.path(name), draft)))
         await apply(command, '--cells', first)
         await apply(command, '--ops', rows)

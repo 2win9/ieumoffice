@@ -95,13 +95,14 @@ async function writerOf(
   { baseOf, reviser, writers }: RunnerDeps,
   make: MakeDeps,
   report: RunReport,
+  signal: AbortSignal,
 ): Promise<AnyWriter> {
   if (!hasBase(job)) return writers[job.format](make, job.draft)
   const bytes = await baseOf(job)
   if ('cannot' in bytes) throw new Unchangeable(stopOf(bytes.cannot))
   // a copy is written from the document as from any other file
   if (job.how === 'copy' && job.base !== undefined) await report.read(job.base)
-  return openEditor(job, bytes, reviser)
+  return openEditor(job, bytes, reviser, signal)
 }
 
 /** The writer of the document, its draft kept after every part and before every build */
@@ -110,6 +111,7 @@ async function openWriting(
   deps: RunnerDeps,
   report: RunReport,
   loop: WorkLoop,
+  signal: AbortSignal,
 ): Promise<Writing> {
   const { make } = deps
   const running = new Set<Promise<unknown>>()
@@ -138,7 +140,7 @@ async function openWriting(
       })
     },
   }
-  const writer = await writerOf(job, deps, making, report)
+  const writer = await writerOf(job, deps, making, report, signal)
   /** No draft at all says of a document that nothing has to change */
   const isToKeep = () =>
     hasBase(job)
@@ -258,7 +260,7 @@ export function createRunner(deps: RunnerDeps): RunDocument {
       opened = await deps.openReading({ taskId: job.id, projectId: job.projectId })
       if (!opened) loop.end(stopped({ why: 'folder' }))
       else if (!loop.ended()) {
-        writing = await openWriting(job, deps, report, loop)
+        writing = await openWriting(job, deps, report, loop, signal)
         if (!loop.ended()) said = await write(job, deps, report, loop, opened, writing)
       }
     } catch (error) {

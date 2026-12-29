@@ -1,5 +1,5 @@
 /** A workbook Excel saved, with a chart, notes, rules, a table and an array, changed by the real command */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { xlsxSidecarPath } from '../../../packages/cli/src/resources'
@@ -68,6 +68,21 @@ describe('the orders for the command', () => {
       ['sheet', 'recalc', '--out', '--force'],
     ])
     expect(done).toMatchObject({ broken: ['표!A1'], brokenBefore: ['표!A1'], worksOut: true })
+  })
+
+  it('end with the work they are for, and nothing follows', async () => {
+    const stop = new AbortController()
+    const { cli, calls } = scriptedCommand(() => {
+      stop.abort(new Error('stopped'))
+      return 'crash'
+    })
+    const { deps, folders } = commandDeps(cli)
+    const cells = [{ sheet: '표', cell: 'A1', value: 1 }]
+    const done = sheetCommand(deps)(budget, { first: cells, rows: [], cells }, stop.signal)
+    await expect(done).rejects.toThrow('stopped')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.signal).toBe(stop.signal)
+    expect(folders.filter(existsSync)).toEqual([])
   })
 
   it('come back with the words of the command when it does not take them', async () => {
