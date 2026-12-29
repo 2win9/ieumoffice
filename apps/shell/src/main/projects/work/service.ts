@@ -304,6 +304,33 @@ export class WorkService {
     return found
   }
 
+  /** A plan that brings what is different in its sources into the document. It takes the place of any other */
+  reflect(projectId: ProjectId, path: string): Promise<WorkStart> {
+    return this.inTurn(projectId, async () => {
+      const problem = await this.folderProblem(projectId)
+      if (problem) return { status: problem }
+      const document = await this.deps.reflection(projectId, path)
+      if (!document) return { status: 'gone' }
+      const { id, base } = document
+      const why = await this.whyNot(projectId, base, 'edit')
+      const cannot = why && [{ id, path: base, how: 'edit' as const, why, document }]
+      await this.deps.board.propose(projectId, {
+        // no message of the person's is behind it
+        ...{ chatId: (await this.firstChat(projectId)) ?? '', said: '', values: [] },
+        documents: cannot ? [] : [document],
+        ...(cannot && { cannot }),
+        ...this.planFlags(projectId),
+      })
+      return { status: 'ok' }
+    })
+  }
+
+  async keepAsIs(projectId: ProjectId, path: string): Promise<BundleDone> {
+    if (!this.isListed(projectId)) return { status: 'missing' }
+    await this.deps.sources.keepAsIs(projectId, path)
+    return { status: 'ok' }
+  }
+
   start(
     projectId: ProjectId,
     { planId, mode, ask }: { planId: string; mode: WorkMode; ask: boolean },
@@ -340,35 +367,6 @@ export class WorkService {
       }
       return { status: isStarted ? 'ok' : 'gone' }
     })
-  }
-
-  // ────────────────────────── sources that changed ──────────────────────────
-
-  /** A plan that brings what is different in its sources into the document. It takes the place of any other */
-  reflect(projectId: ProjectId, path: string): Promise<WorkStart> {
-    return this.inTurn(projectId, async () => {
-      const problem = await this.folderProblem(projectId)
-      if (problem) return { status: problem }
-      const document = await this.deps.reflection(projectId, path)
-      if (!document) return { status: 'gone' }
-      const { id, base } = document
-      const why = await this.whyNot(projectId, base, 'edit')
-      const cannot = why && [{ id, path: base, how: 'edit' as const, why, document }]
-      await this.deps.board.propose(projectId, {
-        // no message of the person's is behind it
-        ...{ chatId: (await this.firstChat(projectId)) ?? '', said: '', values: [] },
-        documents: cannot ? [] : [document],
-        ...(cannot && { cannot }),
-        ...this.planFlags(projectId),
-      })
-      return { status: 'ok' }
-    })
-  }
-
-  async keepAsIs(projectId: ProjectId, path: string): Promise<BundleDone> {
-    if (!this.isListed(projectId)) return { status: 'missing' }
-    await this.deps.sources.keepAsIs(projectId, path)
-    return { status: 'ok' }
   }
 
   discardPlan(projectId: ProjectId): Promise<void> {
