@@ -66,6 +66,7 @@ Sheets 앱(메인과 렌더러)과 명령줄 도구(`packages/cli`)가 쓴다.
   - 열 전체 서식(`wholeColumns`)이 있는 저장에서 새로 생기는 칸은 그 열의 서식을 갖는다. 파일에서 서식이 없는 칸은 열의 서식을 보이지 않기 때문이다. 이 범위가 없는 저장은 전과 같다.
   - 지운 열을 읽는 수식이 있어도, 그 칸을 이번 저장이 다른 내용으로 쓰면 저장한다(`withoutReplacedFormulas`). 수식을 값으로 바꾼 뒤 원래 열을 지우면 저장이 거절됐다. 거절될 때만 다시 해 보므로 전에 되던 저장은 그대로다.
   - 시험: `tests/whole-column-new-cells.test.ts`, `tests/structural-replaced-formulas.test.ts`, `tests/range-styles.test.ts`, `tests/bulk-fills.test.ts`, `tests/reorder-rows.test.ts`, `tests/csv-stream.test.ts`, `tests/chart-visual-negative-axis.test.ts`, `apps/sheets/tests/chart-long.test.ts`·`save-request-large-edits.test.ts`.
+- **번호로 적힌 글자(2026-12-29 저장소 주인 허락).** openpyxl 같은 프로그램은 한글을 `&#50696;`처럼 번호로 적는다. 원본은 구조 변경, 정의된 이름, 인쇄 제목, 피벗, 표, 보호, 시트 복제에서 이름 붙은 표기(`&amp;` 등)만 풀어서, 줄이나 열을 넣고 지우면 수식의 시트 이름과 따옴표 속 글, 조건부 서식, 유효성 검사가 `&amp;#50696;`으로 깨졌다. 여기서는 모두 `xlsx-escapes.ts`의 `decodeXmlText` 하나로 푼다. 글자로 적힌 파일의 결과는 전과 같다. 새로 쓸 때도 이 함수를 쓰고 푸는 함수를 따로 만들지 않는다. 시험 `tests/numbered-letters.test.ts`, `e2e/sheets-numbered-letters.spec.ts`.
 - **Excel 365 수식 표지 왕복.** `gateway/future-functions.ts`가 최신 Excel 365 함수(`ISO.CEILING`, `REGEXTEST`, `REGEXEXTRACT`, `REGEXREPLACE`, `GROUPBY`, `PIVOTBY`, `PERCENTOF`, `TRIMRANGE`)와 `LET`/`LAMBDA` 매개변수의 `_xlpm.` 표지를 저장 시 복원한다. 시험 `tests/formula-shift.test.ts`.
 
 ## 테스트
