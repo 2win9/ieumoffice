@@ -227,16 +227,29 @@ export async function resolveWikiLinks(
           const listing = listings[i]!
           budget -= listing.files.length + listing.dirs.length
           const relDir = slashes(relative(options.root, dir))
+          // Match bare stems in candidatePaths order regardless of directory listing order.
+          const preferred = new Map<string, string>()
+          for (const file of listing.files) {
+            const ext = extname(file)
+            const rank = NOTE_EXTS.indexOf(ext.toLowerCase())
+            if (rank < 0) continue
+            const stem = basename(file, ext)
+            const prior = preferred.get(stem)
+            if (!prior || rank < NOTE_EXTS.indexOf(extname(prior).toLowerCase()))
+              preferred.set(stem, file)
+          }
           for (const file of listing.files) {
             // indexed under both spellings: a bare `[[Name]]` matches the stem,
             // an explicit `[[Figure 1.png]]` has to match the file as written
             const stem = basename(file, extname(file))
-            const names = new Set([file, stem])
+            const names = new Set([file])
+            if ((preferred.get(stem) ?? file) === file) names.add(stem)
             if (wantedPaths.length > 0 && relDir) {
+              const spellings = [...names].map((name) => `${relDir}/${name}`)
               for (const key of wantedPaths) {
                 if (!wanted.has(key)) continue
                 const tail = `/${key}`
-                for (const spelled of [`${relDir}/${file}`, `${relDir}/${stem}`]) {
+                for (const spelled of spellings) {
                   if (spelled.endsWith(tail)) names.add(key)
                 }
               }
