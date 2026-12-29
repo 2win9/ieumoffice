@@ -76,7 +76,31 @@ function isDenied(error: unknown): boolean {
 }
 
 export class DocumentWriter {
+  /** The last of those who change a document, by the key of its lock; none of them rejects */
+  private readonly turns = new Map<string, Promise<void>>()
+
   constructor(private readonly deps: WriterDeps) {}
+
+  /**
+   * One change of a document by the app at a time, from its write to the end of its record. Only
+   * then does `showAnew` meet no text but that of an editor: another change of the app builds on
+   * this one, and would look like a save that lost it. Saves do not wait for a turn: they take
+   * the write lock only, which is taken inside of the turn, never around it.
+   */
+  async inTurn<T>(path: string, task: () => Promise<T>): Promise<T> {
+    const key = lockKey(path)
+    const mine = (this.turns.get(key) ?? Promise.resolve()).then(task)
+    const ended = mine.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.turns.set(key, ended)
+    try {
+      return await mine
+    } finally {
+      if (this.turns.get(key) === ended) this.turns.delete(key)
+    }
+  }
 
   /**
    * Runs `task` as one turn of the document's write lock, which the editors' saves take
@@ -185,7 +209,10 @@ export class DocumentWriter {
     }
   }
 
-  /** After the lock is let go: every tab reads the file anew, before anything slow is done */
+  /**
+   * After the lock is let go, still inside the turn: every tab reads the file anew, before
+   * anything slow is done
+   */
   async showAnew(path: string, hash: string): Promise<ShownAnew> {
     const stuck = await this.reopen(path)
     // a save that waited for the lock has had its turn once the lock is ours again

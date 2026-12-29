@@ -185,8 +185,8 @@ export class ChangedDocuments {
   }
 
   /**
-   * One write of the document: `task` runs as its turn of the write lock, then the tabs open
-   * it anew.
+   * One change of the document: `task` runs as a turn of the write lock, then the tabs open it
+   * anew.
    */
   private async write(
     projectId: ProjectId,
@@ -197,7 +197,7 @@ export class ChangedDocuments {
     if (root === undefined) return { status: 'missing' }
     const relPath = bundlePath(path)
     if (relPath === null) return { status: 'nothing' }
-    const { copies, writer, marks } = this.parts
+    const { copies, writer } = this.parts
     const onDisk = await pathOnDisk(root, relPath)
     if (onDisk === null) {
       const has =
@@ -209,7 +209,16 @@ export class ChangedDocuments {
     const document: BundleDocument = { relPath, path: onDisk, ext }
     // whose the document is does not matter any more: the record says that the app changed it
     const ask: StandingAsk = { projectId, root, document, needsRole: false }
+    return writer.inTurn(onDisk, () => this.writeOnce(ask, task))
+  }
 
+  private async writeOnce(
+    ask: StandingAsk,
+    task: (ask: StandingAsk) => Promise<Written>,
+  ): Promise<RevertResult> {
+    const { writer, marks } = this.parts
+    const { projectId } = ask
+    const { path: onDisk, relPath } = ask.document
     let written: Written
     try {
       written = await writer.locked(onDisk, () => task(ask))

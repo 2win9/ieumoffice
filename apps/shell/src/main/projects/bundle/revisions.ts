@@ -149,7 +149,7 @@ export class Revisions {
    */
   async land(ask: LandAsk): Promise<Landed> {
     const { projectId, workId } = ask
-    const { copies, marks, writer } = this.parts
+    const { copies, writer } = this.parts
     for (let tries = 0; tries < TRIES; tries++) {
       const project = this.project(projectId)
       if (!project) return { status: 'stop', stop: { why: 'folder' } }
@@ -158,33 +158,45 @@ export class Revisions {
         const landing = await copies.landingOf(projectId, workId)
         return landing ? doneWith(landing, ask.path) : GONE
       }
-      const { path } = document
-      let written: Answer<Landed> | Written | null
-      try {
-        written = await writer.locked(path, () => this.write(ask, askOf(project, document)))
-      } catch (error) {
-        // only what comes before the write rejects
-        this.deps.log('[bundle] a document could not be changed', error)
-        return failed('the document could not be written')
-      }
-      if (!written) continue
-      if ('answer' in written) return written.answer
-
-      const { run, hash } = written
-      const shown = await writer.showAnew(path, hash)
-      const held =
-        shown.stuck && !shown.overwritten && (await this.takeOut(project, document, written))
-      // the text of a save is from before: nothing of this run is in the document
-      const isIn = !shown.overwritten && !held
-      await (isIn ? copies.finish(projectId, run) : copies.drop(projectId, run))
-      marks.changed(path)
-      if (held && held !== 'overwritten') return held
-      if (!isIn) continue
-      await followKept(this.deps, projectId, run.path, run.moved)
-      const landing = await copies.landingOf(projectId, workId)
-      return { ...doneWith(landing!, run.path), ...(shown.stuck && { reopen: 'stuck' as const }) }
+      const landed = await writer.inTurn(document.path, () => this.landOnce(ask, project, document))
+      if (landed) return landed
     }
     return { status: 'wait', for: 'held' }
+  }
+
+  /** Null: somebody saved the document meanwhile, and it is to be read again */
+  private async landOnce(
+    ask: LandAsk,
+    project: Project,
+    document: BundleDocument,
+  ): Promise<Landed | null> {
+    const { projectId, workId } = ask
+    const { copies, marks, writer } = this.parts
+    const { path } = document
+    let written: Answer<Landed> | Written | null
+    try {
+      written = await writer.locked(path, () => this.write(ask, askOf(project, document)))
+    } catch (error) {
+      // only what comes before the write rejects
+      this.deps.log('[bundle] a document could not be changed', error)
+      return failed('the document could not be written')
+    }
+    if (!written) return null
+    if ('answer' in written) return written.answer
+
+    const { run, hash } = written
+    const shown = await writer.showAnew(path, hash)
+    const held =
+      shown.stuck && !shown.overwritten && (await this.takeOut(project, document, written))
+    // the text of a save is from before: nothing of this run is in the document
+    const isIn = !shown.overwritten && !held
+    await (isIn ? copies.finish(projectId, run) : copies.drop(projectId, run))
+    marks.changed(path)
+    if (held && held !== 'overwritten') return held
+    if (!isIn) return null
+    await followKept(this.deps, projectId, run.path, run.moved)
+    const landing = await copies.landingOf(projectId, workId)
+    return { ...doneWith(landing!, run.path), ...(shown.stuck && { reopen: 'stuck' as const }) }
   }
 
   /**
@@ -306,9 +318,15 @@ export class Revisions {
     if (!project) return { status: 'missing' }
     const document = await this.documentAt(project.root, named)
     if (!document) return { status: 'refused', why: 'gone' }
+    return this.parts.writer.inTurn(document.path, () =>
+      this.takeOnce(askOf(project, document), runId, leftId),
+    )
+  }
+
+  private async takeOnce(ask: StandingAsk, runId: string, leftId: string): Promise<TakeLeftResult> {
     const { copies, marks, writer } = this.parts
-    const { path, relPath } = document
-    const ask = askOf(project, document)
+    const { projectId } = ask
+    const { path, relPath } = ask.document
     let written: Answer<TakeLeftResult> | Written
     try {
       written = await writer.locked(path, () => this.writeLeft(ask, runId, leftId))

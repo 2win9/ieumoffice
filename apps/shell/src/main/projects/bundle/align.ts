@@ -197,7 +197,9 @@ export class Alignment {
     for (const document of preview.documents) {
       const own = ticked.get(document)
       if (own) {
-        const aligned = await this.alignDocument(press, document, own)
+        const aligned = await this.parts.writer.inTurn(document.document.path, () =>
+          this.alignDocument(press, document, own),
+        )
         documents.push(aligned.result)
         kept += aligned.kept
       } else if (!document.refused && !document.written) {
@@ -207,6 +209,7 @@ export class Alignment {
     return { status: 'ok', documents, kept, references: preview.references }
   }
 
+  /** One turn of the document */
   private async alignDocument(
     press: Press,
     remembered: RememberedDocument,
