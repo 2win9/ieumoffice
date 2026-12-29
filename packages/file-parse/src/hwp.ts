@@ -3,15 +3,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { assertZipInflatesWithinLimits } from '@genoffice/docx-engine'
 import { hangulFileAsItReads } from '@genoffice/hwp5-wasm/load'
-import {
-  concealedParagraph,
-  concealerOf,
-  hiddenByParagraph,
-  hiddenKey,
-  hwpHiddenRangesOf,
-  hwpMemoListOf,
-  type HwpHiddenRange,
-} from './hwp-redaction'
+import { concealInDocument, concealerOf, hwpHiddenRangesOf, hwpMemoListOf } from './hwp-redaction'
 import { RedactionMarkError } from './redaction-error'
 
 /**
@@ -92,22 +84,6 @@ interface TableCell {
   row: number
   col: number
   paragraphs: string[]
-  /** the paragraphs as written, hidden spans included: what the plain-text export matches */
-  originals: string[]
-}
-
-/** hidden ranges by the walked paragraph they sit in (hwp-redaction.ts) */
-type Hidden = Map<string, HwpHiddenRange[]>
-
-/** a walked paragraph's entry: its text with hidden spans as labels, covering what it was */
-function paragraphEntry(
-  original: string,
-  length: number,
-  ranges: HwpHiddenRange[] | undefined,
-  read: (offset: number, count: number) => string,
-): Entry {
-  if (!ranges) return lineEntry(original)
-  return { text: concealedParagraph(length, ranges, read), covers: coversOf(original) }
 }
 
 /**
@@ -118,13 +94,7 @@ function paragraphEntry(
  * by " | " like the Word reader does it. A table that lays out a page (one
  * column, or cells that hold running text) comes out as its paragraphs in order.
  */
-function tableEntries(
-  doc: HwpDocument,
-  sec: number,
-  para: number,
-  ctrl: number,
-  hidden?: Hidden,
-): Entry[] | null {
+function tableEntries(doc: HwpDocument, sec: number, para: number, ctrl: number): Entry[] | null {
   let dims: { rowCount: number; colCount: number; cellCount: number }
   try {
     dims = JSON.parse(doc.getTableDimensions(sec, para, ctrl))
@@ -135,29 +105,16 @@ function tableEntries(
   for (let cell = 0; cell < dims.cellCount; cell++) {
     const info = JSON.parse(doc.getCellInfo(sec, para, ctrl, cell)) as { row: number; col: number }
     const paragraphs: string[] = []
-    const originals: string[] = []
     const count = doc.getCellParagraphCount(sec, para, ctrl, cell)
     for (let k = 0; k < count; k++) {
       const length = doc.getCellParagraphLength(sec, para, ctrl, cell, k)
-      if (length > 0) {
-        const read = (offset: number, n: number) =>
-          doc.getTextInCell(sec, para, ctrl, cell, k, offset, n)
-        const step = { controlIndex: ctrl, cellIndex: cell, cellParaIndex: k }
-        const original = read(0, length)
-        const ranges = hidden?.get(hiddenKey(sec, para, step))
-        paragraphs.push(paragraphEntry(original, length, ranges, read).text)
-        originals.push(original)
-      }
+      if (length > 0) paragraphs.push(doc.getTextInCell(sec, para, ctrl, cell, k, 0, length))
     }
-    cells.push({ row: info.row, col: info.col, paragraphs, originals })
+    cells.push({ row: info.row, col: info.col, paragraphs })
   }
   const asRows =
     dims.colCount >= 2 && cells.every((cell) => cell.paragraphs.length <= MAX_ROW_CELL_PARAGRAPHS)
-  if (!asRows) {
-    return cells.flatMap((cell) =>
-      cell.paragraphs.map((text, i) => ({ text, covers: coversOf(cell.originals[i]!) })),
-    )
-  }
+  if (!asRows) return cells.flatMap((cell) => cell.paragraphs.map(lineEntry))
 
   // a merged cell sits at its first row and column; the places it spans stay empty,
   // so the columns still line up, but a row does not end in a run of empty places
@@ -169,7 +126,7 @@ function tableEntries(
     const row = rows[cell.row]
     if (!row || cell.col >= dims.colCount) continue
     row.cells[cell.col] = cell.paragraphs.map(normalize).filter(Boolean).join(' ')
-    row.covers.push(...cell.originals.flatMap(coversOf))
+    row.covers.push(...cell.paragraphs.flatMap(coversOf))
   }
   return rows
     .filter((row) => row.covers.length > 0)
@@ -215,22 +172,17 @@ function commentLines(memos: readonly Memo[]): string[] {
 }
 
 /** The body of the document, paragraph by paragraph, each followed by the tables it holds. */
-function bodyEntries(doc: HwpDocument, hidden?: Hidden): Entry[] {
+function bodyEntries(doc: HwpDocument): Entry[] {
   const entries: Entry[] = []
   const sections = doc.getSectionCount()
   for (let sec = 0; sec < sections; sec++) {
     const paragraphs = doc.getParagraphCount(sec)
     for (let para = 0; para < paragraphs; para++) {
       const length = doc.getParagraphLength(sec, para)
-      if (length > 0) {
-        const read = (offset: number, count: number) => doc.getTextRange(sec, para, offset, count)
-        entries.push(
-          paragraphEntry(read(0, length), length, hidden?.get(hiddenKey(sec, para)), read),
-        )
-      }
+      if (length > 0) entries.push(lineEntry(doc.getTextRange(sec, para, 0, length)))
       const controls = (JSON.parse(doc.getControlTextPositions(sec, para)) as unknown[]).length
       for (let ctrl = 0; ctrl < controls; ctrl++) {
-        const table = tableEntries(doc, sec, para, ctrl, hidden)
+        const table = tableEntries(doc, sec, para, ctrl)
         if (table) entries.push(...table)
       }
     }
@@ -391,10 +343,10 @@ export async function hwpToText(bytes: Uint8Array): Promise<string> {
   try {
     const memos = hwpMemoListOf(doc)
     const ranges = hwpHiddenRangesOf(doc, memos)
-    const hidden = ranges.length > 0 ? hiddenByParagraph(ranges) : undefined
+    concealInDocument(doc, ranges)
     const flat = JSON.parse(doc.getTextFileText()) as string
     const lines = withMissingText(
-      bodyEntries(doc, hidden),
+      bodyEntries(doc),
       flat,
       ranges.length > 0 ? concealerOf(ranges) : undefined,
     )
