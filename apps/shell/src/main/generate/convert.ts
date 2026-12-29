@@ -23,7 +23,7 @@
  */
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
-import { decodeTextBytes, parseFileToText, type ParsedFile } from '@genoffice/file-parse'
+import { parseFileToText, decodeTextBytes, type ParsedFile } from '@genoffice/file-parse'
 import {
   createXmindDocumentFromOutline,
   OUTLINE_KIND_MARKS,
