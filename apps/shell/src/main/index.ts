@@ -164,7 +164,11 @@ import { registerResultStoreIpc } from './result-store-ipc'
 import { VersionTimelineStore } from '@genoffice/electron-utils'
 import { registerVersionTimelineIpc } from './version-timeline-ipc'
 import { registerDiagnosticsIpc } from './diagnostics-bundle'
-import { openQuickSwitcherWindow, registerQuickSwitcherIpc } from './quick-switcher-window'
+import {
+  openQuickSwitcherWindow,
+  registerQuickSwitcherIpc,
+  foldForSearch,
+} from './quick-switcher-window'
 import { quickSwitcherCommandText } from '../shared/quick-switcher-commands-i18n'
 import { registerGenerateEditorIpc } from './generate/generate-editor-ipc'
 import { openGenerateWindowForDocument } from './generate/generate-window'
@@ -6325,7 +6329,7 @@ function collectProjectFilesForQuickSwitcher(
   query: string,
   limit = 40,
 ): Array<{ path: string; relPath: string; name: string }> {
-  const q = query.trim().toLowerCase()
+  const q = foldForSearch(query.trim())
   const out: Array<{ path: string; relPath: string; name: string }> = []
   const walk = (root: string, rootLabel: string, dir: string, depth: number): void => {
     if (out.length >= limit || depth > 3) return
@@ -6345,7 +6349,7 @@ function collectProjectFilesForQuickSwitcher(
       }
       if (!entry.isFile()) continue
       const rel = `${rootLabel}/${relative(root, full).replace(/\\/g, '/')}`
-      if (q && !entry.name.toLowerCase().includes(q) && !rel.toLowerCase().includes(q)) continue
+      if (q && !foldForSearch(entry.name).includes(q) && !foldForSearch(rel).includes(q)) continue
       out.push({ path: full, relPath: rel, name: entry.name })
     }
   }
