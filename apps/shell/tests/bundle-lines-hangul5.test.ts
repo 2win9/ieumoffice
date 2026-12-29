@@ -208,10 +208,14 @@ describe('a paragraph taken out of a binary Hangul file', () => {
   it('gives the page it began to the next one', () => {
     const second = para('둘')
     second.data.writeUInt8(4, 11)
-    const before = file([para('하나'), second, para('셋')])
-    expect(paragraphsIn(change(before, [{ remove: '둘' }])).map(({ breaks }) => breaks)).toEqual([
-      0, 4,
-    ])
+    const third = para('셋')
+    third.data.writeUInt8(8, 11)
+    const before = file([para('하나'), second, third, para('넷')])
+    const breaks = (...edits: Named[]) =>
+      paragraphsIn(change(before, edits)).map((one) => one.breaks)
+    expect(breaks({ remove: '둘' })).toEqual([0, 4 | 8, 0])
+    expect(breaks({ remove: '셋' })).toEqual([0, 4, 8])
+    expect(breaks({ remove: '둘' }, { add: '둘', texts: ['대신'] })).toEqual([0, 4, 8, 0])
   })
 
   it('may be the only one when another takes its place', () => {
@@ -294,7 +298,7 @@ describe('rows of a table in a binary Hangul file', () => {
     expect(texts(after)).toEqual([
       ...['앞', '가1', '나1', '가2', '더', '이름', '새 가', '새 나', '가3', '나3', '뒤'],
     ])
-    expect(tablesIn(after)).toEqual([
+    expect(tablesIn(after)).toMatchObject([
       {
         height: 700 + 300 + 1000 + 1000 + 1200,
         sizes: [2, 2, 2, 2],
@@ -320,7 +324,12 @@ describe('rows of a table in a binary Hangul file', () => {
     expect(tablesIn(after)[0]!.cells.slice(0, 4)).toEqual([
       ...['0,0 p1 b3 f1029 47', '0,1 p1 b7 f4 47', '1,0 p1 b3 f1 47', '1,1 p1 b7 f0 47'],
     ])
-    expect(tablesIn(after)[0]!.zones).toEqual([[2, 0, 3, 1, 9]])
+    expect(tablesIn(after)[0]).toMatchObject({ zones: [[2, 0, 3, 1, 9]], height: 3200 + 700 })
+    // as high as the lower of the two, which is what Hangul gives it
+    expect(tablesIn(after)[0]!.spans.slice(2, 4)).toEqual([
+      [1, 0, 1, 700],
+      [1, 1, 1, 700],
+    ])
     expect(paragraphsIn(after).filter(({ text }) => text === '')).toHaveLength(2)
   })
 
@@ -337,7 +346,14 @@ describe('rows of a table in a binary Hangul file', () => {
       zones: [],
       cells: ['0,0 p1 b3 f1029 47', '0,1 p1 b7 f4 47'],
     })
-    expect(left({ row: '가3', cells: ['끝'] })).toMatchObject({ zones: [[1, 0, 2, 1, 9]] })
+  })
+
+  it('are in the zone of the row they are like, after its last row too', () => {
+    const zones = (row: string) => tablesIn(change(before(), [{ row, cells: [] }]))[0]!.zones
+    expect(zones('가3')).toEqual([[1, 0, 3, 1, 9]])
+    expect(zones('가1')).toEqual([[2, 0, 3, 1, 9]])
+    const after = change(before(), [{ removeRow: '가3' }, { row: '가3', cells: ['대신'] }])
+    expect(tablesIn(after)[0]!.zones).toEqual([[1, 0, 2, 1, 9]])
   })
 
   it('change together with paragraphs and text, by the numbers of the file as it was', () => {
@@ -372,19 +388,6 @@ describe('rows of a table in a binary Hangul file', () => {
     expect(refused(one, { row: '가', cells: ['1', '2', '3'] })).toBe('0 too-many-cells')
     expect(refused(one, { row: '뒤', cells: [] })).toBe('0 not-a-table')
 
-    const merged = table([
-      { 0: ['위'], 1: ['위 나'] },
-      { 0: ['세로', { rows: 2 }], 1: ['오른쪽'] },
-      { 1: ['오른쪽 아래'] },
-      { 0: ['가로', { columns: 2 }] },
-    ])
-    for (const text of ['세로', '오른쪽', '오른쪽 아래']) {
-      expect(refused(merged, { row: text, cells: [] }), text).toBe('0 merged-cells')
-      expect(refused(merged, { removeRow: text }), text).toBe('0 merged-cells')
-    }
-    const wide = tablesIn(change(merged, [{ row: '가로', cells: ['새 줄'] }, { removeRow: '위' }]))
-    expect(wide[0]!.sizes).toEqual([2, 1, 1, 1])
-
     const holds = table([{ 0: [[para([box([para('상자')]), '그림 칸'])]] }, { 0: ['가'] }])
     expect(refused(holds, { removeRow: '그림 칸' })).toBe('0 holds-objects')
     const [, made] = tablesIn(change(holds, [{ row: '그림 칸', cells: ['글만'] }]))
@@ -412,6 +415,102 @@ describe('rows of a table in a binary Hangul file', () => {
     const { tables } = format.lines(bytes)
     expect(tables.get(idOf(bytes, '안 나'))).toEqual({ n: 2, row: 1, column: 2 })
     expect(tables.get(idOf(bytes, '밖'))).toEqual({ n: 1, row: 1, column: 2 })
+  })
+})
+
+describe('rows under a cell that is merged over them', () => {
+  const HEIGHT = 1000
+  const before = () =>
+    file([
+      para([
+        grid([
+          { 0: ['위'], 1: ['위 나'] },
+          { 0: ['세로', { rows: 3, height: 3300, border: 5 }], 1: ['하나'] },
+          { 1: ['둘'] },
+          { 1: ['셋', { height: 1200 }] },
+          { 0: ['가로', { columns: 2 }] },
+        ]),
+      ]),
+    ])
+  const made = (...edits: Named[]) => {
+    const after = change(before(), edits)
+    const [{ sizes, spans, height }] = tablesIn(after) as [ReturnType<typeof tablesIn>[0]]
+    const [, , rows, own] = spans.find(([, column, down]) => column === 0 && down! > 1) ?? []
+    return { texts: texts(after), sizes, merged: [rows, own], height, spans }
+  }
+  const was = tablesIn(before())[0]!.height
+
+  it('go into the merged cell while it reaches further down', () => {
+    expect(made({ row: '하나', cells: ['새'] })).toMatchObject({
+      texts: ['위', '위 나', '세로', '하나', '새', '둘', '셋', '가로'],
+      sizes: [2, 2, 1, 1, 1, 1],
+      merged: [4, 3300],
+      height: was + HEIGHT,
+    })
+    expect(made({ row: '둘', cells: ['새'] }, { row: '둘', cells: [] })).toMatchObject({
+      sizes: [2, 2, 1, 1, 1, 1, 1],
+      merged: [5, 3300],
+    })
+    // the row of the merged cell is the one it begins in
+    expect(made({ row: '세로', cells: ['새'] }).texts.slice(3, 6)).toEqual(['하나', '새', '둘'])
+    expect(refused(before(), { row: '하나', cells: ['1', '2'] })).toBe('0 too-many-cells')
+  })
+
+  it('have a cell of their own after its last row', () => {
+    const { spans, ...after } = made({ row: '셋', cells: ['', '새'] })
+    expect(after).toMatchObject({
+      texts: ['위', '위 나', '세로', '하나', '둘', '셋', '새', '가로'],
+      sizes: [2, 2, 1, 1, 2, 1],
+      merged: [3, 3300],
+      height: was + 1200,
+    })
+    expect(spans.filter(([row]) => row === 4)).toEqual([
+      [4, 0, 1, 1200],
+      [4, 1, 1, 1200],
+    ])
+    const bytes = change(before(), [{ row: '셋', cells: ['새 가', '새 나'] }])
+    expect(tablesIn(bytes)[0]!.cells).toContain('4,0 p1 b5 f0 47')
+    expect(texts(bytes).slice(6, 8)).toEqual(['새 가', '새 나'])
+  })
+
+  it('make it shorter when they go, but for its first one', () => {
+    expect(made({ removeRow: '셋' })).toMatchObject({
+      sizes: [2, 2, 1, 1],
+      merged: [2, 3300 - 1200],
+      height: was - 1200,
+    })
+    const alone = made({ removeRow: '둘' }, { removeRow: '셋' })
+    expect(alone.spans[2]).toEqual([1, 0, 1, 3300 - 1200 - HEIGHT])
+    expect(refused(before(), { removeRow: '하나' })).toBe('0 merged-cells')
+    expect(refused(before(), { removeRow: '셋' }, { removeRow: '세로' })).toBe('1 merged-cells')
+    const all = made({ removeRow: '하나' }, { removeRow: '둘' }, { removeRow: '셋' })
+    expect(all).toMatchObject({ texts: ['위', '위 나', '가로'], sizes: [2, 1] })
+  })
+
+  it('come and go in one call, above it and below it too', () => {
+    const after = made(
+      { removeRow: '위' },
+      { removeRow: '둘' },
+      { row: '하나', cells: ['새 하나'] },
+      { row: '가로', cells: ['끝'] },
+    )
+    expect(after).toMatchObject({
+      texts: ['세로', '하나', '새 하나', '셋', '가로', '끝'],
+      sizes: [2, 1, 1, 1, 1],
+      merged: [3, 3300 - HEIGHT],
+    })
+  })
+
+  it('are refused when nothing would be left for them, or the cell reaches too far', () => {
+    const table = (rows: Parameters<typeof grid>[0]) => file([para([grid(rows)])])
+    const full = table([
+      { 0: ['가', { rows: 2 }], 1: ['나', { rows: 3 }] },
+      { 2: ['x'] },
+      { 0: ['다'] },
+    ])
+    expect(refused(full, { row: '가', cells: [] })).toBe('0 merged-cells')
+    const far = table([{ 0: ['가', { rows: 3 }], 1: ['나'] }, { 1: ['다'] }])
+    expect(refused(far, { row: '나', cells: [] })).toBe('0 unsupported')
   })
 })
 

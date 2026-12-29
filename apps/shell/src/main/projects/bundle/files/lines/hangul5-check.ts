@@ -35,16 +35,39 @@ function isParagraphOff(data: Buffer, node: RecordNode): boolean {
   )
 }
 
+/** Whether each place of a table of so many rows and columns has one cell, merged ones counted */
+function coversOnce(
+  data: Buffer,
+  heads: readonly RecordNode[],
+  rows: number,
+  columns: number,
+): boolean {
+  const taken = new Set<number>()
+  let places = 0
+  for (const { body } of heads) {
+    const [column, row, across, down] = [8, 10, 12, 14].map((at) =>
+      data.readUInt16LE(body + at),
+    ) as [number, number, number, number]
+    places += across * down
+    if (row + down > rows || column + across > columns || places > rows * columns) return false
+    for (let y = row; y < row + down; y++) {
+      for (let x = column; x < column + across; x++) taken.add(y * columns + x)
+    }
+  }
+  return taken.size === rows * columns
+}
+
 function isTableOff(data: Buffer, control: RecordNode, table: RecordNode): boolean {
   const count = data.readUInt16LE(table.body + 4)
   const sizes = Array.from({ length: count }, (_, row) =>
     data.readUInt16LE(table.body + 18 + row * 2),
   )
-  const cells = control.children
+  const heads = control.children
     .slice(control.children.indexOf(table) + 1)
     .filter(({ tag }) => tag === LIST_HEADER)
-    .map(({ body }) => data.readUInt16LE(body + CELL_ROW))
+  const cells = heads.map(({ body }) => data.readUInt16LE(body + CELL_ROW))
   return (
+    !coversOnce(data, heads, count, data.readUInt16LE(table.body + 6)) ||
     sizes.some((size, row) => cells.filter((at) => at === row).length !== size) ||
     sizes.reduce((sum, size) => sum + size, 0) !== cells.length
   )
