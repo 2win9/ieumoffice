@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { DocumentRole, DocumentRow } from '@genoffice/project-store/bundle-api'
+import type { WorkDocument } from '@genoffice/project-store/work-api'
 import { useI18n } from '../locale'
 import { generateEntryLabel } from '../generate/home-entry'
 import { useProjectTabText } from '../i18n/project-tab'
@@ -14,7 +15,7 @@ import { RowContent } from './DocumentRowContent'
 import { RowMenu, type MenuPoint, type RowMenuItem } from './row-menu'
 import type { ShowView } from './views'
 import { toldBy, type RowItem } from './work/made-items'
-import { waitsInDocument } from './work/state-text'
+import { isReady, waitsInDocument } from './work/state-text'
 import { useWorkText } from './work/work-text'
 import { WorkRowContent, type WorkActions } from './work/WorkRows'
 
@@ -49,8 +50,9 @@ export interface DocumentRowsProps {
   /** the id of the heading that names the list */
   labelledBy: string
   actions: DocumentActions
-  /** null while AI is off */
-  work?: WorkActions | null
+  work?: WorkActions
+  /** off: only documents whose changes are made can have something done by `work` */
+  aiOn?: boolean
   /** names of the shared items by their ids */
   sharedNames: ReadonlyMap<string, string>
   trace?: Trace | null
@@ -81,7 +83,9 @@ const isInRow = (event: { target: EventTarget; currentTarget: EventTarget }): bo
  * from the row on to its buttons.
  */
 export function DocumentRows(props: DocumentRowsProps): ReactElement {
-  const { rows, role, actions, work = null } = props
+  const { rows, role, actions, aiOn = false } = props
+  const work = (aiOn && props.work) || null
+  const workFor = (job: WorkDocument): WorkActions | null => (isReady(job) && props.work) || work
   const tx = useProjectTabText('documents')
   const workTx = useWorkText()
   const { lang } = useI18n()
@@ -137,10 +141,10 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
 
   const menuItems = ({ document, work: job }: RowItem): RowMenuItem[] => {
     const mayTakeOff = !!job && (job.state.kind === 'stopped' || waitsInDocument(job))
-    const takeOff: RowMenuItem[] =
-      work && mayTakeOff
-        ? [{ key: 'take-off', label: workTx('takeOff'), run: () => work.takeOff(job.id) }]
-        : []
+    const own = mayTakeOff ? workFor(job) : null
+    const takeOff: RowMenuItem[] = own
+      ? [{ key: 'take-off', label: workTx('takeOff'), run: () => own.takeOff(job!.id) }]
+      : []
     if (!document) return takeOff
     const { path } = document
     const { setRole, hideFromAi } = actions
@@ -199,6 +203,7 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
               {row.document && toldBy(row) !== 'work' ? (
                 <RowContent
                   {...props}
+                  work={work}
                   row={row.document}
                   item={row}
                   reachable={row.id === tabStop}
@@ -209,7 +214,8 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
                 <WorkRowContent
                   work={row.work!}
                   document={row.document}
-                  actions={work}
+                  actions={workFor(row.work!)}
+                  aiOn={aiOn}
                   open={actions.open}
                   showChanges={(path) => actions.onShow({ kind: 'changes', path })}
                   reachable={row.id === tabStop}

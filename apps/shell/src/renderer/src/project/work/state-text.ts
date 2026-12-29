@@ -47,6 +47,10 @@ export function heldFor({ state }: WorkDocument): { how: WaitsForDocument; ready
 export const waitsInDocument = (work: WorkDocument): boolean =>
   ENDS_THERE.has(heldFor(work)?.how ?? '')
 
+/** Its changes are made: from here on nothing of it needs an AI */
+export const isReady = (work: WorkDocument): boolean =>
+  work.state.kind === 'stopped' ? work.state.ready === true : heldFor(work)?.ready === true
+
 /** It changes a text that is there, in the document or in a copy of it */
 export const isChanging = ({ how }: Pick<WorkDocument, 'how'>): boolean =>
   how === 'edit' || how === 'copy'
@@ -79,10 +83,8 @@ export function stateText(
       : fromText(tx, 'made', from)
   }
   const held = heldFor(work)
-  // what is ready goes in without an AI
-  if (held && (aiOn || held.ready))
-    return edit(FOR_DOCUMENT[held.how][held.ready ? 'put' : 'start'])
-  if (!aiOn) return tx('aiIsOff')
+  if (!aiOn && !isReady(work)) return tx('aiIsOff')
+  if (held) return edit(FOR_DOCUMENT[held.how][held.ready ? 'put' : 'start'])
   if (state.kind === 'waiting') {
     return waitText(tx, state.for as Exclude<Waiting['for'], { ready: boolean }>)
   }

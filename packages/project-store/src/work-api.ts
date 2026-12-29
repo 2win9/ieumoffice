@@ -101,8 +101,11 @@ export type WorkState =
       file?: string
     }
   | { kind: 'asking'; count: number }
-  /** `started`: it was being written, else it had not begun */
-  | { kind: 'stopped'; stop: WorkStop; started: boolean }
+  /**
+   * `started`: it was being written, else it had not begun; `ready`: its changes are made and
+   * only have to get into the document, which needs no AI
+   */
+  | { kind: 'stopped'; stop: WorkStop; started: boolean; ready?: true }
   /** `path` is folder-relative; `seen`: the person opened it since */
   | { kind: 'done'; path: string; seen: boolean; changed?: ChangedCount }
 

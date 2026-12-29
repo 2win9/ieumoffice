@@ -250,7 +250,8 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
         rows={snapshot.made}
         items={items}
         actions={actions}
-        work={aiOn ? workActions : null}
+        work={workActions}
+        aiOn={aiOn}
         sharedNames={sharedNames}
         trace={
           traced !== null && tracedName !== undefined ? { id: traced, name: tracedName } : null

@@ -10,9 +10,11 @@ import { REFUSALS } from './refusal'
 import { MoreButton, type MenuPoint } from './row-menu'
 import { toldBy, type RowItem } from './work/made-items'
 import { changedText, fromText, titleOf, useEditText, useWorkText } from './work/work-text'
-import { ChangedLink, NewDocument } from './work/WorkRows'
+import { ChangedLink, NewDocument, type WorkActions } from './work/WorkRows'
 
-export interface RowContentProps extends DocumentRowsProps {
+export interface RowContentProps extends Omit<DocumentRowsProps, 'work'> {
+  /** null while AI is off */
+  work: WorkActions | null
   row: DocumentRow
   /** the whole line: what the AI did, and sources that changed */
   item: RowItem
@@ -24,7 +26,7 @@ export interface RowContentProps extends DocumentRowsProps {
 
 /** The line of a file of the folder: what it needs, what was changed in it, when it was edited */
 export function RowContent(props: RowContentProps): ReactElement {
-  const { row, item, role, actions, trace, sharedNames, reachable, work = null } = props
+  const { row, item, role, actions, trace, sharedNames, reachable, work } = props
   const { state } = row
   const tx = useProjectTabText('documents')
   const shell = useProjectTabText('shell')
