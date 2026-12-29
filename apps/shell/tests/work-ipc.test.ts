@@ -138,14 +138,17 @@ describe('the run of an AI', () => {
     const request = (more: object) => ask(TAB, 'request', { ...ARGS.request, ...more })
     expect(await request({ documents: 'A' })).toMatchObject({ status: 'invalid' })
     expect(await request({ documents: [{ name: 'A' }] })).toMatchObject({ status: 'invalid' })
+    const wrong = { name: 'A', format: 'md', what: 'x', path: 5 }
+    expect(await request({ documents: [wrong] })).toMatchObject({ status: 'invalid' })
     expect(await request({ documents: [], values: [{ name: 'x' }] })).toMatchObject({
       status: 'invalid',
     })
     expect(calls).toEqual([])
-    const document = { name: 'A', format: 'md', what: 'x', from: ['a.md'], path: 'C:/x' }
-    await request({ documents: [document], answer: '  ' })
-    const { path: _path, ...known } = document
-    expect(calls[0]![1]).toMatchObject({ documents: [known] })
+    const known = { name: 'A', format: 'md', what: 'x', from: ['a.md'] }
+    const change = { how: 'edit', path: 'a.md', summary: 'short', name: '', format: '', what: 'x' }
+    const documents = [{ ...known, folder: 'C:/x', path: '' }, change]
+    await request({ documents, answer: '  ' })
+    expect((calls[0]![1] as { documents: unknown }).documents).toEqual([known, change])
     expect(calls[0]![1]).not.toHaveProperty('answer')
   })
 })
@@ -157,6 +160,9 @@ describe('arguments', () => {
     ['editPlan', { edit: { value: 0, raw: 'x' } }],
     ['editPlan', { edit: { value: 'v', raw: 5 } }],
     ['editPlan', { edit: {} }],
+    ['editPlan', { edit: { way: { id: 'd1', how: 'edit' } } }],
+    ['editPlan', { edit: { way: { id: '../x', how: 'new' } } }],
+    ['editPlan', { edit: { move: 5 } }],
     ['start', { mode: 'all' }],
     ['start', { ask: 1 }],
     ['stop', { id: 4 }],
@@ -169,6 +175,15 @@ describe('arguments', () => {
     ['addRules', { rules: [1] }],
     ['settleRule', { take: 'yes' }],
   ]
+  it.each([
+    { way: { id: 'd1', how: 'new' } },
+    { way: { id: 'd1', how: 'copy' } },
+    { move: 'a.md' },
+  ])('an edit of the plan is passed on: %j', async (edit) => {
+    await ask(TAB, 'editPlan', { ...of('editPlan'), edit: { ...edit, more: 1 } })
+    expect(calls).toEqual([['editPlan', 'p1', 'plan', edit]])
+  })
+
   it.each(BAD)('%s refuses %j', async (method, wrong) => {
     await expect(ask(TAB, method, { ...of(method), ...wrong })).rejects.toThrow()
     await expect(ask(TAB, method, null)).rejects.toThrow(WORK_IPC_BAD_REQUEST)

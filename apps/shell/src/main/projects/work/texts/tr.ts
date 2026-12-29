@@ -8,6 +8,20 @@ export const tr: WorkTexts = {
     asking: '“{name}” hakkındaki sorular: {count}',
     stopped: 'Durdurulan belge: {count}',
     allMade: 'Yeni belgelerin tümü hazır: {count}',
+    startedChanging: 'Değiştirilmeye başlanan belge: {count}',
+    changed: '“{name}” içinde değiştirilen yer: {count}',
+    leftAsWritten: '“{name}” içinde kendi düzenlediğiniz ve olduğu gibi bırakılan yer: {count}',
+    nothingToChange: '“{name}” içinde değiştirilecek bir şey yoktu.',
+    allChanged: 'Belgelerin tümü değiştirildi: {count}',
+    allDone: 'Belgelerin tümü hazır: {count}',
+    waitsUnsaved:
+      '“{name}” içinde kaydedilmemiş değişiklikler var. AI bunları kaydetmenizi bekliyor.',
+    waitsHeld: '“{name}” başka bir programda açık. AI kapatılmasını bekliyor.',
+    waitsDetached: '“{name}” ayrı bir pencerede açık. AI o pencerenin kapatılmasını bekliyor.',
+    waitsAiBusy: '“{name}” sekmesinde AI yanıt veriyor. Bu iş yanıtın bitmesini bekliyor.',
+    waitsRecovery:
+      '“{name}” içinde kurtarılabilecek içerik var. Belgeyi açıp ne yapılacağına karar verin, ardından AI devam eder.',
+    waitsSameDocument: '“{name}” aynı belgedeki başka bir işin bitmesini bekliyor.',
     answerFailed: 'Kapanış yanıtı yazılamadı.',
   },
   shell: {
@@ -19,6 +33,7 @@ export const tr: WorkTexts = {
     notifyAsking: '“{name}” hakkında sorular var.',
     notifyStopped: 'Duran belgeler: {names}',
     notifyFinished: 'Yeni belgelerin tümü hazır: {names}',
+    notifyDone: 'Belgelerin tümü hazır: {names}',
     moreNames: '{names} ve {count} belge daha',
   },
 }

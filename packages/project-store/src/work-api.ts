@@ -115,7 +115,10 @@ export interface PlannedDocument {
   id: string
   /** Absent: `new` */
   how?: WorkHow
-  /** The document to change or to copy, folder-relative; not for `new` */
+  /**
+   * The document to change or to copy, folder-relative. A `new` one of a plan has it when the
+   * person chose to have it written anew instead of copied, and may choose the copy again
+   */
   base?: string
   /** What will be different, in one short line of the AI */
   summary?: string
@@ -159,7 +162,7 @@ export type CannotChange = 'reference' | 'tracked' | 'hides' | DocumentRefusal
 
 export interface WorkPlan {
   id: string
-  /** Asked for, and not possible */
+  /** Asked for, and not possible; `reference` ones can be moved up (`editPlan`) */
   cannot?: { id: string; path: string; how: 'edit' | 'copy'; why: CannotChange }[]
   /** In the order of writing */
   documents: PlannedDocument[]
@@ -256,8 +259,10 @@ export type WorkStart =
         | 'ai-off'
         | 'unwritable'
         | 'missing'
-        /** The plan or the document is not there any more */
+        /** The plan or the document is not there any more, or nothing of the plan is left to do */
         | 'gone'
+        /** A document of the plan cannot be changed any more: the plan says which, nothing began */
+        | 'changed'
     }
   /** The value of the plan with this id cannot be read */
   | { status: 'invalid'; value: string }
@@ -282,7 +287,12 @@ export interface RequestedDocument {
 
 /** Goes back to the AI */
 export type RequestResult =
-  | { status: 'planned'; count: number }
+  /** `cannot`: asked for as well, and not among the `count` */
+  | {
+      status: 'planned'
+      count: number
+      cannot?: { path: string; how: 'edit' | 'copy'; why: CannotChange }[]
+    }
   /** `proposalId`: the values wait on a card of the shared content */
   | { status: 'started'; count: number; proposalId?: string }
   | { status: 'invalid'; why: string }
@@ -298,7 +308,7 @@ export interface WorkCounts {
   asking: number
   stopped: number
   writing: number
-  /** Made and not opened yet */
+  /** Made and not opened yet, without documents that existed before */
   made: number
 }
 
@@ -311,12 +321,14 @@ export const WORK_NOTE_TOOL = 'project_work'
 
 /** The panel words it in its own language. It never goes to a model */
 export type WorkNote =
-  | { note: 'started'; count: number }
+  /** `changed`: how many of them exist and are changed; absent for none */
+  | { note: 'started'; count: number; changed?: number }
   /** `asHwpx`: an .hwp was asked for and could not be made */
   | { note: 'made'; id: string; path: string; asHwpx?: true }
   | { note: 'asking'; id: string; name: string; count: number }
   | { note: 'stopped'; count: number; stop: WorkStop }
-  | { note: 'all-made'; count: number }
+  /** `changed`: how many of them existed and were changed; absent when none existed */
+  | { note: 'all-made'; count: number; changed?: number }
   | { note: 'changed'; id: string; path: string; made: number; left: number }
   | { note: 'waits'; id: string; name: string; for: WaitsForDocument }
   | { note: 'answer-failed' }
@@ -372,11 +384,23 @@ export interface ProjectWorkApi {
   editPlan(
     args: ProjectIdArgs & {
       planId: string
-      /** `value`: the id of a value of the plan */
-      edit: { remove: string } | { restore: true } | { value: string; raw: string; short?: string }
+      /**
+       * `value`: the id of a value of the plan. `way`: whether a document to copy is copied or
+       * written anew from it. `move`: the path of a reference document the plan cannot change;
+       * it becomes one the person makes and goes up into the plan
+       */
+      edit:
+        | { remove: string }
+        | { restore: true }
+        | { value: string; raw: string; short?: string }
+        | { way: { id: string; how: 'new' | 'copy' } }
+        | { move: string }
     },
-    /** `invalid`: it cannot be read; `gone`: the plan has no such value any more */
-  ): Promise<{ plan: WorkPlan | null; invalid?: true; gone?: true }>
+    /**
+     * `invalid`: it cannot be read; `gone`: the plan has no such value or document any more;
+     * `failed`: the document could not be moved
+     */
+  ): Promise<{ plan: WorkPlan | null; invalid?: true; gone?: true; failed?: true }>
   /** The person pressed [Start] */
   start(args: ProjectIdArgs & { planId: string; mode: WorkMode; ask: boolean }): Promise<WorkStart>
   discardPlan(args: ProjectIdArgs): Promise<void>

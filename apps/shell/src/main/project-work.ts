@@ -196,6 +196,11 @@ export class ShellProjectWork {
         withTempDir,
         alone: createAlone(),
       },
+      // nothing changes documents that exist yet: a request for it is told so in the plan
+      mayChange: async () => 'unsupported',
+      toMade: async () => ({ status: 'invalid' }),
+      heldBy: async () => null,
+      apply: async () => ({ status: 'stop', stop: { why: 'failed', reason: 'build' } }),
       memory: () => ({ freeMB: freeMemoryMB(), totalMB: totalmem() / MB }),
       language: deps.language,
       isAnswering: (ref) => deps.projectIpc()?.isAnswering(ref) ?? false,
