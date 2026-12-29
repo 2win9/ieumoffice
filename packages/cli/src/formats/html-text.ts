@@ -15,7 +15,7 @@ export function decodeHtmlBytes(bytes: Uint8Array): string {
       { reason: 'unsupported' },
     )
   }
-  const label = bomCharset(bytes) ?? metaCharset(bytes) ?? 'utf-8'
+  const label = bomCharset(bytes) ?? declaredCharset(bytes) ?? 'utf-8'
   try {
     return new TextDecoder(label.toLowerCase()).decode(bytes)
   } catch {
@@ -31,10 +31,36 @@ function bomCharset(bytes: Uint8Array): string | undefined {
   return undefined
 }
 
-function metaCharset(bytes: Uint8Array): string | undefined {
+function declaredCharset(bytes: Uint8Array): string | undefined {
   // the declaration is ASCII; any single-byte reading finds it in the first kilobytes
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 4096))
-  // Old declarations kept in comments are not active, even when the comment is cut by the scan limit.
-  const active = head.replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
-  return /<meta[^>]*charset\s*=\s*["']?\s*([a-z0-9_:.-]+)/i.exec(active)?.[1]
+  // Strip comments once so every later scan ignores inactive declarations.
+  const active = stripHtmlComments(head)
+  return metaCharset(active)
+}
+
+function metaCharset(head: string): string | undefined {
+  return /<meta[^>]*charset\s*=\s*["']?\s*([a-z0-9_:.-]+)/i.exec(head)?.[1]
+}
+
+/** Drop HTML comments, including an unclosed comment cut by the scan window. `<!-->` closes a comment. */
+function stripHtmlComments(head: string): string {
+  let out = ''
+  let i = 0
+  while (i < head.length) {
+    const start = head.indexOf('<!--', i)
+    if (start < 0) {
+      out += head.slice(i)
+      break
+    }
+    out += head.slice(i, start) + ' '
+    if (head.startsWith('<!-->', start)) {
+      i = start + 5
+      continue
+    }
+    const end = head.indexOf('-->', start + 4)
+    if (end < 0) break
+    i = end + 3
+  }
+  return out
 }

@@ -31,6 +31,16 @@ describe('HTML charset declarations inside comments', () => {
     expect(decodeHtmlBytes(Buffer.from(source))).toBe(source)
   })
 
+  it('treats <!--> as a closed comment so a following declaration stays active', () => {
+    const head = '<!--><meta charset="euc-kr">'
+    const bytes = Buffer.concat([
+      Buffer.from(head + '<p>'),
+      Buffer.from([0xc7, 0xd1, 0xb1, 0xdb]),
+      Buffer.from('</p>'),
+    ])
+    expect(decodeHtmlBytes(bytes)).toBe(head + '<p>한글</p>')
+  })
+
   it('keeps real declarations and BOM precedence', () => {
     const source = '<meta charset="euc-kr"><p>한글</p>'
     const bytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(source)])
