@@ -247,6 +247,8 @@ export class ProjectWork {
       apply: createApply({
         revisions: () => bundles().revisions,
         baseOf: (job) => this.bases.kept(job),
+        pathNow: ({ projectId, id }) => this.board.find(projectId, id)?.job.base ?? null,
+        after,
         holdsDrive: (job) => written.holdsDrive(job),
         markDrive: (projectId, path) =>
           this.marks.markDocument(join(rootOf(projectId)!, ...path.split('/'))),

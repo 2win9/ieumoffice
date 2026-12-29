@@ -1,5 +1,5 @@
 /** Documents changed and copied by the whole work of a project, from the message to the file */
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -645,6 +645,65 @@ it('forgets what was read for a document that is taken off, not for one that can
   const [{ id }] = app.documents() as [{ id: string }]
   await app.work.service.remove(app.id, id)
   await app.until(() => texts().length === 0)
+})
+
+describe('a document that gets another name while its changes go in', () => {
+  const move = () => renameSync(at('sub/plan.md'), at('sub/new.md'))
+  const tell = async () => {
+    await app.service.moved(at('sub/plan.md'), at('sub/new.md'))
+    await app.work.moved(at('sub/plan.md'), at('sub/new.md'))
+  }
+  const begin = async () => {
+    await app.request([edit()])
+    await app.startPlan()
+    await app.until(isOver)
+  }
+
+  it.each([
+    ['before', 0],
+    // the app tells of it after the file has moved
+    ['a moment after', 300],
+  ])('is found under the new one, which the work hears %s it is missed', async (_when, ms) => {
+    const { revisions } = app.service
+    const { land } = revisions
+    const asked: string[] = []
+    revisions.land = async (ask) => {
+      if (asked.push(ask.path) > 1) return land(ask)
+      move()
+      if (ms === 0) await tell()
+      else setTimeout(() => void tell(), ms)
+      return land(ask)
+    }
+    await begin()
+    expect(asked).toEqual(['sub/plan.md', 'sub/new.md'])
+    expect(app.documents()[0]!.state).toMatchObject({ kind: 'done', path: 'sub/new.md' })
+    expect(app.disk('sub/new.md')).toBe(CHANGED)
+    expect(app.disk('sub/plan.md')).toBeNull()
+  })
+
+  it('is told under the new one when it gets that right after the write', async () => {
+    const { revisions } = app.service
+    const { land } = revisions
+    revisions.land = async (ask) => {
+      const done = await land(ask)
+      move()
+      await tell()
+      return done
+    }
+    await begin()
+    expect(app.documents()[0]!.state).toMatchObject({ kind: 'done', path: 'sub/new.md' })
+  })
+
+  it('stops the work when it is only gone', async () => {
+    const { revisions } = app.service
+    const { land } = revisions
+    revisions.land = async (ask) => {
+      rmSync(at('sub/plan.md'), { force: true })
+      return land(ask)
+    }
+    await begin()
+    expect(app.standing()).toEqual({ 'plan.md': 'stopped: gone' })
+  })
 })
 
 describe('the line above an open document', () => {
