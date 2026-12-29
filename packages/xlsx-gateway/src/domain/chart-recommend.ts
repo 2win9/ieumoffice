@@ -20,6 +20,16 @@ const MONTH_NAMES = new Set(
   ),
 )
 
+/// Date.parse passes over words it does not know: "A-1" is a day in January to it.
+const DATE_WORDS =
+  /^(?:[年月日tz]|[ap]m|gmt|utc|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?)$/u
+
+function isDateLabel(label: string): boolean {
+  if (!/[-/年]/u.test(label) || Number.isNaN(Date.parse(label))) return false
+  const words = label.toLowerCase().match(/\p{L}+/gu) ?? []
+  return words.every((word) => MONTH_NAMES.has(word) || DATE_WORDS.test(word))
+}
+
 function isTimeLike(categories: readonly string[]): boolean {
   if (categories.length < 3) return false
   let dated = 0
@@ -34,7 +44,7 @@ function isTimeLike(categories: readonly string[]): boolean {
       dated += 1
       continue
     }
-    if (!Number.isNaN(Date.parse(label)) && /[-/年]/u.test(label)) {
+    if (isDateLabel(label)) {
       dated += 1
       continue
     }
