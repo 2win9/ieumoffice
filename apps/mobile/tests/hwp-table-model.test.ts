@@ -38,8 +38,9 @@ describe('hwpTableModel capabilities and split validation', () => {
     expect(single.canDeleteCol).toBe(true)
     expect(single.canMergeBeforeSplit).toBe(false)
 
+    // one cell, merged or not, is one already
     const merged = hwpTableCapabilities(baseState({ rowSpan: 2, colSpan: 1, isMergedCell: true }))
-    expect(merged.canMergeBeforeSplit).toBe(true)
+    expect(merged.canMergeBeforeSplit).toBe(false)
 
     const multi = hwpTableCapabilities(
       baseState({
@@ -50,7 +51,7 @@ describe('hwpTableModel capabilities and split validation', () => {
       }),
     )
     expect(multi.canMerge).toBe(true)
-    expect(multi.canMergeBeforeSplit).toBe(false)
+    expect(multi.canMergeBeforeSplit).toBe(true)
     expect(multi.canDeleteRow).toBe(true)
     expect(multi.canDeleteCol).toBe(true)
 

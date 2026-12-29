@@ -22,6 +22,8 @@ export interface VersionTimelineDrawerProps {
   readonly onSaveCheckpoint: (label?: string) => void | Promise<void>
   readonly onRestore: (entry: DrawerVersionEntry) => void | Promise<void>
   readonly onDelete: (entry: DrawerVersionEntry) => void | Promise<void>
+  /** Shows what changed since a version; an editor that cannot leaves it out */
+  readonly onCompare?: ((entry: DrawerVersionEntry) => void | Promise<void>) | undefined
   readonly onCopyPrompt?: ((prompt: string) => void) | undefined
   readonly onClose?: (() => void) | undefined
   readonly renderPreview?: ((entry: DrawerVersionEntry) => React.ReactNode) | undefined
@@ -48,6 +50,7 @@ export function VersionTimelineDrawer({
   onSaveCheckpoint,
   onRestore,
   onDelete,
+  onCompare,
   onCopyPrompt,
   onClose,
   renderPreview,
@@ -135,6 +138,11 @@ export function VersionTimelineDrawer({
                 >
                   {versionTimelineText(lang, 'restoreVersion')}
                 </button>
+                {onCompare && (
+                  <button type="button" className="vt-btn" onClick={() => void onCompare(entry)}>
+                    {versionTimelineText(lang, 'compareVersion')}
+                  </button>
+                )}
                 <button type="button" className="vt-btn" onClick={() => void onDelete(entry)}>
                   {versionTimelineText(lang, 'deleteVersion')}
                 </button>

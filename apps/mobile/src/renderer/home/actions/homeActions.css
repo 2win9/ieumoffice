@@ -107,6 +107,13 @@
   color: var(--text-muted);
 }
 
+.home-act-form-hint {
+  margin: 0;
+  font-size: var(--m-text-body-s);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .home-act-form-error {
   margin: 0;
   font-size: var(--m-text-body-s);

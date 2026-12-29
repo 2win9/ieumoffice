@@ -6,7 +6,7 @@
  * ```text
  * note.json        what the folder is: see `FolderNote`
  * notes.json       marks and memos made while it was recorded
- * heard.json       what the speech engine heard, one record a line
+ * heard.json       what the speech engine heard, one record a line; `ahead.ts` begins it early
  * redo.json        the same for "transcribe again", until the note file has a whole text
  * draft.json       what a person changed and has not saved
  * audio/NNNN.*     the sound
@@ -241,6 +241,10 @@ export class WorkFolders implements Folders {
       await readText(this.file(name, 'session.json')),
     )
     return session?.state === 'finished' ? (session.durationMs ?? null) : null
+  }
+
+  readSession(name: string): Promise<string | null> {
+    return readText(this.file(name, 'session.json'))
   }
 
   /**

@@ -1,11 +1,13 @@
 pub mod app_update;
 pub mod auth;
 pub mod fs;
+pub mod handwriting;
 pub mod held;
 pub mod input_access;
 pub mod recorder;
 pub mod scan;
 pub mod sounds;
+pub mod speech;
 pub mod transcribe;
 
 use crate::auth::{HostAuthBridge, NativeAuthBridge};
@@ -14,7 +16,9 @@ use crate::recorder::{HostRecorderBridge, NativeRecorderBridge};
 use crate::scan::{HostScanBridge, NativeScanBridge};
 use crate::sounds::{HostSoundsBridge, NativeSoundsBridge};
 use crate::transcribe::{HostHearingBridge, NativeHearingBridge};
-use std::sync::Arc;
+pub use handwriting::{init_handwriting, resolve_handwriting_bridge};
+pub use speech::{init_speech, resolve_speech_bridge};
+use std::sync::{Arc, RwLock};
 use tauri::{
     AppHandle, Manager, Runtime,
     plugin::{Builder, TauriPlugin},
@@ -22,7 +26,9 @@ use tauri::{
 
 #[cfg(mobile)]
 mod mobile_bridge {
-    use crate::auth::NativeAuthBridge;
+    #[cfg(target_os = "android")]
+    use crate::auth::{DriveAuthGrant, DriveAuthRequest};
+    use crate::auth::{DriveAuthError, NativeAuthBridge};
     #[cfg(target_os = "android")]
     use crate::fs::{DeviceDocsAccess, NativeDeviceDoc};
     #[cfg(target_os = "ios")]
@@ -128,6 +134,65 @@ mod mobile_bridge {
     struct LaunchAuthArgs<'a> {
         auth_url: &'a str,
         callback_scheme: &'a str,
+    }
+
+    #[cfg(target_os = "ios")]
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct CallbackResp {
+        #[serde(default)]
+        callback_url: String,
+    }
+
+    #[cfg(target_os = "android")]
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct DriveAuthorizeArgs<'a> {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        account: Option<&'a str>,
+        pick: bool,
+        interactive: bool,
+    }
+
+    #[cfg(target_os = "android")]
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct DriveAuthorizeResp {
+        access_token: String,
+        #[serde(default)]
+        scopes: Vec<String>,
+        #[serde(default)]
+        picked_file_ids: Option<String>,
+    }
+
+    #[cfg(target_os = "android")]
+    #[derive(Deserialize)]
+    struct SupportedResp {
+        #[serde(default)]
+        supported: bool,
+    }
+
+    #[cfg(target_os = "android")]
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct DriveTokenArgs<'a> {
+        access_token: &'a str,
+    }
+
+    /// The code the native side rejects with. Its text is not kept.
+    fn drive_error(err: impl std::fmt::Display) -> DriveAuthError {
+        let msg = err.to_string();
+        if msg.contains("USER_CANCELLED") {
+            DriveAuthError::Cancelled
+        } else if msg.contains("NEEDS_CONSENT") {
+            DriveAuthError::NeedsConsent
+        } else if msg.contains("UNSUPPORTED") {
+            DriveAuthError::Unsupported
+        } else if msg.contains("NETWORK") {
+            DriveAuthError::Network
+        } else {
+            DriveAuthError::Failed
+        }
     }
 
     fn map_invoke_err(err: impl std::fmt::Display) -> NativeFsError {
@@ -824,6 +889,65 @@ mod mobile_bridge {
                 .map_err(|e| e.to_string())?;
             Ok(())
         }
+
+        #[cfg(target_os = "android")]
+        fn drive_auth_supported(&self) -> bool {
+            self.handle
+                .run_mobile_plugin::<SupportedResp>("driveAuthSupported", ())
+                .is_ok_and(|r| r.supported)
+        }
+
+        #[cfg(target_os = "android")]
+        fn drive_authorize(&self, request: &DriveAuthRequest) -> Result<DriveAuthGrant, DriveAuthError> {
+            let resp: DriveAuthorizeResp = self
+                .handle
+                .run_mobile_plugin(
+                    "driveAuthorize",
+                    DriveAuthorizeArgs {
+                        account: request.account.as_deref(),
+                        pick: request.pick,
+                        interactive: request.interactive,
+                    },
+                )
+                .map_err(drive_error)?;
+            Ok(DriveAuthGrant {
+                access_token: resp.access_token,
+                scopes: resp.scopes,
+                picked_file_ids: resp.picked_file_ids,
+            })
+        }
+
+        #[cfg(target_os = "android")]
+        fn drive_clear_token(&self, access_token: &str) {
+            let _ = self.handle.run_mobile_plugin::<serde_json::Value>(
+                "driveClearToken",
+                DriveTokenArgs { access_token },
+            );
+        }
+
+        #[cfg(target_os = "ios")]
+        fn drive_auth_supported(&self) -> bool {
+            true
+        }
+
+        #[cfg(target_os = "ios")]
+        fn browse_for_callback(
+            &self,
+            auth_url: &str,
+            callback_scheme: &str,
+        ) -> Result<String, DriveAuthError> {
+            let resp: CallbackResp = self
+                .handle
+                .run_mobile_plugin(
+                    "launchAuthBrowser",
+                    LaunchAuthArgs {
+                        auth_url,
+                        callback_scheme,
+                    },
+                )
+                .map_err(drive_error)?;
+            Ok(resp.callback_url)
+        }
     }
 
     #[derive(Serialize)]
@@ -1110,7 +1234,7 @@ mod mobile_bridge {
 
 /// Managed wrapper holding the platform-selected native file bridge.
 pub struct MobileFileBridgeHandle {
-    pub file_bridge: Arc<dyn NativeFileBridge>,
+    file_bridge: RwLock<Arc<dyn NativeFileBridge>>,
 }
 
 /// Managed wrapper holding the platform-selected native auth/keystore bridge.
@@ -1148,8 +1272,16 @@ struct SoundCopies {
 /// Returns the active file/share bridge registered by `init_file()`, or a host stub in tests.
 pub fn resolve_file_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeFileBridge> {
     app.try_state::<MobileFileBridgeHandle>()
-        .map(|s| s.file_bridge.clone())
+        .map(|s| s.file_bridge.read().unwrap_or_else(|e| e.into_inner()).clone())
         .unwrap_or_else(|| Arc::new(HostFileBridge::new()))
+}
+
+/// Puts `bridge` in the place of the one `init_file()` registered, for everyone who asks after
+/// this. The app wraps the platform's bridge with it to answer for documents that lie elsewhere.
+pub fn replace_file_bridge<R: Runtime>(app: &AppHandle<R>, bridge: Arc<dyn NativeFileBridge>) {
+    if let Some(handle) = app.try_state::<MobileFileBridgeHandle>() {
+        *handle.file_bridge.write().unwrap_or_else(|e| e.into_inner()) = bridge;
+    }
 }
 
 /// Returns the active keystore/auth browser bridge registered by `init_auth()`, or a host stub in tests.
@@ -1233,7 +1365,9 @@ pub fn init_file<R: Runtime>() -> TauriPlugin<R> {
                 let _ = api;
                 Arc::new(HostFileBridge::new())
             };
-            app.manage(MobileFileBridgeHandle { file_bridge });
+            app.manage(MobileFileBridgeHandle {
+                file_bridge: RwLock::new(file_bridge),
+            });
             Ok(())
         })
         .build()

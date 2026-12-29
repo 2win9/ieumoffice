@@ -22,7 +22,13 @@ import {
   type SlideTemplateEffect,
 } from '@genoffice/pipelines/slides/templates'
 import {
+  buildDesignSheet,
+  STYLE_SKILL_STRUCTURE,
+  styleWithRequests,
+} from '@genoffice/pipelines/slides/writer-prompt'
+import {
   REPLY_COMMENT_TOOL,
+  commentForModel,
   executeReplyCommentTool,
   type ReplyCommentDeps,
 } from './comment-reply-tool'
@@ -40,7 +46,6 @@ import {
   builtinTemplateById,
   normalizeRequestText,
   resolveAppliedTemplate,
-  styleWithRequests,
   withAddedRequest,
   type AppliedTemplate,
   type TemplateSelectionState,
@@ -50,7 +55,7 @@ import { t } from '../i18n/locale'
 import systemPrompt from './prompts/system.md?raw'
 import { placeholderInstruction } from './redact'
 import { textForModel, redactLabelsOf } from './redact-view'
-import { redactGuardFor } from './redact-guard'
+import { redactGuardFor, redactGuardForPages } from './redact-guard'
 import { isGenerationStopKind } from './generation-stop'
 import { deckTakesDefaultFonts, defaultFontsPageNote, defaultFontsStyleNote } from './default-fonts'
 import {
@@ -61,8 +66,6 @@ import {
   specJsonOf,
   specText,
 } from './deck-writer'
-import { buildPageSystemPrompt } from './page-system-prompt'
-import { STYLE_SKILL_STRUCTURE } from './style-skill-prompt'
 import type { SlidesAiFontRoles } from '@genoffice/ui/slides-ai-fonts'
 
 /**
@@ -375,7 +378,7 @@ const TOOLS: AgentToolDef[] = [
   {
     name: 'read_comments',
     description:
-      'List the deck\'s review comments in page order: page number, hidden flag, id "authorId:idx", author, ISO time and text. The ids are what apply_ops deleteComment takes — delete a comment only when the user asks.',
+      'List the deck\'s review comments in page order: page number, hidden flag, id "authorId:idx", author, ISO time, the comment it replies to, whether it is resolved, and text. The ids are what apply_ops deleteComment takes — delete a comment only when the user asks.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
   REPLY_COMMENT_TOOL,
@@ -1580,6 +1583,7 @@ function preflightOps(
   state: SkillState | undefined,
 ): OpPreflight | ReturnType<typeof fail> {
   const ops: unknown[] = []
+  const earlier: Array<Record<string, unknown>> = []
   let sampleData = false
   for (const [i, raw] of opsIn.entries()) {
     if (
@@ -1596,7 +1600,8 @@ function preflightOps(
     // rewrites or drops those words costs the reader data they chose to keep.
     // Checked here, before anything is dispatched — apply_ops is atomic, so a
     // refusal leaves the deck exactly as it was.
-    const guard = redactGuardFor(op, slides)
+    const guard = redactGuardFor(op, slides, earlier)
+    earlier.push(op)
     if (guard) {
       return fail(t('aiFailApplyOps'), `ops[${i}] ${name}: ${guard.reason}`)
     }
@@ -1704,7 +1709,11 @@ async function executeTool(
         for (const c of list) {
           const author = c.author?.trim() ? c.author : 'Unknown author'
           const when = c.dt ? ` · ${c.dt}` : ''
-          lines.push(`- ${c.authorId}:${c.idx} · ${author}${when} · ${c.text}`)
+          const to = c.parent ? ` · reply to ${c.parent.authorId}:${c.parent.idx}` : ''
+          const done = c.resolved ? ' · resolved' : ''
+          lines.push(
+            `- ${c.authorId}:${c.idx} · ${author}${when}${to}${done} · ${commentForModel(c)}`,
+          )
         }
       })
       return {
@@ -1744,6 +1753,12 @@ async function executeTool(
           mutated: false,
           summary: t('aiSumScriptNoop', { n: idx + 1 }),
         }
+      }
+      for (const edit of r.edits) {
+        if (edit.kind !== 'text') continue
+        const guard = redactGuardFor({ op: 'setText', target: { slide: idx, el: edit.id } }, slides)
+        if (guard)
+          return fail(t('aiFailScript'), `setText("${edit.id}"): ${guard.reason}${logsStr}`)
       }
       // ── Dispatch: the whole script is ONE transaction — the collected primitives go
       //   to the main process in a single IPC and apply atomically through the op
@@ -2018,6 +2033,11 @@ async function executeTool(
           t(failKey),
           `Element ${sourceId} is inside a group; this tool only supports top-level pictures — ungroup it first (apply_ops ungroupElement)`,
         )
+      const guard = redactGuardFor(
+        { op: 'replacePicture', target: { slide: idx, el: sourceId } },
+        slides,
+      )
+      if (guard) return fail(t(failKey), guard.reason)
 
       const url = String(call.input.url ?? '')
       const attachmentName = attachmentRefName(url)
@@ -2096,6 +2116,8 @@ async function executeTool(
       const idx = Number(call.input.slideIndex)
       if (!slides[idx])
         return fail(t('aiFailRegen'), `slideIndex out of range (0-${slides.length - 1})`)
+      const guard = redactGuardForPages(slides, [idx])
+      if (guard) return fail(t('aiFailRegen'), guard.reason)
       if (!access.regenerateSlide || !access.generatePageLocal)
         return fail(
           t('aiFailRegen'),
@@ -2249,6 +2271,10 @@ async function executeTool(
       const canvasH = 720
       const insertMode: 'replace' | 'append' =
         call.input.insert_mode === 'append' ? 'append' : 'replace'
+      if (insertMode === 'replace') {
+        const guard = redactGuardForPages(slides)
+        if (guard) return fail(t('aiFailGenDeck'), `insert_mode "replace": ${guard.reason}`)
+      }
       const PLAN_BATCH = 12 // Per-batch planning cap (kept slightly conservative against truncation)
       const GEN_BATCH = 2 // Per-page generation concurrency (opus large output + proxy concurrent streams time out easily; lowered to 2, stability first)
       const BACKOFF_MS = access.retryBackoffMs ?? 2000 // Retry backoff base (rate limits/overload are mostly transient; immediate retries would hit them again)
@@ -3024,16 +3050,20 @@ async function executeTool(
         state.lastStyleBasedOn = template?.basedOn
       }
       return {
-        output: [
-          '# Design sheet',
-          'Every page you pass to write_slides follows this sheet. Where it says to output one JSON object, pass that object as the page spec instead of writing it in your reply. "Available images" are the URLs image_search returned.',
-          `## Deck style (the same on every page)\n${deckStyle}${settingFonts ? defaultFontsPageNote(settingFonts) : ''}`,
-          ...(pageGuide ? [pageGuide] : []),
-          ...skeletons,
-          `## Page spec\n${buildPageSystemPrompt({ canvasW: 1280, canvasH: 720, templateDevices: template?.basedOn !== undefined, templateEffects: effects })}`,
-          'Content pages of one deck do not repeat a layout. Use only real names, figures and facts from the conversation, the attachments and your searches.' +
+        output: buildDesignSheet({
+          style: `${deckStyle}${settingFonts ? defaultFontsPageNote(settingFonts) : ''}`,
+          blocks: [...(pageGuide ? [pageGuide] : []), ...skeletons],
+          page: {
+            canvasW: 1280,
+            canvasH: 720,
+            templateDevices: template?.basedOn !== undefined,
+            templateEffects: effects,
+          },
+          images: '"Available images" are the URLs image_search returned.',
+          rules:
+            'Content pages of one deck do not repeat a layout. Use only real names, figures and facts from the conversation, the attachments and your searches.' +
             note,
-        ].join('\n\n'),
+        }),
         mutated: false,
         summary: t('aiStageStyleDone'),
       }
@@ -3061,6 +3091,8 @@ async function executeTool(
           return fail(t('aiFailRegen'), `replace_slide_index out of range (0-${slides.length - 1})`)
         if (!access.regenerateSlide)
           return fail(t('aiFailRegen'), 'Redoing a page is not available here')
+        const guard = redactGuardForPages(slides, [redoIndex])
+        if (guard) return fail(t('aiFailRegen'), guard.reason)
       }
       const texts = pages.map((p) => {
         const spec =
@@ -3076,6 +3108,10 @@ async function executeTool(
           ? await access.getAiDefaultFonts().catch(() => null)
           : null
       const replaceDeck = call.input.insert_mode === 'replace' && !state.deckStarted
+      if (redoIndex === null && replaceDeck) {
+        const guard = redactGuardForPages(slides)
+        if (guard) return fail(t('aiFailGenDeck'), `insert_mode "replace": ${guard.reason}`)
+      }
       const others = redoIndex === null ? slides : slides.filter((_, i) => i !== redoIndex)
       const defaultFonts =
         fonts && ((redoIndex === null && replaceDeck) || deckTakesDefaultFonts(others, fonts))

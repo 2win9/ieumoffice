@@ -33,6 +33,7 @@ import {
 } from '@genoffice/print-layout'
 import printLayoutWorkerPath from './print-layout-worker?modulePath'
 import { atomicWriteFile, writeJsonAtomic } from './atomic-write'
+import { noteDocumentMade } from './document-saved'
 import { printPdfViaCups, type CupsPrintJob } from './print-cups'
 import { printJobOptions, printOutcome, type PrintDuplex } from './print-job'
 import {
@@ -49,6 +50,7 @@ import {
   type PrintLayoutSaveResult,
 } from './print-layout-channels'
 import { PRINT_READY_SCRIPT } from './print-window'
+import { openPrinterPreferences } from './printer-preferences'
 
 export * from './print-layout-channels'
 
@@ -617,6 +619,8 @@ export interface PrintLayoutIpcHandlers<E = unknown> {
   ipcMain: PrintLayoutIpcMain
   /** the editor's print job PDF for this request: its range, selection and own layout applied */
   buildJobPdf(event: PrintLayoutInvokeEvent, editor: E | undefined): Promise<Uint8Array>
+  /** the same PDF for a job that goes to a printer, when the editor draws it differently there */
+  buildPrinterPdf?(event: PrintLayoutInvokeEvent, editor: E | undefined): Promise<Uint8Array>
   /**
    * The pages of a job no option rearranges, written into `dir` as the editor draws them.
    * With it such a job prints its text as text; without it, or with null for a job it
@@ -973,7 +977,9 @@ export function registerPrintLayoutIpc<E = unknown>(
         if (printed) return printed
         signal.throwIfAborted()
       }
-      const jobPdf = await handlers.buildJobPdf(event, req.editor as E | undefined)
+      const editor = req.editor as E | undefined
+      const jobPdf = await (handlers.buildPrinterPdf?.(event, editor) ??
+        handlers.buildJobPdf(event, editor))
       signal.throwIfAborted()
       return printArranged({
         ...common,
@@ -1004,7 +1010,7 @@ export function registerPrintLayoutIpc<E = unknown>(
       signal.throwIfAborted()
       const jobPdf = await handlers.buildJobPdf(event, req.editor as E | undefined)
       signal.throwIfAborted()
-      return saveArrangedPdf({
+      const saved = await saveArrangedPdf({
         ...common,
         jobPdf,
         options: options.options,
@@ -1013,6 +1019,8 @@ export function registerPrintLayoutIpc<E = unknown>(
         signal,
         onProgress: progressTo(event.sender),
       })
+      if ('path' in saved) noteDocumentMade({ path, webContentsId: event.sender.id })
+      return saved
     })
   })
 
@@ -1036,7 +1044,7 @@ export function registerPrintLayoutIpc<E = unknown>(
       signal.throwIfAborted()
       const jobPdf = await handlers.buildJobPdf(event, req.editor as E | undefined)
       signal.throwIfAborted()
-      return saveArrangedImages({
+      const saved = await saveArrangedImages({
         ...common,
         jobPdf,
         options: options.options,
@@ -1046,6 +1054,10 @@ export function registerPrintLayoutIpc<E = unknown>(
         signal,
         onProgress: progressTo(event.sender),
       })
+      for (const made of 'paths' in saved ? saved.paths : []) {
+        noteDocumentMade({ path: made, webContentsId: event.sender.id })
+      }
+      return saved
     })
   })
 
@@ -1214,6 +1226,16 @@ export function ensurePrintLayoutIpc(setup: PrintLayoutSharedSetup): LabelSpecSt
           ...(isDefault ? { isDefault: true } : {}),
         }
       })
+    },
+  )
+  setup.ipcMain.handle(
+    PRINT_LAYOUT_SHARED_CHANNELS.printerPreferences,
+    async (event: PrintLayoutInvokeEvent, deviceName: unknown) => {
+      const printers = (await event?.sender?.getPrintersAsync?.()) ?? []
+      return openPrinterPreferences(
+        deviceName,
+        printers.map((p) => p.name),
+      )
     },
   )
   setup.ipcMain.handle(PRINT_LAYOUT_SHARED_CHANNELS.quickPrintPrefGet, () => quickPref.get())

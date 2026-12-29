@@ -134,7 +134,6 @@ export const ja = {
   appDeleteChart: 'グラフの削除',
   appMoreSeries: '+{count} 系列…',
   appMoreItems: '+{count} 項目…',
-  appTruncationNote: '先頭 {shown}/{total} 項目',
   // ExcelShell (name box / ribbon)
   appGoToButtonTitle: 'ジャンプ（Go To、⌘G）',
   appPivotChartHintIn: '現在のピボットテーブルからピボットグラフを作成',
@@ -303,6 +302,8 @@ export const ja = {
   appSaveSecondCanceled:
     '2 段階目の保存がキャンセルされました。構造は保存済みですが、ピボットテーブル/テーブル/名前付き範囲はまだ書き込まれていません。',
   appSavedTwoPhase: '保存しました。',
+  appFormulaKeptOldResult:
+    '再計算できない数式があり、以前の結果が表示されたままです（{cells}）。印刷や送信の前に確認してください。',
   appSavedFormulasStale:
     '保存しました。再計算できなかった数式には以前の結果が残っています。Excel で開くと再計算されます。',
   appSaveSecondFailed:
@@ -345,6 +346,7 @@ export const ja = {
   appSortRangeTooLarge:
     '選択範囲が大きすぎて一度に並べ替えや移動ができません。選択するセルを減らしてください。',
   appDialogCancel: 'キャンセル',
+  appArrayFormulaStays: '配列数式に含まれるセルは移動も並べ替えもできません。',
   appPivotSheetNoMove:
     'このシートにはピボットテーブルが含まれています — 範囲の移動には未対応です。',
   appMergeOverTable:
@@ -417,16 +419,18 @@ export const ja = {
   appPivotOnAddedSheet:
     'このセッションで新規作成したシートへのピボットテーブル作成には未対応です — 先に保存してください。',
   appPivotSourceNeedsRows: 'ピボットテーブルのソースデータにはヘッダー行とデータ行が必要です。',
-  appPivotSourceRowLimit: 'ピボットテーブルのソースデータは最大 10,000 行です。',
+  appPivotSourceRowLimit: 'ピボットテーブルのソースデータは最大 1,048,575 行です。',
+  appPivotNoRoom:
+    'その位置ではピボットテーブルがシートに収まりません。もっと上のセルか別のシートを選んでください。',
   appPivotSourceColLimit: 'ピボットテーブルのソースデータは最大 200 列です。',
   appPivotHeaderBlank: 'ソースデータのヘッダーに空のセルは使えません。',
   appPivotHeaderDuplicate: 'ソースデータのヘッダー名は一意である必要があります。',
   appPivotFieldNotHeader: 'フィールド "{label}" はソースデータのヘッダーではありません。',
-  appPivotTooManyRowItems: 'ピボットテーブルの行アイテムが 10,000 個を超えています。',
+  appPivotTooManyRowItems: 'ピボットテーブルの行アイテムが 1,048,575 個を超えています。',
   appPivotTooManyColItems: 'ピボットテーブルの列アイテムが 1,000 個を超えています。',
   appPivotTooManyColLines: 'ピボットテーブルの列レイアウト線が 1,000 本を超えています。',
   appPivotNeedsValues: 'ピボットテーブルには値フィールドが 1 つ必要です。',
-  appPivotTooManyRowLines: 'ピボットテーブルの行レイアウト線が 20,000 本を超えています。',
+  appPivotTooManyRowLines: 'ピボットテーブルの行レイアウト線が 1,048,575 本を超えています。',
   appPivotOverlapSource:
     'ピボットテーブルの出力範囲がソースデータ範囲と重なります — 別の対象セルを選んでください。',
   appPivotOverlapExisting:
@@ -527,6 +531,7 @@ export const ja = {
   appRowBelowStreaming:
     '下の行はまだストリーミング読み込み中です — しばらくしてからお試しください。',
   appAutofnInserted: '選択範囲の下に {fn} を挿入しました。',
+  appAutofnNoRoom: 'データの下に結果を入れる空の行がありません。',
   appSortedCustom: 'ユーザー設定のレベルで並べ替えました。',
   appDedupeNeedsFullLoad:
     '重複の削除には完全読み込みモードが必要です。このブックは大きすぎるため、ストリーミング読み込みのみ行われました。',
@@ -580,6 +585,7 @@ export const ja = {
   appPdfNeedsFullLoad:
     'PDF エクスポートにはブックの完全読み込みが必要です — 読み込みの完了をお待ちください。',
   appPdfRendering: 'PDF をレンダリング中…',
+  appPdfPages: 'PDF を作成中… {total} ページ中 {done} ページ',
   appPdfCanceled: 'PDF エクスポートをキャンセルしました。',
   appPdfExported: '{path} をエクスポートしました。',
   appPdfExportFailed: 'PDF をエクスポートできません。',
@@ -635,6 +641,10 @@ export const ja = {
     'ファイルがディスク上で別のプログラムに変更されました — 保存を中止しました。開き直してからやり直してください。',
   appSaveErrTargetLocked:
     'ファイルを置き換えられませんでした。別のプログラム（Excel で開いている、同期・ウイルススキャン中など）にロックされているようです。閉じてから再度保存してください。',
+  appSaveErrProcessEnded:
+    'ブックを書き込むプログラムが途中で終了しました。メモリが足りなかった可能性があります。ファイルは変わっていません。ほかのプログラムを閉じてから、もう一度保存してください。',
+  appSheetTooLargeToSave:
+    '展開後のサイズが {limit} MB を超えるシートがあります。そのシートで変更した内容は保存できません。',
   appSaveErrStylesheetLimited:
     'このブックのスタイルシートには基本構造が欠けているため、スタイルの変更を保存できません。',
   appSaveErrPackageGuard:
@@ -647,11 +657,12 @@ export const ja = {
     'このグラフの種類はこの編集をサポートしていないため保存を中止しました — グラフの変更を元に戻してください。',
   appSaveErrMoveOverlap:
     '数式、書式設定された範囲、図形、またはテーブルが移動対象の行にまたがっているため保存を中止しました — 移動を元に戻してください。',
+  appSaveErrPushedOff:
+    '挿入した行または列により、使用中のセルがシートの末尾からはみ出すため保存を中止しました — 挿入を元に戻してください。',
   appFromTextCsvTitle: 'CSV/テキストファイルを現在の選択範囲にインポート',
   appCsvImported: 'ファイルから {rows} 行 × {columns} 列を {cell} にインポートしました。',
   appCsvEmpty: 'CSV ファイルにデータがありません。',
-  appCsvTooLarge:
-    'CSV が大きすぎます——5 万セルを超える場合は「開く」で新しいブックとして開いてください。',
+  appCsvTooLarge: 'CSV がこのシートに収まりません。「開く」で新しいブックとして開いてください。',
   appCsvImportFailed: 'CSV のインポートに失敗しました。',
   appNoNotesOnSheet: '現在のシートにコメントはありません。',
   appNotePrevTitle: '前のコメントへ移動',
@@ -706,11 +717,13 @@ export const ja = {
   appCopyLoadingRange: 'コピーのため {range} を読み込んでいます…',
   appCopyValuesOnly:
     '{range} を値のみでコピーしました（{cells} セル）：{max} セルを超える範囲では書式は保持されません。',
+  appCopyPlainElsewhere:
+    '{cells} セルをコピーしました。ほかのプログラムには書式なしで値だけが貼り付けられます。このブック内では書式と数式も貼り付けられます。',
   appSheetStillIndexing: 'シートのインデックスを作成中です — しばらくしてからお試しください。',
   // Print (export PDF)
   appPrintNothing: 'このシートには印刷できる内容がありません。',
   appPrintTooLarge:
-    '印刷範囲が大きすぎます — 「ページレイアウト」タブでより小さい印刷範囲を設定してください。',
+    '一度に印刷するにはページが多すぎます。ページ範囲を分けて印刷するか、PDF にエクスポートしてください。',
   appPrintBadArea: '印刷範囲 "{area}" が無効です。',
   appPrintBadTitles: '印刷タイトル "{titles}" が無効です。',
   appPrintTitlesLimit: '印刷タイトルで繰り返せるのは最大 21 行です。',
@@ -1223,6 +1236,11 @@ export const ja = {
   appCalcManualOn: '手動計算に切り替えました。「今すぐ計算」で更新します。',
   appCalcAutoOn: '自動計算に戻しました。',
   appRecalculated: '再計算しました。',
+  appCalculating: '計算しています… 残り {count} 個の数式。',
+  appWaitsForLoad: 'ブック全体を読み込み終えたら実行します。',
+  appWaitsForResults: '計算が終わったら実行します。',
+  appFormulaNotHere:
+    'このブックは大きすぎてすべてをメモリに読み込めないため、この数式はここでは計算できません。Excel で開くと計算されます。',
   appCalculateNowTitle: 'ブック全体を再計算',
   appCalculateSheetTitle: '現在のシートのみ再計算',
   appCalculateNow: '再計算実行',

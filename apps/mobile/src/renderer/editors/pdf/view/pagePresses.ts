@@ -15,12 +15,15 @@ const touched = new WeakSet<EventTarget>()
 
 /**
  * The touches of `e` that came down on the pages: `e.touches` has every one on the screen, a thumb
- * on the page panel included. Ask at each touchstart, not only later.
+ * on the page panel included. Ask at each touchstart, not only later. With `pages`, only those on
+ * that viewer: the reference pane is a second one.
  */
-export function pageTouches(e: TouchEvent): Touch[] {
+export function pageTouches(e: TouchEvent, pages?: Element): Touch[] {
   return Array.from(e.touches ?? []).filter(({ target }) => {
     if (target instanceof Element && target.closest(PAGES)) touched.add(target)
-    return touched.has(target)
+    const elsewhere =
+      pages && target instanceof Node && target.isConnected && !pages.contains(target)
+    return touched.has(target) && !elsewhere
   })
 }
 
@@ -70,6 +73,16 @@ export const writingOnPages = (penDown?: () => boolean): boolean =>
 
 /** Two fingers or more are on the pages (a zoom). */
 export const fingersOnPages = (): boolean => down.size > 1
+
+let movedAt = -Infinity
+
+/** The pages scrolled or were moved by two fingers just now: the viewer tells. */
+export function notePagesMoved(): void {
+  movedAt = performance.now()
+}
+
+/** For how long the pages have lain still, in ms. */
+export const pagesStillFor = (): number => performance.now() - movedAt
 
 /** Calls `listener` when a press on the pages begins or ends. Returns the unsubscribe function. */
 export function subscribePagePresses(listener: () => void): () => void {

@@ -165,7 +165,7 @@ export class VoicePhone {
   finish(reason = 'person'): void {
     const { session, status } = this
     if (!session || !status) throw new Error('nothing is recorded')
-    this.leave(session, 'finished', status.durationMs)
+    this.leave(session, 'finished', status.durationMs, reason)
     this.session = this.status = null
     this.news.push({ type: 'finished', reason, complete: true })
     this.tell('recorder')
@@ -190,7 +190,7 @@ export class VoicePhone {
     this.tell('recorder')
   }
 
-  private leave(session: string, state: string, durationMs: number): void {
+  private leave(session: string, state: string, durationMs: number, reason = 'person'): void {
     const audio = [{ file: 'audio/0001.opus', startMs: 0, durationMs }]
     this.put(`${session}/session.json`, {
       version: 1,
@@ -199,7 +199,7 @@ export class VoicePhone {
       durationMs,
       audio: durationMs > 0 ? audio : [],
       gaps: [],
-      finishReason: 'person',
+      finishReason: reason,
     })
     const sound = new Uint8Array(durationMs > 0 ? 10_000 : 100).map((_, i) => (i * 7) % 251)
     this.files.set(`voice/sessions/${session}/audio/0001.opus`, sound)
@@ -343,6 +343,10 @@ export class VoicePhone {
         else if (request.type === 'pause') this.record(this.status.durationMs, { state: 'paused' })
         else if (request.type === 'resume') {
           this.record(this.status.durationMs, { state: 'recording' })
+        } else if (request.type === 'pick') {
+          // The one in use goes on until this one is heard.
+          const device = this.status.others!.find(({ id }) => id === request.device)!
+          this.record(this.status.durationMs, { pick: { device, silent: false } })
         } else if (request.type === 'keep-recording') {
           this.record(this.status.durationMs, { confirmFromMs: null, notices: [] })
         } else if (request.type === 'discard-and-finish') {
@@ -559,6 +563,9 @@ export class VoicePhone {
         this.files.delete(build)
         return null
       }
+      case 'mobile_voice_build_drop':
+        this.files.delete(args.build as string)
+        return null
       case 'mobile_voice_note_pick': {
         if (this.place === null) return null
         const name = args.name as string
@@ -624,6 +631,8 @@ export class VoicePhone {
       case 'mobile_get_app_prefs':
       case 'mobile_set_app_prefs':
         return this.prefs
+      case 'mobile_home_storage_usage':
+        return { recoveryBytes: 0, tempBytes: 0, backupBytes: 0 }
       case 'mobile_get_ai_settings':
       case 'mobile_set_ai_settings':
         return {

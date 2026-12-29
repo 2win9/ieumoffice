@@ -163,6 +163,31 @@ pub(crate) fn attribute_value<R: std::io::BufRead>(
     Ok(None)
 }
 
+/// `attribute_value` for several names in one pass over the attributes, for
+/// the elements a sheet has millions of.
+pub(crate) fn attribute_values<'a, const N: usize>(
+    element: &'a BytesStart<'_>,
+    names: [&str; N],
+) -> Result<[Option<Cow<'a, str>>; N], SidecarError> {
+    let mut values = [const { None }; N];
+    let mut missing = N;
+    for attribute in element.attributes().with_checks(false) {
+        let attribute = attribute.map_err(|error| SidecarError::Workbook(error.to_string()))?;
+        let name = attribute.key.local_name();
+        let Some(at) = names.iter().position(|wanted| *wanted == name.as_ref()) else {
+            continue;
+        };
+        if values[at].is_none() {
+            values[at] = Some(attribute.normalized_value(XmlVersion::Implicit1_0)?);
+            missing -= 1;
+            if missing == 0 {
+                break;
+            }
+        }
+    }
+    Ok(values)
+}
+
 /// quick-xml 0.38 emits entity references (`&#26679;`, `&amp;`) as separate
 /// GeneralRef events, not as part of Text. Exporters like openpyxl encode all
 /// non-ASCII text as numeric character refs, so dropping these loses CJK text.

@@ -143,16 +143,36 @@ const declaredHeights = (doc: HwpDocument, f: Fixture): number[] =>
     (path) => JSON.parse(doc.getTablePropertiesByPath(0, f.para, json(path))).tableHeight,
   )
 
+/** The height each of them is drawn at, in the file's units. */
+const drawnHeights = (doc: HwpDocument, f: Fixture): number[] =>
+  [...f.above, f.path].map((path) => {
+    const boxes: { y: number; h: number }[] = JSON.parse(
+      doc.getTableCellBboxesByPath(0, f.para, json(path)),
+    )
+    const top = Math.min(...boxes.map((box) => box.y))
+    return (Math.max(...boxes.map((box) => box.y + box.h)) - top) * 75
+  })
+
 /**
  * Hangul writes a new height (sz) to the edited table and to every table that holds it, by
  * what the content of their rows changed, and leaves the cells' own heights (cellSz) alone.
- * The engine does so since rhwp v0.9.3 (#9146).
+ * The engine does so since rhwp v0.9.3 (#9146). The tables are then made to say what they are drawn
+ * at (settleTables), which differs from that in the made fixture: it says more in the file.
  */
-function expectHeightsFollow(before: number[], after: number[], by: 'grew' | 'shrank') {
+function expectHeightsFollow(before: number[], doc: HwpDocument, f: Fixture, by: 1 | -1) {
+  const after = declaredHeights(doc, f)
+  const drawn = drawnHeights(doc, f)
   const change = after.map((height, index) => height - before[index])
-  expect(change.every((value) => (by === 'grew' ? value > 0 : value < 0))).toBe(true)
-  // rounding of the measured rows aside, the outer tables change by what the inner one did
-  for (const value of change) expect(Math.abs(value - change.at(-1)!)).toBeLessThanOrEqual(20)
+  const own = change[change.length - 1]
+  change.forEach((value, index) => {
+    expect(value * by).toBeGreaterThan(0)
+    // rounding of the measured rows aside
+    const off = Math.min(Math.abs(value - own), Math.abs(after[index] - drawn[index]))
+    expect(off).toBeLessThanOrEqual(20)
+  })
+  // no row on the way stays as tall as it was
+  const again = drawnHeights(new HwpDocument(doc.exportHwp()), f)
+  drawn.forEach((height, index) => expect(Math.abs(height - again[index])).toBeLessThan(20))
 }
 
 const cellProps = (doc: HwpDocument, f: Fixture, cell: number) =>
@@ -204,7 +224,7 @@ describe.each(FIXTURES)('a table $name', (f) => {
       first: 1,
     })
     expect(aboveState(doc(), f)).toEqual(above)
-    expectHeightsFollow(heights, declaredHeights(doc(), f), 'grew')
+    expectHeightsFollow(heights, doc(), f, 1)
     // the new rows are empty; the old ones are where they were, moved down
     const after = plugin.readTable(f.table)
     if (!after.ok) throw new Error('unreadable')
@@ -254,7 +274,7 @@ describe.each(FIXTURES)('a table $name', (f) => {
       cols: before.cols - 1,
     })
     expect(aboveState(doc(), f)).toEqual(above)
-    expectHeightsFollow(heights, declaredHeights(doc(), f), 'shrank')
+    expectHeightsFollow(heights, doc(), f, -1)
     expect(plugin.removeTableLines(f.table, 'columns', 1, 1)).toEqual({
       ok: false,
       reason: 'would_empty',

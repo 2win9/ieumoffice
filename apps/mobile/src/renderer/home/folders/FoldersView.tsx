@@ -3,19 +3,22 @@ import {
   countFolderEntries,
   linkFolder,
   listFolders,
+  renameFolder,
   unlinkFolder,
   type AppPlatform,
   type LinkedFolder,
 } from '@genoffice/mobile-bridge/home'
 import { Sheet } from '../../components/Sheet'
 import type { ToastRequest } from '../../components/Toast'
-import { HomeActRemoveIcon } from '../../components/icons/home'
+import { HomeActRemoveIcon, HomeActRenameIcon } from '../../components/icons/home'
 import { IconChevronRight, IconFolderOpen, IconMore } from '../../components/MobileIcons'
 import { Button, EmptyState, IconButton, iconPx } from '../../ds'
 import { useMobileLocale } from '../../i18n'
-import { HomeConfirmDialog } from '../actions'
+import { HomeConfirmDialog, HomeRenameSheet } from '../actions'
 import type { HomeHost } from '../homeHost'
 import { useFoldersRevision } from '../homeRuntime'
+import { DriveBrowser, DriveFolderRow } from '../drive/DriveBrowser'
+import { driveUsable, useDriveState } from '../drive/driveStore'
 import { DeviceDocsBrowser, DeviceDocsEntry, useDeviceDocsAccess } from './DeviceDocs'
 import { FolderBrowser } from './FolderBrowser'
 import {
@@ -54,9 +57,12 @@ export function FoldersView({ host }: { readonly host: HomeHost }) {
   const [loaded, setLoaded] = useState(false)
   const [place, setPlace] = useState<Place | null>(null)
   const [menuFolder, setMenuFolder] = useState<LinkedFolder | null>(null)
+  const [renaming, setRenaming] = useState<LinkedFolder | null>(null)
   const [pending, setPending] = useState<PendingRemoval | null>(null)
   const [deviceOpen, setDeviceOpen] = useState(false)
   const device = useDeviceDocsAccess(client)
+  const drive = useDriveState(client)
+  const [driveOpen, setDriveOpen] = useState(false)
   const foldersRevision = useFoldersRevision()
   const busy = useRef(false)
 
@@ -113,6 +119,16 @@ export function FoldersView({ host }: { readonly host: HomeHost }) {
     })
   }
 
+  /** A refusal is thrown on: the sheet stays open and says why. */
+  const rename = async (folder: LinkedFolder, name: string) => {
+    if (!client) return
+    await renameFolder(client, folder.id, name)
+    setRenaming(null)
+    toast({ message: t('homeActRenamed') })
+    await reload()
+    refreshHome()
+  }
+
   const askRemove = (folder: LinkedFolder) => {
     if (!client) return
     void guarded(async () => {
@@ -163,6 +179,10 @@ export function FoldersView({ host }: { readonly host: HomeHost }) {
 
   const current = place ? folders.find((folder) => folder.id === place.folderId) : undefined
 
+  if (driveOpen && client && drive && driveUsable(drive)) {
+    return <DriveBrowser host={host} client={client} onClose={() => setDriveOpen(false)} />
+  }
+
   if (deviceOpen && client && device.access?.granted) {
     return (
       <DeviceDocsBrowser
@@ -206,6 +226,12 @@ export function FoldersView({ host }: { readonly host: HomeHost }) {
       aria-label={t('homeFolderListLabel')}
       data-testid="home-folders"
     >
+      {drive && (
+        <DriveFolderRow
+          drive={drive}
+          onOpen={() => (driveUsable(drive) ? setDriveOpen(true) : host.openSettings('drive'))}
+        />
+      )}
       <DeviceDocsEntry
         client={client}
         access={device.access}
@@ -250,6 +276,18 @@ export function FoldersView({ host }: { readonly host: HomeHost }) {
         <div className="mobile-menu-stack">
           <button
             type="button"
+            className="mobile-menu-row-btn"
+            data-testid="home-folders-menu-rename"
+            onClick={() => {
+              setRenaming(menuFolder)
+              setMenuFolder(null)
+            }}
+          >
+            <HomeActRenameIcon size={iconPx('m')} />
+            <span>{t('homeActRename')}</span>
+          </button>
+          <button
+            type="button"
             className="mobile-menu-row-btn mobile-btn-danger-text"
             data-testid="home-folders-menu-remove"
             onClick={() => {
@@ -263,6 +301,19 @@ export function FoldersView({ host }: { readonly host: HomeHost }) {
           </button>
         </div>
       </Sheet>
+
+      <HomeRenameSheet
+        open={renaming !== null}
+        name={renaming?.name ?? ''}
+        folder
+        hint={
+          renaming
+            ? t('homeFolderRenameHint', { name: renaming.originalName ?? renaming.name })
+            : undefined
+        }
+        onClose={() => setRenaming(null)}
+        onRename={(name) => (renaming ? rename(renaming, name) : Promise.resolve())}
+      />
 
       <HomeConfirmDialog
         open={pending !== null}

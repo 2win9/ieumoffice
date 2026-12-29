@@ -31,6 +31,21 @@ describe('createPathGrants', () => {
     expect(grants.has(7, '/tmp/a.txt')).toBe(false)
   })
 
+  it('tells who watches of a granted path read by a view, never of a grant or a refusal', () => {
+    const grants = createPathGrants()
+    const reads: Array<[number, string]> = []
+    grants.onRead((wcId, path) => reads.push([wcId, path]))
+    grants.grant(1, ['/tmp/a.txt', '/tmp/listed.txt'])
+    expect(grants.has(1, '/tmp/other.txt')).toBe(false)
+    expect(grants.has(2, '/tmp/a.txt')).toBe(false)
+    expect(reads).toEqual([])
+    expect(grants.has(1, '/tmp/a.txt')).toBe(true)
+    expect(reads).toEqual([[1, '/tmp/a.txt']])
+    grants.onRead(null)
+    expect(grants.has(1, '/tmp/a.txt')).toBe(true)
+    expect(reads).toHaveLength(1)
+  })
+
   it('drops junk entries and soft-caps a runaway view', () => {
     const grants = createPathGrants()
     grants.grant(1, ['', 'x'.repeat(5000), '/tmp/ok.txt'] as unknown as string[])

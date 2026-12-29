@@ -375,14 +375,15 @@ describe('shell wiring (src/main/index.ts needs a running Electron, so the text 
     expect(handler).toContain('store.pathsIndexedAsOnDisk(readStarredFiles())')
   })
 
-  it('hands the reranker only the files the index holds as they are on disk', () => {
+  it('hands the reranker only the files the index holds as they are on disk, and no withheld Drive copy', () => {
     const start = source.indexOf('HOME_CHANNELS.rerankSearch,')
     const end = source.indexOf('ipcMain.handle(HOME_CHANNELS.getFileSearchSettings,', start)
     expect(start).toBeGreaterThanOrEqual(0)
     expect(end).toBeGreaterThan(start)
     const handler = source.slice(start, end)
+    expect(handler).toMatch(/const sendable = withoutDriveCopies\(\s*paths,\s*settings,/)
     expect(handler).toContain(
-      'searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(paths), settings)',
+      'searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(sendable), settings)',
     )
   })
 })

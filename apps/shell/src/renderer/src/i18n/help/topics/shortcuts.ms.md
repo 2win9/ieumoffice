@@ -13,11 +13,13 @@ Setiap editor mempunyai pengikatan kekunci sendiri, dan hanya sebahagian kecil d
 | Reben kompak — Docs sahaja                                           | ⌥⌘K   | Ctrl+Alt+K      |
 | Buka helaian Pintasan Papan Kekunci — Word sahaja                    | ⌘/    | Ctrl+/          |
 | Buka Tetapan — semua tab kecuali Word                                | ⌘,    | Ctrl+,          |
+| Pergi ke baris di atas dokumen — dalam dokumen                       | ⌃F6   | Ctrl+F6         |
 
 - **F1 membuka manual ini**, bukan helaian pintasan. Kekunci itu milik menu aplikasi, jadi ia berfungsi dari Word, Sheets, Slides, PDF mahupun tab Laman Utama.
 - **Kekunci suis reben ialah `Ctrl+F1`, atau `⌥⌘R` pada macOS.** Menekan `F1` kosong tidak melakukan apa-apa — F1 ialah manualnya, dan kekunci reben sengaja tidak berkongsi denyut itu. `Ctrl+F1` juga diterima pada macOS, walaupun `⌥⌘R` ialah kekunci yang digunakan oleh Office for Mac.
 - **Helaian Pintasan Papan Kekunci milik Word sahaja** (`⌘/`). Ia menyenaraikan tepat jadual Word di bawah ini. Tiada editor lain mempunyai helaian seperti itu.
 - **`⌘,` membuka Tetapan** (`Ctrl+,` pada Windows dan Linux), seperti kebanyakan apl Mac. Dalam tab Word kombinasi ini kekal sebagai subskrip, jadi buka Tetapan daripada menu aplikasi pada Mac, atau daripada Menu (☰) ▸ Tetapan… pada Windows dan Linux.
+- **`Ctrl+F6` berfungsi selagi ada baris di atas dokumen**, seperti baris yang memberitahu bahawa kandungan bersama telah berubah. Ia beralih ke baris itu, dan Esc kembali ke dokumen. Jika tiada baris, kekunci itu diserahkan kepada editor. Lihat [Projek](help://projects).
 
 ![Helaian Pintasan Papan Kekunci milik Word sahaja: tindakan di sebelah kiri, pintasan kekunci di sebelah kanan, dikumpulkan mengikut kumpulan Fail, Edit, Pemformatan Teks, Pemformatan Perenggan, Sisip, Semakan & Alat, dan Paparan](img/word-shortcuts.png)
 
@@ -343,6 +345,7 @@ Ini bertindak ke atas teks bentuk yang dipilih, atau ke atas perenggan caret apa
 | Tebal                                           | ⌘B    | Ctrl+B          |
 | Condong                                         | ⌘I    | Ctrl+I          |
 | Garis bawah                                     | ⌘U    | Ctrl+U          |
+| Buka dialog Fon                                 | ⌘T    | Ctrl+T          |
 | Sejajar kiri                                    | ⌘L    | Ctrl+L          |
 | Sejajar tengah                                  | ⌘E    | Ctrl+E          |
 | Sejajar kanan                                   | ⌘R    | Ctrl+R          |
@@ -362,6 +365,7 @@ Kekunci tangga fon itu juga menerima kekunci . dan , dengan Shift ditahan, untuk
 | Potong                                        | ⌘X          | Ctrl+X             |
 | Tampal                                        | ⌘V          | Ctrl+V             |
 | Tampal format sahaja                          | ⇧⌘V         | Ctrl+Shift+V       |
+| Tampal Khas                                   | ⌃⌘V         | Ctrl+Alt+V         |
 | Salin format sahaja (dengan bentuk dipilih)   | ⇧⌘C         | Ctrl+Shift+C       |
 | Pendua di tempat (dengan bentuk dipilih)      | ⌘D          | Ctrl+D             |
 | Kumpulkan pilihan (dengan bentuk dipilih)     | ⌘G          | Ctrl+G             |
@@ -410,8 +414,8 @@ Tab bermakna dua perkara yang berbeza: sel seterusnya di dalam jadual, dan menur
 | ---------------------------- | ------------------ | ------------------------------------ |
 | Mula dari awal               | F5                 | F5                                   |
 | Mula dari slaid semasa       | ⇧F5 atau ⌘⏎        | ⇧F5                                  |
-| Slaid seterusnya             | → ↓ ␣ ⏎ Page Down  | Right, Down, Space, Enter, Page Down |
-| Slaid sebelumnya             | ← ↑ Page Up        | Left, Up, Page Up                    |
+| Kesan atau slaid seterusnya  | → ↓ ␣ ⏎ Page Down  | Right, Down, Space, Enter, Page Down |
+| Kesan atau slaid sebelumnya  | ← ↑ Page Up        | Left, Up, Page Up                    |
 | Slaid pertama                | Home               | Home                                 |
 | Slaid terakhir               | End                | End                                  |
 | Pergi ke slaid N             | taip N, kemudian ⏎ | taip N, kemudian Enter               |
@@ -708,6 +712,7 @@ Kekunci ini berfungsi apabila tab HWP/HWPX berada di hadapan dan dokumen mempuny
 | ------------------------------------------------- | ------------------- | ----------------------- |
 | Tambah baris/lajur                                | ⌥⏎ / ⌥Insert        | Alt+Enter / Alt+Insert  |
 | Padam baris/lajur                                 | ⌥⌫                  | Alt+Delete              |
+| Pilih seluruh baris / lajur                       | F5 → F8 / F7        | F5 → F8 / F7            |
 | Pisahkan sel                                      | F5 → S              | F5 → S                  |
 | Gabungkan sel                                     | F5 → M              | F5 → M                  |
 | Sifat jadual/sel                                  | F5 → P              | F5 → P                  |
@@ -725,9 +730,12 @@ Kekunci ini berfungsi apabila tab HWP/HWPX berada di hadapan dan dokumen mempuny
 | Hasil darab blok                                  | F5 → ⌃⇧P            | F5 → Ctrl+Shift+P       |
 | Pisahkan jadual                                   | ⌃N, A               | Ctrl+N, A               |
 | Gabungkan jadual                                  | ⌃N, Z               | Ctrl+N, Z               |
+| Balikkan jadual                                   | Esc → T             | Esc → T                 |
 | Formula pengiraan                                 | ⌃N, F               | Ctrl+N, F               |
 
 Apabila beberapa sel dipilih dalam blok sel, kekunci ubah saiz dikenakan pada semua sel yang dipilih. Pada papan kekunci MacBook, F5 ialah fn+F5. Anda juga boleh menyeret tetikus merentasi sel untuk memilih blok sel. Tanpa blok sel, menekan Shift+anak panah di dalam sel meluaskan pilihan teks, dan apabila melintasi sel bersebelahan ia meluaskan pilihan sel.
+
+Menyeret garis jadual dengan tetikus hanya mengubah baris atau lajur di kedua-dua belahnya, dan saiz jadual kekal. Dengan menahan Ctrl (⌘ pada macOS), hanya bahagian sebelum garis berubah dan saiz jadual turut berubah. Dengan menahan Shift, hanya tepi sel di bawah penuding yang bergerak.
 
 ### Pengiraan jadual
 
@@ -769,4 +777,4 @@ Hanya berfungsi apabila kursor berada dalam sel jadual yang kosong. Ada kekunci 
 
 Kekunci yang ditulis `Ctrl+N,T` bermaksud tekan Ctrl+N, lepaskan, kemudian tekan T. `F5 → S` bermaksud pilih blok sel dengan F5 kemudian tekan S. `Ctrl+1 … Ctrl+0` ialah gaya pertama hingga kesepuluh dokumen; `Ctrl+Alt+1 … Ctrl+Alt+0` menggunakan gaya yang sama. Apabila blok sel dipilih, `Ctrl+Shift+S` (pada macOS `⇧⌘S`) ialah jumlah blok; di luar itu kekunci ini menyimpan sebagai.
 
-Dengan tetikus, seperti dalam Hangul, klik dua kali memilih satu perkataan, klik tiga kali seluruh perenggan, dan klik dua kali lalu tahan dan seret meluaskan pilihan perkataan demi perkataan. Ini juga berlaku semasa menyunting pengepala, pengaki atau nota kaki. Menyalin blok sel (`Ctrl+C`) menyalin teks sel dan jadual itu sendiri, jadi apabila ditampal dalam badan teks, jadual yang sama dibina semula. Menampal dengan kursor sahaja dalam sel jadual lain membuka dialog Paste Cells: tulis ganti bermula dari sel itu (sel yang terkeluar dari jadual dibuang) atau sisipkan sel di atas, di bawah, di kiri atau di kanan. Menyeret pemegang penjuru gambar mengekalkan perkadarannya; bentuk atau kotak teks mengekalkannya apabila anda menahan `Shift` semasa menyeret penjuru. Tekan `Shift` semasa mengalihkan objek supaya ia hanya bergerak secara mendatar atau menegak, dan tekan `Esc` semasa mengalihkan atau mengubah saiz untuk mengembalikan objek ke tempat asalnya. Apabila objek dipilih, kekunci anak panah mengalihkannya 0.2 mm dan `Shift`+anak panah mengubah saiznya 1 mm. `Tab` dan `Shift+Tab` memilih objek seterusnya dan sebelumnya pada halaman, `Shift+PageUp` dan `Shift+PageDown` membawa objek ke paling hadapan atau paling belakang, dan `Shift+Home` serta `Shift+End` meletakkan objek di hadapan atau di belakang teks. `G` dan `U` mengumpulkan dan meleraikan kumpulan, `L` dan `C` membuka tab Garisan dan Isian dalam sifat objek, dan `Ctrl+E` memadam objek. Untuk memilih objek yang terletak di bawah objek lain, tahan `Alt` dan klik; setiap klik berikutnya memilih objek seterusnya di bawahnya. Menyeret penjuru gambar sambil menahan `Shift` memangkas gambar mengikut skalanya, dan menyeret objek sambil menahan `Ctrl` meninggalkan objek di tempatnya dan meletakkan salinan di tempat anda melepaskannya.
+Dengan tetikus, seperti dalam Hangul, klik dua kali memilih satu perkataan, klik tiga kali seluruh perenggan, dan klik dua kali lalu tahan dan seret meluaskan pilihan perkataan demi perkataan. Ini juga berlaku semasa menyunting pengepala, pengaki atau nota kaki. Menyalin blok sel (`Ctrl+C`) menyalin teks sel dan jadual itu sendiri, jadi apabila ditampal dalam badan teks, jadual yang sama dibina semula. Menampal dengan kursor sahaja dalam sel jadual lain membuka dialog Paste Cells: tulis ganti bermula dari sel itu (sel yang terkeluar dari jadual dibuang) atau sisipkan sel di atas, di bawah, di kiri atau di kanan. Overwrite turut menggantikan garisan dan isian sel; Overwrite the contents only membiarkannya seperti sedia ada. Menyeret pemegang penjuru gambar mengekalkan perkadarannya; bentuk atau kotak teks mengekalkannya apabila anda menahan `Shift` semasa menyeret penjuru. Tekan `Shift` semasa mengalihkan objek supaya ia hanya bergerak secara mendatar atau menegak, dan tekan `Esc` semasa mengalihkan atau mengubah saiz untuk mengembalikan objek ke tempat asalnya. Apabila objek dipilih, kekunci anak panah mengalihkannya 0.2 mm dan `Shift`+anak panah mengubah saiznya 1 mm. `Tab` dan `Shift+Tab` memilih objek seterusnya dan sebelumnya pada halaman, `Shift+PageUp` dan `Shift+PageDown` membawa objek ke paling hadapan atau paling belakang, dan `Shift+Home` serta `Shift+End` meletakkan objek di hadapan atau di belakang teks. `G` dan `U` mengumpulkan dan meleraikan kumpulan, `L` dan `C` membuka tab Garisan dan Isian dalam sifat objek, dan `Ctrl+E` memadam objek. Untuk memilih objek yang terletak di bawah objek lain, tahan `Alt` dan klik; setiap klik berikutnya memilih objek seterusnya di bawahnya. Menyeret penjuru gambar sambil menahan `Shift` memangkas gambar mengikut skalanya, dan menyeret objek sambil menahan `Ctrl` meninggalkan objek di tempatnya dan meletakkan salinan di tempat anda melepaskannya.

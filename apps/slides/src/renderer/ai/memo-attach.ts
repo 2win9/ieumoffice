@@ -4,7 +4,7 @@
  */
 import type { ReviewMemoItem } from '@genoffice/ui'
 import type { SlideComment } from '../../shared/ipc'
-import { parseSlideCommentReply } from './comment-reply-tool'
+import { commentForModel, isReply } from './comment-reply-tool'
 
 export interface SlidesCommentRef {
   slideIndex: number
@@ -24,12 +24,13 @@ export function slidesCommentsToReviewMemos(
   for (let slideIndex = 0; slideIndex < allComments.length; slideIndex++) {
     const list = allComments[slideIndex] ?? []
     for (const c of list) {
-      if (parseSlideCommentReply(c.text)) continue
+      // what is resolved is done with
+      if (isReply(c) || c.resolved) continue
       items.push({
         id: slideCommentKey(slideIndex, c.idx),
         location: `Slide ${slideIndex + 1}`,
         author: c.author || 'Reviewer',
-        excerpt: c.text.replace(/\s+/g, ' ').trim().slice(0, 140),
+        excerpt: commentForModel(c).replace(/\s+/g, ' ').trim().slice(0, 140),
         readOnly: false,
       })
     }
@@ -47,7 +48,7 @@ export function formatSlidesMemoDelegation(
     const slideIndex = Number(sStr)
     const commentIdx = Number(idxStr)
     const found = (allComments[slideIndex] ?? []).find((c) => c.idx === commentIdx)
-    const body = found?.text ?? item.excerpt
+    const body = found ? commentForModel(found) : item.excerpt
     return `- [slide=${slideIndex + 1} commentIdx=${commentIdx}] (${item.author}): ${body}`
   })
   return [

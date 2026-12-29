@@ -240,6 +240,8 @@ export async function openForSave(
 
   const main = await import('../src/main/sheets-main')
   if (!electron.bridge.contents) main.createSheetsView({ includeAiHandlers: false })
+  // What Electron adds to a preload's process.
+  Object.assign(process, { getSystemMemoryInfo: () => ({ total: 16 * 1024 * 1024 }) })
   await import('../src/preload/index')
   const exposed = electron.exposed.get('desktopApi') as DesktopApi
   const sent: unknown[][] = []
@@ -271,6 +273,8 @@ export async function openForSave(
     presets: [UniverSheetsCorePreset({ container: 'univer-container' })],
   }) as unknown as UniverRuntime
   installFormulaStreamHold(runtime)
+  const { installNumberString } = await import('../src/renderer/number-string')
+  const numberString = installNumberString(runtime)
   sync.loadWorkbookSkeleton(runtime, file)
 
   const state = {
@@ -294,6 +298,7 @@ export async function openForSave(
     appliedDvSheets: new Set(),
     decorationsPendingSheets: new Set(),
     hyperlinkTargets: new Map(),
+    hyperlinkAreas: new Map(),
     frozenStripKeys: new Map(),
     filterOrigins: new Map(),
     restoredFilterSpans: new Map(),
@@ -408,6 +413,7 @@ export async function openForSave(
       journal.dispose()
       const { disposeFormulaStreamHold } = await import('../src/renderer/formula-stream-hold')
       disposeFormulaStreamHold(runtime)
+      numberString.dispose()
       runtime.univer.dispose()
       container.remove()
       rmSync(dir, { recursive: true, force: true })

@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   createReadStream,
@@ -22,6 +23,7 @@ import {
 import { refreshCsvDigest } from './csv-digest'
 import { createServer } from 'node:http'
 import { basename, dirname, isAbsolute, join, resolve as resolvePath, extname } from 'node:path'
+import { promisify } from 'node:util'
 
 import {
   app,
@@ -36,6 +38,7 @@ import {
   session as electronSession,
   shell,
   systemPreferences,
+  utilityProcess,
   webContents,
   WebContentsView,
 } from 'electron'
@@ -97,7 +100,7 @@ import {
   type SaveDiskState,
 } from '@genoffice/electron-utils'
 import { aiCreateRefusal } from '@genoffice/electron-utils/ai-create-guard'
-import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { aiRunRefusal, checkedToolResult } from '@genoffice/electron-utils/ai-run-guard'
 import {
   ACP_TOOL_RESULT_CHANNEL,
   createAcpToolBroker,
@@ -117,6 +120,7 @@ import {
 import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 import { documentPasswordText } from '@genoffice/ui/document-password-strings'
 import { atomicWriteVia, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import {
   installProxyRoutingDispatcher,
   redactProxyUrl,
@@ -138,7 +142,7 @@ import {
 } from '@genoffice/ui/ai-subscription-login-window'
 
 import {
-  closeAllAntigravityPanelSessions,
+  closeAcpPanelSessions,
   isAiOverloadedError,
   chatForProvider,
   maxOutputTokensOf,
@@ -164,6 +168,7 @@ import {
   decodeCsvBuffer,
   sheetCsvToXlsxBuffer,
 } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { writeCsvWorkbook } from '@genoffice/xlsx-gateway/gateway/csv-stream'
 import {
   abortMediaCalls,
   abortToolCall,
@@ -194,6 +199,8 @@ import {
   promoteFileAtomically,
   readArchiveEntryText,
   saveWorkbookViaSidecar,
+  type StreamingSaveRequest,
+  type StreamingSaveResult,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
 import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
 import { listWorkbookQueries } from '@genoffice/xlsx-gateway/gateway/xlsx-connections'
@@ -233,6 +240,7 @@ import {
   workbookExportOdsRequestSchema,
   workbookExportPdfRequestSchema,
   printerInfoSchema,
+  workbookBlockRequestSchema,
   workbookRangeRequestSchema,
   workbookFilterRequestSchema,
   workbookFilterResultSchema,
@@ -245,6 +253,7 @@ import {
   type WorkbookCreateDocumentResult,
   type WorkbookSaveRequest,
 } from '../shared/desktop-api'
+import { fillsToWrite, formulaResultsToWrite } from '../shared/cell-list'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import {
   aiRunBlockChunk,
@@ -257,6 +266,8 @@ import {
 import { atomicWriteFile } from './atomic-write'
 import { closeGuardDecision, ShutdownLatch } from './close-guard'
 import { SaveEditsTransferStore } from './save-edits-transfer'
+import saveProcessPath from './save-process?modulePath'
+import { isLargeSave, saveInOwnProcess, SaveProcessDidNotStart } from './save-runner'
 import { exportPdf, printWorkbook } from './pdf-export'
 import { registerSheetsPrintLayoutIpc } from './print-layout'
 import { exportWorkbookAsOds, type OdsLoss, type OdsLossKind } from './ods-export'
@@ -278,6 +289,7 @@ import {
 import {
   setSystemShortDate,
   shortDatePatternForSystemLocale,
+  shortDatePatternFromWindows,
 } from '@genoffice/xlsx-gateway/shared/short-date'
 import {
   cleanupAbandonedWorkbookTemps,
@@ -2349,6 +2361,8 @@ interface SessionInfo {
   /// Digest of the snapshot (== the file at open time).
   readonly sha256: string
   readonly sheetNames: ReadonlyMap<string, string>
+  /// The largest worksheet of the file, uncompressed.
+  readonly sheetXmlBytes: number
   readonly automaticRecoveryDisabled: boolean
   /// Set when the session opened a converted copy (.xls import): the
   /// first save routes through Save As, defaulting to this .xlsx path.
@@ -2584,7 +2598,8 @@ interface SheetsTabSession {
 /// Same ceiling as local add_image (readLocalImage's 20MB check)
 const MAX_REMOTE_IMAGE_BYTES = 20 * 1024 * 1024
 /** Max .csv/.tsv bytes converted on open: stops a 500MB text file OOMing main before sidecar limits. */
-const MAX_DELIMITED_IMPORT_BYTES = 32 * 1024 * 1024
+/// A text cannot be much longer in memory than this; a sheet is full long before.
+const MAX_DELIMITED_IMPORT_BYTES = 500 * 1024 * 1024
 
 const sheetsTabs = new Map<number, SheetsTabSession>()
 let activeSheetsWebContents: WebContents | null = null
@@ -3064,10 +3079,9 @@ function sanitizeAutoRenameBase(raw: string): string | null {
 }
 
 /** shell hook: a tab opened a workbook (dialog or queued path) — used for tab titles/dedupe */
-let workbookOpenedHook: ((wc: WebContents, path: string) => void) | null = null
-export function setSheetsWorkbookOpenedHook(
-  fn: ((wc: WebContents, path: string) => void) | null,
-): void {
+type WorkbookFileHook = (wc: WebContents, path: string, how: 'opened' | 'saved') => void
+let workbookOpenedHook: WorkbookFileHook | null = null
+export function setSheetsWorkbookOpenedHook(fn: WorkbookFileHook | null): void {
   workbookOpenedHook = fn
 }
 
@@ -3404,7 +3418,15 @@ export function discardSheetsRecovery(contents: WebContents): void {
  * with its unsaved work, so its copies are written again.
  */
 function resumeDiscardedTabCopies(): void {
-  for (const state of tabRecovery.values()) state.discarded = false
+  for (const [contentsId, state] of tabRecovery) {
+    if (!state.discarded) continue
+    state.discarded = false
+    // By itself a tab writes one only once it was edited again.
+    const contents = webContents.fromId(contentsId)
+    if (contents && !contents.isDestroyed()) {
+      contents.send(IPC_CHANNELS.recoveryWriteNow, randomUUID())
+    }
+  }
 }
 
 /** a workbook session closes: remember a copy that still holds unsaved work */
@@ -4204,6 +4226,7 @@ export function registerSheetsIpc(): void {
             {
               mediaRoots: sheetsMediaRoots(event.sender.id),
               context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+              owner: { senderId: event.sender.id },
               signal,
             },
           ),
@@ -4388,7 +4411,7 @@ export function registerSheetsIpc(): void {
     }
     // an unsaved new workbook's tab already shows the untitled name; its temp
     // backing path must not become a recent file
-    if (!prepared.unsavedNew) workbookOpenedHook?.(event.sender, path)
+    if (!prepared.unsavedNew) workbookOpenedHook?.(event.sender, path, 'opened')
     // a password workbook keeps no recovery copy: say so once in this tab
     if (prepared.password !== undefined) showUnprotectableNotice(event.sender)
     return result
@@ -4554,6 +4577,13 @@ export function registerSheetsIpc(): void {
     if (!entry.sessions.has(request.sessionId)) throw new Error('Unknown workbook session.')
     const result = await entry.client.readRange(request)
     return workbookRangeResultSchema.parse(result)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.readWorkbookBlock, async (event, input: unknown) => {
+    const entry = sessionFor(event)
+    const request = workbookBlockRequestSchema.parse(input)
+    if (!entry.sessions.has(request.sessionId)) throw new Error('Unknown workbook session.')
+    return entry.client.readBlock(request)
   })
 
   ipcMain.handle(IPC_CHANNELS.readWorkbookFormulas, async (event, input: unknown) => {
@@ -4829,8 +4859,11 @@ export function registerSheetsIpc(): void {
     }
     const result = await exportPdf(event, request, request.saveAsPath)
     // a job sent in parts writes its file with the last one
-    const written = !request.part || request.part.index === request.part.count - 1
-    if (!result.canceled && result.path && written) openGeneratedFile(result.path)
+    const written = !request.part || request.part.last
+    if (!result.canceled && result.path && written) {
+      noteDocumentMade({ path: result.path, webContentsId: event.sender.id })
+      openGeneratedFile(result.path)
+    }
     return result
   })
 
@@ -4909,6 +4942,7 @@ export function registerSheetsIpc(): void {
       Buffer.from(request.content, 'utf8'),
     ])
     await atomicWriteFile(targetPath, csvBytes)
+    noteDocumentMade({ path: targetPath, webContentsId: event.sender.id })
     // An export can land on a CSV session's own source file; refresh the
     // digest so the next Save does not read this write as an external change.
     const writtenSha = await sha256File(targetPath).catch(() => undefined)
@@ -5000,6 +5034,7 @@ export function registerSheetsIpc(): void {
       }
     }
     if (outcome.status === 'exported') {
+      noteDocumentMade({ path: outcome.path, webContentsId: event.sender.id })
       return { canceled: false, path: outcome.path, ...outcome.result }
     }
     if (outcome.status === 'unreadable') {
@@ -5038,6 +5073,7 @@ export function registerSheetsIpc(): void {
           const placed = await runtime.writeNewDocument?.(event.sender.id, fileName, bytes)
           const filePath = placed ?? uniquePathIn(configuredDefaultSaveDir(app), fileName)
           if (!placed) await atomicWriteFile(filePath, bytes)
+          noteDocumentMade({ path: filePath, webContentsId: event.sender.id, byAi: true })
           openGeneratedFile(filePath)
           return { ok: true, path: filePath }
         }
@@ -5048,6 +5084,7 @@ export function registerSheetsIpc(): void {
           const placed = await runtime.writeNewDocument?.(event.sender.id, fileName, buffer)
           const filePath = placed ?? uniquePathIn(configuredDefaultSaveDir(app), fileName)
           if (!placed) await atomicWriteFile(filePath, buffer)
+          noteDocumentMade({ path: filePath, webContentsId: event.sender.id, byAi: true })
           openGeneratedFile(filePath)
           return { ok: true, path: filePath }
         }
@@ -5299,7 +5336,7 @@ export function registerSheetsIpc(): void {
       // large workbook opens slower here than it did the first time; give it
       // the headroom the archive commands of the same save get.
       stagedOpen = sidecarOpenResultSchema.parse(
-        await client.open(stagedPath, getUiLang(), systemShortDate(), {
+        await client.open(stagedPath, getUiLang(), await systemShortDate(), {
           timeoutMs: SAVE_REOPEN_TIMEOUT_MS,
         }),
       )
@@ -5400,11 +5437,14 @@ export function registerSheetsIpc(): void {
         if (savedSha !== undefined && entry.sessions.has(request.sessionId)) {
           entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
         }
-        // UTF-8 BOM so Excel decodes the reopened file correctly.
-        await writeFile(
-          session.csvSourcePath,
-          Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(request.csvContent, 'utf8')]),
-        )
+        // UTF-8 BOM so Excel decodes the reopened file correctly. Beside the
+        // file first: a crash halfway through would leave half of it.
+        const { csvSourcePath } = session
+        const csvBytes = Buffer.concat([
+          Buffer.from([0xef, 0xbb, 0xbf]),
+          Buffer.from(request.csvContent, 'utf8'),
+        ])
+        await withDocumentWriteLock(csvSourcePath, () => atomicWriteFile(csvSourcePath, csvBytes))
       }
     } catch (error) {
       await client.close(stagedOpen.sessionId).catch(() => undefined)
@@ -5491,10 +5531,8 @@ export function registerSheetsIpc(): void {
     // saved path in recent files (mirrors the open hook; covers Save As + first
     // save after converting an .xls/.csv import). A CSV session's user-visible
     // file is the original .csv, not the temp copy the xlsx save landed on.
-    workbookOpenedHook?.(
-      event.sender,
-      (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath,
-    )
+    const savedPath = (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath
+    workbookOpenedHook?.(event.sender, savedPath, 'saved')
     // The file on disk now carries these edits: the saved document's copy goes,
     // and so does the copy the session wrote under its own identity (an
     // untitled workbook's, or a restored file's when Save As went elsewhere).
@@ -5503,6 +5541,14 @@ export function registerSheetsIpc(): void {
       sessionRecoveryIdentity(session),
       session.restoreTarget === undefined ? null : fileRecoveryIdentity(session.restoreTarget),
     ])
+    // a CSV save that brought no CSV text wrote only the working copy
+    if (!csvInPlace || request.csvContent !== undefined) {
+      noteDocumentWritten({
+        path: savedPath,
+        webContentsId: event.sender.id,
+        auto: request.quiet === true,
+      })
+    }
     return {
       canceled: false,
       file,
@@ -5650,7 +5696,7 @@ export function registerSheetsIpc(): void {
       entry.sessions.set(validatedSessionId, { ...session, path: target })
       event.sender.send(IPC_CHANNELS.workbookRenamed, basename(target))
       // Same contract as open/save: shell updates the tab title and recents
-      workbookOpenedHook?.(event.sender, target)
+      workbookOpenedHook?.(event.sender, target, 'saved')
       return { renamed: true, name: basename(target) }
     },
   )
@@ -5884,6 +5930,7 @@ export function registerSheetsAiIpc(): void {
         controller.abort()
         abortMediaCalls(senderId)
       },
+      owner: senderId,
     })
     // wire-activity keepalive: lets the renderer's silence watchdog tell a slow turn from a dead one
     let lastPing = 0
@@ -5915,12 +5962,15 @@ export function registerSheetsAiIpc(): void {
                 })
                 send({ requestId, type: 'acp-tool-call', callId, toolCall })
                 const result = await pending
-                return {
-                  id: toolCall.id,
-                  name: toolCall.name,
-                  output: result.output,
-                  ...(result.isError ? { isError: true } : {}),
-                }
+                return checkedToolResult(
+                  { senderId, provider, model: config.model },
+                  {
+                    id: toolCall.id,
+                    name: toolCall.name,
+                    output: result.output,
+                    ...(result.isError ? { isError: true } : {}),
+                  },
+                )
               },
               onAcpNativeDone: () => {
                 acpNative = true
@@ -6275,15 +6325,18 @@ async function writeWorkbookTo(
     rich: edit.rich,
     styleReset: edit.styleReset,
   }))
-  const bulkConstantFills = (request.bulkConstantFills ?? []).map(({ sheetId, ...fill }) => ({
+  const bulkConstantFills = fillsToWrite(request, resolveSheetName)
+  const rangeStyles = (request.rangeStyles ?? []).map(({ sheetId, ...range }) => ({
     sheetName: resolveSheetName(sheetId),
-    ...fill,
+    ...range,
   }))
   const opsBySheet = new Map<string, SheetStructuralOps['ops'][number][]>()
   for (const op of request.structuralOps) {
     const sheetName = resolveSheetName(op.sheetId)
     const sheetOps = opsBySheet.get(sheetName) ?? []
-    if ('range' in op) {
+    if ('from' in op) {
+      sheetOps.push({ kind: op.kind, area: op.area, from: op.from })
+    } else if ('range' in op) {
       sheetOps.push({ kind: op.kind, range: op.range })
     } else if ('size' in op) {
       sheetOps.push({ kind: op.kind, start: op.start, end: op.end, size: op.size })
@@ -6415,21 +6468,8 @@ async function writeWorkbookTo(
   }))
   // Recalculated formula values: sheetId → file sheet name, the same
   // resolution the cell edits use.
-  const formulaValuesBySheet = new Map<
-    string,
-    { row: number; column: number; value: string | number | boolean | null | { error: string } }[]
-  >()
-  for (const cell of request.formulaValues) {
-    const sheetName = resolveSheetName(cell.sheetId)
-    const list = formulaValuesBySheet.get(sheetName) ?? []
-    list.push({ row: cell.row, column: cell.column, value: cell.value })
-    formulaValuesBySheet.set(sheetName, list)
-  }
-  const formulaValues = [...formulaValuesBySheet].map(([sheetName, cells]) => ({
-    sheetName,
-    cells,
-  }))
-  const mutation = await saveWorkbookViaSidecar({
+  const formulaValues = formulaResultsToWrite(request, resolveSheetName)
+  return saveWorkbook(session.sheetXmlBytes, {
     client,
     // The snapshot, not the live path: the save base must be the bytes this
     // session's pending edits were made against, regardless of what other
@@ -6438,6 +6478,7 @@ async function writeWorkbookTo(
     targetPath,
     edits,
     bulkConstantFills,
+    rangeStyles,
     structuralOps,
     chartEdits: request.chartEdits,
     // Located by package-absolute drawingPath, so no sheet-name mapping.
@@ -6478,7 +6519,31 @@ async function writeWorkbookTo(
           }),
     })),
   })
-  return mutation
+}
+
+/** Starts the process a large save has to itself; null where the build has none, as in tests. */
+const startSaveProcess =
+  typeof (saveProcessPath as unknown) === 'string'
+    ? (scratch: string) =>
+        utilityProcess.fork(saveProcessPath, [], {
+          serviceName: 'workbook-save',
+          env: { ...process.env, TEMP: scratch, TMP: scratch, TMPDIR: scratch },
+        })
+    : null
+
+async function saveWorkbook(
+  sheetXmlBytes: number,
+  request: StreamingSaveRequest,
+): Promise<StreamingSaveResult> {
+  if (startSaveProcess && isLargeSave(sheetXmlBytes, request)) {
+    try {
+      return await saveInOwnProcess(startSaveProcess, request)
+    } catch (error) {
+      if (!(error instanceof SaveProcessDidNotStart)) throw error
+      console.warn('[sheets]', error.message)
+    }
+  }
+  return saveWorkbookViaSidecar(request)
 }
 
 /** Copies the workbook into the temp snapshot dir; the copy is the session's
@@ -6514,16 +6579,32 @@ async function placeStagedSave(stagedPath: string, targetPath: string): Promise<
   }
 }
 
-let cachedShortDate: string | undefined
+let shortDateRead: Promise<string> | undefined
 
-/// Derived from the OS region (not the UI language) and shared with the
-/// gateway's save-side numFmtId mapping via setSystemShortDate.
-function systemShortDate(): string {
-  if (cachedShortDate === undefined) {
-    cachedShortDate = shortDatePatternForSystemLocale(app.getSystemLocale())
-    setSystemShortDate(cachedShortDate)
+/// Windows' own setting, else derived from the OS region (not the UI language);
+/// shared with the gateway's save-side numFmtId mapping via setSystemShortDate.
+function systemShortDate(): Promise<string> {
+  shortDateRead ??= windowsShortDate().then((setting) => {
+    const pattern = setting ?? shortDatePatternForSystemLocale(app.getSystemLocale())
+    setSystemShortDate(pattern)
+    return pattern
+  })
+  return shortDateRead
+}
+
+async function windowsShortDate(): Promise<string | null> {
+  if (process.platform !== 'win32') return null
+  try {
+    const key = 'HKCU\\Control Panel\\International'
+    const { stdout } = await promisify(execFile)('reg', ['query', key, '/v', 'sShortDate'], {
+      windowsHide: true,
+      timeout: 5_000,
+    })
+    const setting = /sShortDate\s+REG_SZ\s+(.+)/.exec(stdout)?.[1]
+    return setting === undefined ? null : shortDatePatternFromWindows(setting)
+  } catch {
+    return null
   }
-  return cachedShortDate
 }
 
 /** the tab died between prepare and open: release the temp copy and any name reserved for it */
@@ -6596,8 +6677,8 @@ async function openWorkbookSession(
     const [opened, digest, snapshotStat, restoreTargetSha, csvSourceSha, stagedDiskState] =
       await Promise.all([
         staged?.opened ??
-          client
-            .open(snapshotPath, getUiLang(), systemShortDate())
+          systemShortDate()
+            .then((shortDate) => client.open(snapshotPath, getUiLang(), shortDate))
             .then((result) => sidecarOpenResultSchema.parse(result)),
         sha256File(snapshotPath),
         stat(snapshotPath),
@@ -6630,6 +6711,7 @@ async function openWorkbookSession(
       snapshotPath,
       sha256: digest,
       sheetNames: new Map(opened.sheets.map((sheet) => [sheet.id, sheet.name])),
+      sheetXmlBytes: Math.max(0, ...opened.sheets.map((sheet) => sheet.sourceXmlBytes ?? 0)),
       automaticRecoveryDisabled,
       ...(suggestSaveAs === undefined ? {} : { suggestSaveAs }),
       ...(odsConverted ? { odsConverted: true } : {}),
@@ -6937,12 +7019,11 @@ async function prepareWorkbookForOpen(
         if ((await stat(path)).size > MAX_DELIMITED_IMPORT_BYTES) {
           throw new Error(tm('errFileTooLarge'))
         }
-        const converted = await csvToXlsxBufferForOpen(
+        await writeCsvWorkbook(
+          openPath,
           decodeCsvBuffer(await readFile(path), legacyCsvCharset()),
-          'Sheet1',
-          copyExtension === 'tsv' ? '\t' : undefined,
+          { delimiter: copyExtension === 'tsv' ? '\t' : undefined },
         )
-        await writeFile(openPath, converted.buffer)
       }
       // the mark follows the file the session edits
       unsavedNewWorkbooks.delete(path)
@@ -6981,19 +7062,15 @@ async function prepareWorkbookForOpen(
     if (extension === 'csv' || extension === 'tsv') {
       const csvStat = await stat(path)
       if (csvStat.size > MAX_DELIMITED_IMPORT_BYTES) throw new Error(tm('errFileTooLarge'))
-      const converted = await csvToXlsxBufferForOpen(
-        decodeCsvBuffer(await readFile(path), legacyCsvCharset()),
-        'Sheet1',
-        // A .tsv's delimiter is declared by its extension, and sniffing by
-        // frequency can get it wrong: annotation-heavy exports (gene
-        // descriptions, database cross-references) hold comma-separated
-        // lists, so a narrow table ends up with more commas than tabs and
-        // every row shatters on the comma. A .csv keeps the sniff — the prose
-        // guard in resolveImportDelimiter is what that path needs.
-        extension === 'tsv' ? '\t' : undefined,
-      )
-      emptyCsv = converted.empty
-      await writeFile(openPath, converted.buffer)
+      const text = decodeCsvBuffer(await readFile(path), legacyCsvCharset())
+      // A .tsv's delimiter is declared by its extension, and sniffing by
+      // frequency can get it wrong: annotation-heavy exports (gene
+      // descriptions, database cross-references) hold comma-separated
+      // lists, so a narrow table ends up with more commas than tabs and
+      // every row shatters on the comma. A .csv keeps the sniff — the prose
+      // guard in resolveImportDelimiter is what that path needs.
+      const delimiter = extension === 'tsv' ? '\t' : undefined
+      emptyCsv = (await writeCsvWorkbook(openPath, text, { delimiter })).empty
     } else {
       formulasDropped = await convertLegacyImport(client, path, openPath)
     }
@@ -7223,7 +7300,7 @@ export function startSheetsStandalone(): void {
   })
   // a subscription program started for an AI run must not outlive the app
   app.on('will-quit', () => {
-    void closeAllAntigravityPanelSessions()
+    void closeAcpPanelSessions()
     shutdownSubscriptionChildren()
   })
   process.on('exit', shutdownSubscriptionChildren)

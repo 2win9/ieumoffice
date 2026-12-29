@@ -16,6 +16,8 @@ import type {
 } from '../shared/desktop-api'
 import type { createUniver } from './create-univer'
 import type { EditJournal } from './edit-journal'
+import type { LiveFormulas } from './live-formulas'
+import type { PartialFormulas } from './partial-formulas'
 import type { SharedFormulaLookup } from './shared-formula-index'
 import type { SheetOutlineState } from './outline-model'
 import { netAxisDelta } from './view-transform'
@@ -31,6 +33,7 @@ export interface ActiveCellEditor {
   endEditingAsync(save?: boolean): Promise<boolean>
 }
 
+/** `editorDirty`: something is typed or asked for that the journal does not have yet. */
 export function pendingEditsForClose(journalSize: number, editorDirty: boolean): number {
   return journalSize + (editorDirty ? 1 : 0)
 }
@@ -53,6 +56,11 @@ export async function runAfterCellEditorCommit(
 
 /// Column intervals (inclusive) of one row whose cells fed a wrap measure.
 export type WrapMeasureCoverage = Array<readonly [number, number]>
+
+/// A link whose `ref` covers more than one cell.
+export interface HyperlinkArea extends IRange {
+  readonly target: string
+}
 
 export interface LazyWorkbookState {
   /// Mutable only in its `sessionId`: a sidecar crash drops the session
@@ -113,7 +121,11 @@ export interface LazyWorkbookState {
   /// Defined names the Univer engine rejected at install — preserved verbatim
   /// by the declarative defined-names save.
   readonly uninstalledDefinedNames: Set<string>
+  /// The file's links by sheet, keyed by their first cell.
   readonly hyperlinkTargets: Map<string, Map<string, string>>
+  /// The file's links that cover more than one cell, keyed the same way. Read
+  /// both through `fileHyperlinkAt`.
+  readonly hyperlinkAreas: Map<string, Map<string, HyperlinkArea>>
   readonly frozenStripKeys: Map<string, string>
   /// Where each sheet's filter button came from: the worksheet's own
   /// autoFilter (saveable) or a table part (whose filter lives in the table
@@ -131,6 +143,12 @@ export interface LazyWorkbookState {
   /// Small workbooks are fully loaded with formulas handed to Univer's engine
   /// for live recalculation; large ones stream cached values only.
   readonly formulaMode: boolean
+  /// The file's formulas and what keeps them calculated, on a workbook past
+  /// formula mode that is loaded whole.
+  live?: LiveFormulas | undefined
+  /// On a workbook too large to be loaded whole: what the formulas written in
+  /// the session come to, which the engine cannot tell from the cells it has.
+  partial?: PartialFormulas | undefined
   readonly editJournal: EditJournal
   /// preloadRunning: preloadEntireWorkbook is filling the model — viewport
   /// loads must not evict installed rows or shrink loadedRanges meanwhile.
@@ -195,6 +213,34 @@ export interface LazyWorkbookState {
     running: boolean
     lastRunAt: number
   }
+}
+
+/// Whether the grid can be read for the whole file. A workbook in formula mode
+/// counts from the start: its load is part of opening it.
+export function gridHasWorkbook(state: Pick<LazyWorkbookState, 'formulaMode' | 'flags'>): boolean {
+  return state.formulaMode || state.flags.preloadComplete
+}
+
+/// Whether the grid tells the file's formulas too, as they are now. Past
+/// formula mode `live` has them; the phone, which has no `live`, then has but
+/// the texts of the file, by the cells they had there.
+export function gridHasFormulas(state: Pick<LazyWorkbookState, 'formulaMode' | 'live'>): boolean {
+  return state.formulaMode || state.live?.ready === true
+}
+
+/** The formula the file has in a cell the grid shows only the result of, where it is known. */
+export function fileFormulaText(
+  state: LazyWorkbookState,
+  sheetId: string,
+  row: number,
+  column: number,
+): string | undefined {
+  // They are kept by the file's rows and columns.
+  if ((state.editJournal.structuralOps.get(sheetId)?.length ?? 0) > 0) return undefined
+  return (
+    state.formulaText.get(sheetId)?.get(`${row}:${column}`) ??
+    state.sharedFormulaGroups.get(sheetId)?.textAt(row, column)
+  )
 }
 
 export interface PinnedClosureCell {
@@ -307,6 +353,22 @@ export function installReversedUndoBatches(): void {
   }
 }
 
+let turns: Promise<unknown> = Promise.resolve()
+
+/** One after another: no batch of the undo can begin while another is open. */
+export function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const turn = turns.then(run)
+  turns = turn.catch(() => undefined)
+  return turn
+}
+
+/** Sees every new entry on its way to the undo stack and may add to it. An
+ * entry that is put back on the stack (undo-carry.ts) is not a new one. */
+export const undoItemHook: {
+  current: ((item: UndoRedoItemLike) => void) | null
+  paused: boolean
+} = { current: null, paused: false }
+
 let undoFilterInstalled = false
 
 /// Drops undo-stack entries pushed while journalSuppression is active.
@@ -350,6 +412,7 @@ export function installJournalSuppressionUndoFilter(): void {
       }
       aiBulkUndoGate.pushed += 1
     }
+    if (!undoItemHook.paused) undoItemHook.current?.(item)
     originalPush.call(this, item)
   }
 }

@@ -2,7 +2,7 @@ use crate::search::types::{BlockLocator, ExtractOutcome, ExtractedBlock, SkipRea
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Cursor, Read};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -472,11 +472,13 @@ pub fn extract_hwpx_file(path: &Path, cancelled: &AtomicBool) -> Result<ExtractO
             return Ok(ExtractOutcome::Skipped(SkipReason::Encrypted));
         }
     }
+    let mut has_tracked_changes = false;
     for s in settings_names {
         let xml = match safe_read_zip_meta(&mut archive, &s) {
             Ok(x) => x,
             Err(reason) => return Ok(ExtractOutcome::Skipped(reason)),
         };
+        has_tracked_changes |= xml.contains("trackChange ");
         if xml.contains("distribute=\"1\"") || xml.contains("distribution=\"true\"") {
             return Ok(ExtractOutcome::Skipped(SkipReason::Distribution));
         }
@@ -487,6 +489,22 @@ pub fn extract_hwpx_file(path: &Path, cancelled: &AtomicBool) -> Result<ExtractO
         return Ok(ExtractOutcome::Skipped(SkipReason::Corrupt));
     }
 
+    // searched as it opens: without what was deleted, its paragraphs counted the same
+    if has_tracked_changes
+        && let Ok(bytes) = std::fs::read(path)
+        && let hwp5_wasm::HwpxNow::Current(now) = hwp5_wasm::hwpx_now(&bytes)
+        && let Ok(archive) = zip::ZipArchive::new(Cursor::new(now))
+    {
+        return extract_hwpx_sections(archive, section_names, cancelled);
+    }
+    extract_hwpx_sections(archive, section_names, cancelled)
+}
+
+fn extract_hwpx_sections<R: Read + std::io::Seek>(
+    mut archive: zip::ZipArchive<R>,
+    section_names: Vec<(usize, String)>,
+    cancelled: &AtomicBool,
+) -> Result<ExtractOutcome, ()> {
     let mut blocks = Vec::new();
     for (sec_idx, (_num, entry_name)) in section_names.into_iter().enumerate() {
         if cancelled.load(Ordering::Acquire) {

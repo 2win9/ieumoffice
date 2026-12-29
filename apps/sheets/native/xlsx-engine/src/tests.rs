@@ -1225,60 +1225,27 @@ fn trusted_dimension_still_counts_stored_cells() {
     );
 }
 
-/// Counting on trusted dimensions is paid for by one workbook-wide budget:
-/// the sheet that exhausts it and every later sheet report no count.
+/// A sheet whose dimension is trusted is counted like any other, whatever way
+/// its cells are written and however many there are.
 #[test]
-fn stored_cell_budget_is_shared_across_sheets() {
-    let sheet = |cells: usize| {
-        let row = (1..=cells)
-            .map(|column| {
-                format!(
-                    r#"<c r="{}1"><v>1</v></c>"#,
-                    (b'A' + column as u8 - 1) as char
-                )
-            })
-            .collect::<String>();
-        format!(
-            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:Z1000"/><sheetData><row r="1">{row}</row></sheetData></worksheet>"#
-        )
-    };
-    let (_dir, path) = open_fixture(&[
-        ("xl/worksheets/sheet1.xml", &sheet(4)),
-        ("xl/worksheets/sheet2.xml", &sheet(3)),
-        ("xl/worksheets/sheet3.xml", &sheet(2)),
-    ]);
+fn cells_of_a_trusted_dimension_are_all_counted() {
+    let plain = (1..=3_000)
+        .map(|row| format!(r#"<row r="{row}"><c r="A{row}"><v>1</v></c><c r="B{row}" s="1"/></row>"#))
+        .collect::<String>();
+    let sheet = format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:Z5000"/><sheetData>{plain}<row><c/><c t="inlineStr"><is><t>text</t></is></c>
+<c><f t="shared" si="0"/></c><c s='2'></c></row></sheetData></worksheet>"#
+    );
+    let (_dir, path) = open_fixture(&[("xl/worksheets/sheet1.xml", &sheet)]);
     let mut archive = ZipArchive::new(File::open(&path).unwrap()).unwrap();
-    let colors = ColorContext::default();
-    let mut budget = 5usize;
-    let first = read_sheet_dimensions(
-        &mut archive,
-        "xl/worksheets/sheet1.xml",
-        &colors,
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(first.stored_cell_count, Some(4));
-    assert_eq!(budget, 1);
-    let second = read_sheet_dimensions(
-        &mut archive,
-        "xl/worksheets/sheet2.xml",
-        &colors,
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(second.stored_cell_count, None);
-    assert_eq!(second.value_cell_count, None);
-    assert_eq!(second.value_extent, None);
-    assert_eq!((second.row_count, second.column_count), (1_000, 26));
-    assert_eq!(budget, 0);
-    let third = read_sheet_dimensions(
-        &mut archive,
-        "xl/worksheets/sheet3.xml",
-        &colors,
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(third.stored_cell_count, None);
+    let part = "xl/worksheets/sheet1.xml";
+    let dimensions = read_sheet_dimensions(&mut archive, part, &ColorContext::default()).unwrap();
+    assert_eq!((dimensions.row_count, dimensions.column_count), (5_000, 26));
+    let (_, cells) = visuals::read_worksheet_without_cells(&mut archive, part).unwrap();
+    assert_eq!(cells.stored, 6_003);
+    assert_eq!(cells.with_value, 3_002);
+    // The row without a number is the one after its predecessor.
+    assert_eq!(cells.value_extent, (3_001, 3));
 }
 
 /// A malformed dimension ref degrades to "measure the sheet", not a
@@ -3623,6 +3590,30 @@ fn formula_cfvos_and_legacy_databar_extents() {
     assert_eq!(icons.max_length, None);
 }
 
+/// An average rule has its comparison in two flags; one that counts standard
+/// deviations gets none.
+#[test]
+fn average_rules_name_their_comparison() {
+    let rules = conditional_rules_of(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>
+<conditionalFormatting sqref="B2:B9"><cfRule type="aboveAverage" dxfId="0" priority="1"/><cfRule type="aboveAverage" dxfId="0" priority="2" equalAverage="1"/><cfRule type="aboveAverage" dxfId="0" priority="3" aboveAverage="0"/><cfRule type="aboveAverage" dxfId="0" priority="4" aboveAverage="0" equalAverage="1"/><cfRule type="aboveAverage" dxfId="0" priority="5" stdDev="2"/><cfRule type="cellIs" dxfId="0" priority="6" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>
+</worksheet>"#,
+    );
+    let operators: Vec<_> = rules.iter().map(|rule| rule.operator.as_deref()).collect();
+    assert_eq!(
+        operators,
+        [
+            Some("greaterThan"),
+            Some("greaterThanOrEqual"),
+            Some("lessThan"),
+            Some("lessThanOrEqual"),
+            None,
+            Some("equal"),
+        ]
+    );
+}
+
 /// The x14 twin overrides the 2006 extents (its defaults are 0/100) and
 /// contributes the axis position and axis colour (rgb or theme+tint).
 #[test]
@@ -4909,9 +4900,10 @@ fn reads_sheet_protection_flags_hash_and_unlocked_styles() {
     assert_eq!(metadata.styles[1].hidden, None);
     assert_eq!(metadata.styles[2].locked, None);
     assert_eq!(metadata.styles[2].hidden, Some(true));
-    // No applyProtection: the own child is ignored, the named style decides.
-    assert_eq!(metadata.styles[3].locked, None);
-    assert_eq!(metadata.styles[4].locked, Some(false));
+    // Excel 16: the own child counts without applyProtection, and an unlocked
+    // named style does not unlock a cell whose own xf is silent.
+    assert_eq!(metadata.styles[3].locked, Some(false));
+    assert_eq!(metadata.styles[4].locked, None);
 
     let range = CellRange {
         start_row: 0,
@@ -5289,4 +5281,49 @@ fn rich_run_underline_keeps_its_variant() {
     assert_eq!(runs[1].underline_style, None);
     assert!(runs[2].underline);
     assert_eq!(runs[2].underline_style, None);
+}
+
+/// A `<hyperlink>` whose ref is a range (`A4:C4`) links every cell in it, so
+/// the record says where it ends. One cell keeps the short record.
+#[test]
+fn a_hyperlink_over_a_range_reports_its_last_cell() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:D10"/><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><hyperlinks><hyperlink ref="A1" location="S!B2"/><hyperlink ref="$A$4:$C$5" location="S!B3"/><hyperlink ref="A6:A6" location="S!B4"/></hyperlinks></worksheet>"#,
+        ),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let range = CellRange {
+        start_row: 0,
+        end_row: 9,
+        start_column: 0,
+        end_column: 3,
+    };
+    let links = loop {
+        let result = sessions
+            .read_range(&metadata.session_id, &metadata.sheets[0].id, &range)
+            .unwrap();
+        if result.indexing_complete {
+            break serde_json::to_value(&result.hyperlinks).unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert_eq!(
+        links,
+        serde_json::json!([
+            { "row": 0, "column": 0, "target": "#S!B2" },
+            { "row": 3, "column": 0, "endRow": 4, "endColumn": 2, "target": "#S!B3" },
+            { "row": 5, "column": 0, "target": "#S!B4" },
+        ])
+    );
 }

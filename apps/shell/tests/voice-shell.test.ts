@@ -218,6 +218,57 @@ describe('ending the app', () => {
   })
 })
 
+describe('documents the AI still writes, when the app ends during a recording', () => {
+  const stopForClosing = vi.fn(async () => {})
+  let work: typeof import('../src/main/projects/work/ask-before-closing')
+  const ask = vi.fn(async () => 0)
+
+  beforeEach(async () => {
+    work = await import('../src/main/projects/work/ask-before-closing')
+    work.installWorkClosing({
+      ...{ stopForClosing, ask },
+      remaining: () => 2,
+      windows: () =>
+        [window && { ...window, isVisible: () => true, isFocused: () => true }] as never,
+      lang: () => 'en',
+      reveal: vi.fn(),
+      quit: () => void electron.quit++,
+      quitIsOff: vi.fn(),
+    })
+    detached.set(5, new FakeWindow())
+    voice.recording = { paused: false, contents: { id: 5 } }
+  })
+  /** What `before-quit` does; true: the app goes on ending */
+  const quits = () => !work.workHoldsQuit() && !shell.recordingHoldsQuit()
+
+  it('are asked about first and once, also when the recording is finished', async () => {
+    voice.answer = 'close'
+    expect(quits()).toBe(false)
+    await settle()
+    expect([ask.mock.calls.length, electron.quit]).toEqual([1, 1])
+    expect(quits()).toBe(false)
+    await settle()
+    expect(electron.quit).toBe(2)
+    voice.recording = null
+    expect(quits()).toBe(true)
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['hide', 1],
+    ['stay', 0],
+  ] as const)('with %s stop %i times, and the next end asks again', async (answer, stops) => {
+    voice.answer = answer
+    quits()
+    await settle()
+    quits()
+    await settle()
+    expect(stopForClosing).toHaveBeenCalledTimes(stops)
+    expect(work.workHoldsQuit()).toBe(true)
+    expect(ask).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('an update', () => {
   it('is installed when the recording is over and settled', () => {
     const install = vi.fn()

@@ -42,7 +42,7 @@ export const pt = {
   splitColsDec: 'Diminuir colunas',
   splitColsInc: 'Aumentar colunas',
   splitEqualHeight: 'Dividir alturas das linhas igualmente',
-  splitMergeFirst: 'Mesclar célula antes de dividir',
+  splitMergeFirst: 'Mesclar células antes de dividir',
   splitApply: 'Dividir',
   menuLabel: 'Ações das células selecionadas',
   menuMerge: 'Mesclar',

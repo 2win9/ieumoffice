@@ -67,6 +67,10 @@ export class FakeSpeech implements SpeechForNotes {
   /** Runs that wait for a piece to be allowed. */
   private readonly waiting = new Set<() => void>()
 
+  /** Everything that was allowed has been heard, and more was asked for. */
+  get waits(): boolean {
+    return this.waiting.size > 0
+  }
   allow(pieces: number): void {
     this.allowed += pieces
     for (const wake of this.waiting) wake()
@@ -95,7 +99,7 @@ export class FakeSpeech implements SpeechForNotes {
     try {
       if (note.alike === 'only') return await onRecord({ kind: 'alike', groups: this.alike })
       if (note.known === 'nothing') await onRecord(heardStart(note.fromMs, MODELS))
-      if (note.known !== 'voices') {
+      if (note.known !== 'voices' && !note.grows) {
         onProgress?.({ step: 'voices', atMs: 0 })
         const stretches = Array.from({ length: Math.ceil(note.durationMs / 1_000) }, (_, i) => ({
           voice: this.voices === 1 ? 0 : (i % this.voices) + 1,
@@ -126,6 +130,7 @@ export class FakeSpeech implements SpeechForNotes {
 }
 
 export interface RecordedOptions {
+  finishReason?: string
   seconds?: number
   sound?: string
   items?: NoteItem[]
@@ -170,6 +175,7 @@ export class Place {
     gaps = [],
     note = {},
     onto,
+    finishReason,
   }: RecordedOptions = {}): Promise<string> {
     const createdAt = new Date(2026, 11, 20, 14, 30).toISOString()
     const name = await this.folders.create({
@@ -185,7 +191,8 @@ export class Place {
     writeFileSync(this.folders.file(name, 'audio', '0001.opus'), sound)
     const durationMs = seconds * 1_000
     const audio = [{ file: 'audio/0001.opus', startMs: 0, durationMs }]
-    const session = { version: 1, state: 'finished', startedAt: createdAt, durationMs, audio, gaps }
+    const ended = { state: 'finished', durationMs, audio, gaps, finishReason }
+    const session = { version: 1, startedAt: createdAt, ...ended }
     writeFileSync(this.folders.file(name, 'session.json'), JSON.stringify(session))
     if (items.length > 0) this.folders.writeItems(name, items)
     return name

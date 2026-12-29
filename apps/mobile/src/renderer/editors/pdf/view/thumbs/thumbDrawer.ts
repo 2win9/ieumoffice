@@ -6,17 +6,19 @@
 //
 // A page without unsaved work is one canvas. One with some keeps its bitmap apart, so a stroke
 // more or less is painted without PDF.js.
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
+import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
 import {
   hiddenAnnotIdsKey,
   planHiddenAnnotRender,
   withHiddenAnnots,
 } from '../../../../../../../pdf/src/renderer/hidden-annots'
-import type { NotePaper } from '../../../../../../../pdf/src/shared/ipc'
+import type { NotePaper, NotePaperStyle } from '../../../../../../../pdf/src/shared/ipc'
 import {
+  NOTE_DOT_RADIUS,
   NOTE_PAPER_COLOR,
   NOTE_PAPER_LINE_WIDTH,
-  notePaperLines,
+  notePaperArt,
+  type NotePaperLine,
 } from '../../../../../../../pdf/src/shared/note-paper-lines'
 import {
   geomDispSize,
@@ -26,6 +28,7 @@ import {
 import { filePageOrigin } from '../pageGrowth'
 import { fingersOnPages, subscribePagePresses, writingOnPages } from '../pagePresses'
 import { pagesRendering, subscribePagesRendered } from '../pageRenders'
+import { forgetPage } from '../pageUse'
 import type { PdfPageMarks } from './pageMarks'
 
 /** How long the pages must rest after a press before a preview is drawn. */
@@ -47,7 +50,10 @@ export interface ThumbSource {
   /** The page as it shows now, by original index. */
   geomOf(pageIndex: number): PageGeom
   /** The paper of a page that is not in the file yet; null for a page of the file. */
-  paperOf(pageIndex: number): { readonly paper: NotePaper | undefined } | null
+  paperOf(pageIndex: number): {
+    readonly paper: NotePaper | undefined
+    readonly style?: NotePaperStyle
+  } | null
   /** PDF.js cannot draw the page. */
   broken(pageIndex: number): boolean
   readonly annotationMode: number
@@ -112,7 +118,9 @@ function baseKeyOf(source: ThumbSource, pageIndex: number): string {
   const added = source.paperOf(pageIndex)
   return [
     `${g.pw}x${g.ph}@${g.rot}/${g.x0 ?? 0},${g.y0 ?? 0}`,
-    added ? (added.paper ?? 'blank') : source.annotationMode,
+    added
+      ? [added.paper ?? 'blank', added.style?.spacing, added.style?.tone].join('/')
+      : source.annotationMode,
     hiddenAnnotIdsKey(source.hiddenAnnotIds?.get(pageIndex)),
   ].join('|')
 }
@@ -253,11 +261,13 @@ export function createThumbDrawer(): ThumbDrawer {
     canvas.height = Math.max(1, Math.floor(height * dpr))
     const added = from.paperOf(pageIndex)
     if (added || from.broken(pageIndex)) {
-      drawPaper(canvas, added?.paper, geom, scale * dpr)
+      drawPaper(canvas, added?.paper, geom, scale * dpr, added?.style)
       return canvas
     }
+    let read: PDFPageProxy | null = null
     try {
       const page = await from.doc.getPage(pageIndex + 1)
+      read = page
       if (drawing !== job) return canvas
       // the file's page does not start at the corner when an unsaved margin is left of or above it
       const [left, top] = filePageOrigin(geom, page.view ?? [0, 0, geom.pw, geom.ph])
@@ -291,11 +301,12 @@ export function createThumbDrawer(): ThumbDrawer {
         }
       }
       await task.promise
-      // a long document would keep what PDF.js read of every page that was ever previewed
-      if (!from.onScreen(pageIndex)) page.cleanup?.()
     } catch {
       // cancelled, or a page PDF.js cannot draw: plain paper
       if (drawing === job) drawPaper(canvas, undefined, geom, scale * dpr)
+    } finally {
+      // a long document would keep what PDF.js read of every page that was ever previewed
+      if (read && !from.onScreen(pageIndex)) forgetPage(read)
     }
     return canvas
   }
@@ -407,28 +418,45 @@ function sizeOf(holder: HTMLElement, geom: PageGeom): Size {
   return { geom, scale, width: disp.width * scale, height: disp.height * scale }
 }
 
-/** White paper with the lines the save draws (PdfNotePaper.tsx); `scale` in device px. */
+/** The paper with the lines the save draws (PdfNotePaper.tsx); `scale` in device px. */
 function drawPaper(
   canvas: HTMLCanvasElement,
   paper: NotePaper | undefined,
   geom: PageGeom,
   scale: number,
+  style?: NotePaperStyle,
 ): void {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
+  const art = notePaperArt(paper, [0, 0, geom.pw, geom.ph], 0, style)
+  const css = (color: readonly number[]) =>
+    `rgb(${color.map((c) => Math.round(c * 255)).join(', ')})`
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.fillStyle = 'white'
+  ctx.fillStyle = art?.fill ? css(art.fill) : 'white'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-  const lines = notePaperLines(paper, [0, 0, geom.pw, geom.ph], 0) ?? []
-  if (lines.length === 0) return
-  ctx.beginPath()
-  for (const line of lines) {
-    const [ax, ay] = pdfToView(geom, line.x1, line.y1)
-    const [bx, by] = pdfToView(geom, line.x2, line.y2)
-    ctx.moveTo(ax * scale, ay * scale)
-    ctx.lineTo(bx * scale, by * scale)
+  if (!art) return
+  ctx.strokeStyle = css(NOTE_PAPER_COLOR)
+  const stroke = (lines: readonly NotePaperLine[], width: number) => {
+    if (lines.length === 0) return
+    ctx.beginPath()
+    for (const line of lines) {
+      const [ax, ay] = pdfToView(geom, line.x1, line.y1)
+      const [bx, by] = pdfToView(geom, line.x2, line.y2)
+      ctx.moveTo(ax * scale, ay * scale)
+      ctx.lineTo(bx * scale, by * scale)
+    }
+    ctx.lineWidth = width
+    ctx.stroke()
   }
-  ctx.strokeStyle = `rgb(${NOTE_PAPER_COLOR.map((c) => Math.round(c * 255)).join(', ')})`
-  ctx.lineWidth = Math.max(NOTE_PAPER_LINE_WIDTH * scale, MIN_PAPER_LINE_PX)
-  ctx.stroke()
+  const thin = Math.max(NOTE_PAPER_LINE_WIDTH * scale, MIN_PAPER_LINE_PX)
+  stroke(art.lines, thin)
+  stroke(art.rules, thin * 2)
+  if (art.dots.length > 0) {
+    ctx.fillStyle = css(NOTE_PAPER_COLOR)
+    const side = Math.max(NOTE_DOT_RADIUS * 2 * scale, MIN_PAPER_LINE_PX)
+    for (const [px, py] of art.dots) {
+      const [x, y] = pdfToView(geom, px, py)
+      ctx.fillRect(x * scale - side / 2, y * scale - side / 2, side, side)
+    }
+  }
 }

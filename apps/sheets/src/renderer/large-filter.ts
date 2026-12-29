@@ -392,6 +392,26 @@ export function buildFilterValueTree(input: FilterValueTreeInput): FilterValueTr
         ? input.alreadyChecked.has(value)
         : !input.blankChecked
   let emptyCount = 0
+  const datePatterns = new Map<string, boolean>()
+  const isDayPattern = (pattern: string): boolean => {
+    let known = datePatterns.get(pattern)
+    if (known === undefined) {
+      const { year, month, day } = numfmt.getFormatDateInfo(pattern)
+      known = numfmt.getFormatInfo(pattern).isDate === true && Boolean(year || month || day)
+      datePatterns.set(pattern, known)
+    }
+    return known
+  }
+  const days = new Map<number, readonly number[]>()
+  const dayOf = (serial: number): readonly number[] => {
+    const whole = Math.floor(serial)
+    let parts = days.get(whole)
+    if (!parts) {
+      parts = numfmt.format(DATE_PATTERN, whole).split('-').map(Number)
+      days.set(whole, parts)
+    }
+    return parts
+  }
   for (const cell of input.source.iterateByColumn(input.iterateRange)) {
     const { row, rowSpan = 1 } = cell
     let rowIndex = 0
@@ -411,22 +431,13 @@ export function buildFilterValueTree(input: FilterValueTreeInput): FilterValueTr
         cell.value?.v !== undefined && cell.value?.v !== null && !cell.value.p
           ? input.styles.get(cell.value.s as string | IStyleData | undefined)?.n?.pattern
           : undefined
-      const dateInfo = pattern ? numfmt.getFormatInfo(pattern) : null
-      let datePart = false
-      if (dateInfo?.isDate) {
-        const { year, month, day } = numfmt.getFormatDateInfo(pattern as string)
-        datePart = Boolean(year || month || day)
-      }
-      if (pattern && dateInfo?.isDate && datePart) {
+      if (pattern && isDayPattern(pattern)) {
         const origin = input.source.getCellRaw(row, input.iterateRange.startColumn)?.v
         if (!origin) {
           rowIndex += 1
           continue
         }
-        const [year, month, day] = numfmt
-          .format(DATE_PATTERN, Number(origin))
-          .split('-')
-          .map(Number)
+        const [year, month, day] = dayOf(Number(origin))
         const yearKey = `${year}`
         let yearItem = items.get(yearKey)
         if (!yearItem) {

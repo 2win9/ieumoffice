@@ -38,6 +38,8 @@ const REPLY_OK: Reply = () => [{ type: 'delta', text: 'ok' }, { type: 'done' }]
 function fakeMindmapApi(reply: Reply = REPLY_OK) {
   let streamListener: ((chunk: AiStreamChunk) => void) | null = null
   const requests: AiStreamRequest[] = []
+  /** on: a request gets no answer until the test gives one (or the panel stops it) */
+  const hold = { on: false }
   const api = {
     getLanguage: async () => 'en',
     onLanguageChanged: () => () => {},
@@ -70,13 +72,26 @@ function fakeMindmapApi(reply: Reply = REPLY_OK) {
     },
     aiStream: async (request: AiStreamRequest) => {
       requests.push(request)
+      if (hold.on) return
       for (const chunk of reply(request, requests.length)) {
         streamListener?.({ requestId: request.requestId, ...chunk } as AiStreamChunk)
       }
     },
-    aiStreamCancel: async () => {},
+    // a stopped request reports its end, as main does
+    aiStreamCancel: async (requestId: string) => {
+      streamListener?.({ requestId, type: 'done' } as AiStreamChunk)
+    },
   }
-  return { api: api as unknown as MindmapApi, requests }
+  return {
+    api: api as unknown as MindmapApi,
+    requests,
+    hold,
+    /** the held request fails before its first word */
+    fail: () => {
+      const requestId = requests.at(-1)!.requestId
+      streamListener?.({ requestId, type: 'error', error: 'refused' } as AiStreamChunk)
+    },
+  }
 }
 
 /** a question card as the model sends it (question card spec 3.1) */
@@ -131,6 +146,8 @@ function fakeFolderApi(selection: ProjectSelection, context: ProjectContextBundl
   const order: string[] = []
   let appended: ((event: ProjectChatAppendedEvent) => void) | null = null
   let releaseContext: (() => void) | null = null
+  let openChat: ((ref: { projectId: string; chatId: string }) => void) | null = null
+  const told: boolean[] = []
   const holdContext = { on: false }
   let seq = 0
   let chats = 0
@@ -185,10 +202,17 @@ function fakeFolderApi(selection: ProjectSelection, context: ProjectContextBundl
         appended = null
       }
     },
-    onOpenChat: () => () => {},
+    onOpenChat: (listener: (ref: { projectId: string; chatId: string }) => void) => {
+      openChat = listener
+      return () => {}
+    },
+    noteRun: vi.fn(async ({ active }: { active: boolean }) => void told.push(active)),
   }
   return {
     api,
+    /** what main was told of runs: true when one starts, false when it ends */
+    told,
+    openAnother: () => openChat?.({ projectId: 'p1', chatId: 'other' }),
     order,
     holdContext,
     release: () => releaseContext?.(),
@@ -590,5 +614,70 @@ describe('mindmap AI panel: question cards follow the conversation (a2ui spec 4)
     expect(panelSection('../src/renderer/ai/AiPanel.tsx', 'const resetConversation = ')).toContain(
       'inlineQuestions.resetConversation()',
     )
+  })
+})
+
+describe('a run that began ends', () => {
+  const stopButton = () => container.querySelector<HTMLButtonElement>('.ai-stop-btn')!
+  const project = { projectId: 'p1', initialChatId: null }
+
+  it.each(['new chat', 'another chat', 'stop', 'error', 'unmount'])('with %s', async (how) => {
+    const folder = fakeFolderApi(project)
+    const panel = await mountPanel({ folder, store: fakeDocumentStore() })
+    panel.hold.on = true
+    await sendMessage('hello')
+    expect(panel.requests).toHaveLength(1)
+    expect(folder.told.at(-1)).toBe(true)
+    await act(async () => {
+      if (how === 'new chat') newChatButton()!.click()
+      if (how === 'another chat') folder.openAnother()
+      if (how === 'stop') stopButton().click()
+      if (how === 'error') panel.fail()
+    })
+    if (how === 'unmount') {
+      unmount()
+      unmount = () => {}
+    }
+    await settle()
+    expect(folder.told.at(-1)).toBe(false)
+  })
+
+  it.each(['new chat', 'stop', 'unmount'])(
+    'a request still being prepared never starts after %s',
+    async (how) => {
+      const folder = fakeFolderApi(project)
+      folder.holdContext.on = true
+      const panel = await mountPanel({ folder, store: fakeDocumentStore() })
+      await sendMessage('hello')
+      expect(folder.told.at(-1)).toBe(true)
+      if (how === 'new chat') await act(async () => newChatButton()!.click())
+      if (how === 'stop') await act(async () => stopButton().click())
+      if (how === 'unmount') {
+        unmount()
+        unmount = () => {}
+      }
+      await settle()
+      expect(folder.told.at(-1)).toBe(false)
+      folder.release()
+      await settle()
+      expect(panel.requests).toHaveLength(0)
+      expect(folder.told.at(-1)).toBe(false)
+    },
+  )
+
+  it('a stopped request does not end the one made after it', async () => {
+    const folder = fakeFolderApi(project)
+    folder.holdContext.on = true
+    const panel = await mountPanel({ folder, store: fakeDocumentStore() })
+    await sendMessage('hello')
+    await act(async () => stopButton().click())
+    await settle()
+    folder.holdContext.on = false
+    panel.hold.on = true
+    await sendMessage('again')
+    folder.release()
+    await settle()
+    expect(panel.requests).toHaveLength(1)
+    expect(folder.told.at(-1)).toBe(true)
   })
 })

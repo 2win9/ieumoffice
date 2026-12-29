@@ -2,6 +2,8 @@
 
 상태: **구현 확정(2026-12-02).** 주인이 설계와 질문 4건(모두 권장안)을 승인해 구현한다.
 
+2026-12-26부터 표 시트의 동작은 PC와 같은 함수(`apps/hwp/studio-plugin/table-commands.mjs`)를 부른다(결정 0283). 아래 표에 적힌 `studio-merged-row-below`, `equalizeTableCells` 같은 PC 쪽 이름은 그때 없어졌다.
+
 관련 문서: [모바일 2판 계획](README.md) · [모바일 기능 범위](../mobile-scope.md) · [모바일 디자인 시스템](../mobile-design-system.md) · [DSN](../mobile-v1/DSN.md) · 결정 [0193](../../tracking/decisions/0193-mobile-v2-base-floating-row-and-test-app.md) · 결정 [0194](../../tracking/decisions/0194-mobile-v2-track-owner-decisions.md) · [PC 한글 편집기](../../../apps/hwp/AGENTS.md) · [모바일 앱](../../../apps/mobile/AGENTS.md)
 
 ---

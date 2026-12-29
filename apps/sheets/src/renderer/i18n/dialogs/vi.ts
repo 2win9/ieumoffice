@@ -562,6 +562,7 @@ export const vi = {
   dlgFrReplaceAll: 'Thay thế tất cả',
   dlgFrMatches: '{position} / {count}',
   dlgFrNoMatch: 'Không tìm thấy kết quả',
+  dlgFrSearching: 'Đang tìm…',
   dlgFrReplacedAll: 'Đã thay thế {count} lần xuất hiện',
   dlgFrReplaceFailed: 'Không thể thay thế {count}',
   dlgFrResultSheet: 'Trang tính',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMobileClient, invokeMobileCommand } from '@genoffice/mobile-bridge/transport'
-import { orderRecovery } from '../src/renderer/recoveryOrder'
+import { orderRecovery, RecoveryOutdated } from '../src/renderer/recoveryOrder'
 
 const settle = () => new Promise((r) => setTimeout(r, 0))
 const bytes = { format: 'hwp', title: '', bytesBase64: '' } as const
@@ -35,11 +35,16 @@ function setUp() {
     /** The spreadsheet editor's. */
     writeSheets: (docKey: string) =>
       invokeMobileCommand(client.transport, 'mobile_sheets_write_recovery', { docKey }),
+    /** The two of a copy that is a document and a log of its edits. */
+    begin: (docKey: string) =>
+      invokeMobileCommand(client.transport, 'mobile_recovery_begin', { docKey }),
+    append: (docKey: string) =>
+      invokeMobileCommand(client.transport, 'mobile_recovery_append', { docKey }),
   }
 }
 
 describe('the recovery copy of one document', () => {
-  it.each(['write', 'writeSheets'] as const)(
+  it.each(['write', 'writeSheets', 'begin', 'append'] as const)(
     'is deleted after the write under way, whether that fails or not (%s)',
     async (how) => {
       for (const fail of [false, true]) {
@@ -113,6 +118,30 @@ describe('the recovery copy of one document', () => {
     await settle()
     expect(app.log.at(-1)).toBe('recovery_write a begins')
   })
+
+  it.each(['write', 'begin', 'append'] as const)(
+    'says that it is out of date, and not that it failed (%s)',
+    async (how) => {
+      const app = setUp()
+      let thrown: unknown
+      let make = () => {}
+      const made = new Promise<void>((resolve) => {
+        make = resolve
+      })
+      const copying = app.copy('one', 'a', async () => {
+        await made
+        await app[how]('a').catch((err: unknown) => (thrown = err))
+      })
+      const saving = invokeSave(app, 'save_file_bytes')
+      await settle()
+      app.open[0]()
+      await saving
+      make()
+      await copying
+      expect(thrown).toBeInstanceOf(RecoveryOutdated)
+      expect(app.log).toHaveLength(2)
+    },
+  )
 
   it.each(['save_file_bytes', 'sheets_save_to_original'])(
     'is not written while its document is (%s), and is after that',

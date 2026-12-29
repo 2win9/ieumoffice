@@ -40,6 +40,7 @@ import {
 import { columnIndex, columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
+import { copiedRows, hasGaps } from './filtered-copy'
 import { indexedFormulaText } from './formula-view'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import { formulaKeepsCache } from './univer-sync'
@@ -659,11 +660,14 @@ export function installFormulaClipboard(
     // Runs after default paste (0) and FormulaClipboardController (10) so our
     // external formula mutations overlay displayed values in the same undo step.
     priority: 20,
-    onBeforeCopy(unitId, subUnitId) {
+    onBeforeCopy(unitId, subUnitId, range) {
       copyUnitId = unitId
       copySubUnitId = subUnitId
       const workbook = instanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)
-      copyWorksheet = workbook?.getSheetBySheetId(subUnitId) ?? null
+      const hooks = clipboardService.getClipboardHooks()
+      copyWorksheet = hasGaps(copiedRows(hooks, unitId, subUnitId, range))
+        ? null
+        : (workbook?.getSheetBySheetId(subUnitId) ?? null)
     },
     onCopyCellStyle(row, col) {
       if (!copyUnitId || !copySubUnitId || !copyWorksheet) return {}

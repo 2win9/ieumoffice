@@ -10,8 +10,9 @@ import {
   heardLine,
   type Heard,
   type HeardRecord,
+  type HeardVoices,
 } from '@genoffice/voice-note'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeKit, pitchOf, seconds, tones } from './fake-kit'
 import { nodeHost } from './node-host'
 
@@ -28,6 +29,9 @@ vi.mock('../src/models', async (original) => {
     SPEECH_MODELS: [TRANSCRIBE_MODEL, DIARIZE_MODEL],
   }
 })
+// The same on every computer the tests run on.
+const effort = vi.hoisted(() => ({ threads: 2, atOnce: 1 }))
+vi.mock('../src/effort', () => ({ effortOf: () => effort }))
 const limit = vi.hoisted(() => ({ ms: 120_000 }))
 vi.mock('../src/alike', async (original) => ({
   ...(await original<typeof import('../src/alike')>()),
@@ -78,6 +82,7 @@ const models = async (how: { words?: object; voices?: object } = {}) => {
 beforeEach(async () => {
   pids = []
   onStart = []
+  effort.atOnce = 1
   await models()
 })
 
@@ -160,6 +165,23 @@ describe('a note', () => {
     expect(progress.at(-1)).toBe('words 200000')
   })
 
+  it('says the same when two pieces are heard at once, each by a model of its own', async () => {
+    const job = await note(LONG, { gaps: [130_000] })
+    // every run has a number of its own in its first record
+    const [, ...one] = await hear(new Speech(setup), job)
+    const log = join(dir, 'twice.txt')
+    await models({ words: { log } })
+    effort.atOnce = 2
+    expect((await hear(new Speech(setup), job)).slice(1)).toEqual(one)
+    const [first, ...others] = (await readFile(log, 'utf8')).trim().split('\n')
+    expect(others).toEqual([first])
+
+    // Not worth it for a sound of one piece.
+    await rm(log)
+    await hear(new Speech(setup), await note([300, 300]))
+    expect((await readFile(log, 'utf8')).trim().split('\n')).toHaveLength(1)
+  })
+
   it('that was cut off goes on to the same text as one that was not', async () => {
     const job = await note(LONG, { gaps: [130_000] })
     const whole = added(await hear(new Speech(setup), job))
@@ -213,6 +235,102 @@ describe('a note', () => {
     })
     await expect(job).rejects.toThrow('the disk is full')
     expect(pids.some(alive)).toBe(false)
+  })
+})
+
+describe('a recording that goes on', () => {
+  const kinds = (records: readonly HeardRecord[]) => records.map(({ kind }) => kind)
+  const grows = { recording: 'r', grows: true as const }
+
+  let speech: InstanceType<typeof Speech>
+  let whole: NoteToHear
+  /** How often the model that tells voices apart was loaded. */
+  let loads: () => Promise<number>
+  beforeEach(async () => {
+    const log = join(dir, 'listens.txt')
+    await writeFile(log, '')
+    await models({ voices: { log } })
+    loads = async () => (await readFile(log, 'utf8')).split('load').length - 1
+    speech = new Speech(setup)
+    whole = await note(LONG, { gaps: [130_000], recording: 'r' })
+  })
+  afterEach(async () => {
+    await speech.stopAll()
+    expect(pids.some(alive)).toBe(false)
+  })
+
+  it('is heard as far as it is sure, and gone on with to the same text once it is over', async () => {
+    const alone = added(await hear(new Speech(setup), whole))
+    const now = await hear(speech, { ...whole, ...grows, durationMs: 120_000, gaps: [] })
+    expect(kinds(now)).toEqual(['start', 'piece'])
+    const { nextMs } = added(now)
+    const onward = { ...whole, ...grows, known: 'start' as const, fromMs: nextMs }
+    const later = await hear(speech, { ...onward, durationMs: 150_000 })
+    expect(later.at(-1)).toMatchObject({ kind: 'piece', startMs: nextMs, endMs: 130_000 })
+    const steps: string[] = []
+    const rest = await hear(
+      speech,
+      { ...whole, known: 'start', fromMs: 130_000 },
+      { onProgress: ({ step, atMs }) => steps.push(`${step} ${atMs}`) },
+    )
+    expect(kinds(rest)).toEqual(['voices', 'piece'])
+    // Who speaks was heard once, by one process, and only the rest of it at the end.
+    expect(await loads()).toBe(2)
+    expect(steps.slice(0, 3)).toEqual(['voices 0', 'voices 180000', 'voices 200000'])
+    const heard = added([...now, ...later, ...rest])
+    expect(heard.pieces).toEqual(alone.pieces)
+    expect(heard.stretches).toEqual(alone.stretches)
+  })
+
+  it('is heard only while nobody else wants to, and nobody waits for it', async () => {
+    await models({ words: { slow: 60_000 } })
+    const beside = hear(speech, { ...whole, ...grows })
+    beside.catch(() => {})
+    await vi.waitFor(() => expect(pids).toHaveLength(2), PATIENT)
+    await models({ voices: { slow: 300 } })
+    const places: number[] = []
+    const first = hear(speech, await note([300]), { onPlace: (ahead) => places.push(ahead) })
+    await expect(beside).rejects.toMatchObject({ name: 'AbortError' })
+    // What it knows of the voices is not lost by that.
+    expect(pids.map(alive).slice(0, 2)).toEqual([true, false])
+    await expect(hear(speech, { ...whole, ...grows })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(kinds(await first)).toEqual(['start', 'voices', 'piece'])
+    expect(Math.max(...places)).toBe(0)
+    expect(alive(pids[0]!)).toBe(true)
+    expect(pids).toHaveLength(4)
+  })
+
+  it('is heard from its beginning when the process that listened is gone', async () => {
+    const now = await hear(speech, { ...whole, ...grows })
+    process.kill(pids[0]!, 'SIGKILL')
+    const { nextMs } = added(now)
+    const rest = await hear(speech, { ...whole, known: 'start', fromMs: nextMs })
+    expect(kinds(rest).slice(0, 2)).toEqual(['voices', 'piece'])
+    expect(added([...now, ...rest]).stretches!.at(-1)!.endMs).toBe(200_000)
+    expect(await loads()).toBe(2)
+  })
+
+  it('is heard from its beginning when it is not the sound any more that was listened to', async () => {
+    await hear(speech, { ...whole, ...grows })
+    // It was cut off before the place that was heard.
+    const short = await note(LONG.slice(0, 100), { recording: 'r', known: 'start' })
+    const cut = await hear(speech, short)
+    expect(cut[0]).toMatchObject({ kind: 'voices' })
+    expect((cut[0] as HeardVoices).stretches.at(-1)!.endMs).toBe(100_000)
+    await hear(speech, { ...whole, ...grows })
+    await hear(speech, { ...whole, known: 'nothing' })
+    expect(await loads()).toBe(4)
+  })
+
+  it('that is added to a note has its voices told only with those of the note', async () => {
+    const [sound] = whole.sounds
+    const later = { ...sound!, startMs: 50_000 }
+    const now = await hear(speech, {
+      ...{ ...whole, ...grows, gaps: [] },
+      ...{ sounds: [later], fromMs: 50_000, durationMs: 200_000 },
+    })
+    expect(kinds(now)).toEqual(['start', 'piece'])
+    expect(await loads()).toBe(0)
   })
 })
 

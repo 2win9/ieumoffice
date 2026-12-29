@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import {
   AGENT_PLUGIN_MODULE,
+  CELL_EDITS_MODULE,
   CLIPBOARD_HTML_MODULE,
   FORMAT_COPY_MODULE,
   HANGUL_FACES_MODULE,
@@ -106,6 +107,7 @@ const HANCOM_KEYS = join(PLUGIN_DIR, 'hancom-keys.mjs')
 const HEADER_FOOTER_CELLS = join(PLUGIN_DIR, 'header-footer-cells.mjs')
 const IOS_INPUT = join(PLUGIN_DIR, 'ios-input.mjs')
 const FORMAT_COPY = join(PLUGIN_DIR, 'format-copy.mjs')
+const CELL_EDITS = join(PLUGIN_DIR, 'cell-edits.mjs')
 const CLIPBOARD_HTML = join(PLUGIN_DIR, 'clipboard-html.mjs')
 const PC_FONTS = join(PLUGIN_DIR, 'pc-fonts.mjs')
 const HANGUL_FACES = join(PLUGIN_DIR, 'hangul-faces.mjs')
@@ -273,6 +275,7 @@ async function buildStudio() {
         [HEADER_FOOTER_CELLS_MODULE]: HEADER_FOOTER_CELLS,
         [IOS_INPUT_MODULE]: IOS_INPUT,
         [FORMAT_COPY_MODULE]: FORMAT_COPY,
+        [CELL_EDITS_MODULE]: CELL_EDITS,
         [CLIPBOARD_HTML_MODULE]: CLIPBOARD_HTML,
         [PC_FONTS_MODULE]: PC_FONTS,
         [HANGUL_FACES_MODULE]: HANGUL_FACES,

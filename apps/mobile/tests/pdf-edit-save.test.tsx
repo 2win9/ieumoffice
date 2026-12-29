@@ -39,6 +39,7 @@ import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcBlankPdfBytes, pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
+import { RecoveryDevice } from './helpers/recoveryDevice'
 import { translateMobile } from '../src/renderer/i18n/strings'
 
 // the PDF of a finished write that cannot be opened again (a phone out of memory)
@@ -134,9 +135,8 @@ interface FakeClient {
   readonly saved: { sessionId: string; bytes: Uint8Array }[]
   readonly savedAs: { suggestedName: string; format: string; bytes: Uint8Array }[]
   readonly shared: { mode: string; bytes: Uint8Array | null }[]
-  readonly recovery: { docKey: string; format: string; bytes: Uint8Array }[]
+  readonly device: RecoveryDevice
   failSave: unknown
-  failRecovery: boolean
 }
 
 function fakeClient(fileBytes: Uint8Array | null = null): FakeClient {
@@ -145,9 +145,8 @@ function fakeClient(fileBytes: Uint8Array | null = null): FakeClient {
     saved: [],
     savedAs: [],
     shared: [],
-    recovery: [],
+    device: new RecoveryDevice(),
     failSave: null,
-    failRecovery: false,
   }
   let nextSession = 2
   ;(state as { client: MobileClient }).client = {
@@ -183,15 +182,7 @@ function fakeClient(fileBytes: Uint8Array | null = null): FakeClient {
       })
       return { ok: true }
     },
-    recoveryWrite: async (params: { docKey: string; format: string; bytesBase64: string }) => {
-      if (state.failRecovery) throw new Error('disk full')
-      state.recovery.push({
-        docKey: params.docKey,
-        format: params.format,
-        bytes: fromBase64(params.bytesBase64),
-      })
-      return { ok: true }
-    },
+    transport: state.device.transport,
     recoveryDiscard: async () => ({ ok: true }),
   } as unknown as MobileClient
   return state
@@ -885,55 +876,60 @@ describe('share', () => {
 // ── recovery copies ─────────────────────────────────────────────────────────
 
 describe('recovery copies', () => {
-  it('follow the PC scheduler rules inside the app calls', async () => {
+  it('are written when the person pauses, and rest after a failure', async () => {
     let now = 100_000
     const { doc, edit, fake, s } = await startDoc(await textPdf(['Hello']), { now: () => now })
+    const { device } = fake
     const write = () => doc.writeRecovery!(docState(s))
+    const writes = () => device.count('mobile_recovery_append')
 
     await write()
-    expect(fake.recovery).toHaveLength(0) // nothing pending
+    expect(device.asked).toHaveLength(0) // nothing pending
 
     edit.services.dispatch([rectOp()])
     now += 1_000
     await write()
-    expect(fake.recovery).toHaveLength(0) // input has not paused 2 s yet
+    expect(writes()).toBe(0) // input has not paused 2 s yet
     now += 1_500
     await write()
-    expect(fake.recovery).toHaveLength(1)
-    expect(fake.recovery[0]!.format).toBe('pdf')
-    expect(fake.recovery[0]!.docKey).toBe('k1')
-    expect(await annotSubtypes(fake.recovery[0]!.bytes)).toEqual(['/Square'])
+    expect(writes()).toBe(1)
+    expect(device.list()).toMatchObject([{ docKey: 'k1', format: 'pdf', title: 'sample.pdf' }])
+    // the document as it was opened, and what was done to it
+    expect(device.whole('k1')!.document).toEqual(edit.getModel().originalBytes)
+    expect((await device.pending('k1')).edits).toEqual(edit.store.getSnapshot())
 
     now += 5_000
     await write()
-    expect(fake.recovery).toHaveLength(1) // nothing changed since the copy
+    expect(writes()).toBe(1) // nothing changed since the copy
 
     edit.services.dispatch([highlightOp()])
     now += 3_000
     await write()
-    expect(fake.recovery).toHaveLength(1) // about every 30 s at most
-    now += 30_000
-    await write()
-    expect(fake.recovery).toHaveLength(2)
+    expect(writes()).toBe(2)
 
-    // a failed write backs off for ten rounds, then tries again
+    // a failed write backs off for five minutes, then tries again
     edit.services.dispatch([rectOp()])
-    fake.failRecovery = true
+    device.before = () => {
+      throw new Error('disk full')
+    }
     now += 31_000
     await write()
-    fake.failRecovery = false
+    device.before = () => {}
     now += 60_000
     await write()
-    expect(fake.recovery).toHaveLength(2)
+    expect((await device.pending('k1')).edits.drawings).toHaveLength(1)
     now += 300_000
     await write()
-    expect(fake.recovery).toHaveLength(3)
+    expect((await device.pending('k1')).edits.drawings).toHaveLength(2)
 
     // the app going to the background writes a due copy without waiting
     edit.services.dispatch([rectOp()])
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     await write()
-    expect(fake.recovery).toHaveLength(4)
+    expect((await device.pending('k1')).edits.drawings).toHaveLength(3)
+    // the document went once, and the engine made nothing for a copy
+    expect(device.count('mobile_recovery_begin')).toBe(1)
+    expect(recorder.applied).toHaveLength(0)
   })
 
   it('waits while a save is writing', async () => {
@@ -943,7 +939,7 @@ describe('recovery copies', () => {
     now += 3_000
     const saving = doc.save!(docState(s), false)
     await doc.writeRecovery!(docState(s))
-    expect(fake.recovery).toHaveLength(0)
+    expect(fake.device.asked).toHaveLength(0)
     await saving
   })
 
@@ -965,11 +961,11 @@ describe('recovery copies', () => {
     await doc.writeRecovery!(docState(s))
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     await doc.writeRecovery!(docState(s))
-    expect(fake.recovery).toHaveLength(0)
+    expect(fake.device.asked).toHaveLength(0)
     expect(recorder.applied).toHaveLength(0)
   })
 
-  it('gate: spacing, pause and back-off', async () => {
+  it('gate: a pause, or ten seconds without one', async () => {
     let now = 0
     const gate = createRecoveryGate({ now: () => now })
     expect(gate.due({ busy: false })).toBe(true) // revision 0 never copied: harmless, callers check edits
@@ -980,6 +976,17 @@ describe('recovery copies', () => {
     expect(gate.due({ busy: false })).toBe(true)
     expect(await gate.run(async () => 'written')).toBe('written')
     expect(gate.due({ busy: false, flush: true })).toBe(false)
+    // a change each second
+    const due: number[] = []
+    for (let second = 3; second < 30; second++) {
+      now = second * 1_000
+      gate.bump()
+      expect(gate.overdue()).toBe(gate.due({ busy: false }))
+      if (!gate.overdue()) continue
+      due.push(second)
+      await gate.run(async () => 'written')
+    }
+    expect(due).toEqual([13, 24])
   })
 })
 
@@ -1026,6 +1033,25 @@ describe('edit bar', () => {
     expect(view.querySelector('[data-testid="editor-mode-toggle"]')).not.toBeNull()
     const edit = mountWorkspace(doc, { mode: 'edit', canEdit: true })
     expect(edit.querySelector('[data-testid="pdf-ink-bar"]')).not.toBeNull()
+  })
+
+  it('greys undo and redo out while there is nothing to take back or do again', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Hello']))
+    const host = mountWorkspace(doc)
+    const off = () =>
+      (['undo', 'redo'] as const).map(
+        (key) =>
+          host.querySelector<HTMLButtonElement>(
+            `.mobile-header-actions button[aria-label="${t(key)}"]`,
+          )!.disabled,
+      )
+    expect(off()).toEqual([true, true])
+    act(() => void edit.services.dispatch([rectOp()]))
+    expect(off()).toEqual([false, true])
+    act(() => void edit.services.undo())
+    expect(off()).toEqual([true, false])
+    act(() => void edit.services.redo())
+    expect(off()).toEqual([false, true])
   })
 
   it('offers undo and redo in the app bar and the frame entries in the More sheet', async () => {

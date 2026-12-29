@@ -284,6 +284,7 @@ beforeEach(() => {
   // Minimal Canvas2D mock so PC rasterizeStroke works in jsdom
   HTMLCanvasElement.prototype.getContext = (() => ({
     scale: () => {},
+    translate: () => {},
     beginPath: () => {},
     moveTo: () => {},
     lineTo: () => {},

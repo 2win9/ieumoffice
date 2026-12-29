@@ -559,6 +559,7 @@ export const th = {
   dlgFrReplaceAll: 'แทนที่ทั้งหมด',
   dlgFrMatches: 'รายการที่ {position} จาก {count}',
   dlgFrNoMatch: 'ไม่พบรายการที่ตรงกัน',
+  dlgFrSearching: 'กำลังค้นหา…',
   dlgFrReplacedAll: 'แทนที่แล้ว {count} รายการ',
   dlgFrReplaceFailed: 'แทนที่ไม่ได้ {count} รายการ',
   dlgFrResultSheet: 'แผ่นงาน',

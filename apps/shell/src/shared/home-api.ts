@@ -246,6 +246,8 @@ export interface HomeApi {
   kbSearch(query: { q: string; limit?: number }, scope?: string): Promise<KbSearchHit[]>
   /** one page of a corpus file's parsed text (path must be in kbList; with `scope`, in the run's group) */
   kbRead(path: string, offset: number, scope?: string): Promise<KbReadPage>
+  /** the panel holds an empty conversation from here on (not when a saved chat is opened) */
+  kbNewConversation(): Promise<void>
   /** open a run narrowed to one starred group; main mints the scope and keeps the narrowing.
    *  Rejects when the group has no starred files (the run must not widen to all).
    *  With a project chosen in the home ask: `{ group, projectId }`, the project folder
@@ -338,6 +340,8 @@ export interface HomeApi {
   getLanguage(): Promise<UiLanguage>
   /** switch + persist the UI language; main rebuilds its menus to match */
   setLanguage(lang: UiLanguage): Promise<void>
+  /** the UI language was switched in any window (a project's tab stays open through it) */
+  onLanguageChanged(handler: (lang: UiLanguage) => void): () => void
   /** current update channel (persisted in userData/app-settings.json; default 'stable') */
   getUpdateChannel(): Promise<UpdateChannel>
   /** switch + persist the update channel; triggers an immediate update check */
@@ -393,6 +397,8 @@ export interface HomeApi {
   getAiPanelPrefs(): Promise<AiPanelPrefs>
   /** merge + persist; broadcasts 'app:ai-panel-prefs-changed' to all web contents */
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
+  /** they changed in any window: the AI panel of a project's tab follows */
+  onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   /** zoom (percent) every editor starts a document at; persisted as `docDefaultZoom` */
   getDocDefaultZoom(): Promise<number>
   setDocDefaultZoom(percent: number): Promise<number>

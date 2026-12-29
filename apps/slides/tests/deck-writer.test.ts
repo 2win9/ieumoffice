@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
 import { DECK_WRITER_TOOLS, specText } from '../src/renderer/ai/deck-writer'
-import { STYLE_SKILL_STRUCTURE } from '../src/renderer/ai/style-skill-prompt'
+import { STYLE_SKILL_STRUCTURE } from '@genoffice/pipelines/slides/writer-prompt'
 
 const blank = { widthPx: 1280, heightPx: 720, nodes: [] } as unknown as RenderSlide
 const page = (title: string, text = title) => ({

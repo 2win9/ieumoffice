@@ -43,7 +43,7 @@ export const de = {
   splitColsDec: 'Spalten verringern',
   splitColsInc: 'Spalten erhöhen',
   splitEqualHeight: 'Zeilenhöhen gleichmäßig aufteilen',
-  splitMergeFirst: 'Zelle vor dem Teilen zusammenführen',
+  splitMergeFirst: 'Zellen vor dem Teilen zusammenführen',
   splitApply: 'Teilen',
   menuLabel: 'Aktionen für ausgewählte Zellen',
   menuMerge: 'Verbinden',

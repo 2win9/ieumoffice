@@ -79,7 +79,7 @@ cd apps/shell && npx vitest run tests/<파일>.test.ts   # 파일 하나만
 | `GENOFFICE_PARSE_SIDECAR_PATH`                                  | `ieum-parse-sidecar` 실행 파일의 경로를 직접 지정한다(시험·개발용)                                                 | `packages/file-parse`                                                                                             |
 | `GENOFFICE_PDF_PDFIUM`                                          | `0` 또는 `off`면 PDF 텍스트 추출의 PDFium WASM 기본 경로를 끄고 `pdfjs-dist`로 내린다                              | `packages/file-parse`                                                                                             |
 | `GENOFFICE_PDFIUM_WASM_PATH`                                    | PDF 텍스트 추출에 쓸 `pdfium.wasm` 파일의 경로를 직접 지정한다(시험·개발용)                                        | `packages/file-parse`                                                                                             |
-| `GENOFFICE_HWP5_WASM`                                           | `0` 또는 `off`면 `@genoffice/hwp5-wasm`을 끄고 JS `cfb` 경로로 내린다                                              | `apps/hwp` 메인, `packages/cli`(`hwp apply`)                                                                      |
+| `GENOFFICE_HWP5_WASM`                                           | `0` 또는 `off`면 `@genoffice/hwp5-wasm`을 끄고 JS `cfb` 경로로 내린다. `.hwpx`의 변경 추적은 풀지 않는다           | `apps/hwp` 메인, `packages/cli`(`hwp apply`)                                                                      |
 | `GENOFFICE_HWP5_WASM_PATH`                                      | `hwp5_bg.wasm` 파일의 경로를 직접 지정한다                                                                         | `apps/hwp` 메인, `packages/cli`                                                                                   |
 | `GENOFFICE_PRINT_LAYOUT_RUST`                                   | `0` 또는 `off`면 고급 인쇄 배치의 Rust WASM을 끄고 기존 JS(`pdf-lib`·`node:zlib`) 경로로 내린다                    | `packages/print-layout`                                                                                           |
 | `GENOFFICE_PRINT_LAYOUT_WASM_PATH`                              | `print_layout_bg.wasm` 파일의 경로를 직접 지정한다(시험·개발용)                                                    | `packages/print-layout`                                                                                           |
@@ -112,6 +112,17 @@ cd apps/shell && npx vitest run tests/<파일>.test.ts   # 파일 하나만
 7. 공개 전: 게시 상태를 "프로덕션"으로 바꾼다. `drive.file`은 일반 등급이라 브랜딩 검증(Search Console의 도메인 소유 확인, 홈페이지와 같은 도메인의 개인정보 처리방침)만 있으면 되고, 제한 권한의 시연 영상과 연간 보안 심사(CASA)는 없다. 예전에 `drive`로 낸 검증 신청이 남아 있으면 데이터 액세스에서 `drive`를 빼고 Google에 범위를 좁혔다고 답한다. 검증이 끝나기 전에는 공개 설치 파일에 클라이언트를 넣지 않는다.
 
 확인할 것(시험 계정으로): 학습 확인에 체크하기 전에는 연결 버튼이 눌리지 않는지, 연결, "Google 드라이브에서 고르기"로 Google 선택 창이 뜨고 고른 파일(여러 개)이 탭으로 열리는지, "고른 파일" 목록과 그 안의 검색, PDF·워드·Google 문서 열기, Google 문서 저장 때 Office 파일이 같은 폴더나 내 드라이브에 생기는지, 두 번째 고르기 뒤에도 처음 고른 파일이 열리는지, 저장 뒤 드라이브에 올라갔는지, 다른 곳에서 고친 뒤 저장할 때의 질문, 보기 전용 파일 저장, AI 창의 "드라이브에서 찾아 요약해 줘", 드라이브를 읽은 대화에서 웹 검색이 거절되는지, 연결 끊기 뒤 Google 계정의 "서드 파티 앱" 목록에서 사라졌는지.
+
+### 휴대폰용 클라이언트 (결정 0288)
+
+PC와 **같은 프로젝트**에 클라이언트를 더 만든다. 범위(`drive.file`)와 브랜딩은 그대로 쓴다. 2026-12-27에 아래 1~3을 모두 했다. 빌드에 값(4)이 없으면 휴대폰 앱에 드라이브가 나오지 않는다.
+
+1. **API 및 서비스 → 라이브러리**에서 **Google Picker API**를 켠다. 휴대폰용 안내에는 켜라고 적혀 있다.
+2. **Android 클라이언트**를 만든다. 패키지 이름은 `com.ieumoffice.mobile`이고 SHA-1은 Play Console의 "앱 서명 키 인증서" 값이다. 내려받는 앱은 Play가 이 키로 서명한다. 이 앱은 키를 바꾼 적이 있어 현재 키, 이전 키, 양자 내성 키의 셋이 있고, 기기에 따라 어느 것이든 쓰일 수 있어 셋을 따로 등록했다. 직접 만든 APK로 시험하려면 그 서명 키의 SHA-1(디버그는 `~/.android/debug.keystore`)과 그 앱의 패키지 이름으로 하나를 더 만든다. 시험판의 패키지 이름은 `com.ieumoffice.mobile.v2test`다.
+3. **iOS 클라이언트**를 만든다. 번들 ID는 `com.ieumoffice.mobile`이다. 비밀값은 없다.
+4. 앱을 빌드할 때 환경변수를 준다. Android는 `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID=1`(값은 앱에 들어가지 않는다. 등록이 끝났다는 표시다), iOS는 `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>`다. GitHub의 빌드는 저장소 변수(Variables) `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID`와 비밀(Secrets) `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID`를, Codemagic은 `ios_signing` 묶음의 같은 이름을 읽는다. 없으면 경고만 남기고 드라이브 없이 만든다.
+
+실제 기기에서 확인할 것: 연결, 선택 창에서 여러 개 고르기, 고른 파일 열기와 저장, 다른 곳에서 고친 뒤 저장할 때의 질문, Google 문서의 첫 저장, 비행기 모드에서 저장한 뒤 다시 연결했을 때 올라가는지, 한 시간 뒤에도 묻지 않고 되는지, PC에서 고른 파일이 휴대폰 목록에 보이는지, 휴대폰에서 끊은 뒤 PC의 연결이 그대로인지. iPhone에서는 선택 창이 뜨는지부터 본다.
 
 ## 무료 모델 점검
 
@@ -240,7 +251,7 @@ npm run typecheck
 - 엔진 밖의 파일까지 고치는 커밋은 엔진 쪽 변경만 받는다. 화면 문구 파일, 껍데기 앱의 뒷단, AI 연결부에서 충돌이 나면 이 프로젝트의 것을 남긴다.
 - 원본이 화면 문구 키를 늘렸으면 22개 언어 모두에 들어왔는지 형 검사로 확인한다.
 - 옮긴 뒤 위의 검사 전체와, 건드린 엔진 패키지의 테스트를 돌린다.
-- `packages/pdf2docx`(결정 0058)에는 원본과 다른 동작이 있다. `packages/docx-engine`(결정 0092)은 지금 원본과 같지만, 다시 고치게 되면 같은 절에 적는다. 그 패키지의 `AGENTS.md` "원본과 다른 점"에 적힌 시험이 옮긴 뒤에도 통과하는지 본다. 충돌이 나면 그 목록의 동작을 남긴다. 원본이 같은 수정을 받아들였으면 그 항목을 지운다.
+- `packages/pdf2docx`(결정 0058, 0278)에는 원본과 다른 동작이 있다. `packages/docx-engine`(결정 0092)은 지금 원본과 같지만, 다시 고치게 되면 같은 절에 적는다. 그 패키지의 `AGENTS.md` "원본과 다른 점"에 적힌 시험이 옮긴 뒤에도 통과하는지 본다. 충돌이 나면 그 목록의 동작을 남긴다. 원본이 같은 수정을 받아들였으면 그 항목을 지운다.
 - `packages/pptx-engine`·`packages/pptx-ops`에도 원본과 다른 동작이 있다(결정 0094: 강조 색·문자 간격 쓰기, 도형 숨기기·이름). 두 패키지의 `AGENTS.md` "원본과 다른 점"의 시험으로 같은 확인을 한다.
 - HTML·슬라이드 편집기의 옛 질문 도구 `ask_clarification`과 그 카드(`ClarifyCard`, 슬라이드 `question-card-adapter.ts`)는 이 프로젝트에서 없앴다(결정 0164). 원본에는 남아 있으니, 원본의 AI 쪽 변경이 그 도구를 다시 들고 오면 받지 않는다. 질문은 공용 `ask_questions`(A2UI v1.0 카드) 하나로 한다.
 - `packages/xlsx-gateway`에도 원본과 다른 동작이 있다(결정 0112: 한셀 `styles.xml`의 호환 블록 보존). 같은 방식으로 그 패키지 `AGENTS.md` "원본과 다른 점"의 시험을 돌린다.
@@ -284,7 +295,7 @@ npm run test -w @genoffice/hwp                      # 엔진 시험(engine-layou
 
 ## HWP 5 컨테이너 WASM(`hwp5-wasm`) 다시 빌드하기
 
-HWP 5 OLE2 컨테이너 읽기·다시 쓰기·변경 추적 스트림 제거를 맡는 `packages/hwp5-wasm`은 미리 빌드해 `packages/hwp5-wasm/pkg/`에 커밋해 둔다(결정 0156). 일반 앱 빌드(`npm run build:all`)와 CI는 `wasm-pack`을 돌리지 않는다. `packages/hwp5-wasm/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
+HWP 5 OLE2 컨테이너 읽기·다시 쓰기와 변경 추적 기록 빼기(`.hwp`, `.hwpx`)를 맡는 `packages/hwp5-wasm`은 미리 빌드해 `packages/hwp5-wasm/pkg/`에 커밋해 둔다(결정 0156). 일반 앱 빌드(`npm run build:all`)와 CI는 `wasm-pack`을 돌리지 않는다. `packages/hwp5-wasm/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
 
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"

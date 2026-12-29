@@ -14,7 +14,6 @@ import { IRenderManagerService } from '@univerjs/engine-render'
 import { INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/sheets'
 import { SheetSkeletonManagerService } from '@univerjs/sheets-ui'
 
-import { formulaPreviewSuspended } from './formula-preview-suspend'
 import type { UniverRuntime } from './univer-state'
 
 export interface PreviewCell {
@@ -66,7 +65,6 @@ export function installFormulaPreview(runtime: UniverRuntime): FormulaPreview {
         const preview = current
         if (
           !preview ||
-          formulaPreviewSuspended() ||
           location.row !== preview.cell.row ||
           location.col !== preview.cell.col ||
           location.subUnitId !== preview.cell.sheetId ||

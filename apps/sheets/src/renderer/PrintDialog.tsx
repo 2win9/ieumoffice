@@ -11,11 +11,13 @@ import {
   effectiveCollate,
   isCollateLocked,
   LivePrintPreview,
+  PrinterPreferences,
   PrintLayoutPanel,
   PrintLayoutSchematic,
   printLayoutIssueText,
   printLayoutProblem,
   duplexHintKey,
+  jobDuplex,
   printLayoutText,
   SAVE_IMAGES_DEST,
   SAVE_PDF_DEST,
@@ -77,6 +79,8 @@ const PAPERS: readonly { readonly code: number; readonly label: string }[] = [
 ]
 
 const PREVIEW_PADDING_PX = 24
+/// Pages laid out at a time for the preview.
+const PAGES_IN_FRAME = 20
 /// Option values that are not printer names (Electron: '' = system default).
 const DEFAULT_PRINTER = ''
 const SYSTEM_DIALOG = '\u0000system-dialog'
@@ -284,17 +288,22 @@ export function PrintDialog({
     return () => observer.disconnect()
   }, [])
 
-  const assembled = useMemo(() => (job ? assemblePrintHtml(job.documents) : null), [job])
   const pageCount = job?.pageCount ?? 0
   const current = Math.min(Math.max(page, 1), Math.max(pageCount, 1))
+  // The frame holds the pages around the current one: a long sheet has thousands.
+  const held = Math.floor((current - 1) / PAGES_IN_FRAME) * PAGES_IN_FRAME
+  const assembled = useMemo(
+    () => job && assemblePrintHtml(job.documents, (at) => at > held && at <= held + PAGES_IN_FRAME),
+    [job, held],
+  )
+  const inFrame = current - held
   const paper: PaperGeometry | null = (() => {
     if (!job || !assembled) return null
-    const entry = assembled.pages[current - 1]
+    const entry = assembled.pages[inFrame - 1]
     return entry ? (job.documents[entry.document]?.paper ?? null) : null
   })()
 
-  // Only the current page shows; the others stay laid out so page numbers
-  // and the printed HTML never diverge from what is on screen.
+  // Only the current page of those shows.
   useEffect(() => {
     const frame = frameRef.current
     const doc = frame?.contentDocument
@@ -308,12 +317,12 @@ export function PrintDialog({
         style.id = 'pv-page'
         target.head?.appendChild(style)
       }
-      style.textContent = `.page{display:none}.page:nth-child(${current}){display:block}`
+      style.textContent = `.page{display:none}.page:nth-child(${inFrame}){display:block}`
     }
     apply()
     frame.addEventListener('load', apply)
     return () => frame.removeEventListener('load', apply)
-  }, [assembled, current])
+  }, [assembled, inFrame])
 
   const pageWidthPx = (paper?.widthIn ?? 8.27) * 96
   const pageHeightPx = (paper?.heightIn ?? 11.69) * 96
@@ -422,7 +431,7 @@ export function PrintDialog({
       deviceName: systemDialog ? null : deviceName,
       copies,
       collate,
-      ...(systemDialog ? {} : { duplex }),
+      ...(systemDialog ? {} : jobDuplex(duplex)),
       pages,
     }
     void (arranged
@@ -499,6 +508,15 @@ export function PrintDialog({
               </label>
               {!isSave && (
                 <>
+                  <div className="dialog-span">
+                    <PrinterPreferences
+                      lang={lang}
+                      onOpen={window.desktopApi?.printLayout?.openPrinterPreferences}
+                      deviceName={deviceName === SYSTEM_DIALOG ? null : deviceName}
+                      onUseSystemDialog={() => setDeviceName(SYSTEM_DIALOG)}
+                      disabled={busy}
+                    />
+                  </div>
                   <label>
                     {t('dlgPrintCopies')}
                     <input
@@ -532,6 +550,7 @@ export function PrintDialog({
                       <option value="simplex">{printLayoutText(lang, 'duplexOff')}</option>
                       <option value="longEdge">{printLayoutText(lang, 'duplexLong')}</option>
                       <option value="shortEdge">{printLayoutText(lang, 'duplexShort')}</option>
+                      <option value="printer">{printLayoutText(lang, 'duplexPrinter')}</option>
                     </select>
                   </label>
                   {duplexHint && (

@@ -65,6 +65,9 @@ describe('Drive AI send guard', () => {
       expect(check({ senderId, provider: 'claude-code', model: '' })).toBeNull()
     }
     expect(check({ senderId: 3, provider: 'gemini', model: '' })).toBeNull()
+    // what a task has read is not known here, so it counts as holding Drive content
+    expect(check({ taskId: 't', provider: 'gemini', model: '' })).toBe('blocked')
+    expect(check({ taskId: 't', provider: 'claude-code', model: '' })).toBeNull()
   })
 
   it('allows local-only materials and forgets Drive material when its tab is destroyed', () => {
@@ -73,6 +76,39 @@ describe('Drive AI send guard', () => {
     trackMaterials(contents, [localPath])
     expect(check(request)).toBeNull()
     trackMaterials(contents, [drivePath])
+    expect(check(request)).toBe('blocked')
+    contents.emit('destroyed')
+    expect(check(request)).toBeNull()
+  })
+
+  it('counts a Drive file that goes along, and marks the window that hears of it', () => {
+    const marked: number[] = []
+    const { check } = createDriveRunGuard({
+      documentOf: () => null,
+      isDrivePath: (path) => path === drivePath,
+      refusal: () => 'blocked',
+      markWindow: (window) => marked.push(window),
+    })
+    const files = [localPath, drivePath]
+    expect(check({ senderId: 3, provider: 'gemini', model: '', files })).toBe('blocked')
+    expect(marked).toEqual([])
+    expect(check({ senderId: 3, provider: 'openai', model: '', files })).toBeNull()
+    expect(check({ senderId: 4, provider: 'gemini', model: '', files: [localPath] })).toBeNull()
+    expect(marked).toEqual([3])
+  })
+
+  it('forgets a window’s Drive material when its conversation starts over, and marks it again', () => {
+    const { check, trackMaterials, mark, forgetMaterials, contents } = setup()
+    const request = { senderId: contents.id, provider: 'gemini', model: '' }
+    for (let i = 0; i < 20; i++) {
+      trackMaterials(contents, [drivePath])
+      expect(check(request)).toBe('blocked')
+      forgetMaterials(contents.id)
+      expect(check(request)).toBeNull()
+    }
+    // the window is followed once, however many conversations it had
+    expect(contents.listenerCount('destroyed')).toBe(1)
+    mark(contents)
     expect(check(request)).toBe('blocked')
     contents.emit('destroyed')
     expect(check(request)).toBeNull()
@@ -139,5 +175,47 @@ describe('Solar Free and Drive (decision 0239 item 14)', () => {
     expect(guard.check({ senderId: 2, provider: FREE_PARTNER_ID, model: 'solar-free' })).toBe(
       'blocked:solar-free',
     )
+  })
+})
+
+describe('what a window or work without one holds', () => {
+  const setup = () => {
+    const tasks = new Map([
+      ['holds', true],
+      ['free', false],
+    ])
+    const guard = createDriveRunGuard({
+      documentOf: (id) => (id === 1 ? 'made.docx' : null),
+      isDrivePath: (path) => path === 'made.docx',
+      refusal: () => 'blocked',
+      taskHoldsDrive: (taskId) => tasks.get(taskId) ?? true,
+    })
+    const contents = Object.assign(new EventEmitter(), { id: 2, isDestroyed: () => false })
+    return { ...guard, contents }
+  }
+
+  it('asks for the mark of the task, and refuses connections that train only', () => {
+    const { check } = setup()
+    const ask = (taskId: string, provider = 'gemini') => check({ taskId, provider, model: '' })
+    expect(ask('holds')).toBe('blocked')
+    expect(ask('nobody knows')).toBe('blocked')
+    expect(ask('free')).toBeNull()
+    expect(ask('holds', 'claude-code')).toBeNull()
+  })
+
+  it('knows a marked window until its conversation or the window is over', () => {
+    const { mark, holdsMaterials, forgetMaterials, contents } = setup()
+    expect(holdsMaterials(1)).toBe(true)
+    expect(holdsMaterials(2)).toBe(false)
+    for (let n = 0; n < 20; n += 1) {
+      mark(contents)
+      expect(holdsMaterials(2)).toBe(true)
+      forgetMaterials(2)
+      expect(holdsMaterials(2)).toBe(false)
+    }
+    expect(contents.listenerCount('destroyed')).toBe(1)
+    mark(contents)
+    contents.emit('destroyed')
+    expect(holdsMaterials(2)).toBe(false)
   })
 })

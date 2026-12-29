@@ -141,6 +141,7 @@ export const hwpdocument_equalizeTableCellSizesByPath: (a: number, b: number, c:
 export const hwpdocument_eraseControlCodes: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const hwpdocument_evaluateTableFormula: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
 export const hwpdocument_evaluateTableFormulaEx: (a: number, b: number, c: number) => [number, number, number, number];
+export const hwpdocument_exportClipboardDocument: (a: number) => [number, number, number, number];
 export const hwpdocument_exportControlHtml: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const hwpdocument_exportHml: (a: number) => [number, number, number, number];
 export const hwpdocument_exportHwp: (a: number) => [number, number, number, number];

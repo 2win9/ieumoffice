@@ -285,12 +285,15 @@ export {
 } from './live-split'
 export {
   ColorPicker,
+  ColorPickerThemeContext,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
   type ColorPickerProps,
   type ColorPickerStrings,
   type ColorSwatch,
+  type ThemeColorPick,
+  type ThemePaletteCell,
   canPickScreenColor,
   pickScreenColor,
 } from './color-picker'
@@ -657,8 +660,11 @@ export {
   memoryLinesOf,
   panelProjectSkill,
   projectSystemPrompt,
+  proposalIdOf,
   windowProjectFolderBridge,
 } from './project-skill'
+export { ruleIdOf } from './project-work-tools'
+export type { DocumentRequests, RuleProposals } from './project-work-tools'
 export type {
   CreateProjectRunOptions,
   PanelProjectSkillOptions,
@@ -696,6 +702,7 @@ export type {
   ConsolidateProjectMemoryResult,
   ProjectMemoryBridge,
 } from './project-memory-consolidate'
+export { followAlignMarks, useAlignMarks, type AlignMarksBridge } from './align-marks'
 export { PROJECT_CHAT_STRINGS, projectChatText } from './strings-project-chat'
 export { useProjectPanel } from './use-project-panel'
 export type {
@@ -766,6 +773,7 @@ export {
   type QuestionCardStatus,
   type QuestionCardSubmission,
 } from './AiQuestionCard'
+export { QuestionFields, useQuestionForm, type QuestionForm } from './question-form'
 export {
   AiQuestionReceipt,
   isQuestionToolActivity,

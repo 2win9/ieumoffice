@@ -572,6 +572,19 @@ describe('generateImage', () => {
     })
   })
 
+  it('asks whether the picture provider may get it, before anything goes out', async () => {
+    const rust = makeFakeRust({ toolSettings: geminiOn })
+    const pictureRefusal = vi.fn(async () => 'no Drive files for this one')
+    bind(rust, { pictureRefusal })
+    await refreshMobileAiToolSettings()
+    expect(await getMobileAiTools().generateImage({ prompt: 'x' })).toMatchObject({
+      errorCode: 'unavailable',
+      error: 'no Drive files for this one',
+    })
+    expect(pictureRefusal).toHaveBeenCalledWith('gemini', 'gemini-2.5-flash-image')
+    expect(rust.starts).toEqual([])
+  })
+
   it('makes a picture with Gemini, a catalog model named by the AI', async () => {
     const rust = makeFakeRust({
       toolSettings: geminiOn,

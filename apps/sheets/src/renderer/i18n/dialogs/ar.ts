@@ -559,6 +559,7 @@ export const ar = {
   dlgFrReplaceAll: 'استبدال الكل',
   dlgFrMatches: '{position} من {count}',
   dlgFrNoMatch: 'لم يتم العثور على تطابق',
+  dlgFrSearching: 'جارٍ البحث…',
   dlgFrReplacedAll: 'تم استبدال {count} من التكرارات',
   dlgFrReplaceFailed: 'تعذر استبدال {count}',
   dlgFrResultSheet: 'الورقة',

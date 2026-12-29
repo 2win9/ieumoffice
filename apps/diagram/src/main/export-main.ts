@@ -31,6 +31,7 @@ import {
 } from '@genoffice/electron-utils/print-arranged'
 import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
 import { atomicWriteFile } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { BRIDGE_PREFIX, DRAWIO_ORIGIN } from '../shared/bridge-protocol'
 import { DIAGRAM_CHANNELS } from '../shared/ipc'
 import type {
@@ -316,8 +317,10 @@ export function registerDiagramExportIpc(options: DiagramExportIpcOptions): void
       return { ok: true, canceled: true }
     }
     try {
-      for (const [index, file] of files.entries())
+      for (const [index, file] of files.entries()) {
         await atomicWriteFile(paths[index]!, asBuffer(file.bytes))
+        noteDocumentMade({ path: paths[index]!, webContentsId: e.sender.id })
+      }
       return { ok: true, paths }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -339,6 +342,7 @@ export function registerDiagramExportIpc(options: DiagramExportIpcOptions): void
         target,
         asBuffer(await renderPdf(pages, String(request.suggestedName ?? ''))),
       )
+      noteDocumentMade({ path: target, webContentsId: e.sender.id })
       return { ok: true, paths: [target] }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }

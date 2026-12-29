@@ -42,7 +42,7 @@ export const nl = {
   splitColsDec: 'Aantal kolommen verlagen',
   splitColsInc: 'Aantal kolommen verhogen',
   splitEqualHeight: 'Rijhoogtes gelijkmatig verdelen',
-  splitMergeFirst: 'Cel samenvoegen vóór splitsen',
+  splitMergeFirst: 'Cellen samenvoegen vóór splitsen',
   splitApply: 'Splitsen',
   menuLabel: 'Acties voor geselecteerde cellen',
   menuMerge: 'Samenvoegen',
