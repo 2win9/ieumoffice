@@ -136,9 +136,10 @@ export async function standing(
   const file = await fileRefusal(path, platform)
   if (file) return file
 
-  if (deps.leftoverCopyOf(path)) return 'recovery'
   // last, and without waiting for anything after it
-  return OPEN_REFUSALS[await deps.openStateOf(path)]
+  const open = OPEN_REFUSALS[await deps.openStateOf(path)]
+  // an editor keeps a copy of what is not saved yet: that is no question to anybody
+  return open ?? (deps.leftoverCopyOf(path) ? 'recovery' : null)
 }
 
 /** What passes by itself: a person, an AI or another program lets go of the document some time */
