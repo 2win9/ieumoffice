@@ -228,6 +228,17 @@ describe('somebody begins to write in a tab just as the app writes the document'
     expect(text()).not.toBe(before.text)
   })
 
+  it.each(kinds)('%s: the records are right after the tab saved as well', async (kind) => {
+    const press = await ready[kind]()
+    const mine = `${text()}\nMine.\n`
+    world.states.set(path, 'clean')
+    const { changes, marks } = await all()
+    begins()
+    await press()
+    saves(mine)
+    expect(await all()).toMatchObject({ text: mine, changes, marks })
+  })
+
   it.each(kinds)('%s did not last when that was saved at once', async (kind) => {
     const press = await ready[kind]()
     const mine = `${text()}\nMine.\n`
