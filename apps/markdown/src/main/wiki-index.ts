@@ -84,7 +84,9 @@ export function extractWikiTargets(text: string): string[] {
   return out
 }
 
-const WIKI_TARGET_RE = /!?\[\[([^[|\n]+?)(?:\|[^[|\n]*)?\]\]/g
+// Match the editor's WIKI_LINK_RE after an even number of backslashes.
+// Embedded links share the same opening brackets and target syntax.
+const WIKI_TARGET_RE = /(?<!\\)(?:\\\\)*\[\[([^[\]|\n]+?)(?:\|[^[\]\n]+)?\]\]/g
 
 /**
  * `#tag` as Obsidian reads it: `#` followed by a letter (any script), then
@@ -93,7 +95,7 @@ const WIKI_TARGET_RE = /!?\[\[([^[|\n]+?)(?:\|[^[|\n]*)?\]\]/g
  * extractWikiTargets uses — and not the fragment of a link destination or a
  * URL (`[x](#heading)`, `https://a.b/#top`), which are anchors, not tags.
  */
-const TAG_RE = /(^|[^\w#/])#(\p{L}[\p{L}\p{N}/_-]*)/gu
+const TAG_RE = /(^|[^\p{L}\p{N}\p{M}_#/])#(\p{L}[\p{L}\p{N}\p{M}/_-]*)/gu
 
 export function extractTags(text: string): string[] {
   const out: string[] = []
@@ -119,6 +121,7 @@ export function extractTags(text: string): string[] {
       .replace(/\]\([^)\n]*\)/g, ']')
       .replace(/<[a-z][a-z0-9+.-]*:[^>\s]*>/gi, ' ')
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ')
+      .replace(WIKI_TARGET_RE, ' ')
     for (const match of clean.matchAll(TAG_RE)) {
       const tag = match[2]!
       if (!seen.has(tag)) {

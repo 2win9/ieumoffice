@@ -1,3 +1,4 @@
+import { wikiEscapedAt } from './wikiEscape'
 import { Mark, Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { Selection } from '@tiptap/pm/state'
@@ -33,7 +34,7 @@ export const WIKI_LINK_RE = /^\[\[([^[\]|\n]+?)(?:\|([^[\]\n]+))?\]\]/
 export function wikilinkStart(src: string): number {
   for (let i = 0; i < src.length - 1; i++) {
     if (src[i] !== '[' || src[i + 1] !== '[') continue
-    if (i > 0 && src[i - 1] === '\\') continue // `\[` is an escaped literal
+    if (wikiEscapedAt(src, i)) continue
     return i
   }
   return -1
@@ -152,7 +153,9 @@ export function wikiFragmentPosition(doc: PmNode, fragment: string): number | nu
   let found: number | null = null
   doc.descendants((node, pos) => {
     if (found !== null || node.type.name !== 'heading') return
-    if (node.textContent.replace(/\s+/g, ' ').trim().toLowerCase() === want) found = pos + 1
+    const title = node.textContent.replace(/\s+/g, ' ').trim().toLowerCase()
+    // The suggester omits a heading's block marker. Keep full-title links working too.
+    if (title === want || title.replace(/ \^[a-z0-9-]+$/, '') === want) found = pos + 1
   })
   return found
 }
@@ -169,6 +172,7 @@ function blockRefPosition(doc: PmNode, id: string): number | null {
   const lone = new RegExp(`^\\s*\\^${escapeRegex(id)}\\s*$`, 'i')
   doc.descendants((node, pos) => {
     if (found !== null) return false
+    if (node.type.name === 'codeBlock') return false
     if (!node.isTextblock || !re.test(node.textContent)) return true
     const $pos = doc.resolve(pos)
     if (lone.test(node.textContent) && $pos.index() > 0) {

@@ -8,7 +8,7 @@ import type { WikiHeadEntry } from '../shared/ipc'
  * writes an id into another file.
  */
 
-const HEADING_RE = /^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/
+const HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*\r?$/
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
 const TRAILING_ID_RE = /(?:^|\s)\^([A-Za-z0-9-]+)\s*$/
 const LONE_ID_RE = /^\^([A-Za-z0-9-]+)\s*$/
@@ -23,7 +23,7 @@ export const MAX_HEAD_ENTRIES_PER_KIND = 200
  * preview.
  */
 export function parseWikiHeads(raw: string): WikiHeadEntry[] {
-  const lines = raw.split('\n')
+  const lines = raw.replace(/^\uFEFF/, '').split('\n')
   const out: WikiHeadEntry[] = []
   let headings = 0
   let blocks = 0
@@ -31,9 +31,8 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
   // `---` frontmatter opens the file; skip through its closing fence
   let at = 0
   if (lines[0]?.trimEnd() === '---') {
-    at = 1
-    while (at < lines.length && lines[at].trimEnd() !== '---') at++
-    at++
+    const close = lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---')
+    if (close >= 0) at = close + 1
   }
   // the last non-blank line outside fences: a lone marker stands after a
   // blank line (that is Obsidian's layout) and still borrows its block
@@ -70,8 +69,9 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
       // a heading line may carry its own marker; the heading is addressed
       // by its text, the marker is a block id on the heading (a heading is
       // a textblock, and both the resolver and the writer treat it so)
-      const marker = TRAILING_ID_RE.exec(heading[2]!)
-      const text = heading[2]!.replace(/\s*\^[A-Za-z0-9-]+\s*$/, '').trim()
+      const headingText = heading[2]!.replace(/(?:^|[ \t]+)#+[ \t]*$/, '')
+      const marker = TRAILING_ID_RE.exec(headingText)
+      const text = headingText.replace(/\s*\^[A-Za-z0-9-]+\s*$/, '').trim()
       if (text) {
         if (headings < MAX_HEAD_ENTRIES_PER_KIND) {
           out.push({ kind: 'heading', text, level: heading[1]!.length })
@@ -82,7 +82,7 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
             kind: 'block',
             id: marker[1]!,
             // marker.index sits inside the heading text, not the line
-            text: `${heading[1]} ${heading[2]!.slice(0, marker.index).trim()}`.trim(),
+            text: `${heading[1]} ${headingText.slice(0, marker.index).trim()}`.trim(),
           })
           blocks++
         }
