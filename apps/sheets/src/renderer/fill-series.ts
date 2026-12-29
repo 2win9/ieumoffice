@@ -151,7 +151,7 @@ export function fillSeriesLine(
     while (values.length < length) {
       const next = (values[values.length - 1] ?? start) + inferred
       if (openEnded && next === values[values.length - 1]) break
-      if (passesStop(next, stop, inferred >= 0)) break
+      if (!Number.isFinite(next) || passesStop(next, stop, inferred >= 0)) break
       values.push(next)
     }
     return values
