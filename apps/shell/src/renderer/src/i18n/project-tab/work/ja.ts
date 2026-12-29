@@ -93,7 +93,7 @@ export const ja = {
 
   stopGone: '文書がなくなったか、アプリの外で移動されました',
   cannotNow: '今の状態では変更できない文書です',
-  cannotReference: '参考資料なので変更しません',
+  cannotReference: '参考資料に指定した文書なので変更しません',
   cannotTracked:
     '変更履歴の記録がオンか、記録が残っています。変更履歴を整理して、記録をオフにしてください',
   cannotHides: '隠した箇所があるため変更しません',
@@ -103,7 +103,7 @@ export const ja = {
   cannotReadOnly: '読み取り専用です',
   cannotCloud: 'クラウドにだけあるファイルです。一度開くとダウンロードされます',
   cannotDamaged: '壊れていて読み込めません',
-  cannotUnsupported: 'アプリで変更できない形式です',
+  cannotUnsupported: 'AI が変更できない形式です',
   cannotTooLarge: 'ファイルが大きすぎます',
   cannotLinked: '別の場所にあるファイルへのリンクです',
   cannotUnseen: '隠しファイル、または AI に見せないファイルです',

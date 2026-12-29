@@ -95,7 +95,7 @@ export const en = {
 
   stopGone: 'The document is gone or was moved outside the app',
   cannotNow: "This document can't be changed as it is now",
-  cannotReference: 'It is a reference document, and those are not changed',
+  cannotReference: 'It was made a reference document, so it is not changed',
   cannotTracked: 'It has tracked changes. Accept or reject them and turn tracking off first',
   cannotHides: 'Parts of it are hidden, so it is not changed',
   cannotPassword: 'It opens with a password',
@@ -104,7 +104,7 @@ export const en = {
   cannotReadOnly: 'It is read-only',
   cannotCloud: 'It is only in the cloud. Open it once to download it',
   cannotDamaged: "It is damaged and can't be read",
-  cannotUnsupported: "The app can't change this kind of file",
+  cannotUnsupported: "AI can't change this kind of file",
   cannotTooLarge: 'It is too large',
   cannotLinked: 'It is a link to a file kept somewhere else',
   cannotUnseen: 'It is a hidden file, or kept from AI',

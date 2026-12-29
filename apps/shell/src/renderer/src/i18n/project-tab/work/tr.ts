@@ -93,7 +93,7 @@ export const tr = {
 
   stopGone: 'Belge artık yok veya uygulama dışında taşındı',
   cannotNow: 'Bu belge şu anki durumuyla değiştirilemez',
-  cannotReference: 'Bu bir başvuru belgesi, bu yüzden değiştirilmez',
+  cannotReference: 'Başvuru belgesi olarak belirlendiği için değiştirilmez',
   cannotTracked:
     'Değişiklik izleme açık veya izlenen değişiklikler duruyor. Değişiklikleri kabul edin veya reddedin, sonra izlemeyi kapatın',
   cannotHides: 'Gizlenmiş bölümleri var, bu yüzden değiştirilmez',
@@ -103,7 +103,7 @@ export const tr = {
   cannotReadOnly: 'Salt okunur',
   cannotCloud: 'Yalnızca bulutta. İndirmek için bir kez açın',
   cannotDamaged: 'Bozuk olduğu için okunamıyor',
-  cannotUnsupported: 'Uygulama bu tür dosyaları değiştiremez',
+  cannotUnsupported: 'AI bu tür dosyaları değiştiremez',
   cannotTooLarge: 'Çok büyük',
   cannotLinked: 'Başka yerde duran bir dosyanın bağlantısı',
   cannotUnseen: 'Gizli bir dosya veya AI’dan gizlenmiş',

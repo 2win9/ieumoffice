@@ -93,7 +93,7 @@ export const id = {
 
   stopGone: 'Dokumen sudah tidak ada atau dipindahkan di luar aplikasi',
   cannotNow: 'Dokumen ini tidak dapat diubah dalam keadaan sekarang',
-  cannotReference: 'Ini dokumen referensi, jadi tidak diubah',
+  cannotReference: 'Dokumen ini dijadikan dokumen referensi, jadi tidak diubah',
   cannotTracked:
     'Pelacakan perubahan aktif atau masih ada perubahan yang tercatat. Terima atau tolak perubahan itu, lalu matikan pelacakan',
   cannotHides: 'Ada bagian yang disembunyikan, jadi tidak diubah',
@@ -103,7 +103,7 @@ export const id = {
   cannotReadOnly: 'File ini hanya baca',
   cannotCloud: 'File ini hanya ada di cloud. Buka sekali untuk mengunduhnya',
   cannotDamaged: 'File ini rusak dan tidak dapat dibaca',
-  cannotUnsupported: 'Aplikasi tidak dapat mengubah jenis file ini',
+  cannotUnsupported: 'AI tidak dapat mengubah jenis file ini',
   cannotTooLarge: 'File ini terlalu besar',
   cannotLinked: 'Ini tautan ke file yang disimpan di tempat lain',
   cannotUnseen: 'Ini file tersembunyi, atau disembunyikan dari AI',

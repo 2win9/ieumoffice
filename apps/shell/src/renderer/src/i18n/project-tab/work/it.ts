@@ -99,7 +99,7 @@ export const it = {
 
   stopGone: 'Il documento non c’è più o è stato spostato fuori dall’app',
   cannotNow: 'Questo documento non si può modificare nello stato attuale',
-  cannotReference: 'È un documento di riferimento, e quelli non vengono modificati',
+  cannotReference: 'È stato scelto come documento di riferimento, quindi non viene modificato',
   cannotTracked:
     'Il rilevamento delle modifiche è attivo o restano revisioni. Accettale o rifiutale, poi disattiva il rilevamento',
   cannotHides: 'Contiene parti nascoste, quindi non viene modificato',
@@ -109,7 +109,7 @@ export const it = {
   cannotReadOnly: 'È di sola lettura',
   cannotCloud: 'È solo nel cloud. Aprilo una volta per scaricarlo',
   cannotDamaged: 'È danneggiato e non si può leggere',
-  cannotUnsupported: 'L’app non può modificare questo tipo di file',
+  cannotUnsupported: 'L’IA non può modificare questo tipo di file',
   cannotTooLarge: 'È troppo grande',
   cannotLinked: 'È un collegamento a un file che si trova altrove',
   cannotUnseen: 'È un file nascosto, oppure nascosto all’IA',

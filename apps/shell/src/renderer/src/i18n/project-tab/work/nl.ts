@@ -97,7 +97,7 @@ export const nl = {
 
   stopGone: 'Het document is er niet meer of is buiten de app verplaatst',
   cannotNow: 'Dit document kan in de huidige staat niet worden gewijzigd',
-  cannotReference: 'Het is een referentiedocument en die worden niet gewijzigd',
+  cannotReference: 'Het is tot referentiedocument gemaakt en wordt daarom niet gewijzigd',
   cannotTracked:
     'Wijzigingen bijhouden staat aan of er staan nog bijgehouden wijzigingen in. Accepteer of weiger ze en zet het bijhouden uit',
   cannotHides: 'Er zijn delen verborgen, dus het wordt niet gewijzigd',
@@ -107,7 +107,7 @@ export const nl = {
   cannotReadOnly: 'Het is alleen-lezen',
   cannotCloud: 'Het staat alleen in de cloud. Open het één keer om het te downloaden',
   cannotDamaged: 'Het is beschadigd en kan niet worden gelezen',
-  cannotUnsupported: 'De app kan dit soort bestand niet wijzigen',
+  cannotUnsupported: 'AI kan dit soort bestand niet wijzigen',
   cannotTooLarge: 'Het is te groot',
   cannotLinked: 'Het is een koppeling naar een bestand op een andere plaats',
   cannotUnseen: 'Het is een verborgen bestand, of verborgen voor AI',

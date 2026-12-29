@@ -56,7 +56,7 @@ export const zhTW = {
   leftPlaces: '{count} 處未寫入',
   madeCopied: '由 {name} 複製修改而成',
 
-  referenceLead: '統一內容和 AI 都不會修改它們。',
+  referenceLead: '統一內容時不會修改它們。只有你在計畫中按「開始」後，AI 才會修改。',
   sourceChanged: '{name} 在那之後有變更',
   sourcesChanged: '{count} 份資料在那之後有變更',
   keepAsIs: '保持原樣',

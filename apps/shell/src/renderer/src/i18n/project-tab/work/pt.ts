@@ -97,7 +97,7 @@ export const pt = {
 
   stopGone: 'O documento não existe mais ou foi movido fora do aplicativo',
   cannotNow: 'Este documento não pode ser alterado no estado atual',
-  cannotReference: 'É um documento de referência, e esses não são alterados',
+  cannotReference: 'Ele foi definido como documento de referência, por isso não é alterado',
   cannotTracked:
     'O controle de alterações está ativado ou ainda há alterações registradas. Aceite ou rejeite as alterações e desative o controle',
   cannotHides: 'Ele tem partes ocultas, então não é alterado',
@@ -107,7 +107,7 @@ export const pt = {
   cannotReadOnly: 'Ele é somente leitura',
   cannotCloud: 'Ele está só na nuvem. Abra uma vez para baixá-lo',
   cannotDamaged: 'Ele está danificado e não pode ser lido',
-  cannotUnsupported: 'O aplicativo não consegue alterar este tipo de arquivo',
+  cannotUnsupported: 'A IA não consegue alterar este tipo de arquivo',
   cannotTooLarge: 'Ele é grande demais',
   cannotLinked: 'É um link para um arquivo guardado em outro lugar',
   cannotUnseen: 'É um arquivo oculto ou que a IA não deve ver',

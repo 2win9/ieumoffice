@@ -94,7 +94,7 @@ export const ko = {
 
   stopGone: '문서가 없어졌거나 앱 밖에서 옮겨졌습니다',
   cannotNow: '지금 상태로는 고칠 수 없는 문서입니다',
-  cannotReference: '참고 자료라 고치지 않습니다',
+  cannotReference: '참고 자료로 정한 문서라 고치지 않습니다',
   cannotTracked:
     '변경 내용 추적이 켜져 있거나 기록이 남아 있습니다. 변경 내용을 정리하고 추적을 꺼 주세요',
   cannotHides: '가린 곳이 있어 고치지 않습니다',
@@ -104,7 +104,7 @@ export const ko = {
   cannotReadOnly: '읽기 전용 파일입니다',
   cannotCloud: '클라우드에만 있는 파일입니다. 한 번 열면 내려받습니다',
   cannotDamaged: '파일이 깨져 읽을 수 없습니다',
-  cannotUnsupported: '앱이 고치지 못하는 형식입니다',
+  cannotUnsupported: 'AI가 고칠 수 없는 형식입니다',
   cannotTooLarge: '파일이 너무 큽니다',
   cannotLinked: '다른 곳에 있는 파일로 이어지는 링크입니다',
   cannotUnseen: '숨김 파일이거나 AI가 보지 않는 파일입니다',

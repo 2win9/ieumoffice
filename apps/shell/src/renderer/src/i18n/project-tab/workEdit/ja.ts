@@ -57,7 +57,7 @@ export const ja = {
   leftPlaces: '入れなかった箇所 {count}',
   madeCopied: '{name} をコピーして作成',
 
-  referenceLead: 'そろえるときも AI の作業でも変更しません。',
+  referenceLead: 'そろえるときは変更しません。AI は、計画で「開始」を押したときだけ変更します。',
   sourceChanged: '{name} がそのあとで変わりました',
   sourcesChanged: '資料 {count} 件がそのあとで変わりました',
   keepAsIs: 'そのままにする',

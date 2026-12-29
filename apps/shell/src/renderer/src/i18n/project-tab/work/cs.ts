@@ -102,7 +102,7 @@ export const cs = {
 
   stopGone: 'Dokument už neexistuje nebo byl přesunut mimo aplikaci',
   cannotNow: 'Tento dokument nelze v současném stavu změnit',
-  cannotReference: 'Je to referenční dokument a ty se nemění',
+  cannotReference: 'Dokument je označený jako referenční, proto se nemění',
   cannotTracked:
     'Sledování změn je zapnuté nebo v něm zůstaly sledované změny. Přijměte je nebo odmítněte a sledování vypněte',
   cannotHides: 'Obsahuje skryté části, proto se nezmění',
@@ -112,7 +112,7 @@ export const cs = {
   cannotReadOnly: 'Je jen pro čtení',
   cannotCloud: 'Je jen v cloudu. Jednou ho otevřete a stáhne se',
   cannotDamaged: 'Je poškozený a nelze ho přečíst',
-  cannotUnsupported: 'Tento typ souboru aplikace neumí měnit',
+  cannotUnsupported: 'Tento typ souboru AI neumí měnit',
   cannotTooLarge: 'Je příliš velký',
   cannotLinked: 'Je to odkaz na soubor uložený jinde',
   cannotUnseen: 'Je to skrytý soubor nebo soubor skrytý před AI',

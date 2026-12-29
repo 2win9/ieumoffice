@@ -69,7 +69,8 @@ export const de = {
   leftPlaces: '{count, plural, one {# Stelle nicht eingefügt} other {# Stellen nicht eingefügt}}',
   madeCopied: 'Erstellt aus einer Kopie von {name}',
 
-  referenceLead: 'Weder beim Angleichen noch von der KI werden sie geändert.',
+  referenceLead:
+    'Beim Angleichen werden sie nie geändert. Die KI ändert sie erst, wenn Sie in einem Plan auf [Starten] klicken.',
   sourceChanged: '{name} hat sich seitdem geändert',
   sourcesChanged:
     '{count, plural, one {# Quelle hat} other {# Quellen haben}} sich seitdem geändert',

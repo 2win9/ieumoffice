@@ -92,7 +92,7 @@ export const zhTW = {
 
   stopGone: '文件已不存在，或在應用程式之外被移動',
   cannotNow: '這份文件在目前狀態下無法修改',
-  cannotReference: '它是參考資料，不會修改',
+  cannotReference: '它已被設為參考資料，因此不會修改',
   cannotTracked: '追蹤修訂已開啟，或仍留有修訂。請先接受或拒絕修訂，並關閉追蹤修訂',
   cannotHides: '其中有隱藏的部分，因此不會修改',
   cannotPassword: '開啟它需要密碼',
@@ -101,7 +101,7 @@ export const zhTW = {
   cannotReadOnly: '檔案是唯讀的',
   cannotCloud: '檔案只在雲端。開啟一次即可下載',
   cannotDamaged: '檔案已損毀，無法讀取',
-  cannotUnsupported: '應用程式無法修改這種格式',
+  cannotUnsupported: 'AI 無法修改這種格式',
   cannotTooLarge: '檔案太大',
   cannotLinked: '這是指向別處檔案的連結',
   cannotUnseen: '它是隱藏檔案，或是不讓 AI 看到的檔案',

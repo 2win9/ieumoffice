@@ -60,7 +60,8 @@ export const hi = {
   leftPlaces: '{count, plural, one {# जगह नहीं डाली गई} other {# जगहें नहीं डाली गईं}}',
   madeCopied: '{name} की प्रति से बना',
 
-  referenceLead: 'अपडेट और AI इन्हें कभी नहीं बदलते।',
+  referenceLead:
+    'अपडेट करते समय ये कभी नहीं बदलते। AI इन्हें तभी बदलता है जब आप किसी योजना में “शुरू करें” दबाते हैं।',
   sourceChanged: '{name} इसके बाद बदल गया है',
   sourcesChanged:
     '{count, plural, one {# स्रोत इसके बाद बदल गया है} other {# स्रोत इसके बाद बदल गए हैं}}',

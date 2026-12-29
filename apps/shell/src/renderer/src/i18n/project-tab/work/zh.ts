@@ -92,7 +92,7 @@ export const zh = {
 
   stopGone: '文档已不存在，或在应用之外被移动',
   cannotNow: '这个文档在当前状态下无法修改',
-  cannotReference: '它是参考资料，不会修改',
+  cannotReference: '它已被设为参考资料，因此不会修改',
   cannotTracked: '修订功能已开启，或仍留有修订。请先接受或拒绝修订，并关闭修订功能',
   cannotHides: '其中有隐藏的部分，因此不会修改',
   cannotPassword: '打开它需要密码',
@@ -101,7 +101,7 @@ export const zh = {
   cannotReadOnly: '文件是只读的',
   cannotCloud: '文件只在云端。打开一次即可下载',
   cannotDamaged: '文件已损坏，无法读取',
-  cannotUnsupported: '应用无法修改这种格式',
+  cannotUnsupported: 'AI 无法修改这种格式',
   cannotTooLarge: '文件太大',
   cannotLinked: '这是指向别处文件的链接',
   cannotUnseen: '它是隐藏文件，或是不让 AI 看到的文件',

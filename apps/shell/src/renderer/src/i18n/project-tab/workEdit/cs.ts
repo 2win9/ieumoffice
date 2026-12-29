@@ -59,7 +59,7 @@ export const cs = {
   leftPlaces: 'Nevložená místa: {count}',
   madeCopied: 'Vytvořeno z kopie souboru {name}',
 
-  referenceLead: 'Sjednocení ani AI je nikdy nemění.',
+  referenceLead: 'Sjednocení je nikdy nemění. AI je změní, až když v plánu stisknete [Spustit].',
   sourceChanged: 'Soubor {name} se od té doby změnil',
   sourcesChanged: 'Podklady, které se od té doby změnily: {count}',
   keepAsIs: 'Ponechat, jak je',

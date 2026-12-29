@@ -58,7 +58,8 @@ export const ar = {
   leftPlaces: 'مواضع لم تُدرج: {count}',
   madeCopied: 'أُعدّ من نسخة من {name}',
 
-  referenceLead: 'لا يغيّرها التوحيد ولا الذكاء الاصطناعي.',
+  referenceLead:
+    'لا يغيّرها التوحيد أبدًا. ولا يغيّرها الذكاء الاصطناعي إلا بعد أن تضغط «بدء» في خطة.',
   sourceChanged: 'تغيّر {name} بعد ذلك',
   sourcesChanged: 'المواد التي تغيّرت بعد ذلك: {count}',
   keepAsIs: 'تركه كما هو',

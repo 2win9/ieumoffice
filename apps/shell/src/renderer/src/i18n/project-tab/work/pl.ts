@@ -99,7 +99,7 @@ export const pl = {
 
   stopGone: 'Dokumentu już nie ma albo przeniesiono go poza aplikacją',
   cannotNow: 'Tego dokumentu nie można zmienić w obecnym stanie',
-  cannotReference: 'To materiał źródłowy, a takich się nie zmienia',
+  cannotReference: 'Dokument oznaczono jako materiał źródłowy, więc nie jest zmieniany',
   cannotTracked:
     'Śledzenie zmian jest włączone albo zostały śledzone zmiany. Zaakceptuj je lub odrzuć, a potem wyłącz śledzenie',
   cannotHides: 'Ma ukryte fragmenty, więc nie zostanie zmieniony',
@@ -109,7 +109,7 @@ export const pl = {
   cannotReadOnly: 'Plik jest tylko do odczytu',
   cannotCloud: 'Plik jest tylko w chmurze. Otwórz go raz, aby go pobrać',
   cannotDamaged: 'Plik jest uszkodzony i nie da się go odczytać',
-  cannotUnsupported: 'Aplikacja nie potrafi zmieniać plików tego typu',
+  cannotUnsupported: 'AI nie potrafi zmieniać plików tego typu',
   cannotTooLarge: 'Plik jest za duży',
   cannotLinked: 'To łącze do pliku w innym miejscu',
   cannotUnseen: 'To plik ukryty albo ukryty przed AI',

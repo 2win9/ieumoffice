@@ -94,7 +94,7 @@ export const vi = {
 
   stopGone: 'Tài liệu không còn hoặc đã được chuyển đi bên ngoài ứng dụng',
   cannotNow: 'Tài liệu này không sửa được trong tình trạng hiện tại',
-  cannotReference: 'Đây là tài liệu tham khảo nên không được sửa',
+  cannotReference: 'Tài liệu này được đặt làm tài liệu tham khảo nên không được sửa',
   cannotTracked:
     'Đang bật theo dõi thay đổi hoặc còn thay đổi chưa xử lý. Hãy chấp nhận hoặc từ chối các thay đổi rồi tắt theo dõi',
   cannotHides: 'Có phần bị ẩn nên không được sửa',
@@ -104,7 +104,7 @@ export const vi = {
   cannotReadOnly: 'Tệp ở chế độ chỉ đọc',
   cannotCloud: 'Tệp chỉ có trên đám mây. Hãy mở một lần để tải xuống',
   cannotDamaged: 'Tệp bị hỏng và không đọc được',
-  cannotUnsupported: 'Ứng dụng không sửa được loại tệp này',
+  cannotUnsupported: 'AI không sửa được loại tệp này',
   cannotTooLarge: 'Tệp quá lớn',
   cannotLinked: 'Đây là liên kết đến một tệp nằm ở nơi khác',
   cannotUnseen: 'Đây là tệp ẩn, hoặc được ẩn khỏi AI',

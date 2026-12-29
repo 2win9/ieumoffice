@@ -96,7 +96,7 @@ export const ms = {
 
   stopGone: 'Dokumen sudah tiada atau dipindahkan di luar aplikasi',
   cannotNow: 'Dokumen ini tidak dapat diubah dalam keadaan sekarang',
-  cannotReference: 'Ini dokumen rujukan, jadi tidak diubah',
+  cannotReference: 'Dokumen ini dijadikan dokumen rujukan, jadi tidak diubah',
   cannotTracked:
     'Penjejakan perubahan dihidupkan atau masih ada perubahan yang direkodkan. Terima atau tolak perubahan itu, kemudian matikan penjejakan',
   cannotHides: 'Ada bahagian yang disembunyikan, jadi tidak diubah',
@@ -106,7 +106,7 @@ export const ms = {
   cannotReadOnly: 'Fail ini baca sahaja',
   cannotCloud: 'Fail ini hanya ada dalam awan. Buka sekali untuk memuat turunnya',
   cannotDamaged: 'Fail ini rosak dan tidak dapat dibaca',
-  cannotUnsupported: 'Aplikasi tidak dapat mengubah jenis fail ini',
+  cannotUnsupported: 'AI tidak dapat mengubah jenis fail ini',
   cannotTooLarge: 'Fail ini terlalu besar',
   cannotLinked: 'Ini pautan ke fail yang disimpan di tempat lain',
   cannotUnseen: 'Ini fail tersembunyi, atau disembunyikan daripada AI',

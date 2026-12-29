@@ -63,7 +63,8 @@ export const pt = {
   leftPlaces: '{count, plural, one {# lugar não incluído} other {# lugares não incluídos}}',
   madeCopied: 'Feito a partir de uma cópia de {name}',
 
-  referenceLead: 'Nem a uniformização nem a IA os alteram.',
+  referenceLead:
+    'A uniformização nunca os altera. A IA só os altera depois que você clica em [Começar] em um plano.',
   sourceChanged: '{name} mudou depois disso',
   sourcesChanged: '{count, plural, one {# fonte mudou} other {# fontes mudaram}} depois disso',
   keepAsIs: 'Deixar como está',

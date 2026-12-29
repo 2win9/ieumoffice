@@ -100,7 +100,7 @@ export const de = {
 
   stopGone: 'Das Dokument ist nicht mehr da oder wurde außerhalb der App verschoben',
   cannotNow: 'Dieses Dokument lässt sich in seinem jetzigen Zustand nicht ändern',
-  cannotReference: 'Es ist ein Referenzdokument, und die werden nicht geändert',
+  cannotReference: 'Es wurde als Referenzdokument festgelegt und wird deshalb nicht geändert',
   cannotTracked:
     'Es enthält nachverfolgte Änderungen, oder die Nachverfolgung ist an. Nehmen Sie die Änderungen an oder lehnen Sie sie ab und schalten Sie die Nachverfolgung aus',
   cannotHides: 'Es enthält verborgene Stellen und wird deshalb nicht geändert',
@@ -110,7 +110,7 @@ export const de = {
   cannotReadOnly: 'Es ist schreibgeschützt',
   cannotCloud: 'Es liegt nur in der Cloud. Öffnen Sie es einmal, um es herunterzuladen',
   cannotDamaged: 'Es ist beschädigt und kann nicht gelesen werden',
-  cannotUnsupported: 'Die App kann diese Art von Datei nicht ändern',
+  cannotUnsupported: 'Die KI kann diese Art von Datei nicht ändern',
   cannotTooLarge: 'Es ist zu groß',
   cannotLinked: 'Es ist eine Verknüpfung zu einer Datei an einem anderen Ort',
   cannotUnseen: 'Es ist eine versteckte oder vor der KI verborgene Datei',

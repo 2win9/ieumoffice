@@ -98,7 +98,7 @@ export const fr = {
 
   stopGone: 'Le document n’existe plus ou a été déplacé hors de l’application',
   cannotNow: 'Ce document ne peut pas être modifié dans son état actuel',
-  cannotReference: 'C’est un document de référence : il n’est pas modifié',
+  cannotReference: 'Il a été désigné comme document de référence : il n’est pas modifié',
   cannotTracked:
     'Le suivi des modifications est actif ou des modifications suivies restent. Acceptez-les ou refusez-les, puis désactivez le suivi',
   cannotHides: 'Des passages sont masqués : il n’est pas modifié',
@@ -108,7 +108,7 @@ export const fr = {
   cannotReadOnly: 'Il est en lecture seule',
   cannotCloud: 'Il se trouve uniquement dans le cloud. Ouvrez-le une fois pour le télécharger',
   cannotDamaged: 'Il est endommagé et ne peut pas être lu',
-  cannotUnsupported: 'L’application ne peut pas modifier ce type de fichier',
+  cannotUnsupported: 'L’IA ne peut pas modifier ce type de fichier',
   cannotTooLarge: 'Il est trop volumineux',
   cannotLinked: 'C’est un lien vers un fichier situé ailleurs',
   cannotUnseen: 'C’est un fichier caché ou masqué à l’IA',

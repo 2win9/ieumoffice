@@ -60,7 +60,7 @@ export const he = {
     '{count, plural, one {מקום אחד לא הוכנס} two {שני מקומות לא הוכנסו} other {# מקומות לא הוכנסו}}',
   madeCopied: 'הוכן מעותק של {name}',
 
-  referenceLead: 'לא העדכון ולא ה-AI משנים אותם.',
+  referenceLead: 'העדכון לעולם לא משנה אותם. ה-AI משנה אותם רק אחרי שלוחצים על ״התחלה״ בתוכנית.',
   sourceChanged: 'הקובץ {name} השתנה מאז',
   sourcesChanged:
     '{count, plural, one {מקור אחד השתנה} two {שני מקורות השתנו} other {# מקורות השתנו}} מאז',

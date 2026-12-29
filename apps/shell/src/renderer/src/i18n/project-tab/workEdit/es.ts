@@ -62,7 +62,8 @@ export const es = {
   leftPlaces: '{count, plural, one {# lugar sin poner} other {# lugares sin poner}}',
   madeCopied: 'Hecho a partir de una copia de {name}',
 
-  referenceLead: 'Ni al unificar ni con la IA se modifican.',
+  referenceLead:
+    'Al unificar, nunca se modifican. La IA solo los modifica cuando pulsas [Empezar] en un plan.',
   sourceChanged: '{name} cambió después',
   sourcesChanged: '{count, plural, one {# fuente cambió} other {# fuentes cambiaron}} después',
   keepAsIs: 'Dejar como está',
