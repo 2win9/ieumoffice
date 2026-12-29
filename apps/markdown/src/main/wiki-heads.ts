@@ -23,7 +23,7 @@ export const MAX_HEAD_ENTRIES_PER_KIND = 200
  * preview.
  */
 export function parseWikiHeads(raw: string): WikiHeadEntry[] {
-  const lines = raw.split('\n')
+  const lines = raw.replace(/^\uFEFF/, '').split('\n')
   const out: WikiHeadEntry[] = []
   let headings = 0
   let blocks = 0
@@ -31,9 +31,8 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
   // `---` frontmatter opens the file; skip through its closing fence
   let at = 0
   if (lines[0]?.trimEnd() === '---') {
-    at = 1
-    while (at < lines.length && lines[at].trimEnd() !== '---') at++
-    at++
+    const close = lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---')
+    if (close >= 0) at = close + 1
   }
   // the last non-blank line outside fences: a lone marker stands after a
   // blank line (that is Obsidian's layout) and still borrows its block
