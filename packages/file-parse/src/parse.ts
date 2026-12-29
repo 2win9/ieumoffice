@@ -18,6 +18,7 @@ import { voiceNoteToText } from './voicenote'
 import { whiteboardToText } from './whiteboard'
 import { readZipTextParts } from './zip-text-parts'
 import { decodeCsvBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { decodeHtmlBytes } from './html-charset'
 import { redactHtmlSource } from './html-redaction'
 import { redactMarkdownSource } from './markdown-redaction'
 import { getInteractiveParseSidecar, SidecarInfraError } from './sidecar-client'
@@ -332,8 +333,13 @@ export async function parseFileToText(
           error: `Content mismatch: .${ext} file looks like binary data (a NUL byte with no UTF-16 byte order mark)`,
         }
       }
-      const text = ext === 'csv' || ext === 'tsv' ? decodeCsvBuffer(bytes) : decodeTextBytes(bytes)
-      // decodeTextBytes only returns null for a BOM-declared UTF-32 file, already ruled out above
+      const text =
+        ext === 'csv' || ext === 'tsv'
+          ? decodeCsvBuffer(bytes)
+          : ext === 'html' || ext === 'htm'
+            ? decodeHtmlBytes(bytes)
+            : decodeTextBytes(bytes)
+      // null only for a BOM-declared UTF-32 file, already ruled out above
       if (text === null) {
         return {
           ok: false,
