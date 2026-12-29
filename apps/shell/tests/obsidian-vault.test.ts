@@ -384,7 +384,7 @@ describe('7 Obsidian tools & multi-vault rules', () => {
   })
 
   it('follows wikilinks and image embeds whose pipe is escaped for a table', async () => {
-    await writeFile(join(vaultA, 'plan.png'), Buffer.from('89504e470d0a1a0a0000', 'hex'))
+    await writeFile(join(vaultA, 'plan.png'), Buffer.from('89504e470d0a1a0a0000000d', 'hex'))
     await writeFile(
       join(vaultA, 'Table.md'),
       '| Note | Picture |\n| --- | --- |\n| [[Projects/Alpha\\|Alpha]] | ![[plan.png\\|100]] |\n',
