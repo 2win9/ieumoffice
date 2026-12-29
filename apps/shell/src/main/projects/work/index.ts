@@ -86,7 +86,7 @@ export interface ProjectWorkDeps {
   /** Tabs that show a document now, without windows of their own */
   openTabs(): readonly OpenTab[]
   /** Shows the changed places of a document in the project's tab */
-  showChanges(projectId: ProjectId, id: string, path: string): void
+  showChanges(projectId: ProjectId, path: string): void
   /** The lines above the open documents are other ones now */
   noticesChanged(): void
   /** A file that is a copy of one in Google Drive */

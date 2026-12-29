@@ -81,6 +81,8 @@ export interface ShellWorkDeps {
   track(contents: WebContents): void
   send(target: number, channel: string, payload: unknown): boolean
   quitIsOff(): void
+  /** shows the changed places of a document (folder-relative) in the project's tab */
+  showChanges(projectId: ProjectId, path: string): void
   /** the lines above the open documents are other ones now */
   noticesChanged(): void
   language(): Lang
@@ -217,7 +219,7 @@ export class ShellProjectWork {
       reviser: deps.reviser(),
       sourceReader: createSourceReader({ index: deps.index }),
       openTabs: () => this.openTabs(),
-      showChanges: (projectId, id) => this.ipc?.show(projectId, 'documents', id),
+      showChanges: deps.showChanges,
       noticesChanged: deps.noticesChanged,
       memory: () => ({ freeMB: freeMemoryMB(), totalMB: totalmem() / MB }),
       language: deps.language,

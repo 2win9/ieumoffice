@@ -8088,6 +8088,8 @@ const projectWork: ShellProjectWork = new ShellProjectWork({
   track: trackProjectContents,
   send: sendToContents,
   quitIsOff: () => resetSheetsShuttingDown(),
+  showChanges: (projectId, path) =>
+    void projectWorkspace.open(projectId, { view: 'changes', path }),
   noticesChanged: () => projectBundles.saveNotices.update(),
   language: () => currentLang(),
 })

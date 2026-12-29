@@ -59,6 +59,15 @@ const revert = () => page.row('way:revert')
 const undo = () => page.row('way:undoRevert')
 
 describe('the changed places of a document', () => {
+  it('opens from the line above the document itself', async () => {
+    page.bundle.changes.mockResolvedValue(twice())
+    await page.show()
+    act(() => page.bundle.showView({ view: 'changes', path: document_.path }))
+    await page.settle()
+    expect(page.bundle.changes).toHaveBeenCalledWith(document_)
+    expect(page.title()).toBe('Changed places in plan.hwp: 3')
+  })
+
   it('shows every alignment, the newest first, each place before and after', async () => {
     await open(twice())
     expect(page.bundle.changes).toHaveBeenCalledWith(document_)

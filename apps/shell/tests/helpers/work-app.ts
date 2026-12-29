@@ -194,7 +194,7 @@ export class WorkApp extends ServiceWorld {
         },
       },
       openTabs: () => this.tabs,
-      showChanges: (_id, _job, path) => void this.shownChanges.push(path),
+      showChanges: (_id, path) => void this.shownChanges.push(path),
       noticesChanged: () => {},
       memory: () => ({ freeMB: 20_000, totalMB: 32_000 }),
       language: () => this.language,

@@ -19,7 +19,7 @@ export interface NoticesDeps {
   tabs(): readonly OpenTab[]
   stop(projectId: ProjectId, id: string): Promise<void>
   /** Shows the changed places of the document in the project's tab */
-  check(projectId: ProjectId, id: string, path: string): void
+  check(projectId: ProjectId, path: string): void
 }
 
 type Phase = AiNotice['ai']
@@ -106,7 +106,7 @@ export class WorkNotices {
     else this.closed.add(keyOf(tabId, id, view.ai))
     this.update()
     if (answer === 'stop') await this.deps.stop(projectId, id)
-    if (answer === 'check') this.deps.check(projectId, id, path)
+    if (answer === 'check') this.deps.check(projectId, path)
     return true
   }
 

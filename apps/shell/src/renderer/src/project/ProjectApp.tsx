@@ -188,7 +188,10 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
   useEffect(
     () =>
       window.projectBundleApi?.onShowView((event) => {
-        if (event.projectId === project.id) show({ kind: event.view })
+        if (event.projectId !== project.id) return
+        show(
+          event.view === 'changes' ? { kind: 'changes', path: event.path } : { kind: event.view },
+        )
       }),
     [project.id, show],
   )
