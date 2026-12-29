@@ -80,6 +80,18 @@ describe.skipIf(!existsSync(chromium.executablePath()))('Fingers on the phone sh
     await tap([x + beside[0], y + beside[1]])
     await page.waitForTimeout(150)
   }
+  /** Holds a finger still until the menu is there, then lifts it. */
+  const hold = async ([x, y]: Point, thenTo: readonly Point[] = []) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await page.waitForTimeout(650)
+    for (const [toX, toY] of thenTo) {
+      const point = { x: toX, y: toY }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] })
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(200)
+  }
+  const menu = () => on((taps) => taps.menu())
   const editing = () => on((taps) => taps.editing())
   const selected = () => on((taps) => taps.selected())
 
@@ -128,6 +140,112 @@ describe.skipIf(!existsSync(chromium.executablePath()))('Fingers on the phone sh
     await tap(await at(7, 4, 0.02, 0.1))
     await page.waitForTimeout(100)
     expect((await selected()).a1).toBe('C4:D7')
+  })
+
+  it.each([
+    ['in the middle', 6, 3, 0.5, 0.5, 'D7'],
+    ['at its left end', 6, 3, 0.2, 0.5, 'D7'],
+    ['of a column narrower than its handles', 6, 1, 0.5, 0.5, 'B7'],
+  ])('opens the menu of the selected cell held %s', async (_n, row, column, across, down, cell) => {
+    await tap(await at(row, column))
+    await page.waitForTimeout(400)
+    await hold(await at(row, column, across, down))
+    expect(await menu()).toEqual({ cell, selected: cell })
+    expect(await selected()).toEqual({ a1: cell, framed: true })
+  })
+
+  it('opens the menu of the cell held next to the selected one', async () => {
+    await tap(await at(6, 3))
+    await page.waitForTimeout(400)
+    await hold(await at(7, 3, 0.7))
+    expect(await menu()).toEqual({ cell: 'D8', selected: 'D8' })
+    expect(await selected()).toEqual({ a1: 'D8', framed: true })
+  })
+
+  it('keeps the range one of whose corner cells is held', async () => {
+    await on((taps) => taps.select('C4:D7'))
+    await hold(await at(6, 3, 0.7))
+    expect(await menu()).toEqual({ cell: 'D7', selected: 'C4:D7' })
+    expect((await selected()).a1).toBe('C4:D7')
+  })
+
+  it('leaves the dot of a handle to dragging, however long it is held first', async () => {
+    await on((taps) => taps.select('C4:D7'))
+    const from = await at(6, 3, 1, 1)
+    await hold(from, [await at(7, 3, 1, 1), await at(8, 3, 1, 1), await at(9, 3, 0.9, 0.5)])
+    expect(await menu()).toBeNull()
+    expect(await on((taps) => taps.dragged())).toEqual([3, 2, 9, 3])
+  })
+
+  describe('pasting where the page may not read the clipboard (Android)', () => {
+    const COPY = 'univer.command.copy'
+    const PASTE = 'univer.command.paste'
+    const run = (id: string) => page.evaluate((name) => window.sheetTaps.command(name), id)
+    const phone = (text: string | null) =>
+      page.evaluate((held) => window.sheetTaps.clipboard(held), text)
+    const values = (a1: string) => page.evaluate((range) => window.sheetTaps.values(range), a1)
+    const select = (a1: string) => page.evaluate((range) => window.sheetTaps.select(range), a1)
+
+    beforeAll(async () => {
+      await page.evaluate(() => {
+        // Android's web view offers the clipboard and refuses to read it
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            write: async () => undefined,
+            writeText: async () => undefined,
+            read: () => Promise.reject(new DOMException('Read permission denied.')),
+            readText: () => Promise.reject(new DOMException('Read permission denied.')),
+          },
+        })
+      })
+    })
+
+    it('says so when there is nothing to paste', async () => {
+      await phone('')
+      const before = await on((taps) => taps.nothing())
+      await select('A40')
+      expect(await run(PASTE)).toBe(false)
+      expect((await on((taps) => taps.nothing())) - before).toBe(1)
+    })
+
+    it('pastes the row that was copied here', async () => {
+      await on((taps) => taps.fill([[1, '교육', 'x']]))
+      await select('A1:C1')
+      expect(await run(COPY)).toBe(true)
+      await phone('1\t교육\tx')
+      await select('A20')
+      expect(await run(PASTE)).toBe(true)
+      expect(await values('A20:C20')).toEqual([[1, '교육', 'x']])
+      expect(await on((taps) => taps.pasteButton())).toBe(false)
+    })
+
+    it('pastes only the values of it', async () => {
+      await select('A22')
+      expect(await run('sheet.command.paste-value')).toBe(true)
+      expect(await values('A22:C22')).toEqual([[1, '교육', 'x']])
+    })
+
+    it('pastes what another app copied since', async () => {
+      await phone('a<b\t2\nc\t&amp;')
+      await select('A24')
+      expect(await run(PASTE)).toBe(true)
+      expect(await values('A24:B25')).toEqual([
+        ['a<b', 2],
+        ['c', '&amp;'],
+      ])
+      await phone('한 칸')
+      await select('A27')
+      expect(await run(PASTE)).toBe(true)
+      expect(await values('A27:B27')).toEqual([['한 칸', null]])
+    })
+
+    it('still has the last copy when the phone will not say what it holds', async () => {
+      await phone(null)
+      await select('A29')
+      expect(await run(PASTE)).toBe(true)
+      expect(await values('A29:C29')).toEqual([[1, '교육', 'x']])
+    })
   })
 
   it('does not open a cell after two swipes from the same place', async () => {
