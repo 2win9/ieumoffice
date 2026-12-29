@@ -24,6 +24,7 @@ const REVISABLE_EXTS: ReadonlySet<string> = new Set([
 ])
 const MARKDOWN: ReadonlySet<string> = new Set(['md', 'markdown'])
 
+export const isRevisable = (ext: string): boolean => REVISABLE_EXTS.has(ext)
 export const isMarkdown = (ext: string): boolean => MARKDOWN.has(ext)
 
 export type NotRevisable = { refused: DocumentRefusal | 'tracked' | 'hides' }

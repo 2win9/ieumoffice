@@ -32,9 +32,11 @@ import type { OpenState } from './projects/bundle/aligner'
 import type { BundleGuide } from './projects/bundle/documents'
 import { registerProjectBundleIpc, type BundleIpcController } from './projects/bundle/ipc'
 import { OnSave, type ShownDocument } from './projects/bundle/on-save'
-import { createBundleReader } from './projects/bundle/reader'
+import { readerOver } from './projects/bundle/reader'
+import { reviserOver } from './projects/bundle/revise/reviser'
 import { createBundleService, type BundleService } from './projects/bundle/service'
 import { STATE_FILE } from './projects/bundle/state'
+import { WorkerPool } from './projects/bundle/worker-pool'
 import bundleWorkerPath from './projects/bundle/worker?modulePath'
 import type { CachedFileLister, CloudOnlyResolver } from './projects/project-files'
 import type { ProjectWindow } from './projects/project-ipc'
@@ -123,10 +125,12 @@ export class ProjectBundles {
     const indexedText = (path: string, { mtimeMs, size }: { mtimeMs: number; size: number }) =>
       deps.index()?.textAsOf(path, mtimeMs, size) ?? null
     const guide = deps.guide()
-    const reader = createBundleReader({ workerPath: bundleWorkerPath, indexedText, log })
+    const threads = new WorkerPool(bundleWorkerPath)
+    const reader = readerOver(threads, { indexedText, log })
     const service = createBundleService({
       guide,
       reader,
+      reviser: reviserOver(threads, { log }),
       dataDir: userData,
       statePath: join(userData, STATE_FILE),
       writeState: writeJsonAtomic,

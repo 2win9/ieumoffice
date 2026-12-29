@@ -10,7 +10,8 @@ import type {
 } from '@genoffice/project-store/bundle-api'
 import { samePath } from '../paths'
 import type { AlignerDeps } from './aligner'
-import type { AlignRun, CopyStore } from './copies'
+import type { StoredRun } from './copy-records'
+import type { CopyStore } from './copies'
 import type { DocumentWriter } from './document-write'
 import { bundlePath, type BundleChange } from './file'
 import type { AlignMarks } from './marks'
@@ -52,7 +53,7 @@ interface Press {
 }
 
 type Rewritten = Extract<RewriteResult, { status: 'ok' }>
-type Written = { made: Rewritten; run: AlignRun } | { why: DocumentRefusal }
+type Written = { made: Rewritten; run: StoredRun } | { why: DocumentRefusal }
 type Left = AlignedDocument['left']
 
 const NOTHING_LEFT: Left = { old: [], check: 0, manual: 0, near: 0 }

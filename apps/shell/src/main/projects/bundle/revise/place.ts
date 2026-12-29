@@ -5,7 +5,7 @@
  */
 import { matchLines, type LineMatch } from './match'
 import type { Step } from './steps'
-import type { LeftChange } from './types'
+import type { Change, LeftChange } from './types'
 import { comparable, rowKey, type OpenDocument } from './view'
 
 export interface Placed {
@@ -42,6 +42,23 @@ export function leftOf(document: OpenDocument, step: Step, line: number): LeftCh
   const isNew = step.kind === 'add' || step.kind === 'add-row'
   const found = step.kind === 'remove-row' && table ? textOfRow(document, rowKey(table)) : view.text
   return { where, now: isNew ? '' : found, wanted: wantedBy(step) }
+}
+
+/** The same step for the line it was left at, whatever that reads now */
+function takeOf(step: Step, { view }: OpenDocument['lines'][number]): Change | undefined {
+  const { at } = view
+  if (view.fixed) return undefined
+  switch (step.kind) {
+    case 'text':
+    case 'fill':
+      return { at, text: step.text }
+    case 'remove':
+      return { remove: at }
+    case 'remove-row':
+      return { removeRow: at }
+    default:
+      return undefined
+  }
 }
 
 class Placing {
@@ -127,7 +144,11 @@ class Placing {
 
   /** With no line that took its place the text of before is told, if it still stands somewhere */
   private left(step: Step, line: number): LeftChange {
-    if (line >= 0) return leftOf(this.now, step, line)
+    if (line >= 0) {
+      const found = leftOf(this.now, step, line)
+      const take = found.now === '' ? undefined : takeOf(step, this.now.lines[line]!)
+      return { ...found, ...(take && { take }) }
+    }
     const left = leftOf(this.was, step, step.line)
     return this.match.isGone(step.line) ? { ...left, now: '' } : left
   }

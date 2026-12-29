@@ -252,6 +252,7 @@ describe('a document the person changed meanwhile', () => {
           where: { area: 'body' },
           now: '점심은 도시락(채식)으로 합니다.',
           wanted: '점심은 뷔페로 합니다.',
+          take: AI[0],
         },
       ],
     })
@@ -303,14 +304,18 @@ describe('a document the person changed meanwhile', () => {
       ['숙박비', ''],
     ])
     expect(made).toHaveLength(2)
-    expect(left).toEqual([{ where: { area: 'table' }, now: '30,000원', wanted: '20,000원' }])
+    // by the number the cell has now
+    const take = { at: 10, text: '20,000원' }
+    expect(left).toEqual([{ where: { area: 'table' }, now: '30,000원', wanted: '20,000원', take }])
   })
 
   it('keeps a row in which they changed anything', async () => {
     const now = table(['항목', '금액'], ['식비', '120,000원'], ['교통비', ''])
     expect(await change(PLAN, [{ removeRow: 5 }], now)).toEqual({
       status: 'nothing',
-      left: [{ where: { area: 'table' }, now: '식비 | 120,000원', wanted: '' }],
+      left: [
+        { where: { area: 'table' }, now: '식비 | 120,000원', wanted: '', take: { removeRow: 5 } },
+      ],
     })
     // a word in an empty cell of it counts, too
     const filled = table(['항목', '금액'], ['식비', '100,000원'], ['교통비', '확인 중'])

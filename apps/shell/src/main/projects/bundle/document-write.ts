@@ -6,8 +6,8 @@ import type { AlignerDeps } from './aligner'
 import { standing, type StandingAsk, type StandingDeps } from './standing'
 
 /**
- * Replacing a document a person may have open, and telling the windows. An alignment, a
- * taking back and its undoing all write through here.
+ * Replacing a document a person may have open, and telling the windows. An alignment, what an
+ * AI changed, a taking back and its undoing all write through here.
  */
 
 export type WriterDeps = StandingDeps &
@@ -22,6 +22,8 @@ export type Replaced =
       why: DocumentRefusal
       /** The file is known to hold what it held; false when nobody could tell */
       untouched: boolean
+      /** The folder takes no new file: waiting for another program would not help */
+      denied?: true
     }
 
 /** What came of opening a written document anew */
@@ -62,6 +64,12 @@ function stampOf(path: string): string | null {
 function failure(error: unknown): DocumentRefusal {
   const code = (error as NodeJS.ErrnoException).code ?? ''
   return code === 'EBUSY' || code === 'EPERM' || code === 'EACCES' ? 'locked' : 'write-failed'
+}
+
+/** The new bytes are written beside the document first: only that opens a file by its name */
+function isDenied(error: unknown): boolean {
+  const { code = '', syscall } = error as NodeJS.ErrnoException
+  return syscall === 'open' && (code === 'EPERM' || code === 'EACCES')
 }
 
 export class DocumentWriter {
@@ -121,7 +129,8 @@ export class DocumentWriter {
       this.deps.log('[bundle] a document could not be written', error)
       const hash = await reader.hashOf(path).catch(() => null)
       if (hash === next.hash) return { written: true }
-      return { written: false, why: failure(error), untouched: hash === was }
+      const denied = isDenied(error) && { denied: true as const }
+      return { written: false, why: failure(error), untouched: hash === was, ...denied }
     }
   }
 

@@ -19,6 +19,7 @@ import type { BundleChange } from './file'
 import { AlignMarks } from './marks'
 import { PreviewStore, type PreviewInput } from './preview'
 import { ChangedDocuments } from './revert'
+import { Revisions, type RevisionDeps } from './revisions'
 import { standing } from './standing'
 import type { BundleDocument, BundleReader } from './types'
 
@@ -26,7 +27,8 @@ import type { BundleDocument, BundleReader } from './types'
  * Shows the places that hold an old value, changes the documents after the person's click,
  * and takes that back (decision 0287).
  *
- * This is the part of the app that changes documents nobody has open. Three rules hold for
+ * With `revisions.ts`, which puts in what an AI was asked to change, this is the part of the app
+ * that changes documents nobody has open. Three rules hold for
  * every write: it is decided inside the write whether the file may be written at all
  * (`standing.ts`), the bytes of before and a record are on disk first (`copies.ts`), and a
  * failure leaves the file as it was (`document-write.ts`).
@@ -103,6 +105,8 @@ export interface Aligner {
     options: { force: boolean },
   ): Promise<RevertResult>
   exportCopy(projectId: ProjectId, relPath: string): Promise<BundleDone>
+  /** What an AI is asked to change in the documents */
+  revisions: Revisions
   /** The document has a password now: nothing of it may stay readable in the copies */
   forgetProtected(path: string): Promise<void>
   /** The unconfirmed changed places of a document, over every project that holds it */
@@ -115,7 +119,7 @@ export interface Aligner {
   cleanUp(): Promise<void>
 }
 
-export function createAligner(deps: AlignerDeps): Aligner {
+export function createAligner(deps: RevisionDeps): Aligner {
   const copies = new CopyStore(deps)
   const writer = new DocumentWriter(deps)
   const marks = new AlignMarks(deps, copies)
@@ -142,6 +146,7 @@ export function createAligner(deps: AlignerDeps): Aligner {
     revert: (projectId, relPath, options) => changed.revert(projectId, relPath, options),
     undoRevert: (projectId, relPath, options) => changed.undoRevert(projectId, relPath, options),
     exportCopy: (projectId, relPath) => changed.exportCopy(projectId, relPath),
+    revisions: new Revisions(deps, { copies, writer, marks }),
     forgetProtected: (path) => changed.forgetProtected(path),
     marksOf: (path) => marks.of(path),
     onMarksChanged: (listener) => marks.onChanged(listener),
