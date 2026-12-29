@@ -574,18 +574,19 @@ export async function htmlTablesToXlsxBuffer(
   defaultSheetName = 'Sheet1',
 ): Promise<Buffer> {
   if (tables.length === 0) throw new Error('The HTML page has no tables.')
+  // Excel takes names that differ only in case for the same one
   const used = new Set<string>()
   const numberedBase = defaultSheetName.replace(/[0-9]+$/, '')
   const worksheets = tables.map((table, index) => {
     const base = table.name ?? (index === 0 ? defaultSheetName : `${numberedBase}${index + 1}`)
     let name = base
     let suffix = 2
-    while (used.has(name)) {
+    while (used.has(name.toLowerCase())) {
       const tail = ` (${suffix})`
       name = `${base.slice(0, cutSheetNameUnits(base, 31 - tail.length))}${tail}`
       suffix += 1
     }
-    used.add(name)
+    used.add(name.toLowerCase())
     return { name, rows: table.rows, merges: table.merges }
   })
   return xlsxBufferFromSheets(worksheets)
