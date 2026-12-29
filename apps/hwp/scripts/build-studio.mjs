@@ -29,11 +29,20 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import {
   AGENT_PLUGIN_MODULE,
+  CELL_EDITS_MODULE,
   CLIPBOARD_HTML_MODULE,
   FORMAT_COPY_MODULE,
+  HANGUL_FACES_MODULE,
   HANCOM_KEYS_MODULE,
+  HEADER_FOOTER_CELLS_MODULE,
+  IOS_INPUT_MODULE,
+  NOTE_TEXT_MODULE,
   PC_FONTS_MODULE,
+  RULER_MARKS_MODULE,
+  SPLIT_WINDOW_MODULE,
   STUDIO_PATCHES,
+  TEXTBOX_EDIT_MODULE,
+  WHEEL_ZOOM_MODULE,
   missingHancomCommands,
   missingPluginHooks,
   rhwpPatches,
@@ -62,6 +71,9 @@ const BRANCH = core.rhwp.branch
 const PINNED_COMMITS = {
   'v0.8.7': '1a76570e833917d15817415a53c09ad61ab3203f',
   'devel-7d06d5c70': '7d06d5c706f1d89f1662e739abf2b1b25d2a98e4',
+  'v0.9.0': 'c9095c5f67632e6721e800ccc7fb43ea49d26682',
+  'v0.9.1': '981ce66b4183b13c1a3b5907e04a8969c8c42034',
+  'v0.9.3': 'd29161a12171a8dab4982089752b25414fd2bd4f',
 }
 /**
  * Only what the build reads. The repository also carries gigabytes of sample
@@ -77,6 +89,8 @@ const SPARSE_PATTERNS = [
   '!/rhwp-studio/public/fonts',
   '!/rhwp-studio/public/samples',
   '/npm/hwpctrl-ocx/src/',
+  // the password-save contract the studio shares with the embed SDK
+  '/npm/editor/',
   // modules the studio shares with the other rhwp front ends (forms, PDF import)
   '/rhwp-shared/',
   // the advance widths of the enclosed-character glyphs; the fonts beside it stay out
@@ -87,16 +101,22 @@ const SPARSE_PATTERNS = [
 
 const CACHE = join(APP, 'node_modules', '.cache', 'rhwp-studio', TAG)
 const OUT = join(APP, 'public', 'studio')
-const AGENT_PLUGIN = join(APP, 'studio-plugin', 'agent-plugin.mjs')
-const DIALOG_THEME = join(APP, 'studio-plugin', 'dialog-theme.mjs')
-const HANCOM_KEYS = join(APP, 'studio-plugin', 'hancom-keys.mjs')
-const DOCUMENT_INFO = join(APP, 'studio-plugin', 'document-info.mjs')
-const FORMAT_COPY = join(APP, 'studio-plugin', 'format-copy.mjs')
-const CLIPBOARD_HTML = join(APP, 'studio-plugin', 'clipboard-html.mjs')
-const PC_FONTS = join(APP, 'studio-plugin', 'pc-fonts.mjs')
-const HANJA = join(APP, 'studio-plugin', 'hanja.mjs')
-const TABLE_AUTO_FILL = join(APP, 'studio-plugin', 'table-auto-fill.mjs')
-const TABLE_SIZES = join(APP, 'studio-plugin', 'table-sizes.mjs')
+const PLUGIN_DIR = join(APP, 'studio-plugin')
+const AGENT_PLUGIN = join(PLUGIN_DIR, 'agent-plugin.mjs')
+const HANCOM_KEYS = join(PLUGIN_DIR, 'hancom-keys.mjs')
+const HEADER_FOOTER_CELLS = join(PLUGIN_DIR, 'header-footer-cells.mjs')
+const IOS_INPUT = join(PLUGIN_DIR, 'ios-input.mjs')
+const FORMAT_COPY = join(PLUGIN_DIR, 'format-copy.mjs')
+const CELL_EDITS = join(PLUGIN_DIR, 'cell-edits.mjs')
+const CLIPBOARD_HTML = join(PLUGIN_DIR, 'clipboard-html.mjs')
+const PC_FONTS = join(PLUGIN_DIR, 'pc-fonts.mjs')
+const HANGUL_FACES = join(PLUGIN_DIR, 'hangul-faces.mjs')
+const NOTE_TEXT = join(PLUGIN_DIR, 'note-text.mjs')
+const TEXTBOX_EDIT = join(PLUGIN_DIR, 'textbox-edit.mjs')
+const RULER_MARKS = join(PLUGIN_DIR, 'ruler-marks.mjs')
+const SPLIT_WINDOW = join(PLUGIN_DIR, 'split-window.mjs')
+/** The Ctrl+wheel zoom steps every editor shares; it has no imports, so the studio takes it as is. */
+const WHEEL_ZOOM = join(APP, '..', '..', 'packages', 'ui', 'src', 'wheel-zoom.ts')
 const HANJA_CACHE = join(APP, 'node_modules', '.cache', 'libhangul-hanja')
 const STAMP = join(OUT, '.stamp')
 
@@ -106,23 +126,27 @@ function git(args, cwd) {
     .trim()
 }
 
+/** The plugin's modules, in a fixed order. */
+function pluginModules() {
+  return readdirSync(PLUGIN_DIR)
+    .filter((name) => name.endsWith('.mjs'))
+    .sort()
+}
+
 function stampValue() {
   const hash = createHash('sha256')
   hash.update(TAG)
   for (const file of ['build-studio.mjs', 'rhwp-patches.mjs', 'hanja-dict.mjs']) {
     hash.update(readFileSync(join(SCRIPTS, file)))
   }
-  // the app's own plugin and the Hangul keys are compiled into the studio
-  hash.update(readFileSync(AGENT_PLUGIN))
-  hash.update(readFileSync(DIALOG_THEME))
-  hash.update(readFileSync(HANCOM_KEYS))
-  hash.update(readFileSync(DOCUMENT_INFO))
-  hash.update(readFileSync(FORMAT_COPY))
-  hash.update(readFileSync(CLIPBOARD_HTML))
-  hash.update(readFileSync(PC_FONTS))
-  hash.update(readFileSync(HANJA))
-  hash.update(readFileSync(TABLE_AUTO_FILL))
-  hash.update(readFileSync(TABLE_SIZES))
+  // the app's own plugin and the Hangul keys are compiled into the studio: every module of
+  // studio-plugin/, so a new one cannot be left out of the stamp
+  for (const file of pluginModules()) {
+    hash.update(file)
+    hash.update(readFileSync(join(PLUGIN_DIR, file)))
+  }
+  // the shared wheel-zoom module lives outside studio-plugin/ and is compiled in too
+  hash.update(readFileSync(WHEEL_ZOOM))
   hash.update(HANJA_COMMIT)
   // and so is the engine: a rebuilt WASM must reach the studio
   hash.update(readFileSync(join(CORE_DIR, 'rhwp_bg.wasm')))
@@ -248,9 +272,18 @@ async function buildStudio() {
         ),
         [AGENT_PLUGIN_MODULE]: AGENT_PLUGIN,
         [HANCOM_KEYS_MODULE]: HANCOM_KEYS,
+        [HEADER_FOOTER_CELLS_MODULE]: HEADER_FOOTER_CELLS,
+        [IOS_INPUT_MODULE]: IOS_INPUT,
         [FORMAT_COPY_MODULE]: FORMAT_COPY,
+        [CELL_EDITS_MODULE]: CELL_EDITS,
         [CLIPBOARD_HTML_MODULE]: CLIPBOARD_HTML,
         [PC_FONTS_MODULE]: PC_FONTS,
+        [HANGUL_FACES_MODULE]: HANGUL_FACES,
+        [NOTE_TEXT_MODULE]: NOTE_TEXT,
+        [TEXTBOX_EDIT_MODULE]: TEXTBOX_EDIT,
+        [RULER_MARKS_MODULE]: RULER_MARKS,
+        [SPLIT_WINDOW_MODULE]: SPLIT_WINDOW,
+        [WHEEL_ZOOM_MODULE]: WHEEL_ZOOM,
       },
     },
     // upstream registers a service worker for its website build; this build

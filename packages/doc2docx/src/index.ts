@@ -5,6 +5,7 @@
  * (stage 3b) and a .docx writer (stage 3a). Tables/images and the docs UI are
  * later stages; the whole package is internal only.
  */
+import { compatOptionsOf } from './compat'
 import { openCompoundFile } from './compound'
 import { parseFib, validateFibTableRanges, type FibInfo } from './fib'
 import { parseClx, type PieceTable } from './clx'
@@ -14,16 +15,19 @@ import {
   normalizeSectionMarks,
   textFromRaw,
 } from './text'
+import { blankDeletedText, isDeletedAt } from './deletions'
 import { readFormatting, readFormattingDetailed, type FormattedParagraph } from './formatting'
 import {
   readResolvedFormatting,
   readStyleSheet,
   resolveFormatting,
   fieldRangesWithin,
+  legacyStyleDefs,
   markFormattingEntry,
   resolveParagraphFormattingFor,
   resolveParagraphMarkFormatting,
   resolveRunsForRange,
+  type LegacyStyleDef,
 } from './resolve'
 import type { FormattingRead, FormattingSource } from './formatting'
 import type { StyleSheet } from './styles'
@@ -34,15 +38,35 @@ import { parseFloatingPictures, type FloatingPicturesResult } from './drawings'
 import { parseTextBoxStories, textBoxDocumentStart } from './textboxes'
 import { parseListTables } from './lists'
 import { parseFields } from './fields'
-import { buildLegacyDocBody, type LegacyDocBody } from './tables'
+import {
+  buildLegacyDocBody,
+  collectUnitPapx,
+  type LegacyDocBody,
+  type UnitPapxIndex,
+} from './tables'
 import { parseNotes, type LegacyDocNotes } from './notes'
 import { parseComments, type LegacyComment } from './comments'
 import { LegacyDocError } from './errors'
+import { parseFontEntries, type FontEntry } from './fonts'
 
 export { LEGACY_DOC_ERROR_CODES, LegacyDocError, isLegacyDocError } from './errors'
 export type { LegacyDocErrorCode } from './errors'
-export { LEGACY_DOC_LIMITS, openCompoundFile } from './compound'
-export type { CompoundFile, CompoundFileLimits } from './compound'
+export {
+  LEGACY_DOC_LIMITS,
+  OLE2_HEADER_BYTES,
+  OLE2_MAGIC,
+  hasOle2Signature,
+  openCompoundFile,
+  openOle2Container,
+} from './compound'
+export type {
+  CompoundFile,
+  CompoundFileLimits,
+  Ole2FailureCode,
+  Ole2Limits,
+  Ole2OpenResult,
+  Ole2Streams,
+} from './compound'
 export {
   FIB_IDENT,
   MAX_SUPPORTED_NFIB,
@@ -100,7 +124,8 @@ export type {
 } from './formatting'
 export { parseStsh } from './styles'
 export type { Style, StyleKind, StyleSheet } from './styles'
-export { fontNamesFor, parseFontTable } from './fonts'
+export { fontNamesFor, parseFontEntries, parseFontTable } from './fonts'
+export type { FontEntry } from './fonts'
 export type { DefaultFontIndices, FontNames, FontTable } from './fonts'
 export { isBulletLevel, levelTextForWriter, parseListTables } from './lists'
 export type { ListDefinition, ListLevel, ListTables } from './lists'
@@ -115,6 +140,9 @@ export type {
   FloatingPicturesResult,
   FloatingShape,
   FloatingTextBox,
+  FloatingWordArt,
+  PictureCrop,
+  PictureEffects,
   PictureMedia,
   PictureMediaType,
 } from './drawings'
@@ -143,7 +171,7 @@ export {
 export type { FormattedLinkRange, ParagraphRunRequest } from './resolve'
 export { parseComments } from './comments'
 export type { CommentsResult, CommentsSource, LegacyComment } from './comments'
-export { buildLegacyDocBody } from './tables'
+export { buildLegacyDocBody, forEachTableCell } from './tables'
 export type {
   BodyBlock,
   CellBorders,
@@ -169,6 +197,9 @@ export interface LegacyDoc {
   text: string
   /** mapped paragraphs (the final paragraph mark leaves a trailing empty one) */
   paragraphs: string[]
+  /** characters left out because tracked changes mark them as deleted */
+  deletedCharacters: number
+  mergedStarts: Map<number, number>
   /** other OLE2 streams by name (the Data stream is needed for sprmPHugePapx) */
   stream(name: string): Uint8Array | undefined
 }
@@ -179,10 +210,10 @@ export interface LegacyDoc {
  */
 export function openLegacyDoc(bytes: Uint8Array): LegacyDoc {
   const compound = openCompoundFile(bytes)
-  const wordDocument = compound.stream('WordDocument')
-  if (!wordDocument)
+  const stored = compound.stream('WordDocument')
+  if (!stored)
     throw new LegacyDocError('missing_stream', 'the OLE2 container has no WordDocument stream')
-  const fib = parseFib(wordDocument)
+  const fib = parseFib(stored)
 
   const table = compound.stream(fib.tableStream)
   if (!table)
@@ -193,7 +224,13 @@ export function openLegacyDoc(bytes: Uint8Array): LegacyDoc {
   validateFibTableRanges(fib, table.length)
   const pieces = parseClx(table, fib.fcClx, fib.lcbClx, {
     ccpText: fib.ccpText,
-    wordDocumentLength: wordDocument.length,
+    wordDocumentLength: stored.length,
+  })
+  const { wordDocument, deletedCharacters, mergedStarts } = blankDeletedText({
+    fib,
+    pieces,
+    wordDocument: stored,
+    table,
   })
   const body = extractBodyText(wordDocument, pieces, fib.ccpText)
   const normalized = normalizeSectionMarks(body.rawText, sectionMarkCps(fib, table))
@@ -204,6 +241,8 @@ export function openLegacyDoc(bytes: Uint8Array): LegacyDoc {
     wordDocument,
     table,
     ...extracted,
+    deletedCharacters,
+    mergedStarts,
     stream: (name) => compound.stream(name),
   }
 }
@@ -248,8 +287,30 @@ export interface LegacyDocLayout {
   sections: SectionInfo[]
   /** one entry per section (even/odd/first header and footer stories) */
   headerFooter: SectionHeaderFooter[]
+  /** Dop.dxaTab: the default tab stop interval in twips (w:defaultTabStop) */
+  defaultTabStopTwips?: number
+  /** SttbfFfn entries written to word/fontTable.xml */
+  fonts?: FontEntry[]
+  /** w:compat element names selected by the Dop compatibility options */
+  compatOptions?: string[]
   /** non-fatal layout problems (missing header table, flattened columns, ...) */
   warnings: string[]
+}
+
+/** DopBase.dxaTab (MS-DOC 2.7.2) lives 10 bytes into the Dop */
+const DOP_DXA_TAB = 10
+
+function dopOf(doc: LegacyDoc): Uint8Array | undefined {
+  const { fcDop, lcbDop } = doc.fib
+  if (lcbDop <= 0 || fcDop + lcbDop > doc.table.length) return undefined
+  return doc.table.subarray(fcDop, fcDop + lcbDop)
+}
+
+function defaultTabStopOf(doc: LegacyDoc): number | undefined {
+  const { fcDop, lcbDop } = doc.fib
+  if (lcbDop < DOP_DXA_TAB + 2 || fcDop + DOP_DXA_TAB + 2 > doc.table.length) return undefined
+  const value = doc.table[fcDop + DOP_DXA_TAB]! | (doc.table[fcDop + DOP_DXA_TAB + 1]! << 8)
+  return value > 0 && value <= 31680 ? value : undefined
 }
 
 /**
@@ -268,8 +329,23 @@ function wholeTextSource(doc: LegacyDoc): FormattingSource {
 
 function storyFormatter(source: FormattingSource, styles: StyleSheet | undefined): StoryFormatter {
   const read = readFormattingDetailed(source, [])
-  const fields = parseFields(source.rawText).simpleFields
+  const allFields = parseFields(source.rawText)
+  const fields = allFields.simpleFields
+  let papx: UnitPapxIndex | undefined
   return {
+    blocks(startCp, endCp, drawings, images) {
+      papx ??= collectUnitPapx(source, [])
+      const body = buildLegacyDocBody(source, read, {
+        styles,
+        images,
+        drawings,
+        // header hyperlinks stay plain text, as in the paragraph path (no rel allocator for parts)
+        fields: { ...allFields, hyperlinks: [] },
+        range: { startCp, endCp },
+        papx,
+      })
+      return { blocks: body.blocks, warnings: body.warnings }
+    },
     paragraphs(startCp, endCp, noteMarks = []) {
       const out: FormattedParagraph[] = []
       read.paragraphs.forEach((paragraph, index) => {
@@ -358,17 +434,24 @@ function layoutOf(doc: LegacyDoc, stories: Stories): LegacyDocLayout {
     doc,
     sections,
     stories.formatter,
-    stories.drawings.header,
+    stories.drawings.header.filter((drawing) => !isDeletedAt(doc, headerStart + drawing.cp)),
     images?.images.map((image) => ({ ...image, cp: image.cp - headerStart })),
   )
+  const defaultTabStopTwips = defaultTabStopOf(doc)
+  const fontWarnings: string[] = []
+  const fonts = parseFontEntries(doc.fib, doc.table, fontWarnings)
   return {
     sections,
     headerFooter: headerFooter.stories,
+    ...(defaultTabStopTwips !== undefined ? { defaultTabStopTwips } : {}),
+    ...(fonts.length > 0 ? { fonts } : {}),
+    compatOptions: compatOptionsOf(dopOf(doc)),
     warnings: [
       ...sections.flatMap((section) => section.warnings),
       ...headerFooter.warnings,
       ...(images?.warnings ?? []),
       ...stories.warnings,
+      ...fontWarnings,
     ],
   }
 }
@@ -390,7 +473,7 @@ function bodyOf(
     images: images.images,
     lists,
     fields,
-    drawings: stories.drawings.body,
+    drawings: stories.drawings.body.filter((drawing) => !isDeletedAt(doc, drawing.cp)),
     noteMarks: notes.marks,
     comments: comments.comments,
   })
@@ -399,6 +482,11 @@ function bodyOf(
     warnings: [
       ...new Set([
         ...warnings,
+        ...(doc.deletedCharacters > 0
+          ? [
+              'text that tracked changes mark as deleted was left out; the converted copy has no change history',
+            ]
+          : []),
         ...body.warnings,
         ...images.warnings,
         ...lists.warnings,
@@ -442,6 +530,9 @@ export interface LegacyDocRead {
   body: LegacyDocBody
   /** the document has an STSH and the model carries style-resolved formatting */
   stylesResolved: boolean
+  /** every defined stylesheet entry resolved for the writer's styles.xml
+      (empty without an STSH) */
+  styleDefs: LegacyStyleDef[]
 }
 
 /** Open a .doc once and read the model, the layout and the body from that parse. */
@@ -458,6 +549,7 @@ export function readLegacyDoc(bytes: Uint8Array): LegacyDocRead {
     layout: layoutOf(doc, stories),
     body: bodyOf(doc, read, styles, [], stories),
     stylesResolved: styles !== undefined,
+    styleDefs: styles ? legacyStyleDefs(styles, { source: doc, warnings }, warnings) : [],
   }
 }
 

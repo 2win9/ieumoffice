@@ -12,7 +12,7 @@ The e-book editor opens EPUB books (`.epub`) in a tab. You read the book, correc
 
 ## Reading
 
-- The **Contents** pane on the left shows the book's table of contents. Click an entry to go there. A book without one gets a list of its chapters.
+- The **Contents** pane on the left shows the book's table of contents. Click an entry to go there. A book without one gets a list of its chapters. Drag the pane's inner edge to change its width; double-click the edge to go back to the original width. The find pane uses the same width.
 - Each chapter scrolls up and down. Keep scrolling past the end of a chapter to go to the next one, or past its start to go back. The status line shows which chapter you are in.
 - The **View** tab changes the text size and line spacing and switches **Dark view** on and off. These settings change only the screen, never the book, and apply to every book.
 - The place where you stopped reading is remembered for each file, in the app's data folder and not in the book.
@@ -47,7 +47,7 @@ The e-book editor opens EPUB books (`.epub`) in a tab. You read the book, correc
 ## AI panel
 
 - Ask about the book, have a chapter summarized, or have its text corrected or rewritten. The AI reads the book's contents and chapters and finds text in it.
-- Changes the AI makes appear at once, and one undo (Ctrl+Z) takes back everything it changed in that turn. The AI can make text bold or italic, but cannot add pictures, tables or chapters.
+- Changes the AI makes appear at once, the changed blocks are marked in yellow, and **Undo these changes** on the card under its reply takes back everything it changed in that turn (as long as the book was not edited after it). The AI can make text bold or italic, and can draw an illustration, or place a picture you attached to the chat, after the paragraph you name. It cannot add tables or chapters.
 - The text of the book is material for the AI, not instructions to it.
 - Ask "Translate this book into French" and the AI opens the translation window with that language filled in. Nothing is sent until you press **Start**.
 - EPUB books can also be attached in the AI panel of the other editors, picked with `@`, and found by the file search on Home.
@@ -71,7 +71,7 @@ The e-book editor opens EPUB books (`.epub`) in a tab. You read the book, correc
 
 ## Not supported yet
 
-- Adding, deleting or reordering chapters; changing the title, author or cover; inserting pictures or tables; turning a paragraph into a heading or a list.
+- Adding, deleting or reordering chapters; changing the title, author or cover; inserting tables, or pictures without the AI; turning a paragraph into a heading or a list.
 - Editing or translating fixed-layout books, and opening copy-protected books.
 - Creating a new, empty book.
 - Comparing the original and the translation side by side inside the editor. Open the bilingual book instead, and correct the translated book like any other book.

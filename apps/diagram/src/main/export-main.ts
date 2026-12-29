@@ -10,15 +10,28 @@
  * File names: one page goes to the chosen name; several pages go next to it
  * as `<name>-p<page number>.<ext>`, the other editors' per-page naming. Files
  * that already exist are replaced only after the person agrees.
+ *
+ * Print with an advanced layout option on (decision 0141) makes its job PDF
+ * the same way as the PDF export (`renderPdf`) and hands it to the shared
+ * arranged print (`print-layout.ts`).
  */
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { pageFilePaths } from './export-paths'
 import { BrowserWindow, app, dialog, ipcMain } from 'electron'
 import type { WebContents } from 'electron'
 import { configuredDefaultSaveDir, showSaveDialogWithMemory } from '@genoffice/electron-utils'
+import {
+  LABEL_SPEC_FILE_NAME,
+  ensurePrintLayoutIpc,
+  imageSaveDialogSpec,
+  type PrintLayoutInvokeEvent,
+  type PrintLayoutWindow,
+} from '@genoffice/electron-utils/print-arranged'
 import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
 import { atomicWriteFile } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { BRIDGE_PREFIX, DRAWIO_ORIGIN } from '../shared/bridge-protocol'
 import { DIAGRAM_CHANNELS } from '../shared/ipc'
 import type {
@@ -39,6 +52,7 @@ import {
   isPrintCancel,
   isPrintPage,
 } from './print-document'
+import { registerDiagramPrintLayout } from './print-layout'
 
 function bytesOf(value: unknown): Uint8Array | null {
   if (value instanceof Uint8Array) return value
@@ -96,8 +110,44 @@ function defaultExportPath(
   return join(dir, `${safeFileNameBase(name) || tm('untitled')}.${ext}`)
 }
 
-/** A hidden window of the diagram's session showing the print document. */
-async function printWindow(pages: readonly PrintPage[], title: string): Promise<BrowserWindow> {
+/** Asks where a PDF goes (the PDF export's dialog); null when the person cancels. */
+async function pickPdfPath(
+  filePathOf: (wcId: number) => string | undefined,
+  contents: WebContents,
+  suggestedName: string,
+): Promise<string | null> {
+  const picked = await showSaveDialogWithMemory(dialog, parentOf(contents), {
+    title: tm('dlgExportTitle'),
+    defaultPath: defaultExportPath(filePathOf, contents.id, suggestedName, 'pdf'),
+    filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
+  })
+  if (picked.canceled || !picked.filePath) return null
+  return extname(picked.filePath).toLowerCase() === '.pdf'
+    ? picked.filePath
+    : `${picked.filePath}.pdf`
+}
+
+/**
+ * The hidden window the arranged faces print from. The shared print writes
+ * the faces as image files and loads them from disk, which the diagram's
+ * session refuses (it lets only the app's own schemes through), so this
+ * window is not in that session. It loads nothing but those local files:
+ * no new windows, no navigation away.
+ */
+function arrangedPrintWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    show: false,
+    width: 900,
+    height: 1200,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  })
+  win.webContents.setWindowOpenHandler(windowOpenAction)
+  win.webContents.on('will-navigate', (event) => event.preventDefault())
+  return win
+}
+
+/** A hidden window of the diagram's session, with nothing loaded yet. */
+function sessionWindow(): BrowserWindow {
   const win = new BrowserWindow({
     show: false,
     width: 900,
@@ -116,15 +166,50 @@ async function printWindow(pages: readonly PrintPage[], title: string): Promise<
       event.preventDefault()
     }
   })
-  const token = holdPrintDocument(buildPrintHtml(pages, title))
+  return win
+}
+
+/** Shows a print document in a window of the diagram's session, through its one-time address. */
+async function showPrintDocument(win: BrowserWindow, html: string): Promise<void> {
+  const token = holdPrintDocument(html)
   try {
     await win.loadURL(`${DRAWIO_ORIGIN}${BRIDGE_PREFIX}print/${token}`)
+  } finally {
+    dropPrintDocument(token)
+  }
+}
+
+/**
+ * The hidden window an unarranged print sends its pages from. The shared print writes the
+ * page to a file, which the diagram's session refuses: the document goes in through the
+ * one-time address the plain print uses, so the same request refusal applies.
+ */
+function plainPrintWindow(): PrintLayoutWindow {
+  const win = sessionWindow()
+  return {
+    loadFile: async (path) => showPrintDocument(win, await readFile(path, 'utf8')),
+    webContents: {
+      executeJavaScript: (script, userGesture) =>
+        win.webContents.executeJavaScript(script, userGesture),
+      print: (options, callback) => win.webContents.print(options, callback),
+    },
+    show: () => win.show(),
+    focus: () => win.focus(),
+    isDestroyed: () => win.isDestroyed(),
+    destroy: () => win.destroy(),
+  }
+}
+
+/** A hidden window of the diagram's session showing the print document. */
+async function printWindow(pages: readonly PrintPage[], title: string): Promise<BrowserWindow> {
+  const win = sessionWindow()
+  const contents = win.webContents
+  try {
+    await showPrintDocument(win, buildPrintHtml(pages, title))
   } catch (err) {
     // a document that did not load leaves no hidden window behind
     if (!win.isDestroyed()) win.destroy()
     throw err
-  } finally {
-    dropPrintDocument(token)
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([
@@ -232,8 +317,10 @@ export function registerDiagramExportIpc(options: DiagramExportIpcOptions): void
       return { ok: true, canceled: true }
     }
     try {
-      for (const [index, file] of files.entries())
+      for (const [index, file] of files.entries()) {
         await atomicWriteFile(paths[index]!, asBuffer(file.bytes))
+        noteDocumentMade({ path: paths[index]!, webContentsId: e.sender.id })
+      }
       return { ok: true, paths }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -244,24 +331,18 @@ export function registerDiagramExportIpc(options: DiagramExportIpcOptions): void
     const request = (raw ?? {}) as Partial<ExportPdfRequest>
     const pages = printPagesOf(request.pages)
     if (!pages) return { ok: false, error: 'bad export pages' }
-    const picked = await showSaveDialogWithMemory(dialog, parentOf(e.sender), {
-      title: tm('dlgExportTitle'),
-      defaultPath: defaultExportPath(
-        options.filePathOf,
-        e.sender.id,
-        String(request.suggestedName ?? ''),
-        'pdf',
-      ),
-      filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
-    })
-    if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
-    const target =
-      extname(picked.filePath).toLowerCase() === '.pdf' ? picked.filePath : `${picked.filePath}.pdf`
+    const target = await pickPdfPath(
+      options.filePathOf,
+      e.sender,
+      String(request.suggestedName ?? ''),
+    )
+    if (!target) return { ok: true, canceled: true }
     try {
       await atomicWriteFile(
         target,
         asBuffer(await renderPdf(pages, String(request.suggestedName ?? ''))),
       )
+      noteDocumentMade({ path: target, webContentsId: e.sender.id })
       return { ok: true, paths: [target] }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -277,5 +358,31 @@ export function registerDiagramExportIpc(options: DiagramExportIpcOptions): void
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
+  })
+
+  // advanced print layout: the job PDF is the PDF export's, arranged and printed or saved
+  ensurePrintLayoutIpc({
+    ipcMain,
+    labelSpecPath: () => join(app.getPath('userData'), LABEL_SPEC_FILE_NAME),
+  })
+  registerDiagramPrintLayout({
+    ipcMain,
+    renderJobPdf: renderPdf,
+    createPrintWindow: arrangedPrintWindow,
+    createPlainWindow: plainPrintWindow,
+    pickSavePath: (event: PrintLayoutInvokeEvent, title) =>
+      pickPdfPath(options.filePathOf, event.sender as WebContents, title),
+    pickImageSavePath: async (event: PrintLayoutInvokeEvent, title, image) => {
+      const contents = event.sender as WebContents
+      const file = options.filePathOf(contents.id)
+      const dir = file ? dirname(file) : configuredDefaultSaveDir(app)
+      const spec = imageSaveDialogSpec(safeFileNameBase(title) || tm('untitled'), image)
+      const picked = await showSaveDialogWithMemory(dialog, parentOf(contents), {
+        title: tm('dlgExportTitle'),
+        defaultPath: join(dir, spec.defaultFileName),
+        filters: spec.filters,
+      })
+      return picked.canceled || !picked.filePath ? null : picked.filePath
+    },
   })
 }

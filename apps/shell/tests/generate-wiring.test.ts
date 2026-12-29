@@ -9,7 +9,7 @@ import { DEFAULT_GENERATE_PROMPTS } from '../src/shared/generate-default-prompts
  * Fixed by reading the source (index.ts needs a running Electron): the
  * generate path never reaches a provider, the shell wires it once, the tab
  * manager drops an untaken request with its tab, and every string exists in
- * all 21 languages.
+ * all 22 languages.
  */
 
 const src = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
@@ -58,6 +58,25 @@ describe('the shell wiring', () => {
     expect(index).toMatch(/openGenerateTargetTab\(handoff\)/)
   })
 
+  it('registers the new tab and its source paths with the Drive send guard', () => {
+    const index = src('../src/main/index.ts')
+    const setup = index.slice(index.indexOf('configureGenerateWindow({'))
+    expect(setup).toMatch(
+      /openGenerateTargetTab\(handoff\)[\s\S]*?driveService\?\.documents\.madeOf\(\s*contents,\s*handoff\.materials\.map\(\(material\) => material\.path\),?\s*\)/,
+    )
+    expect(setup).toMatch(
+      /openConversionResult\(doc\)[\s\S]*?driveService\?\.documents\.madeOf\(contents, doc\.sources\)/,
+    )
+    const drive = src('../src/main/drive/drive-ipc.ts')
+    // the copies of opened Drive files, the downloads the attach button made, and the
+    // documents the app wrote from such content
+    expect(drive).toMatch(
+      /files\.inCache\(path\) \|\|\s*isInsideFolder\(path, attachDir, process\.platform\) \|\|\s*deps\.madeFromDrive/,
+    )
+    expect(drive).toContain('isDrivePath: isDriveCopy')
+    expect(drive).toContain("setAiRunGuard('drive', runGuard.check)")
+  })
+
   it('drops a request with the tab that never took it', () => {
     const tabs = src('../src/main/tab-manager.ts')
     const removeTab = tabs.slice(tabs.indexOf('private removeTab('))
@@ -83,8 +102,7 @@ describe('the shell wiring', () => {
 describe('generate strings', () => {
   const keys = Object.keys(generateStrings.zh).sort()
 
-  it('fills every key in all 21 languages', () => {
-    expect(LANGS).toHaveLength(21)
+  it('fills every key in every UI language', () => {
     for (const lang of LANGS) {
       const dict = generateStrings[lang] as Record<string, string>
       expect(Object.keys(dict).sort(), lang).toEqual(keys)

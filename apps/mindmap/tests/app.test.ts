@@ -14,7 +14,10 @@ import {
   sheetLineSettings,
   type XmindSheet,
 } from '@genoffice/xmind-engine'
+import type { AlignMark } from '@genoffice/project-store/align-marks'
+import { createProjectChatController } from '@genoffice/ui'
 import App from '../src/renderer/App'
+import { AI_MARK_CLASS } from '../src/renderer/map/ai-marks'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import type {
   MindmapApi,
@@ -226,6 +229,52 @@ describe('a file that does not open', () => {
   })
 })
 
+it('shows the imported ThinkWise map and explains that it saves as .xmind', async () => {
+  const fake = fakeApi('C:/maps/Team plan.twd', {
+    status: 'import',
+    importer: 'thinkwise',
+    title: 'Team plan',
+    bytes: await (await documentOf(plainSheet())).save(),
+  })
+  await mountApp(fake)
+  expect(container.querySelector('[data-notice="imported"]')?.textContent).toContain('ThinkWise')
+  expect(container.querySelector('[data-notice="imported"]')?.textContent).toContain('.xmind')
+})
+
+describe('a FreeMind / Freeplane map (.mm)', () => {
+  const MM =
+    '<map version="1.0.1"><node TEXT="Plan"><node TEXT="Goals" POSITION="right"/>' +
+    '<node TEXT="Risks" POSITION="left"/></node></map>'
+  const imported = (text: string): OpenFileResult => ({
+    status: 'import',
+    importer: 'freemind',
+    bytes: new TextEncoder().encode(text),
+    title: 'Team plan',
+  })
+
+  it('opens as a new, unsaved map with one notice; a save hands over an .xmind with no path', async () => {
+    const fake = fakeApi('C:/maps/Team plan.mm', imported(MM))
+    await mountApp(fake)
+    expect(container.querySelector('.map-container')?.textContent).toContain('Goals')
+    expect(container.querySelector('.map-container')?.textContent).toContain('Risks')
+    expect(container.querySelector('[data-notice="imported"]')?.textContent).toContain('.mm')
+    expect(fake.dirty.at(-1)).toBe(true)
+
+    await click('[data-action="save"]')
+    await savesReach(fake)
+    expect(fake.saves[0]!.mode).toBe('save')
+    const saved = await openXmind(fake.saves[0]!.bytes)
+    expect(saved.status === 'ok' && saved.document.sheets[0]!.title).toBe('Team plan')
+  })
+
+  it('a .mm that is not a map shows that the file cannot be read', async () => {
+    const fake = fakeApi('C:/maps/x.mm', imported('<map><node TEXT="Plan">'))
+    await mountApp(fake)
+    expect(container.textContent).toBe('This file cannot be read')
+    expect(fake.saves).toEqual([])
+  })
+})
+
 describe('a file that opens', () => {
   it('tells once what the editor does not show, and that the map has the default look', async () => {
     await openWith(richSheet())
@@ -426,6 +475,51 @@ describe('the link of a topic', () => {
     const { field } = await openLinkDialog('https://example.com/a')
     expect(field.value).toBe('https://example.com/a')
     expect(hint()).toBe('Enter a web address (http, https) or an email address (mailto)')
+  })
+
+  it.each([
+    ['xmind:#another-topic', 'https://example.com/replacement'],
+    ['xap:attachments/file.pdf', null],
+  ] as const)('asks before changing the hidden link %s', async (href, replacement) => {
+    const { fake, first, field } = await openLinkDialog(href)
+    expect(field.value).toBe('')
+    const submit = async () => {
+      if (replacement !== null) {
+        await type(
+          document.querySelector<HTMLInputElement>('[data-dialog="topic-link"] input')!,
+          replacement,
+        )
+        await click('[data-action="field-ok"]')
+      } else {
+        await click('[data-action="field-remove"]')
+      }
+    }
+
+    await submit()
+    expect(document.querySelector('[data-dialog="change-hidden-link"]')?.textContent).toContain(
+      'the hidden link to another topic or attachment will be lost',
+    )
+    await click('[data-action="confirm-cancel"]')
+    expect(fake.dirty.at(-1)).toBe(false)
+
+    await click('[data-action="link"]')
+    await submit()
+    await click('[data-action="confirm-ok"]')
+    await click('[data-action="save"]')
+    await savesReach(fake)
+    const saved = await openXmind(fake.saves[0]!.bytes)
+    if (saved.status !== 'ok') throw new Error('did not open')
+    expect(saved.document.sheets[0]!.rootTopic.children!.attached![0]!.href).toBe(
+      replacement ?? undefined,
+    )
+
+    await click('[data-action="undo"]')
+    await selectOnMap(first.id)
+    await click('[data-action="link"]')
+    expect(
+      document.querySelector<HTMLInputElement>('[data-dialog="topic-link"] input')?.value,
+    ).toBe('')
+    expect(document.querySelector('[data-action="field-remove"]')).not.toBeNull()
   })
 
   it('a typed address that will not be opened is stored and shown as text', async () => {
@@ -653,6 +747,101 @@ describe('sheets', () => {
     expect(
       container.querySelector('.mm-sheet-host:not([hidden]) me-root me-tpc .text')!.textContent,
     ).toBe('Central Topic')
+  })
+})
+
+describe('the places an alignment changed', () => {
+  const ONE = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1'
+  const TWO = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2'
+  const DAY = 'March 21, 2027'
+  const mark = (before: string, after: string): AlignMark => ({ now: DAY, before, after })
+
+  /** a map with the day in a title, a label and a note; the second sheet has it in a title */
+  function sheets(): XmindSheet[] {
+    const first = plainSheet('First')
+    const [one, two] = first.rootTopic.children!.attached!
+    one!.title = `Outing on ${DAY}`
+    two!.labels = ['open', DAY]
+    two!.notes = { plain: { content: `Bring food.\nBus on ${DAY} at nine.` } }
+    const second = plainSheet('Second')
+    second.id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab'
+    second.rootTopic.title = `Plan for ${DAY}`
+    return [first, second]
+  }
+
+  function tell(marks: AlignMark[]) {
+    let told = marks
+    let changed = () => {}
+    vi.stubGlobal('projectFolderApi', {
+      alignMarks: async () => told,
+      onAlignMarksChanged: (listener: () => void) => {
+        changed = listener
+        return () => {}
+      },
+    })
+    return async (next: AlignMark[]) => {
+      told = next
+      changed()
+      await settle()
+    }
+  }
+
+  const marked = (): string[] =>
+    [
+      ...container.querySelectorAll<HTMLElement>(
+        `.mm-sheet-host:not([hidden]) me-tpc.${AI_MARK_CLASS}`,
+      ),
+    ]
+      .map((topic) => topic.dataset.nodeid!.slice(2))
+      .sort()
+
+  it('are marked on every sheet when it is shown, until they are confirmed', async () => {
+    const change = tell([mark('Outingon', ''), mark('Buson', 'atnine'), mark('Planfor', '')])
+    const { fake } = await openWith(...sheets())
+    expect(marked()).toEqual([ONE, TWO])
+    await click('.mm-sheet:nth-child(2) .mm-sheet-name')
+    expect(marked()).toEqual(['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'])
+    await change([mark('Outingon', '')])
+    expect(marked()).toEqual([])
+    await click('.mm-sheet:nth-child(1) .mm-sheet-name')
+    expect(marked()).toEqual([ONE])
+    await change([])
+    expect(marked()).toEqual([])
+    expect(fake.dirty.every((dirty) => !dirty)).toBe(true)
+  })
+
+  it('are only on the screen: not in the outline, no change, and the saved bytes are the file', async () => {
+    tell([mark('Outingon', '')])
+    const { fake, bytes } = await openWith(...sheets())
+    expect(marked()).toEqual([ONE])
+    fake.emit.outlineRequest()
+    await settle()
+    expect(JSON.stringify(fake.outlines)).toContain(DAY)
+    expect(JSON.stringify(fake.outlines)).not.toContain(AI_MARK_CLASS)
+    await act(async () => fake.emit.saveRequest('save'))
+    await savesReach(fake)
+    expect(new Uint8Array(fake.saves[0]!.bytes)).toEqual(new Uint8Array(bytes))
+    expect(marked()).toEqual([ONE])
+  })
+
+  it('go when a request is sent to the AI, on the sheets shown later too', async () => {
+    const change = tell([mark('Outingon', ''), mark('Planfor', '')])
+    await openWith(...sheets())
+    await act(async () => {
+      await createProjectChatController({
+        editor: 'mindmap',
+        bridge: null,
+        legacyApi: null,
+        loop: () => null,
+        onOpen: () => {},
+        onRemoteMessage: () => {},
+      }).prepareSend()
+    })
+    expect(marked()).toEqual([])
+    await change([mark('Outingon', '')])
+    expect(marked()).toEqual([])
+    await click('.mm-sheet:nth-child(2) .mm-sheet-name')
+    expect(marked()).toEqual([])
   })
 })
 
@@ -944,6 +1133,72 @@ describe('a picture dropped from the desktop', () => {
     expect(topicEl(FIRST).classList.contains('mm-picture-drop-target')).toBe(false)
     const dropped = await drag('drop', topicEl(FIRST), [map])
     expect(dropped.defaultPrevented).toBe(false)
+    expect(fake.dirty.at(-1) ?? false).toBe(false)
+  })
+})
+
+describe('a picture pasted from the clipboard', () => {
+  const FIRST = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1'
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7])
+  const photo = () => new File([PNG as BlobPart], 'image.png', { type: 'image/png' })
+
+  /** A paste the way the page sees one: the clipboard's files, and no text. */
+  async function paste(target: Element, files: File[]) {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { files, getData: () => '' } })
+    await act(async () => {
+      target.dispatchEvent(event)
+    })
+    await settle()
+    return event
+  }
+
+  const status = () => container.querySelector('.mm-save-status')!.textContent ?? ''
+  const map = () => container.querySelector('.map-container')!
+
+  it('goes on a new topic under the selected one, saved inside the map file', async () => {
+    const { fake } = await openWith(plainSheet())
+    await selectOnMap(FIRST)
+    expect((await paste(map(), [photo()])).defaultPrevented).toBe(true)
+    await until(() => fake.dirty.at(-1) === true, 'the map to change')
+    // the topic pasted onto stays selected: the next picture goes in beside the first
+    await paste(map(), [photo()])
+    await until(
+      () => topicEl(FIRST).closest('me-wrapper')!.querySelectorAll('img').length === 2,
+      'two pictures',
+    )
+
+    await click('[data-action="save"]')
+    await savesReach(fake)
+    const saved = await openXmind(fake.saves[0]!.bytes)
+    if (saved.status !== 'ok') throw new Error('did not open')
+    const first = saved.document.sheets[0]!.rootTopic.children!.attached![0]!
+    expect(first.image).toBeUndefined()
+    const children = first.children!.attached!
+    expect(children).toHaveLength(2)
+    for (const child of children) {
+      expect(child.title ?? '').toBe('')
+      const image = child.image as { src: string }
+      expect(image.src).toMatch(/^xap:resources\/[0-9a-f-]+\.png$/)
+      expect(await saved.document.readEntry(image.src.slice('xap:'.length))).toEqual(PNG)
+    }
+  })
+
+  it('asks for a topic when none is selected, and leaves the map as it was', async () => {
+    const { fake } = await openWith(plainSheet())
+    await paste(map(), [photo()])
+    expect(status()).toContain('Select a topic first')
+    expect(fake.dirty.at(-1) ?? false).toBe(false)
+  })
+
+  it('leaves a title being typed, and a paste without a picture, alone', async () => {
+    const { fake } = await openWith(plainSheet())
+    await typeTitle(FIRST, 'One')
+    const typing = await paste(container.querySelector('#input-box')!, [photo()])
+    expect(typing.defaultPrevented).toBe(false)
+
+    const text = await paste(map(), [new File(['notes'], 'notes.txt', { type: 'text/plain' })])
+    expect(text.defaultPrevented).toBe(false)
     expect(fake.dirty.at(-1) ?? false).toBe(false)
   })
 })

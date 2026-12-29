@@ -35,6 +35,7 @@ import {
 import type { StructuralOp } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import type { DefinedNameEntry } from '@genoffice/xlsx-gateway/gateway/xlsx-defined-names'
 import type { SheetNote } from '@genoffice/xlsx-gateway/gateway/xlsx-notes'
+import { parseLegacyComments } from '@genoffice/xlsx-gateway/gateway/xlsx-threaded-comments'
 import type { WorkbookStyleEdit } from '@genoffice/xlsx-gateway/shared/edit-schemas'
 import {
   expandToPrimitiveOps,
@@ -46,6 +47,7 @@ import {
 } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import JSZip from 'jszip'
 import { PRODUCT_NAME } from '@genoffice/i18n'
+import { loadUserZip } from './gated-zip'
 import type { PathContext } from '../fs'
 import { classifyOpError } from '../op-errors'
 import { CliError, EXIT, type ErrorHints, type ErrorReason } from '../result'
@@ -842,7 +844,7 @@ interface WorkbookMeta extends WorkbookFileState {
  * (rules, filter, notes) so existing content is carried or the op refused.
  */
 async function readWorkbookMeta(source: Buffer): Promise<WorkbookMeta> {
-  const zip = await JSZip.loadAsync(source)
+  const zip = await loadUserZip(source)
   const workbook = (await zip.file('xl/workbook.xml')?.async('string')) ?? ''
   const rels = (await zip.file('xl/_rels/workbook.xml.rels')?.async('string')) ?? ''
   const targets = new Map(
@@ -928,19 +930,10 @@ async function readNotes(zip: JSZip, sheetPath: string): Promise<SheetNote[]> {
     : normalizePath(`${dir}${rel.target}`)
   const xml = await zip.file(target)?.async('string')
   if (!xml) return []
-  const authors = [...xml.matchAll(/<author>([\s\S]*?)<\/author>/g)].map((m) => unescapeXml(m[1]!))
-  const notes: SheetNote[] = []
-  for (const m of xml.matchAll(/<comment\b([^>]*)>([\s\S]*?)<\/comment>/g)) {
-    const ref = /\bref="([^"]+)"/.exec(m[1]!)?.[1]
-    if (!ref) continue
-    const authorId = /\bauthorId="(\d+)"/.exec(m[1]!)?.[1]
+  return [...parseLegacyComments(xml)].map(([ref, note]) => {
     const { row, column } = parseAddress(ref)
-    const text = [...m[2]!.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)]
-      .map((t) => unescapeXml(t[1]!))
-      .join('')
-    notes.push({ row, column, author: authors[Number(authorId ?? 0)] ?? '', text })
-  }
-  return notes
+    return { row, column, author: note.author, text: note.text }
+  })
 }
 
 /** Modeled names only: Excel's `_xlnm.*` built-ins and hidden names stay in the file untouched. */
