@@ -138,10 +138,9 @@ export function fillSeriesLine(
     }
     return fitted
   }
-  const values: number[] = [start]
   if (type === 'autofill') {
     const inferred = seeds.length >= 2 ? (seeds[1] ?? start) - start : 1
-    values.push(...seeds.slice(1))
+    const values = seeds.slice()
     while (values.length < length) {
       const next = (values[values.length - 1] ?? start) + inferred
       if (passesStop(next, stop, inferred >= 0)) break
@@ -149,6 +148,7 @@ export function fillSeriesLine(
     }
     return values
   }
+  const values: number[] = [start]
   let current = start
   for (let index = 1; index < length; index += 1) {
     const previous = current
