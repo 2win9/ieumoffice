@@ -334,6 +334,12 @@ app's own features:
   and image search, image generation and analysis, and fetching by address
   in the editors. Searches are not asked about: a search query goes only to
   the search service.
+- It does not look at your screen on its own. **Insert → Screenshot** in the
+  spreadsheet and slide editors shows small pictures of your open windows
+  and screens only while you have that window open. The one you pick goes
+  into your document and nowhere else; the rest is dropped.
+- It does not follow addresses inside a 3D model you insert. Only what is in
+  the file itself is read.
 
 ## Google Drive
 

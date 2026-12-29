@@ -33,6 +33,7 @@ import type {
   SectionInfo,
   TableBorderPreset,
 } from '@genoffice/pptx-engine'
+import type { Model3dView } from '@genoffice/pptx-engine/model3d-view'
 import type { AnimPresetKind } from '@genoffice/pptx-engine/anim-presets'
 import type {
   SlideTransitionKind,
@@ -124,6 +125,56 @@ export type TextEffectsPatch = Pick<
   SetEffectsPatch,
   'shadow' | 'glow' | 'reflection' | 'camera' | 'bevel' | 'extrusion'
 > & { warp?: { prst: string; adj?: Record<string, number> } | null }
+
+/** A file with a 3D model in it, as picked */
+export interface PickedModel3d {
+  name: string
+  kind: 'glb' | 'fbx' | 'obj' | '3mf' | 'ply' | 'stl'
+  bytes: Uint8Array
+  /** The square a new model's field of view spans in this deck, EMU */
+  viewport: number
+}
+
+export interface AddModel3dOp {
+  slideIndex: number
+  /** glTF binary */
+  bytes: Uint8Array
+  name: string
+  /** What the editor drew of it, and the frame that holds it, EMU; placed in the middle */
+  posterBase64: string
+  frame: { cx: number; cy: number }
+  viewport: number
+  fitWidthPx: number
+}
+
+/** How a 3D model is seen now, EMU */
+export interface Model3dState {
+  view: Model3dView
+  frame: { x: number; y: number; cx: number; cy: number }
+  slideWidth: number
+  /** The viewport a new model would have here */
+  newViewport: number
+}
+
+export interface SetModel3dViewOp {
+  slideIndex: number
+  sourceId: string
+  rot: Model3dView['rot']
+  camera: Model3dView['camera']
+  viewport: Model3dView['viewport']
+  frame: Model3dState['frame']
+  posterBase64: string
+  /** Belongs to the change before it: one step to undo */
+  sameStep?: boolean
+}
+
+export interface ScreenSourceInfo {
+  id: string
+  name: string
+  kind: 'screen' | 'window'
+  /** A small picture of it as a data URL; empty when the OS gave none */
+  thumbnail: string
+}
 
 export interface SetTextEffectsOp {
   slideIndex: number
@@ -2790,11 +2841,20 @@ export interface SlidesApi {
   setMediaPlayback: (op: SetMediaPlaybackOp) => Promise<boolean>
   /** "Save Media as": asks where, and writes the file the deck holds */
   saveMedia: (slideIndex: number, sourceId: string) => Promise<SaveMediaResult>
-  /** Show a dialog to pick a 3D model (glb/gltf), embed + poster placeholder */
-  insertModel3d: (
-    slideIndex: number,
-    fitWidthPx: number,
-  ) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  /** Show a dialog to pick a file with a 3D model in it */
+  pickModel3d: () => Promise<PickedModel3d | null>
+  addModel3d: (op: AddModel3dOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  /** The .glb of a 3D model */
+  getModel3dData: (slideIndex: number, sourceId: string) => Promise<Uint8Array | null>
+  getModel3dState: (slideIndex: number, sourceId: string) => Promise<Model3dState | null>
+  setModel3dView: (op: SetModel3dViewOp) => Promise<RenderSlide | null>
+  /** Insert > Screenshot: what the OS lets us capture (this window left out) */
+  screenSources: () => Promise<{ status: 'ok' | 'denied'; sources: ScreenSourceInfo[] }>
+  /** One of them at its full size; `hideWindow`: this window steps aside for it */
+  captureScreenSource: (op: {
+    id: string
+    hideWindow?: boolean
+  }) => Promise<{ base64: string; width: number; height: number } | null>
   /** Set/clear an element hyperlink; the whole page's element ids update, requiring a whole-page replace and clearing the selection */
   setLink: (op: SetLinkOp) => Promise<RenderSlide | null>
   /** Read the element's current hyperlink (dialog echo) */

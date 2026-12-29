@@ -35,6 +35,7 @@ import type { ParaAlign, ParagraphFormatPatch } from '../style-actions'
 import type { PictureRibbon } from '../use-picture-tools'
 import type { TextEffectsRibbon } from '../use-text-effects'
 import type { MediaRibbon } from '../use-media-tools'
+import type { Model3dRibbon } from '../use-model3d'
 import type { TableRibbon } from '../use-table-tools'
 import type { TextRibbon } from '../use-text-tools'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
@@ -102,6 +103,7 @@ export type InsertDropKey =
   | 'saAddShape'
   | 'saBranch'
   | 'saLayouts'
+  | 'model3dViews'
   | 'saColors'
   | 'saStyles'
   | 'saConvert'
@@ -734,8 +736,10 @@ export interface Props {
   onInsertMedia: (kind: 'video' | 'audio') => void
   /** Insert > Audio > Record Audio */
   onRecordAudio: () => void
-  /** Open a dialog to insert a 3D model (embedded glb + poster placeholder) */
+  /** Open a dialog to insert a 3D model */
   onInsertModel3d: () => void
+  /** Insert > Screenshot: a window, or a part of the screen */
+  onScreenshot: () => void
   /** Screen recording state (true = recording, button shows stop) */
   recording: boolean
   onToggleScreenRecord: () => void
@@ -788,6 +792,8 @@ export interface Props {
   textEffects: TextEffectsRibbon
   /** The Playback tab, while videos or sounds alone are picked */
   media: MediaRibbon | null
+  /** the 3D model picked, when it is one alone */
+  model3d: Model3dRibbon | null
   /** Execute a chart edit operation */
   onEditChart?: (op: Omit<EditChartOp, 'slideIndex' | 'sourceId'>) => void
   /** Open the chart data edit dialog */
@@ -873,6 +879,7 @@ export interface RibbonTabCtx extends Pick<
   | 'onInsertMedia'
   | 'onRecordAudio'
   | 'onInsertModel3d'
+  | 'onScreenshot'
   | 'onInsertSmartArt'
   | 'onInsertTable'
   | 'onInsertWordArt'

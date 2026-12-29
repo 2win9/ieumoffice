@@ -465,8 +465,15 @@ const api: SlidesApi = {
   setMediaPlayback: (op: SetMediaPlaybackOp) => ipcRenderer.invoke('slides:set-media-playback', op),
   saveMedia: (slideIndex: number, sourceId: string) =>
     ipcRenderer.invoke('slides:save-media', slideIndex, sourceId),
-  insertModel3d: (slideIndex: number, fitWidthPx: number) =>
-    ipcRenderer.invoke('slides:insert-model3d', slideIndex, fitWidthPx),
+  pickModel3d: () => ipcRenderer.invoke('slides:pick-model3d'),
+  addModel3d: (op) => ipcRenderer.invoke('slides:add-model3d', op),
+  getModel3dData: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:model3d-data', slideIndex, sourceId),
+  getModel3dState: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:model3d-state', slideIndex, sourceId),
+  setModel3dView: (op) => ipcRenderer.invoke('slides:set-model3d-view', op),
+  screenSources: () => ipcRenderer.invoke('slides:screen-sources'),
+  captureScreenSource: (op) => ipcRenderer.invoke('slides:capture-screen-source', op),
   setLink: (op: SetLinkOp) => ipcRenderer.invoke('slides:set-link', op),
   getLink: (slideIndex: number, sourceId: string) =>
     ipcRenderer.invoke('slides:get-link', slideIndex, sourceId),

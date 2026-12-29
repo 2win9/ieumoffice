@@ -544,9 +544,9 @@ Writes one ink object as an InkML content part with a picture fallback: one stro
 
 ### setModel3dView (not-ai-callable)
 
-`{ax,ay,az,poster?,posterExt?} — rendering payload`
+`{ax,ay,az,camera?,viewport?,offset?,poster?,posterExt?} — rendering payload`
 
-Turns a 3D model (angles in 60,000ths of a degree) and stores the rendering the editor drew.
+Turns a 3D model (angles in 60,000ths of a degree), looks at it from `camera`, and stores the frame it then has and the rendering the editor drew.
 
 ### pasteElements (not-ai-callable)
 

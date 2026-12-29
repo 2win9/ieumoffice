@@ -13,6 +13,7 @@ import {
   isOlePackageExt,
   setOleObjectData,
   OLE_PACKAGE_KINDS,
+  type Model3dCamera,
   type OleObjectExt,
   type OlePreview,
   addInk,
@@ -863,6 +864,7 @@ register({
     reqRect(op)
     reqBytes(op)
     if (typeof op.ext !== 'string' || !op.ext) throw new GuidedError('op "addModel3d" needs "ext".')
+    if (op.viewport !== undefined) requireFinite(op.viewport, 'addModel3d', 'viewport')
   },
   apply(op, ctx): OpRecord {
     const { index } = resolveSlide(ctx, op)
@@ -872,6 +874,7 @@ register({
       ...(op.poster ? { poster: op.poster as { bytes: Uint8Array; ext: string } } : {}),
       offset: reqRect(op),
       ...(typeof op.name === 'string' && op.name ? { name: op.name } : {}),
+      ...(op.viewport !== undefined ? { viewport: Number(op.viewport) } : {}),
     })
     if (!added) throw new GuidedError('op "addModel3d": the model could not be embedded.')
     return { op, created: [added.elementId] }
@@ -898,6 +901,25 @@ register({
   },
 })
 
+/** Where a model is looked at from: three points in EMUs and the field of view */
+function reqModel3dCamera(value: unknown): Model3dCamera {
+  const camera = value as Partial<Record<keyof Model3dCamera, unknown>> | null
+  const triple = (key: 'pos' | 'up' | 'lookAt'): [number, number, number] => {
+    const v = camera?.[key]
+    if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => Number.isFinite(n))) {
+      throw new GuidedError(`op "setModel3dView": "camera.${key}" must be three numbers.`)
+    }
+    return [Number(v[0]), Number(v[1]), Number(v[2])]
+  }
+  requireFinite(camera?.fov, 'setModel3dView', 'camera.fov')
+  return {
+    pos: triple('pos'),
+    up: triple('up'),
+    lookAt: triple('lookAt'),
+    fov: Number(camera!.fov),
+  }
+}
+
 register({
   name: 'setModel3dView',
   validate(op, ctx) {
@@ -906,6 +928,11 @@ register({
       throw new GuidedError(`op "setModel3dView": element "${el.id}" is not a 3D model.`)
     }
     for (const axis of ['ax', 'ay', 'az']) requireFinite(op[axis], 'setModel3dView', axis)
+    if (op.camera !== undefined) reqModel3dCamera(op.camera)
+    if (op.viewport !== undefined && op.viewport !== null) {
+      requireFinite(op.viewport, 'setModel3dView', 'viewport')
+    }
+    if (op.offset !== undefined) reqRect(op)
     if (op.poster !== undefined) {
       reqBytes(op, 'poster')
       if (typeof op.posterExt !== 'string' || !op.posterExt) {
@@ -917,6 +944,11 @@ register({
     const { slide, el } = resolveElement(ctx, op)
     const ok = setModel3dView(ctx.opened, slide, el.id, {
       rot: { ax: Number(op.ax), ay: Number(op.ay), az: Number(op.az) },
+      ...(op.camera !== undefined ? { camera: reqModel3dCamera(op.camera) } : {}),
+      ...(op.viewport !== undefined
+        ? { viewport: op.viewport === null ? null : Number(op.viewport) }
+        : {}),
+      ...(op.offset !== undefined ? { frame: reqRect(op) } : {}),
       ...(op.poster !== undefined
         ? { poster: { bytes: reqBytes(op, 'poster'), ext: String(op.posterExt) } }
         : {}),

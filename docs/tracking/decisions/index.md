@@ -298,3 +298,4 @@
 | [0305](0305-compare-two-decks.md)                             | 두 덱의 비교는 지금도 다른 것만 보여 주고, 고른 것만 가져온다                                                     | 2026-12-29 |
 | [0306](0306-pattern-fill-and-cell-effects.md)                 | 무늬는 쪽에 붙어 있고, 셀의 입체는 잰 표로 그리고, 표의 효과는 표 전체에 건다                                     | 2026-12-29 |
 | [0308](0308-text-effects-from-letter-outlines.md)             | 휜 글과 글의 효과는 글자의 윤곽으로 그린다                                                                        | 2026-12-29 |
+| [0309](0309-3d-models-and-screenshots.md)                     | 3D 모델은 PowerPoint에서 잰 카메라로 그리고, 스크린샷은 창의 제 크기로 찍는다                                     | 2026-12-29 |
