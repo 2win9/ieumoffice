@@ -20,7 +20,7 @@ import { readInput, readTextFile, resolveInput, resolveOutput, stripBom } from '
 import type { CommandContext, CommandDef } from '../registry'
 import { checkResult } from '../check'
 import { CliError, EXIT, type CommandResult, type Warning } from '../result'
-import { didYouMean, sheetNotFoundHints } from '../suggest'
+import { didYouMean, resolveSheetName, sheetNotFoundHints } from '../suggest'
 import {
   BATCH_OPTIONS,
   batchCounts,
@@ -503,10 +503,24 @@ async function applyCells(
     fresh: flagString(args, 'out') !== undefined,
   })
   const summary = await workbookSummary(path)
-  const defaultSheet = flagString(args, 'sheet') ?? summary.activeSheet ?? summary.sheets[0]?.name
-  if (!defaultSheet) throw new CliError(EXIT.conversion, 'workbook has no sheets')
-  const known = new Set(summary.sheets.map((s) => s.name))
-  const edits = cellEditsFromInputs(inputs as CellInput[], defaultSheet)
+  const names = summary.sheets.map((s) => s.name)
+  const requestedDefault =
+    flagString(args, 'sheet') ?? summary.activeSheet ?? summary.sheets[0]?.name
+  if (!requestedDefault) throw new CliError(EXIT.conversion, 'workbook has no sheets')
+  const defaultSheet = resolveSheetName(requestedDefault, names)
+  if (!defaultSheet) {
+    throw new CliError(
+      EXIT.usage,
+      `sheet not found: ${requestedDefault}`,
+      { sheets: names },
+      sheetNotFoundHints(requestedDefault, names),
+    )
+  }
+  const known = new Set(names)
+  const edits = cellEditsFromInputs(inputs as CellInput[], defaultSheet).map((edit) => {
+    const sheetName = resolveSheetName(edit.sheetName, names)
+    return sheetName ? { ...edit, sheetName } : edit
+  })
   const unknown = edits.find((e) => !known.has(e.sheetName))
   if (unknown) {
     throw new CliError(
