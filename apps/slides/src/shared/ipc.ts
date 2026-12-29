@@ -649,10 +649,21 @@ export interface GradientFillSpec {
 export type SchemeFillSpec = ThemeColorPick & { hex: string }
 
 /**
- * 'none' | #RRGGBB(AA, optional alpha) | gradient | color of the theme | another transparency
+ * A pattern (ST_PresetPatternVal) and its two colors, #RRGGBB or one of the theme. A color left
+ * out stays what it is; a fill that was no pattern starts with the ones PowerPoint starts with
+ */
+export interface PatternFillSpec {
+  pattern: string
+  fg?: string | ThemeColorPick
+  bg?: string | ThemeColorPick
+}
+
+/**
+ * 'none' | #RRGGBB(AA, optional alpha) | gradient | pattern | color of the theme | another transparency
  * (alpha 0 to 1) for the solid fill there is, which stays the theme's when it was
  */
-export type FillSpec = string | GradientFillSpec | SchemeFillSpec | { alpha: number }
+export type FillSpec =
+  string | GradientFillSpec | SchemeFillSpec | PatternFillSpec | { alpha: number }
 
 export interface EditFillOp {
   slideIndex: number
@@ -723,6 +734,7 @@ export type EditBackgroundOp = {
 } & (
   | { kind: 'solid'; color: string; scheme?: ThemeColorPick }
   | { kind: 'gradient'; from: string; to: string; angleDeg?: number; radial?: boolean }
+  | ({ kind: 'pattern' } & PatternFillSpec)
   | { kind: 'image'; mode: 'stretch' | 'tile'; pick?: boolean; sourceSlideIndex?: number }
   | { kind: 'reset' }
   | { kind: 'hideGraphics'; hidden: boolean }
@@ -1424,6 +1436,10 @@ export interface TableStylePatch extends TableStyleFlags {
   shadingColor?: string
   /** colors of the theme, which the cells and lines follow (instead of the plain ones) */
   shadingScheme?: ThemeColorPick
+  /** a pattern instead of a color */
+  shadingPattern?: PatternFillSpec
+  /** the bevel of the cells (ST_BevelPresetType), or 'none' */
+  cellBevel?: string
   borderScheme?: ThemeColorPick
   /** #RRGGBB; without it the text color of the theme */
   borderColor?: string
@@ -1437,6 +1453,7 @@ export interface TableStylePatch extends TableStyleFlags {
 
 /** One op on a table as pptx-ops has it (prompts/ops/table.md), without its target; lengths in EMU */
 export type TableOp =
+  | { op: 'setEffects'; effects: Pick<SetEffectsPatch, 'shadow' | 'reflection'> }
   | {
       op: 'tableStructure'
       kind: TableStructureIpcOp['kind']

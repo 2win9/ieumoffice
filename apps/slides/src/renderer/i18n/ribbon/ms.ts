@@ -216,6 +216,8 @@ export const ms = {
   ribbonTdUnderlineColor: 'Warna garis bawah',
   ribbonTdAutomatic: 'Automatik',
   ribbonTdEffects: 'Kesan',
+  ribbonShadingPattern: 'Corak',
+  ribbonCellBevel: 'Serong sel',
   ribbonTdDoubleStrike: 'Garis lorek berganda',
   ribbonTdOffset: 'Kedudukan',
   ribbonTdSmallCaps: 'Huruf besar kecil',

@@ -4399,6 +4399,33 @@ body.vib .slide-list {
   outline-offset: 1px;
 }
 
+/* the 48 patterns of a fill, one dot of a pattern to a pixel */
+.fp-patterns {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+  margin: 4px 0 10px;
+}
+
+.fp-pattern {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.fp-pattern:hover,
+.fp-pattern:focus-visible,
+.fp-pattern.sel {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rb-patterns {
+  width: 264px;
+}
+
 /* 角度 row: rotation dial + −/value°/+ stepper (PPT Mac style) */
 .fp-angle {
   display: flex;

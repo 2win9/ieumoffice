@@ -91,6 +91,7 @@ import {
   type SpacingIndicator,
 } from './snap'
 import { NodeBody, StaticNode } from './NodeBody'
+import { ShownLayer, zoomedScale } from './shown-scale'
 import { CANVAS_COLORS, aiChangedMarkColors, tableCellSelectionColors } from './canvas-colors'
 import { ZOOM_PREVIEW_EVENT } from './zoom-preview'
 import { useI18n } from './i18n/locale'
@@ -1078,6 +1079,7 @@ export function SlideCanvas({
   // per commit forced a full-layer re-raster each time (very expensive at high pixel
   // ratios), which made the gesture stutter.
   const [settledZoom, setSettledZoom] = useState(zoom)
+  const shown = zoomedScale(settledZoom)
   useEffect(() => {
     if (settledZoom === zoom) return
     const t = window.setTimeout(() => setSettledZoom(zoom), 150)
@@ -1747,7 +1749,13 @@ export function SlideCanvas({
       }}
     >
       {/* Draw mode disables node hit-testing: the crosshair gesture must not select/drag elements underneath */}
-      <Layer ref={layerRef} x={CANVAS_BLEED} y={CANVAS_BLEED} listening={!drawMode}>
+      <ShownLayer
+        shown={shown}
+        ref={layerRef}
+        x={CANVAS_BLEED}
+        y={CANVAS_BLEED}
+        listening={!drawMode}
+      >
         {/* Slide base: white background + shadow (used to be the Stage's CSS background; the bleed area must show the gray workspace behind).
             Dense slides drop the decorative blur: a canvas shadow re-rasterizes on every full-layer
             redraw and is pure GPU pressure on exactly the pages where the freeze bites. */}
@@ -1768,7 +1776,7 @@ export function SlideCanvas({
           y={0}
           width={slide.widthPx}
           height={slide.heightPx}
-          {...bgFill(slide, images)}
+          {...bgFill(slide, images, shown)}
         />
         {slide.nodes.map((n) => (
           <Fragment key={n.id}>
@@ -1982,7 +1990,7 @@ export function SlideCanvas({
               />
             )
           })}
-      </Layer>
+      </ShownLayer>
       {/* What the AI changed: a tint over each element, on its own layer that takes no
           pointer events. Only this edit canvas draws it; thumbnails, exports, prints and
           the slide show render from the deck and never see it. */}
@@ -2320,8 +2328,8 @@ function ConnectorEndpointHandles({
   )
 }
 
-function bgFill(slide: RenderSlide, images: Map<string, HTMLImageElement>) {
-  const f = fillToKonva(slide.background, slide.widthPx, slide.heightPx, images)
+function bgFill(slide: RenderSlide, images: Map<string, HTMLImageElement>, shown: number) {
+  const f = fillToKonva(slide.background, slide.widthPx, slide.heightPx, images, undefined, shown)
   return Object.keys(f).length ? f : { fill: '#ffffff' }
 }
 

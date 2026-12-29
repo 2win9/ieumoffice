@@ -215,6 +215,8 @@ export const en = {
   ribbonTdUnderlineColor: 'Underline color',
   ribbonTdAutomatic: 'Automatic',
   ribbonTdEffects: 'Effects',
+  ribbonShadingPattern: 'Pattern',
+  ribbonCellBevel: 'Cell bevel',
   ribbonTdDoubleStrike: 'Double strikethrough',
   ribbonTdOffset: 'Offset',
   ribbonTdSmallCaps: 'Small caps',

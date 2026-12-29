@@ -111,6 +111,8 @@ PowerPoint 프레젠테이션(.pptx) 에디터다. 파일을 바이트 그대로
 - **메모의 글을 AI에게 보낼 때는 `commentForModel`을 거친다(결정 0303).** 새 형식 메모에는 숨긴 글이 들어 있을 수 있다. `c.text`를 바로 보내지 않는다.
 - **리본의 단추를 더하거나 이름을 바꾸면 `command-catalog.ts`에도 적는다(결정 0304).** 명령 찾기는 그 목록의 문구 키로 단추를 찾아 누른다(`command-search.ts`). 단추에는 그 문구가 글, `aria-label`, `data-tip` 가운데 하나로 그대로 있어야 한다. `e2e/slides-command-search.spec.ts`가 하나하나 찾아본다.
 - **표의 펜과 지우개는 `use-table-tools.tsx`의 `draw`가 켜고 `TableDraw.tsx`가 손짓을 받는다(결정 0304).** 무엇을 뜻하는지는 `table-draw.ts`, 문서를 고치는 것은 `table-commands.ts`의 `drawInTable`이다. 화면의 미리보기와 엔진의 `table-draw.ts`는 같은 규칙이니 함께 고친다. 그리는 도구는 한 번에 하나만 켜진다.
+- **무늬 채우기는 `konva-adapter.ts`의 `patternSheet` 하나로 그린다(결정 0306).** 도형보다 두 배 촘촘한 그림을 만들어 채운다. 점의 자리는 채움의 `toPage`가 정하므로 도형의 좌표를 따로 넘기지 않는다. 슬라이드를 줄여 그리는 무대는 `Layer` 대신 `shown-scale.tsx`의 `SlideLayer`를 쓴다. 그래야 축소판의 무늬가 뭉치지 않는다.
+- **표의 그림자는 `NodeBody.tsx`의 `TableShadow`가, PDF에서는 `export-svg.ts`의 `castShadow`가 그린다(결정 0306).** 채움과 선을 먼저 그려 그 모양이 드리우고, 글은 그 위에 온다. 안쪽 그림자는 방향이 가리키는 가장자리에 놓인다.
 - **비교 창은 상태를 갖지 않는다(결정 0305).** 상대 덱은 주 프로세스의 `compare-ipc.ts`가 창마다 하나 들고, `use-compare.tsx`가 고칠 때마다 다시 견준다. 상대 덱의 부품은 `keptParts`에 들어 있다. 빼면 상대 덱의 파일이 닫힌 뒤 가져온 그림을 읽지 못한다.
 - **저장이 끝나면 `markSaved`를 부른다(결정 0304).** 되돌리기 이력의 "고친 것 없음"은 몇 번째 저장의 것인지와 함께 적힌다. `metaDirty`만 끄면 되돌린 뒤의 내용을 저장하지 못한다.
 - **비디오 내보내기의 시간은 `video-export/timeline.ts`가 쇼의 `planAutoAdvance`로 정한다(결정 0298).** 쇼의 시간 규칙을 바꾸면 비디오도 함께 바뀐다. 장면은 `export-video.ts`의 `PagePainter`가 앞으로만 그리고, 소리는 `sound.ts`가 1초씩 섞는다. 비디오와 소리가 장을 붙드는 시간은 파일의 `dur`가 아니라 실제 길이다(`withMediaLengths`). 실제 시계나 `play()`를 쓰지 않는다. 파일은 `main/video-export.ts`가 `.part`에 쓰고 끝나면 이름을 바꾼다.

@@ -216,6 +216,8 @@ export const th = {
   ribbonTdUnderlineColor: 'สีเส้นใต้',
   ribbonTdAutomatic: 'อัตโนมัติ',
   ribbonTdEffects: 'เอฟเฟ็กต์',
+  ribbonShadingPattern: 'ลวดลาย',
+  ribbonCellBevel: 'ขอบนูนของเซลล์',
   ribbonTdDoubleStrike: 'ขีดทับสองเส้น',
   ribbonTdOffset: 'ตำแหน่ง',
   ribbonTdSmallCaps: 'ตัวพิมพ์ใหญ่ขนาดเล็ก',

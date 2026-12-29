@@ -215,6 +215,8 @@ export const ar = {
   ribbonTdUnderlineColor: 'لون التسطير',
   ribbonTdAutomatic: 'تلقائي',
   ribbonTdEffects: 'التأثيرات',
+  ribbonShadingPattern: 'نقش',
+  ribbonCellBevel: 'تشطيب الخلية',
   ribbonTdDoubleStrike: 'يتوسطه خط مزدوج',
   ribbonTdOffset: 'الموضع',
   ribbonTdSmallCaps: 'أحرف استهلالية صغيرة',

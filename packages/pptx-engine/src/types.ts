@@ -909,6 +909,9 @@ export interface TableElement extends ElementBase {
   rtl?: boolean
   /** Table-style <a:tblBg>: drawn under the cells (alpha band fills composite over it) */
   bgFill?: Fill
+  /** The effects of the table as a whole: tblPr's own list, or the shadow of its style */
+  shadow?: ShadowEffect
+  reflection?: ReflectionEffect
 }
 
 // ── Chart (p:graphicFrame → c:chart reference) ───────────────────────

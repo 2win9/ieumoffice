@@ -218,6 +218,8 @@ export const pt = {
   ribbonTdUnderlineColor: 'Cor do sublinhado',
   ribbonTdAutomatic: 'Automático',
   ribbonTdEffects: 'Efeitos',
+  ribbonShadingPattern: 'Padrão',
+  ribbonCellBevel: 'Bisel de célula',
   ribbonTdDoubleStrike: 'Tachado duplo',
   ribbonTdOffset: 'Posição',
   ribbonTdSmallCaps: 'Versalete',

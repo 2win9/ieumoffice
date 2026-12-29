@@ -219,6 +219,8 @@ export const ja = {
   ribbonTdUnderlineColor: '下線の色',
   ribbonTdAutomatic: '自動',
   ribbonTdEffects: '文字飾り',
+  ribbonShadingPattern: 'パターン',
+  ribbonCellBevel: 'セルの面取り',
   ribbonTdDoubleStrike: '二重取り消し線',
   ribbonTdOffset: '位置',
   ribbonTdSmallCaps: '小型英大文字',

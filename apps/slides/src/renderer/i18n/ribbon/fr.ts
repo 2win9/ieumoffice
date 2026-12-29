@@ -221,6 +221,8 @@ export const fr = {
   ribbonTdUnderlineColor: 'Couleur de soulignement',
   ribbonTdAutomatic: 'Automatique',
   ribbonTdEffects: 'Effets',
+  ribbonShadingPattern: 'Motif',
+  ribbonCellBevel: 'Biseau de cellule',
   ribbonTdDoubleStrike: 'Barré double',
   ribbonTdOffset: 'Position',
   ribbonTdSmallCaps: 'Petites majuscules',

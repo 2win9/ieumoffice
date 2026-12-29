@@ -221,6 +221,8 @@ export const es = {
   ribbonTdUnderlineColor: 'Color de subrayado',
   ribbonTdAutomatic: 'Automático',
   ribbonTdEffects: 'Efectos',
+  ribbonShadingPattern: 'Trama',
+  ribbonCellBevel: 'Bisel de celda',
   ribbonTdDoubleStrike: 'Doble tachado',
   ribbonTdOffset: 'Posición',
   ribbonTdSmallCaps: 'Versalitas',

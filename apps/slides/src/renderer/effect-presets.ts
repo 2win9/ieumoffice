@@ -120,8 +120,8 @@ export const SHADOW_GAL_INNER = [
 ] as const
 export const SHADOW_GAL_PERSP = ['p-ul', 'p-ur', 'p-b', 'p-ll', 'p-lr'] as const
 
-/** One pick of a gallery: shape and picture picks never carry `warp` */
-export type EffectPick = SetEffectsPatch & { warp?: { prst: string } | null }
+/** One pick of a gallery: shape and picture picks never carry `warp` (of text) or `cellBevel` (of a table) */
+export type EffectPick = SetEffectsPatch & { warp?: { prst: string } | null; cellBevel?: string }
 
 export interface EffectItem {
   key: string
@@ -628,6 +628,34 @@ export const shapeEffectSections = (accents: readonly string[]): EffectSection[]
   SOFT_EDGES_SECTION,
   BEVEL_SECTION,
   ROTATION_SECTION,
+]
+
+const CELL_BEVEL_SECTION: EffectSection = {
+  id: 'bevel',
+  title: 'ribbonCellBevel',
+  groups: [
+    {
+      title: 'ribbonFxNoBevel',
+      items: [{ key: 'bevel-none', label: 'paneEffNone', effects: { cellBevel: 'none' } }],
+    },
+    {
+      title: 'ribbonFxBevel',
+      cols: 3,
+      // each with the size a cell's has, which is not that of a shape (CELL_BEVELS of the engine)
+      items: BEVELS.map(([cellBevel, label]): EffectItem => ({
+        key: `bevel-${cellBevel}`,
+        label,
+        effects: { cellBevel },
+      })),
+    },
+  ],
+}
+
+/** The effects of a table: a bevel of the cells picked, a shadow and a reflection of the whole */
+export const TABLE_EFFECT_SECTIONS: EffectSection[] = [
+  CELL_BEVEL_SECTION,
+  SHADOW_SECTION,
+  REFLECTION_SECTION,
 ]
 
 /** Picture Effects: the same seven, all of which the canvas draws on a picture */

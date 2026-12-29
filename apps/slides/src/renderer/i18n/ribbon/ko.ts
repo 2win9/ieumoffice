@@ -219,6 +219,8 @@ export const ko = {
   ribbonTdUnderlineColor: '밑줄 색',
   ribbonTdAutomatic: '자동',
   ribbonTdEffects: '효과',
+  ribbonShadingPattern: '무늬',
+  ribbonCellBevel: '셀 입체 효과',
   ribbonTdDoubleStrike: '이중 취소선',
   ribbonTdOffset: '오프셋',
   ribbonTdSmallCaps: '소문자를 작은 대문자로',

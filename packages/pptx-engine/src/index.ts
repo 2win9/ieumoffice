@@ -66,6 +66,7 @@ import {
   patchSlideAdvanceOnClickXml,
   patchSlideAdvanceTimeXml,
   patchSlideBackgroundXml,
+  slideBackgroundFillXml,
   patchSlideHiddenXml,
   patchSlideShowMasterSpXml,
   patchSlideTransitionDurationXml,
@@ -154,7 +155,19 @@ import type {
   GlowEffect,
   ReflectionEffect,
 } from './types'
-import { patchTableStyleXml, ensureTableStyleXml, type TableStyleEdit } from './table-edit'
+import {
+  ensureTableStyleXml,
+  patchTableEffectsXml,
+  patchTableStyleXml,
+  type TableStyleEdit,
+} from './table-edit'
+import {
+  isPatternFillPatch,
+  ownFillXml,
+  patternFillModel,
+  patternFillXml,
+  type PatternFillPatch,
+} from './pattern-fill'
 import { builtinTableStyleDefinition } from './table-style'
 import { splitTableCellsXml } from './table-split'
 import { tableLineXml, type TableLineOp } from './table-draw'
@@ -808,9 +821,12 @@ export {
   findTableElementInSlide,
   ensureTableStyleXml,
   TABLE_STYLE_PRESETS,
+  CELL_BEVELS,
   type TableStyleEdit,
   type TableStylePreset,
 } from './table-edit'
+export { isPatternPreset, PATTERN_PRESETS } from './pattern-presets'
+export { isPatternFillPatch, type PatternColor, type PatternFillPatch } from './pattern-fill'
 export { listMasterParts, parseMasterPart, type MasterPartInfo } from './master-edit'
 export {
   HANDOUT_SLIDES_PER_PAGE,
@@ -1638,24 +1654,31 @@ export function patchedElementXml(el: SlideElement): string {
 }
 
 /**
- * Set a solid or gradient slide background: patch the bodyPrefix and sync the model
+ * Set a solid, gradient or pattern slide background: patch the bodyPrefix and sync the model
  * (written back with the whole-slide rebuild on save).
  */
 export function setSlideBackground(
   opened: OpenedPptx,
   slide: Slide,
-  fill: string | GradientFillPatch | SchemeFillPatch,
+  fill: string | GradientFillPatch | SchemeFillPatch | PatternFillPatch,
 ): void {
   const previousXml = patchSlideXml(slide)
-  const scheme = isSchemeFillPatch(fill) ? fill : undefined
+  const pick = (color: SchemeFillPatch) => resolveSchemePick(opened.archive, slide, color)
+  const pattern = isPatternFillPatch(fill)
+    ? patternFillXml(fill, slideBackgroundFillXml(slide.bodyPrefix), slide.background)
+    : undefined
   slide.bodyPrefix = patchSlideBackgroundXml(
     slide.bodyPrefix,
-    isSchemeFillPatch(fill) ? { schemeClrXml: schemeClrNodeXml(fill) } : fill,
+    isPatternFillPatch(fill)
+      ? { rawFillXml: pattern! }
+      : isSchemeFillPatch(fill)
+        ? { schemeClrXml: schemeClrNodeXml(fill) }
+        : fill,
   )
-  const color = scheme && resolveSchemePick(opened.archive, slide, scheme)
-  slide.background =
-    typeof fill === 'string' || isSchemeFillPatch(fill)
-      ? { type: 'solid', color: color ?? String(fill) }
+  slide.background = isPatternFillPatch(fill)
+    ? patternFillModel(fill, slide.background, pick)
+    : typeof fill === 'string' || isSchemeFillPatch(fill)
+      ? { type: 'solid', color: isSchemeFillPatch(fill) ? pick(fill) : fill }
       : {
           type: 'gradient',
           stops: fill.stops.map((s) => ({ pos: s.pos, color: s.color })),
@@ -2379,6 +2402,7 @@ export interface EffectsPatch extends EffectLstPatch, Shape3dPatch {}
  */
 export function setElementEffects(slide: Slide, elementId: string, patch: EffectsPatch): boolean {
   const el = slide.elements.find((e) => e.id === elementId)
+  if (el?.type === 'table') return setTableEffects(slide, el, patch)
   if (!el || (el.type !== 'text' && el.type !== 'shape' && el.type !== 'picture')) return false
   const xml = patchEffectsXml(patchedElementXml(el), patch)
   if (xml == null) return false
@@ -2389,6 +2413,22 @@ export function setElementEffects(slide: Slide, elementId: string, patch: Effect
   slide.structureDirty = true
   return true
 }
+
+/** A table has a shadow and a reflection, both of the table as a whole; its bevels are its cells'. */
+function setTableEffects(slide: Slide, el: TableElement, patch: EffectsPatch): boolean {
+  const { shadow, reflection } = patch
+  if (Object.entries(patch).some(([key, v]) => v !== undefined && !TABLE_EFFECTS.includes(key)))
+    return false
+  const xml = editedTableXml(el.anchor.originalXml, (table) =>
+    patchTableEffectsXml(table, { shadow, reflection }),
+  )
+  if (xml === null) return false
+  el.anchor.originalXml = xml
+  mirrorEffects(el, { shadow, reflection })
+  slide.structureDirty = true
+  return true
+}
+const TABLE_EFFECTS = ['shadow', 'reflection']
 
 /** The same effects on a member of a group at any depth, patched inside the group's bytes. */
 export function setGroupChildEffects(
@@ -2602,7 +2642,7 @@ export function setElementFill(
   opened: OpenedPptx,
   slide: Slide,
   elementId: string,
-  fill: string | GradientFillPatch | SchemeFillPatch | { alpha: number },
+  fill: string | GradientFillPatch | SchemeFillPatch | PatternFillPatch | { alpha: number },
   opts: { groupId?: string } = {},
 ): boolean {
   let grp: GroupElement | undefined
@@ -2629,44 +2669,49 @@ export function setElementFill(
   const alphaOnly = typeof fill === 'object' && 'alpha' in fill
   if (alphaOnly && prev?.type !== 'solid') return false
   const shown = prev?.type === 'solid' ? prev.color : '#000000'
-  const patch: FillPatch = alphaOnly
-    ? { alpha: fill.alpha, color: shown }
-    : isSchemeFillPatch(fill)
-      ? { schemeClrXml: schemeClrNodeXml(fill) }
-      : fill
+  const patchFor = (xml: string): FillPatch =>
+    alphaOnly
+      ? { alpha: fill.alpha, color: shown }
+      : isPatternFillPatch(fill)
+        ? { rawFillXml: patternFillXml(fill, ownFillXml(xml), prev) }
+        : isSchemeFillPatch(fill)
+          ? { schemeClrXml: schemeClrNodeXml(fill) }
+          : fill
   // the written node keeps the alpha of a solid fill it replaces, so the model does too
   const keptAlpha =
     prev?.type === 'solid' && /^#[0-9a-f]{8}$/i.test(prev.color) ? prev.color.slice(7) : ''
   const model = alphaOnly
     ? { type: 'solid' as const, color: colorWithAlpha(shown, fill.alpha) }
-    : isSchemeFillPatch(fill)
-      ? {
-          type: 'solid' as const,
-          color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha,
-        }
-      : typeof fill === 'string'
-        ? fill === 'none'
-          ? { type: 'none' as const }
-          : { type: 'solid' as const, color: fill }
-        : (() => {
-            const path = fill.path ?? (fill.radial ? ('circle' as const) : undefined)
-            return {
-              type: 'gradient' as const,
-              stops: fill.stops,
-              ...(fill.angle != null ? { angle: fill.angle } : {}),
-              ...(path ? { path } : {}),
-              ...(path && fill.fillTo ? { fillTo: fill.fillTo } : {}),
-            }
-          })()
+    : isPatternFillPatch(fill)
+      ? patternFillModel(fill, prev, (color) => resolveSchemePick(opened.archive, slide, color))
+      : isSchemeFillPatch(fill)
+        ? {
+            type: 'solid' as const,
+            color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha,
+          }
+        : typeof fill === 'string'
+          ? fill === 'none'
+            ? { type: 'none' as const }
+            : { type: 'solid' as const, color: fill }
+          : (() => {
+              const path = fill.path ?? (fill.radial ? ('circle' as const) : undefined)
+              return {
+                type: 'gradient' as const,
+                stops: fill.stops,
+                ...(fill.angle != null ? { angle: fill.angle } : {}),
+                ...(path ? { path } : {}),
+                ...(path && fill.fillTo ? { fillTo: fill.fillTo } : {}),
+              }
+            })()
   const previousXml = patchSlideXml(slide)
   if (grp && child) {
-    if (!patchGroupChildXml(grp, child, (xml) => patchElementFill(xml, patch))) return false
+    if (!patchGroupChildXml(grp, child, (xml) => patchElementFill(xml, patchFor(xml)))) return false
     ;(child as TextElement).fill = model
   } else if (el) {
     el.anchor.originalXml = patchAnchorXml(
       el,
       patchedElementXml(el),
-      (x) => patchElementFill(x, patch),
+      (x) => patchElementFill(x, patchFor(x)),
       true,
     )
     ;(el as TextElement).fill = model
