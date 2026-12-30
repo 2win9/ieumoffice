@@ -85,7 +85,7 @@ export function isListLiteral(source: string): boolean {
 
 export function isNumericLiteral(formula: string | undefined): boolean {
   const text = formula?.trim() ?? ''
-  return text !== '' && Number.isFinite(Number(text))
+  return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text) && Number.isFinite(Number(text))
 }
 
 /**
@@ -138,8 +138,8 @@ function entryValue(cell: Nullable<ICellData>): string | number | boolean | null
 /// `3-1`, `10월 29일`), or null when it stays text.
 function itemNumber(item: string): number | null {
   const text = item.trim()
-  if (text === '') return null
-  if (Number.isFinite(Number(text))) return Number(text)
+  if (text === '' || /^0[xbo]/i.test(text)) return null
+  if (isNumericLiteral(text)) return Number(text)
   const parsed = getNumfmtParseValueFilter(text)?.v
   if (typeof parsed === 'number' && Number.isFinite(parsed)) return parsed
   return parseKoreanDateText(text)
