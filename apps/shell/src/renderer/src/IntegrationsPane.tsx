@@ -6,6 +6,7 @@ import { buildCodingAgentGuide } from './agent-guide-text'
 import { diagnosticsUiText } from './i18n/strings-diagnostics'
 import { McpServerSection } from './McpServerSection'
 import { DriveSettingsCard } from './DriveSettingsCard'
+import { WebDavSettingsCard } from './WebDavSettingsCard'
 import { McpServersCard } from './mcp/McpServersCard'
 import { agentConnectText, type AgentConnectStringKey } from './i18n/strings-agent-connect'
 import {
@@ -376,6 +377,8 @@ export function IntegrationsPane({
       <h3 className="set-pane-title">{t('setSecIntegrations')}</h3>
 
       <DriveSettingsCard aiOn={mcpServers} />
+
+      <WebDavSettingsCard />
 
       {mcpServers && <McpServersCard />}
 

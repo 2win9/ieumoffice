@@ -120,7 +120,7 @@ PC와 **같은 프로젝트**에 클라이언트를 더 만든다. 범위(`drive
 1. **API 및 서비스 → 라이브러리**에서 **Google Picker API**를 켠다. 휴대폰용 안내에는 켜라고 적혀 있다.
 2. **Android 클라이언트**를 만든다. 패키지 이름은 `com.ieumoffice.mobile`이고 SHA-1은 Play Console의 "앱 서명 키 인증서" 값이다. 내려받는 앱은 Play가 이 키로 서명한다. 이 앱은 키를 바꾼 적이 있어 현재 키, 이전 키, 양자 내성 키의 셋이 있고, 기기에 따라 어느 것이든 쓰일 수 있어 셋을 따로 등록했다. 직접 만든 APK로 시험하려면 그 서명 키의 SHA-1(디버그는 `~/.android/debug.keystore`)과 그 앱의 패키지 이름으로 하나를 더 만든다. 시험판의 패키지 이름은 `com.ieumoffice.mobile.v2test`다.
 3. **iOS 클라이언트**를 만든다. 번들 ID는 `com.ieumoffice.mobile`이다. 비밀값은 없다.
-4. 앱을 빌드할 때 환경변수를 준다. Android는 `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID=1`(값은 앱에 들어가지 않는다. 등록이 끝났다는 표시다), iOS는 `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>`다. GitHub의 빌드는 저장소 변수(Variables) `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID`와 비밀(Secrets) `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID`를, Codemagic은 `ios_signing` 묶음의 같은 이름을 읽는다. 없으면 경고만 남기고 드라이브 없이 만든다.
+4. 앱을 빌드할 때 환경변수를 준다. Android는 `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID=1`(값은 앱에 들어가지 않는다. 등록이 끝났다는 표시다), iOS는 `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>`다. GitHub의 빌드는 저장소 변수(Variables) `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID`와 비밀(Secrets) `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID`를, Codemagic은 `ios_signing` 묶음의 같은 이름을 읽는다. 없으면 경고만 남기고 드라이브 없이 만든다. **iPhone은 환경변수만 주면 앱에 들어가지 않는다.** Tauri CLI가 `xcodebuild`에 이 변수를 넘기지 않는다. `tauri ios build` 앞에 `apps/mobile`에서 `node scripts/ios-google-client.mjs write`를 돌리면 cargo 설정(`apps/.cargo/config.toml`, git이 무시함)으로 넘긴다. 빌드가 끝나면 `remove`로 지운다. 두 iPhone 빌드가 이렇게 하고, IPA를 살피는 단계가 `check`로 값이 프로그램 안에 있는지 본다. 값이 있는데 빠졌거나 꼴이 틀리면 빌드가 실패한다.
 
 실제 기기에서 확인할 것: 연결, 선택 창에서 여러 개 고르기, 고른 파일 열기와 저장, 다른 곳에서 고친 뒤 저장할 때의 질문, Google 문서의 첫 저장, 비행기 모드에서 저장한 뒤 다시 연결했을 때 올라가는지, 한 시간 뒤에도 묻지 않고 되는지, PC에서 고른 파일이 휴대폰 목록에 보이는지, 휴대폰에서 끊은 뒤 PC의 연결이 그대로인지. iPhone에서는 선택 창이 뜨는지부터 본다.
 
