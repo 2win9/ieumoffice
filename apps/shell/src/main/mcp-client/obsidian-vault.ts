@@ -781,6 +781,22 @@ function insertUnderHeading(source: string, heading: string, content: string): s
   return lines.join(eol)
 }
 
+/**
+ * The text of a note about to be written back, byte order mark included, or null when it is
+ * not UTF-8. Such a note must not be decoded leniently: every byte that does not fit would
+ * be saved as a replacement character, and the words would be gone.
+ */
+function utf8TextOf(bytes: Buffer): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}
+
+const notUtf8 = (relPath: string): string =>
+  `${relPath} is not saved as UTF-8, so changing it here would damage its text. Ask the person to open it and save it as UTF-8 first.`
+
 // ---- 7 tool executors -------------------------------------------------------
 
 async function readNoteTextForAi(absPath: string, deps: ObsidianVaultDeps): Promise<string | null> {
@@ -1062,7 +1078,8 @@ export async function executeObsidianTool(
           `Note "${recheck.relPath}" is currently open in an editor tab. Edit it in the open tab instead.`,
         )
       }
-      const current = await readFile(recheck.absPath, 'utf8')
+      const current = utf8TextOf(await readFile(recheck.absPath))
+      if (current === null) return err(notUtf8(recheck.relPath))
       let next: string
       if (typeof input.heading === 'string' && input.heading.trim()) {
         const inserted = insertUnderHeading(current, input.heading, input.content as string)
@@ -1118,7 +1135,8 @@ export async function executeObsidianTool(
         const oldText = input.old_text as string
         const newText = input.new_text as string
         if (!oldText) return err('old_text must not be empty.')
-        const current = await readFile(recheck.absPath, 'utf8')
+        const current = utf8TextOf(await readFile(recheck.absPath))
+        if (current === null) return err(notUtf8(recheck.relPath))
         const first = current.indexOf(oldText)
         if (first < 0) return err(`old_text was not found in ${recheck.relPath}.`)
         if (input.replace_all === true) {

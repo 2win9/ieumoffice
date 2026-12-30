@@ -202,6 +202,40 @@ describe('security boundaries', () => {
     }
   })
 
+  it('leaves a note that is not UTF-8 as it is instead of writing back damaged text', async () => {
+    const file = join(vaultA, 'Old.md')
+    // "# 회의" and a line of ASCII, in EUC-KR
+    const bytes = Buffer.from('2320c8b8c0c70a706c616e0a', 'hex')
+    await writeFile(file, bytes)
+    const edits: Array<[string, Record<string, unknown>]> = [
+      ['append_note', { content: 'more' }],
+      ['append_note', { content: 'more', heading: 'plan' }],
+      ['update_note', { old_text: 'plan', new_text: 'done' }],
+    ]
+    for (const [tool, input] of edits) {
+      const result = await executeObsidianTool(
+        tool,
+        { vault: 'Personal', path: 'Old.md', ...input },
+        vaults(),
+        makeDeps(),
+      )
+      expect(result.isError).toBe(true)
+      expect(result.output).toContain('UTF-8')
+      expect(await readFile(file)).toEqual(bytes)
+    }
+
+    // a byte order mark is UTF-8, and stays
+    await writeFile(file, '\uFEFF# 회의\n', 'utf8')
+    const ok = await executeObsidianTool(
+      'append_note',
+      { vault: 'Personal', path: 'Old.md', content: '끝' },
+      vaults(),
+      makeDeps(),
+    )
+    expect(ok.isError).toBe(false)
+    expect(await readFile(file, 'utf8')).toBe('\uFEFF# 회의\n끝')
+  })
+
   it('refuses append/update/delete on open tabs and read_note on unsaved open tabs', async () => {
     const target = join(vaultA, 'Roadmap.md')
     const deps = makeDeps({
