@@ -66,7 +66,7 @@ export const DECK_WRITER_TOOLS: AgentToolDef[] = [
               title: { type: 'string', description: 'Page title' },
               spec: {
                 type: 'object',
-                description: `The page spec in the format of the design sheet: {background, elements}. A chart or diagram of data is one {"type":"${INFOGRAPHIC_ELEMENT_TYPE}",x,y,w,h,request} element (see the sheet), never shapes sized to values`,
+                description: `The page spec in the format of the design sheet: {background, elements}. A chart or diagram of data is one {"type":"${INFOGRAPHIC_ELEMENT_TYPE}",x,y,w,h,request} element (see the sheet)`,
               },
             },
             required: ['title', 'spec'],

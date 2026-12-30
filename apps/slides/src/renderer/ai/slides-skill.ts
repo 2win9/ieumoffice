@@ -72,16 +72,11 @@ import {
   infographicPageRules,
 } from './infographic-guide'
 import {
-  axisTitleUnit,
-  chartCellProblems,
-  chartUnitOf,
-  chartSeriesOf,
   deckText,
   detachInfographics,
   durableIds,
   insertInfographics,
   noticeChartTitleProblem,
-  withSampleNotice,
   noticeOpProblem,
   noticeScriptProblem,
   prepareInfographic,
@@ -94,10 +89,10 @@ import {
   specBackground,
   SPEC_EMU_WIDTH,
   TXN_MAX_OPS,
-  transposeChart,
   type InfographicKit,
   type PreparedInfographic,
 } from './infographic-writes'
+import { nodeIds } from './infographic-evidence'
 import { INFOGRAPHIC_KINDS } from '@genoffice/pipelines/infographics'
 import type { SlidesAiFontRoles } from '@genoffice/ui/slides-ai-fonts'
 
@@ -384,10 +379,9 @@ export interface DeckAccess {
    */
   modelWritesSlides?(): boolean
   /**
-   * Infographics and the chart-value check (decision 0241, PPTX side): the
-   * conversation's material, the starting deck, the deck's look and the
-   * example-data confirmation. Absent: infographics are off, and an AI chart
-   * value can only be one the chart already held.
+   * Infographics (decision 0241, PPTX side): the conversation's material, the
+   * starting deck, the deck's look and the example-data confirmation. Absent:
+   * infographics are off.
    */
   infographics?: InfographicKit
   /** A page left the deck after landing (its infographics failed, or a redone page's original): pending page lists shift */
@@ -885,8 +879,7 @@ const TOOLS: AgentToolDef[] = [
   {
     name: 'edit_chart',
     description:
-      'Modify a chart (including charts from imported files; first edit converts it to editable automatically): change type/data/colors/chart elements. kind options: bar/barStacked/line/area/pie/doughnut. colorScheme: default/colorful/colorful2/mono-accent1..6 (theme-derived); legacy keys blue/warm/cool/mono still work. ' +
-      'New or changed values are checked against the material of this conversation (see Infographics): give each series evidence, one verbatim quote per value holding the category and the value (and the series name when the chart has two or more series). A value the chart already held for the same category and series needs no quote. When the quotes write a unit right after the number ("120억원"), pass it as written in unit.',
+      'Modify a chart (including charts from imported files; first edit converts it to editable automatically): change type/data/colors/chart elements. kind options: bar/barStacked/line/area/pie/doughnut. colorScheme: default/colorful/colorful2/mono-accent1..6 (theme-derived); legacy keys blue/warm/cool/mono still work.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -909,27 +902,16 @@ const TOOLS: AgentToolDef[] = [
             properties: {
               name: { type: 'string' },
               values: { type: 'array', items: { type: 'number' } },
-              evidence: {
-                type: 'array',
-                items: { type: 'string' },
-                description:
-                  'Parallel to values: for each value, the passage that states it, copied word for word from the material of this conversation, holding the category and the value (and the series name when the chart has two or more series). "" for a value the chart already held for the same category and series; all "" with dataSource "sample"',
-              },
             },
             required: ['name', 'values'],
           },
           description: 'Data series (optional)',
         },
-        unit: {
-          type: 'string',
-          description:
-            'The unit the evidence quotes write right after each number, exactly as written (e.g. "억원", "%"); applies to every series. Omit when the quotes write none',
-        },
         dataSource: {
           type: 'string',
           enum: ['user', 'document', 'search', 'sample'],
           description:
-            "Required when passing series: provenance of the values ('user'/'document'/'search'/'sample'; 'search' needs a prior web_search or read_url; 'sample' only when the user explicitly asked for illustrative figures, the app asks the person to confirm it and it must be disclosed)",
+            "Required when passing series: provenance of the values ('user'/'document'/'search'/'sample'; 'search' needs a prior web_search or read_url, 'sample' must be disclosed to the user)",
         },
         colorScheme: {
           type: 'string',
@@ -960,7 +942,7 @@ const TOOLS: AgentToolDef[] = [
       'Units are document-space EMU. read_slide reports px and its exact "1 px = N EMU" factor — convert with that N (9525 only on a standard 16:9 deck; other page sizes differ). Font sizes are pt.\n' +
       'Full op reference (the same executor every editing surface uses), one signature per op; ? marks optional fields:\n' +
       opSignatureIndex() +
-      '\naddChart additionally takes dataSource:"user"|"document"|"search"|"sample" (figure provenance, checked before the batch runs; "search" needs a web_search or read_url in this conversation; "sample" only when the user explicitly asked for illustrative figures, and the app asks the person to confirm it), and each series takes evidence: string[] parallel to values — one passage per value, copied word for word from the material of this conversation, holding the category and the value (and the series name when the chart has two or more series); all "" with dataSource "sample". When the quotes write a unit right after the number ("120억원"), pass it as written in unit (op-level, or series[i].unit when series differ). The values are checked against those quotes before the batch runs.' +
+      '\naddChart additionally takes dataSource:"user"|"document"|"search"|"sample" (figure provenance, checked before the batch runs; "search" needs a web_search or read_url in this conversation).' +
       '\nFor field tables, runnable JSON examples and common mistakes call load_guide with the group name(s) above before a batch you have not done before. ' +
       "A failing op's error also returns its exact one-line signature, and dry_run rehearses the whole batch without touching the deck. An unknown op name returns the full vocabulary.",
     inputSchema: {
@@ -1715,7 +1697,7 @@ const SCRATCH_GUARDED_OPS = new Set(['addElement', 'addSmartArt', 'addTable', 'a
 /** A kit that offers nothing: no material, no figures, no confirmation (infographics off). */
 const NO_KIT: InfographicKit = {
   sources: () => [],
-  chartStart: () => null,
+  sampleCharts: () => new Set(),
   sampleGroups: () => [],
   look: async () => ({ palette: [], titleFont: '', bodyFont: '' }),
   uiLang: () => 'en',
@@ -1745,29 +1727,18 @@ const applyTxn = (op: import('../../shared/ipc').ApplyTxnOp) => window.slidesApi
 interface OpPreflight {
   /** ops to send over the IPC (AI-layer fields stripped) */
   ops: unknown[]
-  /** addChart ops that declared their figures illustrative: the person confirms them, the output says so */
-  sampleData: number
-}
-
-/** A chart series without the AI-layer `evidence` and `unit` fields. */
-function seriesForEngine(raw: unknown): unknown {
-  if (!Array.isArray(raw)) return raw
-  return raw.map((s) => {
-    if (!s || typeof s !== 'object') return s
-    const { evidence: _evidence, unit: _unit, ...rest } = s as Record<string, unknown>
-    return rest
-  })
+  /** an addChart declared its figures illustrative — the output must say so */
+  sampleData: boolean
 }
 
 /**
  * apply_ops runs the same policy gates the dedicated tools run before an op
  * reaches the executor: the anti-scratch-build guard for inserts on a blank
- * deck, figure provenance and the cell check for chart data, and the notice
- * of example figures that were in the deck when the conversation started.
- * `dataSource`, `unit` and the series' `evidence` and `unit` are AI-layer fields the registry
- * does not know; they are checked here and stripped before the ops cross the
- * IPC, so they never reach the deck or the journal. Malformed entries pass
- * through untouched so the executor returns its own guided error for them.
+ * deck, figure provenance for chart data, and the notice of example figures
+ * that were in the deck when the conversation started. `dataSource` is an AI-layer
+ * field the registry does not know; it is checked here and stripped before the
+ * ops cross the IPC. Malformed entries pass through untouched so the executor
+ * returns its own guided error for them.
  */
 function preflightOps(
   opsIn: unknown[],
@@ -1775,12 +1746,9 @@ function preflightOps(
   state: SkillState | undefined,
   kit: InfographicKit,
 ): OpPreflight | ReturnType<typeof fail> {
-  // the material is read once, against the deck this call started on
-  let material: ReturnType<InfographicKit['sources']> | null = null
-  const sources = () => (material ??= kit.sources(slides))
   const ops: unknown[] = []
   const earlier: Array<Record<string, unknown>> = []
-  let sampleData = 0
+  let sampleData = false
   for (const [i, raw] of opsIn.entries()) {
     if (
       typeof raw !== 'object' ||
@@ -1801,11 +1769,8 @@ function preflightOps(
     if (guard) {
       return fail(t('aiFailApplyOps'), `ops[${i}] ${name}: ${guard.reason}`)
     }
-    const notice = noticeOpProblem(
-      op,
-      slides,
-      kit.sampleGroups(),
-      (ids) => kit.chartStart(ids)?.sample === true,
+    const notice = noticeOpProblem(op, slides, kit.sampleGroups(), (ids) =>
+      ids.some((id) => kit.sampleCharts().has(id)),
     )
     if (notice) return fail(t('aiFailApplyOps'), `ops[${i}] ${name}: ${notice}`)
     if (SCRATCH_GUARDED_OPS.has(name)) {
@@ -1816,40 +1781,11 @@ function preflightOps(
       )
       if (blocked) return { ...blocked, output: `ops[${i}] ${name}: ${blocked.output}` }
     }
-    if (name === 'setChart') {
-      const patch = (op.patch ?? {}) as Record<string, unknown>
-      if (patch.series !== undefined || patch.categories !== undefined)
-        return fail(
-          t('aiFailApplyOps'),
-          `ops[${i}] setChart: chart data (series, categories) changes only through edit_chart, which checks each value against the material of this conversation. Nothing was applied.`,
-        )
-    }
     if (name === 'addChart') {
       const gateErr = dataSourceGateErrorForInput(op, state)
       if (gateErr) return fail(t('aiFailApplyOps'), `ops[${i}] ${name}: ${gateErr}`)
-      if (op.dataSource === 'sample') {
-        sampleData++
-        const categories = Array.isArray(op.categories) ? op.categories.map(String) : []
-        op.title = withSampleNotice(
-          typeof op.title === 'string' ? op.title : '',
-          kit.uiLang(),
-          categories.join(' '),
-        )
-      } else {
-        const categories = Array.isArray(op.categories) ? op.categories.map(String) : []
-        const problems = chartCellProblems(
-          {
-            categories,
-            series: chartSeriesOf(op.series),
-            unit: chartUnitOf(op.unit) || axisTitleUnit(op.valAxisTitle),
-          },
-          sources(),
-        )
-        if (problems) return fail(t('aiFailApplyOps'), `ops[${i}] ${name}:\n${problems}`)
-      }
+      if (op.dataSource === 'sample') sampleData = true
       delete op.dataSource
-      delete op.unit
-      op.series = seriesForEngine(op.series)
     }
     ops.push(op)
   }
@@ -3782,87 +3718,31 @@ async function executeTool(
       const sourceId = String(call.input.sourceId ?? '')
       if (!slides[idx])
         return fail(t('aiFailChartEdit'), `slideIndex out of range (0-${slides.length - 1})`)
-      const kit = kitOf(access)
-      const chartNode = findNodeById(slides[idx]!.nodes, sourceId)
-      const chartIds = chartNode
-        ? [chartNode.durableId, chartNode.sourceId].filter((id): id is string => !!id)
-        : [sourceId]
-      const start = kit.chartStart(chartIds)
-      const titleNotice = noticeChartTitleProblem(call.input.title ?? undefined, start)
-      if (titleNotice) return fail(t('aiFailChartEdit'), `${titleNotice} Nothing was changed.`)
+      // the notice of a chart of example figures stays, unless this call brings the real ones
+      const samples = kitOf(access).sampleCharts()
+      const node = findNodeById(slides[idx]!.nodes, sourceId)
+      const chartIds = node ? nodeIds(node) : [sourceId]
+      const wasSample = chartIds.some((id) => samples.has(id))
+      const realFigures = Array.isArray(call.input.series) && call.input.dataSource !== 'sample'
+      if (wasSample && !realFigures) {
+        const notice = noticeChartTitleProblem(call.input.title)
+        if (notice) return fail(t('aiFailChartEdit'), `${notice} Nothing was changed.`)
+      }
       const op: import('../../shared/ipc').EditChartOp = { slideIndex: idx, sourceId }
       if (call.input.kind != null)
         op.kind = String(call.input.kind) as import('../../shared/ipc').EditChartOp['kind']
       if (Array.isArray(call.input.categories))
         op.categories = (call.input.categories as unknown[]).map(String)
-      let sample = false
       if (Array.isArray(call.input.series)) {
         const gateErr = dataSourceGateError(call, state)
         if (gateErr) return fail(t('aiFailChartEdit'), gateErr)
-        sample = call.input.dataSource === 'sample'
         op.series = (call.input.series as Array<{ name: unknown; values: unknown[] }>).map((s) => ({
           name: String(s.name ?? ''),
-          // a gap stays a gap: written as 0 it would be a figure nobody gave
-          values: (Array.isArray(s.values) ? s.values : []).map((v) =>
-            v === null ? null : Number(v),
-          ) as number[],
+          values: (Array.isArray(s.values) ? s.values : []).map(Number),
         }))
-      }
-      // New values and renamed categories are checked on the data as it will
-      // be after every requested change; style-only edits are not checked.
-      if ((op.series || op.categories) && !sample) {
-        const current =
-          !op.series || !op.categories
-            ? await window.slidesApi
-                .getChartData?.(idx, chartNode?.sourceId ?? sourceId)
-                ?.catch(() => null)
-            : null
-        if ((!op.series || !op.categories) && !current)
-          return fail(
-            t('aiFailChartEdit'),
-            `The current data of chart ${sourceId} could not be read, so the change cannot be checked; pass both categories and series (with evidence). Nothing was changed.`,
-          )
-        let data: Parameters<typeof transposeChart>[0] = {
-          categories: op.categories ?? current?.categories ?? [],
-          series: op.series
-            ? chartSeriesOf(call.input.series)
-            : (current?.series ?? []).map((s) => ({ name: s.name, values: [...s.values] })),
-        }
-        if (call.input.switchRowCol === true) data = transposeChart(data)
-        const problems = chartCellProblems(
-          { ...data, unit: chartUnitOf(call.input.unit) },
-          kit.sources(slides),
-          start,
-        )
-        if (problems) {
-          const renamed = !op.series
-            ? '\nRenaming categories puts the values under new (series, category) pairs; a pair the chart did not hold when this conversation started needs its quote: pass series with evidence together with the new categories.'
-            : ''
-          return fail(t('aiFailChartEdit'), `${problems}${renamed}`)
-        }
-      }
-      if (sample) {
-        if (!(await confirmSamples(access, 1, signal)))
-          return fail(t('aiFailChartEdit'), `${SAMPLE_DECLINED} The chart was not changed.`)
-        if (signal?.aborted)
-          return fail(t('aiFailChartEdit'), 'The user stopped; the chart was not changed.')
       }
       if (call.input.colorScheme != null) op.colorScheme = String(call.input.colorScheme)
       if (call.input.title != null) op.title = String(call.input.title)
-      if (sample) {
-        // the examples stay marked: the notice goes into the title, kept or given
-        const before =
-          op.title === undefined
-            ? await window.slidesApi
-                .getChartData?.(idx, chartNode?.sourceId ?? sourceId)
-                ?.catch(() => null)
-            : null
-        op.title = withSampleNotice(
-          op.title ?? before?.title ?? '',
-          kit.uiLang(),
-          (op.categories ?? before?.categories ?? []).join(' '),
-        )
-      }
       if (call.input.legendPos != null)
         op.legendPos = String(
           call.input.legendPos,
@@ -3877,9 +3757,10 @@ async function executeTool(
           `Operation failed (element ${sourceId} does not exist or is not a chart)`,
         )
       access.applySlide(idx, updated.slide)
-      // a chart without a durable id comes back under a new id: its starting data follows it
-      if (updated.sourceId && start) kit.chartMoved?.(chartIds, updated.sourceId)
-      const sampleNote = op.series && sample ? SAMPLE_DATA_NOTE : ''
+      if (wasSample && realFigures) for (const id of chartIds) samples.delete(id)
+      // a chart without a durable id comes back under a new id: the notice follows it
+      else if (wasSample && updated.sourceId) samples.add(updated.sourceId)
+      const sampleNote = op.series && call.input.dataSource === 'sample' ? SAMPLE_DATA_NOTE : ''
       return {
         output: `Updated chart ${sourceId} on page ${idx + 1}.${sampleNote}`,
         mutated: true,
@@ -3929,7 +3810,7 @@ async function executeTool(
           { op: 'deleteElement', target: { slide: idx, el: id } },
           slides,
           kit.sampleGroups(),
-          (ids) => kit.chartStart(ids)?.sample === true,
+          (ids) => ids.some((id) => kit.sampleCharts().has(id)),
         )
         if (notice) return fail(label, `replace ${id}: ${notice} Nothing was inserted.`)
       }
@@ -3981,13 +3862,6 @@ async function executeTool(
         return fail(t('aiFailApplyOps'), 'ops must be a non-empty array')
       const pre = preflightOps(opsIn, slides, state, kitOf(access))
       if (!('ops' in pre)) return pre
-      // example figures go in only with the person's own yes, one card per call
-      if (pre.sampleData > 0 && call.input.dry_run !== true) {
-        if (!(await confirmSamples(access, pre.sampleData, signal)))
-          return fail(t('aiFailApplyOps'), `${SAMPLE_DECLINED} Nothing was applied.`)
-        if (signal?.aborted)
-          return fail(t('aiFailApplyOps'), 'The user stopped; nothing was applied.')
-      }
       const r = await window.slidesApi.applyTxn?.({
         ops: pre.ops,
         ...(call.input.dry_run === true ? { dryRun: true } : {}),
@@ -4025,7 +3899,7 @@ async function executeTool(
           `Applied ${r.records?.length ?? 0} op(s): ${doneStr}.` +
           (created.length ? ` New element ids: ${created.join(', ')}.` : '') +
           (failLines ? `\nSkipped (per_op):\n${failLines}` : '') +
-          (pre.sampleData > 0 ? SAMPLE_DATA_NOTE : '') +
+          (pre.sampleData ? SAMPLE_DATA_NOTE : '') +
           auditTouchedPages(r.records, r.slides!),
         mutated: true,
         summary: applyOpsSummary(pre.ops, r.records?.length ?? 0),

@@ -68,6 +68,9 @@ export function contrastRatio(a: string, b: string): number {
 /** Contrast that body text needs (WCAG AA). */
 export const READABLE_CONTRAST = 4.5
 
+/** Contrast that large text needs, 14pt bold and up (WCAG AA). */
+export const LARGE_TEXT_CONTRAST = 3
+
 /**
  * `preferred` when it reads on `fill`; otherwise whichever of `dark` and
  * white contrasts more with it, or black when neither of them reads.

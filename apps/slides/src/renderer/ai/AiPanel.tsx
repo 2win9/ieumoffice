@@ -1389,7 +1389,7 @@ export function AiPanel({
     if (deckStartRef.current) return
     const start = await captureDeckStart(slidesRef.current, async (slideIndex, id) => {
       const data = await window.slidesApi.getChartData?.(slideIndex, id)
-      return data ? { title: data.title, categories: data.categories, series: data.series } : null
+      return data ? { title: data.title } : null
     }).catch(() => captureDeckStart(slidesRef.current))
     // a conversation left meanwhile keeps nothing: the next one reads its own start
     if (isCurrent()) deckStartRef.current = start
@@ -1406,19 +1406,7 @@ export function AiPanel({
           langRef.current,
         ),
       ],
-      chartStart: (ids) => {
-        const charts = deckStartRef.current?.charts
-        for (const id of ids) {
-          const hit = charts?.get(id)
-          if (hit) return hit
-        }
-        return null
-      },
-      chartMoved: (from, to) => {
-        const charts = deckStartRef.current?.charts
-        const hit = from.map((id) => charts?.get(id)).find(Boolean)
-        if (charts && hit) charts.set(to, hit)
-      },
+      sampleCharts: () => deckStartRef.current?.sampleCharts ?? new Set(),
       sampleGroups: () =>
         deckStartRef.current?.sampleGroups ?? sampleNoticeGroups(slidesRef.current),
       look: async () => {
@@ -1802,8 +1790,10 @@ export function AiPanel({
         // Infographic elements are checked and laid out before the page is built; a refusal
         // of them is that round's reason (page-writer.ts).
         const kit = infographicKitRef.current
+        // a page whose brief names no infographic is written as it always was
+        const named = /\binfographic\b/i.test(args.brief)
         return writeSlidePage({
-          userMsg: kit ? `${userMsg}\n\n${infographicPageRules('request')}` : userMsg,
+          userMsg: kit && named ? `${userMsg}\n\n${infographicPageRules('request')}` : userMsg,
           // Text-heavy spec JSON can exceed the default 8192 tokens; single-page requests get a higher cap
           callModel: (msg) => runLlmOnce(sys, msg, 120000, true, args.signal, 16384),
           build: (specJson) =>

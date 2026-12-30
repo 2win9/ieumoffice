@@ -1,5 +1,6 @@
 /**
- * Bar, line and donut infographics become native PowerPoint charts: the body
+ * Bar, line and donut infographics become native PowerPoint charts without
+ * gridlines (every value is written on the chart, and a line would cross it): the body
  * of an `apply_ops` `addChart` op, its style fields (data labels, axis
  * titles, slice colors, text color, label number format), and a
  * separate caption text box right under the chart with the source line and,
@@ -47,7 +48,6 @@ export interface InfographicChartBody {
 export interface InfographicChartStyle {
   legendPos: 'b' | 'r' | 'none'
   dataLabels: boolean
-  gridlines?: boolean
   valAxisTitle?: string
   catAxisTitle?: string
   /** Donut slice colors, series 0 by point index. */
@@ -145,7 +145,6 @@ function planChartBody(
       style: {
         legendPos: first.label ? 'b' : 'none',
         dataLabels: true,
-        gridlines: true,
         ...(unit ? { valAxisTitle: unit } : {}),
       },
       caption: captionParas(ctx, [], sources),
@@ -172,7 +171,6 @@ function planChartBody(
       style: {
         legendPos: 'none',
         dataLabels: true,
-        gridlines: true,
         ...(unit ? { valAxisTitle: unit } : {}),
         ...(period ? { catAxisTitle: period } : {}),
       },
