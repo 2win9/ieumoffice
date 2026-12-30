@@ -89,6 +89,8 @@ import {
   removeLandedPage,
   sampleCount,
   solidBackground,
+  deckTextColor,
+  specTextColor,
   specBackground,
   SPEC_EMU_WIDTH,
   TXN_MAX_OPS,
@@ -3631,6 +3633,7 @@ async function executeTool(
               deck: slides,
               langText: `${deckWords} ${texts[i]}`,
               ...(specBackground(d.spec) ? { background: specBackground(d.spec)! } : {}),
+              ...(specTextColor(d.spec) ? { textColor: specTextColor(d.spec)! } : {}),
             }),
           )
       }
@@ -3927,13 +3930,16 @@ async function executeTool(
         )
         if (notice) return fail(label, `replace ${id}: ${notice} Nothing was inserted.`)
       }
+      const background = solidBackground(slide)
+      const textColor = deckTextColor([slide]) ?? deckTextColor(slides)
       const prepared = await prepareInfographic(kit, {
         request: call.input.request,
         box,
         deck: slides,
         emuPerPx: 9525 / (slide.scale || 1),
         langText: deckText(slides),
-        ...(solidBackground(slide) ? { background: solidBackground(slide)! } : {}),
+        ...(background ? { background } : {}),
+        ...(textColor ? { textColor } : {}),
       })
       if (!prepared.ok)
         return fail(label, `${prepared.reason}\nNothing was inserted; the page is unchanged.`)

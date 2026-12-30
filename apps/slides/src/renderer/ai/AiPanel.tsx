@@ -121,6 +121,7 @@ import {
   dominantDeckFonts,
   preparePageInfographics,
   specBackground,
+  specTextColor,
   SPEC_EMU_WIDTH,
   type InfographicKit,
 } from './infographic-writes'
@@ -1789,6 +1790,7 @@ export function AiPanel({
                     ...(args.evidenceDeck ? { deck: args.evidenceDeck } : {}),
                     langText: `${deckText(args.evidenceDeck ?? slidesRef.current)} ${args.title} ${args.brief}`,
                     ...(specBackground(spec) ? { background: specBackground(spec)! } : {}),
+                    ...(specTextColor(spec) ? { textColor: specTextColor(spec)! } : {}),
                   }),
               }
             : {}),

@@ -185,6 +185,51 @@ export function dominantDeckFonts(slides: readonly RenderSlide[]): {
   return { titleFont: largest.font || body, bodyFont: body || largest.font }
 }
 
+/** The color most of the slides' text is written in (bullets aside), if any. */
+export function deckTextColor(slides: readonly RenderSlide[]): string | undefined {
+  const chars = new Map<string, number>()
+  const walk = (nodes: readonly RenderNode[]) => {
+    for (const node of nodes) {
+      if (node.type === 'group') walk(node.children)
+      else if (node.type === 'shape' || node.type === 'text')
+        for (const line of node.text?.lines ?? [])
+          for (const run of line.runs) {
+            if (run.isBullet || !run.text.trim() || !/^#[0-9a-f]{6}/i.test(run.color ?? ''))
+              continue
+            const color = run.color.slice(0, 7).toUpperCase()
+            chars.set(color, (chars.get(color) ?? 0) + run.text.trim().length)
+          }
+    }
+  }
+  for (const slide of slides) walk(slide.nodes)
+  return [...chars.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+}
+
+/** The color most of a page spec's run text is written in, if any. */
+export function specTextColor(spec: unknown): string | undefined {
+  const chars = new Map<string, number>()
+  const walk = (value: unknown, depth: number) => {
+    if (depth > 8 || value === null || typeof value !== 'object') return
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, depth + 1)
+      return
+    }
+    const rec = value as Record<string, unknown>
+    if (
+      typeof rec.text === 'string' &&
+      rec.text.trim() &&
+      typeof rec.color === 'string' &&
+      /^#[0-9a-f]{6}$/i.test(rec.color)
+    ) {
+      const color = rec.color.toUpperCase()
+      chars.set(color, (chars.get(color) ?? 0) + rec.text.trim().length)
+    }
+    for (const item of Object.values(rec)) walk(item, depth + 1)
+  }
+  walk(spec, 0)
+  return [...chars.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+}
+
 /** A slide's background when it is one solid color. */
 export function solidBackground(slide: RenderSlide | undefined): string | undefined {
   const bg = slide?.background
@@ -221,6 +266,8 @@ export interface PlacementInput {
   /** text of the deck or page the figure joins, for its language */
   langText: string
   background?: string
+  /** the color the page's own text is written in */
+  textColor?: string
   /** the deck the tool call started on (see `InfographicKit.sources`) */
   deck?: readonly RenderSlide[]
 }
@@ -257,6 +304,7 @@ export async function prepareInfographic(
       emuPerPx: input.emuPerPx,
       ...(kit.measureText ? { measureText: kit.measureText } : {}),
       ...(input.background ? { background: input.background } : {}),
+      ...(input.textColor ? { textColor: input.textColor } : {}),
     },
   })
   if (!placed.ok) return { ok: false, reason: placed.reason }
@@ -378,6 +426,7 @@ export async function preparePageInfographics(
     emuPerPx: number
     langText: string
     background?: string
+    textColor?: string
     /** the deck the tool call started on (see `InfographicKit.sources`) */
     deck?: readonly RenderSlide[]
   },
@@ -394,6 +443,7 @@ export async function preparePageInfographics(
         emuPerPx: page.emuPerPx,
         langText: page.langText,
         ...(page.background ? { background: page.background } : {}),
+        ...(page.textColor ? { textColor: page.textColor } : {}),
       },
       sources,
     )

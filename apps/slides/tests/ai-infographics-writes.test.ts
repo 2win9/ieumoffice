@@ -25,8 +25,10 @@ import {
   textCardEvidence,
 } from '../src/renderer/ai/infographic-conversation'
 import {
+  deckTextColor,
   detachInfographics,
   insertInfographics,
+  specTextColor,
   prepareInfographic,
   type InfographicKit,
 } from '../src/renderer/ai/infographic-writes'
@@ -498,6 +500,27 @@ describe('insert_infographic', () => {
     expect(chart.textColor).toMatch(/^#[0-9A-Fa-f]{6}$/)
     expect(chart.dataLabelFormat).toBe('#,##0')
     expect(opNames()).not.toContain('groupElements')
+  })
+
+  it('writes the chart text in the slide’s own text color on a dark slide', async () => {
+    const dark = richSlide()
+    dark.background = { kind: 'solid', color: '#192B1B' }
+    const paint = (nodes: RenderNode[]) => {
+      for (const node of nodes)
+        if (node.type === 'shape')
+          for (const line of node.text?.lines ?? [])
+            for (const run of line.runs) run.color = '#D4CFBF'
+    }
+    paint(dark.nodes)
+    const { call } = await setup([dark])
+    conv.userTexts.push('Seoul had 40 stores and Busan had 25 stores')
+    const r = await call('insert_infographic', { slideIndex: 0, box: BOX, request: bar() })
+    expect(r.isError).toBeFalsy()
+    const chart = deck.sent.flat().find((op) => (op as { op: string }).op === 'addChart') as Record<
+      string,
+      unknown
+    >
+    expect(chart.textColor).toBe('#D4CFBF')
   })
 
   it('replaces the elements it converts, deleting them last', async () => {
@@ -1318,5 +1341,28 @@ describe('textCardEvidence', () => {
     expect(text).not.toContain('120')
     expect(text).not.toContain('2023')
     expect(text).toContain('Busan had 25 stores')
+  })
+})
+
+describe('deck text colors', () => {
+  it('takes the color most of the text is written in', () => {
+    const slide = slideOf([textNode('a', ['A long body line']), textNode('b', ['Hi'])])
+    const runs = (slide.nodes[1] as { text: { lines: Array<{ runs: Array<{ color: string }> }> } })
+      .text.lines[0]!.runs
+    runs[0]!.color = '#FF0000'
+    expect(deckTextColor([slide])).toBe('#000000')
+    expect(deckTextColor([slideOf([])])).toBeUndefined()
+  })
+
+  it('reads a page spec’s run colors', () => {
+    expect(
+      specTextColor({
+        elements: [
+          { type: 'text', paragraphs: [{ runs: [{ text: 'Long body text', color: '#d4cfbf' }] }] },
+          { type: 'text', paragraphs: [{ runs: [{ text: 'Hi', color: '#FFFFFF' }] }] },
+        ],
+      }),
+    ).toBe('#D4CFBF')
+    expect(specTextColor({ elements: [] })).toBeUndefined()
   })
 })
