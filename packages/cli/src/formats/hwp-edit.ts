@@ -250,9 +250,10 @@ export async function openHwpForEdit(
   let data = bytes
   let trackingDropped = false
   const isHwp = mods.savePlan.bytesMatchFormat(data, 'hwp')
-  if (isHwp && mods.tracked.hasTrackedChanges(data)) {
-    // the engine reads and writes the second body of a tracked document in a way Hangul
-    // cannot open again (decision 0027): edit the document as it reads now, or not at all
+  if (mods.tracked.hasTrackedChanges(data)) {
+    // the engine takes text that was deleted for text of the document, and what it writes
+    // of a tracked .hwp Hangul cannot open again (decision 0027): edit the document as it
+    // reads now, or not at all
     const current = mods.tracked.withoutTrackedChanges(data)
     if (!current) {
       throw new CliError(

@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use stores::StoredFavorite;
 pub use tauri_plugin_ieum_mobile::fs::DeviceDocsAccess;
 use tauri_plugin_ieum_mobile::fs::{
@@ -51,9 +51,9 @@ const KEY_NOT_OPENABLE: &str = "mobile.format.notOpenable";
 pub const PICTURE_EXTENSIONS: [&str; 8] =
     ["jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif"];
 /// Extensions that map to a document format (lower case); everything else is not a document.
-const DOCUMENT_EXTENSIONS: [&str; 16] = [
+const DOCUMENT_EXTENSIONS: [&str; 17] = [
     "hwp", "hwpx", "md", "markdown", "txt", "pdf", "html", "htm", "xlsx", "xlsm", "xls", "csv",
-    "epub", "pptx", "docx", "xmind",
+    "epub", "pptx", "docx", "xmind", "voicenote",
 ];
 
 /// Longest run of " 2", " 3", ... tried when a copy name is taken (guards a provider that
@@ -98,7 +98,11 @@ pub enum FolderStatus {
 #[serde(rename_all = "camelCase")]
 pub struct LinkedFolder {
     pub id: String,
+    /// The name to show: the one given in the app, else the folder's own.
     pub name: String,
+    /// The folder's own name, when the app shows another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_name: Option<String>,
     pub status: FolderStatus,
     /// `revoked` (the OS no longer holds the grant) or `missing` (the folder moved or was deleted).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -321,6 +325,9 @@ fn picture_mime(name: &str) -> Option<&'static str> {
     })
 }
 
+/// Type the Android side gives to text shared without a file (`IeumFilePlugin.kt`).
+const SHARED_TEXT_MIME: &str = "application/x-ieum-shared-text";
+
 fn is_picture(name: &str, mime: Option<&str>) -> bool {
     extension(name).is_some_and(|ext| PICTURE_EXTENSIONS.contains(&ext.as_str()))
         || mime.is_some_and(|m| m.to_ascii_lowercase().starts_with("image/"))
@@ -507,6 +514,9 @@ enum Target {
     },
 }
 
+/// Received copies younger than this are kept at start: they may have started the app.
+const INCOMING_KEPT_AT_START: Duration = Duration::from_secs(5 * 60);
+
 pub struct HomeService {
     files: Arc<MobileFileService>,
     /// When this service (and so this app run) started; clearing skips files changed since.
@@ -536,10 +546,9 @@ impl HomeService {
             os_version: OnceLock::new(),
         };
         if let Some(dirs) = service.dirs() {
-            disk::clear_tree_older_than(
-                &dirs.cache_dir.join(INCOMING_RELATIVE_DIR),
-                service.started_at,
-            );
+            // What another app shared to start this run was copied before this service was made.
+            let cutoff = service.started_at - INCOMING_KEPT_AT_START;
+            disk::clear_tree_older_than(&dirs.cache_dir.join(INCOMING_RELATIVE_DIR), cutoff);
         }
         service.files.prune_received();
         Ok(service)
@@ -723,7 +732,8 @@ impl HomeService {
         };
         LinkedFolder {
             id: folder.id.clone(),
-            name: folder.name.clone(),
+            name: folder.shown_name().to_string(),
+            original_name: folder.label.as_ref().map(|_| folder.name.clone()),
             status,
             lost_reason,
             added_at: folder.added_at,
@@ -760,6 +770,10 @@ impl HomeService {
                     .find(|f| f.id == id)
                     .ok_or_else(|| not_found("unknown linked folder"))?;
                 let old_uri = std::mem::replace(&mut row.uri, picked.uri.clone());
+                // A given name was meant for that folder, not for another one put in its place.
+                if row.name != picked.name {
+                    row.label = None;
+                }
                 row.name = picked.name.clone();
                 let released = (old_uri != picked.uri).then_some(old_uri);
                 return Ok((row.clone(), released));
@@ -771,6 +785,7 @@ impl HomeService {
                 id: Uuid::new_v4().to_string(),
                 uri: picked.uri.clone(),
                 name: picked.name.clone(),
+                label: None,
                 added_at: now_millis(),
             };
             folders.push(row.clone());
@@ -783,6 +798,29 @@ impl HomeService {
                 .unwrap()
                 .retain(|_, e| e.folder_id != folder.id);
         }
+        Ok(self.linked_folder(&folder))
+    }
+
+    /// Gives a linked folder another name in the app. The folder on the device keeps its own:
+    /// renaming that would break the grant and whatever else points at it. Its own name takes
+    /// the given one away again.
+    pub fn rename_folder(&self, id: &str, name: &str) -> MobileResult<LinkedFolder> {
+        let name = name.trim();
+        if name.is_empty() || name.contains(['/', '\\']) {
+            return Err(err(
+                MobileErrorCode::InvalidArgument,
+                KEY_NAME_INVALID,
+                "bad folder name",
+            ));
+        }
+        let folder = self.files.folder_store().update(|folders| {
+            let row = folders
+                .iter_mut()
+                .find(|f| f.id == id)
+                .ok_or_else(|| not_found("unknown linked folder"))?;
+            row.label = (name != row.name).then(|| name.to_string());
+            Ok(row.clone())
+        })?;
         Ok(self.linked_folder(&folder))
     }
 
@@ -1006,7 +1044,7 @@ impl HomeService {
             .folder_store()
             .list()?
             .into_iter()
-            .map(|f| (f.id, f.name))
+            .map(|f| (f.id.clone(), f.shown_name().to_string()))
             .collect();
         Ok(self
             .files
@@ -1341,6 +1379,7 @@ impl HomeService {
                             .favorite_store()
                             .remove_where(|f| f.doc_key == doc_key || same_location(&f.uri))?;
                         self.files.evict_thumbnail_cache(&doc_key);
+                        let _ = self.files.chat_store().remove(&doc_key);
                         self.forget_uri(&uri);
                         Ok(())
                     }),
@@ -1564,6 +1603,8 @@ impl HomeService {
             }
             if let [only] = batch.files.as_slice()
                 && !is_picture(&only.name, Some(&only.mime))
+                // shared text is not a received file: the app makes a new document of it
+                && only.mime != SHARED_TEXT_MIME
             {
                 self.files
                     .defer_received_document(only.name.clone(), only.path.clone());
@@ -1723,18 +1764,23 @@ impl HomeService {
     }
 }
 
-/// The OS release. Android reads the system property with the platform's own tool (a fixed
-/// program, no shell); elsewhere it is left empty.
+/// The OS release. Android reads the system property in this process: starting `getprop` forked
+/// the app, and the child could hang before it ran, which left the app without its own version.
+/// Elsewhere it is left empty.
 fn os_version() -> String {
     #[cfg(target_os = "android")]
     {
-        std::process::Command::new("/system/bin/getprop")
-            .arg("ro.build.version.release")
-            .output()
-            .ok()
-            .filter(|out| out.status.success())
-            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
-            .unwrap_or_default()
+        let mut value = [0u8; libc::PROP_VALUE_MAX as usize];
+        // SAFETY: the name is NUL-terminated and the buffer has the size the call asks for; it
+        // writes a NUL-terminated value.
+        let length = unsafe {
+            libc::__system_property_get(
+                c"ro.build.version.release".as_ptr(),
+                value.as_mut_ptr().cast(),
+            )
+        };
+        let length = usize::try_from(length).unwrap_or(0).min(value.len());
+        String::from_utf8_lossy(&value[..length]).trim().to_string()
     }
     #[cfg(not(target_os = "android"))]
     {

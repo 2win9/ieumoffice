@@ -89,6 +89,50 @@ describe('SimplePrintDialog', () => {
     })
   })
 
+  it('sends no duplex value when the printer’s own setting decides', () => {
+    const props = mount()
+    selectValue($<HTMLSelectElement>('select[data-print="duplex"]')!, 'printer')
+    expect($('[data-print="duplex-hint"]')).toBeNull()
+    click($('button[data-pl="print"]'))
+    const { duplex: _duplex, ...job } = DEFAULT_JOB
+    expect(vi.mocked(props.onPrint).mock.calls[0]![2]).toStrictEqual(job)
+  })
+
+  it('opens the settings of the chosen printer and leads to the system dialog', async () => {
+    const onOpenPrinterPreferences = vi
+      .fn<NonNullable<SimplePrintDialogProps['onOpenPrinterPreferences']>>()
+      .mockResolvedValue({ ok: true })
+    mount({
+      onOpenPrinterPreferences,
+      listPrinters: async () => [{ name: 'Office', displayName: 'Office' }],
+    })
+    await act(async () => undefined)
+    const dest = $<HTMLSelectElement>('select[data-print="printer"]')!
+    const button = () => $('button[data-print="printer-preferences"]')
+    await act(async () => button()!.click())
+    selectValue(dest, 'Office')
+    onOpenPrinterPreferences.mockResolvedValue({ ok: false, error: 'unknown printer' })
+    await act(async () => button()!.click())
+    expect(onOpenPrinterPreferences.mock.calls).toEqual([[''], ['Office']])
+    expect($('[data-print="printer-preferences-failed"]')).not.toBeNull()
+
+    click($('button[data-print="use-system-dialog"]'))
+    expect(dest.value).toBe(SYSTEM_DIALOG)
+    expect(button()).toBeNull()
+    expect($('[data-print="system-printer-hint"]')).not.toBeNull()
+
+    selectValue(dest, SAVE_PDF_DEST)
+    expect(button()).toBeNull()
+    expect($('[data-print="system-printer-hint"]')).toBeNull()
+  })
+
+  it('draws nothing about printer settings where the system has no such window', () => {
+    mount()
+    expect($('[data-print="printer-preferences"]')).toBeNull()
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
+    expect($('[data-print="system-printer-hint"]')).toBeNull()
+  })
+
   it('integrates Save as PDF and Save as images into the destination dropdown and updates primary button text', () => {
     const onSaveImages = vi.fn()
     const props = mount({ onSaveImages })
@@ -212,6 +256,63 @@ describe('SimplePrintDialog', () => {
     act(() => root.unmount())
     expect(onClosePreview).toHaveBeenCalledTimes(1)
     root = createRoot(host)
+    vi.useRealTimers()
+  })
+
+  it('offers all, current page, and custom range when rangeChoice is all-current-custom', () => {
+    const props = mount({ rangeChoice: 'all-current-custom' })
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
+    expect($$<HTMLInputElement>('input[data-pl="range"]').map((r) => r.value)).toEqual([
+      'all',
+      'current',
+      'custom',
+    ])
+    click($$<HTMLInputElement>('input[data-pl="range"]').find((r) => r.value === 'current')!)
+    click($('button[data-pl="print"]'))
+    expect(props.onPlainPrint).toHaveBeenCalledWith({ kind: 'current' })
+  })
+
+  it('opens live preview on initialPreviewFace and lets manual navigation override it', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:live-face', revokeObjectURL: vi.fn() }),
+    )
+    const onPreviewFaces = vi.fn(async (_range, _opts, indices: number[]) => ({
+      totalFaces: 5,
+      faceSizes: pages(5),
+      faces: indices.map((index) => ({
+        index,
+        png: new Uint8Array([1, 2, 3]),
+        widthPt: A4.widthPt,
+        heightPt: A4.heightPt,
+      })),
+    }))
+    const onPreviewFaceChange = vi.fn()
+    mount({
+      rangeChoice: 'all-current-custom',
+      pages: pages(5),
+      initialPreviewFace: 2, // 0-based -> page 3
+      onPreviewFaceChange,
+      onPreviewFaces,
+    })
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('3')
+    await act(async () => {
+      vi.advanceTimersByTime(300)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(onPreviewFaces).toHaveBeenCalledWith(
+      { kind: 'all' },
+      expect.anything(),
+      [2],
+      expect.any(Number),
+      undefined,
+      expect.any(AbortSignal),
+    )
+    click($('button[data-pl="live-next"]'))
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('4')
+    expect(onPreviewFaceChange).toHaveBeenCalledWith(3)
     vi.useRealTimers()
   })
 

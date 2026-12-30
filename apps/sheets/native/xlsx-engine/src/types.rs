@@ -68,8 +68,7 @@ pub struct SheetMetadata {
     /// several copies of a very large entry in the Electron main process.
     pub source_xml_bytes: u64,
     /// Cells with a value, formula or style — the full-load budget the host
-    /// gates on (row_count x column_count is only the bounding box). Absent
-    /// once the workbook's STORED_CELL_COUNT_BUDGET is spent.
+    /// gates on (row_count x column_count is only the bounding box).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stored_cell_count: Option<usize>,
     /// Stored cells with a value or formula — what sorting and filtering
@@ -241,7 +240,7 @@ pub struct FreezePane {
     pub frozen_rows: usize,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RowProperty {
     pub row: usize,
@@ -282,6 +281,11 @@ pub struct TableInfo {
     /// stripes by visible order instead of physical row parity.
     #[serde(skip_serializing_if = "is_false")]
     pub filter_active: bool,
+    /// The autoFilter's live per-column criteria (same shape as the sheet
+    /// level's auto_filter_columns); colId is table-relative per OOXML.
+    /// Color/icon/dynamic/top10-only columns stay criteria-less.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filter_columns: Vec<FilterColumnCriteria>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -797,6 +801,12 @@ pub struct SharedFormulaGroup {
 pub struct HyperlinkRecord {
     pub row: usize,
     pub column: usize,
+    /// The last cell of a link that covers a range (`ref="A4:C4"`); absent on a
+    /// link of one cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_row: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_column: Option<usize>,
     pub target: String,
 }
 

@@ -71,6 +71,9 @@ export default defineConfig({
       '@genoffice/electron-utils/ai-activity': local(
         '../../packages/electron-utils/src/ai-activity.ts',
       ),
+      '@genoffice/electron-utils/document-saved': local(
+        '../../packages/electron-utils/src/document-saved.ts',
+      ),
       '@genoffice/electron-utils/app-choice-bridge': local(
         '../../packages/electron-utils/src/app-choice-bridge.ts',
       ),
@@ -101,11 +104,15 @@ export default defineConfig({
       '@genoffice/ai-provider/free-connect': local(
         '../../packages/ai-provider/src/free-connect.ts',
       ),
+      '@genoffice/ai-provider/free-partner': local(
+        '../../packages/ai-provider/src/free-partner/index.ts',
+      ),
       '@genoffice/ai-provider/subscription': local(
         '../../packages/ai-provider/src/subscription.ts',
       ),
       '@genoffice/ai-provider': local('../../packages/ai-provider/src/index.ts'),
       '@genoffice/i18n': local('../../packages/i18n/src/index.ts'),
+      '@genoffice/ui/korean-markdown': local('../../packages/ui/src/korean-markdown.ts'),
       '@genoffice/ui/template-fonts': local('../../packages/ui/src/template-fonts.ts'),
       '@genoffice/ui/ui-fonts': local('../../packages/ui/src/ui-fonts.ts'),
       '@genoffice/ui/ai-subscription-login-window': local(

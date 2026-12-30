@@ -4,7 +4,9 @@ import {
   repairQuestionSurfaceInput,
   validateQuestionSurface,
   type QuestionCardAnswer,
+  type QuestionInputKind,
   type QuestionCardRequest,
+  type QuestionSurfaceView,
 } from './a2ui-question-card'
 import type { AgentSkill } from './skill'
 import type { AgentToolCall, AgentToolDef, ToolExecution } from './types'
@@ -26,6 +28,25 @@ export interface AskQuestionsDeps {
   readonly ask: (request: QuestionCardRequest, signal?: AbortSignal) => Promise<QuestionCardAnswer>
   /** Called once at the start of every new AgentLoop run (normal send, retry, preset, handoff). */
   readonly onTurnStart?: (() => void) | undefined
+  /** Absent: the card of an editor's chat */
+  readonly variant?: AskQuestionsVariant | undefined
+}
+
+/**
+ * The same card with other words and rules, for a run that is not a chat with the person.
+ * It has no question block for a model without tools.
+ */
+export interface AskQuestionsVariant {
+  readonly description: string
+  readonly systemPrompt: string
+  /** The components a card may hold besides the column and texts */
+  readonly inputs: readonly QuestionInputKind[]
+  /** The view the person is asked with */
+  readonly view: (view: QuestionSurfaceView) => QuestionSurfaceView
+  /** What the model gets back */
+  readonly output: (view: QuestionSurfaceView, answer: QuestionCardAnswer) => string
+  /** The answer to a second card: a variant asks once for the life of the skill, not once per run */
+  readonly askedAlready: string
 }
 
 /** `summary` of a card without a title. */
@@ -202,25 +223,46 @@ export interface AskQuestionsSkill extends AgentSkill {
   resetTurn(): void
 }
 
+/** The tool definition with the variant's words, its schema naming only the variant's inputs */
+function variantTool(variant: AskQuestionsVariant): AgentToolDef {
+  const inputSchema = structuredClone(TOOL_DEF.inputSchema) as {
+    properties: {
+      createSurface: {
+        properties: {
+          components: { items: { properties: { component: { enum: string[] } } } }
+        }
+      }
+    }
+  }
+  inputSchema.properties.createSurface.properties.components.items.properties.component.enum = [
+    'Column',
+    'Text',
+    ...variant.inputs,
+  ]
+  return { name: ASK_QUESTIONS_TOOL, description: variant.description, inputSchema }
+}
+
 const HIDDEN_VALIDATION_TOOLS: ReadonlySet<string> = new Set([ASK_QUESTIONS_TOOL])
 
 export function createAskQuestionsSkill(deps: AskQuestionsDeps): AskQuestionsSkill {
+  const { variant } = deps
   let askedInRun = false
+  const startRun = () => {
+    if (!variant) askedInRun = false
+  }
   return {
     id: 'ask-questions',
-    systemPrompt: SYSTEM_PROMPT,
-    toolsOffSystemPrompt: ASK_QUESTIONS_TOOLS_OFF_PROMPT,
-    tools: [TOOL_DEF],
+    systemPrompt: variant?.systemPrompt ?? SYSTEM_PROMPT,
+    toolsOffSystemPrompt: variant ? undefined : ASK_QUESTIONS_TOOLS_OFF_PROMPT,
+    tools: [variant ? variantTool(variant) : TOOL_DEF],
     hideValidationFailureTools: HIDDEN_VALIDATION_TOOLS,
     prepareToolInput(call: AgentToolCall): Record<string, unknown> | undefined {
       if (call.name !== ASK_QUESTIONS_TOOL) return undefined
       return repairQuestionSurfaceInput(call.input)
     },
-    resetTurn() {
-      askedInRun = false
-    },
+    resetTurn: startRun,
     buildContext() {
-      askedInRun = false
+      startRun()
       deps.onTurnStart?.()
       return ''
     },
@@ -232,7 +274,9 @@ export function createAskQuestionsSkill(deps: AskQuestionsDeps): AskQuestionsSki
         return {
           output: JSON.stringify({
             ok: false,
-            message: 'Already asked once in this turn; proceed with reasonable defaults',
+            message:
+              variant?.askedAlready ??
+              'Already asked once in this turn; proceed with reasonable defaults',
           }),
           isError: true,
           summary: 'Ask skipped (already asked)',
@@ -248,13 +292,26 @@ export function createAskQuestionsSkill(deps: AskQuestionsDeps): AskQuestionsSki
           summary: 'Invalid question card',
         }
       }
+      const other =
+        variant && checked.view.inputs.find(({ kind }) => !variant.inputs.includes(kind))
+      if (other) {
+        return {
+          output: `${other.id}: ${other.kind} is not in this card (use ${variant.inputs.join(' or ')})`,
+          isError: true,
+          hiddenFromSteps: true,
+          summary: 'Invalid question card',
+        }
+      }
       askedInRun = true
-      const answer = await askOrSkip(deps, checked.view, signal)
+      const view = variant ? variant.view(checked.view) : checked.view
+      const answer = await askOrSkip(deps, view, signal)
       return {
-        output: JSON.stringify(questionAnswerAction(checked.view, answer, Date.now())),
+        output: variant
+          ? variant.output(view, answer)
+          : JSON.stringify(questionAnswerAction(view, answer, Date.now())),
         isError: false,
         mutated: false,
-        summary: checked.view.title ?? UNTITLED_SUMMARY,
+        summary: view.title ?? UNTITLED_SUMMARY,
       }
     },
   }

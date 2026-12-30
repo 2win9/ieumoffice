@@ -8,16 +8,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { listSlideTemplates, presentationStyleSheet } from '@genoffice/pipelines/slides/templates'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
-import {
-  createTemplateSelectionState,
-  styleWithRequests,
-} from '../src/renderer/ai/template-selection-state'
+import { createTemplateSelectionState } from '../src/renderer/ai/template-selection-state'
 import {
   normalizeTemplateSelection,
   type TemplateSelection,
 } from '../src/shared/template-selection'
 import type { AgentToolCall } from '../src/shared/ipc'
-import { buildPageSystemPrompt } from '../src/renderer/ai/page-system-prompt'
+import { buildPageSystemPrompt, styleWithRequests } from '@genoffice/pipelines/slides/writer-prompt'
 
 vi.mock('@genoffice/pipelines/slides/templates', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@genoffice/pipelines/slides/templates')>()
@@ -251,6 +248,50 @@ describe('a built-in template is selected (6.2)', () => {
     expect(deck.pageCalls).toHaveLength(1)
     expect(deck.pageCalls[0]!.style).toBe(styleWithRequests(builtinStyle, ['mostly blue']))
     expect(deck.pageCalls[0]!.templateDevices).toBe(true)
+  })
+
+  it('hands a design’s page guide to every page request, also for a redo and a style saved from it', async () => {
+    const guide = builtin.pageGuide!
+    expect(guide).toContain('Page types:')
+    const deck = makeDeck({
+      selected: { kind: 'builtin', key: builtin.id },
+      slides: [page, page],
+    })
+    await run(deck, topicCall())
+    await run(deck, call('regenerate_slide', { slideIndex: 1, brief: 'Redo it' }))
+    expect(deck.pageCalls.map((args) => args.skeleton)).toEqual([guide, guide, guide])
+    // planning reads the style sheet alone
+    expect(deck.planStyles).toEqual([builtinStyle])
+
+    const saved = makeDeck({
+      selected: { kind: 'saved', key: 'Mine' },
+      saved: { Mine: { ...plainSaved, basedOn: builtin.id } },
+    })
+    await run(saved, pagesCall())
+    expect(saved.pageCalls[0]!.skeleton).toBe(guide)
+  })
+
+  it('tells the editing model the look and the fixed parts of a design with a page guide only', async () => {
+    const contextFor = async (key: string) => {
+      const deck = makeDeck({ selected: { kind: 'builtin', key } })
+      await deck.templateSelection.refresh()
+      return deck.skill.buildContext?.() ?? ''
+    }
+    const context = await contextFor(builtin.id)
+    expect(context).toContain('do not swap the table for addTable')
+    for (const line of builtin.styleSheet.match(/^(?:Colors|Fonts):.*$/gm)!)
+      expect(context).toContain(line)
+    const plain = listSlideTemplates().find((t) => !t.pageGuide)!
+    const other = await contextFor(plain.id)
+    expect(other).toContain('<design-template>')
+    expect(other).not.toContain('exact boxes')
+  })
+
+  it('sends no layout block for a design without a page guide', async () => {
+    const plain = listSlideTemplates().find((t) => !t.pageGuide)!
+    const deck = makeDeck({ selected: { kind: 'builtin', key: plain.id } })
+    await run(deck, topicCall())
+    for (const args of deck.pageCalls) expect(args).not.toHaveProperty('skeleton')
   })
 
   it('without a selection, redoing a slide still uses the last style of this window', async () => {
@@ -572,6 +613,23 @@ describe('the context block for the model', () => {
     expect(block).toContain("Leave generate_deck's style empty")
     expect(block).toContain("in the user's own terms")
     expect(block).toContain('1. mostly blue')
+    expect(block).toContain('apply this template to existing slide(s)')
+    expect(block).toContain('read_slide')
+    expect(block).toContain('regenerate_slide')
+    expect(block).toContain('Do not guess the template')
+  })
+
+  it('guides subscription mode to call design_deck and rewrite with write_slides for existing slides', async () => {
+    const deck = makeDeck({ selected: { kind: 'builtin', key: builtin.id } })
+    deck.access.modelWritesSlides = () => true
+    await deck.templateSelection.refresh()
+    const ctx = deck.skill.buildContext?.() ?? ''
+    const block = ctx.slice(ctx.indexOf('<design-template>'), ctx.indexOf('</design-template>'))
+    expect(block).toContain('apply this template to existing slide(s)')
+    expect(block).toContain('read_slide')
+    expect(block).toContain('call design_deck first')
+    expect(block).toContain('write_slides')
+    expect(block).toContain('Do not guess the template')
   })
 
   it('with a saved style it names the style', async () => {

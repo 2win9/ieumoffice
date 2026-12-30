@@ -79,6 +79,12 @@ export {
   type HwpDefaultFormat,
   type SettingsPathProvider,
 } from './hwp-default-format'
+export {
+  HWP_BACKUP_DIR_KEY,
+  isExistingWritableBackupDir,
+  normalizeHwpBackupDir,
+  readHwpBackupDir,
+} from './hwp-backup-dir'
 export { installNavigationGuard } from './navigation-guard'
 export {
   decodeChunks,
@@ -257,6 +263,7 @@ export {
   recordDiskState,
   setOpenPathProbe,
   shouldDeferAutoSave,
+  splitCopyGuard,
   type SaveConflictOptions,
   type SaveDiskState,
 } from './save-conflict'
@@ -283,3 +290,10 @@ export type {
 } from './version-timeline-channels'
 export { GENERATE_EDITOR_CHANNELS } from './generate-editor-channels'
 export type { GenerateEditorBridge, GenerateEditorOpenResult } from './generate-editor-channels'
+export {
+  captureScreenSource,
+  listScreenSources,
+  type ScreenCapture,
+  type ScreenSource,
+  type ScreenSourcesList,
+} from './screen-capture'

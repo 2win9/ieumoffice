@@ -41,6 +41,7 @@ import {
   AI_QUEUE_LABELS,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -97,7 +98,7 @@ import {
   type ProjectRunPrepared,
   useSubscriptionUsageUpdates,
 } from '@genoffice/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lang } from '@genoffice/i18n'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
@@ -119,17 +120,14 @@ import type {
   ProjectNotice,
   ProjectScreenSection,
 } from '@genoffice/project-store'
-import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta, EpubAiApi } from '../../shared/ipc'
 import { t as tGlobal, useI18n } from '../i18n/locale'
 import { aiLangDirective } from './lang-directive'
 import type { BookAiHost } from './book-tools'
+import type { BookPictures } from './book-tools'
 import { createEpubSkill } from './epub-skill'
 import {
   emptyRunRecord,
@@ -190,6 +188,21 @@ const QUESTION_TOOL_FIELD_MAX = 16_000
 /** The AI part of the preload bridge. A preload from an older build may lack any of it. */
 function aiApi(): Partial<EpubAiApi> {
   return (window.epubApi as Partial<EpubAiApi> | undefined) ?? {}
+}
+
+/** Pictures for the book's tools: the shared generator, the chat's attachments, and the open book. */
+function bookPictures(attachments: () => AttachmentMeta[]): BookPictures {
+  return {
+    generate: (op) => window.epubApi.generateImage(op),
+    add: (source) => window.epubApi.addPicture(source),
+    attached: async (name) => {
+      const found = attachments().find((a) => a.name === name)
+      if (!found) return `no attachment named ${JSON.stringify(name)} (see the attachment list)`
+      const read = await window.epubApi.readAttachmentImage(found.path)
+      if (!read.ok || !read.base64) return read.error ?? `${name} is not a picture that can be read`
+      return Uint8Array.from(atob(read.base64), (char) => char.charCodeAt(0))
+    },
+  }
 }
 
 /** The project folder bridge (decision 0088), or null outside the shell or with an older preload */
@@ -305,20 +318,23 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[] | undefined
   restored: boolean | undefined
+  active?: boolean | undefined
   isError?: boolean | undefined
 }): ReactElement | null {
   if (!tools || tools.length === 0) return null
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   return (
     <>
       <AiWorkSteps
         lang={lang}
         steps={tools.filter((tool) => !isQuestionToolActivity(tool))}
         isError={isError}
+        active={active}
       />
       {questionToolActivities(tools).map((activity, k) => (
         <AiQuestionReceipt key={`q${k}`} lang={lang} activity={activity} />
@@ -497,6 +513,27 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   })
   const sendGateRef = useRef(sendGate)
   sendGateRef.current = sendGate
+  /** whether generate_image can run, as the main process answers (refreshed with the connection and before each run) */
+  const imageGenAvailableRef = useRef(false)
+  const refreshImageGenAvailable = useCallback(
+    (): Promise<void> =>
+      Promise.resolve()
+        .then(() => aiApi().aiToolCapabilities?.())
+        .then((capabilities) => {
+          imageGenAvailableRef.current = capabilities?.imageGeneration?.available === true
+        })
+        .catch(() => {
+          imageGenAvailableRef.current = false
+        }),
+    [],
+  )
+  // a connection that came or went changes which image route can run
+  useEffect(() => {
+    const refresh = () => void refreshImageGenAvailable()
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [refreshImageGenAvailable, subscription.statuses])
   /** rate-limit windows the subscription program reported (latest per window) */
   const [subscriptionUsage, setSubscriptionUsage] = useState<AiSubscriptionUsage[]>([])
   // usage a picture request reported reaches every window (the chat stream only its own)
@@ -875,12 +912,15 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   if (!loopRef.current) {
     loopRef.current = new AgentLoop({
       transport: transportRef.current,
+      sentWithDocument: true,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () =>
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
       skill: composeWithDrive('epub+search', '', () => loopRef.current?.messages ?? [], [
         createEpubSkill({
           host: () => recordingHost(hostRef.current, () => runRecordRef.current),
+          pictures: bookPictures(availableAttachments),
+          imageGenAvailable: () => imageGenAvailableRef.current,
         }),
         createSearchSkill(),
         inlineQuestions.askQuestionsSkill,
@@ -1199,6 +1239,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         const settings = await aiApi().getAiSettings?.()
         if (!settings) throw new Error(tGlobal('aiUnknownError'))
         settingsRef.current = settings
+        // a request held for the connection check goes out the moment the check ends
+        await refreshImageGenAvailable()
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
         if (!mountedRef.current || seq !== sendSeqRef.current) return
         // the chosen project's context is read now and holds for this request (spec 5.4)
@@ -1291,7 +1333,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   }
 
   /** "Continue with …" on a blocked run: that provider becomes the selection and the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     // the blocked request again, with the attachments it was sent with
     const last = [...chat].reverse().find((entry) => entry.role === 'user')
     sendGate.continueWith(provider, () => {
@@ -1718,6 +1760,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
 
   const starters = host.book()?.fixedLayout ? READ_ONLY_STARTERS : STARTERS
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -1802,7 +1846,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -1853,15 +1897,17 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             >
               <ReplyToolSteps
                 lang={lang}
-                tools={entry.tools}
+                tools={work}
                 restored={entry.restored}
-                isError={entry.isError}
+                active={workBusy}
+                isError={workError}
               />
               {entry.blocked ? (
                 <AiBlockedNotice
                   kind={entry.blocked.kind}
                   provider={entry.blocked.provider}
                   resetsAt={entry.blocked.resetsAt}
+                  freeCode={entry.blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   // only the run that just stopped offers "continue with …": it reruns the last request
@@ -1913,6 +1959,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
                 />
               )}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}

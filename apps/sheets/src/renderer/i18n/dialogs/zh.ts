@@ -547,6 +547,7 @@ export const zh = {
   dlgFrReplaceAll: '全部替换',
   dlgFrMatches: '第 {position} 项，共 {count} 项',
   dlgFrNoMatch: '未找到匹配项',
+  dlgFrSearching: '正在查找…',
   dlgFrReplacedAll: '已替换 {count} 处',
   dlgFrReplaceFailed: '{count} 处未能替换',
   dlgFrResultSheet: '工作表',

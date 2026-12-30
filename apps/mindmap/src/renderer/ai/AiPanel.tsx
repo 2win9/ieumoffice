@@ -43,6 +43,7 @@ import {
   AI_QUEUE_LABELS,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -102,7 +103,7 @@ import {
   type ProjectRunPrepared,
   useSubscriptionUsageUpdates,
 } from '@genoffice/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
   AgentLoop,
@@ -124,11 +125,7 @@ import type {
   ProjectNotice,
   ProjectScreenSection,
 } from '@genoffice/project-store'
-import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta, MindmapAiApi } from '../../shared/ipc'
@@ -382,19 +379,27 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[]
   restored: boolean
+  active?: boolean | undefined
   isError?: boolean | undefined
 }): ReactNode {
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   const parts: ReactNode[] = []
   let steps: ToolActivity[] = []
   const flush = () => {
     if (steps.length === 0) return
     parts.push(
-      <AiWorkSteps key={`s-${parts.length}`} lang={lang} steps={steps} isError={isError} />,
+      <AiWorkSteps
+        key={`s-${parts.length}`}
+        lang={lang}
+        steps={steps}
+        isError={isError}
+        active={active}
+      />,
     )
     steps = []
   }
@@ -890,29 +895,28 @@ export function AiPanel({
   }, [panelWidth])
 
   const settingsRef = useRef<AiSettings | null>(null)
-  /** whether generate_image can run, as the main process answers (refreshed on mount and window focus) */
+  /** whether generate_image can run, as the main process answers (refreshed with the connection and before each run) */
   const imageGenAvailableRef = useRef(false)
-  useEffect(() => {
-    let alive = true
-    const refresh = () => {
+  const refreshImageGenAvailable = useCallback(
+    (): Promise<void> =>
       // tests render the panel without a full preload bridge: a missing call must not take it down
       Promise.resolve()
         .then(() => window.mindmapApi.aiToolCapabilities())
         .then((capabilities) => {
-          if (alive)
-            imageGenAvailableRef.current = capabilities?.imageGeneration?.available === true
+          imageGenAvailableRef.current = capabilities?.imageGeneration?.available === true
         })
         .catch(() => {
-          if (alive) imageGenAvailableRef.current = false
-        })
-    }
+          imageGenAvailableRef.current = false
+        }),
+    [],
+  )
+  // a connection that came or went changes which image route can run
+  useEffect(() => {
+    const refresh = () => void refreshImageGenAvailable()
     refresh()
     window.addEventListener('focus', refresh)
-    return () => {
-      alive = false
-      window.removeEventListener('focus', refresh)
-    }
-  }, [])
+    return () => window.removeEventListener('focus', refresh)
+  }, [refreshImageGenAvailable, subscription.statuses])
   const langRef = useRef(lang)
   langRef.current = lang
   const hostRef = useRef(host)
@@ -1044,6 +1048,7 @@ export function AiPanel({
   if (!loopRef.current) {
     loopRef.current = new AgentLoop<MapTurn>({
       transport: transportRef.current,
+      sentWithDocument: true,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () =>
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
@@ -1408,20 +1413,20 @@ export function AiPanel({
         const settings = await aiApi().getAiSettings?.()
         if (!settings) throw new Error(tGlobal('aiUnknownError'))
         settingsRef.current = settings
+        // a request held for the connection check goes out the moment the check ends
+        await refreshImageGenAvailable()
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
         if (!mountedRef.current || seq !== sendSeqRef.current) return
         // the chosen project's context is read now and holds for this request (spec 5.4)
         const prepared = await projectChatRef.current.prepareSend()
-        if (!mountedRef.current || seq !== sendSeqRef.current) {
-          void projectChatRef.current.finishSend()
-          return
-        }
+        // whoever cancelled it ended the run; ending it here could end the next one
+        if (!mountedRef.current || seq !== sendSeqRef.current) return
         showPreparedNotices(prepared)
         // the skill text rides with this request only; the bubble and the record keep the chips
         await loop.run(instruction + skillUse.text, images.length > 0 ? images : undefined)
       } catch (err) {
-        void projectChatRef.current.finishSend()
         if (!mountedRef.current || seq !== sendSeqRef.current) return
+        void projectChatRef.current.finishSend()
         patchLast({
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
@@ -1441,6 +1446,7 @@ export function AiPanel({
   /** a send whose reads before the run are still going: cancelling it drops the empty reply and marks the message undelivered */
   const cancelPendingSend = (): void => {
     sendSeqRef.current++
+    void projectChatRef.current.finishSend()
     setChat((prev) => {
       const last = prev.at(-1)
       if (!last || last.role !== 'assistant' || !last.streaming || last.text) return prev
@@ -1507,7 +1513,7 @@ export function AiPanel({
   }
 
   /** "Continue with …" on a blocked run: that provider becomes the selection and the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     // the blocked request again, with the attachments it was sent with
     const last = [...chat].reverse().find((entry) => entry.role === 'user')
     sendGate.continueWith(provider, () => {
@@ -1531,6 +1537,8 @@ export function AiPanel({
     sendGate.reset()
     stop()
     loopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    void projectChatRef.current.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     setBusy(false)
@@ -1559,7 +1567,7 @@ export function AiPanel({
   /** a chat was opened (or the person went back to the document's own): show it, hand it to the loop */
   const openProjectChat = (opened: ProjectChatOpened): void => {
     // a conversation on screen gives way; an empty panel keeps what its composer holds
-    if (busy || chat.length > 0) resetConversation()
+    if (busyRef.current || chat.length > 0) resetConversation()
     else loopRef.current?.reset()
     // another chat opens: no MCP choices of the one before (user MCP spec 7.6)
     windowMcpState()?.newConversation()
@@ -1978,6 +1986,8 @@ export function AiPanel({
 
   const mapIsBlank = chat.length === 0 && blankNewMapSheet(host) !== null
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2062,7 +2072,7 @@ export function AiPanel({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -2114,9 +2124,10 @@ export function AiPanel({
               {hasTools && (
                 <ReplyToolSteps
                   lang={lang}
-                  tools={entry.tools!}
+                  tools={work}
                   restored={!!entry.restored}
-                  isError={entry.isError}
+                  active={workBusy}
+                  isError={workError}
                 />
               )}
               {entry.blocked ? (
@@ -2124,6 +2135,7 @@ export function AiPanel({
                   kind={entry.blocked.kind}
                   provider={entry.blocked.provider}
                   resetsAt={entry.blocked.resetsAt}
+                  freeCode={entry.blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   // only the run that just stopped offers "continue with …": it reruns the last request
@@ -2159,6 +2171,7 @@ export function AiPanel({
               {entry.skillProposals?.map((key) => skillCards.render(key))}
               {entry.changes !== undefined && changesCard(entry.changes)}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}

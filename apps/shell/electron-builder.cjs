@@ -10,6 +10,9 @@
 const { execFileSync } = require('node:child_process')
 const { existsSync, readFileSync, readdirSync, rmSync } = require('node:fs')
 const { dirname, join } = require('node:path')
+const { voiceParts, voiceReleased, assertVoicePartsPresent, addVcRuntime } = require(
+  join(__dirname, 'voice-packaging.cjs'),
+)
 
 // Product identity of the installed app. PRODUCT_NAME must equal PRODUCT_NAME
 // in packages/i18n/src/product.ts and "productName" in ./package.json, and the
@@ -51,6 +54,8 @@ if (winArm64 && !process.env.ELECTRON_BUILDER_7Z_FILTER) {
   process.env.ELECTRON_BUILDER_7Z_FILTER = 'BCJ'
 }
 const winArch = winArm64 ? 'arm64' : 'x64'
+const VOICE_RELEASED = voiceReleased()
+const voice = voiceParts({ released: VOICE_RELEASED, winArm64 })
 const winSidecarTarget = winArm64 ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-gnu'
 const WIN_SIDECAR = `../sheets/native/xlsx-engine/target/${winSidecarTarget}/release/xlsx-sidecar.exe`
 const WIN_PARSE_SIDECAR = winArm64
@@ -240,6 +245,11 @@ function packagedResourcesDir(context) {
   return join(context.appOutDir, 'resources')
 }
 
+const packOf = (context) => ({
+  platform: context.electronPlatformName,
+  arch: ARCH_NAMES[context.arch],
+})
+
 async function packDrawioArchive(context) {
   // the asar tool electron-builder itself packs app.asar with
   const asar = require(
@@ -267,6 +277,7 @@ function assertModuleTreesPresent() {
     '../epub/out',
     '../diagram/out/drawio/index.html',
     '../whiteboard/out',
+    ...(IMAGE_EDITOR_RELEASED ? ['../image/out'] : []),
     '../../packages/cli/dist/genoffice.cjs',
     '../../packages/cli/dist/node_modules/jsdom',
   ]) {
@@ -482,9 +493,11 @@ const NOTICE_PATH = join(__dirname, 'build/THIRD-PARTY-NOTICES.txt')
 const PDFIUM_NOTICE_TERMS = ['@embedpdf/pdfium', 'Copyright 2014 PDFium Authors', 'Apache License']
 // tools/gen-third-party-notices.mjs writes this header after the repo NOTICE,
 // and one crate-count line per Rust component (xlsx-sidecar, rhwp_bg.wasm,
-// ieum-parse-sidecar, hwp5_bg.wasm, print_layout_bg.wasm, whiteboard_engine_bg.wasm)
+// ieum-parse-sidecar, hwp5_bg.wasm, print_layout_bg.wasm, whiteboard_engine_bg.wasm,
+// the mobile app's Tauri backend, image_engine_bg.wasm, ink_engine_bg.wasm, and
+// the voice programs once they are released)
 const NOTICE_HEADER = `${PRODUCT_NAME} — Third-Party Software Notices`
-const RUST_COMPONENTS = 6
+const RUST_COMPONENTS = VOICE_RELEASED ? 10 : 9
 const CRATE_COUNT_LINE = /^[1-9]\d* crates, all under permissive terms:$/gm
 
 /**
@@ -554,6 +567,12 @@ const WIN_OPEN_WITH_ONLY_EXTS = new Set([
   'vsdx',
   'excalidraw',
   'ods',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
 ])
 // NSIS registers each association under a ProgId taken from its `name`
 // (HKCU\Software\Classes\<name>). The upstream app registers the bare names
@@ -562,6 +581,35 @@ const WIN_OPEN_WITH_ONLY_EXTS = new Set([
 // product-scoped ProgIds instead ("IeumOffice.WordDocument"). The same ids are
 // spelled out in src/main/default-app.ts and build/installer.nsh.
 const winProgId = (name) => `${PRODUCT_NAME}.${name.replace(/[^A-Za-z0-9]/g, '')}`
+// Released (decision 0265). Where this says otherwise (decision 0249) nothing of it ships: the editor's files, its Open With
+// entries and its place in the app all follow it. build/installer.nsh repeats it.
+const IMAGE_EDITOR_RELEASED = JSON.parse(
+  readFileSync(join(__dirname, '../image/release.json'), 'utf8'),
+).released
+
+// The video editor's page, preload and local server, once it is released (decisions 0247, 0254).
+// Its editing kit and media tools never ship: the person adds them in Settings.
+const VIDEO_EDITOR_RELEASED = JSON.parse(
+  readFileSync(join(__dirname, '../video/release.json'), 'utf8'),
+).released
+
+const PICTURE_ASSOCIATIONS = [
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['webp', 'image/webp'],
+  ['gif', 'image/gif'],
+  ['bmp', 'image/bmp'],
+].map(([ext, mimeType]) => ({
+  ext,
+  name: 'Image',
+  description: 'Image',
+  role: 'Editor',
+  rank: 'Alternate',
+  icon: 'image',
+  mimeType,
+}))
+
 const FILE_ASSOCIATIONS = [
   {
     ext: 'docx',
@@ -770,11 +818,17 @@ const FILE_ASSOCIATIONS = [
     icon: 'whiteboard',
     mimeType: 'application/vnd.excalidraw+json',
   },
+  // Open With only: a picture already has the viewer the person is used to
+  ...(IMAGE_EDITOR_RELEASED ? PICTURE_ASSOCIATIONS : []),
+  ...voice.associations,
 ]
 
 const config = {
   appId: APP_ID,
   productName: PRODUCT_NAME,
+  // Document links from web pages (src/main/web-open.ts). macOS and Linux
+  // register the scheme from here; NSIS does it in build/installer.nsh.
+  protocols: [{ name: PRODUCT_NAME, schemes: [PACKAGED_APP_NAME], role: 'Viewer' }],
   // Resolved from the installed electron package so dependency bumps can
   // never leave a stale hard-coded pin behind (packaging would silently ship
   // the old runtime).
@@ -856,6 +910,18 @@ const config = {
       from: '../whiteboard/out',
       to: 'modules/whiteboard',
     },
+    ...(IMAGE_EDITOR_RELEASED ? [{ from: '../image/out', to: 'modules/image' }] : []),
+    ...(VIDEO_EDITOR_RELEASED
+      ? [
+          { from: '../video/out/renderer', to: 'modules/video/renderer' },
+          { from: '../video/out/preload', to: 'modules/video/preload' },
+          { from: '../video/host', to: 'modules/video/host' },
+          // the sound library's effects and waveforms, beside the host that reads them
+          // (IEUM_VIDEO_SOUNDS); no part of the pack, so one changes with the app
+          { from: '../video/sounds', to: 'modules/video/sounds' },
+        ]
+      : []),
+    ...voice.resources,
     // PDF text editing engines: the bundled main resolves these under
     // Resources/wasm when node_modules is absent (apps/pdf/src/main/wasm-path.ts)
     {
@@ -1006,6 +1072,7 @@ const config = {
     // .drawio / .dio resolve to the type identifier draw.io exports, also on a
     // Mac without draw.io: "set as default" (src/main/default-app.ts) names it
     extendInfo: {
+      ...voice.macInfo,
       UTExportedTypeDeclarations: [
         {
           UTTypeIdentifier: 'io.github.pblsketch.ieumoffice.whiteboard',
@@ -1016,6 +1083,7 @@ const config = {
             'public.mime-type': ['application/vnd.ieumoffice.whiteboard+zip'],
           },
         },
+        ...voice.typeDeclarations,
       ],
       UTImportedTypeDeclarations: [
         {
@@ -1031,8 +1099,8 @@ const config = {
     },
     hardenedRuntime: true,
     gatekeeperAssess: false,
-    entitlements: 'build/entitlements.mac.plist',
-    entitlementsInherit: 'build/entitlements.mac.plist',
+    entitlements: voice.macEntitlements ?? 'build/entitlements.mac.plist',
+    entitlementsInherit: voice.macEntitlements ?? 'build/entitlements.mac.plist',
     notarize: true,
     extraResources: [
       {
@@ -1048,6 +1116,7 @@ const config = {
         from: 'python-runtime/darwin-${arch}',
         to: 'python',
       },
+      ...voice.mac,
     ],
   },
   win: {
@@ -1094,11 +1163,16 @@ const config = {
         from: 'build/diagram.ico',
         to: 'diagram.ico',
       },
+      {
+        from: 'build/image.ico',
+        to: 'image.ico',
+      },
       // the bundled Python runtime (see PYTHON_RUNTIME_DIR)
       {
         from: 'python-runtime/win32-${arch}',
         to: 'python',
       },
+      ...voice.win,
     ],
   },
   // Unlike win (which cross-compiles the sidecar to an explicit target
@@ -1179,6 +1253,7 @@ const config = {
         from: 'python-runtime/linux-${arch}',
         to: 'python',
       },
+      ...voice.linux,
     ],
   },
   // Same "@genoffice/shell" problem as executableName above: the default deb
@@ -1211,6 +1286,7 @@ const config = {
       'libatspi2.0-0 | libatspi2.0-0t64',
       'libuuid1',
       'libsecret-1-0 | libsecret-1-0t64',
+      ...voice.debDepends,
     ],
     // expose the ieumoffice command line shipped inside the app
     afterInstall: 'build/linux-after-install.sh',
@@ -1251,6 +1327,7 @@ const config = {
   },
   afterPack: async (context) => {
     await packDrawioArchive(context)
+    addVcRuntime({ ...packOf(context), resourcesDir: packagedResourcesDir(context) })
   },
   afterSign: async (context) => {
     verifyBundledPythonSignatures(context)
@@ -1261,6 +1338,7 @@ const config = {
     assertExtraResourceSources()
     ensureThirdPartyNotices()
     assertModuleTreesPresent()
+    assertVoicePartsPresent({ ...packOf(context), bothMacCpus: includeMacX64, winArm64 })
     assertPdfStructureProcessBuilt()
     assertRenderPagesScriptBuilt()
     ensureCliBundleCarriesAppVersion()

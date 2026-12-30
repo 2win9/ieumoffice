@@ -26,7 +26,7 @@ import type { UpdateUiState } from '../src/shared/update-api'
  */
 
 const appState = { isPackaged: true, dataDir: '', version: '0.1.0' }
-const appListeners = new Map<string, () => void>()
+const appListeners = new Map<string, (event?: unknown) => void>()
 const appQuit = vi.hoisted(() => vi.fn())
 // whether this user may write into the install folder (an "all users" install
 // under Program Files may not)
@@ -426,7 +426,7 @@ afterEach(() => {
 
 /** the app reaches will-quit: every window closed, no prompt cancelled */
 function quitCompletes(): void {
-  appListeners.get('will-quit')?.()
+  appListeners.get('will-quit')?.({ defaultPrevented: false })
 }
 
 describe('initAutoUpdater', () => {
@@ -1550,6 +1550,48 @@ describe('initAutoUpdater (fake update preview)', () => {
 })
 
 describe('checkForUpdatesNow (r148 manual check)', () => {
+  it('lets Microsoft Store manage MSIX updates', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'windowsStore')
+    Object.defineProperty(process, 'windowsStore', { configurable: true, value: true })
+    try {
+      const { initAutoUpdater, checkForUpdatesNow } = await loadUpdater()
+      initAutoUpdater(() => null)
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
+      await checkForUpdatesNow()
+
+      expect(checkForUpdates).not.toHaveBeenCalled()
+      expect(downloadUpdate).not.toHaveBeenCalled()
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith('ms-windows-store://downloadsandupdates')
+    } finally {
+      if (original) Object.defineProperty(process, 'windowsStore', original)
+      else Reflect.deleteProperty(process, 'windowsStore')
+    }
+  })
+
+  it('opens the Microsoft Store only when a recording is over', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'windowsStore')
+    Object.defineProperty(process, 'windowsStore', { configurable: true, value: true })
+    try {
+      const { checkForUpdatesNow } = await loadUpdater()
+      const { setUpdateRestartGate } = await import('../src/main/update-restart')
+      let recording = true
+      const held: (() => void)[] = []
+      setUpdateRestartGate((goOn) => recording && held.push(goOn) > 0)
+
+      await checkForUpdatesNow()
+      expect(held).toHaveLength(1)
+      expect(openExternal).not.toHaveBeenCalled()
+
+      recording = false
+      held[0]!()
+      await flushAsync()
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith('ms-windows-store://downloadsandupdates')
+    } finally {
+      if (original) Object.defineProperty(process, 'windowsStore', original)
+      else Reflect.deleteProperty(process, 'windowsStore')
+    }
+  })
+
   function lastDialogOpts(): { type: string; message: string; buttons: string[] } {
     return showMessageBox.mock.calls.at(-1)![0] as never
   }

@@ -28,6 +28,8 @@ import type {
   RenameResult,
 } from '../shared/home-api'
 import { documentExtension } from './app-routing'
+import { imageEditorOn, isPlainPicture } from './image-editor-on'
+import { isVoiceNote, voiceNotesOn } from './voice-notes-on'
 import { isValidRenameName } from './rename-validation'
 import { PerFolderWatch } from './per-folder-watch'
 import { statPathEntries } from './recent-files'
@@ -72,7 +74,15 @@ const HIDDEN_FILE_NAMES = new Set(['thumbs.db', 'desktop.ini'])
 const MD_ASSET_MANIFEST = '.genoffice-assets.json'
 
 export function isSupportedTreeFile(name: string): boolean {
-  return TREE_FILE_EXTENSIONS.has(documentExtension(name))
+  return TREE_FILE_EXTENSIONS.has(documentExtension(name)) || (voiceNotesOn() && isVoiceNote(name))
+}
+
+/**
+ * What a folder shows. Pictures open too, but only here: the search index and the project tools
+ * read documents, and a picture has no text for them.
+ */
+function isListedFile(name: string): boolean {
+  return isSupportedTreeFile(name) || (imageEditorOn() && isPlainPicture(name))
 }
 
 /** dotfiles, Office lock files, OS junk and the Markdown `assets/` folder stay out of the tree */
@@ -159,7 +169,7 @@ export function listFolder(dir: string, starredPaths: ReadonlySet<string>): Fold
         continue
       }
       folders.push({ path, name: d.name, mtimeMs, hasSubfolders: hasVisibleSubfolder(path) })
-    } else if (d.isFile() && !isHiddenEntry(dir, d.name, false) && isSupportedTreeFile(d.name)) {
+    } else if (d.isFile() && !isHiddenEntry(dir, d.name, false) && isListedFile(d.name)) {
       filePaths.push(path)
     }
   }

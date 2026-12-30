@@ -22,6 +22,7 @@ export const pl = {
   aiFactCheckPrompt:
     'Zweryfikuj fakty w tej prezentacji: sprawdź liczby, daty, nazwy i twierdzenia, wskaż i popraw błędy',
   aiImageBtn: 'Obraz AI',
+  aiTools: 'Narzędzia AI',
   aiImagePrompt: 'Wygeneruj obraz pasujący do treści tego slajdu i wstaw go w odpowiednim miejscu',
   aiBeautifyBtn: 'Upiększanie AI',
   aiBeautifyPrompt:
@@ -72,6 +73,11 @@ export const pl = {
   aiQueueHint: 'Zaznacz na dowolnych slajdach, co zmienić, a potem wyślij wszystko naraz.',
   aiQueueSend: 'Wyślij zmiany ({count})',
   aiQueueDiscard: 'Odrzuć',
+  aiSampleTitle: 'Użyć przykładowych liczb na wykresie?',
+  aiSampleBody:
+    'AI chce umieścić na slajdach wykresy lub diagramy ({n}) ze zmyślonymi przykładowymi liczbami zamiast prawdziwych danych. Każdy zostanie oznaczony jako dane przykładowe.',
+  aiSampleAllow: 'Użyj przykładów',
+  aiSampleDecline: 'Nie dodawaj',
   aiQueueDiscardConfirm: 'Odrzucić wszystkie zmiany ({count})?',
   aiQueueRowEdit: 'Edytuj',
   aiQueuePending: 'Niewysłane zmiany: {count}',
@@ -248,6 +254,10 @@ export const pl = {
   aiTplPreviewAlt: 'Podgląd okładki: {name}',
   aiTplAppliesToNew:
     'Istniejące slajdy pozostają bez zmian. Ten szablon obejmie slajdy, które AI utworzy od teraz.',
+  aiTplAppliesOnGenerate: 'Wybrano szablon. Wpisz temat poniżej, a AI utworzy slajdy w tym stylu.',
+  aiTplApplyToExisting: 'Zastosuj do bieżących slajdów',
+  aiTplApplyExistingPrompt:
+    'Zastosuj wybrany szablon do wszystkich istniejących slajdów, zachowując cały dotychczasowy tekst i dane.',
   aiTplFontsNotice:
     'Czcionki szablonu są dołączone do tej aplikacji. Inne programy, takie jak PowerPoint, mogą pokazać inną czcionkę.',
   aiTplOpenFonts: 'Otwórz folder czcionek',
@@ -256,6 +266,8 @@ export const pl = {
   aiTplFontsTwo: 'Czcionki: tytuły {title}, tekst {body}',
   aiTplFontsTemplate: 'Czcionki: z wybranego szablonu',
   aiTplFontsChange: 'Zmień',
+  aiTplDesc_research_talk:
+    'Białe tło, granatowa linia pod nagłówkiem i tylko słowa kluczowe pogrubione na granatowo. Do prezentacji badań.',
   aiTplDesc_coral:
     'Krem i pomarańczowy róż na prawie czarnym tle, z ogromnymi, wąskimi nagłówkami.',
   aiTplDesc_blue_professional:

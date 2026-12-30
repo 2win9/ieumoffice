@@ -73,6 +73,9 @@ describe('the desktop code behind the phone edit toolbar', () => {
   it('still has the App.tsx and lazy-find.ts text the toolbar re-states', () => {
     // A new digest means the desktop text changed: carry the change over to
     // toolbar/runRibbon.ts or toolbar/find.ts, then update the digest here.
+    // 2026-12-27 (decision 0290): the desktop's changes of a great many cells at once
+    // (`wideEdits`), its waiting for a workbook that is still loading and its own calculation are
+    // not on the phone, whose context has null for them.
     expect(
       blockDigest(
         'App.tsx',
@@ -80,7 +83,7 @@ describe('the desktop code behind the phone edit toolbar', () => {
         'function handleUndo(',
       ),
       'App.tsx runUiOps and opExecutorContext',
-    ).toBe('aed826840238e241a41741fabb70721d4cb2300e0619c442004c6cf8cb2e1752')
+    ).toBe('bb50a73bde11d5731402004d1f1b54d3a1b1d2829a5406808af8e2d6b1cd4a01')
     expect(
       blockDigest(
         'App.tsx',
@@ -88,7 +91,7 @@ describe('the desktop code behind the phone edit toolbar', () => {
         'const functionArgumentsHost',
       ),
       'App.tsx ribbonContext',
-    ).toBe('3c23c73e889ef02f3b9a9769a8de9de58914e66218a1615177e38be836a60714')
+    ).toBe('b496c2359fdce634de41c5ecb25dd3398ec2e1e793c86a924bdc62b6b71b69d1')
     expect(
       blockDigest(
         'App.tsx',
@@ -96,7 +99,7 @@ describe('the desktop code behind the phone edit toolbar', () => {
         '/// Adds every cell of the active selection',
       ),
       'App.tsx handleRibbonCommand calculation branch',
-    ).toBe('b08ab7cecd5f7902e9190e49aaf1e5f2da91fd6f2b89ca295ed8a0a5f7998559')
+    ).toBe('47e4af01fdebd7d30658695f63d60aba81d9345ba2994caa51daa1c1fa27760d')
     expect(
       blockDigest('App.tsx', '{fullLoadPrompt && (', '{visualDialog && visualDialogTarget && ('),
       'App.tsx full-load dialog',

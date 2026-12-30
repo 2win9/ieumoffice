@@ -10,6 +10,23 @@ import { pt as pages } from './parts/pages/pt'
 import { pt as link } from './parts/link/pt'
 import { pt as redact } from './parts/redact/pt'
 import { pt as ai } from './parts/ai/pt'
+import { pt as ink } from './parts/ink/pt'
+import { pt as inkEraser } from './parts/inkEraser/pt'
+import { pt as inkLasso } from './parts/inkLasso/pt'
+import { pt as inkText } from './parts/inkText/pt'
+import { pt as inkZoom } from './parts/inkZoom/pt'
+import { pt as inkPages } from './parts/inkPages/pt'
+import { pt as ocr } from './parts/ocr/pt'
+import { pt as look } from './parts/look/pt'
+import { pt as marks } from './parts/marks/pt'
+import { pt as flow } from './parts/flow/pt'
+import { pt as aloud } from './parts/aloud/pt'
+import { pt as convert } from './parts/convert/pt'
+import { pt as pens } from './parts/pens/pt'
+import { pt as tape } from './parts/tape/pt'
+import { pt as picture } from './parts/picture/pt'
+import { pt as record } from './parts/record/pt'
+import { pt as words } from './parts/words/pt'
 
 // Each feature of track T2 fills its own part under ./parts; this file only joins them.
 export const pt = {
@@ -24,4 +41,21 @@ export const pt = {
   ...link,
   ...redact,
   ...ai,
+  ...ink,
+  ...inkEraser,
+  ...inkLasso,
+  ...inkText,
+  ...inkZoom,
+  ...inkPages,
+  ...ocr,
+  ...look,
+  ...marks,
+  ...flow,
+  ...aloud,
+  ...convert,
+  ...pens,
+  ...tape,
+  ...picture,
+  ...record,
+  ...words,
 } as const satisfies Record<keyof typeof zh, string>

@@ -12,6 +12,7 @@
  * mirror-pages.ts and mirror-text.ts, which tests hold to the same bytes.
  */
 import { PDFDocument } from 'pdf-lib'
+import { hasDrawnAnnots } from './annot-flatten'
 import { stripAnnotsBytes } from './annot-strip'
 import {
   compressPdfBytes,
@@ -25,6 +26,7 @@ import { mergePdfV2Bytes } from './merge-v2'
 import { organizePdfBytes, type OrganizePageSpec } from './organize-pages'
 import { overlayPdfBytes } from './overlay'
 import { parsePageRange } from './page-range'
+import { lostPageNumbers, pageSeats, pagesThere } from './page-seats'
 import { duplexMergeBytes } from './print-prep'
 import { executeSplitPlan, readPdfBookmarks } from './split'
 import type { CompressMode, PdfToolId, PdfToolOptions } from './tool-ids'
@@ -66,8 +68,8 @@ export async function inspectPdf(bytes: Uint8Array): Promise<InspectResult> {
     // the page functions refuse such a file, so the tools never run on it
     const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true })
     if (doc.isEncrypted) return { ok: false, problem: 'encrypted' }
-    const pages = doc.getPageCount()
-    return pages > 0 ? { ok: true, pages } : { ok: false, problem: 'unreadable' }
+    if (doc.getPageCount() === 0) return { ok: false, problem: 'unreadable' }
+    return { ok: true, pages: pageSeats(doc).length }
   } catch {
     return { ok: false, problem: 'unreadable' }
   }
@@ -87,8 +89,10 @@ export interface PageEngine {
     first: Uint8Array,
     others: Uint8Array[],
   ): Promise<{ merged: Uint8Array; appended: number }>
+  /** 0-based pages as readers count them (page-seats.ts); throws at a lost one */
   extractPagesBytes(bytes: Uint8Array, pages: number[]): Promise<Uint8Array>
   rotateAllPages(bytes: Uint8Array, delta: 90 | 180 | 270): Promise<Uint8Array>
+  /** 0-based pages as pdf-lib counts them */
   removePages(bytes: Uint8Array, pages: number[]): Promise<Uint8Array>
   readText(bytes: Uint8Array): Promise<{ pages: { text: string }[] }>
   mergePagesBytes?(
@@ -97,6 +101,8 @@ export interface PageEngine {
   ): Promise<Uint8Array>
   setPageSizeBytes?(bytes: Uint8Array, w: number, h: number): Promise<Uint8Array>
   splitPagesBytes?(bytes: Uint8Array, perPage: 2 | 4 | 9): Promise<Uint8Array>
+  /** Annotations and filled fields drawn into the pages; N-up loses them without this */
+  flattenAnnotsBytes?(bytes: Uint8Array): Promise<Uint8Array>
 }
 
 /** What a tool needs from its caller: the page engine, picture code, progress, a stop */
@@ -104,6 +110,10 @@ export interface RunDeps {
   engine: PageEngine
   recode?: ImageRecoder
   onProgress?: (done: number, total: number) => void
+  /** stripAnnots: how many annotations of the chosen kinds stayed because they are locked */
+  onLockedKept?: (count: number) => void
+  /** reverse, nup, split: pages the file has lost, which the result goes without (1-based) */
+  onLostPages?: (pages: number[]) => void
   signal?: AbortSignal
   compressionCodecs?: PdfCompressionCodecs
   /** merge v2: display filenames aligned with `inputs` */
@@ -123,7 +133,8 @@ export async function runSplitPdfTool(
   deps: Omit<RunDeps, 'engine'> & { engine?: PageEngine } = {},
 ): Promise<{ parts: Uint8Array[]; names: string[]; oversizedPages: number[] }> {
   const doc = await PDFDocument.load(first, { updateMetadata: false })
-  const plan = splitPlanFromOptions(options, doc.getPageCount())
+  const seats = pageSeats(doc)
+  const plan = splitPlanFromOptions(options, seats.length)
   const output: SplitOutputOptions = {
     ...(options.splitPrefix ? { prefix: options.splitPrefix } : {}),
     ...(options.splitPattern ? { pattern: options.splitPattern } : {}),
@@ -138,6 +149,7 @@ export async function runSplitPdfTool(
       ...(deps.onProgress ? { onProgress: deps.onProgress } : {}),
       ...(deps.signal ? { signal: deps.signal } : {}),
     })
+    tellLostPages(seats, deps)
     return {
       parts: result.parts.map((p) => p.bytes),
       names: result.parts.map((p) => p.name),
@@ -149,6 +161,17 @@ export async function runSplitPdfTool(
     }
     throw err
   }
+}
+
+const seatsOf = async (bytes: Uint8Array): Promise<(number | null)[]> =>
+  pageSeats(await PDFDocument.load(bytes, { updateMetadata: false }))
+
+function tellLostPages(
+  seats: readonly (number | null)[],
+  deps: Pick<RunDeps, 'onLostPages'>,
+): void {
+  const lost = lostPageNumbers(seats)
+  if (lost.length > 0) deps.onLostPages?.(lost)
 }
 
 /** The engine's function for a later tool, or a refusal when this engine has none */
@@ -188,7 +211,7 @@ export async function runPdfTool(
           const rangeText = id ? options.mergeRanges?.[id]?.trim() : ''
           let pages: number[] | undefined
           if (rangeText) {
-            const count = (await PDFDocument.load(bytes, { updateMetadata: false })).getPageCount()
+            const count = (await seatsOf(bytes)).length
             const parsed = parsePageRange(rangeText, count)
             if (!parsed.ok) throw new Error('range')
             pages = parsed.pages.map((p) => p - 1)
@@ -225,23 +248,28 @@ export async function runPdfTool(
       return [await engine.extractPagesBytes(first, pages)]
     }
     case 'reverse': {
-      const count = (await PDFDocument.load(first, { updateMetadata: false })).getPageCount()
-      return [
-        await engine.extractPagesBytes(
-          first,
-          Array.from({ length: count }, (_, i) => count - 1 - i),
-        ),
-      ]
+      const seats = await seatsOf(first)
+      const there = seats.flatMap((at, page) => (at === null ? [] : [page]))
+      const reversed = [await engine.extractPagesBytes(first, there.reverse())]
+      tellLostPages(seats, deps)
+      return reversed
     }
     case 'nup': {
       const mergePages = needs(engine.mergePagesBytes, tool)
-      return [
-        await mergePages.call(engine, first, {
+      // a page placed on a sheet keeps its content only, not what is laid over it
+      const pages =
+        engine.flattenAnnotsBytes && (await hasDrawnAnnots(first))
+          ? await engine.flattenAnnotsBytes(first)
+          : first
+      const sheets = [
+        await mergePages.call(engine, pages, {
           perSheet: options.perSheet ?? 2,
           direction: options.direction ?? 'horizontal',
           separator: options.separator ?? false,
         }),
       ]
+      if (deps.onLostPages) tellLostPages(await seatsOf(first), deps)
+      return sheets
     }
     case 'rotate':
       return [await engine.rotateAllPages(first, options.rotation ?? 90)]
@@ -293,6 +321,7 @@ export async function runPdfTool(
     case 'pdfToImages':
     case 'convertFromPdf':
     case 'docsToPdf':
+    case 'piiMask':
       // the window runs these in the PDF job process or headless runner
       throw new Error(`${tool} runs as a job`)
     case 'compress': {
@@ -340,7 +369,7 @@ export async function runPdfTool(
     case 'blankPages': {
       // the editor's own page removal on save, which keeps bookmarks and forms
       const deletedPages = (options.removePages ?? '').split(',').map((p) => Number(p) - 1)
-      return [await engine.removePages(first, deletedPages)]
+      return [await engine.removePages(first, pagesThere(await seatsOf(first), deletedPages))]
     }
     case 'stripAnnots': {
       const pages = options.applyPages
@@ -349,8 +378,11 @@ export async function runPdfTool(
       const stripped = await stripAnnotsBytes(first, {
         kinds: options.annotKinds ?? DEFAULT_ANNOT_KINDS,
         pages,
+        keepLocked: true,
       })
-      if (stripped.removed === 0) throw new PdfToolRefusal('no-annots')
+      if (stripped.removed === 0)
+        throw new PdfToolRefusal(stripped.lockedKept > 0 ? 'annots-locked' : 'no-annots')
+      if (stripped.lockedKept > 0) deps.onLockedKept?.(stripped.lockedKept)
       return [stripped.bytes]
     }
     case 'toText': {

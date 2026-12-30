@@ -26,6 +26,7 @@ import {
   QuickPrintButton,
   useAutoSavePref,
   useAiSidebarEnabled,
+  useAlignMarks,
   useSplitPaneFocusPing,
   LiveSplit,
   templateDocumentOf,
@@ -36,6 +37,7 @@ import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import { wordRangeAtCaret } from './editor/comments'
 import { isCommandLetter } from './command-letter'
 import { setFieldInstr, toggleAllFieldCodes, type FieldRange } from './editor/field-codes'
+import { fieldDateText } from './editor/field-dates'
 import { linkTarget } from './editor/link-actions'
 import { FieldDialog } from './components/FieldDialog'
 import { markdownPasteHtml } from './editor/markdown-paste'
@@ -51,6 +53,7 @@ import {
   isForeignPasteHtml,
   pushDownWebInlineStyles,
 } from './editor/paste-web-html'
+import { markPastedTables } from './editor/paste-web-table'
 import {
   beginForeignPaste,
   caretParaFormat,
@@ -117,6 +120,7 @@ import {
 import { ZoteroDocumentController } from './zotero/controller'
 import { AiPanel, AI_REVISION_AUTHOR } from './ai/AiPanel'
 import { useAiDock } from './ai/use-ai-dock'
+import { showAlignMarks } from './ai/align-marks'
 import { isAiMarksClear, sliceWithoutAiMarks } from './ai/run-changes'
 import { useAiVisible } from './ai-visibility'
 import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
@@ -367,7 +371,7 @@ import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { PasswordDialog } from './components/PasswordDialog'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
 import { PRODUCT_NAME } from '@genoffice/i18n'
-import { t, useI18n } from './i18n/locale'
+import { DATE_LOCALES, t, useI18n } from './i18n/locale'
 import {
   getActiveSubEditor,
   setActiveSubEditor,
@@ -561,15 +565,19 @@ function posFromAnchor(view: Editor['view'], anchor: LineAnchor): number | undef
 
 /** Clean pasted Word/web HTML: mso conditional comments, <o:p>, and unwrapping <li><p>x</p></li>;
  *  foreign fragments also get block-level font/size/color pushed down onto
- *  spans so whole-paragraph web copies keep their formatting (r181) */
-function cleanPastedHtml(html: string): string {
+ *  spans so whole-paragraph web copies keep their formatting (r181), and their
+ *  tables' lines, column widths and padding marked for the parse rules, unless
+ *  the paste goes into a table (`view` is there) */
+function cleanPastedHtml(html: string, view?: Editor['view']): string {
   const cleaned = unwrapSingleCellTable(
     html
       .replace(/<!--\[if[\s\S]*?<!\[endif\]-->/g, '')
       .replace(/<o:p>[\s\S]*?<\/o:p>/g, '')
       .replace(/<li([^>]*)>\s*<p[^>]*>([\s\S]*?)<\/p>\s*<\/li>/g, '<li$1>$2</li>'),
   )
-  return isForeignPasteHtml(html) ? pushDownWebInlineStyles(cleaned) : cleaned
+  const foreign = isForeignPasteHtml(html)
+  const marked = markPastedTables(cleaned, foreign, view?.state)
+  return foreign ? pushDownWebInlineStyles(marked) : marked
 }
 
 /** Plain text for a text-mode paste whose clipboard carries no text/plain
@@ -1537,10 +1545,15 @@ export function App() {
     // typing in the main document takes ribbon routing back from any textbox
     onFocus: () => setActiveSubEditor(null),
     onUpdate: ({ transaction }) => {
-      // taking the AI's marks off is no change of the document
+      // taking the AI's marks off, or an alignment's on, is no change of the document
       if (!isAiMarksClear(transaction)) dirtyRef.current = true
       forceRender()
     },
+  })
+
+  // aiPanelKey counts the documents this window opened
+  useAlignMarks(editor && doc && !docLoading ? aiPanelKey : null, (marks) => {
+    if (editor) showAlignMarks(editor, marks)
   })
 
   // every header/footer consumer (strips, gaps, heights, preview, AI, save) reads
@@ -2812,12 +2825,10 @@ export function App() {
       const kw = instr.trim().split(/\s+/)[0]?.toUpperCase()
       const now = new Date()
       switch (kw) {
+        // CREATEDATE and SAVEDATE are not of today: they stay as the file has them
         case 'DATE':
-        case 'CREATEDATE':
-        case 'SAVEDATE':
-          return now.toLocaleDateString('zh-CN')
         case 'TIME':
-          return now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+          return fieldDateText(instr, now, DATE_LOCALES[lang])
         case 'NUMPAGES':
           return String(pageTotalRef.current)
         case 'PAGE':
@@ -2833,7 +2844,7 @@ export function App() {
           return ''
       }
     },
-    [doc],
+    [doc, lang],
   )
 
   const insertField = useCallback(
@@ -8686,6 +8697,7 @@ export function App() {
           comments={comments}
           anchorBlocks={doc.parsed.blocks}
           revisionView={revisionDisplay === 'all' && viewMode === 'print' ? editor?.view : null}
+          caretView={editor?.view ?? null}
           clearPageGaps={() => {
             // column-layout decorations stay: the preview measures with the block widths
             // (line boxes must keep column wrapping); transforms are neutralized by its
@@ -8712,7 +8724,6 @@ export function App() {
 
       {doc && showPrintDialog && (
         <PrintDialog
-          editor={editor}
           onClose={closePrintDialog}
           setStatus={setStatus}
           docName={doc.fileName}

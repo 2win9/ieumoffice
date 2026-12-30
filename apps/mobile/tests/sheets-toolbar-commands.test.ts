@@ -72,7 +72,8 @@ describe('the sheets edit toolbar commands', () => {
     const request = await saveRequest(runtime, lazyWorkbookRef)
     const at = (row: number, column: number) =>
       request.edits.filter((edit) => edit.row === row && edit.column === column)
-    const style = JSON.stringify(at(0, 1).map((edit) => (edit as { style?: unknown }).style))
+    // the sort moved whole rows: B1 went down to B3 with the 3 beside it
+    const style = JSON.stringify(at(2, 1).map((edit) => (edit as { style?: unknown }).style))
     expect(style).toMatch(/bold|"b"/)
     expect(style).toMatch(/ffff00/i)
     expect(style).toMatch(/center/)
@@ -143,6 +144,7 @@ describe('the sheets edit toolbar commands', () => {
     seed(sheet)
     workbook.setActiveRange(sheet.getRange('A1:A3'))
     toolbar.run('autofn:SUM')
+    await settle()
     expect(sheet.getRange('A4').getFormula()).toBe('=SUM(A1:A3)')
     toolbar.run('insert-sheet')
     await settle()

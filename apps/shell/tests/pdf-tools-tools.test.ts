@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { PDFDict, PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
+import { PDFBool, PDFDict, PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import {
   PdfToolRefusal,
   MAX_PASSWORD_BYTES,
@@ -33,7 +33,9 @@ import {
   PDF_TOOL_IDS,
 } from '../src/shared/pdf-tools-api'
 import { ANNOT_KINDS } from '../../pdf/src/main/annot-strip'
+import { readPdfText } from '../../pdf/src/main/read-text'
 import { applySaveRequest } from '../../pdf/src/main/save-pdf'
+import { fallbackFontFor } from '../../pdf/src/main/text-edit'
 
 /**
  * The PDF tools window's work: each tool's file is read back (page count,
@@ -150,11 +152,16 @@ describe('checking options', () => {
       separator: false,
     })
     expect(checkOptions('rotate', { rotation: 45 }, 4).options).toEqual({ rotation: 90 })
-    expect(checkOptions('pageSize', { paper: 'B5' }, 4).options).toEqual({ paper: 'A4' })
+    expect(checkOptions('pageSize', { paper: 'B4' }, 4).options).toEqual({ paper: 'A4' })
+    expect(checkOptions('pageSize', { paper: 'B5' }, 4).options).toEqual({ paper: 'B5' })
     expect(checkOptions('splitPages', { perPage: 3 }, 4).options).toEqual({ perPage: 2 })
-    expect(checkOptions('imagesToPdf', { imagePaper: 'B5', margin: 'huge' }, 1).options).toEqual({
+    expect(checkOptions('imagesToPdf', { imagePaper: 'B4', margin: 'huge' }, 1).options).toEqual({
       imagePaper: 'A4',
       margin: 'small',
+    })
+    expect(checkOptions('imagesToPdf', { imagePaper: 'B5', margin: 'none' }, 1).options).toEqual({
+      imagePaper: 'B5',
+      margin: 'none',
     })
     expect(checkOptions('imagesToPdf', { imagePaper: 'image', margin: 'none' }, 1).options).toEqual(
       { imagePaper: 'image', margin: 'none' },
@@ -285,6 +292,24 @@ describe('checking options', () => {
 })
 
 describe('running each tool', () => {
+  // a Linux runner may have no face with Hangul
+  it.skipIf(!fallbackFontFor('홍길동'))(
+    'keeps a Korean field value on an N-up sheet, though the file leaves it to its reader',
+    async () => {
+      const doc = await PDFDocument.create()
+      const form = doc.getForm()
+      const field = form.createTextField('name')
+      field.addToPage(doc.addPage([400, 300]), { x: 20, y: 200, width: 200, height: 24 })
+      form.updateFieldAppearances()
+      field.setText('홍길동')
+      form.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
+      const bytes = await doc.save({ updateFieldAppearances: false })
+      const [sheet] = await runPdfTool('nup', [bytes], { perSheet: 2 })
+      const read = await readPdfText(sheet!)
+      expect(read.pages.map((page) => page.text).join('')).toContain('홍길동')
+    },
+  )
+
   it('merges the inputs in the given order', async () => {
     const [out] = await runUntouched('merge', [await pdf(2, 100), await pdf(1, 200)], {})
     expect(await widths(out!)).toEqual([100, 101, 200])
@@ -423,6 +448,11 @@ describe('running each tool', () => {
     for (const page of doc.getPages()) {
       expect([Math.round(page.getWidth()), Math.round(page.getHeight())]).toEqual([420, 595])
     }
+    const [b5Out] = await runUntouched('pageSize', [await pdf(2)], { paper: 'B5' })
+    const b5Doc = await PDFDocument.load(b5Out!)
+    for (const page of b5Doc.getPages()) {
+      expect([Math.round(page.getWidth()), Math.round(page.getHeight())]).toEqual([516, 729])
+    }
   })
 
   it('cuts each page into pieces', async () => {
@@ -439,6 +469,15 @@ describe('running each tool', () => {
     expect(doc.getPages().map((p) => [p.getWidth(), p.getHeight()])).toEqual([
       [595, 420],
       [420, 595],
+    ])
+    const [b5Out] = await runUntouched('imagesToPdf', [png(40, 20), png(20, 40)], {
+      imagePaper: 'B5',
+      margin: 'none',
+    })
+    const b5Doc = await PDFDocument.load(b5Out!)
+    expect(b5Doc.getPages().map((p) => [p.getWidth(), p.getHeight()])).toEqual([
+      [729, 516],
+      [516, 729],
     ])
   })
 
@@ -490,6 +529,33 @@ describe('running each tool', () => {
     await expect(
       runPdfTool('stripAnnots', [await pdf(2)], { annotKinds: ['comments'], applyPages: '' }),
     ).rejects.toBeInstanceOf(PdfToolRefusal)
+  })
+
+  it('leaves locked annotations and says how many, and refuses when all are locked', async () => {
+    const notes = async (flags: readonly number[]) => {
+      const doc = await PDFDocument.load(await pdf(1))
+      for (const F of flags) {
+        const note = { Type: 'Annot', Subtype: 'Text', Rect: [10, 10, 30, 30], F }
+        doc.getPage(0).node.addAnnot(doc.context.register(doc.context.obj(note)))
+      }
+      return doc.save()
+    }
+    const run = async (flags: readonly number[]) => {
+      const told: number[] = []
+      const [out] = await runPdfTool(
+        'stripAnnots',
+        [await notes(flags)],
+        {},
+        {
+          onLockedKept: (n) => told.push(n),
+        },
+      )
+      const left = (await PDFDocument.load(out!)).getPage(0).node.Annots()?.size() ?? 0
+      return { told, left }
+    }
+    expect(await run([4, 132, 68])).toEqual({ told: [2], left: 2 })
+    expect(await run([4, 4])).toEqual({ told: [], left: 0 })
+    await expect(run([132, 132])).rejects.toMatchObject({ reason: 'annots-locked' })
   })
 
   it('offers the same annotation kinds the editor module removes', () => {
@@ -569,9 +635,70 @@ describe('suggested file names', () => {
   })
 })
 
+describe('piiMask (개인정보 가리기)', () => {
+  it('names the redacted PDF and the pseudonymised text after the source', () => {
+    expect(outputNames('piiMask', 'a.pdf', 1, {})).toEqual(['a-지움.pdf', 'a-가명.txt'])
+    expect(toolOutputExtension('piiMask')).toBe('pdf')
+    expect(toolAccepts('piiMask')).toBe('pdf')
+    expect(toolMinInputs('piiMask')).toBe(1)
+  })
+
+  it('names only the results the person kept switched on', () => {
+    expect(outputNames('piiMask', 'a.pdf', 1, { piiOutputs: ['pdf'] })).toEqual(['a-지움.pdf'])
+    expect(outputNames('piiMask', 'a.pdf', 1, { piiOutputs: ['text'] })).toEqual(['a-가명.txt'])
+  })
+
+  it('refuses when neither result is chosen', () => {
+    expect(checkOptions('piiMask', { piiFindId: 'find-1', piiOutputs: [] }, 3)).toEqual({
+      ok: false,
+      error: 'none-chosen',
+    })
+  })
+
+  it('refuses to make a file before anything was found', () => {
+    expect(checkOptions('piiMask', { piiOutputs: ['pdf', 'text'] }, 3)).toEqual({
+      ok: false,
+      error: 'none-chosen',
+    })
+    expect(checkOptions('piiMask', { piiFindId: '   ', piiOutputs: ['pdf'] }, 3)).toEqual({
+      ok: false,
+      error: 'none-chosen',
+    })
+  })
+
+  it('keeps the find session, both results and the names it was given', () => {
+    expect(
+      checkOptions(
+        'piiMask',
+        {
+          piiFindId: ' find-1 ',
+          piiOutputs: ['text', 'pdf'],
+          piiKinds: ['rrn', ' rrn ', 'phone', ''],
+          piiNames: [' 홍길동 ', '홍길동', ''],
+          piiPicked: ['c1', ' c1 ', 'c2'],
+          piiStrict: true,
+          piiClassNo: 'yes',
+        },
+        3,
+      ),
+    ).toEqual({
+      ok: true,
+      options: {
+        piiFindId: 'find-1',
+        piiOutputs: ['pdf', 'text'],
+        piiKinds: ['rrn', 'phone'],
+        piiNames: ['홍길동'],
+        piiPicked: ['c1', 'c2'],
+        piiStrict: true,
+        piiClassNo: false,
+      },
+    })
+  })
+})
+
 describe('PDF tools v2 contracts', () => {
-  it('exposes 24 direct tools, 3 editor tools, and excludes split from batch & chaining', () => {
-    expect(PDF_TOOL_IDS).toHaveLength(24)
+  it('exposes 25 direct tools, 3 editor tools, and excludes split from batch & chaining', () => {
+    expect(PDF_TOOL_IDS).toHaveLength(25)
     expect(PDF_EDITOR_TOOL_IDS).toEqual(['stamps', 'crop', 'edit'])
     expect(isBatchTool('split')).toBe(false)
     expect(isChainTarget('split')).toBe(false)

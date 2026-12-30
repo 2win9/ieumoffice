@@ -16,6 +16,7 @@ import {
 } from 'electron'
 import { configuredDefaultSaveDir, showSaveDialogWithMemory } from '@genoffice/electron-utils'
 import { atomicWriteFile } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import {
   ensurePrintLayoutIpc,
   imageSaveDialogSpec,
@@ -23,6 +24,7 @@ import {
   registerPrintLayoutIpc,
   type PrintLayoutInvokeEvent,
 } from '@genoffice/electron-utils/print-arranged'
+import { uprightPaperPt } from '@genoffice/electron-utils/print-upright'
 import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
 import { safeFileNameBase } from '../shared/formats'
 import { WHITEBOARD_CHANNELS } from '../shared/ipc'
@@ -37,7 +39,7 @@ import type {
 } from '../shared/ipc'
 import { pageFilePaths } from './export-paths'
 import { tm } from './i18n-main'
-import { buildPrintHtml, isPrintCancel, isPrintPage } from './print-document'
+import { buildPrintHtml, isPrintCancel, isPrintPage, sheetOf } from './print-document'
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47]
 
@@ -224,6 +226,7 @@ export function registerWhiteboardExportIpc(
       try {
         for (let i = 0; i < validated.length; i++) {
           await atomicWriteFile(targetPaths[i]!, asBuffer(validated[i]!.bytes!))
+          noteDocumentMade({ path: targetPaths[i]!, webContentsId: e.sender.id })
         }
         return { ok: true, paths: targetPaths }
       } catch (err) {
@@ -248,6 +251,7 @@ export function registerWhiteboardExportIpc(
       try {
         const pdf = await renderWhiteboardPdf(req.pages, req.suggestedName)
         await atomicWriteFile(outPath, asBuffer(pdf))
+        noteDocumentMade({ path: outPath, webContentsId: e.sender.id })
         return { ok: true, paths: [outPath] }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -295,6 +299,14 @@ export function registerWhiteboardExportIpc(
       const job = printJobOf(editor)
       if (!job) throw new Error('whiteboard: bad print pages')
       return renderWhiteboardPdf(job.pages, job.title)
+    },
+    writePlainPages: async (_event, editor) => {
+      const job = printJobOf(editor)
+      if (!job) throw new Error('whiteboard: bad print pages')
+      return {
+        html: buildPrintHtml(job.pages, job.title, true),
+        ...uprightPaperPt(sheetOf(job.pages[0]!), 'in'),
+      }
     },
     createPrintWindow: (_event: PrintLayoutInvokeEvent) => createIsolatedPrintWindow(),
     pickSavePath: (event, editor) =>

@@ -69,14 +69,23 @@ import menuHwpIcon1x from './assets/menu-hwp.png?asset'
 import menuHwpIcon2x from './assets/menu-hwp@2x.png?asset'
 import menuEpubIcon1x from './assets/menu-epub.png?asset'
 import menuEpubIcon2x from './assets/menu-epub@2x.png?asset'
+import menuImageIcon1x from './assets/menu-image.png?asset'
+import menuImageIcon2x from './assets/menu-image@2x.png?asset'
 import menuDiagramIcon1x from './assets/menu-diagram.png?asset'
 import menuDiagramIcon2x from './assets/menu-diagram@2x.png?asset'
 import menuWhiteboardIcon1x from './assets/menu-whiteboard.png?asset'
 import menuWhiteboardIcon2x from './assets/menu-whiteboard@2x.png?asset'
+import menuVoiceIcon1x from './assets/menu-voice.png?asset'
+import menuVoiceIcon2x from './assets/menu-voice@2x.png?asset'
 import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
 import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
-import { DEV_USER_DATA_DIR_NAME, PRODUCT_CONTACT_EMAIL, productName } from '@genoffice/i18n'
+import {
+  DEV_USER_DATA_DIR_NAME,
+  PRODUCT_APP_ID,
+  PRODUCT_CONTACT_EMAIL,
+  productName,
+} from '@genoffice/i18n'
 import {
   DEFAULT_SAVE_DIR_KEY,
   defaultSaveDirFallback,
@@ -155,7 +164,11 @@ import { registerResultStoreIpc } from './result-store-ipc'
 import { VersionTimelineStore } from '@genoffice/electron-utils'
 import { registerVersionTimelineIpc } from './version-timeline-ipc'
 import { registerDiagnosticsIpc } from './diagnostics-bundle'
-import { openQuickSwitcherWindow, registerQuickSwitcherIpc } from './quick-switcher-window'
+import {
+  openQuickSwitcherWindow,
+  registerQuickSwitcherIpc,
+  foldForSearch,
+} from './quick-switcher-window'
 import { quickSwitcherCommandText } from '../shared/quick-switcher-commands-i18n'
 import { registerGenerateEditorIpc } from './generate/generate-editor-ipc'
 import { openGenerateWindowForDocument } from './generate/generate-window'
@@ -182,11 +195,13 @@ import {
   type EditorItemId,
 } from '../shared/editor-choice'
 import { startMcpHub } from './mcp-client/hub-app'
+import { refuseMicrophoneEverywhere } from './microphone-gate'
 import type { McpHub } from './mcp-client/hub'
-import { freeAiInUse } from './drive/drive-consent'
+import { freeAiInUse, solarFreeTrains } from './drive/drive-consent'
 import { registerOutboundIpc } from './outbound-confirm'
 import { projectSkillsAllowed, projectSkillsView, setProjectSkills } from './agent/project-skills'
 import {
+  allowVoiceNotes,
   ATTACHABLE_EXTS,
   ATTACHABLE_IMAGE_EXTS,
   ATTACHABLE_IMAGE_MAX_BYTES,
@@ -199,10 +214,19 @@ import {
 } from '@genoffice/file-parse'
 import { createDocList } from './doc-picker/doc-list'
 import { resolveDocAsker } from './doc-picker/doc-asker'
+import { DOC_READ_CHANNEL } from '@genoffice/electron-utils/doc-attach-channels'
+import { readDocument } from './doc-picker/read-document'
 import { createDocPicker } from './doc-picker/doc-picker-window'
 import { createConnectorPicker } from './connector-picker/picker-window'
 import { handleDroppedFiles, type DroppedFilesDeps } from './dropped-files'
 import { collectLaunchPaths } from './launch-paths'
+import {
+  createWebOpen,
+  isWebOpenLink,
+  listenForWebOpenLinks,
+  markFromWeb,
+  takeLaunchLink,
+} from './web-open'
 
 import {
   buildDocsMenu,
@@ -267,7 +291,7 @@ import { createOpenDocumentsControl, createOpenTargetResolver } from './mcp/open
 import { createDiagramControl } from './mcp/diagram-bridge'
 import { createWhiteboardControl } from './mcp/whiteboard-bridge'
 import { sanitizeFileBase } from './mcp/file-base'
-import { createFileViaCli } from './mcp/headless-cli'
+import { createFileViaCli, markdownDocxViaCli } from './mcp/headless-cli'
 import {
   configureSheetsRuntime,
   exportSheetsPdfHeadless,
@@ -276,6 +300,7 @@ import {
   hasQueuedWorkbookForView,
   installSheetsMenu,
   markSheetsShuttingDown,
+  resetSheetsShuttingDown,
   notifyQueuedWorkbookLoadFailed,
   nudgeQueuedWorkbook,
   queueWorkbookForView,
@@ -315,6 +340,7 @@ import {
   setSlidesShellWindow,
   setSlidesShowBleed,
   slidesFileRenamed,
+  letGoOfDeckFile,
 } from '../../../slides/src/main/slides-main'
 import { moveSlidesTemplateSelection } from '../../../slides/src/main/template-selection-ipc'
 import {
@@ -366,7 +392,9 @@ import {
   setMarkdownDocxExportedHook,
   setMarkdownFileSavedHook,
   setMarkdownHwpExport,
+  setMarkdownOpenMindMapHook,
 } from '../../../markdown/src/main/markdown-main'
+import { mindMapTreeToOutline } from './mindmap-from-tree'
 import {
   configureHwpRuntime,
   editorTakes,
@@ -381,6 +409,11 @@ import {
   setHwpGosuBuilder,
   setHwpPasswordPrompt,
 } from '../../../hwp/src/main/hwp-main'
+import {
+  HWP_BACKUP_DIR_KEY,
+  normalizeHwpBackupDir,
+  readHwpBackupDir,
+} from '../../../hwp/src/main/backup-dir'
 import {
   HWP_DEFAULT_FORMAT_KEY,
   normalizeHwpDefaultFormat,
@@ -452,6 +485,23 @@ import {
 } from '../../../diagram/src/main/diagram-main'
 import { openDiagramChecked } from './diagram-open-gate'
 import {
+  cancelVideoExport,
+  configureVideoRuntime,
+  dipVideoMusic,
+  exportVideo,
+  requestVideoExport,
+  setVideoProjectHook,
+  stopVideoEditor,
+  videoKitDir,
+  videoLibraryDir,
+  videoProjectOf,
+  videoRefusedRequests,
+  videoAddon,
+} from '../../../video/src/main/video-main'
+import { tv } from '../../../video/src/main/i18n-main'
+import { registerVideoAddonIpc } from './video-addon-ipc'
+import { askToRemoveModel, canHearSpeech } from '../../../video/src/main/speech'
+import {
   diagramApplyOps,
   diagramReadPage,
   diagramReadText,
@@ -475,8 +525,39 @@ import {
   whiteboardTriggerPrint,
   whiteboardTriggerSave,
 } from '../../../whiteboard/src/main/whiteboard-main'
+import {
+  configureVoiceRuntime,
+  recordingTrayEntry,
+  voiceIsBusy,
+  voiceNotifyFileRenamed,
+  voiceReadText,
+  voiceSendMenuCommand,
+  voiceTriggerSave,
+  voiceWriteDraftsNow,
+} from '../../../voice/src/main/voice-main'
+import type { SaveMode, VoiceMenuCommand } from '../../../voice/src/shared/ipc'
+import {
+  installVoiceShell,
+  recordingHoldsApp,
+  recordingHoldsQuit,
+  systemIsEnding,
+  voiceHoldsEnd,
+  windowsComeBack,
+} from './voice-shell'
 import { openWhiteboardChecked } from './whiteboard-open-gate'
 import type { WhiteboardMenuCommand } from '../../../whiteboard/src/shared/ipc'
+import {
+  configureImageRuntime,
+  imageNotifyFileRenamed,
+  imageOpenRefusal,
+  imageSendMenuCommand,
+  imageTriggerSave,
+  setImageFileSavedHook,
+  setImageFileShownHook,
+  setImageOpenClipboardHook,
+  setImageOpenNewHook,
+} from '../../../image/src/main/image-main'
+import type { ImageMenuCommand } from '../../../image/src/shared/ipc'
 import type {
   AutoSaveDefault,
   AuthorNameSetting,
@@ -512,8 +593,8 @@ import {
   DOC_ZOOM_SETTING_KEY,
   normalizeDocZoom,
 } from '@genoffice/ui/doc-zoom-pref'
-import type { DocumentTabKind, TabKind } from '../shared/tabs-api'
-import { TABS_CHANNELS } from '../shared/tabs-api'
+import type { TabKind } from '../shared/tabs-api'
+import { TABS_CHANNELS, isDocumentTabKind } from '../shared/tabs-api'
 import { SPLIT_TABS_CHANNELS, splitsInEditor } from '../shared/split-view-api'
 import type {
   SplitDropIntent,
@@ -533,7 +614,7 @@ import {
   subscriptionConnectHelpUrl,
   trackedSubscriptionChildCount,
 } from '@genoffice/ai-provider/subscription'
-import { closeAllAntigravityPanelSessions } from '@genoffice/ai-provider'
+import { closeAcpPanelSessions } from '@genoffice/ai-provider'
 import { showErrorDialog } from './error-dialog'
 import { startRendererWatchdog } from './renderer-watchdog'
 import { crashLogPath, memoryFigures, startCrashWatch, startLowMemoryWatch } from './crash-watch'
@@ -557,13 +638,21 @@ import {
   EPUB_RE,
   DIAGRAM_RE,
   WHITEBOARD_RE,
+  IMAGE_RE,
+  VOICE_RE,
   PDF_RE,
   PPTX_RE,
-  TEXT_RE,
+  isTextFile,
   XLSX_RE,
   appForPath,
   renameStaysInApp,
 } from './app-routing'
+import imageRelease from '../../../image/release.json'
+import voiceRelease from '../../../voice/release.json'
+import { VOICE_NOTES_OFF_QUERY } from '../shared/voice-notes-query'
+import { offeredHomeKinds, setVoiceNotesOn, voiceNotesOn } from './voice-notes-on'
+import { IMAGE_EDITOR_OFF_QUERY } from '../shared/image-editor-query'
+import { PICTURE_EXTENSIONS, imageEditorOn, setImageEditorOn } from './image-editor-on'
 import { isSameFile, pdfSaveAsTarget, isValidRawRenameName } from './rename-validation'
 import { convertLegacyFile, legacyEditorFor } from './legacy-open'
 import {
@@ -589,7 +678,12 @@ import {
 import extractWorkerPath from './file-index/extract-worker?modulePath'
 import { FileIndexer } from './file-index/indexer'
 import { FileIndexStore } from './file-index/store'
-import { normalizeFileSearchSettings, probeDecision, SearchReranker } from './file-index/rerank'
+import {
+  normalizeFileSearchSettings,
+  probeDecision,
+  SearchReranker,
+  withoutDriveCopies,
+} from './file-index/rerank'
 import {
   createKnowledgeDocument,
   KB_NOT_IN_BASE,
@@ -629,11 +723,18 @@ import {
   projectFolderRoots,
 } from './projects/project-index'
 import {
+  PROJECT_IPC_OTHER_PROJECT,
+  namesOtherProject,
   registerProjectFolderIpc,
   waitForPageReturn,
   type ProjectIpcController,
   type ProjectWindow,
 } from './projects/project-ipc'
+import { createProjectWorkspace, isInProjectFolder } from './projects/project-workspace'
+import { ProjectBundles } from './project-bundles'
+import { ShellProjectWork } from './project-work'
+import { workHoldsQuit, workSystemIsEnding } from './projects/work/ask-before-closing'
+import { forgetAiRun, noteAiRun } from '@genoffice/electron-utils/ai-activity'
 import { PROJECT_UNAVAILABLE, ProjectFolderTools, type DownloadAsk } from './projects/project-tools'
 import {
   runExporterWithLegacyConversion,
@@ -675,6 +776,7 @@ import {
   filePanelScaleChanged,
   installFilePanel,
   notifyFilePanelQuickLookChanged,
+  notifyFilePanelQuickLookDelete,
   notifyFilePanelQuickLookStep,
   registerFilePanelIpc,
   toggleFilePanel,
@@ -687,6 +789,7 @@ import {
   configurePdfToolsWindow,
   openPdfToolsWithFile,
 } from './pdf-tools/pdf-tools-window'
+import { pageNotes, withLostPages, type PageNotice } from './pdf-page-notes'
 import {
   closeFilePanelQuickLook,
   configureQuickLookWindow,
@@ -696,6 +799,7 @@ import {
   shouldKeepQuickLookInTray,
   showFilePanelQuickLook,
   stopQuickLookRuntime,
+  withFilePanelQuickLookModalGuard,
 } from './quick-look/quick-look-window'
 import { normalizeQuickLookSettings } from '../shared/quick-look-home'
 import {
@@ -725,6 +829,7 @@ import {
 } from '@genoffice/ai-provider/agent-session'
 import { normalizeAgentPrefs } from '../shared/agent-api'
 import {
+  FREE_PARTNER_ID,
   droppedSkillSourceOf,
   normalizeAiSettings,
   setAiProxyRouteResolver,
@@ -822,7 +927,12 @@ import {
 } from './bundled-python'
 import { gosuBuilder, stopGosuBuilds } from './gosu-build'
 import { agentCommandEnvOf, appInstallDirs } from './agent/agent-command-env'
-import { cancelUpdateRestart, reopenedByInstaller, updateRestartRequested } from './update-restart'
+import {
+  cancelUpdateRestart,
+  reopenedByInstaller,
+  updateRestartBegins,
+  updateRestartRequested,
+} from './update-restart'
 import { isUpdateChannel, type UpdateChannel } from '../shared/update-api'
 
 /**
@@ -849,7 +959,13 @@ if (!app.isPackaged) {
     // are this product's own: a profile of the upstream app is never adopted.
     app.setPath('userData', join(app.getPath('appData'), DEV_USER_DATA_DIR_NAME))
   }
+} else if (process.platform === 'win32' && !process.windowsStore) {
+  // the Store gives its package an id of its own
+  app.setAppUserModelId(PRODUCT_APP_ID)
 }
+
+// before anything reads an option: a launch by a web page's link has none (web-open.ts)
+const launchLink = takeLaunchLink(process.argv)
 
 /**
  * `--headless-export <file> --to <format> --out <path> [--json]`: one document, no
@@ -962,9 +1078,23 @@ const EPUB_OUT = app.isPackaged
 const DIAGRAM_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'diagram')
   : join(APPS_ROOT, 'diagram', 'out')
+const VIDEO_OUT = app.isPackaged
+  ? join(process.resourcesPath, 'modules', 'video')
+  : join(APPS_ROOT, 'video', 'out')
 const WHITEBOARD_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'whiteboard')
   : join(APPS_ROOT, 'whiteboard', 'out')
+// before anything below lists the formats or the editors
+setImageEditorOn(imageRelease.released || !app.isPackaged)
+const IMAGE_OUT = app.isPackaged
+  ? join(process.resourcesPath, 'modules', 'image')
+  : join(APPS_ROOT, 'image', 'out')
+// Decided once, before any list that depends on it is built.
+setVoiceNotesOn(voiceRelease.released || !app.isPackaged)
+if (voiceNotesOn()) allowVoiceNotes()
+const VOICE_OUT = app.isPackaged
+  ? join(process.resourcesPath, 'modules', 'voice')
+  : join(APPS_ROOT, 'voice', 'out')
 const SIDECAR_BIN = app.isPackaged
   ? join(process.resourcesPath, 'native', SIDECAR_EXE)
   : join(APPS_ROOT, 'sheets', 'native', 'xlsx-engine', 'target', 'release', SIDECAR_EXE)
@@ -983,23 +1113,11 @@ function bundledCliRunner(): ReturnType<typeof createCliRunner> {
 
 /**
  * Markdown made into .docx bytes by the bundled CLI in an app temp folder, for
- * a home create_document with a project (spec 6): the file reaches the
+ * a create_document asked in a project's tab (spec 6): the file reaches the
  * project folder only through its write guard, after the conversion succeeded.
  */
-async function markdownDocxBytes(markdown: string): Promise<Uint8Array> {
-  const dir = mkdtempSync(join(tmpdir(), 'ieumoffice-kb-docx-'))
-  try {
-    const out = join(dir, 'document.docx')
-    await createFileViaCli(bundledCliRunner(), {
-      type: 'docx',
-      input: { name: 'content.md', content: markdown },
-      out,
-    })
-    return new Uint8Array(readFileSync(out))
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
+const markdownDocxBytes = (markdown: string, signal?: AbortSignal): Promise<Uint8Array> =>
+  markdownDocxViaCli(bundledCliRunner(), markdown, signal)
 
 configureDocsRuntime({
   preloadPath: join(DOCS_OUT, 'preload', 'index.js'),
@@ -1052,8 +1170,8 @@ configurePdfRuntime({
   openGeneratedPath: (path) => openGeneratedDocument(path),
   createDocument: createAiDocument,
   // "create the file only" of the annotation list's document while its editor is off
-  writeDocumentFile: (request, owner) =>
-    writeDocumentFileOnly(
+  writeDocumentFile: async (request, owner) => {
+    const made = await writeDocumentFileOnly(
       {
         fileBase: sanitizeAiDocFileBase,
         htmlToDocx: htmlToDocxBytes,
@@ -1063,7 +1181,10 @@ configurePdfRuntime({
       },
       request,
       owner,
-    ),
+    )
+    if (made.path) driveService?.documents.madeByAi(owner, made.path)
+    return made
+  },
   openPdfTools: (path, tool) => openPdfToolsWithFile(path, tool),
   openNote: (path) => openNoteTab(noteTabHost, path) !== null,
   insertIntoNote: (path, text) => insertIntoNoteTab(noteTabHost, path, text),
@@ -1106,12 +1227,18 @@ configureHwpRuntime({
   openMarkdownAsDocument: (_id, path, request) =>
     openMarkdownAsHangul(markdownImportDeps, path, request),
   // the AI's build_document: a built .hwpx as a new, untitled Hangul tab
-  openUntitledCopy: (path, title) => {
+  openUntitledCopy: (path, title, askedBy) => {
     if (!tabManager) return null
     const tabId = tabManager.openHwpTab(path, { untitledCopy: { title } })
-    return tabManager.webContentsForTab(tabId)?.id ?? null
+    const contents = tabManager.webContentsForTab(tabId)
+    if (contents) driveService?.documents.madeIn(contents, askedBy)
+    return contents?.id ?? null
   },
-  nameUntitledTab: (id, title) => tabManager?.setTabTitleFor(id, title),
+  nameUntitledTab: (id, title, askedBy) => {
+    const contents = webContents.fromId(id)
+    if (contents) driveService?.documents.madeIn(contents, askedBy)
+    tabManager?.setTabTitleFor(id, title)
+  },
   noteAiRunStop: (stop) => {
     const entry = runStopEntry('hwp', stop)
     if (entry) appendCrashLog(crashLogPath(), entry)
@@ -1136,6 +1263,17 @@ configureDiagramRuntime({
   packaged: app.isPackaged,
   newDocumentDir: (id) => newDocumentFolderFor(id),
   writeNewDocument: (id, fileName, bytes) => writeProjectNewDocument(id, fileName, bytes),
+})
+configureImageRuntime({ preloadPath: join(IMAGE_OUT, 'preload', 'index.js') })
+configureVoiceRuntime({
+  preloadPath: join(VOICE_OUT, 'preload', 'index.js'),
+  rendererDir: join(VOICE_OUT, 'renderer'),
+})
+configureVideoRuntime({
+  preloadPath: join(VIDEO_OUT, 'preload', 'index.js'),
+  rendererDir: join(VIDEO_OUT, 'renderer'),
+  hostDir: app.isPackaged ? join(VIDEO_OUT, 'host') : join(APPS_ROOT, 'video', 'host'),
+  theme: () => currentTheme(),
 })
 configureWhiteboardRuntime({
   preloadPath: join(WHITEBOARD_OUT, 'preload', 'index.js'),
@@ -1185,6 +1323,8 @@ const publishOpenDocumentsIfOwner = (paths: readonly string[]) => {
 /** every open file: the shell's tabs plus the detached editor windows */
 function publishAllOpenDocuments(): void {
   publishOpenDocumentsIfOwner([...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()])
+  projectBundles.tabsChanged()
+  projectWork.tabsChanged()
 }
 setDetachedChangedListener(() => {
   publishAllOpenDocuments()
@@ -1249,6 +1389,8 @@ let mainHeartbeat: HeartbeatHandle | null = null
 
 const endForOsSession = createOsSessionEnd({
   markShuttingDown: () => {
+    systemIsEnding()
+    workSystemIsEnding()
     appQuitting = true
     markSheetsShuttingDown()
     markAppShuttingDown()
@@ -1257,7 +1399,7 @@ const endForOsSession = createOsSessionEnd({
     markSessionOsEnd()
     mainHeartbeat?.markEnded('os')
   },
-  editors: () => recoveryEditors(),
+  editors: () => [...recoveryEditors(), { writeCopiesNow: voiceWriteDraftsNow }],
   finish: () => {
     stopSheetsSidecar()
     stopMcpSync()
@@ -1423,6 +1565,10 @@ const tMain = createI18n({
     watchdogWait: '继续等待',
     watchdogClose: '关闭文档',
     watchdogIgnore: '本次不再提醒',
+    watchdogSharedTitle: '多个文档占用资源过高',
+    watchdogSharedBody:
+      '此窗口中的 {count} 个文档共用同一个渲染进程，已持续数分钟占用大量内存或 CPU（合计内存 {memory} MB，CPU {cpu}%）。可以继续等待，或关闭其中任意一个（有未保存的改动会先询问是否保存）。诊断信息已记录。',
+    watchdogCloseNamed: '关闭“{title}”',
     crashTitle: '文档意外停止',
     crashBody: '“{title}” 意外停止。上次保存后的改动可能已丢失。',
     crashReopen: '重新打开',
@@ -1446,6 +1592,10 @@ const tMain = createI18n({
     untitledMindmap: '未命名思维导图',
     untitledDiagram: '未命名图表',
     untitledWhiteboard: '未命名白板',
+    untitledImage: '无标题图片',
+    untitledVoice: '未命名录音笔记',
+    tabProject: '项目',
+    clipboardNoImage: '剪贴板中没有图片。请先截屏或复制图片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
     menuNewSlide: 'Slides',
@@ -1454,6 +1604,7 @@ const tMain = createI18n({
     menuNewMindmap: '思维导图',
     menuNewDiagram: '图表',
     menuNewWhiteboard: '白板',
+    menuNewVoice: '录音笔记',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: '导入 PDF…',
@@ -1497,6 +1648,8 @@ const tMain = createI18n({
     filterEpub: '电子书 (EPUB)',
     filterDiagram: '图表 (draw.io, VSDX)',
     filterWhiteboard: '白板 (.whiteboard, Excalidraw)',
+    filterImage: '图片 (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: '录音笔记 (.voicenote)',
     menuFind: '查找…',
     menuReplace: '替换…',
     menuTranslateBook: '翻译图书…',
@@ -1543,6 +1696,8 @@ const tMain = createI18n({
     pdfDocxLocalScannedDetail: '本地转换已按图片保真导出各页，未能识别出可编辑的文本。',
     pdfDocxLocalDegradedMsg: '部分页面已按图片导出',
     pdfDocxLocalDegradedDetail: '第 {pages} 页版面无法可靠重建，已按整页图片保真导出。',
+    pdfPagesLostMsg: '部分页面未包含在结果中',
+    pdfPagesLostDetail: '第 {pages} 页在 PDF 文件中缺失，因此未包含在结果中。',
     pdfDocxLocalOcrMsg: '扫描页已转换为可编辑文本',
     pdfDocxLocalOcrDetail:
       '第 {pages} 页为扫描件，已通过本地 OCR 识别为可编辑文字，建议校对识别结果。',
@@ -1561,6 +1716,8 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: '文件已损坏或不是有效的 PDF，无法转换。',
     dlgPickSaveDir: '选择默认保存位置',
     errSaveDirUnusable: '所选文件夹不可写，无法用作默认保存位置',
+    dlgPickHwpBackupDir: '选择 HWP 备份文件夹',
+    errHwpBackupDirUnusable: '所选文件夹不可写，无法用作 HWP 备份文件夹',
     saveDirFallbackMsg: '无法保存到"文档"文件夹',
     saveDirFallbackDetail:
       '无法创建或写入 {blocked}，新文件将保存到 {using}。如果是 Windows 安全中心的"受控文件夹访问"阻止了它，请在"允许应用通过受控文件夹访问"中添加 GenOffice，然后重新启动应用。也可以在 设置 → 通用 → 默认保存位置 中选择其他文件夹。',
@@ -1589,6 +1746,10 @@ const tMain = createI18n({
     watchdogWait: 'Keep Waiting',
     watchdogClose: 'Close Document',
     watchdogIgnore: "Don't Remind Again",
+    watchdogSharedTitle: 'Documents are using too many resources',
+    watchdogSharedBody:
+      'The {count} documents in this window share memory and CPU, and together they have been using a lot of either for several minutes ({memory} MB, {cpu}% CPU in total). You can keep waiting, or close any one of them (you will be asked to save unsaved changes first). Diagnostics have been recorded.',
+    watchdogCloseNamed: 'Close “{title}”',
     crashTitle: 'A document stopped unexpectedly',
     crashBody: '"{title}" stopped unexpectedly. Changes made since it was last saved may be lost.',
     crashReopen: 'Reopen',
@@ -1617,6 +1778,11 @@ const tMain = createI18n({
     untitledMindmap: 'Untitled Mind Map',
     untitledDiagram: 'Untitled Diagram',
     untitledWhiteboard: 'Untitled Whiteboard',
+    untitledImage: 'Untitled Image',
+    untitledVoice: 'Untitled Voice Note',
+    tabProject: 'Project',
+    clipboardNoImage:
+      'There is no image on the clipboard. Take a screenshot or copy an image first.',
     untitledHwp: 'Untitled HWP',
     untitledPdf: 'Untitled PDF',
     menuNewSlide: 'Slides',
@@ -1625,6 +1791,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mind Map',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Whiteboard',
+    menuNewVoice: 'Voice note',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Import PDF…',
@@ -1664,6 +1831,8 @@ const tMain = createI18n({
     filterEpub: 'E-books (EPUB)',
     filterDiagram: 'Diagrams (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
+    filterImage: 'Images (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Voice notes (.voicenote)',
     menuFind: 'Find…',
     menuReplace: 'Replace…',
     menuTranslateBook: 'Translate Book…',
@@ -1715,6 +1884,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Some pages were exported as images',
     pdfDocxLocalDegradedDetail:
       'Page(s) {pages} could not be reliably reconstructed and were exported as full-page images.',
+    pdfPagesLostMsg: 'Some pages were left out',
+    pdfPagesLostDetail: 'Page(s) {pages} are missing from the PDF file itself and were left out.',
     pdfDocxLocalOcrMsg: 'Scanned pages converted to editable text',
     pdfDocxLocalOcrDetail:
       'Page(s) {pages} were scans; their text was recovered with on-device OCR. Please proofread the result.',
@@ -1736,6 +1907,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Choose Default Save Location',
     errSaveDirUnusable:
       'The selected folder is not writable and cannot be used as the default save location',
+    dlgPickHwpBackupDir: 'Choose HWP Backup Folder',
+    errHwpBackupDirUnusable:
+      'The selected folder is not writable and cannot be used as the HWP backup folder',
     saveDirFallbackMsg: "Can't save to the Documents folder",
     saveDirFallbackDetail:
       'GenOffice could not create or write {blocked}, so new files are saved in {using}. If Windows Security\'s "Controlled folder access" blocked it, add GenOffice under "Allow an app through Controlled folder access" and restart the app. You can also pick another folder in Settings → General → Save Location.',
@@ -1764,6 +1938,10 @@ const tMain = createI18n({
     watchdogWait: 'Tiếp tục chờ',
     watchdogClose: 'Đóng tài liệu',
     watchdogIgnore: 'Không nhắc lại nữa',
+    watchdogSharedTitle: 'Nhiều tài liệu đang dùng quá nhiều tài nguyên',
+    watchdogSharedBody:
+      '{count} tài liệu trong cửa sổ này dùng chung một trình kết xuất, đã dùng nhiều bộ nhớ hoặc CPU trong vài phút (tổng {memory} MB, {cpu}% CPU). Bạn có thể tiếp tục chờ hoặc đóng bất kỳ tài liệu nào trong số đó (sẽ hỏi lưu các thay đổi chưa lưu trước). Thông tin chẩn đoán đã được ghi lại.',
+    watchdogCloseNamed: 'Đóng "{title}"',
     crashTitle: 'Tài liệu dừng đột ngột',
     crashBody: '"{title}" đã dừng đột ngột. Những thay đổi sau lần lưu gần nhất có thể đã bị mất.',
     crashReopen: 'Mở lại',
@@ -1788,6 +1966,11 @@ const tMain = createI18n({
     untitledMindmap: 'Sơ đồ tư duy chưa có tiêu đề',
     untitledDiagram: 'Sơ đồ chưa có tiêu đề',
     untitledWhiteboard: 'Bảng trắng chưa đặt tên',
+    untitledImage: 'Hình ảnh chưa đặt tên',
+    untitledVoice: 'Ghi chú giọng nói chưa đặt tên',
+    tabProject: 'Dự án',
+    clipboardNoImage:
+      'Không có ảnh trong bộ nhớ tạm. Hãy chụp màn hình hoặc sao chép một ảnh trước.',
     untitledHwp: 'HWP chưa có tiêu đề',
     untitledPdf: 'PDF chưa có tiêu đề',
     menuNewSlide: 'Slides',
@@ -1796,6 +1979,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Sơ đồ tư duy',
     menuNewDiagram: 'Sơ đồ',
     menuNewWhiteboard: 'Bảng trắng',
+    menuNewVoice: 'Ghi chú giọng nói',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Nhập PDF…',
@@ -1839,6 +2023,8 @@ const tMain = createI18n({
     filterEpub: 'Sách điện tử (EPUB)',
     filterDiagram: 'Sơ đồ (draw.io, VSDX)',
     filterWhiteboard: 'Bảng trắng (.whiteboard, Excalidraw)',
+    filterImage: 'Hình ảnh (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Ghi chú giọng nói (.voicenote)',
     menuFind: 'Tìm…',
     menuReplace: 'Thay thế…',
     menuTranslateBook: 'Dịch sách…',
@@ -1890,6 +2076,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Một số trang được xuất dưới dạng hình ảnh',
     pdfDocxLocalDegradedDetail:
       '(Các) trang {pages} không thể tái cấu trúc đáng tin cậy và đã được xuất dưới dạng hình ảnh toàn trang.',
+    pdfPagesLostMsg: 'Một số trang đã bị bỏ qua',
+    pdfPagesLostDetail: '(Các) trang {pages} không có trong chính tệp PDF nên đã bị bỏ qua.',
     pdfDocxLocalOcrMsg: 'Các trang quét đã được chuyển đổi thành văn bản có thể chỉnh sửa',
     pdfDocxLocalOcrDetail:
       '(Các) trang {pages} là bản quét; văn bản của chúng đã được phục hồi bằng OCR trên thiết bị. Vui lòng kiểm tra lại kết quả.',
@@ -1911,6 +2099,9 @@ const tMain = createI18n({
       'Tệp bị hỏng hoặc không phải là tệp PDF hợp lệ và không thể chuyển đổi.',
     dlgPickSaveDir: 'Chọn vị trí lưu mặc định',
     errSaveDirUnusable: 'Thư mục đã chọn không thể ghi và không thể dùng làm vị trí lưu mặc định',
+    dlgPickHwpBackupDir: 'Chọn thư mục sao lưu HWP',
+    errHwpBackupDirUnusable:
+      'Thư mục đã chọn không thể ghi và không thể dùng làm thư mục sao lưu HWP',
     saveDirFallbackMsg: 'Không thể lưu vào thư mục Tài liệu',
     saveDirFallbackDetail:
       'Không thể tạo hoặc ghi vào {blocked}, nên tệp mới sẽ được lưu vào {using}. Nếu "Quyền truy cập thư mục được kiểm soát" của Bảo mật Windows đã chặn, hãy thêm GenOffice vào "Cho phép ứng dụng thông qua quyền truy cập thư mục được kiểm soát" rồi khởi động lại ứng dụng. Bạn cũng có thể chọn thư mục khác trong Cài đặt → Chung → Vị trí lưu.',
@@ -1939,6 +2130,10 @@ const tMain = createI18n({
     watchdogWait: 'Beklemeye devam et',
     watchdogClose: 'Belgeyi kapat',
     watchdogIgnore: 'Bir Daha Hatırlatma',
+    watchdogSharedTitle: 'Belgeler çok fazla kaynak kullanıyor',
+    watchdogSharedBody:
+      'Bu penceredeki {count} belge aynı işleyiciyi paylaşıyor ve birkaç dakikadır çok fazla bellek veya CPU kullanıyor (toplam {memory} MB, %{cpu} CPU). Beklemeye devam edebilir ya da bunlardan herhangi birini kapatabilirsiniz (önce kaydedilmemiş değişiklikleri kaydetmeniz istenecek). Tanılama bilgileri kaydedildi.',
+    watchdogCloseNamed: '"{title}" belgesini kapat',
     crashTitle: 'Bir belge beklenmedik şekilde durdu',
     crashBody:
       '“{title}” beklenmedik şekilde durdu. Son kaydedildikten sonra yapılan değişiklikler kaybolabilir.',
@@ -1968,6 +2163,10 @@ const tMain = createI18n({
     untitledMindmap: 'Başlıksız Zihin Haritası',
     untitledDiagram: 'Başlıksız Diyagram',
     untitledWhiteboard: 'Adsız Beyaz Tahta',
+    untitledImage: 'Adsız Görüntü',
+    untitledVoice: 'Adsız Sesli Not',
+    tabProject: 'Proje',
+    clipboardNoImage: 'Panoda görüntü yok. Önce ekran görüntüsü alın veya bir görüntü kopyalayın.',
     untitledHwp: 'Başlıksız HWP',
     untitledPdf: 'Başlıksız PDF',
     menuNewSlide: 'Sunumlar',
@@ -1976,6 +2175,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Zihin Haritası',
     menuNewDiagram: 'Diyagram',
     menuNewWhiteboard: 'Beyaz Tahta',
+    menuNewVoice: 'Sesli not',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF İçe Aktar…',
@@ -2015,6 +2215,8 @@ const tMain = createI18n({
     filterEpub: 'E-kitaplar (EPUB)',
     filterDiagram: 'Diyagramlar (draw.io, VSDX)',
     filterWhiteboard: 'Beyaz Tahtalar (.whiteboard, Excalidraw)',
+    filterImage: 'Görüntüler (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Sesli notlar (.voicenote)',
     menuFind: 'Bul…',
     menuReplace: 'Değiştir…',
     menuTranslateBook: 'Kitabı çevir…',
@@ -2066,6 +2268,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Bazı sayfalar görüntü olarak dışa aktarıldı',
     pdfDocxLocalDegradedDetail:
       '{pages} sayfası güvenilir şekilde yeniden oluşturulamadı ve tam sayfa görüntü olarak dışa aktarıldı.',
+    pdfPagesLostMsg: 'Bazı sayfalar sonuçta yer almıyor',
+    pdfPagesLostDetail: '{pages} sayfası PDF dosyasının içinde bulunmadığı için sonuca eklenmedi.',
     pdfDocxLocalOcrMsg: 'Taranmış sayfalar düzenlenebilir metne dönüştürüldü',
     pdfDocxLocalOcrDetail:
       '{pages} sayfası tarama idi; metinleri cihaz üzerinde OCR ile geri kazanıldı. Lütfen sonucu gözden geçirin.',
@@ -2086,6 +2290,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Varsayılan kaydetme konumunu seçin',
     errSaveDirUnusable:
       'Seçilen klasör yazılabilir değil ve varsayılan kaydetme konumu olarak kullanılamaz',
+    dlgPickHwpBackupDir: 'HWP yedekleme klasörünü seçin',
+    errHwpBackupDirUnusable:
+      'Seçilen klasöre yazılamıyor ve HWP yedekleme klasörü olarak kullanılamıyor',
     saveDirFallbackMsg: 'Belgeler klasörüne kaydedilemiyor',
     saveDirFallbackDetail:
       'GenOffice {blocked} konumunu oluşturamadı veya oraya yazamadı, bu yüzden yeni dosyalar {using} konumuna kaydediliyor. Bunu Windows Güvenliği’nin "Denetimli klasör erişimi" engellediyse GenOffice’i "Denetimli klasör erişimi üzerinden bir uygulamaya izin ver" altına ekleyip uygulamayı yeniden başlatın. Ayarlar → Genel → Kayıt Konumu bölümünden başka bir klasör de seçebilirsiniz.',
@@ -2114,6 +2321,10 @@ const tMain = createI18n({
     watchdogWait: '待つ',
     watchdogClose: 'ドキュメントを閉じる',
     watchdogIgnore: '今回は再通知しない',
+    watchdogSharedTitle: '複数のドキュメントのリソース使用量が過大です',
+    watchdogSharedBody:
+      'このウィンドウの {count} 個のドキュメントが同じレンダラーを共有しており、数分間にわたり大量のメモリまたは CPU を使用しています（合計メモリ {memory} MB、CPU {cpu}%）。そのまま待つか、いずれかを閉じることができます（未保存の変更がある場合は保存を確認します）。診断情報を記録しました。',
+    watchdogCloseNamed: '「{title}」を閉じる',
     crashTitle: 'ドキュメントが予期せず停止しました',
     crashBody:
       '「{title}」が予期せず停止しました。最後に保存した後の変更は失われた可能性があります。',
@@ -2139,6 +2350,11 @@ const tMain = createI18n({
     untitledMindmap: '無題のマインドマップ',
     untitledDiagram: '無題のダイアグラム',
     untitledWhiteboard: '無題のホワイトボード',
+    untitledImage: '無題の画像',
+    untitledVoice: '無題の録音ノート',
+    tabProject: 'プロジェクト',
+    clipboardNoImage:
+      'クリップボードに画像がありません。先に画面をキャプチャするか、画像をコピーしてください。',
     untitledHwp: '無題の HWP',
     untitledPdf: '無題の PDF',
     menuNewSlide: 'Slides',
@@ -2147,6 +2363,7 @@ const tMain = createI18n({
     menuNewMindmap: 'マインドマップ',
     menuNewDiagram: 'ダイアグラム',
     menuNewWhiteboard: 'ホワイトボード',
+    menuNewVoice: '録音ノート',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF を取り込む…',
@@ -2190,6 +2407,8 @@ const tMain = createI18n({
     filterEpub: '電子書籍 (EPUB)',
     filterDiagram: 'ダイアグラム (draw.io, VSDX)',
     filterWhiteboard: 'ホワイトボード (.whiteboard, Excalidraw)',
+    filterImage: '画像 (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: '録音ノート (.voicenote)',
     menuFind: '検索…',
     menuReplace: '置換…',
     menuTranslateBook: '本を翻訳…',
@@ -2241,6 +2460,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: '一部のページを画像として書き出しました',
     pdfDocxLocalDegradedDetail:
       'ページ {pages} はレイアウトを正確に再構築できなかったため、ページ全体を画像として書き出しました。',
+    pdfPagesLostMsg: '一部のページが含まれていません',
+    pdfPagesLostDetail:
+      'ページ {pages} は PDF ファイル内に存在しないため、結果に含まれていません。',
     pdfDocxLocalOcrMsg: 'スキャンページを編集可能なテキストに変換しました',
     pdfDocxLocalOcrDetail:
       'ページ {pages} はスキャン画像のため、ローカル OCR でテキストを復元しました。内容の確認をおすすめします。',
@@ -2263,6 +2485,9 @@ const tMain = createI18n({
     dlgPickSaveDir: '既定の保存先を選択',
     errSaveDirUnusable:
       '選択したフォルダーは書き込みできないため、既定の保存先として使用できません',
+    dlgPickHwpBackupDir: 'HWP バックアップフォルダーを選択',
+    errHwpBackupDirUnusable:
+      '選択したフォルダーには書き込めないため、HWP バックアップフォルダーとして使用できません',
     saveDirFallbackMsg: 'ドキュメント フォルダーに保存できません',
     saveDirFallbackDetail:
       '{blocked} を作成または書き込みできなかったため、新しいファイルは {using} に保存します。Windows セキュリティの「コントロールされたフォルダー アクセス」がブロックしている場合は、「コントロールされたフォルダー アクセスによるアプリの許可」に GenOffice を追加してからアプリを再起動してください。設定 → 一般 → 保存先 で別のフォルダーを選ぶこともできます。',
@@ -2290,6 +2515,10 @@ const tMain = createI18n({
       '"{title}"이(가) 몇 분 동안 많은 메모리 또는 CPU를 사용하고 있습니다(메모리 {memory} MB, CPU {cpu}%). 계속 기다리거나 이 문서를 닫을 수 있습니다(저장되지 않은 변경 사항이 있으면 먼저 저장 여부를 묻습니다). 진단 정보가 기록되었습니다.',
     watchdogWait: '계속 기다리기',
     watchdogClose: '문서 닫기',
+    watchdogSharedTitle: '여러 문서가 리소스를 과도하게 사용하고 있습니다',
+    watchdogSharedBody:
+      '이 창의 문서 {count}개는 메모리와 CPU를 함께 씁니다. 몇 분 동안 많은 메모리 또는 CPU를 사용하고 있습니다(모두 합쳐 메모리 {memory} MB, CPU {cpu}%). 계속 기다리거나 원하는 문서를 닫을 수 있습니다(저장되지 않은 변경 사항이 있으면 먼저 저장 여부를 묻습니다). 진단 정보가 기록되었습니다.',
+    watchdogCloseNamed: '"{title}" 닫기',
     watchdogIgnore: '다시 알리지 않기',
     crashTitle: '문서가 예기치 않게 멈췄습니다',
     crashBody:
@@ -2316,6 +2545,10 @@ const tMain = createI18n({
     untitledMindmap: '제목 없는 마인드맵',
     untitledDiagram: '제목 없는 다이어그램',
     untitledWhiteboard: '제목 없는 화이트보드',
+    untitledImage: '제목 없는 이미지',
+    untitledVoice: '제목 없는 녹음 노트',
+    tabProject: '프로젝트',
+    clipboardNoImage: '클립보드에 이미지가 없습니다. 먼저 화면을 캡처하거나 이미지를 복사하세요.',
     untitledHwp: '제목 없는 한글 문서',
     untitledPdf: '제목 없는 PDF',
     menuNewSlide: 'Slides',
@@ -2324,6 +2557,7 @@ const tMain = createI18n({
     menuNewMindmap: '마인드맵',
     menuNewDiagram: '다이어그램',
     menuNewWhiteboard: '화이트보드',
+    menuNewVoice: '녹음 노트',
     menuNewHwp: '한글',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF 가져오기…',
@@ -2367,6 +2601,8 @@ const tMain = createI18n({
     filterEpub: '전자책 (EPUB)',
     filterDiagram: '다이어그램 (draw.io, VSDX)',
     filterWhiteboard: '화이트보드 (.whiteboard, Excalidraw)',
+    filterImage: '이미지 (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: '녹음 노트 (.voicenote)',
     menuFind: '찾기…',
     menuReplace: '바꾸기…',
     menuTranslateBook: '책 번역…',
@@ -2418,6 +2654,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: '일부 페이지가 이미지로 내보내졌습니다',
     pdfDocxLocalDegradedDetail:
       '{pages}쪽은 레이아웃을 안정적으로 재구성할 수 없어 전체 페이지 이미지로 내보냈습니다.',
+    pdfPagesLostMsg: '빠진 쪽이 있습니다',
+    pdfPagesLostDetail: '{pages}쪽은 PDF 파일 안에 없어서 결과에서 빠졌습니다.',
     pdfDocxLocalOcrMsg: '스캔 페이지를 편집 가능한 텍스트로 변환했습니다',
     pdfDocxLocalOcrDetail:
       '{pages}페이지는 스캔 이미지로, 로컬 OCR로 텍스트를 복원했습니다. 결과를 검토해 주세요.',
@@ -2438,6 +2676,8 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: '파일이 손상되었거나 유효한 PDF가 아니어서 변환할 수 없습니다.',
     dlgPickSaveDir: '기본 저장 위치 선택',
     errSaveDirUnusable: '선택한 폴더에 쓸 수 없어 기본 저장 위치로 사용할 수 없습니다',
+    dlgPickHwpBackupDir: '한글 백업 폴더 선택',
+    errHwpBackupDirUnusable: '선택한 폴더에 쓸 수 없어 한글 백업 폴더로 사용할 수 없습니다',
     saveDirFallbackMsg: '문서 폴더에 저장할 수 없습니다',
     saveDirFallbackDetail:
       '{blocked} 폴더를 만들거나 쓰지 못해서, 새 파일은 {using}에 저장합니다. Windows 보안의 "제어된 폴더 액세스"가 막은 것이라면 "제어된 폴더 액세스를 통해 앱 허용"에 GenOffice를 추가한 뒤 앱을 다시 시작하세요. 설정 → 일반 → 저장 위치에서 다른 폴더를 고를 수도 있습니다.',
@@ -2466,6 +2706,10 @@ const tMain = createI18n({
     watchdogWait: 'Continuer d’attendre',
     watchdogClose: 'Fermer le document',
     watchdogIgnore: 'Ne plus rappeler',
+    watchdogSharedTitle: 'Les documents consomment trop de ressources',
+    watchdogSharedBody:
+      'Les {count} documents de cette fenêtre partagent un même moteur de rendu, qui utilise beaucoup de mémoire ou de processeur depuis plusieurs minutes ({memory} Mo, {cpu} % CPU au total). Vous pouvez continuer à attendre ou fermer l’un d’eux (il vous sera d’abord demandé d’enregistrer les modifications non sauvegardées). Les diagnostics ont été enregistrés.',
+    watchdogCloseNamed: 'Fermer « {title} »',
     crashTitle: 'Un document s’est arrêté de façon inattendue',
     crashBody:
       '« {title} » s’est arrêté de façon inattendue. Les modifications faites depuis le dernier enregistrement ont peut-être été perdues.',
@@ -2491,6 +2735,11 @@ const tMain = createI18n({
     untitledMindmap: 'Carte mentale sans titre',
     untitledDiagram: 'Diagramme sans titre',
     untitledWhiteboard: 'Tableau blanc sans titre',
+    untitledImage: 'Image sans titre',
+    untitledVoice: 'Note vocale sans titre',
+    tabProject: 'Projet',
+    clipboardNoImage:
+      'Le presse-papiers ne contient pas d’image. Faites d’abord une capture d’écran ou copiez une image.',
     untitledHwp: 'HWP sans titre',
     untitledPdf: 'PDF sans titre',
     menuNewSlide: 'Slides',
@@ -2499,6 +2748,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Carte mentale',
     menuNewDiagram: 'Diagramme',
     menuNewWhiteboard: 'Tableau blanc',
+    menuNewVoice: 'Note vocale',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importer un PDF…',
@@ -2542,6 +2792,8 @@ const tMain = createI18n({
     filterEpub: 'Livres numériques (EPUB)',
     filterDiagram: 'Diagrammes (draw.io, VSDX)',
     filterWhiteboard: 'Tableaux blancs (.whiteboard, Excalidraw)',
+    filterImage: 'Images (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Notes vocales (.voicenote)',
     menuFind: 'Rechercher…',
     menuReplace: 'Remplacer…',
     menuTranslateBook: 'Traduire le livre…',
@@ -2593,6 +2845,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Certaines pages ont été exportées en images',
     pdfDocxLocalDegradedDetail:
       "Les pages {pages} n'ont pas pu être reconstruites de manière fiable et ont été exportées en images pleine page.",
+    pdfPagesLostMsg: 'Certaines pages ont été omises',
+    pdfPagesLostDetail:
+      'Les pages {pages} sont absentes du fichier PDF lui-même et ont été omises.',
     pdfDocxLocalOcrMsg: 'Pages numérisées converties en texte modifiable',
     pdfDocxLocalOcrDetail:
       'Les pages {pages} étaient des numérisations ; leur texte a été restitué par OCR local. Veuillez relire le résultat.',
@@ -2616,6 +2871,9 @@ const tMain = createI18n({
     dlgPickSaveDir: "Choisir l'emplacement d'enregistrement par défaut",
     errSaveDirUnusable:
       "Le dossier sélectionné n'est pas accessible en écriture et ne peut pas servir d'emplacement d'enregistrement par défaut",
+    dlgPickHwpBackupDir: 'Choisir le dossier de sauvegarde HWP',
+    errHwpBackupDirUnusable:
+      'Le dossier sélectionné est en lecture seule et ne peut pas être utilisé comme dossier de sauvegarde HWP',
     saveDirFallbackMsg: "Impossible d'enregistrer dans le dossier Documents",
     saveDirFallbackDetail:
       "Impossible de créer ou d'écrire {blocked} ; les nouveaux fichiers sont enregistrés dans {using}. Si l'« Accès contrôlé aux dossiers » de la Sécurité Windows l'a bloqué, ajoutez GenOffice dans « Autoriser une application via l'accès contrôlé aux dossiers », puis redémarrez l'application. Vous pouvez aussi choisir un autre dossier dans Paramètres → Général → Emplacement d'enregistrement.",
@@ -2644,6 +2902,10 @@ const tMain = createI18n({
     watchdogWait: 'Weiter warten',
     watchdogClose: 'Dokument schließen',
     watchdogIgnore: 'Nicht mehr erinnern',
+    watchdogSharedTitle: 'Dokumente beanspruchen zu viele Ressourcen',
+    watchdogSharedBody:
+      'Die {count} Dokumente in diesem Fenster teilen sich einen Renderer, der seit mehreren Minuten viel Arbeitsspeicher oder CPU belegt ({memory} MB, {cpu} % CPU insgesamt). Sie können weiter warten oder eines davon schließen (bei ungespeicherten Änderungen werden Sie zuerst zum Speichern gefragt). Diagnosedaten wurden aufgezeichnet.',
+    watchdogCloseNamed: '„{title}“ schließen',
     crashTitle: 'Ein Dokument wurde unerwartet beendet',
     crashBody:
       '„{title}“ wurde unerwartet beendet. Änderungen seit dem letzten Speichern sind möglicherweise verloren.',
@@ -2669,6 +2931,11 @@ const tMain = createI18n({
     untitledMindmap: 'Unbenannte Mindmap',
     untitledDiagram: 'Unbenanntes Diagramm',
     untitledWhiteboard: 'Unbenanntes Whiteboard',
+    untitledImage: 'Unbenanntes Bild',
+    untitledVoice: 'Unbenannte Sprachnotiz',
+    tabProject: 'Projekt',
+    clipboardNoImage:
+      'In der Zwischenablage ist kein Bild. Machen Sie zuerst einen Screenshot oder kopieren Sie ein Bild.',
     untitledHwp: 'Unbenanntes HWP',
     untitledPdf: 'Unbenanntes PDF',
     menuNewSlide: 'Slides',
@@ -2677,6 +2944,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mindmap',
     menuNewDiagram: 'Diagramm',
     menuNewWhiteboard: 'Whiteboard',
+    menuNewVoice: 'Sprachnotiz',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF importieren…',
@@ -2720,6 +2988,8 @@ const tMain = createI18n({
     filterEpub: 'E-Books (EPUB)',
     filterDiagram: 'Diagramme (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
+    filterImage: 'Bilder (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Sprachnotizen (.voicenote)',
     menuFind: 'Suchen…',
     menuReplace: 'Ersetzen…',
     menuTranslateBook: 'Buch übersetzen…',
@@ -2772,6 +3042,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Einige Seiten wurden als Bilder exportiert',
     pdfDocxLocalDegradedDetail:
       'Seite(n) {pages} konnten nicht zuverlässig rekonstruiert werden und wurden als ganzseitige Bilder exportiert.',
+    pdfPagesLostMsg: 'Einige Seiten wurden ausgelassen',
+    pdfPagesLostDetail: 'Seite(n) {pages} fehlen in der PDF-Datei selbst und wurden ausgelassen.',
     pdfDocxLocalOcrMsg: 'Gescannte Seiten in bearbeitbaren Text umgewandelt',
     pdfDocxLocalOcrDetail:
       'Seite(n) {pages} waren Scans; der Text wurde per lokaler OCR wiederhergestellt. Bitte prüfen Sie das Ergebnis.',
@@ -2794,6 +3066,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Standard-Speicherort auswählen',
     errSaveDirUnusable:
       'Der ausgewählte Ordner ist nicht beschreibbar und kann nicht als Standard-Speicherort verwendet werden',
+    dlgPickHwpBackupDir: 'HWP-Sicherungsordner auswählen',
+    errHwpBackupDirUnusable:
+      'Der ausgewählte Ordner ist nicht beschreibbar und kann nicht als HWP-Sicherungsordner verwendet werden',
     saveDirFallbackMsg: 'Speichern im Ordner „Dokumente“ nicht möglich',
     saveDirFallbackDetail:
       '{blocked} konnte nicht erstellt oder beschrieben werden, daher werden neue Dateien in {using} gespeichert. Falls der „Überwachte Ordnerzugriff“ der Windows-Sicherheit dies blockiert, fügen Sie GenOffice unter „App durch überwachten Ordnerzugriff zulassen“ hinzu und starten Sie die App neu. Sie können auch unter Einstellungen → Allgemein → Speicherort einen anderen Ordner wählen.',
@@ -2822,6 +3097,10 @@ const tMain = createI18n({
     watchdogWait: 'Seguir esperando',
     watchdogClose: 'Cerrar documento',
     watchdogIgnore: 'No recordar de nuevo',
+    watchdogSharedTitle: 'Los documentos consumen demasiados recursos',
+    watchdogSharedBody:
+      'Los {count} documentos de esta ventana comparten un mismo renderizador, que lleva varios minutos usando mucha memoria o CPU ({memory} MB, {cpu} % de CPU en total). Puedes seguir esperando o cerrar cualquiera de ellos (antes se te pedirá guardar los cambios sin guardar). Se ha registrado el diagnóstico.',
+    watchdogCloseNamed: 'Cerrar «{title}»',
     crashTitle: 'Un documento se detuvo inesperadamente',
     crashBody:
       '«{title}» se detuvo inesperadamente. Es posible que se hayan perdido los cambios hechos desde la última vez que se guardó.',
@@ -2847,6 +3126,11 @@ const tMain = createI18n({
     untitledMindmap: 'Mapa mental sin título',
     untitledDiagram: 'Diagrama sin título',
     untitledWhiteboard: 'Pizarra sin título',
+    untitledImage: 'Imagen sin título',
+    untitledVoice: 'Nota de voz sin título',
+    tabProject: 'Proyecto',
+    clipboardNoImage:
+      'No hay ninguna imagen en el portapapeles. Haga antes una captura de pantalla o copie una imagen.',
     untitledHwp: 'HWP sin título',
     untitledPdf: 'PDF sin título',
     menuNewSlide: 'Slides',
@@ -2855,6 +3139,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mapa mental',
     menuNewDiagram: 'Diagrama',
     menuNewWhiteboard: 'Pizarra',
+    menuNewVoice: 'Nota de voz',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importar PDF…',
@@ -2898,6 +3183,8 @@ const tMain = createI18n({
     filterEpub: 'Libros electrónicos (EPUB)',
     filterDiagram: 'Diagramas (draw.io, VSDX)',
     filterWhiteboard: 'Pizarras (.whiteboard, Excalidraw)',
+    filterImage: 'Imágenes (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Notas de voz (.voicenote)',
     menuFind: 'Buscar…',
     menuReplace: 'Reemplazar…',
     menuTranslateBook: 'Traducir libro…',
@@ -2949,6 +3236,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Algunas páginas se exportaron como imágenes',
     pdfDocxLocalDegradedDetail:
       'Las páginas {pages} no se pudieron reconstruir de forma fiable y se exportaron como imágenes de página completa.',
+    pdfPagesLostMsg: 'Se han omitido algunas páginas',
+    pdfPagesLostDetail: 'Las páginas {pages} faltan en el propio archivo PDF y se han omitido.',
     pdfDocxLocalOcrMsg: 'Páginas escaneadas convertidas en texto editable',
     pdfDocxLocalOcrDetail:
       'Las páginas {pages} eran escaneos; su texto se recuperó con OCR local. Revise el resultado.',
@@ -2972,6 +3261,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Elegir ubicación de guardado predeterminada',
     errSaveDirUnusable:
       'La carpeta seleccionada no admite escritura y no puede usarse como ubicación de guardado predeterminada',
+    dlgPickHwpBackupDir: 'Elegir carpeta de copias de seguridad HWP',
+    errHwpBackupDirUnusable:
+      'No se puede escribir en la carpeta seleccionada y no puede usarse como carpeta de copias de seguridad HWP',
     saveDirFallbackMsg: 'No se puede guardar en la carpeta Documentos',
     saveDirFallbackDetail:
       'No se pudo crear ni escribir en {blocked}, así que los archivos nuevos se guardan en {using}. Si lo bloqueó el «Acceso controlado a carpetas» de Seguridad de Windows, agregue GenOffice en «Permitir una aplicación a través del acceso controlado a carpetas» y reinicie la aplicación. También puede elegir otra carpeta en Configuración → General → Ubicación de guardado.',
@@ -3000,6 +3292,10 @@ const tMain = createI18n({
     watchdogWait: 'รอต่อไป',
     watchdogClose: 'ปิดเอกสาร',
     watchdogIgnore: 'ไม่ต้องเตือนอีก',
+    watchdogSharedTitle: 'เอกสารหลายฉบับใช้ทรัพยากรมากเกินไป',
+    watchdogSharedBody:
+      'เอกสาร {count} ฉบับในหน้าต่างนี้ใช้ตัวเรนเดอร์เดียวกัน ซึ่งใช้หน่วยความจำหรือ CPU จำนวนมากติดต่อกันหลายนาที (รวมหน่วยความจำ {memory} MB, CPU {cpu}%) คุณสามารถรอต่อไปหรือปิดฉบับใดฉบับหนึ่งได้ (หากมีการเปลี่ยนแปลงที่ยังไม่บันทึกจะถามให้บันทึกก่อน) บันทึกข้อมูลวินิจฉัยแล้ว',
+    watchdogCloseNamed: 'ปิด "{title}"',
     crashTitle: 'เอกสารหยุดทำงานโดยไม่คาดคิด',
     crashBody: '"{title}" หยุดทำงานโดยไม่คาดคิด การเปลี่ยนแปลงหลังการบันทึกครั้งล่าสุดอาจสูญหาย',
     crashReopen: 'เปิดอีกครั้ง',
@@ -3024,6 +3320,10 @@ const tMain = createI18n({
     untitledMindmap: 'แผนที่ความคิดไม่มีชื่อ',
     untitledDiagram: 'ไดอะแกรมไม่มีชื่อ',
     untitledWhiteboard: 'ไวท์บอร์ดไม่มีชื่อ',
+    untitledImage: 'รูปภาพไม่มีชื่อ',
+    untitledVoice: 'บันทึกเสียงไม่มีชื่อ',
+    tabProject: 'โปรเจกต์',
+    clipboardNoImage: 'ไม่มีรูปในคลิปบอร์ด โปรดจับภาพหน้าจอหรือคัดลอกรูปก่อน',
     untitledHwp: 'HWP ไม่มีชื่อ',
     untitledPdf: 'PDF ไม่มีชื่อ',
     menuNewSlide: 'Slides',
@@ -3032,6 +3332,7 @@ const tMain = createI18n({
     menuNewMindmap: 'แผนที่ความคิด',
     menuNewDiagram: 'ไดอะแกรม',
     menuNewWhiteboard: 'ไวท์บอร์ด',
+    menuNewVoice: 'บันทึกเสียง',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'นำเข้า PDF…',
@@ -3075,6 +3376,8 @@ const tMain = createI18n({
     filterEpub: 'หนังสืออิเล็กทรอนิกส์ (EPUB)',
     filterDiagram: 'ไดอะแกรม (draw.io, VSDX)',
     filterWhiteboard: 'ไวท์บอร์ด (.whiteboard, Excalidraw)',
+    filterImage: 'รูปภาพ (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'บันทึกเสียง (.voicenote)',
     menuFind: 'ค้นหา…',
     menuReplace: 'แทนที่…',
     menuTranslateBook: 'แปลหนังสือ…',
@@ -3125,6 +3428,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'บางหน้าถูกส่งออกเป็นรูปภาพ',
     pdfDocxLocalDegradedDetail:
       'หน้า {pages} ไม่สามารถสร้างเลย์เอาต์ใหม่ได้อย่างน่าเชื่อถือ จึงส่งออกเป็นรูปภาพทั้งหน้า',
+    pdfPagesLostMsg: 'บางหน้าไม่อยู่ในผลลัพธ์',
+    pdfPagesLostDetail: 'หน้า {pages} ไม่มีอยู่ในไฟล์ PDF จึงไม่รวมอยู่ในผลลัพธ์',
     pdfDocxLocalOcrMsg: 'แปลงหน้าสแกนเป็นข้อความที่แก้ไขได้แล้ว',
     pdfDocxLocalOcrDetail:
       'หน้า {pages} เป็นภาพสแกน ระบบกู้คืนข้อความด้วย OCR ในเครื่องแล้ว โปรดตรวจทานผลลัพธ์',
@@ -3144,6 +3449,9 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: 'ไฟล์เสียหายหรือไม่ใช่ PDF ที่ถูกต้อง จึงไม่สามารถแปลงได้',
     dlgPickSaveDir: 'เลือกตำแหน่งบันทึกเริ่มต้น',
     errSaveDirUnusable: 'โฟลเดอร์ที่เลือกไม่สามารถเขียนได้ จึงใช้เป็นตำแหน่งบันทึกเริ่มต้นไม่ได้',
+    dlgPickHwpBackupDir: 'เลือกโฟลเดอร์สำรองไฟล์ HWP',
+    errHwpBackupDirUnusable:
+      'โฟลเดอร์ที่เลือกไม่สามารถเขียนได้ จึงใช้เป็นโฟลเดอร์สำรองไฟล์ HWP ไม่ได้',
     saveDirFallbackMsg: 'บันทึกลงในโฟลเดอร์เอกสารไม่ได้',
     saveDirFallbackDetail:
       'สร้างหรือเขียน {blocked} ไม่ได้ ไฟล์ใหม่จึงจะบันทึกไว้ที่ {using} หาก "การเข้าถึงโฟลเดอร์ที่มีการควบคุม" ของความปลอดภัยของ Windows เป็นตัวบล็อก ให้เพิ่ม GenOffice ใน "อนุญาตแอปผ่านการเข้าถึงโฟลเดอร์ที่มีการควบคุม" แล้วเริ่มแอปใหม่ หรือเลือกโฟลเดอร์อื่นได้ที่ การตั้งค่า → ทั่วไป → ตำแหน่งบันทึก',
@@ -3172,6 +3480,10 @@ const tMain = createI18n({
     watchdogWait: 'Terus Menunggu',
     watchdogClose: 'Tutup Dokumen',
     watchdogIgnore: 'Jangan ingatkan lagi',
+    watchdogSharedTitle: 'Beberapa dokumen menggunakan terlalu banyak sumber daya',
+    watchdogSharedBody:
+      '{count} dokumen di jendela ini berbagi satu perender, yang telah menggunakan banyak memori atau CPU selama beberapa menit (total {memory} MB, CPU {cpu}%). Anda dapat terus menunggu atau menutup salah satunya (perubahan yang belum disimpan akan ditanyakan lebih dulu). Diagnostik telah dicatat.',
+    watchdogCloseNamed: 'Tutup "{title}"',
     crashTitle: 'Dokumen berhenti secara tak terduga',
     crashBody:
       '"{title}" berhenti secara tak terduga. Perubahan sejak terakhir disimpan mungkin hilang.',
@@ -3197,6 +3509,11 @@ const tMain = createI18n({
     untitledMindmap: 'Peta pikiran tanpa judul',
     untitledDiagram: 'Diagram tanpa judul',
     untitledWhiteboard: 'Papan Tulis Tanpa Judul',
+    untitledImage: 'Gambar Tanpa Judul',
+    untitledVoice: 'Catatan Suara Tanpa Judul',
+    tabProject: 'Proyek',
+    clipboardNoImage:
+      'Tidak ada gambar di papan klip. Ambil tangkapan layar atau salin gambar terlebih dahulu.',
     untitledHwp: 'HWP tanpa judul',
     untitledPdf: 'PDF tanpa judul',
     menuNewSlide: 'Slides',
@@ -3205,6 +3522,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Peta pikiran',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Papan Tulis',
+    menuNewVoice: 'Catatan suara',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Impor PDF…',
@@ -3248,6 +3566,8 @@ const tMain = createI18n({
     filterEpub: 'Buku elektronik (EPUB)',
     filterDiagram: 'Diagram (draw.io, VSDX)',
     filterWhiteboard: 'Papan Tulis (.whiteboard, Excalidraw)',
+    filterImage: 'Gambar (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Catatan suara (.voicenote)',
     menuFind: 'Cari…',
     menuReplace: 'Ganti…',
     menuTranslateBook: 'Terjemahkan buku…',
@@ -3299,6 +3619,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Beberapa halaman diekspor sebagai gambar',
     pdfDocxLocalDegradedDetail:
       'Halaman {pages} tidak dapat direkonstruksi dengan andal dan diekspor sebagai gambar satu halaman penuh.',
+    pdfPagesLostMsg: 'Beberapa halaman tidak disertakan',
+    pdfPagesLostDetail:
+      'Halaman {pages} tidak ada di dalam file PDF itu sendiri sehingga tidak disertakan.',
     pdfDocxLocalOcrMsg: 'Halaman pindaian diubah menjadi teks yang dapat diedit',
     pdfDocxLocalOcrDetail:
       'Halaman {pages} adalah hasil pindaian; teksnya dipulihkan dengan OCR lokal. Harap periksa hasilnya.',
@@ -3321,6 +3644,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Pilih Lokasi Penyimpanan Default',
     errSaveDirUnusable:
       'Folder yang dipilih tidak dapat ditulis dan tidak bisa digunakan sebagai lokasi penyimpanan default',
+    dlgPickHwpBackupDir: 'Pilih Folder Cadangan HWP',
+    errHwpBackupDirUnusable:
+      'Folder yang dipilih tidak dapat ditulisi dan tidak dapat digunakan sebagai folder cadangan HWP',
     saveDirFallbackMsg: 'Tidak dapat menyimpan ke folder Dokumen',
     saveDirFallbackDetail:
       '{blocked} tidak dapat dibuat atau ditulisi, jadi file baru disimpan di {using}. Jika "Akses folder terkontrol" di Keamanan Windows yang memblokirnya, tambahkan GenOffice di "Izinkan aplikasi melalui Akses folder terkontrol", lalu mulai ulang aplikasi. Anda juga dapat memilih folder lain di Pengaturan → Umum → Lokasi penyimpanan.',
@@ -3349,6 +3675,10 @@ const tMain = createI18n({
     watchdogWait: 'Подождать',
     watchdogClose: 'Закрыть документ',
     watchdogIgnore: 'Больше не напоминать',
+    watchdogSharedTitle: 'Документы потребляют слишком много ресурсов',
+    watchdogSharedBody:
+      '{count} документов в этом окне используют общий процесс рендеринга, который уже несколько минут потребляет много памяти или процессора (всего {memory} МБ, {cpu}% CPU). Можно подождать ещё или закрыть любой из них (при несохранённых изменениях сначала будет предложено сохранить). Диагностика записана.',
+    watchdogCloseNamed: 'Закрыть «{title}»',
     crashTitle: 'Документ неожиданно остановился',
     crashBody:
       '«{title}» неожиданно остановился. Изменения после последнего сохранения могли быть потеряны.',
@@ -3374,6 +3704,11 @@ const tMain = createI18n({
     untitledMindmap: 'Интеллект-карта без названия',
     untitledDiagram: 'Диаграмма без названия',
     untitledWhiteboard: 'Доска без названия',
+    untitledImage: 'Изображение без названия',
+    untitledVoice: 'Голосовая заметка без названия',
+    tabProject: 'Проект',
+    clipboardNoImage:
+      'В буфере обмена нет изображения. Сначала сделайте снимок экрана или скопируйте изображение.',
     untitledHwp: 'HWP без названия',
     untitledPdf: 'PDF без названия',
     menuNewSlide: 'Slides',
@@ -3382,6 +3717,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Интеллект-карта',
     menuNewDiagram: 'Диаграмма',
     menuNewWhiteboard: 'Доска',
+    menuNewVoice: 'Голосовая заметка',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Импортировать PDF…',
@@ -3425,6 +3761,8 @@ const tMain = createI18n({
     filterEpub: 'Электронные книги (EPUB)',
     filterDiagram: 'Диаграммы (draw.io, VSDX)',
     filterWhiteboard: 'Доски (.whiteboard, Excalidraw)',
+    filterImage: 'Изображения (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Голосовые заметки (.voicenote)',
     menuFind: 'Найти…',
     menuReplace: 'Заменить…',
     menuTranslateBook: 'Перевести книгу…',
@@ -3476,6 +3814,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Некоторые страницы экспортированы как изображения',
     pdfDocxLocalDegradedDetail:
       'Страницы {pages} не удалось надёжно реконструировать; они экспортированы как полностраничные изображения.',
+    pdfPagesLostMsg: 'Некоторые страницы пропущены',
+    pdfPagesLostDetail: 'Страницы {pages} отсутствуют в самом PDF-файле и поэтому пропущены.',
     pdfDocxLocalOcrMsg: 'Отсканированные страницы преобразованы в редактируемый текст',
     pdfDocxLocalOcrDetail:
       'Страницы {pages} были сканами; текст восстановлен локальным OCR. Проверьте результат.',
@@ -3498,6 +3838,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Выбрать папку сохранения по умолчанию',
     errSaveDirUnusable:
       'Выбранная папка недоступна для записи и не может использоваться как папка сохранения по умолчанию',
+    dlgPickHwpBackupDir: 'Выбрать папку резервных копий HWP',
+    errHwpBackupDirUnusable:
+      'Выбранная папка недоступна для записи и не может использоваться как папка резервных копий HWP',
     saveDirFallbackMsg: 'Не удаётся сохранить в папку «Документы»',
     saveDirFallbackDetail:
       'Не удалось создать папку {blocked} или записать в неё, поэтому новые файлы сохраняются в {using}. Если это заблокировал «Контролируемый доступ к папкам» в Безопасности Windows, добавьте GenOffice в «Разрешить работу приложения через контролируемый доступ к папкам» и перезапустите приложение. Можно также выбрать другую папку в разделе Настройки → Общие → Папка сохранения.',
@@ -3526,6 +3869,10 @@ const tMain = createI18n({
     watchdogWait: 'مواصلة الانتظار',
     watchdogClose: 'إغلاق المستند',
     watchdogIgnore: 'عدم التذكير مجددًا',
+    watchdogSharedTitle: 'المستندات تستهلك موارد كثيرة جدًا',
+    watchdogSharedBody:
+      'تتشارك {count} مستندات في هذه النافذة في محرك عرض واحد، يستهلك قدرًا كبيرًا من الذاكرة أو المعالج منذ عدة دقائق (الإجمالي {memory} م.ب، المعالج {cpu}%). يمكنك مواصلة الانتظار أو إغلاق أي منها (سيُطلب حفظ التغييرات غير المحفوظة أولًا). تم تسجيل بيانات التشخيص.',
+    watchdogCloseNamed: 'إغلاق "{title}"',
     crashTitle: 'توقف مستند بشكل غير متوقع',
     crashBody: 'توقف "{title}" بشكل غير متوقع. ربما فُقدت التغييرات التي أُجريت منذ آخر حفظ.',
     crashReopen: 'إعادة الفتح',
@@ -3550,6 +3897,10 @@ const tMain = createI18n({
     untitledMindmap: 'خريطة ذهنية بدون عنوان',
     untitledDiagram: 'مخطط بدون عنوان',
     untitledWhiteboard: 'لوح أبيض بدون عنوان',
+    untitledImage: 'صورة بلا عنوان',
+    untitledVoice: 'ملاحظة صوتية بلا عنوان',
+    tabProject: 'مشروع',
+    clipboardNoImage: 'لا توجد صورة في الحافظة. التقط لقطة شاشة أو انسخ صورة أولاً.',
     untitledHwp: 'HWP بدون عنوان',
     untitledPdf: 'PDF بدون عنوان',
     menuNewSlide: 'Slides',
@@ -3558,6 +3909,7 @@ const tMain = createI18n({
     menuNewMindmap: 'خريطة ذهنية',
     menuNewDiagram: 'مخطط',
     menuNewWhiteboard: 'لوح أبيض',
+    menuNewVoice: 'ملاحظة صوتية',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'استيراد PDF…',
@@ -3601,6 +3953,8 @@ const tMain = createI18n({
     filterEpub: 'كتب إلكترونية (EPUB)',
     filterDiagram: 'مخططات (draw.io, VSDX)',
     filterWhiteboard: 'ألواح بيضاء (.whiteboard, Excalidraw)',
+    filterImage: 'الصور (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'ملاحظات صوتية (.voicenote)',
     menuFind: 'بحث…',
     menuReplace: 'استبدال…',
     menuTranslateBook: 'ترجمة الكتاب…',
@@ -3651,6 +4005,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'تم تصدير بعض الصفحات كصور',
     pdfDocxLocalDegradedDetail:
       'تعذّرت إعادة بناء الصفحات {pages} بشكل موثوق، وتم تصديرها كصور لكامل الصفحة.',
+    pdfPagesLostMsg: 'لم تُضمَّن بعض الصفحات',
+    pdfPagesLostDetail: 'الصفحات {pages} غير موجودة في ملف PDF نفسه، ولذلك لم تُضمَّن في النتيجة.',
     pdfDocxLocalOcrMsg: 'تم تحويل الصفحات الممسوحة ضوئيًا إلى نص قابل للتحرير',
     pdfDocxLocalOcrDetail:
       'الصفحات {pages} كانت صورًا ممسوحة؛ تم استرداد النص عبر OCR المحلي. يُرجى مراجعة النتيجة.',
@@ -3670,6 +4026,9 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: 'الملف تالف أو ليس ملف PDF صالحًا ولا يمكن تحويله.',
     dlgPickSaveDir: 'اختيار موقع الحفظ الافتراضي',
     errSaveDirUnusable: 'المجلد المحدد غير قابل للكتابة ولا يمكن استخدامه كموقع حفظ افتراضي',
+    dlgPickHwpBackupDir: 'اختيار مجلد النسخ الاحتياطي لملفات HWP',
+    errHwpBackupDirUnusable:
+      'المجلد المحدد غير قابل للكتابة ولا يمكن استخدامه كمجلد للنسخ الاحتياطي لملفات HWP',
     saveDirFallbackMsg: 'تعذّر الحفظ في مجلد المستندات',
     saveDirFallbackDetail:
       'تعذّر إنشاء {blocked} أو الكتابة فيه، لذا تُحفظ الملفات الجديدة في {using}. إذا كان "الوصول إلى المجلدات الخاضعة للتحكم" في أمان Windows هو ما منعه، فأضف GenOffice في "السماح لتطبيق عبر الوصول إلى المجلدات الخاضعة للتحكم" ثم أعد تشغيل التطبيق. يمكنك أيضًا اختيار مجلد آخر من الإعدادات ← عام ← موقع الحفظ.',
@@ -3697,6 +4056,10 @@ const tMain = createI18n({
       '"{title}" está usando muita memória ou CPU há vários minutos ({memory} MB, {cpu}% de CPU). Você pode aguardar ou fechar o documento (será solicitado que salve as alterações pendentes primeiro). O diagnóstico foi registrado.',
     watchdogWait: 'Continuar aguardando',
     watchdogClose: 'Fechar documento',
+    watchdogSharedTitle: 'Os documentos estão consumindo muitos recursos',
+    watchdogSharedBody:
+      'Os {count} documentos nesta janela compartilham um único renderizador, que está usando muita memória ou CPU há vários minutos ({memory} MB, {cpu}% de CPU no total). Você pode aguardar ou fechar qualquer um deles (será solicitado que salve as alterações pendentes primeiro). O diagnóstico foi registrado.',
+    watchdogCloseNamed: 'Fechar "{title}"',
     watchdogIgnore: 'Não voltar a lembrar',
     crashTitle: 'Um documento parou inesperadamente',
     crashBody:
@@ -3723,6 +4086,11 @@ const tMain = createI18n({
     untitledMindmap: 'Mapa mental sem título',
     untitledDiagram: 'Diagrama sem título',
     untitledWhiteboard: 'Quadro branco sem título',
+    untitledImage: 'Imagem sem título',
+    untitledVoice: 'Nota de voz sem título',
+    tabProject: 'Projeto',
+    clipboardNoImage:
+      'Não há imagem na área de transferência. Primeiro faça uma captura de tela ou copie uma imagem.',
     untitledHwp: 'HWP sem título',
     untitledPdf: 'PDF sem título',
     menuNewSlide: 'Slides',
@@ -3731,6 +4099,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mapa mental',
     menuNewDiagram: 'Diagrama',
     menuNewWhiteboard: 'Quadro branco',
+    menuNewVoice: 'Nota de voz',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importar PDF…',
@@ -3774,6 +4143,8 @@ const tMain = createI18n({
     filterEpub: 'Livros digitais (EPUB)',
     filterDiagram: 'Diagramas (draw.io, VSDX)',
     filterWhiteboard: 'Quadros brancos (.whiteboard, Excalidraw)',
+    filterImage: 'Imagens (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Notas de voz (.voicenote)',
     menuFind: 'Localizar…',
     menuReplace: 'Substituir…',
     menuTranslateBook: 'Traduzir livro…',
@@ -3825,6 +4196,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Algumas páginas foram exportadas como imagens',
     pdfDocxLocalDegradedDetail:
       'As páginas {pages} não puderam ser reconstruídas de forma confiável e foram exportadas como imagens de página inteira.',
+    pdfPagesLostMsg: 'Algumas páginas foram omitidas',
+    pdfPagesLostDetail: 'As páginas {pages} não existem no próprio arquivo PDF e foram omitidas.',
     pdfDocxLocalOcrMsg: 'Páginas digitalizadas convertidas em texto editável',
     pdfDocxLocalOcrDetail:
       'As páginas {pages} eram digitalizações; o texto foi recuperado com OCR local. Revise o resultado.',
@@ -3847,6 +4220,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Escolher local de salvamento padrão',
     errSaveDirUnusable:
       'A pasta selecionada não permite gravação e não pode ser usada como local de salvamento padrão',
+    dlgPickHwpBackupDir: 'Escolher pasta de backup HWP',
+    errHwpBackupDirUnusable:
+      'A pasta selecionada não permite gravação e não pode ser usada como pasta de backup HWP',
     saveDirFallbackMsg: 'Não é possível salvar na pasta Documentos',
     saveDirFallbackDetail:
       'Não foi possível criar ou gravar em {blocked}, por isso os novos arquivos são salvos em {using}. Se o "Acesso controlado a pastas" da Segurança do Windows bloqueou, adicione o GenOffice em "Permitir um aplicativo pelo Acesso controlado a pastas" e reinicie o aplicativo. Você também pode escolher outra pasta em Configurações → Geral → Local de salvamento.',
@@ -3875,6 +4251,10 @@ const tMain = createI18n({
     watchdogWait: 'Continua ad attendere',
     watchdogClose: 'Chiudi documento',
     watchdogIgnore: 'Non ricordare più',
+    watchdogSharedTitle: 'I documenti stanno usando troppe risorse',
+    watchdogSharedBody:
+      'I {count} documenti in questa finestra condividono un unico renderer, che sta usando molta memoria o CPU da diversi minuti ({memory} MB, {cpu}% CPU in totale). Puoi continuare ad attendere o chiudere uno di essi (ti verrà chiesto prima di salvare le modifiche non salvate). La diagnostica è stata registrata.',
+    watchdogCloseNamed: 'Chiudi "{title}"',
     crashTitle: 'Un documento si è interrotto inaspettatamente',
     crashBody:
       '"{title}" si è interrotto inaspettatamente. Le modifiche successive all’ultimo salvataggio potrebbero essere andate perse.',
@@ -3900,6 +4280,11 @@ const tMain = createI18n({
     untitledMindmap: 'Mappa mentale senza titolo',
     untitledDiagram: 'Diagramma senza titolo',
     untitledWhiteboard: 'Lavagna senza titolo',
+    untitledImage: 'Immagine senza titolo',
+    untitledVoice: 'Nota vocale senza titolo',
+    tabProject: 'Progetto',
+    clipboardNoImage:
+      'Negli appunti non c’è un’immagine. Prima cattura una schermata o copia un’immagine.',
     untitledHwp: 'HWP senza titolo',
     untitledPdf: 'PDF senza titolo',
     menuNewSlide: 'Slides',
@@ -3908,6 +4293,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mappa mentale',
     menuNewDiagram: 'Diagramma',
     menuNewWhiteboard: 'Lavagna',
+    menuNewVoice: 'Nota vocale',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importa PDF…',
@@ -3951,6 +4337,8 @@ const tMain = createI18n({
     filterEpub: 'Libri digitali (EPUB)',
     filterDiagram: 'Diagrammi (draw.io, VSDX)',
     filterWhiteboard: 'Lavagne (.whiteboard, Excalidraw)',
+    filterImage: 'Immagini (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Note vocali (.voicenote)',
     menuFind: 'Trova…',
     menuReplace: 'Sostituisci…',
     menuTranslateBook: 'Traduci libro…',
@@ -4002,6 +4390,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Alcune pagine sono state esportate come immagini',
     pdfDocxLocalDegradedDetail:
       'Non è stato possibile ricostruire in modo affidabile le pagine {pages}; sono state esportate come immagini a pagina intera.',
+    pdfPagesLostMsg: 'Alcune pagine sono state omesse',
+    pdfPagesLostDetail: 'Le pagine {pages} mancano nel file PDF stesso e sono state omesse.',
     pdfDocxLocalOcrMsg: 'Pagine scansionate convertite in testo modificabile',
     pdfDocxLocalOcrDetail:
       'Le pagine {pages} erano scansioni; il testo è stato recuperato con OCR locale. Si consiglia di rileggere il risultato.',
@@ -4024,6 +4414,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Scegli la posizione di salvataggio predefinita',
     errSaveDirUnusable:
       'La cartella selezionata non è scrivibile e non può essere usata come posizione di salvataggio predefinita',
+    dlgPickHwpBackupDir: 'Scegli cartella di backup HWP',
+    errHwpBackupDirUnusable:
+      'La cartella selezionata non è scrivibile e non può essere usata come cartella di backup HWP',
     saveDirFallbackMsg: 'Impossibile salvare nella cartella Documenti',
     saveDirFallbackDetail:
       'Impossibile creare o scrivere {blocked}, quindi i nuovi file vengono salvati in {using}. Se lo ha bloccato l\'"Accesso alle cartelle controllato" di Sicurezza di Windows, aggiungi GenOffice in "Consenti app tramite Accesso alle cartelle controllato" e riavvia l\'app. Puoi anche scegliere un\'altra cartella in Impostazioni → Generale → Posizione di salvataggio.',
@@ -4052,6 +4445,10 @@ const tMain = createI18n({
     watchdogWait: 'Czekaj dalej',
     watchdogClose: 'Zamknij dokument',
     watchdogIgnore: 'Nie przypominaj ponownie',
+    watchdogSharedTitle: 'Dokumenty zużywają zbyt dużo zasobów',
+    watchdogSharedBody:
+      'Dokumenty w tym oknie ({count}) współdzielą jeden proces renderowania, który od kilku minut zużywa dużo pamięci lub procesora (łącznie {memory} MB, {cpu}% CPU). Możesz dalej czekać albo zamknąć dowolny z nich (najpierw pojawi się pytanie o zapisanie niezapisanych zmian). Dane diagnostyczne zostały zapisane.',
+    watchdogCloseNamed: 'Zamknij „{title}”',
     crashTitle: 'Dokument nieoczekiwanie przestał działać',
     crashBody:
       '„{title}” nieoczekiwanie przestał działać. Zmiany wprowadzone od ostatniego zapisu mogły zostać utracone.',
@@ -4077,6 +4474,10 @@ const tMain = createI18n({
     untitledMindmap: 'Mapa myśli bez tytułu',
     untitledDiagram: 'Diagram bez tytułu',
     untitledWhiteboard: 'Tablica bez tytułu',
+    untitledImage: 'Obraz bez tytułu',
+    untitledVoice: 'Notatka głosowa bez tytułu',
+    tabProject: 'Projekt',
+    clipboardNoImage: 'W schowku nie ma obrazu. Najpierw zrób zrzut ekranu lub skopiuj obraz.',
     untitledHwp: 'HWP bez tytułu',
     untitledPdf: 'PDF bez tytułu',
     menuNewSlide: 'Slides',
@@ -4085,6 +4486,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mapa myśli',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Tablica',
+    menuNewVoice: 'Notatka głosowa',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importuj PDF…',
@@ -4128,6 +4530,8 @@ const tMain = createI18n({
     filterEpub: 'E-booki (EPUB)',
     filterDiagram: 'Diagramy (draw.io, VSDX)',
     filterWhiteboard: 'Tablice (.whiteboard, Excalidraw)',
+    filterImage: 'Obrazy (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Notatki głosowe (.voicenote)',
     menuFind: 'Znajdź…',
     menuReplace: 'Zamień…',
     menuTranslateBook: 'Przetłumacz książkę…',
@@ -4179,6 +4583,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Niektóre strony wyeksportowano jako obrazy',
     pdfDocxLocalDegradedDetail:
       'Stron {pages} nie udało się wiarygodnie odtworzyć; wyeksportowano je jako obrazy całych stron.',
+    pdfPagesLostMsg: 'Niektóre strony zostały pominięte',
+    pdfPagesLostDetail: 'Stron {pages} nie ma w samym pliku PDF, dlatego zostały pominięte.',
     pdfDocxLocalOcrMsg: 'Zeskanowane strony przekonwertowano na edytowalny tekst',
     pdfDocxLocalOcrDetail:
       'Strony {pages} były skanami; tekst odzyskano lokalnym OCR. Sprawdź wynik.',
@@ -4201,6 +4607,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Wybierz domyślną lokalizację zapisu',
     errSaveDirUnusable:
       'Wybrany folder nie pozwala na zapis i nie może być domyślną lokalizacją zapisu',
+    dlgPickHwpBackupDir: 'Wybierz folder kopii zapasowych HWP',
+    errHwpBackupDirUnusable:
+      'Wybrany folder jest tylko do odczytu i nie może służyć jako folder kopii zapasowych HWP',
     saveDirFallbackMsg: 'Nie można zapisać w folderze Dokumenty',
     saveDirFallbackDetail:
       'Nie udało się utworzyć folderu {blocked} ani w nim zapisać, więc nowe pliki są zapisywane w {using}. Jeśli zablokował to „Dostęp kontrolowany do folderów” w Zabezpieczeniach Windows, dodaj GenOffice w „Zezwalaj aplikacji na dostęp kontrolowany do folderów” i uruchom aplikację ponownie. Możesz też wybrać inny folder w Ustawienia → Ogólne → Lokalizacja zapisu.',
@@ -4229,6 +4638,10 @@ const tMain = createI18n({
     watchdogWait: 'Dál čekat',
     watchdogClose: 'Zavřít dokument',
     watchdogIgnore: 'Znovu nepřipomínat',
+    watchdogSharedTitle: 'Dokumenty spotřebovávají příliš mnoho prostředků',
+    watchdogSharedBody:
+      'Dokumenty v tomto okně ({count}) sdílejí jeden renderer, který už několik minut využívá hodně paměti nebo procesoru (celkem {memory} MB, {cpu} % CPU). Můžete dál čekat, nebo zavřít kterýkoli z nich (u neuložených změn se nejdřív zeptáme na uložení). Diagnostika byla zaznamenána.',
+    watchdogCloseNamed: 'Zavřít „{title}“',
     crashTitle: 'Dokument se neočekávaně zastavil',
     crashBody: '„{title}“ se neočekávaně zastavil. Změny od posledního uložení mohly být ztraceny.',
     crashReopen: 'Znovu otevřít',
@@ -4253,6 +4666,11 @@ const tMain = createI18n({
     untitledMindmap: 'Myšlenková mapa bez názvu',
     untitledDiagram: 'Diagram bez názvu',
     untitledWhiteboard: 'Tabule bez názvu',
+    untitledImage: 'Obrázek bez názvu',
+    untitledVoice: 'Hlasová poznámka bez názvu',
+    tabProject: 'Projekt',
+    clipboardNoImage:
+      'Ve schránce není obrázek. Nejprve pořiďte snímek obrazovky nebo zkopírujte obrázek.',
     untitledHwp: 'HWP bez názvu',
     untitledPdf: 'PDF bez názvu',
     menuNewSlide: 'Slides',
@@ -4261,6 +4679,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Myšlenková mapa',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Tabule',
+    menuNewVoice: 'Hlasová poznámka',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importovat PDF…',
@@ -4304,6 +4723,8 @@ const tMain = createI18n({
     filterEpub: 'E-knihy (EPUB)',
     filterDiagram: 'Diagramy (draw.io, VSDX)',
     filterWhiteboard: 'Tabule (.whiteboard, Excalidraw)',
+    filterImage: 'Obrázky (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Hlasové poznámky (.voicenote)',
     menuFind: 'Najít…',
     menuReplace: 'Nahradit…',
     menuTranslateBook: 'Přeložit knihu…',
@@ -4355,6 +4776,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Některé stránky byly exportovány jako obrázky',
     pdfDocxLocalDegradedDetail:
       'Stránky {pages} nebylo možné spolehlivě rekonstruovat a byly exportovány jako celostránkové obrázky.',
+    pdfPagesLostMsg: 'Některé stránky byly vynechány',
+    pdfPagesLostDetail: 'Stránky {pages} v samotném souboru PDF chybí, a proto byly vynechány.',
     pdfDocxLocalOcrMsg: 'Naskenované stránky převedeny na upravitelný text',
     pdfDocxLocalOcrDetail:
       'Stránky {pages} byly skeny; jejich text byl obnoven pomocí OCR v zařízení. Výsledek si prosím zkontrolujte.',
@@ -4375,6 +4798,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Zvolte výchozí umístění pro ukládání',
     errSaveDirUnusable:
       'Do vybrané složky nelze zapisovat a nelze ji použít jako výchozí umístění pro ukládání',
+    dlgPickHwpBackupDir: 'Zvolte složku pro zálohy HWP',
+    errHwpBackupDirUnusable:
+      'Do vybrané složky nelze zapisovat a nelze ji použít jako složku pro zálohy HWP',
     saveDirFallbackMsg: 'Do složky Dokumenty nelze ukládat',
     saveDirFallbackDetail:
       'Složku {blocked} se nepodařilo vytvořit ani do ní zapisovat, proto se nové soubory ukládají do {using}. Pokud to zablokoval „Řízený přístup ke složkám“ v Zabezpečení Windows, přidejte GenOffice do „Povolit aplikaci přes řízený přístup ke složkám“ a aplikaci restartujte. Jinou složku můžete zvolit také v Nastavení → Obecné → Umístění pro ukládání.',
@@ -4403,6 +4829,10 @@ const tMain = createI18n({
     watchdogWait: 'Blijven wachten',
     watchdogClose: 'Document sluiten',
     watchdogIgnore: 'Niet opnieuw herinneren',
+    watchdogSharedTitle: 'Documenten gebruiken te veel systeembronnen',
+    watchdogSharedBody:
+      'De {count} documenten in dit venster delen één renderer, die al enkele minuten veel geheugen of CPU gebruikt (samen {memory} MB, {cpu}% CPU). U kunt blijven wachten of een van de documenten sluiten (bij niet-opgeslagen wijzigingen wordt eerst gevraagd of u wilt opslaan). Diagnostische gegevens zijn vastgelegd.',
+    watchdogCloseNamed: '"{title}" sluiten',
     crashTitle: 'Een document is onverwacht gestopt',
     crashBody:
       '"{title}" is onverwacht gestopt. Wijzigingen sinds de laatste keer opslaan zijn mogelijk verloren gegaan.',
@@ -4428,6 +4858,11 @@ const tMain = createI18n({
     untitledMindmap: 'Naamloze mindmap',
     untitledDiagram: 'Naamloos diagram',
     untitledWhiteboard: 'Naamloos whiteboard',
+    untitledImage: 'Naamloze afbeelding',
+    untitledVoice: 'Naamloze spraaknotitie',
+    tabProject: 'Project',
+    clipboardNoImage:
+      'Er staat geen afbeelding op het klembord. Maak eerst een schermafbeelding of kopieer een afbeelding.',
     untitledHwp: 'Naamloos HWP',
     untitledPdf: 'Naamloze PDF',
     menuNewSlide: 'Slides',
@@ -4436,6 +4871,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mindmap',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Whiteboard',
+    menuNewVoice: 'Spraaknotitie',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF importeren…',
@@ -4479,6 +4915,8 @@ const tMain = createI18n({
     filterEpub: 'E-boeken (EPUB)',
     filterDiagram: 'Diagrammen (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
+    filterImage: 'Afbeeldingen (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Spraaknotities (.voicenote)',
     menuFind: 'Zoeken…',
     menuReplace: 'Vervangen…',
     menuTranslateBook: 'Boek vertalen…',
@@ -4530,6 +4968,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: "Sommige pagina's zijn als afbeeldingen geëxporteerd",
     pdfDocxLocalDegradedDetail:
       "Pagina's {pages} konden niet betrouwbaar worden gereconstrueerd en zijn als paginagrote afbeeldingen geëxporteerd.",
+    pdfPagesLostMsg: "Sommige pagina's zijn weggelaten",
+    pdfPagesLostDetail: "Pagina's {pages} ontbreken in het PDF-bestand zelf en zijn weggelaten.",
     pdfDocxLocalOcrMsg: 'Gescande pagina’s omgezet naar bewerkbare tekst',
     pdfDocxLocalOcrDetail:
       'Pagina(’s) {pages} waren scans; de tekst is hersteld met lokale OCR. Controleer het resultaat.',
@@ -4553,6 +4993,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Standaard opslaglocatie kiezen',
     errSaveDirUnusable:
       'De geselecteerde map is niet beschrijfbaar en kan niet als standaard opslaglocatie worden gebruikt',
+    dlgPickHwpBackupDir: 'HWP-back-upmap kiezen',
+    errHwpBackupDirUnusable:
+      'De geselecteerde map is niet beschrijfbaar en kan niet als HWP-back-upmap worden gebruikt',
     saveDirFallbackMsg: 'Kan niet opslaan in de map Documenten',
     saveDirFallbackDetail:
       '{blocked} kon niet worden gemaakt of beschreven, dus nieuwe bestanden worden opgeslagen in {using}. Als "Beheerde maptoegang" van Windows-beveiliging dit blokkeerde, voeg GenOffice dan toe bij "Een app toestaan via beheerde maptoegang" en start de app opnieuw. U kunt ook een andere map kiezen via Instellingen → Algemeen → Opslaglocatie.',
@@ -4581,6 +5024,10 @@ const tMain = createI18n({
     watchdogWait: 'Terus Menunggu',
     watchdogClose: 'Tutup Dokumen',
     watchdogIgnore: 'Jangan ingatkan lagi',
+    watchdogSharedTitle: 'Dokumen menggunakan terlalu banyak sumber',
+    watchdogSharedBody:
+      '{count} dokumen dalam tetingkap ini berkongsi satu penyampai, yang telah menggunakan banyak memori atau CPU selama beberapa minit (jumlah {memory} MB, CPU {cpu}%). Anda boleh terus menunggu atau menutup mana-mana satu daripadanya (perubahan yang belum disimpan akan ditanya dahulu). Diagnostik telah direkodkan.',
+    watchdogCloseNamed: 'Tutup "{title}"',
     crashTitle: 'Dokumen berhenti secara tidak dijangka',
     crashBody:
       '"{title}" berhenti secara tidak dijangka. Perubahan sejak simpanan terakhir mungkin telah hilang.',
@@ -4606,6 +5053,10 @@ const tMain = createI18n({
     untitledMindmap: 'Peta minda tanpa tajuk',
     untitledDiagram: 'Rajah tanpa tajuk',
     untitledWhiteboard: 'Papan Putih Tanpa Tajuk',
+    untitledImage: 'Imej Tanpa Tajuk',
+    untitledVoice: 'Nota Suara Tanpa Tajuk',
+    tabProject: 'Projek',
+    clipboardNoImage: 'Tiada imej pada papan klip. Ambil tangkapan skrin atau salin imej dahulu.',
     untitledHwp: 'HWP tanpa tajuk',
     untitledPdf: 'PDF tanpa tajuk',
     menuNewSlide: 'Slides',
@@ -4614,6 +5065,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Peta minda',
     menuNewDiagram: 'Rajah',
     menuNewWhiteboard: 'Papan Putih',
+    menuNewVoice: 'Nota suara',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Import PDF…',
@@ -4657,6 +5109,8 @@ const tMain = createI18n({
     filterEpub: 'Buku elektronik (EPUB)',
     filterDiagram: 'Rajah (draw.io, VSDX)',
     filterWhiteboard: 'Papan Putih (.whiteboard, Excalidraw)',
+    filterImage: 'Imej (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Nota suara (.voicenote)',
     menuFind: 'Cari…',
     menuReplace: 'Ganti…',
     menuTranslateBook: 'Terjemah buku…',
@@ -4708,6 +5162,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'Sesetengah halaman dieksport sebagai imej',
     pdfDocxLocalDegradedDetail:
       'Halaman {pages} tidak dapat dibina semula dengan pasti dan telah dieksport sebagai imej halaman penuh.',
+    pdfPagesLostMsg: 'Sesetengah halaman tidak disertakan',
+    pdfPagesLostDetail:
+      'Halaman {pages} tiada dalam fail PDF itu sendiri, jadi ia tidak disertakan.',
     pdfDocxLocalOcrMsg: 'Halaman imbasan ditukar kepada teks boleh edit',
     pdfDocxLocalOcrDetail:
       'Halaman {pages} ialah imbasan; teksnya dipulihkan dengan OCR setempat. Sila semak hasilnya.',
@@ -4729,6 +5186,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Pilih Lokasi Simpanan Lalai',
     errSaveDirUnusable:
       'Folder yang dipilih tidak boleh ditulis dan tidak dapat digunakan sebagai lokasi simpanan lalai',
+    dlgPickHwpBackupDir: 'Pilih Folder Sandaran HWP',
+    errHwpBackupDirUnusable:
+      'Folder yang dipilih tidak boleh ditulis dan tidak boleh digunakan sebagai folder sandaran HWP',
     saveDirFallbackMsg: 'Tidak dapat menyimpan ke folder Dokumen',
     saveDirFallbackDetail:
       '{blocked} tidak dapat dicipta atau ditulis, jadi fail baharu disimpan dalam {using}. Jika "Akses folder terkawal" dalam Keselamatan Windows yang menyekatnya, tambah GenOffice dalam "Benarkan apl melalui Akses folder terkawal", kemudian mulakan semula apl. Anda juga boleh memilih folder lain dalam Tetapan → Umum → Lokasi simpanan.',
@@ -4757,6 +5217,10 @@ const tMain = createI18n({
     watchdogWait: 'להמשיך לחכות',
     watchdogClose: 'סגירת המסמך',
     watchdogIgnore: 'לא להזכיר שוב',
+    watchdogSharedTitle: 'מסמכים צורכים יותר מדי משאבים',
+    watchdogSharedBody:
+      '{count} המסמכים בחלון הזה חולקים אותו מרנדר, שמשתמש בהרבה זיכרון או מעבד כבר כמה דקות (בסך הכול {memory} MB, מעבד {cpu}%). אפשר להמשיך לחכות או לסגור כל אחד מהם (אם יש שינויים שלא נשמרו, תתבקשו לשמור קודם). נתוני האבחון נרשמו.',
+    watchdogCloseNamed: 'סגירת "{title}"',
     crashTitle: 'מסמך נעצר באופן בלתי צפוי',
     crashBody: '"{title}" נעצר באופן בלתי צפוי. ייתכן ששינויים שנעשו מאז השמירה האחרונה אבדו.',
     crashReopen: 'פתיחה מחדש',
@@ -4781,6 +5245,10 @@ const tMain = createI18n({
     untitledMindmap: 'מפת חשיבה ללא שם',
     untitledDiagram: 'תרשים ללא שם',
     untitledWhiteboard: 'לוח לבן ללא כותרת',
+    untitledImage: 'תמונה ללא שם',
+    untitledVoice: 'הערה קולית ללא שם',
+    tabProject: 'פרויקט',
+    clipboardNoImage: 'אין תמונה בלוח. צלמו קודם את המסך או העתיקו תמונה.',
     untitledHwp: 'HWP ללא שם',
     untitledPdf: 'PDF ללא שם',
     menuNewSlide: 'Slides',
@@ -4789,6 +5257,7 @@ const tMain = createI18n({
     menuNewMindmap: 'מפת חשיבה',
     menuNewDiagram: 'תרשים',
     menuNewWhiteboard: 'לוח לבן',
+    menuNewVoice: 'הערה קולית',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'ייבוא PDF…',
@@ -4832,6 +5301,8 @@ const tMain = createI18n({
     filterEpub: 'ספרים אלקטרוניים (EPUB)',
     filterDiagram: 'תרשימים (draw.io, VSDX)',
     filterWhiteboard: 'לוחות לבנים (.whiteboard, Excalidraw)',
+    filterImage: 'תמונות (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'הערות קוליות (.voicenote)',
     menuFind: 'חיפוש…',
     menuReplace: 'החלפה…',
     menuTranslateBook: 'תרגום הספר…',
@@ -4882,6 +5353,8 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'חלק מהעמודים יוצאו כתמונות',
     pdfDocxLocalDegradedDetail:
       'לא ניתן היה לשחזר באופן אמין את עמודים {pages}, והם יוצאו כתמונות של עמוד מלא.',
+    pdfPagesLostMsg: 'חלק מהעמודים הושמטו',
+    pdfPagesLostDetail: 'עמודים {pages} חסרים בקובץ ה-PDF עצמו ולכן הושמטו.',
     pdfDocxLocalOcrMsg: 'עמודים סרוקים הומרו לטקסט הניתן לעריכה',
     pdfDocxLocalOcrDetail:
       'עמודים {pages} היו סריקות; הטקסט שוחזר באמצעות OCR מקומי. מומלץ להגיה את התוצאה.',
@@ -4902,6 +5375,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'בחירת מיקום שמירה כברירת מחדל',
     errSaveDirUnusable:
       'התיקייה שנבחרה אינה ניתנת לכתיבה ולא ניתן להשתמש בה כמיקום שמירה כברירת מחדל',
+    dlgPickHwpBackupDir: 'בחירת תיקיית גיבוי HWP',
+    errHwpBackupDirUnusable:
+      'התיקייה שנבחרה אינה ניתנת לכתיבה ולא ניתן להשתמש בה כתיקיית גיבוי HWP',
     saveDirFallbackMsg: 'לא ניתן לשמור בתיקייה "מסמכים"',
     saveDirFallbackDetail:
       'לא ניתן היה ליצור את {blocked} או לכתוב אליה, ולכן קבצים חדשים נשמרים ב-{using}. אם "גישה מבוקרת לתיקיות" באבטחת Windows חסמה זאת, הוסיפו את GenOffice תחת "התר לאפליקציה דרך גישה מבוקרת לתיקיות" והפעילו מחדש את האפליקציה. אפשר גם לבחור תיקייה אחרת בהגדרות ← כללי ← מיקום שמירה.',
@@ -4930,6 +5406,10 @@ const tMain = createI18n({
     watchdogWait: 'इंतज़ार जारी रखें',
     watchdogClose: 'दस्तावेज़ बंद करें',
     watchdogIgnore: 'दोबारा याद न दिलाएँ',
+    watchdogSharedTitle: 'कई दस्तावेज़ बहुत अधिक संसाधन ले रहे हैं',
+    watchdogSharedBody:
+      'इस विंडो के {count} दस्तावेज़ एक ही रेंडरर साझा करते हैं, जो कई मिनटों से बहुत अधिक मेमोरी या CPU इस्तेमाल कर रहा है (कुल मेमोरी {memory} MB, CPU {cpu}%)। आप इंतज़ार जारी रख सकते हैं या इनमें से कोई भी दस्तावेज़ बंद कर सकते हैं (बिना सहेजे बदलाव होने पर पहले सहेजने के लिए पूछा जाएगा)। निदान जानकारी दर्ज कर ली गई है।',
+    watchdogCloseNamed: '"{title}" बंद करें',
     crashTitle: 'दस्तावेज़ अचानक बंद हो गया',
     crashBody:
       '"{title}" अचानक बंद हो गया। पिछली बार सहेजने के बाद किए गए बदलाव खो गए हो सकते हैं।',
@@ -4955,6 +5435,10 @@ const tMain = createI18n({
     untitledMindmap: 'अनाम माइंड मैप',
     untitledDiagram: 'अनाम आरेख',
     untitledWhiteboard: 'शीर्षकहीन व्हाइटबोर्ड',
+    untitledImage: 'शीर्षकहीन चित्र',
+    untitledVoice: 'शीर्षकहीन वॉइस नोट',
+    tabProject: 'प्रोजेक्ट',
+    clipboardNoImage: 'क्लिपबोर्ड पर कोई छवि नहीं है। पहले स्क्रीनशॉट लें या कोई छवि कॉपी करें।',
     untitledHwp: 'अनाम HWP',
     untitledPdf: 'अनाम PDF',
     menuNewSlide: 'Slides',
@@ -4963,6 +5447,7 @@ const tMain = createI18n({
     menuNewMindmap: 'माइंड मैप',
     menuNewDiagram: 'आरेख',
     menuNewWhiteboard: 'व्हाइटबोर्ड',
+    menuNewVoice: 'वॉइस नोट',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF आयात करें…',
@@ -5006,6 +5491,8 @@ const tMain = createI18n({
     filterEpub: 'ई-बुक (EPUB)',
     filterDiagram: 'आरेख (draw.io, VSDX)',
     filterWhiteboard: 'व्हाइटबोर्ड (.whiteboard, Excalidraw)',
+    filterImage: 'चित्र (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'वॉइस नोट (.voicenote)',
     menuFind: 'खोजें…',
     menuReplace: 'बदलें…',
     menuTranslateBook: 'पुस्तक का अनुवाद करें…',
@@ -5057,6 +5544,9 @@ const tMain = createI18n({
     pdfDocxLocalDegradedMsg: 'कुछ पृष्ठ छवियों के रूप में निर्यात किए गए',
     pdfDocxLocalDegradedDetail:
       'पृष्ठ {pages} का लेआउट विश्वसनीय रूप से पुनर्निर्मित नहीं हो सका, इसलिए उन्हें पूर्ण-पृष्ठ छवियों के रूप में निर्यात किया गया।',
+    pdfPagesLostMsg: 'कुछ पृष्ठ शामिल नहीं किए गए',
+    pdfPagesLostDetail:
+      'पृष्ठ {pages} स्वयं PDF फ़ाइल में मौजूद नहीं हैं, इसलिए उन्हें शामिल नहीं किया गया।',
     pdfDocxLocalOcrMsg: 'स्कैन किए गए पृष्ठ संपादन योग्य टेक्स्ट में बदले गए',
     pdfDocxLocalOcrDetail:
       'पृष्ठ {pages} स्कैन थे; स्थानीय OCR से टेक्स्ट पुनर्प्राप्त किया गया। कृपया परिणाम जाँचें।',
@@ -5079,6 +5569,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'डिफ़ॉल्ट सहेजने का स्थान चुनें',
     errSaveDirUnusable:
       'चयनित फ़ोल्डर में लिखा नहीं जा सकता, इसलिए इसे डिफ़ॉल्ट सहेजने के स्थान के रूप में उपयोग नहीं किया जा सकता',
+    dlgPickHwpBackupDir: 'HWP बैकअप फ़ोल्डर चुनें',
+    errHwpBackupDirUnusable:
+      'चुना गया फ़ोल्डर लिखने योग्य नहीं है और इसे HWP बैकअप फ़ोल्डर के रूप में उपयोग नहीं किया जा सकता',
     saveDirFallbackMsg: 'दस्तावेज़ फ़ोल्डर में सहेजा नहीं जा सकता',
     saveDirFallbackDetail:
       '{blocked} बनाया या उसमें लिखा नहीं जा सका, इसलिए नई फ़ाइलें {using} में सहेजी जाएँगी। अगर Windows सुरक्षा के "नियंत्रित फ़ोल्डर पहुँच" ने इसे रोका है, तो "नियंत्रित फ़ोल्डर पहुँच के ज़रिए किसी ऐप को अनुमति दें" में GenOffice जोड़ें और ऐप को फिर से शुरू करें। आप सेटिंग्स → सामान्य → सहेजने का स्थान में कोई दूसरा फ़ोल्डर भी चुन सकते हैं।',
@@ -5107,6 +5600,10 @@ const tMain = createI18n({
     watchdogWait: '繼續等待',
     watchdogClose: '關閉文件',
     watchdogIgnore: '本次不再提醒',
+    watchdogSharedTitle: '多個文件佔用資源過高',
+    watchdogSharedBody:
+      '此視窗中的 {count} 個文件共用同一個渲染程序，已持續數分鐘佔用大量記憶體或 CPU（合計記憶體 {memory} MB，CPU {cpu}%）。可以繼續等待，或關閉其中任意一個（有未儲存的變更會先詢問是否儲存）。診斷資訊已記錄。',
+    watchdogCloseNamed: '關閉「{title}」',
     crashTitle: '文件意外停止',
     crashBody: '「{title}」意外停止。上次儲存後的變更可能已遺失。',
     crashReopen: '重新開啟',
@@ -5131,6 +5628,10 @@ const tMain = createI18n({
     untitledMindmap: '未命名心智圖',
     untitledDiagram: '未命名圖表',
     untitledWhiteboard: '未命名白板',
+    untitledImage: '未命名圖片',
+    untitledVoice: '未命名錄音筆記',
+    tabProject: '專案',
+    clipboardNoImage: '剪貼簿中沒有圖片。請先擷取螢幕畫面或複製圖片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
     menuNewSlide: 'Slides',
@@ -5139,6 +5640,7 @@ const tMain = createI18n({
     menuNewMindmap: '心智圖',
     menuNewDiagram: '圖表',
     menuNewWhiteboard: '白板',
+    menuNewVoice: '錄音筆記',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: '匯入 PDF…',
@@ -5182,6 +5684,8 @@ const tMain = createI18n({
     filterEpub: '電子書 (EPUB)',
     filterDiagram: '圖表 (draw.io, VSDX)',
     filterWhiteboard: '白板 (.whiteboard, Excalidraw)',
+    filterImage: '圖片 (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: '錄音筆記 (.voicenote)',
     menuFind: '尋找…',
     menuReplace: '取代…',
     menuTranslateBook: '翻譯書籍…',
@@ -5228,6 +5732,8 @@ const tMain = createI18n({
     pdfDocxLocalScannedDetail: '本機轉換已將各頁以圖片方式保真匯出，未能辨識出可編輯的文字。',
     pdfDocxLocalDegradedMsg: '部分頁面已以圖片匯出',
     pdfDocxLocalDegradedDetail: '第 {pages} 頁的版面無法可靠重建，已以整頁圖片保真匯出。',
+    pdfPagesLostMsg: '部分頁面未包含在結果中',
+    pdfPagesLostDetail: '第 {pages} 頁在 PDF 檔案中遺失，因此未包含在結果中。',
     pdfDocxLocalOcrMsg: '掃描頁已轉換為可編輯文字',
     pdfDocxLocalOcrDetail:
       '第 {pages} 頁為掃描件，已透過本機 OCR 辨識為可編輯文字，建議校對辨識結果。',
@@ -5246,6 +5752,8 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: '檔案已損壞或不是有效的 PDF，無法轉換。',
     dlgPickSaveDir: '選擇預設儲存位置',
     errSaveDirUnusable: '所選資料夾無法寫入，無法作為預設儲存位置',
+    dlgPickHwpBackupDir: '選擇 HWP 備份資料夾',
+    errHwpBackupDirUnusable: '所選資料夾無法寫入，無法作為 HWP 備份資料夾',
     saveDirFallbackMsg: '無法儲存到「文件」資料夾',
     saveDirFallbackDetail:
       '無法建立或寫入 {blocked}，新檔案將儲存到 {using}。如果是 Windows 安全性的「受控資料夾存取」封鎖了它，請在「允許應用程式通過受控資料夾存取」中加入 GenOffice，然後重新啟動應用程式。也可以在 設定 → 一般 → 預設儲存位置 中選擇其他資料夾。',
@@ -5392,6 +5900,7 @@ function applyPendingDir(wcId: number, filePath: string): string {
     return filePath
   }
   afterFileMoved(filePath, target)
+  projectFileMoved(filePath, target)
   return target
 }
 
@@ -5401,6 +5910,8 @@ function applyPendingDir(wcId: number, filePath: string): string {
  * open tab (which re-grants the new path and refreshes its title).
  */
 function afterFileMoved(oldPath: string, newPath: string): void {
+  // a Drive copy moved out of the folder of the copies
+  driveService?.documents.copied([oldPath], newPath)
   replaceRecentFile(oldPath, newPath)
   projectFileRenamed(oldPath, newPath)
   documentLinkFileMoved(oldPath, newPath)
@@ -5420,6 +5931,8 @@ function afterFileMoved(oldPath: string, newPath: string): void {
     else if (t.kind === 'epub') epubFileRenamed(t.webContents, oldPath, newPath)
     else if (t.kind === 'diagram') diagramFileRenamed(t.webContents, oldPath, newPath)
     else if (t.kind === 'whiteboard') whiteboardNotifyFileRenamed(t.webContents, newPath)
+    else if (t.kind === 'image') imageNotifyFileRenamed(t.webContents, newPath)
+    else if (t.kind === 'voice') voiceNotifyFileRenamed(t.webContents, newPath)
     else if (t.kind === 'pdf') pdfFileRenamed(t.webContents, oldPath, newPath)
   }
 }
@@ -5461,6 +5974,13 @@ function fileTargetSources(): FileTargetSources {
 /** a folder moved/renamed: re-key every tracked file that lived under it */
 function afterFolderMoved(oldDir: string, newDir: string, filesBefore: readonly string[]): void {
   for (const file of filesBefore) afterFileMoved(file, rebasePath(file, oldDir, newDir))
+  projectFileMoved(oldDir, newDir)
+}
+
+/** The projects' linked documents and the work in them follow: once for a folder */
+function projectFileMoved(oldPath: string, newPath: string): void {
+  projectBundles.moved(oldPath, newPath)
+  projectWork.moved(oldPath, newPath)
 }
 
 const folderWatchers = new Map<string, FolderWatcher>()
@@ -5520,6 +6040,8 @@ const SEARCH_EXT_FAMILY: Record<string, readonly string[]> = {
   xmind: ['xmind', 'mm', 'twd'],
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
+  image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
+  voice: ['voicenote'],
 }
 
 /** one recursive watcher per tree root; follows the save-folder setting and the added folders */
@@ -5670,6 +6192,18 @@ function applyMenuFor(kind: TabKind): void {
     case 'whiteboard':
       buildWhiteboardMenu()
       break
+    case 'image':
+      buildImageMenu()
+      break
+    case 'voice':
+      buildVoiceMenu()
+      break
+    case 'video':
+      buildVideoMenu()
+      break
+    case 'project':
+      buildHomeMenu('tab')
+      break
     default:
       buildHomeMenu()
   }
@@ -5810,7 +6344,7 @@ function collectProjectFilesForQuickSwitcher(
   query: string,
   limit = 40,
 ): Array<{ path: string; relPath: string; name: string }> {
-  const q = query.trim().toLowerCase()
+  const q = foldForSearch(query.trim())
   const out: Array<{ path: string; relPath: string; name: string }> = []
   const walk = (root: string, rootLabel: string, dir: string, depth: number): void => {
     if (out.length >= limit || depth > 3) return
@@ -5830,7 +6364,7 @@ function collectProjectFilesForQuickSwitcher(
       }
       if (!entry.isFile()) continue
       const rel = `${rootLabel}/${relative(root, full).replace(/\\/g, '/')}`
-      if (q && !entry.name.toLowerCase().includes(q) && !rel.toLowerCase().includes(q)) continue
+      if (q && !foldForSearch(entry.name).includes(q) && !foldForSearch(rel).includes(q)) continue
       out.push({ path: full, relPath: rel, name: entry.name })
     }
   }
@@ -5850,6 +6384,7 @@ const HOME_KIND_TO_EDITOR: Record<Exclude<HomeKind, 'pdfTools'>, string> = {
   xmind: 'mindmap',
   drawio: 'diagram',
   whiteboard: 'whiteboard',
+  voice: 'voice',
   hwp: 'hwp',
   pdf: 'pdf',
 }
@@ -5883,6 +6418,11 @@ function installTabShortcuts(): void {
           if (action === 'toggle') toggleFilePanel()
           return
         }
+      }
+      // Ctrl+F6: from a document to the line above it, while there is one
+      if (projectBundles.saveNotices.takesKey(contents.id, input)) {
+        event.preventDefault()
+        return
       }
       // Global Quick Switcher (Ctrl+Shift+P / Cmd+Shift+P), preserving Ctrl+K hyperlink in editors
       if (
@@ -6059,6 +6599,8 @@ function createShellWindow(): void {
   win.on('focus', () => {
     tabManager?.refreshActiveTargets()
     tabManager?.focusActiveView()
+    projectBundles.looked()
+    projectWork.looked()
   })
 
   const manager = new TabManager(
@@ -6067,6 +6609,8 @@ function createShellWindow(): void {
       win.webContents.send(TABS_CHANNELS.changed, manager.list())
       syncShellWindowTitle()
       publishOpenDocumentsIfOwner([...manager.openFilePaths(), ...detachedFilePaths()])
+      projectBundles.tabsChanged()
+      projectWork.tabsChanged()
       refreshDocumentLinkMenu()
       pushHwpRecoveryTitles(manager)
       noteLiveSession()
@@ -6077,29 +6621,38 @@ function createShellWindow(): void {
     (kind) =>
       kind === 'help'
         ? tm('menuUserGuide')
-        : kind === 'docs'
-          ? tm('untitledDoc')
-          : kind === 'slides'
-            ? tm('untitledDeck')
-            : kind === 'markdown'
-              ? tm('untitledMarkdown')
-              : kind === 'html'
-                ? tm('untitledHtml')
-                : kind === 'mindmap'
-                  ? tm('untitledMindmap')
-                  : kind === 'hwp'
-                    ? tm('untitledHwp')
-                    : kind === 'diagram'
-                      ? tm('untitledDiagram')
-                      : kind === 'whiteboard'
-                        ? tm('untitledWhiteboard')
-                        : tm('untitledSheet'),
+        : kind === 'project'
+          ? tm('tabProject')
+          : kind === 'video'
+            ? tv('untitled')
+            : kind === 'docs'
+              ? tm('untitledDoc')
+              : kind === 'slides'
+                ? tm('untitledDeck')
+                : kind === 'markdown'
+                  ? tm('untitledMarkdown')
+                  : kind === 'html'
+                    ? tm('untitledHtml')
+                    : kind === 'mindmap'
+                      ? tm('untitledMindmap')
+                      : kind === 'hwp'
+                        ? tm('untitledHwp')
+                        : kind === 'diagram'
+                          ? tm('untitledDiagram')
+                          : kind === 'whiteboard'
+                            ? tm('untitledWhiteboard')
+                            : kind === 'image'
+                              ? tm('untitledImage')
+                              : kind === 'voice'
+                                ? tm('untitledVoice')
+                                : tm('untitledSheet'),
     // the tab strip is interface chrome, so its height follows the scale
     () => currentUiScale,
     // every split change: remember it, re-role the pane views, tell the strip
     (state) => handleSplitChanged(win, manager, state),
   )
   tabManager = manager
+  manager.setLinesListener(() => projectBundles.saveNotices.send())
   manager.setClosedListener((closed) => {
     if (currentRecentFileSettings().record) recentlyClosed.push(closed)
   })
@@ -6131,6 +6684,14 @@ function createShellWindow(): void {
     isRevealable: (path) => isRevealablePath(path) || isBesideOpenDocument(path),
     openQuickLook: (path, nav) => showFilePanelQuickLook(path, nav),
     closeQuickLook: () => closeFilePanelQuickLook(),
+    onFileDeleted: (path) => {
+      removeRecentFiles([path])
+      removeStarredFiles([path])
+      if (shellWindow && !shellWindow.isDestroyed()) {
+        shellWindow.webContents.send(HOME_CHANNELS.folderChanged, [dirname(path)])
+      }
+    },
+    withQuickLookModalGuard: (task) => withFilePanelQuickLookModalGuard(task),
   })
   win.on('blur', () => handleShellWindowBlurForQuickLook())
   win.on('minimize', () => closeFilePanelQuickLook({ restoreFocus: false }))
@@ -6195,7 +6756,9 @@ function createShellWindow(): void {
       const manager = ensureTabManager()
       const tabId = manager.openDocsTab(undefined, { newBlank: true, aiContent: content })
       const contents = manager.webContentsForTab(tabId)
-      if (contents) followOpenerProject(contents, { kind: 'window', webContentsId: owner })
+      if (!contents) return
+      driveService?.documents.madeIn(contents, owner)
+      followOpenerProject(contents, { kind: 'window', webContentsId: owner })
     },
     newDocumentDir: (id) => newDocumentFolderFor(id),
     writeNewDocument: (id, fileName, bytes) => writeProjectNewDocument(id, fileName, bytes),
@@ -6226,17 +6789,15 @@ function createShellWindow(): void {
   })
   // When ⌘O opens a file inside a tab, sync the tab title/path (used for de-dup by path) and record it as recent.
   // The first save / save-as fires this too, so applyPendingDir also runs here.
-  setSheetsWorkbookOpenedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+  setSheetsWorkbookOpenedHook((wc, path, how) => {
+    if (how === 'saved') documentSaved(wc, path)
+    else documentShown(wc, path)
   })
   // a .ppt picked inside a slides tab opens as a converted copy, like one from Home
   setSlidesLegacyOpenHook((path) => void openDocumentPath(path))
-  setSlidesOpenedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+  setSlidesOpenedHook((wc, path, how) => {
+    if (how === 'saved') documentSaved(wc, path)
+    else documentShown(wc, path)
     noteDocumentSaved(wc, path, { mayBeOpen: true })
     applyPendingDir(wc.id, path)
   })
@@ -6275,40 +6836,30 @@ function createShellWindow(): void {
   setHwpGosuBuilder(gosuBuilder())
   // docs' save-as / silent first save lands on a new path → sync the tab title too
   setDocsFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     return applyPendingDir(wc.id, path)
   })
   // ⌘O / open-path inside a docs tab: sync the tab title immediately, same
   // contract as the sheets/slides opened hooks (a plain save to the original
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
-    manager.setTabFileFor(wcId, path)
-    detachedSetFileFor(wcId, path)
-    recordRecentFile(path)
+    documentShown({ id: wcId }, path)
     applyPendingDir(wcId, path)
   })
   // markdown untitled first save / Save As lands on a new path
   setMarkdownFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     noteDocumentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   setHtmlFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     noteDocumentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // mind map untitled first save / Save As lands on a new path
   setMindmapFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     noteDocumentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
@@ -6316,23 +6867,17 @@ function createShellWindow(): void {
   setMindmapMakeFromDocumentHook((wc) => makeFromDocument(wc))
   // hwp Save As lands on a new path
   setHwpFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // a book's Save As lands on a new path
   setEpubFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
   })
   // a diagram's first save / Save As lands on a new path (an imported Visio
   // drawing's first save gives the untitled tab its file)
   setDiagramFileSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // draw.io's Help opens the app's own manual at the diagram topic
@@ -6366,11 +6911,18 @@ function createShellWindow(): void {
     manager.setTabTitleFor(wc.id, title)
     detachedSetTitleFor(wc.id, title)
   })
+  setVideoProjectHook((wc, project) => manager.setTabTitleFor(wc.id, project.name))
   setWhiteboardFileSavedHook((wc, path) => {
+    documentSaved(wc, path)
+    applyPendingDir(wc.id, path)
+  })
+  setImageFileSavedHook((wc, path) => documentSaved(wc, path))
+  setImageOpenClipboardHook(openClipboardPicture)
+  setImageOpenNewHook((png) => void manager.openImageTab(null, png))
+  setImageFileShownHook((wc, path) => {
+    driveService?.documents.opened(wc.id, path)
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
-    applyPendingDir(wc.id, path)
   })
   setWhiteboardProvisionalTitleHook((wcId, title) => {
     manager.setTabTitleFor(wcId, title)
@@ -6378,9 +6930,7 @@ function createShellWindow(): void {
   })
   // A redacted copy becomes this tab's document; the source still exists.
   setPdfRedactionSavedHook((wc, path) => {
-    manager.setTabFileFor(wc.id, path)
-    detachedSetFileFor(wc.id, path)
-    recordRecentFile(path)
+    documentSaved(wc, path)
     applyPendingDir(wc.id, path)
   })
   // pdf content-derived auto-rename: the file moved on disk, follow it everywhere
@@ -6394,6 +6944,19 @@ function createShellWindow(): void {
   // markdown "convert & open in Docs" → route the fresh .docx to a docs tab
   setMarkdownDocxExportedHook((path) => {
     openMadeDocument(path)
+  })
+  // the AI mind map card's "make a GenOffice mind map": a new, unsaved map tab
+  // from the card's tree; the map editor has to be on (spec 7.3)
+  setMarkdownOpenMindMapHook(async (wc, tree) => {
+    if (!(await entrances.editorEntrance('mindmap'))) return false
+    if (wc.isDestroyed()) return false
+    revealShellWindow()
+    const tabs = ensureTabManager()
+    const contents = tabs.webContentsForTab(tabs.openMindmapFromOutline(mindMapTreeToOutline(tree)))
+    if (!contents) return false
+    driveService?.documents.madeIn(contents, wc.id)
+    followOpenerProject(contents, { kind: 'window', webContentsId: wc.id })
+    return true
   })
   // markdown → Hangul: the Word editor's converter with the look of a Hangul
   // document, since the bytes the Markdown editor hands over have no Word layout
@@ -6463,7 +7026,12 @@ function createShellWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'))
+    void win.loadFile(join(__dirname, '../renderer/index.html'), {
+      query: {
+        ...(imageEditorOn() ? {} : IMAGE_EDITOR_OFF_QUERY),
+        ...(voiceNotesOn() ? {} : VOICE_NOTES_OFF_QUERY),
+      },
+    })
   }
 }
 
@@ -6501,7 +7069,7 @@ const OPEN_DIALOG_EXTENSIONS = [
   'epub',
   'drawio',
   'dio',
-  // a draw.io picture by its double extension (a plain picture is no document)
+  // a draw.io picture by its double extension
   'drawio.svg',
   'drawio.png',
   'vsdx',
@@ -6509,6 +7077,8 @@ const OPEN_DIALOG_EXTENSIONS = [
   'excalidraw',
   'excalidraw.png',
   'excalidraw.svg',
+  ...(imageEditorOn() ? PICTURE_EXTENSIONS : []),
+  ...(voiceNotesOn() ? ['voicenote'] : []),
 ]
 
 function notifyUnsupportedFile(filePath: string): void {
@@ -6748,7 +7318,7 @@ function routeDocumentPath(filePath: string): boolean {
     else tabManager.openPdfTab(filePath)
     return true
   }
-  if (TEXT_RE.test(filePath)) {
+  if (isTextFile(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findMarkdownTabByPath(filePath)
     if (existing) tabManager.activateTab(existing)
@@ -6827,6 +7397,25 @@ function routeDocumentPath(filePath: string): boolean {
       warn: (message, path) => showAppWarning(message, basename(path)),
     })
   }
+  if (IMAGE_RE.test(filePath) && imageEditorOn()) {
+    const existing = tabManager.findImageTabByPath(filePath)
+    const refusal = existing ? null : imageOpenRefusal(filePath)
+    if (refusal) {
+      showAppWarning(refusal, basename(filePath))
+      return false
+    }
+    recordRecentFile(filePath)
+    if (existing) tabManager.activateTab(existing)
+    else tabManager.openImageTab(filePath)
+    return true
+  }
+  if (VOICE_RE.test(filePath) && voiceNotesOn()) {
+    recordRecentFile(filePath)
+    const existing = tabManager.findVoiceTabByPath(filePath)
+    if (existing) tabManager.activateTab(existing)
+    else tabManager.openVoiceTab({ path: filePath })
+    return true
+  }
   notifyUnsupportedFile(filePath)
   return false
 }
@@ -6894,6 +7483,7 @@ async function openLegacyCopyTab(filePath: string): Promise<void> {
     if (dir) rmSync(dir, { recursive: true, force: true })
     return
   }
+  driveService?.documents.madeOf(opened.contents, [filePath])
   legacyCopyTabs.set(key, opened.tabId)
   opened.contents.once('destroyed', () => {
     if (legacyCopyTabs.get(key) === opened.tabId) legacyCopyTabs.delete(key)
@@ -7153,6 +7743,24 @@ function newDiagramTab(): void {
   }
 }
 
+/** The picture on the clipboard, such as a screenshot, as a new untitled one. False: there is none. */
+function openClipboardPicture(): boolean {
+  if (!imageEditorOn()) return false
+  const picture = clipboard.readImage()
+  if (picture.isEmpty()) return false
+  revealShellWindow()
+  ensureTabManager().openImageTab(null, new Uint8Array(picture.toPNG()))
+  return true
+}
+
+function newVoiceTab(): void {
+  try {
+    bindPendingDir('voice', tabManager?.openVoiceTab())
+  } catch (err) {
+    surfaceNewTabError(err)
+  }
+}
+
 function newWhiteboardTab(): void {
   try {
     bindPendingDir('whiteboard', tabManager?.openWhiteboardTab())
@@ -7225,7 +7833,7 @@ const projectTrackedContents = new Set<number>()
 
 /**
  * The "not on this PC" check for lists that are read often (the context file
- * names of every send, the project screen): a verdict is reused for a short
+ * names of every send, a project's settings): a verdict is reused for a short
  * while instead of starting the detector each time. Reads never use it.
  */
 const projectListCloudOnly = createCachedCloudResolver((paths) => resolveCloudOnly(paths))
@@ -7249,6 +7857,8 @@ function projectFolderServices(): ProjectFolderRuntime {
       resolveCloudOnly: projectListCloudOnly,
       list: projectFileLister,
     }),
+    sharedForAi: (project, asking) => projectBundles.service.sharedForAi(project, asking),
+    workNow: (projectId) => projectWork.now(projectId),
   })
   const chats = new ProjectChatStore({ guide, trash: (path) => shell.trashItem(path) })
   const scopes = new KbRunScopes()
@@ -7263,6 +7873,7 @@ function projectFolderServices(): ProjectFolderRuntime {
     listCloudOnly: projectListCloudOnly,
     listFiles: projectFileLister,
     askDownload: (ask) => askProjectDownload(ask),
+    noteGiven: (owner, paths) => projectWork.noteGiven(owner, paths),
   })
   projectFolderRuntime = { guide, chats, tools, scopes }
   return projectFolderRuntime
@@ -7284,6 +7895,20 @@ const newDocuments = new NewDocumentPlacer({
   },
 })
 
+/** A window shows the document of this file now */
+function documentShown(contents: { readonly id: number }, path: string): void {
+  driveService?.documents.opened(contents.id, path)
+  tabManager?.setTabFileFor(contents.id, path)
+  detachedSetFileFor(contents.id, path)
+  recordRecentFile(path)
+}
+
+/** A window's document was saved to another file than before: Save As, or a first save */
+function documentSaved(contents: { readonly id: number }, path: string): void {
+  driveService?.documents.written(contents.id, path)
+  documentShown(contents, path)
+}
+
 /** The folder an untitled document's save dialog opens in (spec 6); null: the default folder */
 function newDocumentFolderFor(webContentsId: number): Promise<string | null> {
   return newDocuments.saveDialogFolder(webContentsId).catch(() => null)
@@ -7298,12 +7923,8 @@ async function writeProjectNewDocument(
   const written = await newDocuments.writeFor(webContentsId, fileName, bytes)
   // the new file belongs in the next file list right away
   if (written) projectFileLister.invalidate()
+  if (written) void projectBundles.service.documentMade(written, [])
   return written
-}
-
-/** The home renderer's webContents id, when the shell window is up */
-function homeContentsId(): number | null {
-  return shellWindow && !shellWindow.isDestroyed() ? shellWindow.webContents.id : null
 }
 
 /**
@@ -7321,7 +7942,7 @@ function followOpenerProject(
 ): void {
   if (!opener || contents.isDestroyed()) return
   const id = contents.id
-  newDocuments.preset(id, newDocuments.placementOfOpener(opener, homeContentsId()))
+  newDocuments.preset(id, newDocuments.placementOfOpener(opener))
   contents.once('destroyed', () => newDocuments.forget(id))
 }
 
@@ -7339,29 +7960,48 @@ async function projectMessageBox(owner: number, options: MessageBoxOptions): Pro
   return result.response
 }
 
-/** "'<file>' is not on this PC; download it?" over the asking window (spec 5.8) */
-async function askProjectDownload(ask: DownloadAsk): Promise<boolean> {
-  const response = await projectMessageBox(
-    ask.owner,
-    downloadPromptOptions(currentLang(), ask.fileName),
-  )
-  return response === 0
+/**
+ * "'<file>' is not on this PC; download it?" over the asking window (spec 5.8). Work without a
+ * window asks over the app's, and nobody agreed when there is none.
+ */
+async function askProjectDownload({ owner, fileName }: DownloadAsk): Promise<boolean> {
+  const window =
+    typeof owner === 'number'
+      ? owner
+      : shellWindow && !shellWindow.isDestroyed()
+        ? shellWindow.webContents.id
+        : null
+  if (window === null) return false
+  return (await projectMessageBox(window, downloadPromptOptions(currentLang(), fileName))) === 0
 }
 
 const PROJECT_EDITOR_KINDS = new Set<string>(PROJECT_EDITORS.filter((kind) => kind !== 'home'))
 
-/** The AI window behind a webContents: the home renderer, an editor tab, or a detached editor */
+/** The AI window behind a webContents: the home renderer, a project's tab, an editor tab, or a detached editor */
 function projectWindowOf(id: number): ProjectWindow | null {
   if (shellWindow && !shellWindow.isDestroyed() && shellWindow.webContents.id === id) {
     return { kind: 'home' }
   }
-  const doc = tabManager?.describeWebContents(id) ?? detachedDocumentFor(id)
+  const tab = tabManager?.describeWebContents(id)
+  if (tab?.kind === 'project') {
+    return tab.projectId ? { kind: 'project', projectId: tab.projectId } : null
+  }
+  const doc = tab ?? detachedDocumentFor(id)
   if (!doc || !PROJECT_EDITOR_KINDS.has(doc.kind)) return null
   return {
     kind: 'editor',
     editor: doc.kind as Exclude<ProjectEditor, 'home'>,
     docPath: doc.filePath ?? null,
   }
+}
+
+/** `path` is a file of the project whose own tab `contentsId` shows */
+function isFileOfProjectTab(contentsId: number, path: string): boolean {
+  const win = projectWindowOf(contentsId)
+  return (
+    win?.kind === 'project' &&
+    isInProjectFolder(projectFolderServices().guide.projectRoot(win.projectId), path)
+  )
 }
 
 /** Follows a window's close (forget it) and page loads (its listeners are gone) */
@@ -7372,13 +8012,137 @@ function trackProjectContents(contents: WebContents): void {
   contents.once('destroyed', () => {
     projectTrackedContents.delete(id)
     projectFolderIpc?.forget(id)
+    projectWorkspace.forget(id)
+    projectBundles.forget(id)
+    projectWork.forget(id)
+    forgetAiRun(id)
+    projectBundles.aiChanged()
   })
   contents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) projectFolderIpc?.reset(id)
+    if (!details.isMainFrame || details.isSameDocument) return
+    projectFolderIpc?.reset(id)
+    projectWorkspace.reset(id)
+    projectBundles.forget(id)
+    projectWork.forget(id)
+    forgetAiRun(id)
+    projectBundles.aiChanged()
   })
 }
 
+/** one event to one page; false when it is gone */
+function sendToContents(target: number, channel: string, payload: unknown): boolean {
+  const contents = webContents.fromId(target)
+  if (!contents || contents.isDestroyed()) return false
+  contents.send(channel, payload)
+  return true
+}
+
+/**
+ * Projects' own tabs: `open` is the one way to one, from anywhere in the app.
+ * Whoever answers the bundle bridge's `open` tells it that the asking page
+ * listens (`listens`), which lets a waiting view through.
+ */
+const projectWorkspace = createProjectWorkspace({
+  guide: {
+    projectRoot: (id) => projectFolderServices().guide.projectRoot(id),
+    getProject: (id) => projectFolderServices().guide.getProject(id),
+  },
+  openTab: (projectId, title) => {
+    // the request may come from a detached window or while the shell is minimized
+    revealShellWindow()
+    const manager = ensureTabManager()
+    const contents = manager.webContentsForTab(manager.openProjectTab(projectId, title))
+    if (!contents) return null
+    trackProjectContents(contents)
+    return contents.id
+  },
+  tabs: () => (tabManager?.list() ?? []).flatMap((tab) => (tab.projectId ? [tab.projectId] : [])),
+  setTitle: (projectId, title) => tabManager?.setProjectTitle(projectId, title),
+  send: sendToContents,
+})
+
+/** The projects' linked documents: the shared content, aligning, taking back */
+const projectBundles: ProjectBundles = new ProjectBundles({
+  guide: () => projectFolderServices().guide,
+  scopes: () => projectFolderServices().scopes,
+  settingsPath: APP_SETTINGS_PATH,
+  tabs: () => tabManager,
+  files: projectFileLister,
+  resolveCloudOnly: (paths) => resolveCloudOnly(paths),
+  index: () => (ensureFileIndexer() ? fileIndexStore : null),
+  refreshIndex: () => fileIndexer?.refresh(),
+  recentFiles: () => readRecentFiles(),
+  saveFolder: () => defaultSaveDir(),
+  language: () => currentLang(),
+  windowOf: projectWindowOf,
+  // a project's tab is never in a window of its own
+  dialogParent: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow : null),
+  shellPage: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow.webContents : null),
+  openDocument: async (path) => (await openDocumentPathAnswered(path)) === true,
+  openWorkspace: (projectId, view) => projectWorkspace.open(projectId, view),
+  listens: (sender) => projectWorkspace.listens(sender),
+  track: trackProjectContents,
+  send: sendToContents,
+  alignMarksChanged: (path) => projectFolderIpc?.alignMarksChanged(path),
+  letGoOfFile: letGoOfDeckFile,
+  projectShownAnew: (projectId) => projectWork.sharedChanged(projectId),
+  changesConfirmed: (projectId, path) => projectWork.changesConfirmed(projectId, path),
+  documentsRead: (projectId, folder) => projectWork.documentsRead(projectId, folder),
+  aligning: (projectId, path) => projectWork.aligning(projectId, path),
+  aiNotices: () => projectWork.notices,
+  runSheet: (...about) => projectWork.runSheet(...about),
+})
+
+/** The documents a person handed to the AI in a project */
+const projectWork: ShellProjectWork = new ShellProjectWork({
+  settingsPath: APP_SETTINGS_PATH,
+  aiSettingsPath: () => join(app.getPath('userData'), 'ai-settings.json'),
+  readAiSettings: () => readStoredAiSettings(),
+  projects: () => projectFolderServices(),
+  projectIpc: () => projectFolderIpc,
+  bundles: () => projectBundles.service,
+  reviser: () => projectBundles.reviser,
+  index: () => (ensureFileIndexer() ? fileIndexStore : null),
+  refreshIndex: () => fileIndexer?.refresh(),
+  placer: newDocuments,
+  files: projectFileLister,
+  resolveCloudOnly: projectListCloudOnly,
+  cli: () => bundledCliRunner(),
+  docxFromMarkdown: (markdown, signal) => markdownDocxBytes(markdown, signal),
+  documentWritten: (path) => {
+    recordRecentFile(path)
+    fileIndexer?.refresh()
+  },
+  drive: () => driveService,
+  tabs: () => tabManager,
+  shellWindow: () => (shellWindow && !shellWindow.isDestroyed() ? shellWindow : null),
+  revealShell: () => revealShellWindow(),
+  contentsOf: (id) => {
+    const contents = webContents.fromId(id)
+    return contents && !contents.isDestroyed() ? contents : null
+  },
+  windowOf: projectWindowOf,
+  openTab: (projectId) => projectWorkspace.openPage(projectId),
+  track: trackProjectContents,
+  send: sendToContents,
+  quitIsOff: () => resetSheetsShuttingDown(),
+  showChanges: (projectId, path) =>
+    void projectWorkspace.open(projectId, { view: 'changes', path }),
+  noticesChanged: () => projectBundles.saveNotices.update(),
+  language: () => currentLang(),
+})
+
+/** The AI settings a window asks with: a project's own tab may have an AI of its own */
+function aiSettingsAsked(window?: number): AiSettings {
+  const asking = window === undefined ? null : projectWindowOf(window)
+  return asking?.kind === 'project'
+    ? projectWork.talkSettings(asking.projectId)
+    : readStoredAiSettings()
+}
+
 function registerProjectFolderChannels(): void {
+  projectBundles.registerIpc()
+  projectWork.registerIpc()
   projectFolderIpc = registerProjectFolderIpc({
     services: projectFolderServices,
     handle: (channel, handler) =>
@@ -7387,12 +8151,7 @@ function registerProjectFolderChannels(): void {
         return handler(event.sender.id, args)
       }),
     windowOf: projectWindowOf,
-    send: (target, channel, payload) => {
-      const contents = webContents.fromId(target)
-      if (!contents || contents.isDestroyed()) return false
-      contents.send(channel, payload)
-      return true
-    },
+    send: sendToContents,
     dialogs: {
       pickFolder: async (owner, purpose) => {
         const options = folderPickerOptions(currentLang(), purpose)
@@ -7422,19 +8181,27 @@ function registerProjectFolderChannels(): void {
       trackProjectContents(found.webContents)
       return found.webContents.id
     },
-    showHome: () => {
-      revealShellWindow()
-      tabManager?.openHomeTab()
-      const contents = shellWindow?.webContents
-      if (!contents || contents.isDestroyed()) return null
-      trackProjectContents(contents)
-      return contents.id
-    },
+    openProjectTab: (projectId) => projectWorkspace.openPage(projectId),
     // the index walks the listed project folders: follow additions, removals and moves
     projectsChanged: () => {
+      projectBundles.projectsChanged()
       projectFileLister.invalidate()
       fileIndexer?.refresh()
     },
+    projectChanged: (projectId, part) => {
+      if (part === 'settings') void projectWorkspace.refreshTitles(projectId)
+      if (part === 'settings') projectBundles.projectChanged(projectId)
+    },
+    noteRun: (sender, active) => {
+      noteAiRun(sender, active)
+      projectBundles.aiChanged()
+      if (!active) projectWork.runEnded()
+    },
+    firstChatOf: (projectId) => projectWork.firstChat(projectId),
+    projectRemoved: (projectId) => projectWork.projectRemoved(projectId),
+    chatWritten: (sender, ref) => projectWork.chatWritten(sender, ref),
+    chatShown: (window, ref) => projectWork.chatShown(window, ref),
+    alignMarks: (docPath) => projectBundles.service.marksOf(docPath),
     resolveCloudOnly: projectListCloudOnly,
     presetProjectOf: (sender) => newDocuments.presetProjectOf(sender),
   })
@@ -7532,6 +8299,10 @@ function registerHomeIpc(): void {
   const kbRunScopes = new KbRunScopes()
   ipcMain.handle('kb:open-scope', async (event, raw: unknown): Promise<string> => {
     const { group, projectId } = parseKbOpenScope(raw)
+    // a project's tab reads its own folder (with the starred part it names), no other project's
+    if (namesOtherProject(projectWindowOf(event.sender.id), projectId)) {
+      throw new Error(PROJECT_IPC_OTHER_PROJECT)
+    }
     if (projectId === null) return kbRunScopes.open(event.sender.id, group, readStarredGroupMap())
     if (!(await projectFolderServices().tools.isAvailable(projectId))) {
       throw new Error(PROJECT_UNAVAILABLE)
@@ -7550,7 +8321,8 @@ function registerHomeIpc(): void {
       readStarredFiles(),
       readStarredGroupMap,
     )
-    return listKnowledgeFiles(starred)
+    const files = listKnowledgeFiles(starred)
+    return driveService?.knowledge.list(files, event.sender.id) ?? files
   })
 
   ipcMain.handle('kb:search', async (event, raw: unknown): Promise<unknown> => {
@@ -7566,6 +8338,8 @@ function registerHomeIpc(): void {
     const starred = store.pathsIndexedAsOnDisk(readStarredFiles())
     // a group-scoped ask searches its group only: a further filter on the set above, never a wider one
     const inScope = kbRunScopes.narrow(event.sender.id, raw, starred, readStarredGroupMap)
+    // copies of Drive files are not quoted to a free connection
+    const quotable = driveService?.knowledge.searchable(inScope, event.sender.id) ?? inScope
     // a scope that also holds a project searches that folder's AI-visible files too
     const projectId = kbRunScopes.projectOf(event.sender.id, raw)
     const within = projectId ? await projectFolderServices().tools.visibleTest(projectId) : null
@@ -7580,10 +8354,14 @@ function registerHomeIpc(): void {
           snippetText: (h.snippet ?? []).map((part) => part.text).join(''),
         })),
       q,
-      inScope,
+      quotable,
       Math.min(limit, 20),
       within,
       (paths) => store.pathsIndexedAsOnDisk(paths),
+    )
+    driveService?.knowledge.noteRead(
+      event.sender,
+      hits.map((hit) => hit.path),
     )
     return hits
   })
@@ -7604,9 +8382,10 @@ function registerHomeIpc(): void {
     const starredAllowed =
       readStarredFiles().includes(path) &&
       kbRunScopes.narrow(owner, raw, [path], readStarredGroupMap).includes(path)
+    driveService?.knowledge.assertReadable(path, owner)
     // anything else is read only as a file of the run's project: visibility,
     // unsaved changes, size and the "not on this PC" question all apply there
-    return readKnowledgeOrProjectPage(
+    const page = await readKnowledgeOrProjectPage(
       path,
       offset,
       starredAllowed,
@@ -7614,13 +8393,23 @@ function registerHomeIpc(): void {
         ? (target, at) => projectFolderServices().tools.readPath(owner, projectId, target, at)
         : null,
     )
+    driveService?.knowledge.noteRead(event.sender, [path])
+    return page
+  })
+
+  // The question panel begins an empty conversation: what the one before read
+  // from Drive is no longer in what it sends. An editor's tab keeps its mark until
+  // it closes, for the content may be in its document.
+  ipcMain.handle('kb:new-conversation', (event): void => {
+    const kind = projectWindowOf(event.sender.id)?.kind
+    if (kind === 'home' || kind === 'project') driveService?.forgetMaterials(event.sender.id)
   })
 
   ipcMain.handle('kb:create-document', async (event, raw: unknown): Promise<unknown> => {
     const req = parseKbCreateRequest(raw)
-    // a project chosen at home: the new document goes to its folder's top (spec 6)
+    // asked in a project's tab: the new document goes to its folder's top (spec 6)
     const placement = await newDocuments.placementFor(event.sender.id)
-    return createKnowledgeDocument(
+    const made = await createKnowledgeDocument(
       {
         dir: defaultSaveDir,
         uniquePath: uniquePathIn,
@@ -7646,6 +8435,8 @@ function registerHomeIpc(): void {
       },
       req,
     )
+    driveService?.documents.madeByAi(event.sender.id, made.path)
+    return made
   })
 
   ipcMain.handle(
@@ -7665,13 +8456,18 @@ function registerHomeIpc(): void {
         : []
       if (!q || paths.length < 2 || !ensureFileIndexer() || !fileIndexStore) return null
       // what a project's `ignore` lists stays out of the excerpts sent out (spec 5.9)
+      const sendable = withoutDriveCopies(
+        paths,
+        settings,
+        (path) => driveService?.isDriveCopy(path) ?? false,
+      )
       searchReranker ??= new SearchReranker(
         fileIndexStore,
         undefined,
         createRerankIgnoreFilter({ guide: projectFolderServices().guide }),
       )
       // excerpts leave the machine here: only from files indexed as they are on disk
-      return searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(paths), settings)
+      return searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(sendable), settings)
     },
   )
 
@@ -7783,6 +8579,10 @@ function registerHomeIpc(): void {
           name: tm('filterWhiteboard'),
           extensions: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
         },
+        ...(imageEditorOn()
+          ? [{ name: tm('filterImage'), extensions: [...PICTURE_EXTENSIONS] }]
+          : []),
+        ...(voiceNotesOn() ? [{ name: tm('filterVoice'), extensions: ['voicenote'] }] : []),
       ],
       properties: ['openFile', 'multiSelections'],
     })
@@ -7831,6 +8631,16 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.newWhiteboard, (_event, opts?: NewFileOpts) => {
     rememberPendingDir('whiteboard', opts)
     newWhiteboardTab()
+  })
+
+  ipcMain.handle(HOME_CHANNELS.newVoice, (_event, opts?: NewFileOpts) => {
+    if (!voiceNotesOn()) return
+    rememberPendingDir('voice', opts)
+    newVoiceTab()
+  })
+
+  ipcMain.handle(HOME_CHANNELS.pasteImage, () => {
+    if (!openClipboardPicture()) showAppWarning(tm('clipboardNoImage'))
   })
 
   ipcMain.handle(HOME_CHANNELS.newHwp, (_event, opts?: NewFileOpts) => {
@@ -7894,6 +8704,7 @@ function registerHomeIpc(): void {
         return { ok: false, error: err instanceof Error ? err.message : tm('errRenameFailed') }
       }
       afterFileMoved(path, target)
+      projectFileMoved(path, target)
       return { ok: true, path: target }
     },
   )
@@ -7920,6 +8731,7 @@ function registerHomeIpc(): void {
     removeRecentFiles(list)
     // the files were deliberately destroyed — stars must not survive as ghosts
     removeStarredFiles(list)
+    projectWork.filesChanged()
   })
 
   ipcMain.handle(HOME_CHANNELS.openTrash, async () => {
@@ -8286,7 +9098,10 @@ function registerHomeIpc(): void {
       for (const { from, to } of result.moved) {
         const files = dirFiles.get(from)
         if (files) afterFolderMoved(from, to, files)
-        else afterFileMoved(from, to)
+        else {
+          afterFileMoved(from, to)
+          projectFileMoved(from, to)
+        }
       }
       return result
     },
@@ -8359,6 +9174,31 @@ function registerHomeIpc(): void {
     const next = normalizeHwpDefaultFormat(format)
     writeAppSetting(APP_SETTINGS_PATH(), HWP_DEFAULT_FORMAT_KEY, next)
     return next
+  })
+
+  ipcMain.handle(HOME_CHANNELS.getHwpBackupDir, () => readHwpBackupDir(app))
+
+  ipcMain.handle(HOME_CHANNELS.setHwpBackupDir, (_event, dir: unknown) => {
+    const next = normalizeHwpBackupDir(dir)
+    writeAppSetting(APP_SETTINGS_PATH(), HWP_BACKUP_DIR_KEY, next ?? undefined)
+    return next
+  })
+
+  ipcMain.handle(HOME_CHANNELS.pickHwpBackupDir, async (): Promise<string | null> => {
+    const current = readHwpBackupDir(app)
+    const result = await showOpenDialogWithMemory(dialog, shellWindow, {
+      title: tm('dlgPickHwpBackupDir'),
+      defaultPath: current ?? defaultSaveDir(),
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    const picked = result.filePaths[0]
+    if (result.canceled || !picked) return null
+    if (!isUsableSaveDir(picked)) {
+      showErrorDialog(shellWindow, tm('errHwpBackupDirUnusable'), picked)
+      return null
+    }
+    writeAppSetting(APP_SETTINGS_PATH(), HWP_BACKUP_DIR_KEY, picked)
+    return picked
   })
 
   // the slides editor reads the same key for each generation (apps/slides/src/main/ai-default-fonts.ts)
@@ -8446,6 +9286,8 @@ interface MenuIconSet {
   epub: NativeImage
   diagram: NativeImage
   whiteboard: NativeImage
+  image: NativeImage
+  voice: NativeImage
   home: NativeImage
 }
 const MENU_ICON_PATHS: Record<keyof MenuIconSet, readonly [string, string]> = {
@@ -8460,6 +9302,8 @@ const MENU_ICON_PATHS: Record<keyof MenuIconSet, readonly [string, string]> = {
   epub: [menuEpubIcon1x, menuEpubIcon2x],
   diagram: [menuDiagramIcon1x, menuDiagramIcon2x],
   whiteboard: [menuWhiteboardIcon1x, menuWhiteboardIcon2x],
+  image: [menuImageIcon1x, menuImageIcon2x],
+  voice: [menuVoiceIcon1x, menuVoiceIcon2x],
   home: [menuHomeIcon1x, menuHomeIcon2x],
 }
 // Decode each icon on first demand rather than all 24 PNGs when e.g. only the tray icon is read.
@@ -8500,11 +9344,17 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   epub: 'epub',
   diagram: 'diagram',
   whiteboard: 'whiteboard',
+  image: 'image',
+  voice: 'voice',
+  video: 'home',
+  project: 'home',
   help: 'home',
 }
 
 function readHomeKinds(): HomeKindsSettings {
-  return normalizeHomeKinds(readAppSettings(APP_SETTINGS_PATH())[HOME_KINDS_SETTING_KEY])
+  return offeredHomeKinds(
+    normalizeHomeKinds(readAppSettings(APP_SETTINGS_PATH())[HOME_KINDS_SETTING_KEY]),
+  )
 }
 
 /** what each new-document entry is called and opens in the shell's menus */
@@ -8520,6 +9370,7 @@ const NEW_KIND_MENU: Record<
   xmind: { label: 'menuNewMindmap', icon: 'mindmap', open: () => newMindmapTab() },
   drawio: { label: 'menuNewDiagram', icon: 'diagram', open: () => newDiagramTab() },
   whiteboard: { label: 'menuNewWhiteboard', icon: 'whiteboard', open: () => newWhiteboardTab() },
+  voice: { label: 'menuNewVoice', icon: 'voice', open: () => newVoiceTab() },
   hwp: { label: 'menuNewHwp', icon: 'hwp', open: () => newHwpTab() },
   pdf: { label: 'menuNewPdf', icon: 'pdf', open: () => void newPdfTab() },
 }
@@ -8854,6 +9705,8 @@ function persistSplitMemory(manager: TabManager, state: SplitViewState | null): 
       {
         aTabIdPath: tabs.get(state.aTabId)?.filePath,
         bTabIdPath: tabs.get(state.bTabId)?.filePath,
+        aProjectId: tabs.get(state.aTabId)?.projectId,
+        bProjectId: tabs.get(state.bTabId)?.projectId,
         orientation: state.orientation,
         ratio: state.ratio,
         focus: state.focus,
@@ -8903,8 +9756,8 @@ function restoreSplitMemoryOrHome(): void {
 }
 
 /**
- * Reopen the remembered arrangement when its documents are still on disk,
- * else the home screen as always. A remembered
+ * Reopen the remembered arrangement when its documents are still on disk (and
+ * the project beside one still in the list), else the home screen as always. A remembered
  * path that is gone is skipped — one remaining document opens alone, both gone
  * falls back to home. The memory is left untouched: the next split change
  * rewrites it.
@@ -8914,13 +9767,25 @@ function placeSplitMemoryOrHome(): void {
   const memory = readRememberedSplit()
   const aPath = fileOnDisk(memory?.a)
   const bPath = fileOnDisk(memory?.b)
+  const orientation = memory?.orientation ?? 'side'
+  const ratio = memory?.ratio ?? SPLIT_EVEN_RATIO
+  const focus = memory?.focus ?? 'b'
+  const project = memory?.project
+  if (project) {
+    const docTabId = openRememberedTab(aPath)
+    if (projectWorkspace.open(project.id).status === 'ok') {
+      const projectTabId = manager.list().find((tab) => tab.projectId === project.id)?.id
+      if (docTabId !== undefined && projectTabId !== undefined) {
+        const [a, b] = project.pane === 'a' ? [projectTabId, docTabId] : [docTabId, projectTabId]
+        manager.beginSplit(a, b, orientation, ratio, focus)
+      }
+    } else if (docTabId === undefined) manager.openHomeTab()
+    return
+  }
   if (aPath === undefined && bPath === undefined) {
     manager.openHomeTab()
     return
   }
-  const orientation = memory?.orientation ?? 'side'
-  const ratio = memory?.ratio ?? SPLIT_EVEN_RATIO
-  const focus = memory?.focus ?? 'b'
   // both panes held the same file: one tab, duplicated for the second pane
   if (aPath !== undefined && bPath !== undefined && canonicalPath(aPath) === canonicalPath(bPath)) {
     const aTabId = openRememberedTab(aPath)
@@ -9018,6 +9883,14 @@ function activeDiagramTarget() {
 
 function activeWhiteboardTarget() {
   return activeEditorTarget('whiteboard', () => tabManager?.activeWhiteboardTab())
+}
+
+function activeImageTarget() {
+  return activeEditorTarget('image', () => tabManager?.activeImageTab())
+}
+
+function activeVoiceTarget() {
+  return activeEditorTarget('voice', () => tabManager?.activeVoiceTab())
 }
 
 /** the document a kind's File menu acts on, for the provenance entries (spec 8.2, 9) */
@@ -9124,7 +9997,10 @@ const recentlyClosed = createRecentlyClosedTracker()
 function duplicateFile(path: string): Promise<string | undefined> {
   return duplicateDocumentFile(path, {
     copySuffix: tm('copySuffix'),
-    recordRecentFile,
+    recordRecentFile: (target) => {
+      driveService?.documents.copied([path], target)
+      recordRecentFile(target)
+    },
     onError: (error) => showErrorDialog(shellWindow, tm('errDuplicateFailed'), error),
   })
 }
@@ -9319,8 +10195,8 @@ function registerTabsIpc(): void {
       tm,
       actions: tabMenuActions(),
     })
-    // in-app split entries: document tabs only, right after the window actions
-    if (tabManager.canDetachTab(id) && tab.kind !== 'help') {
+    // in-app split entries: document and project tabs, right after the window actions
+    if (tabManager.canSplitTab(id)) {
       const applySplitMenu = (dropped: SplitOrientation): void => {
         if (!tabManager) return
         const intent = decideSplitDrop({
@@ -9361,6 +10237,7 @@ function registerTabsIpc(): void {
     if (!tabManager || !shellWindow) return
     const menu = Menu.buildFromTemplate([
       ...newDocumentMenuItems({ icons: true, section: true }),
+      ...videoPreviewMenuItems(),
       { label: tm('menuOpen'), click: () => void openFileViaDialog() },
     ])
     menu.popup({
@@ -9384,7 +10261,8 @@ async function openFileViaDialog(): Promise<void> {
   if (!result.canceled) void requestOpenPaths(result.filePaths)
 }
 
-function buildHomeMenu(): void {
+/** Home's menu; a project's tab has the same one, with a Close that closes the tab */
+function buildHomeMenu(closes: 'window' | 'tab' = 'window'): void {
   const isMac = process.platform === 'darwin'
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [macAppMenuTemplate(appMenuLabels(currentLang()))] : []),
@@ -9399,7 +10277,13 @@ function buildHomeMenu(): void {
           click: () => void openFileViaDialog(),
         },
         { type: 'separator' },
-        { role: 'close', label: tm('menuClose') },
+        closes === 'tab'
+          ? {
+              label: tm('menuClose'),
+              accelerator: 'CmdOrCtrl+W',
+              click: () => closeFocusedEditor(),
+            }
+          : { role: 'close', label: tm('menuClose') },
       ],
     },
     viewMenuTemplate(),
@@ -10071,6 +10955,102 @@ function buildDiagramMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
+// ---- video editor (there once the person added it in Settings, decision 0254) ----
+
+/** the "+" menu's entries of the video editor, or none while it is not added */
+function videoPreviewMenuItems(): MenuItemConstructorOptions[] {
+  if (!videoKitDir()) {
+    // added for an earlier version: where to get this version's
+    if (videoAddon().state().kind !== 'outdated') return []
+    return [
+      { label: tv('menuUpdate'), click: () => openHomeSettings({ section: 'editorChoice' }) },
+      { type: 'separator' },
+    ]
+  }
+  return [
+    { label: tv('untitled'), click: () => void tabManager?.openVideoTab() },
+    { label: tv('menuOpenProject'), click: () => void openVideoProject() },
+    { type: 'separator' },
+  ]
+}
+
+async function openVideoProject(): Promise<void> {
+  if (!shellWindow) return
+  const picked = await dialog.showOpenDialog(shellWindow, {
+    defaultPath: videoLibraryDir(),
+    properties: ['openDirectory'],
+  })
+  if (!picked.canceled && picked.filePaths[0]) tabManager?.openVideoTab(picked.filePaths[0])
+}
+
+async function removeSpeechModel(): Promise<void> {
+  if (shellWindow) await askToRemoveModel(shellWindow)
+}
+
+/** File › "Lower music under speech" on the video tab in front (video-main.ts dipVideoMusic) */
+async function dipActiveVideoMusic(): Promise<void> {
+  const tab = tabManager?.activeVideoTab()
+  if (tab) await dipVideoMusic(tab.webContents).catch((error) => console.warn('[video]', error))
+}
+
+function exportActiveVideo(): void {
+  const tab = tabManager?.activeVideoTab()
+  if (tab) requestVideoExport(tab.webContents)
+}
+
+function buildVideoMenu(): void {
+  const labels = appMenuLabels(currentLang())
+  // undo, redo and the editing keys are the page's own; registering them here would run them twice
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [macAppMenuTemplate(labels)] : []),
+    {
+      label: tm('menuFile'),
+      submenu: [
+        ...videoPreviewMenuItems(),
+        { label: tv('menuExport'), click: () => exportActiveVideo() },
+        ...(canHearSpeech()
+          ? [
+              { label: tv('musicDip'), click: () => void dipActiveVideoMusic() },
+              { label: tv('speechRemove'), click: () => void removeSpeechModel() },
+            ]
+          : []),
+        { type: 'separator' },
+        {
+          label: tm('backToHome'),
+          accelerator: 'Shift+CmdOrCtrl+H',
+          click: () => tabManager?.openHomeTab(),
+        },
+        {
+          label: tm('menuClose'),
+          accelerator: 'CmdOrCtrl+W',
+          click: () => closeFocusedEditor(),
+        },
+      ],
+    },
+    {
+      label: labels.view,
+      submenu: [{ role: 'togglefullscreen', label: labels.fullscreen }],
+    },
+    windowMenuTemplate(process.platform, labels),
+    { role: 'help', label: tm('menuHelp'), submenu: [aboutMenuItem(labels)] },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// a scripted run opens, exports and checks without the native dialogs
+if (!app.isPackaged && videoKitDir()) {
+  ;(globalThis as Record<string, unknown>).__ieumVideoPreview = {
+    open: (path?: string) => tabManager?.openVideoTab(path),
+    project: () => {
+      const tab = tabManager?.activeVideoTab()
+      return tab ? videoProjectOf(tab.webContents) : null
+    },
+    export: exportVideo,
+    cancel: cancelVideoExport,
+    refused: videoRefusedRequests,
+  }
+}
+
 function buildWhiteboardMenu(): void {
   const isMac = process.platform === 'darwin'
   const labels = appMenuLabels(currentLang())
@@ -10196,6 +11176,194 @@ function buildWhiteboardMenu(): void {
         { type: 'separator' },
         ...helpCheckUpdatesItems(appMenuLabels(currentLang())),
         aboutMenuItem(appMenuLabels(currentLang())),
+      ],
+    },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// ---- image menu (image-main has no menu of its own; the shell owns image tabs) ----
+
+function buildImageMenu(): void {
+  const isMac = process.platform === 'darwin'
+  const labels = appMenuLabels(currentLang())
+  const toImage = (command: ImageMenuCommand) => () => {
+    const tab = activeImageTarget()
+    if (tab) imageSendMenuCommand(tab.webContents, command)
+  }
+  const save = (mode: 'save' | 'save-as') => () => {
+    const tab = activeImageTarget()
+    if (tab) void imageTriggerSave(tab.webContents, mode)
+  }
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac ? [macAppMenuTemplate(labels)] : []),
+    {
+      label: tm('menuFile'),
+      submenu: [
+        {
+          label: tm('menuOpen'),
+          accelerator: 'CmdOrCtrl+O',
+          click: () => void openFileViaDialog(),
+        },
+        { type: 'separator' },
+        {
+          label: tm('backToHome'),
+          accelerator: 'Shift+CmdOrCtrl+H',
+          click: () => tabManager?.openHomeTab(),
+        },
+        { type: 'separator' },
+        { label: tm('menuSave'), accelerator: 'CmdOrCtrl+S', click: save('save') },
+        { label: tm('menuSaveAs'), accelerator: 'CmdOrCtrl+Shift+S', click: save('save-as') },
+        { type: 'separator' },
+        { label: tm('menuPrint'), accelerator: 'CmdOrCtrl+P', click: toImage('print') },
+        { type: 'separator' },
+        { label: tm('menuClose'), accelerator: 'CmdOrCtrl+W', click: () => closeFocusedEditor() },
+      ],
+    },
+    {
+      label: labels.edit,
+      submenu: [
+        {
+          label: labels.undo,
+          accelerator: 'CmdOrCtrl+Z',
+          registerAccelerator: false,
+          click: toImage('undo'),
+        },
+        {
+          label: labels.redo,
+          accelerator: isMac ? 'Shift+Cmd+Z' : 'Ctrl+Y',
+          registerAccelerator: false,
+          click: toImage('redo'),
+        },
+        { type: 'separator' },
+        {
+          label: labels.copy,
+          accelerator: 'CmdOrCtrl+C',
+          registerAccelerator: false,
+          click: toImage('copy'),
+        },
+      ],
+    },
+    {
+      label: labels.view,
+      submenu: [
+        {
+          label: labels.zoomIn,
+          accelerator: 'CmdOrCtrl+=',
+          registerAccelerator: false,
+          click: toImage('zoom-in'),
+        },
+        {
+          label: labels.zoomOut,
+          accelerator: 'CmdOrCtrl+-',
+          registerAccelerator: false,
+          click: toImage('zoom-out'),
+        },
+        { label: tm('menuZoomFit'), click: toImage('zoom-fit') },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: labels.fullscreen },
+      ],
+    },
+    windowMenuTemplate(process.platform, labels),
+    {
+      role: 'help',
+      label: tm('menuHelp'),
+      submenu: [
+        { label: tm('thirdPartyNotices'), click: () => void openThirdPartyNotices() },
+        { type: 'separator' },
+        ...helpCheckUpdatesItems(labels),
+        aboutMenuItem(labels),
+      ],
+    },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// ---- voice note menu (voice-main has no menu of its own; the shell owns its tabs) ----
+
+function buildVoiceMenu(): void {
+  const isMac = process.platform === 'darwin'
+  const labels = appMenuLabels(currentLang())
+  const toNote = (command: VoiceMenuCommand) => () => {
+    const tab = activeVoiceTarget()
+    if (tab) voiceSendMenuCommand(tab.webContents, command)
+  }
+  const save = (mode: SaveMode) => () => {
+    const tab = activeVoiceTarget()
+    if (tab) void voiceTriggerSave(tab.webContents, mode)
+  }
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac ? [macAppMenuTemplate(labels)] : []),
+    {
+      label: tm('menuFile'),
+      submenu: [
+        {
+          label: tm('menuSectionNew'),
+          accelerator: 'CmdOrCtrl+N',
+          click: () => newVoiceTab(),
+        },
+        {
+          label: tm('menuOpen'),
+          accelerator: 'CmdOrCtrl+O',
+          click: () => void openFileViaDialog(),
+        },
+        { type: 'separator' },
+        {
+          label: tm('backToHome'),
+          accelerator: 'Shift+CmdOrCtrl+H',
+          click: () => tabManager?.openHomeTab(),
+        },
+        { type: 'separator' },
+        { label: tm('menuSave'), accelerator: 'CmdOrCtrl+S', click: save('save') },
+        { label: tm('menuSaveAs'), accelerator: 'CmdOrCtrl+Shift+S', click: save('save-as') },
+        { type: 'separator' },
+        { label: tm('menuClose'), accelerator: 'CmdOrCtrl+W', click: () => closeFocusedEditor() },
+      ],
+    },
+    {
+      label: labels.edit,
+      submenu: [
+        {
+          label: labels.undo,
+          accelerator: 'CmdOrCtrl+Z',
+          registerAccelerator: false,
+          click: toNote('undo'),
+        },
+        {
+          label: labels.redo,
+          accelerator: isMac ? 'Shift+Cmd+Z' : 'Ctrl+Y',
+          registerAccelerator: false,
+          click: toNote('redo'),
+        },
+        { type: 'separator' },
+        { role: 'cut', label: labels.cut },
+        { role: 'copy', label: labels.copy },
+        { role: 'paste', label: labels.paste },
+        { role: 'delete', label: labels.delete },
+        { type: 'separator' },
+        { role: 'selectAll', label: labels.selectAll },
+        { type: 'separator' },
+        {
+          label: tm('menuFind'),
+          accelerator: 'CmdOrCtrl+F',
+          registerAccelerator: false,
+          click: toNote('find'),
+        },
+      ],
+    },
+    {
+      label: labels.view,
+      submenu: [{ role: 'togglefullscreen', label: labels.fullscreen }],
+    },
+    windowMenuTemplate(process.platform, labels),
+    {
+      role: 'help',
+      label: tm('menuHelp'),
+      submenu: [
+        { label: tm('thirdPartyNotices'), click: () => void openThirdPartyNotices() },
+        { type: 'separator' },
+        ...helpCheckUpdatesItems(labels),
+        aboutMenuItem(labels),
       ],
     },
   ]
@@ -10429,6 +11597,7 @@ async function savePdfAsPick(tab = activePdfTarget()): Promise<(() => Promise<vo
       })
       return
     }
+    driveService?.documents.written(tab.webContents.id, target)
     openMadeDocument(target)
   } catch (err) {
     console.error('[shell] pdf save as failed:', err)
@@ -10534,38 +11703,38 @@ async function exportPdfAsDocxLocal(preset?: PdfExportPreset): Promise<void> {
     // user should proofread machine-read text), never the image-export notice
     const ocrPages = result.pageResults.filter((r) => r.status === 'ocr').map((r) => r.page)
     const imagePages = result.pageResults
-      .filter((r) => r.status !== 'ok' && r.status !== 'ocr')
+      .filter((r) => r.status !== 'ok' && r.status !== 'ocr' && r.status !== 'lost')
       .map((r) => r.page)
+    let notice: PageNotice | null = null
     if (result.scannedDocument) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalScannedMsg'),
         detail: tm('pdfDocxLocalScannedDetail'),
-      })
+      }
     } else if (imagePages.length > 0 && ocrPages.length > 0) {
       // mixed documents surface BOTH facts in one dialog: which pages shipped
       // as images and which carry machine-read text the user should proofread
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalDegradedMsg'),
         detail:
           tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }) +
           '\n\n' +
           tm('pdfDocxLocalOcrDetail', { pages: ocrPages.join(', ') }),
-      })
+      }
     } else if (imagePages.length > 0) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalDegradedMsg'),
         detail: tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }),
-      })
+      }
     } else if (ocrPages.length > 0) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalOcrMsg'),
         detail: tm('pdfDocxLocalOcrDetail', { pages: ocrPages.join(', ') }),
-      })
+      }
     }
+    notice = withLostPages(notice, result.pageResults, tm)
+    if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
+    driveService?.documents.written(tab.webContents.id, picked.filePath)
     openMadeDocument(picked.filePath)
   } catch (err) {
     if (host && !host.isDestroyed()) {
@@ -10678,20 +11847,24 @@ async function exportPdfAsPptxLocal(preset?: PdfExportPreset): Promise<void> {
 
     // degrade transparency (same split as the Word export): whole scan vs
     // individual image-fallback pages
-    const imagePages = result.pageResults.filter((r) => r.status !== 'ok').map((r) => r.page)
+    const imagePages = result.pageResults
+      .filter((r) => r.status !== 'ok' && r.status !== 'lost')
+      .map((r) => r.page)
+    let notice: PageNotice | null = null
     if (result.scannedDocument) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalScannedMsg'),
         detail: tm('pdfPptxLocalScannedDetail'),
-      })
+      }
     } else if (imagePages.length > 0) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalDegradedMsg'),
         detail: tm('pdfDocxLocalDegradedDetail', { pages: imagePages.join(', ') }),
-      })
+      }
     }
+    notice = withLostPages(notice, result.pageResults, tm)
+    if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
+    driveService?.documents.written(tab.webContents.id, picked.filePath)
     openMadeDocument(picked.filePath)
   } catch (err) {
     if (host && !host.isDestroyed()) {
@@ -10798,20 +11971,24 @@ async function exportPdfAsXlsxLocal(preset?: PdfExportPreset): Promise<void> {
 
     // degrade transparency: pages that could not become cells got a notice
     // row on their worksheet instead of an image (a spreadsheet has none)
-    const noticePages = result.pageResults.filter((r) => r.status !== 'ok').map((r) => r.page)
+    const noticePages = result.pageResults
+      .filter((r) => r.status !== 'ok' && r.status !== 'lost')
+      .map((r) => r.page)
+    let notice: PageNotice | null = null
     if (result.scannedDocument) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfDocxLocalScannedMsg'),
         detail: tm('pdfXlsxLocalScannedDetail'),
-      })
+      }
     } else if (noticePages.length > 0) {
-      await dialog.showMessageBox(host, {
-        type: 'info',
+      notice = {
         message: tm('pdfXlsxLocalSkippedMsg'),
         detail: tm('pdfXlsxLocalSkippedDetail', { pages: noticePages.join(', ') }),
-      })
+      }
     }
+    notice = withLostPages(notice, result.pageResults, tm)
+    if (notice) await dialog.showMessageBox(host, { type: 'info', ...notice })
+    driveService?.documents.written(tab.webContents.id, picked.filePath)
     openMadeDocument(picked.filePath)
   } catch (err) {
     if (host && !host.isDestroyed()) {
@@ -10893,10 +12070,12 @@ const markdownImportDeps: MarkdownImportDeps = {
       ...(typeof reason === 'string' ? { reason } : {}),
     }
   },
-  openCopy: (path, title) => {
+  openCopy: (path, title, source) => {
     if (!tabManager) return null
     const tabId = tabManager.openHwpTab(path, { untitledCopy: { title } })
-    return tabManager.webContentsForTab(tabId) ?? null
+    const contents = tabManager.webContentsForTab(tabId) ?? null
+    if (contents) driveService?.documents.madeOf(contents, [source])
+    return contents
   },
   queueHandoff: (contents, handoff) => queueSkillHandoffFor(contents, handoff),
   newId: () => randomUUID(),
@@ -10919,6 +12098,7 @@ function openPdfCopyAsHwp(pdfPath: string): void {
     throw err
   }
   const contents = tabManager.webContentsForTab(tabId)
+  if (contents) driveService?.documents.madeOf(contents, [pdfPath])
   if (contents) contents.once('destroyed', () => rmSync(dir, { recursive: true, force: true }))
   else rmSync(dir, { recursive: true, force: true })
 }
@@ -11033,6 +12213,9 @@ function openLaunchPaths(paths: readonly string[]): void {
   })
 }
 
+// Pages ask for the microphone only in a session that says they may (spec 12 of voice notes).
+refuseMicrophoneEverywhere(app)
+
 // On macOS a file opened from Finder is not in argv; it arrives via the open-file event (before ready).
 // If another instance already holds the lock, this process exits, and the path must ride along in
 // the lock request's additionalData to the surviving instance — so the lock request is deferred
@@ -11049,7 +12232,27 @@ app.on('open-file', (event, filePath) => {
   else openLaunchPaths([filePath])
 })
 
+// Document links from web pages (web-open.ts): an event on macOS, an argument elsewhere
+const webOpen = createWebOpen({
+  lang: () => currentLang(),
+  window: () => shellWindow,
+  reveal: revealShellWindow,
+  save: async (name, bytes) => {
+    const path = await writeInDefaultSaveFolder(name, bytes)
+    await markFromWeb(path)
+    return path
+  },
+  openPaths: openLaunchPaths,
+})
+listenForWebOpenLinks(webOpen)
+if (launchLink) webOpen.receive(launchLink)
+
 app.on('second-instance', (_event, argv, _cwd, additionalData) => {
+  const link = argv.find(isWebOpenLink)
+  if (link) {
+    webOpen.receive(link)
+    return
+  }
   const paths = collectLaunchPaths(argv, additionalData)
   revealShellWindow()
   if (launchListGate.blocking()) deferredLaunchPaths.push(...paths)
@@ -11087,12 +12290,14 @@ const editorChoice = registerEditorChoiceIpc({
   aiOffRefusal: () => aiOffRefusalText(currentLang()),
 })
 editorChoiceService = editorChoice
+registerVideoAddonIpc(() => (shellWindow && !shellWindow.isDestroyed() ? shellWindow : null))
 // AI off closes the agent window and ends running logins; back on, the held-back checks run
 // once (spec 8.5)
 watchAiFeatures({
   choice: editorChoice,
   turnedOff: () => {
     closeAgentWindow()
+    projectWork.aiOff()
     stopAiBackgroundWork()
   },
   turnedOn: resumeAiBackgroundWork,
@@ -11267,6 +12472,7 @@ const templateTabs = createTemplateTabs({
   // a skill template's copy follows the project of the panel that asked (spec 6)
   copyOpenedFor: (contents, openerId) =>
     followOpenerProject(contents, { kind: 'window', webContentsId: openerId }),
+  previewOpenedFor: (contents, ownerId) => driveService?.documents.copyOf(contents, ownerId),
   // "Open a new document from the template" in a document with content: the
   // asking tab's file goes along only when it is saved without unsaved changes
   // (docs/security.md "저장하지 않은 파일은 읽지 않는다")
@@ -11411,8 +12617,10 @@ app.whenReady().then(async () => {
     // the diagram tab's own partition gets the same root from the editor (diagram-session.ts)
     diagram: join(DIAGRAM_OUT, 'renderer'),
     whiteboard: join(WHITEBOARD_OUT, 'renderer'),
-    // the manual shares the shell's own renderer bundle (help mode)
+    image: join(IMAGE_OUT, 'renderer'),
+    // the manual and a project's tab share the shell's own renderer bundle (help and project mode)
     help: join(__dirname, '../renderer'),
+    project: join(__dirname, '../renderer'),
   })
   // the open books' pictures, styles and fonts (only entries of a book a tab has open)
   registerEpubAssetProtocol()
@@ -11529,9 +12737,16 @@ app.whenReady().then(async () => {
         (open) => resolve(open).toLowerCase() === resolve(path).toLowerCase(),
       ),
     parse: (path) => parseFileToText(path),
-    freeAi: () => freeAiInUse(readStoredAiSettings()),
+    freeAi: (window) => freeAiInUse(aiSettingsAsked(window)),
+    solarFreeTrains: (window) => {
+      const settings = aiSettingsAsked(window)
+      return settings.provider === FREE_PARTNER_ID && solarFreeTrains(settings)
+    },
     documentOf: (id) =>
       (tabManager?.describeWebContents(id) ?? detachedDocumentFor(id))?.filePath ?? null,
+    madeFromDrive: (path) => projectWork.isFromDrive(path),
+    markFile: (path) => projectWork.markFromDrive(path),
+    taskHoldsDrive: (taskId) => projectWork.taskHoldsDrive(taskId),
   })
   webdavService = registerWebDavIpc({
     userData: () => app.getPath('userData'),
@@ -11563,6 +12778,9 @@ app.whenReady().then(async () => {
   // documents it already knows, and the shell hands back the paths it ticked.
   // One window at a time, over the window that asked. The same list, built for
   // the asking editor, answers the AI panel's `@` list.
+  ipcMain.handle(DOC_READ_CHANNEL, (event, path: unknown, offset: unknown) =>
+    readDocument(event.sender.id, path, offset),
+  )
   createDocPicker({
     askerFor: (wcId) =>
       resolveDocAsker(wcId, {
@@ -11680,12 +12898,13 @@ app.whenReady().then(async () => {
   configurePdfToolsWindow({
     parentWindow: () => shellWindow,
     lang: () => currentLang(),
+    pageNotes: (format, value) => pageNotes(format, value, tm),
     theme: () => currentTheme(),
     openResult: (path) => {
       revealShellWindow()
       // a text tab already on this path shows the old file: read it again, as a
       // PDF tab is (the tools never write over a file with unsaved changes)
-      const textTab = TEXT_RE.test(path) ? tabManager?.findMarkdownTabByPath(path) : undefined
+      const textTab = isTextFile(path) ? tabManager?.findMarkdownTabByPath(path) : undefined
       if (tabManager && textTab) {
         tabManager.reloadTab(textTab)
         tabManager.activateTab(textTab)
@@ -11722,17 +12941,20 @@ app.whenReady().then(async () => {
         return null
       }
     },
+    recordingEntry: () => recordingTrayEntry(),
     readSettings: () => normalizeQuickLookSettings(readAppSettings(APP_SETTINGS_PATH()).quickLook),
     writeSettings: (next) => writeAppSetting(APP_SETTINGS_PATH(), 'quickLook', next),
     openInEditor: (filePath) => {
       revealShellWindow()
       openDocumentPath(filePath)
     },
+    mayPreview: isFileOfProjectTab,
     showShellWindow: () => {
       revealShellWindow()
     },
     quitApp: () => {
-      stopQuickLookRuntime()
+      // the icon is the way back to a window that a recording only hid
+      if (!voiceIsBusy() && projectWork.remaining() === 0) stopQuickLookRuntime()
       app.quit()
     },
     filePanelLayout: () => {
@@ -11745,6 +12967,7 @@ app.whenReady().then(async () => {
     },
     onFilePanelStateChanged: (state) => notifyFilePanelQuickLookChanged(state),
     onFilePanelStep: (delta) => notifyFilePanelQuickLookStep(delta),
+    onFilePanelDelete: (path) => notifyFilePanelQuickLookDelete(path),
   })
   // The generate window ("make a new document from these files"): Home's entry
   // points open it; "make" opens a new untitled tab with the request queued
@@ -11754,13 +12977,14 @@ app.whenReady().then(async () => {
     parentWindow: () => shellWindow,
     lang: () => currentLang(),
     theme: () => currentTheme(),
+    mayOpenFrom: isFileOfProjectTab,
     // the new tab follows the project of the window the create window was opened from (spec 6)
     openTargetTab: (handoff, opener) => {
       revealShellWindow()
       const manager = ensureTabManager()
       const contents = manager.webContentsForTab(manager.openGenerateTargetTab(handoff))
       if (contents) {
-        driveService?.trackMaterials(
+        driveService?.documents.madeOf(
           contents,
           handoff.materials.map((material) => material.path),
         )
@@ -11782,7 +13006,7 @@ app.whenReady().then(async () => {
       const manager = ensureTabManager()
       const contents = manager.webContentsForTab(manager.openConversionResult(doc))
       if (contents) {
-        driveService?.trackMaterials(contents, doc.sources)
+        driveService?.documents.madeOf(contents, doc.sources)
         followOpenerProject(contents, opener)
       }
     },
@@ -11833,6 +13057,8 @@ app.whenReady().then(async () => {
     menuKind: () => linkMenuKind(),
     applyMenu: (kind) => applyMenuFor(kind),
   })
+  projectBundles.start()
+  projectWork.start()
   configureMcpRuntime({
     version: app.getVersion(),
     defaultSaveDir: () => defaultSaveDir(),
@@ -11886,6 +13112,7 @@ app.whenReady().then(async () => {
           if (!ok) throw new Error('whiteboard save failed')
         },
       },
+      voice: { read: voiceReadText },
     }),
     // the headless create_*/read_* tools delegate to the bundled genoffice CLI
     // (the same engines, no second implementation); it runs on the app's own
@@ -12028,6 +13255,47 @@ app.whenReady().then(async () => {
   installPointerSize(app)
   installTabShortcuts()
   createShellWindow()
+  if (voiceNotesOn()) {
+    installVoiceShell({
+      window: () => shellWindow,
+      reveal: revealShellWindow,
+      manager: () => tabManager,
+      fileSaved: (contents, path) => {
+        documentSaved(contents, path)
+        pendingDirByWc.delete(contents.id)
+      },
+      titleChanged: (contents, title) => {
+        tabManager?.setTabTitleFor(contents.id, title)
+        detachedSetTitleFor(contents.id, title)
+      },
+      folderFor: (contents) => {
+        const dir = pendingDirByWc.get(contents.id)?.dir
+        return dir && existsSync(dir) ? dir : null
+      },
+      // the same converter and look as the Markdown editor's HWP export
+      hwp: {
+        convert: (docx, format) => hwpCopy.convert(docx, format, 'hangul'),
+        confirm: (window, losses) =>
+          hwpCopy.confirm(window, losses as Parameters<typeof hwpCopy.confirm>[1]),
+      },
+      isOpen: isDocumentOpen,
+      openDocument: (path) => void openMadeDocument(path),
+      writeNewDocument: async (contents, fileName, bytes) => {
+        const path =
+          (await writeProjectNewDocument(contents.id, fileName, bytes)) ??
+          (await writeInDefaultSaveFolder(fileName, bytes))
+        driveService?.documents.madeByAi(contents.id, path)
+        return path
+      },
+      trayIcon: () => {
+        try {
+          return menuIcons().home
+        } catch {
+          return null
+        }
+      },
+    })
+  }
   // deferred to ready: labels need currentLang(), which reads app.getLocale()
   installBackToHomeItems()
   installDocumentLinkMenuItems()
@@ -12056,7 +13324,9 @@ app.whenReady().then(async () => {
     },
     documentOf: (wc) => {
       const doc = tabManager?.describeWebContents(wc.id) ?? detachedDocumentFor(wc.id)
-      return doc && doc.kind !== 'home' && doc.kind !== 'help' ? doc : null
+      return doc && doc.kind !== 'home' && doc.kind !== 'help' && doc.kind !== 'project'
+        ? doc
+        : null
     },
     parentWindow: (wc) => detachedWindowForWebContents(wc.id) ?? shellWindow,
     closeDocument: (wc) => {
@@ -12076,11 +13346,12 @@ app.whenReady().then(async () => {
       return crashedUntitledCopy({ ...doc, ...(id ? { id } : {}) }, wc)
     },
     reopenUntitled: (doc, copy) => {
-      if (doc.kind === 'home' || doc.kind === 'help') return
+      const { kind } = doc as { kind: TabKind }
+      if (!isDocumentTabKind(kind)) return
       revealShellWindow()
       reopenUntitledCopy(
         ensureTabManager(),
-        doc.kind as DocumentTabKind,
+        kind,
         doc.title,
         copy as RecoveryUntitledIdentity,
         restoredTabDeps,
@@ -12130,7 +13401,11 @@ app.whenReady().then(async () => {
     openLaunchPaths,
     restoreSplitMemoryOrHome,
     afterSheetsOpen: restoredTabDeps.afterSheetsOpen,
-    sessionChanged: noteLiveSession,
+    sessionChanged: () => {
+      noteLiveSession()
+      // the record names a restored project by its id only
+      void projectWorkspace.refreshTitles()
+    },
     reopenedByInstaller: reopenedByInstaller(),
     // restored tabs of turned-off editors ask before the strip is rebuilt (spec 7.5)
     askRestore: (tabs, { fromList }) =>
@@ -12142,8 +13417,10 @@ app.whenReady().then(async () => {
       const paths = deferredLaunchPaths
       deferredLaunchPaths = []
       if (paths.length > 0) openLaunchPaths(paths)
+      webOpen.start()
     },
   })
+  if (!launchListGate.blocking()) webOpen.start()
   // macOS and Linux announce a shutdown here (Windows through the window session-end)
   // (the typings omit the event; preventDefault asks the OS to wait for the copies)
   const onShutdown = (event?: { preventDefault?: () => void }): void => {
@@ -12171,6 +13448,7 @@ app.whenReady().then(async () => {
   )
 
   app.on('activate', () => {
+    windowsComeBack()
     if (BrowserWindow.getAllWindows().length === 0) createShellWindow()
   })
 })
@@ -12179,14 +13457,16 @@ app.on('window-all-closed', () => {
   // A headless export destroys its hidden window between documents; only
   // runHeadlessExportEntry decides when that run is over.
   if (headlessArgv.kind !== 'none' || renderPagesArgv.kind !== 'none') return
-  if (shouldKeepQuickLookInTray()) return
+  if (recordingHoldsApp() || shouldKeepQuickLookInTray()) return
   if (process.platform !== 'darwin') app.quit()
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  if (workHoldsQuit()) return event.preventDefault()
+  if (recordingHoldsQuit()) return event.preventDefault()
   // "Restart & Install": the tabs as they are now come back after the update,
   // whatever the closing windows report on the way out
-  if (updateRestartRequested()) holdSessionTabsForUpdateRestart()
+  if (updateRestartBegins()) holdSessionTabsForUpdateRestart()
   // No close prompt may fall through to "Save" during shutdown, and from here
   // on no editor clean-up may delete a recovery copy (a vetoed close resets both)
   appQuitting = true
@@ -12201,7 +13481,8 @@ app.on('before-quit', () => {
 })
 
 // after every window has closed, so the shell window's own 'closed' republish cannot revive the file
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
+  if (voiceHoldsEnd()) return event.preventDefault()
   // the quit path completed: the next launch is a normal one (a no-op in a
   // second instance or a headless export, which never started a record),
   // unless it is the restart into an update, which brings the tabs back.
@@ -12222,6 +13503,8 @@ function releaseAppResources(): void {
     // the settings file is not writable now; the list order is only a convenience
   }
   fileIndexer?.stop()
+  projectWork.close()
+  projectBundles.close()
   stopParseSidecar()
   fileIndexStore?.close()
   for (const watcher of folderWatchers.values()) watcher.close()
@@ -12229,11 +13512,12 @@ function releaseAppResources(): void {
   // a second instance that lost the lock quits too; it must not delete the running editor's list
   if (ownsOpenDocumentsRegistry) clearOpenDocuments(OPEN_DOCUMENTS_PATH())
   stopAgentSessions()
-  void closeAllAntigravityPanelSessions()
+  void closeAcpPanelSessions()
   driveService?.stop()
   webdavService?.stop()
   void mcpHub?.stopAll()
   stopQuickLookRuntime()
+  stopVideoEditor()
   cleanupPdfToolsOnQuit()
   stopGosuBuilds()
   stopBundledPythonCheck()
@@ -12248,6 +13532,8 @@ function releaseAppResources(): void {
 // the app. A process killed outright runs nothing: the next start cleans up.
 process.on('exit', () => {
   fileIndexer?.stop()
+  projectWork.close()
+  projectBundles.close()
   stopParseSidecar()
   cleanupPdfToolsOnQuit()
   stopGosuBuilds()

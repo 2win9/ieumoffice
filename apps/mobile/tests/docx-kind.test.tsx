@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { buildBlankDocx, paperSizeForLocale, parseDocx } from '@genoffice/docx-engine'
 import {
@@ -7,7 +7,7 @@ import {
   type MobileDocSession,
 } from '@genoffice/mobile-bridge/transport'
 import { initialDocumentMode } from '@genoffice/mobile-bridge/view-edit-gate'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 import { defaultEastAsiaFontFor } from '../../docs/src/renderer/font-list'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
@@ -28,12 +28,35 @@ import { MobileLocaleProvider, translateMobile } from '../src/renderer/i18n'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 
 vi.mock('../src/renderer/editors/docx/page/PageView', () => ({
-  default: ({ savedBytes, since }: { savedBytes: Uint8Array | null; since?: number }) => (
-    <div data-testid="word-fake-pages" data-since={since}>
-      {savedBytes ? 'Saved pages' : 'Page surface'}
-    </div>
-  ),
+  default: function FakePages({
+    savedBytes,
+    unsavedBytes,
+    since,
+  }: {
+    savedBytes: Uint8Array | null
+    unsavedBytes: () => Promise<Uint8Array | null>
+    since?: number
+  }) {
+    const [unsaved, setUnsaved] = useState<Uint8Array | null>(null)
+    // as the real pages do: asked once, when they come on screen
+    useEffect(() => void unsavedBytes().then(setUnsaved), [unsavedBytes])
+    return (
+      <div data-testid="word-fake-pages" data-since={since} data-unsaved={unsaved?.join()}>
+        {savedBytes ? 'Saved pages' : 'Page surface'}
+      </div>
+    )
+  },
 }))
+
+const pdf = vi.hoisted(() => ({
+  exportDocxPdf: vi.fn(),
+  file: { append: vi.fn(), flush: vi.fn(), send: vi.fn(), close: vi.fn(), size: 0 },
+  holdPdf: vi.fn(),
+}))
+vi.mock('../src/renderer/editors/docx/pdf/exportDocxPdf', () => ({
+  exportDocxPdf: pdf.exportDocxPdf,
+}))
+vi.mock('@genoffice/mobile-bridge/print', () => ({ holdPdf: pdf.holdPdf }))
 
 const session: MobileDocSession = {
   sessionId: 'word',
@@ -374,6 +397,17 @@ it('opens in view mode, mounts the editable surface and saves only verified byte
       title: 'word.docx',
       bytesBase64: 'BAUG',
     })
+    // Back leaves editing without saving: the pages show the edits, and nothing counts as saved
+    const pages = () => container.querySelector<HTMLElement>('[data-testid="word-fake-pages"]')
+    await render('view')
+    await wait(() => expect(pages()?.dataset.unsaved).toBe('1,2,3'))
+    expect(slots.save.buildBytes).toHaveBeenLastCalledWith(
+      { model: 'draft' },
+      new Uint8Array([1, 2, 3]),
+    )
+    expect(slots.handle.markSaved).not.toHaveBeenCalled()
+    expect(request.client.saveFileBytes).not.toHaveBeenCalled()
+    await render('edit')
     slots.save.verify.mockRejectedValueOnce(new Error('invalid output'))
     await expect(doc.save?.(state, false)).rejects.toThrow('invalid output')
     expect(request.client.saveFileBytes).not.toHaveBeenCalled()
@@ -393,6 +427,98 @@ it('opens in view mode, mounts the editable surface and saves only verified byte
   expect(cancel).toHaveBeenCalledOnce()
   expect(slots.handle.destroy).toHaveBeenCalledOnce()
 }, 120_000)
+
+describe('the PDF of a Word document', () => {
+  const state = {
+    session,
+    isUntitled: false,
+    dirty: false,
+    encrypted: false,
+    distribution: false,
+    trackingDropped: false,
+  }
+  async function opened(showToast = vi.fn()) {
+    vi.clearAllMocks()
+    pdf.holdPdf.mockResolvedValue(pdf.file)
+    const parsed = await parseDocxForRead(
+      await buildDocx({ bodyXml: '<w:p><w:r><w:t>Text</w:t></w:r></w:p>' }),
+    )
+    const kind = createDocxEditorKind({
+      loadParts: async () => parts() satisfies DocxParts,
+      parse: () => ({ result: Promise.resolve({ parsed }), dispose: vi.fn() }),
+    })
+    const doc = (await kind.open(request)).start({ ...host, showToast })
+    return { doc, parsed, showToast }
+  }
+
+  it('is written to a file on the device and says what is not in it', async () => {
+    pdf.exportDocxPdf.mockImplementationOnce(
+      async (input: {
+        write(bytes: Uint8Array): Promise<void>
+        onProgress(n: number, of: number): void
+      }) => {
+        await input.write(new Uint8Array([7]))
+        input.onProgress(1, 2)
+        return { pageCount: 2, lost: 3 }
+      },
+    )
+    const { doc, parsed } = await opened()
+    const onProgress = vi.fn()
+    try {
+      expect(await doc.exportPdf?.(state, 'share', { onProgress })).toEqual({
+        kind: 'file',
+        file: pdf.file,
+        fileName: 'word.docx',
+        notices: [{ key: 'docxReadLayout' }, { key: 'docxPdfLost', params: { count: 3 } }],
+      })
+      expect(pdf.file.append).toHaveBeenCalledWith(new Uint8Array([7]))
+      expect(pdf.file.flush).toHaveBeenCalledOnce()
+      expect(pdf.file.close).not.toHaveBeenCalled()
+      expect(onProgress).toHaveBeenCalledWith(1, 2)
+      const [{ parsed: asked }] = pdf.exportDocxPdf.mock.calls[0] as [
+        { parsed(): Promise<unknown> },
+      ]
+      // Nothing was edited: the document as it was read.
+      expect(await asked()).toBe(parsed)
+    } finally {
+      doc.dispose?.()
+    }
+  })
+
+  it('only says that pages may differ when everything is in it', async () => {
+    pdf.exportDocxPdf.mockResolvedValueOnce({ pageCount: 1, lost: 0 })
+    const { doc } = await opened()
+    try {
+      expect(await doc.exportPdf?.(state, 'share')).toMatchObject({
+        notices: [{ key: 'docxReadLayout' }],
+      })
+    } finally {
+      doc.dispose?.()
+    }
+  })
+
+  it('leaves no file behind when it cannot be made', async () => {
+    pdf.exportDocxPdf.mockRejectedValueOnce(new Error('no pages'))
+    const { doc } = await opened()
+    try {
+      await expect(doc.exportPdf?.(state, 'share')).rejects.toThrow('no pages')
+      expect(pdf.file.close).toHaveBeenCalledOnce()
+    } finally {
+      doc.dispose?.()
+    }
+  })
+
+  it('is not made of a protected document', async () => {
+    const { doc, showToast } = await opened()
+    try {
+      expect(await doc.exportPdf?.({ ...state, encrypted: true }, 'share')).toBeNull()
+      expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ tone: 'error' }))
+      expect(pdf.holdPdf).not.toHaveBeenCalled()
+    } finally {
+      doc.dispose?.()
+    }
+  })
+})
 
 it('waits once from the moment the file is opened, through every stage', async () => {
   const parsed = await parseDocxForRead(

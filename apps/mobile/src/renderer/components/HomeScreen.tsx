@@ -1,5 +1,18 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode, type UIEvent } from 'react'
-import { linkFolder, openFavorite, type FavoriteEntry } from '@genoffice/mobile-bridge/home'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type UIEvent,
+} from 'react'
+import {
+  linkFolder,
+  openFavorite,
+  type AppPlatform,
+  type FavoriteEntry,
+} from '@genoffice/mobile-bridge/home'
 import {
   isMobileCommandError,
   type MobileDocFormat,
@@ -7,6 +20,7 @@ import {
   type RecoveryEntry,
 } from '@genoffice/mobile-bridge/transport'
 import { Button, EmptyState, IconButton, iconPx } from '../ds'
+import { HomeVoiceNotes } from '../editors/voice/home/HomeVoiceNotes'
 import { EDITOR_KINDS } from '../editors/registry'
 import {
   favoriteFileItem,
@@ -33,6 +47,8 @@ import {
   useHomeListPrefs,
   type HomeContentTabId,
 } from '../home/frame/frameModel'
+import { HomeConfirmDialog } from '../home/actions'
+import { platformOf } from '../home/folders/folderModel'
 import { chipLabel, HomeChips } from '../home/frame/HomeChips'
 import { HomeCreateSheet, HomeFab } from '../home/frame/HomeCreateSheet'
 import { HomeEmpty } from '../home/frame/HomeEmpty'
@@ -50,7 +66,7 @@ import { useMobileLocale } from '../i18n'
 import { useBackLayer } from '../shell/backStack'
 import { useViewportLayout } from '../shell/useViewportLayout'
 import { ScanFlow } from '../tools/scan'
-import { DocSearchScreen, IconDocSearch, openDocSearch } from '../search'
+import { DocSearchScreen, IconDocSearch, openDocSearch, useDocSearchOpen } from '../search'
 import { HomeActGroupIcon, HomeActStarIcon } from './icons/home'
 import { DocTypeIcon, IconSettings, IeumAppIcon } from './MobileIcons'
 
@@ -61,7 +77,10 @@ export interface HomeSettingsTab {
   readonly open: boolean
   readonly onOpen: () => void
   readonly onClose: () => void
-  /** `goToRecent` shows the recent tab (the welcome guide appears over it). */
+  /**
+   * Draws the settings with their own header and `<main>`. `goToRecent` shows the recent tab (the
+   * welcome guide appears over it).
+   */
   readonly render: (goToRecent: () => void) => ReactNode
 }
 
@@ -124,6 +143,19 @@ export function HomeScreen({
 
   // ── Tabs ──
   const tabs = host ? visibleHomeTabs(isEditorOn) : []
+  // [Discard] stands next to [Restore] and cannot be undone: it asks first
+  const [discarding, setDiscarding] = useState<{
+    readonly docKey: string
+    readonly title: string
+    readonly platform: AppPlatform
+  } | null>(null)
+  const askDiscard = async (entry: { readonly docKey: string; readonly title: string }) => {
+    setDiscarding({
+      docKey: entry.docKey,
+      title: entry.title,
+      platform: await platformOf(client),
+    })
+  }
   const [tabState, setTabState] = useState<HomeContentTabId>(() =>
     host ? getLastHomeTab() : 'recent',
   )
@@ -136,8 +168,14 @@ export function HomeScreen({
   const cards = homeCardList(EDITOR_KINDS, prefs, isEditorOn)
   const pdfToolsReady = host !== undefined && link !== null && isEditorOn(PDF_TOOLS_ID)
   const [createOpen, setCreateOpen] = useState(false)
+  const [recording, setRecording] = useState(false)
   const [flowStart, setFlowStart] = useState<PdfToolStart | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
+  const searchOpen = useDocSearchOpen()
+  // A full screen over the home hides it from the eye only: screen readers would still find [+]
+  // here, and a tap at its place lands on what is drawn there, such as a search result.
+  const covered =
+    host !== undefined && (searchOpen || scanOpen || (flowStart !== null && link !== null))
   const [scrolled, setScrolled] = useState(false)
   const activeFolderPath = useActiveFolderPath()
   const listPrefs = useHomeListPrefs()
@@ -213,6 +251,7 @@ export function HomeScreen({
     onChanged: refreshLists,
     onOpenPdfTool: setFlowStart,
     onStartSelect: (item) => selection.start(item.key),
+    onOpenFile: (item) => openItem(items.findIndex(({ key }) => key === item.key)),
     onSelectionDone: selection.clear,
   }
   const recentActions = useHomeFileActions({ ...actionOptions, listKind: 'recent' })
@@ -298,7 +337,8 @@ export function HomeScreen({
 
   const recentBody = (
     <main key="recent" className="mobile-page-body home-frame-body" onScroll={handleBodyScroll}>
-      {interruptedSafWrite && (
+      {host && <HomeVoiceNotes host={host} onLive={setRecording} />}
+      {!recording && interruptedSafWrite && (
         <p
           className="mobile-card mobile-recovery-banner"
           role="status"
@@ -307,7 +347,7 @@ export function HomeScreen({
           {t('homeInterruptedSafWrite')}
         </p>
       )}
-      {recoveryEntries.length > 0 && (
+      {!recording && recoveryEntries.length > 0 && (
         <section
           className="mobile-card mobile-recovery-banner"
           aria-label={t('recoveryBannerTitle')}
@@ -328,7 +368,7 @@ export function HomeScreen({
                   <Button variant="primary" onClick={() => onRestoreRecovery(entry)}>
                     {t('recoveryRestore')}
                   </Button>
-                  <Button variant="ghost" onClick={() => onDiscardRecovery(entry.docKey)}>
+                  <Button variant="ghost" onClick={() => void askDiscard(entry)}>
                     {t('recoveryDiscard')}
                   </Button>
                 </div>
@@ -422,6 +462,7 @@ export function HomeScreen({
         tabs={tabs}
         current={tab}
         variant={rail ? 'rail' : 'bottom'}
+        covered={covered}
         onSelect={selectTab}
       />
     ) : null
@@ -433,8 +474,8 @@ export function HomeScreen({
       data-layout={rail ? 'rail' : 'bottom'}
     >
       {rail && tabBar}
-      <div className="home-frame-main">
-        {selecting ? (
+      <div className="home-frame-main" inert={covered || undefined}>
+        {settingsOpen ? null : selecting ? (
           <HomeSelectionHeader count={selection.selectedKeys.length} onClose={selection.clear} />
         ) : (
           <header
@@ -466,15 +507,7 @@ export function HomeScreen({
         )}
 
         {settingsOpen && settingsTab ? (
-          <main
-            key="settings"
-            className="home-frame-panel"
-            data-testid="home-panel-settings"
-            aria-label={t('settingsTitle')}
-            onScroll={handleBodyScroll}
-          >
-            {settingsTab.render(() => selectTab('recent'))}
-          </main>
+          <Fragment key="settings">{settingsTab.render(() => selectTab('recent'))}</Fragment>
         ) : TabContent && host ? (
           <main
             key={tab}
@@ -503,6 +536,21 @@ export function HomeScreen({
 
       {recentActions.element}
       {favoriteActions.element}
+
+      <HomeConfirmDialog
+        open={discarding !== null}
+        title={t('recoveryDiscardAsk')}
+        message={t('recoveryDiscardBody', { name: discarding?.title ?? '' })}
+        confirmLabel={t('recoveryDiscard')}
+        danger
+        platform={discarding?.platform ?? 'other'}
+        onConfirm={() => {
+          if (discarding) onDiscardRecovery(discarding.docKey)
+          setDiscarding(null)
+        }}
+        onCancel={() => setDiscarding(null)}
+        testId="home-recovery-discard"
+      />
 
       <HomeCreateSheet
         open={createOpen}

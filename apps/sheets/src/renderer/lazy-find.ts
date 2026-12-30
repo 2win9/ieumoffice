@@ -26,7 +26,7 @@ import {
 } from '@univerjs/find-replace'
 import { IUniverInstanceService } from '@univerjs/core'
 import { FormulaDataModel } from '@univerjs/preset-sheets-core'
-import { Subject, type Subscription } from 'rxjs'
+import { BehaviorSubject, Subject, type Subscription } from 'rxjs'
 import { FILE_READ_BATCH_CELLS, MAX_SCAN_CELLS } from './ai/workbook-search'
 import { t } from './i18n/locale'
 import {
@@ -40,6 +40,11 @@ import { installSparseFind, type SpillLookup } from './sparse-find'
 import { netAxisDelta } from './view-transform'
 import { lazySheetMeta, type LazyWorkbookState, type UniverRuntime } from './univer-state'
 import { ensureLazyRangeLoaded, ensureSheetFileState, readSheetRangeMapped } from './univer-sync'
+
+/** How many searches of the file are under way: no match so far is not none yet. */
+export const fileSearches$ = new BehaviorSubject(0)
+/// How long the service may take to tell the panel of new matches.
+const UNTIL_COUNTED_MS = 500
 
 /** Same match shape the built-in sheets provider produces (ISheetCellMatch). */
 export interface LazyCellMatch extends IFindMatch {
@@ -247,6 +252,8 @@ export interface LazyFindBridgeDeps {
   runtime: UniverRuntime
   lazyWorkbookRef: { current: LazyWorkbookState | null }
   setMessage: (message: string) => void
+  /** Takes the class of Univer's own find model before the first search. */
+  onModel?: (model: object) => void
 }
 
 interface InnerFindModel extends FindModel {
@@ -286,7 +293,7 @@ export function installLazyFindBridge(deps: LazyFindBridgeDeps): { dispose(): vo
       if (provider === wrapper) continue
       providers.delete(provider)
       adopted.add(provider)
-      installSparseFind(provider, spills)
+      installSparseFind(provider, spills, deps.onModel)
     }
   }
   const wrapper: IFindReplaceProvider = {
@@ -391,7 +398,13 @@ export class LazyExtendedFindModel extends FindModel {
     // The inner model refreshes itself when grid mutations stream regions in
     // or evict them; forward those moments so the dialog count stays right.
     this.forwardSub = inner.matchesUpdate$.subscribe(() => this.emitMerged())
-    void this.runScan()
+    fileSearches$.next(fileSearches$.value + 1)
+    void this.runScan().finally(() => {
+      const done = (): void => fileSearches$.next(fileSearches$.value - 1)
+      // The panel would say that there are none in the meantime.
+      if (this.alive && this.extras.length > 0) setTimeout(done, UNTIL_COUNTED_MS)
+      else done()
+    })
   }
 
   override dispose(): void {
@@ -1015,7 +1028,8 @@ export function coerceReplaceValue(
   replaced: string,
 ): string | number | boolean {
   if (typeof raw === 'number') {
-    if (replaced.trim() === '') return replaced
+    // Number() also accepts JavaScript radix prefixes, which are text in a sheet.
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(replaced.trim())) return replaced
     const n = Number(replaced)
     return Number.isFinite(n) ? n : replaced
   }

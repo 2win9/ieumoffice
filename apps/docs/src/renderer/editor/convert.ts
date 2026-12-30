@@ -59,6 +59,7 @@ import {
   wordKerns,
 } from '../line-metrics'
 import { firstStrongDir } from './direction'
+import { pickedRtlFace } from './rtl-font'
 import { splitCellBoxGroup } from './protected-render'
 import { inlineMathML } from './equation'
 import { isStraightLineKind } from './shape-svg'
@@ -1706,6 +1707,11 @@ export function pmTableToModel(table: PmNode): TableModel {
     ...(colWidthsTwips ? { colWidthsTwips } : {}),
     ...(table.attrs?.cellSpacingTwips
       ? { cellSpacingTwips: Number(table.attrs.cellSpacingTwips) }
+      : {}),
+    // a table made here (a pasted web table) has no tblPr of its own to keep: without
+    // this the save draws the default grid instead of the lines on screen
+    ...(isNew && table.attrs?.borders
+      ? { borders: table.attrs.borders as NonNullable<TableModel['borders']> }
       : {}),
     ...(table.attrs?.tblFill ? { fill: String(table.attrs.tblFill) } : {}),
     ...(rowHeightsTwips.some((h) => h !== null) ? { rowHeightsTwips, rowHeightRules } : {}),
@@ -4056,6 +4062,10 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       }
     }
   }
+  if (run.rtl || run.cs) {
+    const face = pickedRtlFace(run, run.themeRFonts?.fontAscii)
+    if (face) run.fontCs = face
+  }
   return run
 }
 
@@ -4104,6 +4114,8 @@ function charFormatKey(run: Run): unknown[] {
 function runStyleKey(run: Run): string {
   return JSON.stringify([
     run.rawRPr ?? null,
+    // typed text has no rawRPr to tell an rtl run from the Latin one next to it
+    !!run.rtl,
     run.styleId ?? null,
     !!run.bold,
     !!run.italic,

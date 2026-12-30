@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { BrowserWindow, Menu, Tray, ipcMain, screen, shell } from 'electron'
-import type { IpcMainInvokeEvent, NativeImage } from 'electron'
+import { app, BrowserWindow, Menu, Tray, ipcMain, screen, shell } from 'electron'
+import type { IpcMainInvokeEvent, MenuItemConstructorOptions, NativeImage } from 'electron'
 import { productName, type Lang } from '@genoffice/i18n'
 import { safeExternalUrl } from '@genoffice/electron-utils'
 import {
@@ -21,6 +21,7 @@ import {
 import { quickLookText } from '../../renderer/src/i18n/strings-quick-look'
 import { clearQuickLookCache, extractQuickLook } from './extract'
 import { WinExplorerQuickLookHook } from './win-explorer-hook'
+import { isVoiceNote, voiceNotesOn } from '../voice-notes-on'
 
 export interface QuickLookRect {
   x: number
@@ -88,9 +89,20 @@ export interface QuickLookWindowDeps {
   lang(): Lang
   theme(): QuickLookTheme
   trayIcon(): NativeImage | null
+  /**
+   * What the icon beside the clock says while sound is recorded. It is there then
+   * whatever the settings say, and it is the same icon: there is never a second one.
+   */
+  recordingEntry?: () => {
+    tooltip: string
+    menu: MenuItemConstructorOptions[]
+    open(): void
+  } | null
   readSettings(): QuickLookSettings
   writeSettings(next: QuickLookSettings): void
   openInEditor(filePath: string): void
+  /** a page that is neither the shell's nor a window's own (a project's tab) may see this file */
+  mayPreview?(contentsId: number, filePath: string): boolean
   showShellWindow(): void
   quitApp(): void
   /** current file-panel width and tab-strip height in window DIP px */
@@ -99,6 +111,8 @@ export interface QuickLookWindowDeps {
   onFilePanelStateChanged?: (state: { open: boolean; path: string | null }) => void
   /** ask the shell file panel to navigate up (-1) or down (+1) in its visible file list */
   onFilePanelStep?: (delta: -1 | 1) => void
+  /** ask the shell file panel to confirm and delete the currently previewed file */
+  onFilePanelDelete?: (path: string) => void
 }
 
 const DEFAULT_NAV: QuickLookNavState = {
@@ -122,6 +136,7 @@ let explorerHook: WinExplorerQuickLookHook | null = null
 let hideTimer: ReturnType<typeof setTimeout> | null = null
 let blurCheckTimer: ReturnType<typeof setTimeout> | null = null
 let deferredSyncTimer: ReturnType<typeof setTimeout> | null = null
+let modalGuardDepth = 0
 
 const EXIT_ANIMATION_MS = 140
 const BLUR_SETTLE_MS = 80
@@ -167,6 +182,29 @@ function destroyQuickLookWindow(): void {
   }
 }
 
+/**
+ * The window is only hidden when a preview closes, so the next one shows at once.
+ * It must not be what keeps the app running: with every other window gone it goes
+ * too, and the app ends the way it does without it.
+ */
+function dropPreviewLeftAlone(): void {
+  if (!win || win.isDestroyed() || currentFilePath !== null) return
+  if (BrowserWindow.getAllWindows().some((other) => other !== win && !other.isDestroyed())) return
+  destroyQuickLookWindow()
+}
+
+let watchingOthers = false
+
+function watchOtherWindows(): void {
+  if (watchingOthers) return
+  watchingOthers = true
+  const watch = (other: BrowserWindow): void => {
+    other.once('closed', () => setImmediate(dropPreviewLeftAlone))
+  }
+  BrowserWindow.getAllWindows().forEach(watch)
+  app.on('browser-window-created', (_event, other) => watch(other))
+}
+
 function fromQuickLookWindow(event: IpcMainInvokeEvent): boolean {
   return win !== null && !win.isDestroyed() && event.sender === win.webContents
 }
@@ -182,6 +220,7 @@ function fromParentOrAnyShellWindow(event: IpcMainInvokeEvent): boolean {
 
 function isPreviewableRegularFile(filePath: string): boolean {
   if (!filePath || !isQuickLookSupportedPath(filePath)) return false
+  if (isVoiceNote(filePath) && !voiceNotesOn()) return false
   try {
     const st = statSync(filePath)
     return st.isFile()
@@ -194,8 +233,10 @@ function syncTrayMenu(): void {
   if (!tray || !deps) return
   const lang = deps.lang()
   const appTitle = productName(lang)
-  tray.setToolTip(`${appTitle} — ${quickLookText(lang, 'windowTitle')}`)
+  const recording = deps.recordingEntry?.() ?? null
+  tray.setToolTip(recording?.tooltip ?? `${appTitle} — ${quickLookText(lang, 'windowTitle')}`)
   const menu = Menu.buildFromTemplate([
+    ...(recording ? [...recording.menu, { type: 'separator' as const }] : []),
     {
       label: quickLookText(lang, 'trayOpen'),
       click: () => deps?.showShellWindow(),
@@ -233,25 +274,41 @@ export function syncQuickLookRuntime(): void {
       destroyQuickLookWindow()
     }
 
-    const wantTray = settings.explorerSpacePreview && settings.keepInTray
-    if (wantTray && !tray) {
-      const icon = deps.trayIcon()
-      if (icon) {
-        try {
-          tray = new Tray(icon)
-          tray.on('click', () => deps?.showShellWindow())
-          tray.on('double-click', () => deps?.showShellWindow())
-          syncTrayMenu()
-        } catch {
-          tray = null
-        }
+    syncQuickLookTray()
+  }
+}
+
+function openFromTray(): void {
+  const recording = deps?.recordingEntry?.()
+  if (recording) recording.open()
+  else deps?.showShellWindow()
+}
+
+/** The icon beside the clock, for the previews, for a recording, or for both. */
+export function syncQuickLookTray(): void {
+  if (process.platform !== 'win32' || !deps) return
+  const settings = deps.readSettings()
+  // Before the previews are set up, only a recording brings the icon.
+  const forPreviews =
+    deferredSyncTimer === null && settings.explorerSpacePreview && settings.keepInTray
+  const wantTray = forPreviews || Boolean(deps.recordingEntry?.())
+  if (wantTray && !tray) {
+    const icon = deps.trayIcon()
+    if (icon) {
+      try {
+        tray = new Tray(icon)
+        tray.on('click', openFromTray)
+        tray.on('double-click', openFromTray)
+        syncTrayMenu()
+      } catch {
+        tray = null
       }
-    } else if (!wantTray && tray) {
-      tray.destroy()
-      tray = null
-    } else if (tray) {
-      syncTrayMenu()
     }
+  } else if (!wantTray && tray) {
+    tray.destroy()
+    tray = null
+  } else if (tray) {
+    syncTrayMenu()
   }
 }
 
@@ -279,10 +336,10 @@ export function stopQuickLookRuntime(): void {
 
 function scheduleFilePanelBlurCheck(): void {
   clearBlurCheckTimer()
-  if (currentSource !== 'file-panel') return
+  if (currentSource !== 'file-panel' || modalGuardDepth > 0) return
   blurCheckTimer = setTimeout(() => {
     blurCheckTimer = null
-    if (currentSource !== 'file-panel') return
+    if (currentSource !== 'file-panel' || modalGuardDepth > 0) return
     const focused = BrowserWindow.getFocusedWindow()
     const parent = deps?.parentWindow() ?? null
     const inQuickLook = win !== null && !win.isDestroyed() && focused === win
@@ -291,6 +348,34 @@ function scheduleFilePanelBlurCheck(): void {
       closeQuickLookWindow({ restoreFocus: false })
     }
   }, BLUR_SETTLE_MS)
+}
+
+/**
+ * Pause blur auto-close and temporarily lower alwaysOnTop while a native dialog
+ * (such as move-to-trash confirmation) runs over the shell window.
+ */
+export async function withFilePanelQuickLookModalGuard<T>(task: () => Promise<T>): Promise<T> {
+  modalGuardDepth += 1
+  clearBlurCheckTimer()
+  const lowered =
+    modalGuardDepth === 1 && win !== null && !win.isDestroyed() && currentSource === 'file-panel'
+  if (lowered && win && !win.isDestroyed()) {
+    win.setAlwaysOnTop(false)
+  }
+  try {
+    return await task()
+  } finally {
+    modalGuardDepth = Math.max(0, modalGuardDepth - 1)
+    if (
+      modalGuardDepth === 0 &&
+      lowered &&
+      win !== null &&
+      !win.isDestroyed() &&
+      currentSource === 'file-panel'
+    ) {
+      win.setAlwaysOnTop(true)
+    }
+  }
 }
 
 export function handleShellWindowBlurForQuickLook(): void {
@@ -333,6 +418,7 @@ export function closeQuickLookWindow(options?: { restoreFocus?: boolean }): void
     hideTimer = null
     if (currentFilePath === null && targetWin && !targetWin.isDestroyed()) {
       targetWin.hide()
+      dropPreviewLeftAlone()
     }
   }, EXIT_ANIMATION_MS)
   if (prevSource === 'file-panel' && hadFocus && options?.restoreFocus !== false) {
@@ -362,6 +448,7 @@ function createQuickLookBrowserWindow(
   fileName: string,
   bounds: QuickLookRect | null,
 ): BrowserWindow {
+  watchOtherWindows()
   const next = new BrowserWindow({
     width: bounds?.width ?? QUICK_LOOK_DEFAULT_WIDTH,
     height: bounds?.height ?? QUICK_LOOK_DEFAULT_HEIGHT,
@@ -575,7 +662,8 @@ function registerIpc(): void {
   ipcRegistered = true
 
   ipcMain.handle(QUICK_LOOK_HOME_CHANNELS.preview, async (event, filePath: unknown) => {
-    if (!fromParentOrAnyShellWindow(event) || typeof filePath !== 'string' || !filePath.trim()) {
+    if (typeof filePath !== 'string' || !filePath.trim()) return null
+    if (!fromParentOrAnyShellWindow(event) && !deps?.mayPreview?.(event.sender.id, filePath)) {
       return null
     }
     return extractQuickLook(filePath)
@@ -639,6 +727,11 @@ function registerIpc(): void {
     if (target && existsSync(target)) {
       shell.showItemInFolder(target)
     }
+  })
+
+  ipcMain.handle(QUICK_LOOK_WINDOW_CHANNELS.deleteFile, (event) => {
+    if (!fromQuickLookWindow(event) || currentSource !== 'file-panel' || !currentFilePath) return
+    deps?.onFilePanelDelete?.(currentFilePath)
   })
 
   ipcMain.handle(QUICK_LOOK_WINDOW_CHANNELS.close, (event) => {

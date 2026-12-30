@@ -38,6 +38,26 @@ function build(lines: (string | string[][])[]): HwpDocument {
   return doc
 }
 
+/** The document as Hangul writes it once " 지운 글" was deleted with changes tracked. */
+async function withDeletedText(doc: HwpDocument): Promise<Uint8Array> {
+  const zip = await JSZip.loadAsync(doc.exportHwpx())
+  const edit = async (name: string, change: (xml: string) => string) =>
+    zip.file(name, change(await zip.file(name)!.async('string')))
+  await edit('Contents/header.xml', (xml) =>
+    xml.replace(
+      '</hh:refList>',
+      '<hh:trackChanges itemCnt="1"><hh:trackChange type="Delete" id="1"/></hh:trackChanges>$&',
+    ),
+  )
+  await edit('Contents/section0.xml', (xml) =>
+    xml.replace(
+      ' 지운 글',
+      '<hp:deleteBegin Id="1" TcId="1"/>$&<hp:deleteEnd Id="1" TcId="1" paraend="0"/>',
+    ),
+  )
+  return zip.generateAsync({ type: 'uint8array' })
+}
+
 const REPORT: (string | string[][])[] = [
   '등록제 시행 안내',
   '7월 1일부터 시행합니다.',
@@ -171,8 +191,61 @@ describe('hwp and hwpx to text', () => {
     ])
   })
 
+  it('keeps a literal numeric character reference instead of decoding it as a letter', async () => {
+    const doc = build(['코드 &#65; 끝', '값 &#x41; 그대로'])
+    expect((await hwpToText(doc.exportHwp())).split('\n')).toEqual([
+      '코드 &#65; 끝',
+      '값 &#x41; 그대로',
+    ])
+    expect((await hwpToText(doc.exportHwpx())).split('\n')).toEqual([
+      '코드 &#65; 끝',
+      '값 &#x41; 그대로',
+    ])
+  })
+
+  it('still turns the engine’s own numeric references back into characters', async () => {
+    const doc = build(['한글 😀 끝', '빈칸\u00a0여기'])
+    expect(await hwpToText(doc.exportHwp())).toBe('한글 😀 끝\n빈칸\u00a0여기')
+  })
+
+  it('does not fail the read when a numeric reference is outside Unicode', async () => {
+    const bytes = build(['본문']).exportHwp()
+    const spy = vi
+      .spyOn(HwpDocument.prototype, 'getTextFileText')
+      .mockReturnValue(JSON.stringify('본문 &#x110000; 끝'))
+    try {
+      await expect(hwpToText(bytes)).resolves.toContain('본문')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('reads an empty document as empty text', async () => {
     expect(await hwpToText(build(['']).exportHwp())).toBe('')
+  })
+
+  it('adds no empty line for a paragraph of special spaces only', async () => {
+    const doc = build(['앞', '\u00a0', '뒤'])
+    expect((await hwpToText(doc.exportHwp())).split('\n')).not.toContain('')
+  })
+
+  it('includes header and footer text the body walk does not reach', async () => {
+    const fixture = readFileSync(
+      new URL('../../../apps/hwp/tests/fixtures/header-picture-and-text.hwpx', import.meta.url),
+    )
+    const text = await hwpToText(fixture)
+    expect(text).toContain('BODY_TEST')
+    expect(text).toContain('HEADER01')
+  })
+
+  it('includes footer text from a document the engine wrote', async () => {
+    const doc = build(['본문만'])
+    const created = JSON.parse(doc.createHeaderFooter(0, false, 0)) as { ok: boolean }
+    expect(created.ok).toBe(true)
+    doc.insertTextInHeaderFooter(0, false, 0, 0, 0, '꼬리말 내용')
+    const text = await hwpToText(doc.exportHwp())
+    expect(text).toContain('본문만')
+    expect(text).toContain('꼬리말 내용')
   })
 })
 
@@ -304,5 +377,41 @@ describe('the bytes handed to an engine that reads them itself', () => {
     await expect(checkedHwpBytes(new TextEncoder().encode('plain text'), 'hwp')).rejects.toThrow(
       /Content mismatch/,
     )
+  })
+})
+
+describe('a document with tracked changes', () => {
+  it('is read as it reads now, without what was deleted', async () => {
+    const file = await withDeletedText(build(['남은 글 지운 글 뒤', '끝']))
+    // the engine takes what was deleted for text
+    expect(new HwpDocument(file).getTextFileText()).toContain('지운 글')
+    expect(await hwpToText(file)).toBe('남은 글 뒤\n끝')
+    const handed = await checkedHwpBytes(file, 'hwpx')
+    expect(new HwpDocument(handed).getTextFileText()).not.toContain('지운 글')
+  })
+
+  it('does not read deleted tracked text when the HWP5 module is off', async () => {
+    const file = await withDeletedText(build(['남은 글 지운 글 뒤', '끝']))
+    const previous = process.env.GENOFFICE_HWP5_WASM
+    process.env.GENOFFICE_HWP5_WASM = '0'
+    try {
+      let text = ''
+      try {
+        text = await hwpToText(file)
+      } catch {
+        text = ''
+      }
+      expect(text).not.toContain('지운 글')
+      let handed: Uint8Array | null = null
+      try {
+        handed = await checkedHwpBytes(file, 'hwpx')
+      } catch {
+        handed = null
+      }
+      if (handed) expect(new HwpDocument(handed).getTextFileText()).not.toContain('지운 글')
+    } finally {
+      if (previous === undefined) delete process.env.GENOFFICE_HWP5_WASM
+      else process.env.GENOFFICE_HWP5_WASM = previous
+    }
   })
 })

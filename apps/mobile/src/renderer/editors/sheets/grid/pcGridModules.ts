@@ -55,25 +55,34 @@ export interface PcUniverSync {
   installFindRevealFix(runtime: UniverRuntime): () => void
   installWrapMeasureLifecycle(runtime: UniverRuntime): Disposable
   resolveRenderedSheetId(runtime: UniverRuntime): string | undefined
+  /** The cells a chart draws, edits included; `pendingFormula`: one has no result yet. */
+  readChartGrid(
+    state: LazyWorkbookState,
+    runtime: UniverRuntime,
+    sheetId: string,
+    rangeText: string,
+  ): Promise<{
+    readonly values: (string | number | boolean | null | undefined)[][]
+    readonly pendingFormula: boolean
+  }>
+}
+
+interface PcCellCounts {
+  readonly gridCells: number
+  readonly storedCells: number
+  readonly valueCells: number
 }
 
 export interface PcLoadBudget {
-  workbookCellCounts(sheets: WorkbookFile['sheets']): {
-    readonly gridCells: number
-    readonly storedCells: number
-    readonly valueCells: number
-  }
-  opensInFormulaMode(counts: {
-    readonly gridCells: number
-    readonly storedCells: number
-    readonly valueCells: number
-  }): boolean
+  workbookCellCounts(sheets: WorkbookFile['sheets']): PcCellCounts
+  opensInFormulaMode(counts: PcCellCounts): boolean
+  fitsFullLoad(counts: PcCellCounts): boolean
 }
 
 export interface PcFullLoad {
   startFullLoad(
     runtime: UniverRuntime,
-    lazyWorkbookRef: LazyRef,
+    lazyWorkbookRef: ReadonlyLazyRef,
     setMessage: SetMessage,
   ): Promise<void>
 }
@@ -90,8 +99,25 @@ export interface PcFunctionRegistryProbe {
   installSupportedFunctionProbe(runtime: UniverRuntime): Disposable
 }
 
+export interface PcPasteSpecial {
+  parseClipboardText(text: string): string[][]
+}
+
 export interface PcFormulaNewlineDisplay {
   installFormulaNewlineDisplay(runtime: UniverRuntime): Disposable
+}
+
+/** WorkbookVisuals.tsx `InstalledVisualFrame`: an object's cells and its box in sheet px. */
+export interface InstalledVisualFrame {
+  readonly visual: WorkbookFile['visuals'][number]
+  readonly fromRow: number
+  readonly fromColumn: number
+  readonly toRow: number
+  readonly toColumn: number
+  readonly marginX: number
+  readonly marginY: number
+  readonly width: number
+  readonly height: number
 }
 
 /** The read-only half of the desktop's picture layer (no editing callbacks are passed). */
@@ -101,6 +127,8 @@ export interface PcWorkbookVisuals {
     file: Pick<WorkbookFile, 'sessionId' | 'visuals'>,
     sheetId: string,
   ): Disposable[]
+  /** Where the last install for the sheet put each object. */
+  installedVisualFrames(sheetId: string): readonly InstalledVisualFrame[]
   installCellImages(
     runtime: UniverRuntime,
     sessionId: string,
@@ -156,6 +184,13 @@ export const pcFunctionRegistryProbe = single(
     { eager: true },
   ),
   'function-registry-probe.ts',
+)
+
+export const pcPasteSpecial = single(
+  import.meta.glob<PcPasteSpecial>('../../../../../../sheets/src/renderer/paste-special.ts', {
+    eager: true,
+  }),
+  'paste-special.ts',
 )
 
 export const pcFormulaNewlineDisplay = single(

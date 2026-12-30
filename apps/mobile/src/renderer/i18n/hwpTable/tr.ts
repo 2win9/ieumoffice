@@ -42,7 +42,7 @@ export const tr = {
   splitColsDec: 'Sütun sayısını azalt',
   splitColsInc: 'Sütun sayısını artır',
   splitEqualHeight: 'Satır yüksekliklerini eşit böl',
-  splitMergeFirst: 'Bölmeden önce hücreyi birleştir',
+  splitMergeFirst: 'Bölmeden önce hücreleri birleştir',
   splitApply: 'Böl',
   menuLabel: 'Seçili hücre işlemleri',
   menuMerge: 'Birleştir',

@@ -14,7 +14,10 @@ import {
   sheetLineSettings,
   type XmindSheet,
 } from '@genoffice/xmind-engine'
+import type { AlignMark } from '@genoffice/project-store/align-marks'
+import { createProjectChatController } from '@genoffice/ui'
 import App from '../src/renderer/App'
+import { AI_MARK_CLASS } from '../src/renderer/map/ai-marks'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import type {
   MindmapApi,
@@ -744,6 +747,101 @@ describe('sheets', () => {
     expect(
       container.querySelector('.mm-sheet-host:not([hidden]) me-root me-tpc .text')!.textContent,
     ).toBe('Central Topic')
+  })
+})
+
+describe('the places an alignment changed', () => {
+  const ONE = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1'
+  const TWO = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc2'
+  const DAY = 'March 21, 2027'
+  const mark = (before: string, after: string): AlignMark => ({ now: DAY, before, after })
+
+  /** a map with the day in a title, a label and a note; the second sheet has it in a title */
+  function sheets(): XmindSheet[] {
+    const first = plainSheet('First')
+    const [one, two] = first.rootTopic.children!.attached!
+    one!.title = `Outing on ${DAY}`
+    two!.labels = ['open', DAY]
+    two!.notes = { plain: { content: `Bring food.\nBus on ${DAY} at nine.` } }
+    const second = plainSheet('Second')
+    second.id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab'
+    second.rootTopic.title = `Plan for ${DAY}`
+    return [first, second]
+  }
+
+  function tell(marks: AlignMark[]) {
+    let told = marks
+    let changed = () => {}
+    vi.stubGlobal('projectFolderApi', {
+      alignMarks: async () => told,
+      onAlignMarksChanged: (listener: () => void) => {
+        changed = listener
+        return () => {}
+      },
+    })
+    return async (next: AlignMark[]) => {
+      told = next
+      changed()
+      await settle()
+    }
+  }
+
+  const marked = (): string[] =>
+    [
+      ...container.querySelectorAll<HTMLElement>(
+        `.mm-sheet-host:not([hidden]) me-tpc.${AI_MARK_CLASS}`,
+      ),
+    ]
+      .map((topic) => topic.dataset.nodeid!.slice(2))
+      .sort()
+
+  it('are marked on every sheet when it is shown, until they are confirmed', async () => {
+    const change = tell([mark('Outingon', ''), mark('Buson', 'atnine'), mark('Planfor', '')])
+    const { fake } = await openWith(...sheets())
+    expect(marked()).toEqual([ONE, TWO])
+    await click('.mm-sheet:nth-child(2) .mm-sheet-name')
+    expect(marked()).toEqual(['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'])
+    await change([mark('Outingon', '')])
+    expect(marked()).toEqual([])
+    await click('.mm-sheet:nth-child(1) .mm-sheet-name')
+    expect(marked()).toEqual([ONE])
+    await change([])
+    expect(marked()).toEqual([])
+    expect(fake.dirty.every((dirty) => !dirty)).toBe(true)
+  })
+
+  it('are only on the screen: not in the outline, no change, and the saved bytes are the file', async () => {
+    tell([mark('Outingon', '')])
+    const { fake, bytes } = await openWith(...sheets())
+    expect(marked()).toEqual([ONE])
+    fake.emit.outlineRequest()
+    await settle()
+    expect(JSON.stringify(fake.outlines)).toContain(DAY)
+    expect(JSON.stringify(fake.outlines)).not.toContain(AI_MARK_CLASS)
+    await act(async () => fake.emit.saveRequest('save'))
+    await savesReach(fake)
+    expect(new Uint8Array(fake.saves[0]!.bytes)).toEqual(new Uint8Array(bytes))
+    expect(marked()).toEqual([ONE])
+  })
+
+  it('go when a request is sent to the AI, on the sheets shown later too', async () => {
+    const change = tell([mark('Outingon', ''), mark('Planfor', '')])
+    await openWith(...sheets())
+    await act(async () => {
+      await createProjectChatController({
+        editor: 'mindmap',
+        bridge: null,
+        legacyApi: null,
+        loop: () => null,
+        onOpen: () => {},
+        onRemoteMessage: () => {},
+      }).prepareSend()
+    })
+    expect(marked()).toEqual([])
+    await change([mark('Outingon', '')])
+    expect(marked()).toEqual([])
+    await click('.mm-sheet:nth-child(2) .mm-sheet-name')
+    expect(marked()).toEqual([])
   })
 })
 

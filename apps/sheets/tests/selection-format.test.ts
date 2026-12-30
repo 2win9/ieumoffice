@@ -7,8 +7,21 @@ import {
   selectionFormatEquals,
   toSelectionFormat,
 } from '../src/renderer/selection-format'
+import { escapeCssLeadingDigit } from '../src/renderer/edit-journal'
+import { draftFromSelection, formatCellsCommands } from '../src/renderer/format-cells'
 
 describe('toSelectionFormat', () => {
+  it.each(['0Font', '12롯데마트행복Medium', '9Brand Font'])(
+    'shows the real font name %s rather than the canvas escape',
+    (family) => {
+      const format = toSelectionFormat({ ff: escapeCssLeadingDigit(family) }, 'General')
+      expect(format.fontFamily).toBe(family)
+      const initial = draftFromSelection(format)
+      expect(initial.family).toBe(family)
+      expect(formatCellsCommands(initial, { ...initial, family })).toEqual([])
+    },
+  )
+
   it('maps Univer style fields onto the ribbon echo', () => {
     const format = toSelectionFormat(
       {
@@ -139,6 +152,16 @@ describe('numberFormatLabel', () => {
     // [Red] must not read as a date letter; "kg" must not read as digits.
     ['[Red]0', 'Number'],
     ['0 "kg"', 'Number'],
+    // Backslash-escaped units are literal text, not format tokens.
+    ['0\\m', 'Number'],
+    ['0\\%', 'Number'],
+    ['0\\@', 'Number'],
+    ['0\\E+00', 'Number'],
+    // Real tokens still determine the category beside a literal unit.
+    ['0%\\m', 'Percentage'],
+    ['yyyy-mm-dd\\m', 'Date'],
+    ['\\$#,##0', 'Currency'],
+    ['0\\\\m', 'Date'],
   ])('%s → %s', (pattern, label) => {
     expect(numberFormatLabel(pattern)).toBe(label)
   })

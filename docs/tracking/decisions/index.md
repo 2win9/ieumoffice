@@ -231,3 +231,75 @@
 | [0235](0235-mobile-received-documents-in-recent.md)           | 모바일에서 다른 앱이 넘긴 문서는 앱 안 사본으로 두고 최근 목록에 남긴다                                           | 2026-12-08 |
 | [0236](0236-worksheet-frames-quiz-layout.md)                  | 한글 고수 활동지에 생각 틀·사고 도식을 넣고, 형성평가지는 문제지 조판을 따른다                                    | 2026-12-09 |
 | [0238](0238-file-icons-color-block.md)                        | 파일 아이콘을 흰 쪽 + 아래쪽 형식 색 판 + 흰 기호로 바꾸고, 모바일도 같은 그림을 쓴다(0225의 아이콘 부분을 바꿈)  | 2026-12-11 |
+| [0239](0239-free-partner-provider.md)                         | 로그인 없는 Solar Free(Upstage 제공)를 사람이 켜야 쓰는 제공자로 더하고, 토큰은 뒷단에만 둔다                     | 2026-12-11 |
+| [0240](0240-hwp-form-review.md)                               | 한글 양식을 작성 직전과 비교하고, PC에서 빈칸을 한 곳씩 보완한다                                                  | 2026-12-13 |
+| [0241](0241-html-infographics.md)                             | HTML AI가 인포그래픽 12종을 고르고, 앱이 근거를 원문과 대조해 정적 그림으로 넣는다                                | 2026-12-16 |
+| [0242](0242-slides-infographics.md)                           | 슬라이드 AI도 인포그래픽 12종을 쓰고, 9종은 도형 묶음, 막대·선·도넛은 PowerPoint 차트로 넣는다                    | 2026-12-17 |
+| [0243](0243-pdf-pii-mask.md)                                  | PDF 도구에 "개인정보 가리기"를 더해 찾기→검토→지운 PDF·가명 글을 만들고, 잔여 메타데이터까지 지운다               | 2026-12-18 |
+| [0244](0244-mobile-settings-pages.md)                         | 모바일 설정을 짧은 첫 화면과 안쪽 화면으로 나누고, 지우기 전에 묻는다(0239의 설정 안 동의 칸 자리를 바꿈)         | 2026-12-19 |
+| [0245](0245-image-editor.md)                                  | 사진·그림 편집기는 Rust 엔진을 새로 짜고, 사람과 AI가 같은 편집 명령을 쓴다                                       | 2026-12-19 |
+| [0246](0246-mobile-ai-panel.md)                               | 모바일 AI 창은 하는 일과 답을 바로 보이고, 고친 곳을 하나씩 보이며, 대화를 기기 안에만 남긴다                     | 2026-12-19 |
+| [0247](0247-video-editor.md)                                  | 영상 편집기를 모듈로 들이되 설치본에서는 꺼 두고, 오래 시험한 뒤 배포한다                                         | 2026-12-19 |
+| [0248](0248-antigravity-images.md)                            | 사람이 요청한 그림 한 장은 Antigravity 구독으로도 만든다                                                          | 2026-12-19 |
+| [0249](0249-image-editor-trial.md)                            | 이미지 편집기는 설치본에서 꺼 두고, 더 시험한 뒤에 배포한다                                                       | 2026-12-19 |
+| [0250](0250-captions-from-speech.md)                          | 영상의 말은 PC 안에서 받아 적고, 모델은 Cohere Transcribe 2 Nano를 쓴다                                           | 2026-12-19 |
+| [0251](0251-cover-faces.md)                                   | 사진의 얼굴은 PC 안에서 찾아 가리고, 모델은 YuNet을 쓴다                                                          | 2026-12-19 |
+| [0252](0252-hangul-width-of-the-real-font.md)                 | 폭을 모르는 글꼴의 한글은 PC에 있는 그 글꼴의 폭으로 조판하고, 없으면 1em으로 둔다                                | 2026-12-20 |
+| [0253](0253-doc-tracked-deletions-left-out.md)                | 옛 워드 문서(.doc)는 변경 추적으로 지운 글을 빼고 연다                                                            | 2026-12-20 |
+| [0254](0254-video-editor-add-on.md)                           | 이미지 편집기는 앱에 넣고, 영상 편집기는 원하는 사람만 설정에서 추가한다                                          | 2026-12-20 |
+| [0255](0255-html-slide-editing.md)                            | HTML 슬라이드는 장 단위로 고치고, 원문은 고친 곳만 바꾼다                                                         | 2026-12-21 |
+| [0256](0256-pc-notice-both-stores.md)                         | PC 앱의 모바일 안내에 Google Play를 더하고, 앱을 받을 수 있는 나라에서 모두 보인다                                | 2026-12-20 |
+| [0257](0257-video-sounds.md)                                  | 영상 편집기의 효과음은 앱에 넣고, 음악은 처음 쓸 때 받으며, 넣으면 저절로 맞춘다                                  | 2026-12-21 |
+| [0258](0258-drawio-design-builtin-and-diagram-fallback.md)    | drawio-design을 다이어그램 편집기 기본 스킬로 싣고, 기존 diagram 스킬을 대체용으로 물린다                         | 2026-12-21 |
+| [0259](0259-mobile-pdf-ink.md)                                | 모바일 PDF를 필기 도구로 만들고, 필기는 표준 PDF 주석에 우리 키를 더해 저장한다                                   | 2026-12-21 |
+| [0260](0260-recorder-of-its-own.md)                           | 녹음은 앱과 따로 도는 프로그램이 맡고, 앱이 꺼져도 이어진다                                                       | 2026-12-21 |
+| [0261](0261-voice-note-file-and-models.md)                    | 녹음 노트는 `.voicenote` 파일 하나이고, 글로 옮기기는 기기 안에서 한다                                            | 2026-12-21 |
+| [0262](0262-mobile-scan-bundles-and-book-camera.md)           | 스캔을 묶음으로 기기에 남기고, 책 모드는 앱의 카메라 화면과 기기 안 처리 엔진 하나로 한다                         | 2026-12-22 |
+| [0263](0263-edited-hangul-pages-refilled.md)                  | 고친 한글 문서의 쪽은 한글이 적어 둔 줄 높이로 다시 채운다                                                        | 2026-12-22 |
+| [0264](0264-mobile-pdf-page-panel.md)                         | 모바일 PDF의 쪽 미리보기는 넓은 창에서 문서 옆 패널, 좁은 창에서 시트이고 저장 전 내용도 보인다                   | 2026-12-23 |
+| [0265](0265-image-editor-released.md)                         | 이미지 편집기를 0.14.4부터 배포한다                                                                               | 2026-12-23 |
+| [0266](0266-hwp-engine-on-rhwp-0-9-3.md)                      | 한글 엔진과 편집기를 rhwp v0.9.3 배포판에 맞추고, 상위에 들어간 패치를 뺀다                                       | 2026-12-24 |
+| [0267](0267-copilot-subscription-trial.md)                    | GitHub Copilot 구독을 시험 연결로 붙이고, `자동`은 고르지 않는다                                                  | 2026-12-25 |
+| [0268](0268-voice-note-pad-and-tables.md)                     | 녹음하면서 적는 노트는 문단 하나가 메모 하나이고, 녹취록 표(엑셀·CSV)는 앱이 만든다                               | 2026-12-25 |
+| [0269](0269-epub-pictures.md)                                 | EPUB 편집기의 AI가 삽화를 만들어 책에 넣고, 엔진의 저장이 새 그림을 더한다                                        | 2026-12-25 |
+| [0270](0270-mobile-scan-screens-redesigned.md)                | 모바일 스캔 화면을 쪽 정리와 파일 만들기로 나누고, 앱이 꺼졌을 때만 넣기용 쪽을 묶음으로 남긴다                   | 2026-12-25 |
+| [0271](0271-mobile-pdf-written-while-made.md)                 | 모바일 한글·엑셀·워드 PDF에 보이는 글자만 얹고, 만드는 대로 파일에 쓴다. 화질 낮추기와 크기 상한을 없앤다         | 2026-12-25 |
+| [0272](0272-pdf-import-keeps-hangul-tables.md)                | PDF를 한글 문서로 바꿀 때 표 안의 글을 칸에 담는다                                                                | 2026-12-25 |
+| [0273](0273-mobile-pdf-study.md)                              | 모바일 PDF의 읽기·공부 도구가 더하는 것도 PDF 안에 표준 모양으로 남긴다                                           | 2026-12-25 |
+| [0274](0274-slides-engine-upstream-and-text-language.md)      | 슬라이드 엔진을 원본 최신과 맞추고, 쓰는 글에 언어 표시를 넣는다                                                  | 2026-12-25 |
+| [0275](0275-mobile-pdf-editor-reads-scans-when-asked.md)      | 모바일 PDF 편집기는 스캔한 쪽의 글자를 물어본 뒤에 읽고, 읽기만으로는 문서를 바꾸지 않는다                        | 2026-12-25 |
+| [0276](0276-translated-pdf-keeps-protection.md)               | 암호나 제한이 걸린 PDF의 번역 PDF에는 원본의 암호와 제한을 다시 건다                                              | 2026-12-25 |
+| [0277](0277-slide-text-by-measured-powerpoint-rules.md)       | 슬라이드의 글 배치는 Windows용 PowerPoint에서 잰 규칙을 따른다                                                    | 2026-12-26 |
+| [0278](0278-pdf-engine-fixes.md)                              | PDF 변환 엔진의 결함을 더 고치고, 저장된 번역은 원문을 잘못 읽던 곳 말고는 지킨다                                 | 2026-12-26 |
+| [0279](0279-slide-motion-as-powerpoint-windows.md)            | 슬라이드의 전환과 애니메이션은 Windows용 PowerPoint에서 잰 대로 재생한다                                          | 2026-12-26 |
+| [0281](0281-printer-features-in-driver-window.md)             | 스테이플 같은 프린터 고유 기능은 드라이버의 설정 창에서 고른다                                                    | 2026-12-26 |
+| [0282](0282-large-decks-stay-in-their-file.md)                | 큰 슬라이드 덱은 그림과 영상을 파일에 둔 채 연다                                                                  | 2026-12-26 |
+| [0283](0283-hwp-tables-as-hangul-does.md)                     | 한글 편집기의 표 편집은 한컴 한글 2024에서 해 본 결과를 따르고, 표를 고치는 코드를 앱 모듈로 모은다               | 2026-12-26 |
+| [0284](0284-slide-text-tools-as-powerpoint.md)                | 슬라이드의 글 도구는 PowerPoint에서 잰 규칙대로 하고, 글을 고치는 동안의 되돌리기는 편집기가 맡는다               | 2026-12-26 |
+| [0285](0285-slide-tables-as-powerpoint.md)                    | 슬라이드의 표는 PowerPoint에서 잰 규칙대로 그리고 고치며, 되돌리기는 고친 자리로 돌아간다                         | 2026-12-27 |
+| [0286](0286-mobile-pdf-recovery-edits.md)                     | 모바일 PDF의 복구 사본은 연 문서 한 벌과 그 뒤에 바뀐 것의 기록이다                                               | 2026-12-27 |
+| [0287](0287-project-as-linked-documents.md)                   | 프로젝트의 가운데에 문서를 두고, 문서끼리 맞추는 일은 앱이 AI 없이 한다                                           | 2026-12-27 |
+| [0288](0288-mobile-google-drive.md)                           | 휴대폰도 앱이 직접 Google 드라이브에 연결한다(Android는 Play 서비스, iOS는 앱의 클라이언트)                       | 2026-12-27 |
+| [0289](0289-new-objects-look-from-theme.md)                   | 슬라이드에 새로 넣는 도형·선·글상자의 모양은 덱의 테마가 정한다                                                   | 2026-12-27 |
+| [0290](0290-large-sheets-loaded-and-calculated-here.md)       | 큰 스프레드시트는 통째로 올려 앱이 계산하고, 답은 Excel에 맞춘다                                                  | 2026-12-27 |
+| [0291](0291-line-ends-and-partial-stroke.md)                  | 슬라이드의 선은 PowerPoint가 그리는 모양대로 그리고, 고칠 때는 고른 것만 적는다                                   | 2026-12-27 |
+| [0292](0292-hwp-tables-engine-gaps.md)                        | 한글 표에서 한컴과 남은 차이는 엔진을 고쳐 메우고, 규칙은 한컴에서 잰 줄로 정한다                                 | 2026-12-27 |
+| [0293](0293-preset-shapes-from-definitions.md)                | 기본 도형은 규격의 도형 정의로 그린다                                                                             | 2026-12-27 |
+| [0294](0294-effects-from-drawn-outline.md)                    | 그림과 도형의 효과는 실제로 그려진 윤곽에서 만든다                                                                | 2026-12-27 |
+| [0295](0295-views-locks-and-theme-colors.md)                  | 눈금·안내선·마스터·잠금은 파일에 있는 것을 고치고, 고른 테마 색은 테마에 묶어 적는다                              | 2026-12-28 |
+| [0296](0296-show-setup-ink-and-actions.md)                    | 쇼의 설정과 잉크는 파일에 남기고, 개체의 실행은 묻고 나서 밖으로 나간다                                           | 2026-12-28 |
+| [0297](0297-media-playback-and-narration.md)                  | 비디오와 소리는 파일에 적힌 옵션대로 재생하고, 마이크는 녹음하는 창에만 녹음하는 동안 연다                        | 2026-12-28 |
+| [0298](0298-export-show-as-video.md)                          | 비디오는 쇼를 화면 밖에서 한 장면씩 그려 PC 안에서 만든다                                                         | 2026-12-28 |
+| [0299](0299-new-charts-as-powerpoint-gives-them.md)           | 새 차트는 PowerPoint가 넣는 꼴로 파일에 적고, 고쳐도 그 꼴을 지킨다                                               | 2026-12-28 |
+| [0300](0300-smartart-as-one-diagram.md)                       | SmartArt는 진짜 다이어그램으로 넣고, 한 덩어리로 다룬다                                                           | 2026-12-28 |
+| [0301](0301-hand-over-documents.md)                           | 새 문서 여럿을 프로젝트에서 맡기고, 앱이 창 없이 계획에 적힌 것까지만 쓴다                                        | 2026-12-28 |
+| [0302](0302-paste-from-other-programs.md)                     | 다른 프로그램에서 복사한 것은 글은 덱의 모양으로, 표는 제 모양으로 붙인다                                         | 2026-12-28 |
+| [0303](0303-accessibility-check-and-threaded-comments.md)     | 접근성 검사는 PowerPoint가 지적하는 것을 따르고, 메모는 덱에 있는 형식으로 적는다                                 | 2026-12-28 |
+| [0304](0304-table-pen-and-command-search.md)                  | 표의 펜과 지우개는 PowerPoint에서 잰 대로 나누고 합치고, 명령 찾기는 진짜 단추를 누른다                           | 2026-12-29 |
+| [0305](0305-compare-two-decks.md)                             | 두 덱의 비교는 지금도 다른 것만 보여 주고, 고른 것만 가져온다                                                     | 2026-12-29 |
+| [0306](0306-pattern-fill-and-cell-effects.md)                 | 무늬는 쪽에 붙어 있고, 셀의 입체는 잰 표로 그리고, 표의 효과는 표 전체에 건다                                     | 2026-12-29 |
+| [0307](0307-change-documents-in-a-project.md)                 | 프로젝트의 AI는 있는 문서를 사람이 본 계획으로만, 글과 줄만 고친다                                                | 2026-12-29 |
+| [0308](0308-text-effects-from-letter-outlines.md)             | 휜 글과 글의 효과는 글자의 윤곽으로 그린다                                                                        | 2026-12-29 |
+| [0309](0309-3d-models-and-screenshots.md)                     | 3D 모델은 PowerPoint에서 잰 카메라로 그리고, 스크린샷은 창의 제 크기로 찍는다                                     | 2026-12-29 |
+| [0310](0310-open-documents-from-a-web-link.md)                | 웹 페이지의 링크로 문서를 연다. 링크는 주소만 나르고, 받기 전에 늘 묻는다                                         | 2026-12-30 |
+| [0311](0311-connect-other-ai-apps.md)                         | 설정 → 연동에서 AI 프로그램마다 [연결] 하나로 MCP를 등록하고, 손으로 하는 길은 한 곳에 접는다                     | 2026-12-17 |

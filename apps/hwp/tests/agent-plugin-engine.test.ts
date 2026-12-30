@@ -146,6 +146,30 @@ describe('the document the tests work on', () => {
   })
 })
 
+describe('the key of what the document holds', () => {
+  it('stays when a look is given again and moves when the document changes', () => {
+    const editor = openEditor()
+    const start = editor.plugin.documentDigest()
+    expect(editor.plugin.documentDigest()).toBe(start)
+    editor.plugin.formatParagraph('첫째', null, { lineSpacing: 160, size: 11 })
+    const formatted = editor.plugin.documentDigest()
+    expect(formatted).not.toBe(start)
+    // the same look again is an edit of the editor's, and leaves the document as it was
+    editor.plugin.formatParagraph('첫째', null, { lineSpacing: 160, size: 11 })
+    expect(editor.plugin.documentDigest()).toBe(formatted)
+    editor.plugin.replaceText('둘째 문단', '둘째 줄')
+    expect(editor.plugin.documentDigest()).not.toBe(formatted)
+  })
+
+  it('leaves the open document as it was', () => {
+    const editor = openEditor()
+    const before = editor.doc().exportHwp()
+    editor.plugin.documentDigest()
+    expect(editor.doc().exportHwp()).toEqual(before)
+    expect(editor.steps()).toBe(0)
+  })
+})
+
 describe('replacing text in the real engine', () => {
   it('replaces in the body and in a table cell, with text longer than what it replaces', () => {
     const editor = openEditor()
@@ -767,12 +791,8 @@ describe('adding a picture', () => {
       if (inCell) editor.doc().setCellPicturePropertiesByPath(0, para, path, control, inline)
       else editor.doc().setPictureProperties(0, para, control, inline)
       const destination = { kind: 'inline', section: 1, paragraph: 3, offset: 2 } as const
-      if (inCell) {
-        expect(() => plugin.movePicture(1, destination)).toThrow(/save and reopen/)
-        expect(editor.steps()).toBe(0)
-        expect(plugin.listPictures().pictures).toMatchObject([{ picture: 1, table: 1 }])
-        editor.reopen()
-      }
+      // out of a cell too, without a save and a reopen first (rhwp v0.9.3)
+      if (inCell) expect(plugin.listPictures().pictures).toMatchObject([{ picture: 1, table: 1 }])
       const before = plugin.foreignChanges()
       const lines = editor.lines()
       expect(plugin.listPictures().pictures[0]?.placement).toEqual({ kind: 'inline' })

@@ -85,15 +85,15 @@ const FORMATS = {
   epub: { color: '#9A5B2E', picto: 'book' }, // leather brown
   diagram: { color: '#7A9A12', picto: 'flow' }, // olive
   whiteboard: { color: '#12A39A', picto: 'board' }, // teal
+  image: { color: '#5A9E2C', picto: 'picture' }, // leaf green
+  voice: { color: '#D4552E', picto: 'wave' }, // terracotta
   txt: { color: '#7B8494', picto: 'lines' }, // gray
   json: { color: '#C08A0A', picto: 'braces' }, // gold
 }
 
 /** Attachment kinds that are not a single format. */
 const GENERIC = {
-  image: { color: '#5A9E2C', picto: 'picture' }, // leaf green
   video: { color: '#6A4FD0', picto: 'play' }, // blue violet
-  voice: { color: '#D4552E', picto: 'wave' }, // terracotta
   document: { color: '#7B8494', picto: 'lines' }, // gray
   general: { color: '#A0A7B2', picto: 'none' }, // light gray
 }
@@ -125,7 +125,12 @@ const MENU_TYPES = [
   'epub',
   'diagram',
   'whiteboard',
+  'image',
+  'voice',
 ]
+
+/** kinds with a tab but no file of their own to associate (a video project is a folder) */
+const SVG_ONLY = ['video']
 
 /** attachment-card file name -> icon key (FORMATS or GENERIC) */
 const ATTACHMENT_ICONS = {
@@ -693,6 +698,7 @@ try {
   // retina copies: laid out at the display size, rendered at twice the pixels
   const page2x = await browser.newPage({ deviceScaleFactor: 2 })
 
+  for (const key of SVG_ONLY) write(`${SVG_DIR}/file-${key}.svg`, svgs.get(key))
   for (const key of Object.keys(FORMATS)) {
     const svg = svgs.get(key)
     write(`${SVG_DIR}/file-${key}.svg`, svg)

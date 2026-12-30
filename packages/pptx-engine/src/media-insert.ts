@@ -13,14 +13,23 @@
 import { deflateSync } from 'node:zlib'
 import { crc32 } from './crc32'
 import { glbBounds } from './glb-bounds'
+import { GLB_CONTENT_TYPE, MODEL3D_REL_TYPE, model3dXml, type Model3dRotation } from './model3d'
 import {
-  GLB_CONTENT_TYPE,
-  MODEL3D_REL_TYPE,
-  model3dXml,
-  setModel3dRotationXml,
-  type Model3dRotation,
-} from './model3d'
-import type { EmuRect, Slide } from './types'
+  readModel3dView,
+  setModel3dViewXml,
+  type Model3dCamera,
+  type Model3dView,
+} from './model3d-view'
+import {
+  INKML_CONTENT_TYPE,
+  INK_REL_TYPE,
+  inkBlockXml,
+  inkPartGeometry,
+  inkPartXml,
+  type InkStrokeInput,
+} from './ink'
+import { addContentTypeOverride } from './part-registry'
+import type { EmuRect, Slide, SlideElement } from './types'
 import { creationIdXml, escapeXmlAttr, hasDefaultFor, maxRelationshipIdNumber } from './xml-utils'
 import { relsPathFor } from './zip'
 import { appendRawElements, replacePictureBytes, type OpenedPptx } from './index'
@@ -102,7 +111,12 @@ export function ensureDefaultContentType(opened: OpenedPptx, ext: string, mime: 
 }
 
 /** New media part: ppt/media/{prefix}N.ext, numbered max + 1 across the whole media dir. */
-function newMediaPart(opened: OpenedPptx, prefix: string, ext: string, bytes: Uint8Array): string {
+export function newMediaPart(
+  opened: OpenedPptx,
+  prefix: string,
+  ext: string,
+  bytes: Uint8Array,
+): string {
   let maxNum = 0
   for (const path of opened.archive.entries.keys()) {
     const m = /^ppt\/media\/[a-zA-Z]+(\d+)\./.exec(path)
@@ -114,7 +128,7 @@ function newMediaPart(opened: OpenedPptx, prefix: string, ext: string, bytes: Ui
 }
 
 /** Append relationships to the slide rels; returns the assigned rIds (in order). */
-function appendRels(
+export function appendRels(
   opened: OpenedPptx,
   slide: Slide,
   rels: Array<{ type: string; target: string; external?: boolean }>,
@@ -221,6 +235,8 @@ export interface NewModel3dOptions {
   offset: EmuRect
   name?: string
   rot?: Model3dRotation
+  /** The square its field of view spans, in EMUs (model3d-view.ts) */
+  viewport?: number
 }
 
 /** Insert a 3D model as PowerPoint stores it (model3d.ts). Only .glb is embedded, as PowerPoint does. */
@@ -256,20 +272,76 @@ export function addModel3d(
     posterRId,
     bounds: glbBounds(opts.bytes),
     ...(opts.rot ? { rot: opts.rot } : {}),
+    ...(opts.viewport ? { viewport: opts.viewport } : {}),
   })
   const r = appendRawElements(opened, slideIndex, [xml])
   return r ? { slide: r.slide, elementId: r.elementIds[r.elementIds.length - 1]! } : null
 }
 
+// ── Ink ────────────────────────────────────────────────────────────────
+
+export interface NewInkOptions extends InkStrokeInput {
+  /** PNG of the ink, drawn to fill the `fallback` box of its geometry */
+  picture: Uint8Array
+  /** every stroke of the object when it has more than one; `tool`, `color` and `points` are then unused */
+  strokes?: InkStrokeInput[]
+}
+
+/** Insert one ink object, of one stroke or several, as PowerPoint stores ink (ink.ts). */
+export function addInk(
+  opened: OpenedPptx,
+  slideIndex: number,
+  opts: NewInkOptions,
+): { slide: Slide; elementId: string } | null {
+  const slide = opened.deck.slides[slideIndex]
+  const strokes = opts.strokes?.length ? opts.strokes : [opts]
+  const bad = (s: InkStrokeInput) =>
+    s.points.length < 2 || s.points.some((v) => !Number.isFinite(v))
+  if (!slide || strokes.some(bad)) return null
+  const { units, frame, fallback } = inkPartGeometry(strokes)
+
+  let n = 1
+  while (opened.archive.entries.has(`ppt/ink/ink${n}.xml`)) n++
+  const inkPath = `ppt/ink/ink${n}.xml`
+  opened.archive.entries.set(inkPath, Buffer.from(inkPartXml(strokes, units), 'utf8'))
+  addContentTypeOverride(opened.archive, inkPath, INKML_CONTENT_TYPE)
+  const imagePath = newMediaPart(opened, 'image', 'png', opts.picture)
+  ensureDefaultContentType(opened, 'png', 'image/png')
+  const [inkRId, imageRId] = appendRels(opened, slide, [
+    { type: INK_REL_TYPE, target: `../ink/ink${n}.xml` },
+    { type: IMAGE_REL_TYPE, target: `../media/${imagePath.split('/').pop()}` },
+  ]) as [string, string]
+
+  const id = nextCNvPrId(slide)
+  const xml = inkBlockXml({ id, name: `Ink ${id - 1}`, inkRId, imageRId, frame, fallback })
+  const r = appendRawElements(opened, slideIndex, [xml])
+  return r ? { slide: r.slide, elementId: r.elementIds[r.elementIds.length - 1]! } : null
+}
+
+/** The view of a 3D model with the frame it has now, or null when `el` is not a model. */
+export function model3dViewOf(el: SlideElement | undefined): Model3dView | null {
+  return el?.type === 'picture' && el.model3d
+    ? readModel3dView(el.anchor.originalXml, el.transform.offset)
+    : null
+}
+
 /**
- * Turns a 3D model to `rot` and, with `poster`, replaces its rendering (the Fallback picture
- * and am3d:raster): the editor renders the model, the engine only stores what it drew.
+ * Turns a 3D model to `rot`, looks at it through `camera` and, with `poster`, replaces its rendering
+ * (the Fallback picture and am3d:raster): the editor renders the model, the engine only stores what
+ * it drew. `frame` is where the model then lies on the slide.
  */
 export function setModel3dView(
   opened: OpenedPptx,
   slide: Slide,
   elementId: string,
-  view: { rot: Model3dRotation; poster?: { bytes: Uint8Array; ext: string } },
+  view: {
+    rot: Model3dRotation
+    camera?: Model3dCamera
+    /** null: the field of view spans the frame, as after Pan & Zoom */
+    viewport?: number | null
+    frame?: EmuRect
+    poster?: { bytes: Uint8Array; ext: string }
+  },
 ): boolean {
   const el = slide.elements.find((e) => e.id === elementId)
   if (el?.type !== 'picture' || !el.model3d) return false
@@ -279,7 +351,18 @@ export function setModel3dView(
   ) {
     return false
   }
-  el.anchor.originalXml = setModel3dRotationXml(el.anchor.originalXml, view.rot)
+  // the extent the XML has is the one its viewport belongs to: both move on together
+  const { viewport } = readModel3dView(el.anchor.originalXml, el.transform.offset)
+  if (view.frame) {
+    el.transform.offset = { ...view.frame }
+    el.dirtyTransform = true
+  }
+  el.anchor.originalXml = setModel3dViewXml(el.anchor.originalXml, {
+    rot: view.rot,
+    ...(view.camera ? { camera: view.camera } : {}),
+    viewport: view.viewport === undefined ? viewport : view.viewport,
+    frame: el.transform.offset,
+  })
   el.model3d.rot = { ...view.rot }
   slide.structureDirty = true
   return true

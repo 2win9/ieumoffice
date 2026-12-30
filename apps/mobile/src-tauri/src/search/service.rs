@@ -947,7 +947,7 @@ impl DocSearchService {
                         name: f.name,
                         relative_path: f.relative_path,
                         folder_id: Some(folder.id.clone()),
-                        folder_name: Some(folder.name.clone()),
+                        folder_name: Some(folder.shown_name().to_string()),
                         format,
                         size_bytes: f.size_bytes,
                         modified_ms: f.modified_ms,
@@ -991,7 +991,7 @@ impl DocSearchService {
                             name: f.name,
                             relative_path: f.relative_path,
                             folder_id: Some(folder.id.clone()),
-                            folder_name: Some(folder.name.clone()),
+                            folder_name: Some(folder.shown_name().to_string()),
                             format,
                             size_bytes: f.size_bytes,
                             modified_ms: f.modified_ms,
@@ -1321,6 +1321,6 @@ pub fn extract_document_by_format(
         MobileDocFormat::Md | MobileDocFormat::Txt => extract_text_file(path, cancelled),
         MobileDocFormat::Csv => extract_csv_file(path, cancelled),
         MobileDocFormat::Html => extract_html_file(path, cancelled),
-        MobileDocFormat::Pdf => Ok(ExtractOutcome::Skipped(SkipReason::Unsupported)),
+        MobileDocFormat::Pdf | MobileDocFormat::Voicenote => Ok(ExtractOutcome::Skipped(SkipReason::Unsupported)),
     }
 }

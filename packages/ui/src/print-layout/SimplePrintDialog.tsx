@@ -28,14 +28,16 @@ import {
 } from './model'
 import { buildOverlayBundle, type OverlayBundle } from './overlay-render'
 import { PrintJobFields } from './PrintJobFields'
+import type { OpenPrinterPreferences } from './PrinterPreferences'
 import { PrintLayoutPanel, type PrintLabelSpecStore, type PrintLayoutJob } from './PrintLayoutPanel'
 import './print-layout.css'
 
 /**
  * Which range choices the editor offers (spec 5): none (one page only),
- * all or a typed range (HTML), all or the current page (diagrams, whiteboard).
+ * all or a typed range, all or the current page (diagrams, whiteboard),
+ * or all / current page / typed range (HTML).
  */
-export type SimplePrintRangeChoice = 'none' | 'all-custom' | 'all-current'
+export type SimplePrintRangeChoice = 'none' | 'all-custom' | 'all-current' | 'all-current-custom'
 
 export type SimplePrintRange =
   { kind: 'all' } | { kind: 'current' } | { kind: 'custom'; text: string; ranges: PrintPageRange[] }
@@ -61,6 +63,8 @@ export interface SimplePrintDialogProps {
   initialDestination?: string | undefined
   /** installed OS printers for the in-app destination selector */
   listPrinters?: (() => Promise<readonly PrintPrinterInfo[]>) | undefined
+  /** the bridge's `openPrinterPreferences`; absent where the system has no such window */
+  onOpenPrinterPreferences?: OpenPrinterPreferences | undefined
   /** told when the range changes so the editor can count the pages again */
   onRangeChange?: ((range: SimplePrintRange) => void) | undefined
   /** system dialog and nothing changed in the panel: print exactly as before */
@@ -94,6 +98,10 @@ export interface SimplePrintDialogProps {
     range: SimplePrintRange,
     ...request: Parameters<PrintLayoutPreviewRequest>
   ) => ReturnType<PrintLayoutPreviewRequest>
+  /** Optional 0-based initial face index for the live preview (e.g. cursor page). */
+  initialPreviewFace?: number | undefined
+  /** Called with the 0-based face index when the reader turns pages in the live preview. */
+  onPreviewFaceChange?: ((faceIndex: number) => void) | undefined
   job?: PrintLayoutJob | undefined
 }
 
@@ -132,6 +140,7 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
     documentTitle,
     initialDestination,
     listPrinters,
+    onOpenPrinterPreferences,
     onRangeChange,
     onPlainPrint,
     onPrint,
@@ -141,6 +150,8 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
     labelSpecStore,
     onPreviewFaces,
     onClosePreview,
+    initialPreviewFace,
+    onPreviewFaceChange,
     job,
   } = props
   const id = useId()
@@ -168,7 +179,9 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
       ? ['all', 'custom']
       : rangeChoice === 'all-current'
         ? ['all', 'current']
-        : []
+        : rangeChoice === 'all-current-custom'
+          ? ['all', 'current', 'custom']
+          : []
 
   const rangeOf = (k: RangeKind, typed: string): SimplePrintRange | null => {
     if (k !== 'custom') return { kind: k }
@@ -249,6 +262,11 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
 
   const t = (key: Parameters<typeof printLayoutText>[1]) => printLayoutText(lang, key)
   const showSplitPreview = !!onPreviewFaces
+  const oneToOneFace =
+    kind === 'all' &&
+    effectiveOptions.mode === 'single' &&
+    effectiveOptions.sides === 'all' &&
+    !effectiveOptions.reverse
   const problemText = problem
     ? printLayoutIssueText(lang, problem, { pageCount: pages?.length })
     : null
@@ -274,6 +292,8 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
                 cacheKey={previewCacheKey}
                 fetchFaces={range ? fetchFaces : undefined}
                 problemText={problemText}
+                initialFace={kind === 'all' ? initialPreviewFace : undefined}
+                onFaceChange={onPreviewFaceChange && oneToOneFace ? onPreviewFaceChange : undefined}
               />
             </div>
           )}
@@ -285,6 +305,7 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
               faceSizes={faceSizes}
               grayscale={effectiveOptions.grayscale}
               disabled={running}
+              onOpenPrinterPreferences={onOpenPrinterPreferences}
             />
             {kinds.length > 0 && (
               <fieldset className="gs-pl-group">

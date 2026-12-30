@@ -564,6 +564,7 @@ export const ja = {
   dlgFrReplaceAll: 'すべて置換',
   dlgFrMatches: '{count} 件中 {position} 件目',
   dlgFrNoMatch: '一致する項目はありません',
+  dlgFrSearching: '検索しています…',
   dlgFrReplacedAll: '{count} 件を置換しました',
   dlgFrReplaceFailed: '{count} 件を置換できませんでした',
   dlgFrResultSheet: 'シート',

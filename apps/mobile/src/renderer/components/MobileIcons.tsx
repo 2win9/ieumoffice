@@ -271,6 +271,14 @@ export function IconHistory(props: IconProps) {
   )
 }
 
+export function IconChevronLeft(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <polyline points="15 18 9 12 15 6" />
+    </SvgIcon>
+  )
+}
+
 export function IconChevronRight(props: IconProps) {
   return (
     <SvgIcon {...props}>
@@ -311,6 +319,38 @@ export function IconTextFormat(props: IconProps) {
       <path d="M5.2 14h6.6" />
       <circle cx="18" cy="16.5" r="2.5" />
       <path d="M20.5 13.5V19" />
+    </SvgIcon>
+  )
+}
+
+export function IconAlignLeft(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4 6h16M4 10h10M4 14h16M4 18h10" />
+    </SvgIcon>
+  )
+}
+
+export function IconAlignCenter(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4 6h16M7 10h10M4 14h16M7 18h10" />
+    </SvgIcon>
+  )
+}
+
+export function IconAlignRight(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4 6h16M10 10h10M4 14h16M10 18h10" />
+    </SvgIcon>
+  )
+}
+
+export function IconAlignJustify(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4 6h16M4 10h16M4 14h16M4 18h16" />
     </SvgIcon>
   )
 }

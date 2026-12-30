@@ -23,6 +23,7 @@ import { installCachedValueFallbackInterceptor } from '../../../../../../sheets/
 import { installFormulaLexerFix } from '../../../../../../sheets/src/renderer/formula-lexer-fix'
 import { installFormulaNullResultFix } from '../../../../../../sheets/src/renderer/formula-null-result'
 import { installFormulaStreamHold } from '../../../../../../sheets/src/renderer/formula-stream-hold'
+import { installFoundReferenceSheet } from '../../../../../../sheets/src/renderer/found-reference-sheet'
 import {
   installFormulaTextInterceptor,
   installFormulaViewInterceptor,
@@ -37,12 +38,14 @@ import {
 } from '../../../../../../sheets/src/renderer/long-text-render'
 import { installMergeBorderFix } from '../../../../../../sheets/src/renderer/merge-border-fix'
 import { installNewSheetNaming } from '../../../../../../sheets/src/renderer/new-sheet-name'
+import { installNumberString } from '../../../../../../sheets/src/renderer/number-string'
 import { installRateFallback } from '../../../../../../sheets/src/renderer/rate-function'
 import { installRichTextBidiFix } from '../../../../../../sheets/src/renderer/rich-text-bidi-fix'
 import { installRtlGridMirror } from '../../../../../../sheets/src/renderer/rtl-grid-mirror'
 import { installRtlTextDirectionFix } from '../../../../../../sheets/src/renderer/rtl-text-fix'
 import { installSheetRenameFix } from '../../../../../../sheets/src/renderer/sheet-rename-fix'
 import { installRightToLeftCommand } from '../../../../../../sheets/src/renderer/sheet-rtl-view'
+import { installSortFormulaRefs } from '../../../../../../sheets/src/renderer/sort-formula-refs'
 import { installStylesCacheReuse } from '../../../../../../sheets/src/renderer/styles-cache-reuse'
 import { installThickBorderFix } from '../../../../../../sheets/src/renderer/thick-border-fix'
 import {
@@ -96,6 +99,7 @@ export const REUSED_PC_MODULES = [
   'long-text-render.ts',
   'merge-border-fix.ts',
   'new-sheet-name.ts',
+  'number-string.ts',
   'numfmt-fix.ts',
   'rate-function.ts',
   'rich-text-bidi-fix.ts',
@@ -103,6 +107,7 @@ export const REUSED_PC_MODULES = [
   'rtl-text-fix.ts',
   'sheet-rename-fix.ts',
   'sheet-rtl-view.ts',
+  'sort-formula-refs.ts',
   'styles-cache-reuse.ts',
   'thick-border-fix.ts',
   'very-hidden-sheets.ts',
@@ -158,10 +163,13 @@ export function installExcelCompat(
   )
   add(installErrorValueAlignment(runtime))
   add(installRateFallback(runtime))
+  add(installNumberString(runtime))
   add(installIfsEmptySetFix(runtime))
   add(installCriteriaCompareCacheFix())
   add(installFormulaLexerFix(runtime))
+  installFoundReferenceSheet()
   add(installSheetRenameFix())
+  add(installSortFormulaRefs(runtime))
   add(installCfFormulaFold(runtime))
   add(installCfDisplayKeyCompare(runtime))
   add(installFormulaNullResultFix(runtime))

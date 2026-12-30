@@ -1,5 +1,5 @@
 import type { AgentMessage, AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
-import { aiFetch } from '../fetch'
+import { aiChatFetch } from '../fetch'
 import { httpBodyDetail } from '../http-error'
 import { opencodeSessionHeaders } from '../providers'
 import type { AiChatResponse, AiProviderConfig, AiTokenUsage } from '../types'
@@ -16,6 +16,7 @@ import {
   throwIfToolJsonOverBudget,
   usageCount,
   type StreamCallbacks,
+  requestJson,
 } from './shared'
 
 export const ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
@@ -215,7 +216,7 @@ async function anthropicTurn(
   const cache = supportsPromptCache(baseUrl)
   let response: Response
   try {
-    response = await aiFetch(endpointUrl(baseUrl, 'v1/messages'), {
+    response = await aiChatFetch(wd, endpointUrl(baseUrl, 'v1/messages'), {
       method: 'POST',
       signal: wd.signal,
       headers: {
@@ -228,7 +229,7 @@ async function anthropicTurn(
         'anthropic-dangerous-direct-browser-access': 'true',
         ...opencodeSessionHeaders(baseUrl, cb.sessionId),
       },
-      body: JSON.stringify({
+      body: requestJson({
         model: config.model,
         max_tokens: maxTokens,
         // the system block's marker also covers the tool definitions ahead of it in the cache prefix
@@ -390,7 +391,7 @@ export async function chatAnthropic(
   baseUrl = ANTHROPIC_BASE_URL,
   bodyExtras?: Record<string, unknown>,
 ): Promise<AiChatResponse> {
-  const response = await aiFetch(endpointUrl(baseUrl, 'v1/messages'), {
+  const response = await aiChatFetch(wd, endpointUrl(baseUrl, 'v1/messages'), {
     method: 'POST',
     signal: wd.signal,
     headers: {
@@ -401,7 +402,7 @@ export async function chatAnthropic(
       'anthropic-dangerous-direct-browser-access': 'true',
       ...opencodeSessionHeaders(baseUrl),
     },
-    body: JSON.stringify({
+    body: requestJson({
       model: config.model,
       max_tokens: 8192,
       system,

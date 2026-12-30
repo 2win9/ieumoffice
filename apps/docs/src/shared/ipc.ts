@@ -826,6 +826,8 @@ export interface DesktopApi {
       name: string
       ext: string
       sizeBytes: number
+      /** a Google Drive copy kept from the AI in use: the rest is empty */
+      withheld?: true
     }>
   >
   /** full-text search over the starred set; q capped like the home search box */

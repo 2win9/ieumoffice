@@ -10,7 +10,8 @@ De pdf-editor heeft vijf linttabs: **Start / Annoteren / Bewerken / Pagina's / B
 - De weergave verplaatsen: zet het **Handje** aan (tabbladen Start en Beeld) en sleep om de pagina alle kanten op te verplaatsen. Zolang het aan staat, selecteert slepen geen tekst en opent een gewone klik nog steeds een koppeling. Slepen met de middelste knop (scrollwiel) ingedrukt verplaatst de weergave ook zonder het hulpmiddel. Esc of een ander hulpmiddel zet het uit. Als er geen tekst is geselecteerd, zet H het aan en uit. Eén klik met de middelste knop start automatisch scrollen.
 - Draaien: per pagina of voor alle pagina's via het menu Pagina's; draaiingen worden bij opslaan teruggeschreven.
 - Zoeken: ctrl+F op volledige tekst met alle treffers gemarkeerd.
-- Versleutelde pdf's: een wachtwoordvraag (in een eigen klein venster) opent ze; het wachtwoord wordt alleen voor deze sessie gebruikt. Zo'n document kunt u bewerken en opslaan; bij opslaan blijft het wachtwoord behouden. **Annoteren → Beveiligen** stelt het wachtwoord en wat lezers mogen in, wijzigt of verwijdert ze.
+- Vervangen: klik op de pijl links in de zoekbalk of druk op ctrl+H om de vervangregel te openen. **Vervangen** wijzigt het huidige resultaat en **Alles vervangen** het hele document; één keer ongedaan maken draait alles terug. Is de nieuwe tekst langer of korter, dan schuift de rest van de regel mee, maar er gaat niets naar de volgende regel. Het resultaat noemt de pagina’s waar een regel buiten het tekstgebied of over tekst ernaast kan lopen. Woorden in gescande afbeeldingen worden niet vervangen.
+- Versleutelde pdf's: een wachtwoordvraag (in een eigen klein venster) opent ze; het wachtwoord wordt alleen voor deze sessie gebruikt. Zo'n document kunt u bewerken en opslaan; bij opslaan blijft het wachtwoord behouden. Een PDF die met **Document vertalen** is vertaald, houdt hetzelfde wachtwoord en dezelfde beperkingen; Markdown- en EPUB-bestanden hebben geen wachtwoord. **Annoteren → Beveiligen** stelt het wachtwoord en wat lezers mogen in, wijzigt of verwijdert ze.
 - Kies op het tabblad **Beeld** voor **Presenteren** of druk op F5 om vanaf de eerste pagina op volledig scherm te beginnen. Ctrl+F5 begint bij de huidige pagina. Met Page Up en Page Down gaat u naar de vorige of volgende pagina. Druk op Esc om te stoppen.
 
 ## Tekst selecteren en markeren (Annoteren)
@@ -47,6 +48,16 @@ Tekengereedschappen: **inkt, rechthoek, ellips, lijn, pijl, notitie**, plus de *
 
   Een fout gemaakt? De knop om markeringen te wissen haalt de huidige markeringen weg, zodat je opnieuw kunt tekenen.
 
+## Pen en handschrift (Annoteren)
+
+Het tabblad Annoteren heeft vier hulpmiddelen om met de hand te schrijven: **Pen ▾**, **Markeerstift uit de hand**, **Tekstvak voor aantekening** en **Gum**. De gekozen pen en instellingen worden op deze pc bewaard, en wat je schrijft komt bij het opslaan in het bestand.
+
+- **Pen**: kies bij ▾ **Vulpen** of **Balpen**, de dikte en de kleur. De vulpen wordt dikker of dunner met de druk op een tekentablet; de balpen schrijft altijd even dik.
+- **Markeerstift uit de hand**: trekt met de hand een doorschijnende lijn, los van de tekst. Houd aan het eind even stil voor een rechte lijn. Met rechtsklikken kies je kleur en dikte.
+- **Tekstvak voor aantekening**: klik op de pagina om een vak te plaatsen en typ. Je kunt lettertype, grootte, tekstkleur en vet kiezen. Sleep het vak om het te verplaatsen, sleep de rechterrand om de breedte te wijzigen en dubbelklik om de tekst te bewerken. Andere pdf-apps tonen het als aantekening en de tekst van het document verandert niet. Het is een ander hulpmiddel dan **Tekst toevoegen**, dat tekst in het document zet. Een vak met reacties kan alleen worden verplaatst of verwijderd. Als een andere app een vak bewerkt en het met een eigen lettertype opnieuw tekent, kan tekst in een niet-Latijns schrift, zoals Koreaans of Chinees, onleesbaar worden.
+- **Gum**: wist aangeraakte lijnen helemaal, ook handschrift, vormen en markeringen die al in het bestand zijn opgeslagen. Handtekeningen wist hij nooit, en markeringen met een notitie slaat hij over; klik daarop om ze te verwijderen.
+- Wis je maar enkele lijnen van handschrift uit een andere app, dan wordt de rest op de manier van deze app opnieuw getekend en kan het er iets anders uitzien.
+
 ## Plaknotities en reactiedraden
 
 - Het **notitiegereedschap** zet een speld en opent een kaart in de marge voor de tekst (de auteursnaam is instelbaar); bevestigen slaat het op als een standaard pdf-tekstannotatie.
@@ -66,7 +77,7 @@ Tekengereedschappen: **inkt, rechthoek, ellips, lijn, pijl, notitie**, plus de *
 - **Afbeeldingshandtekening**: plaats een afbeelding als handtekening.
 - Opgeslagen handtekeningen zijn herbruikbaar.
 - **Certificaatondertekening** (tabblad Aantekenen): onderteken met een certificaat uit het systeemarchief of een .p12/.pfx-bestand; toon desgewenst de ondertekening op de pagina en certificeer desgewenst het document tegen latere wijzigingen.
-- Ondertekenen schrijft altijd een **nieuw bestand** (incrementele update — eerdere ondertekeningen blijven geldig) en opent de ondertekende kopie op zijn plek. Sla eerst op: een ondertekening dekt het bestand zoals het op schijf staat.
+- Ondertekenen schrijft altijd een **nieuw bestand** (incrementele update — eerdere ondertekeningen blijven geldig) en opent de ondertekende kopie op zijn plek. Sla eerst op: een ondertekening dekt het bestand zoals het op schijf staat. Als u een ondertekende PDF wijzigt en opslaat, wordt de handtekening ongeldig. Dat wordt vooraf gevraagd, en automatisch opslaan laat het bestand met rust. Gebruik **Opslaan als** om het ondertekende bestand te behouden.
 - Een banner boven het document somt bestaande ondertekeningen op; **Ondertekeningen bekijken** toont geldigheid, dekking en certificaatketen van elk. Intrekking (CRL/OCSP) wordt niet gecontroleerd.
 
 ## Paginabewerkingen (Pagina's)

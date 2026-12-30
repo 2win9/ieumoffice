@@ -168,6 +168,32 @@ describe('ieumoffice hwp apply', () => {
     expect(textOf(path).join('\n')).toContain('8월 1일부터')
   })
 
+  it('edits a .hwpx with tracked changes as it reads now, and says that the record is gone', async () => {
+    const zip = await JSZip.loadAsync(report().exportHwpx())
+    const edit = async (name: string, change: (xml: string) => string) =>
+      zip.file(name, change(await zip.file(name)!.async('string')))
+    await edit('Contents/header.xml', (xml) =>
+      xml.replace(
+        '</hh:refList>',
+        '<hh:trackChanges itemCnt="1"><hh:trackChange type="Delete" id="1"/></hh:trackChanges>$&',
+      ),
+    )
+    await edit('Contents/section0.xml', (xml) =>
+      xml.replace(
+        '부터',
+        '<hp:deleteBegin Id="1" TcId="1"/>$&<hp:deleteEnd Id="1" TcId="1" paraend="0"/>에',
+      ),
+    )
+    const dir = tempDir()
+    const input = write(dir, 'a.hwpx', await zip.generateAsync({ type: 'uint8array' }))
+    const read = await run(['hwp', 'read', input])
+    expect(read.stdout).toContain('7월 1일에 시행합니다.')
+    const applied = await run(['hwp', 'apply', input, '--ops', ops(dir, EDITS.slice(0, 1))])
+    expect(applied.code).toBe(0)
+    expect(applied.stdout).toContain('tracked changes')
+    expect(textOf(input)).toContain('8월 1일에 시행합니다.')
+  })
+
   it('writes to --out in the format its extension names and leaves the input alone', async () => {
     const dir = tempDir()
     const original = report().exportHwp()

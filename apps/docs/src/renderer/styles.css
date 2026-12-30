@@ -2772,6 +2772,27 @@ th.cell-rev-del {
   user-select: none;
 }
 
+/* tab mark (genoffice#2809): Word's arrow at the start of each tab's
+   gap. Drawn over the gap, out of flow, so the tab keeps its advance and the
+   line its height; ::before belongs to the tab's leader and wrap break. */
+.show-marks .doc-page .doc-tab {
+  position: relative;
+}
+
+.show-marks .doc-page .doc-tab::after {
+  content: '\2192';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--docs-paper-mark);
+  opacity: 0.55;
+  font-size: 0.85em;
+  text-indent: 0;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* multi-column layout (w:cols) */
 .doc-page {
   column-count: var(--page-cols, auto);
@@ -5355,6 +5376,13 @@ th.cell-rev-del {
   unicode-bidi: isolate;
 }
 
+/* the wrapper is only decided when the paragraph is drawn: an rtl run typed into it since
+   gives the line its RTL base back */
+.doc-ltr-runs:has([data-rtl]) {
+  direction: inherit;
+  unicode-bidi: normal;
+}
+
 .doc-link {
   color: var(--docs-paper-link);
   text-decoration: underline;
@@ -6799,6 +6827,29 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   line-height: min(calc(var(--doc-line-factor, 1.2) * 1em), var(--doc-lh-cap, 9999px));
 }
 
+/* an exact line is the rule's height whatever sits on it (Word): a capped run
+   box still sits on the run's own baseline-relative centre, so a larger run's
+   box rose above the strut and grew the line (genoffice issue 2798). A zero box
+   keeps the run's glyphs where they were and leaves the line to the strut.
+   Text runs only (doc-style-css EXACT_RUN): a run laid out as a box of its own
+   (horizontal in vertical, two lines in one, fitted text) and the stacked rows
+   of combined or enclosed characters keep their line boxes */
+.doc-lh-exact span[data-doc-style]:not([data-ea-vert], [style*='inline-block']) {
+  line-height: 0;
+}
+
+/* the font decoration around East Asian text is a span of its own: it follows
+   its run, and text with no run formatting has only the decoration */
+.doc-lh-exact
+  span[data-doc-style]:not([data-ea-vert], [style*='inline-block'])
+  .doc-east-asian-font {
+  line-height: inherit;
+}
+
+.doc-lh-exact > .doc-east-asian-font {
+  line-height: 0;
+}
+
 /* exact / atLeast paragraphs fix every line, the rule line included; typed-grid
    documents already snap the rule through the generic span rule (doc-style-css) */
 .doc-lh-fixed > .doc-inline-rule {
@@ -7603,6 +7654,22 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   text-align: center;
 }
 
+/* Paragraphs are positioned (lead shift) and so paint over floats: lift the
+   side-wrapped picture above the text beside it or clicks on it (select,
+   resize, move) land in the next paragraph, as with floating tables below */
+.doc-page
+  .doc-protected:is(
+    .img-wrap-square-left,
+    .img-wrap-tight-left,
+    .img-wrap-through-left,
+    .img-wrap-square-right,
+    .img-wrap-tight-right,
+    .img-wrap-through-right
+  ) {
+  position: relative;
+  z-index: 1;
+}
+
 /* floating tables (w:tblpPr): text flows around the free side. Paragraphs are
    positioned (lead shift) and so paint over floats; lift the table above the
    following paragraph's full-width box or clicks on its cells land there */
@@ -7651,6 +7718,28 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
    content (negative z-index stays above the paper: no intermediate background) */
 .img-wrap-behind > .doc-img-wrap {
   z-index: -1;
+}
+
+/* the text over a selected behind-text picture's handle shows the handle's
+   cursor (imageResizePlugin finds the covered handle by geometry) */
+.ProseMirror:is([data-covered-handle='nw'], [data-covered-handle='se']),
+.ProseMirror:is([data-covered-handle='nw'], [data-covered-handle='se']) * {
+  cursor: nwse-resize !important;
+}
+
+.ProseMirror:is([data-covered-handle='ne'], [data-covered-handle='sw']),
+.ProseMirror:is([data-covered-handle='ne'], [data-covered-handle='sw']) * {
+  cursor: nesw-resize !important;
+}
+
+.ProseMirror:is([data-covered-handle='n'], [data-covered-handle='s']),
+.ProseMirror:is([data-covered-handle='n'], [data-covered-handle='s']) * {
+  cursor: ns-resize !important;
+}
+
+.ProseMirror:is([data-covered-handle='e'], [data-covered-handle='w']),
+.ProseMirror:is([data-covered-handle='e'], [data-covered-handle='w']) * {
+  cursor: ew-resize !important;
 }
 
 .ProseMirror-focused
@@ -11123,6 +11212,11 @@ body.docs-crop-active
      the canvas with these boxes in the flow. */
   .doc-sectbreak-label {
     visibility: hidden !important;
+  }
+
+  /* the tab mark is out of flow, so it can go entirely */
+  .doc-tab::after {
+    display: none !important;
   }
 
   /* content-control chrome: Word prints the content only, no box or alias tag */

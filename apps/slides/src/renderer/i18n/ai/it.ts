@@ -22,6 +22,7 @@ export const it = {
   aiFactCheckPrompt:
     'Verifica i fatti di questa presentazione: controlla numeri, date, nomi e affermazioni, poi segnala e correggi gli errori',
   aiImageBtn: 'Immagine IA',
+  aiTools: 'Strumenti IA',
   aiImagePrompt:
     "Genera un'immagine adatta al contenuto di questa diapositiva e inseriscila in una posizione appropriata",
   aiBeautifyBtn: 'Design IA',
@@ -73,6 +74,11 @@ export const it = {
   aiQueueHint: 'Segna che cosa cambiare in qualsiasi diapositiva, poi invia tutto insieme.',
   aiQueueSend: 'Invia modifiche ({count})',
   aiQueueDiscard: 'Scarta',
+  aiSampleTitle: 'Usare cifre di esempio in un grafico?',
+  aiSampleBody:
+    "L'IA vuole inserire nelle diapositive {n} grafico/i o diagramma/i con cifre di esempio inventate invece di dati reali. Ognuno sarà indicato come dati di esempio.",
+  aiSampleAllow: 'Usa esempi',
+  aiSampleDecline: 'Non aggiungere',
   aiQueueDiscardConfirm: 'Scartare tutte le modifiche in coda ({count})?',
   aiQueueRowEdit: 'Modifica',
   aiQueuePending: 'Modifiche non inviate: {count}',
@@ -250,6 +256,11 @@ export const it = {
   aiTplPreviewAlt: 'Anteprima della copertina: {name}',
   aiTplAppliesToNew:
     "Le diapositive esistenti restano come sono. Questo modello si applica alle diapositive che l'IA creerà d'ora in poi.",
+  aiTplAppliesOnGenerate:
+    "Modello selezionato. Inserisci un argomento qui sotto e l'IA creerà le diapositive in questo stile.",
+  aiTplApplyToExisting: 'Applica alle diapositive attuali',
+  aiTplApplyExistingPrompt:
+    'Applica il modello selezionato a tutte le diapositive esistenti mantenendo tutto il testo e i dati attuali.',
   aiTplFontsNotice:
     'I caratteri del modello sono inclusi in questa app. Altri programmi, come PowerPoint, potrebbero mostrare un carattere diverso.',
   aiTplOpenFonts: 'Apri la cartella dei caratteri',
@@ -258,6 +269,8 @@ export const it = {
   aiTplFontsTwo: 'Caratteri: titoli {title}, testo {body}',
   aiTplFontsTemplate: 'Caratteri: quelli del modello scelto',
   aiTplFontsChange: 'Cambia',
+  aiTplDesc_research_talk:
+    'Sfondo bianco, linea blu navy sotto il titolo e solo le parole chiave in grassetto blu. Per presentare una ricerca.',
   aiTplDesc_coral: 'Crema e rosa aranciato su fondo quasi nero, con titoli enormi e stretti.',
   aiTplDesc_blue_professional:
     'Sfondo crema con accenti blu cobalto acceso. Pulito, moderno e formale.',

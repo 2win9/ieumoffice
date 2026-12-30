@@ -28,6 +28,20 @@ export function endpointUrl(baseUrl: string, path: string, search?: string): str
 export const MAX_SSE_LINE_BYTES = 4 * 1024 * 1024
 export const MAX_RESPONSE_BODY_BYTES = MAX_SSE_LINE_BYTES
 
+const HALF_CHARACTER = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g
+
+/**
+ * A request body as JSON. A text cut inside an emoji ends in half a character, which
+ * `JSON.stringify` writes as `\ud83d` and some services refuse; it becomes U+FFFD.
+ */
+export function requestJson(body: unknown): string {
+  const json = JSON.stringify(body)
+  if (!/\\ud[89a-f]/.test(json)) return json
+  return JSON.stringify(body, (_key, value: unknown) =>
+    typeof value === 'string' ? value.replace(HALF_CHARACTER, '\ufffd') : value,
+  )
+}
+
 export class ResponseBodyTooLargeError extends Error {
   constructor(
     readonly receivedBytes: number,
@@ -273,6 +287,30 @@ export function throwIfToolCountOverBudget(count: number, provider: string): voi
       `Too many streamed tool calls (${count}, cap ${MAX_STREAM_TOOL_CALLS}) for ${provider}; ` +
         'the provider kept starting tool calls without finishing the turn.',
     )
+  }
+}
+
+/**
+ * The calls of a complete reply that are run: a subscription CLI hands over its turn whole,
+ * so a long list is work, not a stream without end. The calls past the cap are not run, and
+ * the first of them comes back as `leftOut`, to be passed on with the error that tells the
+ * model so.
+ */
+export function callsWithinCap<T>(calls: T[]): {
+  calls: T[]
+  leftOut?: { call: T; error: string }
+} {
+  const left = calls.length - MAX_STREAM_TOOL_CALLS
+  if (left <= 0) return { calls }
+  return {
+    calls: calls.slice(0, MAX_STREAM_TOOL_CALLS),
+    leftOut: {
+      call: calls[MAX_STREAM_TOOL_CALLS]!,
+      error:
+        `one reply runs at most ${MAX_STREAM_TOOL_CALLS} tool calls. The first ${MAX_STREAM_TOOL_CALLS} were run; ` +
+        `this one and the ${left - 1} after it were not. Send what is still missing in your next reply, ` +
+        'and use the tools that take many places in one call where there are such.',
+    },
   }
 }
 

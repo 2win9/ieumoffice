@@ -1,5 +1,5 @@
 import type { AgentMessage, AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
-import { aiFetch } from '../fetch'
+import { aiChatFetch } from '../fetch'
 import { httpBodyDetail } from '../http-error'
 import { opencodeSessionHeaders } from '../providers'
 import type { AiChatResponse, AiProviderConfig, AiTokenUsage } from '../types'
@@ -16,6 +16,7 @@ import {
   throwIfToolCountOverBudget,
   usageCount,
   type StreamCallbacks,
+  requestJson,
 } from './shared'
 
 export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
@@ -222,7 +223,7 @@ async function geminiTurn(
     if (tailTimer !== undefined) armTail()
   }
   const url = endpointUrl(baseUrl, `models/${config.model}:streamGenerateContent`, '?alt=sse')
-  const response = await aiFetch(url, {
+  const response = await aiChatFetch(wd, url, {
     method: 'POST',
     signal: AbortSignal.any([wd.signal, tail.signal]),
     headers: {
@@ -230,7 +231,7 @@ async function geminiTurn(
       'x-goog-api-key': config.apiKey,
       ...opencodeSessionHeaders(baseUrl, cb.sessionId),
     },
-    body: JSON.stringify({
+    body: requestJson({
       systemInstruction: { parts: [{ text: system }] },
       contents: geminiContents(messages),
       ...(tools.length > 0
@@ -345,7 +346,7 @@ export async function chatGemini(
   options: GeminiRequestOptions = {},
 ): Promise<AiChatResponse> {
   const url = endpointUrl(baseUrl, `models/${config.model}:generateContent`)
-  const response = await aiFetch(url, {
+  const response = await aiChatFetch(wd, url, {
     method: 'POST',
     signal: wd.signal,
     headers: {
@@ -353,7 +354,7 @@ export async function chatGemini(
       'x-goog-api-key': config.apiKey,
       ...opencodeSessionHeaders(baseUrl),
     },
-    body: JSON.stringify({
+    body: requestJson({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: user }] }],
       generationConfig: { ...(options.omitTemperature ? {} : { temperature: 0.3 }) },

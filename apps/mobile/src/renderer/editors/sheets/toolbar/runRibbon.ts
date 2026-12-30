@@ -16,11 +16,15 @@
  *   shows the offer as its own sheet (`onFullLoadPrompt`). The journal's gate
  *   (journal/editJournal.ts) still refuses with the desktop's text when a
  *   command reaches it some other way (the grid's filter buttons).
+ *
+ * One command differs on purpose: the two sorts pick their rows with
+ * `sortPlan` (sortRegion.ts) and then send the desktop's sort command.
  */
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { calculateNow, calculateSheet } from '../../../../../../sheets/src/renderer/calc-options'
 import { t } from '../../../../../../sheets/src/renderer/i18n/locale'
+import { createTypingFirst } from '../../../../../../sheets/src/renderer/ribbon-typing'
 import type {
   ActiveWorkbook,
   LazyWorkbookState,
@@ -34,6 +38,7 @@ import {
   type PcOpExecutorContext,
   type PcRibbonCommandContext,
 } from './pcToolbarModules'
+import { sortPlan } from './sortRegion'
 
 type LazyRef = { current: LazyWorkbookState | null }
 
@@ -52,6 +57,11 @@ export interface ToolbarCommandDeps {
   /** A save runs: nothing is edited (grid/editHold.ts). Some commands do not go through the grid. */
   readonly held?: () => boolean
   readonly onHeld?: () => void
+  /**
+   * Puts what is being typed into its cell (the grid's `commitTyping`). The toolbar hides while a
+   * cell is typed in, but a sheet of tools that was open before stays, and its buttons work.
+   */
+  readonly commitTyping?: () => Promise<boolean>
 }
 
 export interface ToolbarCommands {
@@ -160,6 +170,8 @@ export function createToolbarCommands(deps: ToolbarCommandDeps): ToolbarCommands
       setEquationDialogOpen: () => undefined,
       openRecommendedCharts: () => notOnPhone('Charts'),
       setPendingEdits,
+      // The desktop's changes of a great many cells at once go with the formulas it keeps itself.
+      wideEditsRef: { current: null },
       visualContext: () => notOnPhone('Pictures and charts'),
       dataToolsContext: () => notOnPhone('Data tools'),
       tableDesignContext: () => notOnPhone('Tables'),
@@ -193,32 +205,80 @@ export function createToolbarCommands(deps: ToolbarCommandDeps): ToolbarCommands
     return kind === 'sort' ? 'tooLarge' : null
   }
 
+  /** The desktop's sort, over the table the selection stands for (sortRegion.ts). */
+  function sortSelection(ascending: boolean): void {
+    const workbook = runtime.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getActiveSheet()
+    const selection = workbook?.getActiveRange()
+    if (!workbook || !worksheet || !selection) return
+    const sheet = worksheet.getSheet()
+    const matrix = sheet.getCellMatrix()
+    const plan = sortPlan(selection.getRange(), {
+      rowCount: sheet.getRowCount(),
+      columnCount: sheet.getColumnCount(),
+      cell: (row, column) => matrix.getValue(row, column) ?? null,
+      emphasized: (row, column) => {
+        const style = sheet.getComposedCellStyle(row, column)
+        return style.bl === 1 || !!style.bg?.rgb
+      },
+      merges: sheet.getMergeData(),
+    })
+    if (!plan) {
+      setMessage(t('appSortSelectRows'))
+      return
+    }
+    // Set first, as the desktop does: a gate that refuses the sort explains after it.
+    setMessage(ascending ? t('appSortedAsc') : t('appSortedDesc'))
+    void runtime.univerAPI.executeCommand('sheet.command.sort-range', {
+      unitId: workbook.getId(),
+      subUnitId: worksheet.getSheetId(),
+      range: plan.range,
+      orderRules: [{ type: ascending ? 'asc' : 'desc', colIndex: plan.keyColumn }],
+      hasTitle: plan.hasTitle,
+    })
+  }
+
+  const { commitTyping } = deps
+  const typingFirst = commitTyping
+    ? createTypingFirst(
+        () => runtime.univerAPI.getActiveWorkbook()?.isCellEditing() === true,
+        commitTyping,
+      )
+    : (_command: string, run: () => void) => run()
+  function runNow(command: string): void {
+    // App.tsx handleRibbonCommand: the calculation commands it runs itself.
+    if (command === 'calculate-now' || command === 'calculate-sheet') {
+      if (command === 'calculate-now') calculateNow(runtime)
+      else calculateSheet(runtime)
+      setMessage(t('appRecalculated'))
+      return
+    }
+    const reorder = needsWholeWorkbook(command)
+    if (reorder) {
+      const verdict = fullLoadVerdict(reorder)
+      if (verdict === 'loading') {
+        setMessage(t('appFullLoadRunning'))
+        return
+      }
+      if (verdict) {
+        deps.onFullLoadPrompt(verdict)
+        return
+      }
+    }
+    if (command === 'sort:asc' || command === 'sort:desc') {
+      sortSelection(command === 'sort:asc')
+      return
+    }
+    pcRibbonActions.handleRibbonCommand(ribbonContext(), command)
+  }
+
   return {
     run(command) {
       if (deps.held?.()) {
         deps.onHeld?.()
         return
       }
-      // App.tsx handleRibbonCommand: the calculation commands it runs itself.
-      if (command === 'calculate-now' || command === 'calculate-sheet') {
-        if (command === 'calculate-now') calculateNow(runtime)
-        else calculateSheet(runtime)
-        setMessage(t('appRecalculated'))
-        return
-      }
-      const reorder = needsWholeWorkbook(command)
-      if (reorder) {
-        const verdict = fullLoadVerdict(reorder)
-        if (verdict === 'loading') {
-          setMessage(t('appFullLoadRunning'))
-          return
-        }
-        if (verdict) {
-          deps.onFullLoadPrompt(verdict)
-          return
-        }
-      }
-      pcRibbonActions.handleRibbonCommand(ribbonContext(), command)
+      typingFirst(command, () => runNow(command))
     },
     startFullLoad(onProgress) {
       onProgress(t('appFullLoadRunning'))

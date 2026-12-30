@@ -561,6 +561,7 @@ export const hi = {
   dlgFrReplaceAll: 'सभी बदलें',
   dlgFrMatches: '{count} में से {position}',
   dlgFrNoMatch: 'कोई मिलान नहीं मिला',
+  dlgFrSearching: 'खोजा जा रहा है…',
   dlgFrReplacedAll: '{count} बदले गए',
   dlgFrReplaceFailed: '{count} बदले नहीं जा सके',
   dlgFrResultSheet: 'शीट',

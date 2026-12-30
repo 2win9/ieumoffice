@@ -194,10 +194,15 @@ const READING_CALLS: ReadonlySet<string> = new Set([
   'documentProfile',
   'inspectPageFit',
   'snapshotForm',
+  'formReviewIdentity',
+  'formReviewBaseline',
+  'reviewForm',
+  'revealFormReview',
   'checkFormGuard',
   'findText',
   'listTables',
   'readTable',
+  'formCellDigests',
   'selection',
   'listFields',
   'listNotes',
@@ -210,6 +215,8 @@ const READING_CALLS: ReadonlySet<string> = new Set([
   'documentRevision',
   'previewPage',
   'reveal',
+  'paragraphTexts',
+  'markTexts',
   'clearMarks',
   'installFileMenu',
   // the memo column reads the memos and draws their anchors; the lock only holds the
@@ -222,9 +229,11 @@ const READING_CALLS: ReadonlySet<string> = new Set([
   'notifySavedAtRevision',
   'installWorkpaneMenu',
   'findMatches',
+  'findMatchDetails',
   'revealFindMatch',
   'readOutline',
   'caretPosition',
+  'caretPage',
 ])
 
 /**

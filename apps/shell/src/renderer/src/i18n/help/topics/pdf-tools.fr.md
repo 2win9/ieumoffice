@@ -17,7 +17,7 @@ Une fenêtre dédiée aux tâches PDF courantes, organisée par action. Le résu
 | Décorer               | Ajouter un arrière-plan                                                                                                                                          |
 | Nettoyer              | Supprimer les annotations                                                                                                                                        |
 | Convertir             | Images en PDF, Documents vers PDF, Exporter les images, Convertir le PDF, Enregistrer en texte, OCR de PDF numérisé                                              |
-| Taille et sécurité    | Réduire la taille, Ajouter un mot de passe, Retirer le mot de passe, Réparer le fichier                                                                          |
+| Taille et sécurité    | Réduire la taille, Ajouter un mot de passe, Retirer le mot de passe, Réparer le fichier, Caviarder les données personnelles                                      |
 | Dans l’éditeur PDF    | Filigrane et en-tête/pied de page, Rogner les pages, Modifier, signer, caviarder                                                                                 |
 
 Les cartes du groupe **Dans l’éditeur PDF** ouvrent le PDF choisi dans un onglet d’édition. Sélectionnez ensuite la commande dans le ruban.
@@ -25,7 +25,7 @@ Les cartes du groupe **Dans l’éditeur PDF** ouvrent le PDF choisi dans un ong
 ## Bon à savoir
 
 - Vous ne pouvez pas écraser un fichier source ni un fichier ouvert comportant des modifications non enregistrées.
-- Vous pouvez glisser-déposer des fichiers directement dans la fenêtre. Les outils à PDF unique prennent aussi en charge **Mode par lot** pour traiter plusieurs PDF dans un même dossier de sortie (sauf Diviser le PDF).
+- Vous pouvez glisser-déposer des fichiers directement dans la fenêtre. Les outils à PDF unique prennent aussi en charge **Mode par lot** pour traiter plusieurs PDF dans un même dossier de sortie (sauf Diviser le PDF et Caviarder les données personnelles).
 - Si vous ajoutez un PDF protégé par mot de passe, saisissez le mot de passe sur place pour déverrouiller une copie non chiffrée pour cette tâche. Un fichier dont vous ignorez le mot de passe ne peut pas être ouvert.
 - **Réduire la taille** affiche la répartition de l’espace (images, polices, flux, métadonnées) et prend en charge les préréglages, la taille cible, les niveaux de gris, l’optimisation web et la suppression des métadonnées.
 - **Organiser les pages** permet de réordonner, pivoter, dupliquer, supprimer ou insérer des pages vierges via des miniatures, et de combiner les pages de plusieurs PDF.
@@ -35,6 +35,18 @@ Les cartes du groupe **Dans l’éditeur PDF** ouvrent le PDF choisi dans un ong
 - **Supprimer les pages blanches** n’affiche que des candidates. Seules les pages que vous cochez sont supprimées, et toute page contenant ne serait-ce qu’un caractère n’est jamais proposée.
 - **Supprimer les annotations** conserve les champs de formulaire et ne supprime les liens que si vous les cochez. Le contenu des annotations supprimées ne subsiste pas dans le nouveau fichier.
 - **Diviser le PDF** découpe par plages personnalisées (avec fusion possible), nombre de pages, signets ou taille maximale, avec nommage personnalisé et sous-dossier en option.
+
+## Caviarder les données personnelles
+
+**Caviarder les données personnelles** trouve les données personnelles dans les PDF qui ont une couche de texte, vous laisse vérifier chaque résultat, puis écrit un PDF caviardé et un fichier texte avec des pseudonymes. Il travaille uniquement sur ce PC et n’utilise ni IA ni réseau.
+
+- Choisissez les types à rechercher et le niveau de correspondance. Mettez d’abord les noms sans étiquette, comme dans un en-tête de page, dans **Noms à caviarder**.
+- Les noms coréens de la liste sont aussi trouvés sans le nom de famille et lorsqu’un retour à la ligne ou des espaces les coupent. Les noms qui sont aussi des mots courants, comme 지원 ou 하늘, apparaissent décochés avec le texte qui les entoure, pour que vous puissiez décider. Un prénom d’une seule syllabe n’est pas recherché seul.
+- L’outil traite un seul PDF à la fois. **Rechercher** parcourt toutes les pages du fichier ; cliquez sur **Nouvelle tâche** avant d’en ajouter un autre.
+- Le tableau de vérification donne la page, le type, la valeur et une remarque. Les noms et les adresses sont marqués **À vérifier**. **Afficher la valeur** montre une valeur, et **Tout pour cette valeur** coche ou décoche tous les endroits où elle apparaît.
+- Rien n’est caviardé tout seul : seul ce qui reste coché est supprimé. **Marquer davantage** permet de tracer un rectangle sur ce que la recherche a manqué.
+- Le PDF caviardé ne peut pas être annulé, et le fichier texte remplace chaque valeur par une marque comme `{{성명1}}`. La table de correspondance reste en mémoire tant que vous n’appuyez pas sur **Enregistrer la table**, et elle n’est jamais écrite à côté des résultats.
+- Les informations du document, les signets et les pièces jointes sont aussi nettoyés, et le résultat est vérifié avant l’enregistrement. Une page qui n’est qu’une image ne peut pas être analysée : l’outil le dit au lieu de déclarer le résultat propre.
 
 ## Exemples d’usage
 

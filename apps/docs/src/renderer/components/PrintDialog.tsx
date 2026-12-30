@@ -7,17 +7,18 @@
  * the right.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Editor } from '@tiptap/core'
 import {
   effectiveCollate,
   isCollateLocked,
   LivePrintPreview,
+  PrinterPreferences,
   PrintLayoutPanel,
   PrintLayoutSchematic,
   SAVE_IMAGES_DEST,
   SAVE_PDF_DEST,
   buildOverlayBundle,
   duplexHintKey,
+  jobDuplex,
   printLayoutIssueText,
   printLayoutProblem,
   printLayoutText,
@@ -28,6 +29,7 @@ import {
   type LivePreviewBatchResult,
   type OverlayBundle,
   type PrintLabelSpecStore,
+  type PrintLayoutDuplex,
   type PrintLayoutProgress,
 } from '@genoffice/ui'
 import {
@@ -44,9 +46,9 @@ import {
   type PrintLayoutErrorCode,
   type PrintLayoutOptions,
 } from '@genoffice/print-layout/plan'
-import type { DocsPrintJobRequest, PrintDuplex, PrintPaper, PrinterInfo } from '../../shared/ipc'
+import type { DocsPrintJobRequest, PrintPaper, PrinterInfo } from '../../shared/ipc'
 import { useI18n } from '../i18n/locale'
-import { blockIdAtSelection, initialPrintPageIndex, pageBlockIds } from '../print-page-of-selection'
+import { previewCaretPage } from '../print-page-of-selection'
 import { parsePrintRange } from '../print-range'
 import { previewPageSize, type PrintPageJob, type PrintSelectionJob } from '../print-job'
 import { clearPrintZoom, setPrintZoom } from '../print-zoom'
@@ -59,7 +61,7 @@ const SYSTEM_DIALOG = '\u0000system-dialog'
 // macOS's print sheet already carries copies/duplex/paper, so it stays the
 // default there; Windows 11's dialog buries them under "More settings".
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
-const DUPLEX_MODES: PrintDuplex[] = ['simplex', 'longEdge', 'shortEdge']
+const DUPLEX_MODES: PrintLayoutDuplex[] = ['simplex', 'longEdge', 'shortEdge', 'printer']
 const CAPABILITIES = { showPaperAndFit: true }
 
 const pvPages = (): HTMLElement[] => [
@@ -105,7 +107,6 @@ export function PrintDialog({
   prepareSelection,
   docName,
   initialDestination,
-  editor = null,
 }: {
   onClose: () => void
   setStatus: (s: string) => void
@@ -117,7 +118,6 @@ export function PrintDialog({
   docName?: string
   /** optional initial destination pre-selected when opened from the Quick Print menu */
   initialDestination?: string
-  editor?: Editor | null
 }) {
   const { t, lang } = useI18n()
   const [pageCount, setPageCount] = useState(0)
@@ -174,17 +174,14 @@ export function PrintDialog({
         if (!initialPageRef.current) {
           initialPageRef.current = true
           // Functional update: navigation the reader already did wins.
-          const initialPage = initialPrintPageIndex(
-            pageBlockIds(sheets),
-            blockIdAtSelection(editor),
-          )
+          const initialPage = Math.min(previewCaretPage(), n - 1)
           setPage((shown) => (shown === 0 ? initialPage : shown))
         }
       }
       last = n
     }, 250)
     return () => window.clearInterval(timer)
-  }, [editor])
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -353,7 +350,7 @@ export function PrintDialog({
     try {
       const r = await window.desktop.print(
         scale,
-        systemDialog ? { deviceName: null } : { deviceName, copies, collate, duplex },
+        systemDialog ? { deviceName: null } : { deviceName, copies, collate, ...jobDuplex(duplex) },
         paperOfPreview(),
       )
       if (r.ok) {
@@ -444,7 +441,9 @@ export function PrintDialog({
           options: effectiveOptions,
           editor,
           ...(overlays ? { overlays } : {}),
-          job: systemDialog ? { deviceName: null } : { deviceName, copies, collate: true, duplex },
+          job: systemDialog
+            ? { deviceName: null }
+            : { deviceName, copies, collate: true, ...jobDuplex(duplex) },
         }),
       (r) => {
         if (!r.canceled) onClose()
@@ -637,6 +636,13 @@ export function PrintDialog({
               </select>
               {!isSave && (
                 <>
+                  <PrinterPreferences
+                    lang={lang}
+                    onOpen={window.desktop.printLayout?.openPrinterPreferences}
+                    deviceName={systemDialog ? null : deviceName}
+                    onUseSystemDialog={() => setDeviceName(SYSTEM_DIALOG)}
+                    disabled={printing}
+                  />
                   <label className="print-field">
                     <span>{t('appPrintCopies')}</span>
                     <input
@@ -670,17 +676,19 @@ export function PrintDialog({
                       data-print="duplex"
                       value={duplex}
                       disabled={systemDialog}
-                      onChange={(e) => setDuplex(e.target.value as PrintDuplex)}
+                      onChange={(e) => setDuplex(e.target.value as PrintLayoutDuplex)}
                     >
                       {DUPLEX_MODES.map((m) => (
                         <option key={m} value={m}>
-                          {t(
-                            m === 'simplex'
-                              ? 'appPrintDuplexOff'
-                              : m === 'longEdge'
-                                ? 'appPrintDuplexLong'
-                                : 'appPrintDuplexShort',
-                          )}
+                          {m === 'printer'
+                            ? printLayoutText(lang, 'duplexPrinter')
+                            : t(
+                                m === 'simplex'
+                                  ? 'appPrintDuplexOff'
+                                  : m === 'longEdge'
+                                    ? 'appPrintDuplexLong'
+                                    : 'appPrintDuplexShort',
+                              )}
                         </option>
                       ))}
                     </select>

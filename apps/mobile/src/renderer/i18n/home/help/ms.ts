@@ -37,7 +37,7 @@ export const ms = {
   homeHelpRecoveryBody3:
     'Jika aplikasi tertutup sebelum anda menyimpan, notis tentang salinan pemulihan akan muncul di bahagian atas tab Terkini pada kali seterusnya. Pulihkannya dari situ.',
   homeHelpRecoveryBody4:
-    'Anda boleh melihat berapa banyak ruang yang digunakan oleh salinan pemulihan, dan mengosongkannya, dalam Tetapan > Storan.',
+    'Anda boleh melihat berapa banyak ruang yang digunakan oleh salinan pemulihan, dan mengosongkannya, dalam Tetapan > Storan dan sandaran.',
 
   homeHelpShareTitle: 'Berkongsi dan menerima',
   homeHelpShareBody1:
@@ -45,7 +45,7 @@ export const ms = {
   homeHelpShareBody2:
     'Dalam senarai pada skrin utama, pilih [⋯] > Kongsi untuk menghantar fail asal. Tekan lama untuk memilih beberapa fail dan menghantarnya bersama-sama.',
   homeHelpShareBody3:
-    'Fail yang dihantar dari aplikasi lain dibuka dalam mod baca sahaja. Untuk mengubahnya, ketik [Sunting salinan]. Fail asal kekal seperti sedia kala.',
+    'Fail yang dihantar dari aplikasi lain juga boleh diubah: ketik [Sunting]. Fail baharu dicipta apabila disimpan, dan fail asal kekal seperti sedia kala.',
 
   homeHelpFlowTitle: 'Paparan bacaan untuk HWP',
   homeHelpFlowBody1:
@@ -61,6 +61,72 @@ export const ms = {
     'Untuk menggunakannya, hidupkan AI dalam Tetapan, kemudian tambah kunci API atau pilih sambungan percuma di bawah Sambungan AI. Anda tidak memerlukan akaun untuk aplikasi ini.',
   homeHelpAiBody3:
     'Kandungan dihantar kepada perkhidmatan AI yang anda pilih hanya apabila anda meminta sesuatu daripada AI. Matikan AI semula dan semua butang AI akan hilang. Dalam dokumen Word, PPT, buku EPUB dan peta minda, AI membaca dan menjawab, tetapi belum boleh mengubah dokumen itu.',
+
+  homeHelpInkTitle: 'Tulisan tangan pada PDF',
+  homeHelpInkBody1:
+    'Ketik [Sunting] pada PDF dan bar tulisan muncul. Pada skrin lebar seperti tablet, bar ini satu baris di atas; pada skrin sempit seperti telefon, ia bar di bawah. Alat yang tidak muat dalam bar telefon ada di bawah [Lagi alat].',
+  homeHelpInkBody2:
+    'Ada empat pen: [Pen dakwat], [Pen mata bulat], [Pen berus] dan [Pen garis putus]. Pen dakwat dan pen berus menjadi lebih tebal apabila anda menekan lebih kuat; pen mata bulat dan pen garis putus sentiasa menulis dengan ketebalan yang sama. Bar ada empat slot pen, setiap satu dengan jenis, warna dan ketebalan. Ketik slot yang dipilih sekali lagi untuk membuka tetingkapnya; perubahan di situ disimpan dalam slot itu. Ketik [+] di hujung barisan warna untuk warna lain.',
+  homeHelpInkBody3:
+    '[Penyerlah tangan] melukis garisan lut sinar di mana-mana, tanpa mengikut teks. Ketik sekali lagi untuk memilih warna dan ketebalan; pilihan disimpan pada peranti ini. [Penyerlah teks] mewarnakan teks dokumen.',
+  homeHelpInkBody4:
+    'Ketik [Pemadam] sekali lagi untuk memilih cara dan apa yang dipadam. [Lakaran penuh] (lalai) memadam setiap lakaran yang disentuh; [Sebahagian] hanya memadam bahagian yang disentuh. Pilih [Semua], [Pen sahaja] atau [Penyerlah sahaja].',
+  homeHelpInkBody5:
+    'Pemadam tidak pernah memadam nota, kotak teks, tandatangan, pautan, medan borang atau kandungan asal halaman. Serlahan yang ada nota juga dilangkau; ketik serlahan itu untuk membuangnya. Jika pen anda ada butang sisi, ia menjadi pemadam selagi butang ditekan.',
+  homeHelpInkBody6:
+    'Bulatkan tulisan dengan [Laso] untuk memilihnya. Seret pilihan untuk mengalihkannya, dan guna pemegangnya untuk mengubah saiz atau memutar. Menunya menukar warna dan ketebalan, dan ada Salin, Potong, Tampal dan Padam.',
+  homeHelpInkBody7:
+    'Dengan [Kotak teks] dihidupkan, ketik tempat kosong untuk menambah kotak teks anotasi. Seret kotak untuk mengalihkannya dan ketik untuk menyuntingnya. Mengetik teks dokumen menyunting teks itu di tempatnya. Kotak teks menerima tulisan Korea, huruf Latin asas dan angka; aksara lain ditolak apabila anda selesai menaip.',
+  homeHelpInkBody8:
+    '[Tulis dengan zum] pada bar membuka jalur tulisan besar untuk satu kotak pada halaman; ketik sekali lagi untuk menutupnya. Apa yang anda tulis di situ masuk ke dalam kotak dalam saiz kecil, dan [Tempat seterusnya] beralih ke tempat anda menyambung.',
+  homeHelpInkBody9:
+    '[Bentuk] melukis bentuk yang terakhir anda gunakan (mula-mula segi empat); ketik sekali lagi untuk memilih segi empat, bulatan, garisan atau anak panah. Dalam [Menu pen], hidupkan [Kemaskan bentuk] dan bentuk yang dilukis akan diluruskan apabila anda berhenti seketika di hujung. Hidupkan [Buat asal dengan ketikan jari] untuk buat asal dengan ketikan dua jari dan buat semula dengan tiga jari.',
+  homeHelpInkBody10:
+    'Anda juga boleh menulis dalam mod bacaan: letakkan pen pada halaman dan ia terus menulis dengan pen atau penyerlah terakhir anda. Jari masih menatal dan mengezum. Tekanan pendek pen membuka pautan atau mula mengisi medan borang; tekanan lama memilih teks. Dokumen yang ditandatangani dengan sijil tidak boleh terus ditulis; ketik [Sunting] dahulu.',
+  homeHelpInkBody11:
+    '[⋯] > [Susun halaman] > [Tambah jidar] memberi ruang menulis di kanan atau bawah halaman, dalam tiga saiz ([Sempit], [Sederhana], [Lebar]), untuk [Halaman ini] atau [Semua halaman]. [Buang jidar] bertanya dahulu jika ada sesuatu dalam jidar.',
+  homeHelpInkBody12:
+    '[Susun halaman] > [Sisip halaman nota selepasnya] menambah halaman sama saiz selepas halaman semasa. Pilih kertas [Kosong], [Bergaris], [Petak], [Titik], [Nota Cornell], [Baluk muzik], [Senarai tugas] atau [Pelan mingguan], serta tetapkan jarak baris dan warna kertas. Halaman itu terus kelihatan dan terus boleh ditulis.',
+  homeHelpInkBody13:
+    'Tulisan tangan disimpan ke fail apabila anda mengetik [Selesai]. Tulisan daripada apl lain juga boleh disunting, tetapi selepas warna atau ketebalan ditukar atau dipadam sebahagian, ia dilukis semula dan mungkin kelihatan sedikit berbeza.',
+  homeHelpInkBody14:
+    'Untuk bergerak dengan melihat gambar kecil halaman, ketik [Lakaran kenit halaman]. Pada skrin lebar seperti tablet, ia ialah butang di bahagian atas dan gambar kekal terbuka di sebelah dokumen semasa anda membaca dan menulis. Pada skrin yang lebih sempit, ia berada dalam [⋯]. Tulisan tangan yang belum disimpan juga kelihatan pada gambar.',
+  homeHelpInkBody15:
+    'Ketik [Gambar] untuk memilih foto pada peranti dan meletakkannya pada halaman. Seret untuk mengalihkannya, seret bucu untuk mengubah saiz, putar, atau potong dengan [Pangkas]. Selepas disimpan pun, hidupkan [Gambar] dan ketik foto untuk mengubahnya lagi.',
+
+  homeHelpStudyTitle: 'Membaca dan belajar dengan PDF',
+  homeHelpStudyBody1:
+    'Semasa melihat PDF, ketik [⋯] > [Cara paparan] untuk memilih cara halaman dipaparkan. [Dua halaman] meletakkan dua halaman bersebelahan, dan [Kulit berasingan] juga begitu tetapi halaman pertama diasingkan. Dengan [Ke sisi satu demi satu], halaman diselak ke sisi. [Warna kertas] hanya mengubah warna yang dilihat, bukan fail. Dengan [Gelap], foto kekal dalam warna asal, manakala halaman yang diimbas menjadi gelap seluruhnya.',
+  homeHelpStudyBody2:
+    'Pilih [Teks sahaja] dalam [Cara paparan] untuk membaca teks yang mengalir mengikut lebar skrin. [Saiz teks] membesarkan atau mengecilkan huruf. Halaman yang teksnya tidak dapat dibaca memaparkan [Lihat halaman asal]. Ketik [Sunting] untuk kembali kepada bentuk halaman, dan [Selesai] untuk kembali kepada teks.',
+  homeHelpStudyBody3:
+    'Ketik [⋯] > [Baca dengan kuat] untuk mendengar teks dari tempat yang sedang anda lihat; ayat yang dibaca diwarnakan. Pada bar di bawah, anda boleh menjeda, pergi ke ayat sebelum atau selepasnya, serta memilih kelajuan dan suara. Ketik satu ayat untuk membaca dari situ. Hanya suara yang dipasang pada telefon dan tidak memerlukan internet digunakan.',
+  homeHelpStudyBody4:
+    'Ketik [Penanda pada halaman ini] untuk menanda halaman semasa, dan ketik sekali lagi untuk membuangnya. Dalam [⋯] > [Kandungan dan penanda halaman], ketik satu entri untuk pergi ke halamannya. Dengan [Edit kandungan] anda boleh menukar susunan dan nama, serta menambah dan memadam entri kandungan. Penanda disimpan di hujung kandungan PDF, jadi aplikasi lain juga memaparkannya.',
+  homeHelpStudyBody5:
+    'Untuk menutup perkara yang mahu dihafal, ketik [Sunting], hidupkan [Pita] pada bar tulisan tangan, kemudian lorek di atas teks. Dalam mod lihat, ketik pita untuk melihat bahagian itu sahaja, dan ketik sekali lagi untuk menutupnya. [Tunjuk semua] dan [Tutup semula] mengubah semuanya sekali gus. Teks juga kekal tertutup dalam [Teks sahaja], dan [Baca dengan kuat] melangkaunya.',
+  homeHelpStudyBody6:
+    'Pita hanya menutup teks, bukan memadamnya. Teks yang ditutup masih ada dalam fail, jadi penerima fail juga boleh melihatnya. Untuk kandungan yang tidak boleh dilihat orang lain, padamkan dengan [Suntingan padam kekal].',
+  homeHelpStudyBody7:
+    'Ketik [Rakam] pada bar tulisan tangan untuk merakam bunyi semasa anda menulis. Apabila anda mengetik [Tamat], rakaman masuk ke dalam PDF; simpan supaya ia kekal dalam fail. Jika PDF itu dihantar, rakamannya turut dihantar.',
+  homeHelpStudyBody8:
+    'Ketik [⋯] > [Dengar rakaman] untuk memainkannya. Tulisan yang dibuat kemudian kelihatan pudar sehingga tiba masanya. Ketik satu goresan untuk mendengar dari sejurus sebelum anda menulisnya. Semasa mendengar, buka [⋯] > [Senarai rakaman] untuk menamakan semula atau memadam rakaman.',
+  homeHelpStudyBody9:
+    'Pilih tulisan tangan dengan [Laso], kemudian ketik [Jadi teks] untuk menukarnya kepada teks. Betulkan yang salah, kemudian ketik [Tukar kepada kotak teks] atau [Salin teks sahaja]. [Cari] mencari teks dokumen dan tulisan tangan serentak. Tulisan tangan hanya dibaca pada peranti ini. Android memuat turun data pengecaman sekali pada kali pertama.',
+  homeHelpStudyBody10:
+    'Ketik [⋯] > [Tukar kepada Word, Excel atau gambar] untuk membuat fail [Word], [Excel], [Gambar] atau [Teks] daripada PDF, dengan semua halaman atau hanya yang anda pilih. Penukaran dibuat pada peranti ini dan fail asal tidak berubah. Halaman yang rumit mungkin kelihatan berbeza. Tulisan tangan, sorotan, kotak teks, gambar yang ditambah dan seumpamanya tidak disertakan pada halaman yang dipindahkan sebagai teks. Teks yang ditutup dengan pita boleh dibaca di situ. Untuk mengekalkannya, pilih [Gambar].',
+  homeHelpStudyBody11:
+    'Pada skrin lebar seperti tablet, [⋯] > [Sebelah-menyebelah] membuka halaman lain daripada dokumen yang sama di sebelahnya. Dalam anak tetingkap [Rujukan] anda hanya boleh menatal, mengezum dan membuka pautan, tidak boleh menulis atau mengubah. Ia juga boleh dibuka semasa menyunting, jadi anda boleh menulis sambil melihat. [Tukar halaman] menukar halaman yang dipaparkan di kedua-dua belah.',
+
+  homeHelpScanTextTitle: 'Teks dalam PDF yang diimbas',
+  homeHelpScanTextBody1:
+    'Halaman PDF yang diimbas ialah gambar, jadi pada mulanya teksnya tidak boleh dicari atau disalin. Apabila anda melihat halaman yang diimbas, makluman muncul sekali di bahagian atas. Ketik [Kenal pasti teks] untuk membaca dari halaman semasa hingga akhir. Sementara itu anda boleh terus melihat dokumen.',
+  homeHelpScanTextBody2:
+    'Jika makluman sudah ditutup, ketik [⋯] > [Kenal pasti teks pada halaman yang diimbas]. Selepas teks dibaca, anda boleh mencarinya, menekan lama untuk memilih dan menyalinnya, serta bertanya kepada AI.',
+  homeHelpScanTextBody3:
+    'Teks dibaca pada peranti ini sahaja. Pada Android, model pengecaman dimuat turun sekali melalui internet.',
+  homeHelpScanTextBody4:
+    'Membaca sahaja tidak mengubah fail. Apabila anda menyimpan perubahan atau menggunakan "Simpan Sebagai", teks turut dimasukkan ke dalam fail tanpa kelihatan. Ini tidak berfungsi dalam dokumen yang dilindungi kata laluan.',
 
   homeHelpFeedbackTitle: 'Hantar maklum balas',
   homeHelpFeedbackBody:
@@ -83,4 +149,70 @@ export const ms = {
     'Pembantu AI, dimatikan pada mulanya, yang berfungsi dengan kunci API atau sambungan percuma.',
   homeHelpNew010Mobile:
     'Berkongsi dan menerima fail, paparan bacaan untuk HWP, panduan selamat datang, pengurusan storan, dan memastikan skrin kekal hidup semasa membaca.',
+  homeHelpNew109PdfRead:
+    'Membaca PDF: lihat dua halaman sebelah-menyebelah, jadikan kertas krim atau gelap, atau paparkan teks sahaja. Aplikasi juga boleh membaca dengan kuat menggunakan suara pada peranti anda.',
+  homeHelpNew109PdfStudy:
+    'Menulis dan belajar dalam PDF: ada pen berus, pen garis putus, lebih banyak kertas nota dan gambar. Tukar tulisan tangan kepada teks dan tutup perkara yang ingin dihafal dengan pita. Jika anda merakam sambil menulis, ketik tulisan semasa mendengar untuk mendengar bunyi dari saat itu.',
+  homeHelpNew109Drive:
+    'Google Drive: sambungkan dalam Tetapan untuk membuka dan mengedit fail yang anda pilih dalam Drive. Apabila disimpan, fail dimuat naik semula ke Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel: dalam buku kerja yang mempunyai terlalu banyak nilai, membuat asal perubahan dan kemudian menyimpan boleh memadamkan nilai sesetengah sel. Masalah ini telah dibaiki. Sila semak sama ada terdapat nilai yang hilang dalam fail yang pernah disimpan begitu.',
+  homeHelpNew109SheetTouch:
+    'Excel: mengetik sel dua kali selalunya tidak membukanya, dan Tampal dalam menu sel tidak berfungsi. Kedua-duanya telah dibaiki.',
+  homeHelpNew109Voice:
+    'Nota suara: memo yang ditulis semasa merakam dipaparkan di antara teks, dan transkrip boleh dijadikan fail teks, Excel atau CSV. Jika tiada bunyi masuk, anda boleh bertukar kepada mikrofon lain.',
+  homeHelpNew109Scan:
+    'Imbasan: teks dalam PDF yang diimbas boleh dikenal pasti pada peranti supaya anda dapat mencari dan menyalinnya. Aplikasi juga boleh tertutup semasa mengimbas banyak halaman. Masalah ini telah dibaiki.',
+  homeHelpNew109PdfLarge:
+    'PDF: skrin tidak lagi tersekat beberapa saat apabila anda menulis dalam dokumen besar atau menyimpannya. Sebaik sahaja mula mengedit, pen yang terakhir digunakan terus boleh menulis.',
+  homeHelpNew109Hwp:
+    'HWP: pilih penjajaran terus dari bar alat. Teks yang dipadam semasa perubahan dijejaki dahulu dipaparkan dan disimpan sebagai teks biasa. Masalah ini telah dibaiki.',
+  homeHelpNew109IosHangul:
+    'iPhone dan iPad: tulisan Korea yang ditaip dalam sel Excel menjadi bercelaru. Masalah ini telah dibaiki. Jika masih berlaku, beritahu kami melalui penghantaran maklum balas.',
+  homeHelpNew108Voice:
+    'Baharu: nota suara. Rakam mesyuarat atau perbualan dan baca siapa berkata apa. Penukaran kepada teks dilakukan pada peranti; model pertuturan (kira-kira 640 MB) dimuat turun sekali sahaja.',
+  homeHelpNew108PdfInk:
+    'PDF: pen dakwat, pen mata bulat, penyerlah, pemadam dan laso kini berada dalam satu bar. Anda boleh menulis dengan zum, menambah jidar dan menyisipkan halaman nota.',
+  homeHelpNew108Scan:
+    'Imbas dokumen: imbasan yang belum siap disimpan supaya anda boleh menyambungnya kemudian. Selepas mengimbas, anda masih boleh memangkas semula, mengubah susunan dan memilih paparan.',
+  homeHelpNew108PdfPages:
+    'PDF: [Lakaran kenit halaman] menunjukkan gambar kecil halaman untuk anda berpindah antara halaman.',
+  homeHelpNew108SheetValues:
+    'Excel: selepas sesuatu sel diubah, formula yang menggunakannya boleh disimpan dengan hasil lama. Masalah ini telah dibaiki. Dalam buku kerja yang besar, skrin mungkin menunjukkan hasil lama sehingga anda menyimpan.',
+  homeHelpNew108Redact:
+    'PDF: teks memo di bawah kawasan yang dipadam kekal boleh tertinggal di dalam fail. Masalah ini telah dibaiki. Jika anda pernah memadam kawasan yang ada memo, sila padam semula fail itu daripada fail asal.',
+  homeHelpNew108Hwp:
+    'HWP: teks dalam pengepala atau pengaki tidak lagi bertindih apabila terdapat kotak teks atau garisan di dalamnya.',
+  homeHelpNew108HwpSplit:
+    'HWP: apabila beberapa sel jadual yang dipilih dipisah serentak, hanya sebahagian yang terpisah. Masalah ini telah dibaiki.',
+  homeHelpNew108Book:
+    'Imbas buku: ambil gambar buku yang terbuka dan aplikasi membahagikannya kepada dua halaman, meratakan halaman yang melengkung dan membuang jari.',
+  homeHelpNew107IosExcel:
+    'iPhone dan iPad: fail Excel tidak dapat dibuka. Masalah ini telah dibaiki.',
+  homeHelpNew107Redact:
+    'PDF: memadam kekal beberapa tempat pada satu halaman serentak boleh meninggalkan teks yang dipadam di dalam fail. Masalah ini telah dibaiki. Sila padam semula fail sedemikian daripada fail asal.',
+  homeHelpNew106Ai:
+    'Panel AI terus menunjukkan langkah dan jawapannya, dan anda boleh melihat setiap tempat yang diubah. Perbualan kekal pada peranti ini bagi setiap dokumen.',
+  homeHelpNew106Settings:
+    'Tetapan kini mempunyai skrin pertama yang ringkas, dan yang lain dikumpulkan di dalamnya.',
+  homeHelpNew106Hwp:
+    'Hangul: satu buat asal membatalkan teks yang ditaip berturut-turut, dan menaip tidak lagi menghilangkan jarak di bawah perenggan.',
+  homeHelpNew106PdfSigned:
+    'PDF: anda ditanya dahulu sebelum PDF yang ditandatangani ditulis ganti.',
+  homeHelpNew105SolarFree:
+    'Solar Free: AI percuma sehingga 100 perbualan sehari, tanpa log masuk atau kunci API. Hidupkan AI, kemudian mulakan di bahagian AI dalam Tetapan atau di panel AI dokumen.',
+  homeHelpNew105Word:
+    'Word: perubahan yang belum disimpan kini kelihatan pada halaman selepas anda keluar daripada mod suntingan.',
+  homeHelpNew105Epub:
+    'EPUB: nombor halaman dan anak panah jelas pada latar gelap, dan perkataan yang dicari diserlahkan.',
+  homeHelpNew105Landscape:
+    'Apabila telefon dalam kedudukan melintang, baris yang ditaip kekal kelihatan di atas papan kekunci.',
+  homeHelpNew105Recovery:
+    'Pemberitahuan salinan pemulihan tidak lagi kekal bagi dokumen yang telah disimpan atau yang perubahannya dibuat asal.',
+  homeHelpNew105ScreenReader:
+    'Pembaca skrin membaca nama suis dalam Tetapan dan teks panduan permulaan.',
+  homeHelpNew105SharedText:
+    'Teks yang dikongsi daripada aplikasi lain dibuka sebagai dokumen Markdown baharu.',
+  homeHelpNew105FontSize:
+    'Saiz fon sistem yang lebih besar tidak lagi mengubah halaman dan baris dokumen Word. Teks aplikasi tetap membesar.',
 } as const satisfies Record<keyof typeof zh, string>

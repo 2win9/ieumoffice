@@ -13,6 +13,7 @@ import type {
   PointerEvent as ReactPointerEvent,
   ReactElement,
 } from 'react'
+import { IconClose } from '@genoffice/ui/icons'
 import logoLockup from './assets/genoffice-logo.svg'
 import iconDocx from './assets/file-docx.svg'
 import iconXlsx from './assets/file-xlsx.svg'
@@ -25,7 +26,14 @@ import iconHwp from './assets/file-hwp.svg'
 import iconEpub from './assets/file-epub.svg'
 import iconDiagram from './assets/file-diagram.svg'
 import iconWhiteboard from './assets/file-whiteboard.svg'
+import iconVoice from './assets/file-voice.svg'
+import iconImage from './assets/file-image.svg'
 import { placeFolderMenu } from './folder-menu-position'
+import {
+  canQuickRemoveRecentRow,
+  isRecentRowRemoveKey,
+  nextRecentFocusIndex,
+} from './recent-list-actions'
 import type {
   FolderEntry,
   FolderListing,
@@ -83,8 +91,11 @@ import { DriveNavIcon, useDriveState } from './drive-state'
 import { driveUiText } from './i18n/strings-drive'
 import { WebDavNavIcon, useWebDavServers } from './webdav-state'
 import { webdavUiText } from './i18n/strings-webdav'
-import { subscribeProjectScreen, type ProjectScreenRequest } from './project-screen-events'
 import { projectsText } from './i18n/strings-projects'
+import { isPastedPicture } from '@genoffice/electron-utils/pasted-picture'
+import { imageEditorOffered } from '../../shared/image-editor-query'
+import { voiceNotesOffered } from '../../shared/voice-notes-query'
+import { UnsavedRecordings } from './UnsavedRecordings'
 import { skillsText } from './i18n/strings-skills'
 
 const SettingsModal = lazy(() =>
@@ -151,13 +162,25 @@ const FILE_ICONS: Record<string, string> = {
   excalidraw: iconWhiteboard,
   'excalidraw.png': iconWhiteboard,
   'excalidraw.svg': iconWhiteboard,
+  png: iconImage,
+  jpg: iconImage,
+  jpeg: iconImage,
+  jfif: iconImage,
+  webp: iconImage,
+  gif: iconImage,
+  bmp: iconImage,
+  voicenote: iconVoice,
+  // the tile that starts one
+  voice: iconVoice,
 }
 
 /* Formats the open-local card advertises. Too long for the card at any window
    width, so it ellipsizes and a hover ScreenTip carries the full list. Keep in
    sync with the main-process open-dialog filter (OPEN_DIALOG_EXTENSIONS). */
 const OPEN_LOCAL_EXTENSIONS =
-  '.docx / .doc / .odt / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .pptx / .ppt / .pdf / .md / .html / .xmind / .mm / .hwp / .hwpx / .epub / .drawio / .dio / .drawio.svg / .drawio.png / .vsdx / .whiteboard / .excalidraw'
+  '.docx / .doc / .odt / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .pptx / .ppt / .pdf / .md / .html / .xmind / .mm / .hwp / .hwpx / .epub / .drawio / .dio / .drawio.svg / .drawio.png / .vsdx / .whiteboard / .excalidraw' +
+  (imageEditorOffered() ? ' / .png / .jpg / .webp / .gif / .bmp' : '') +
+  (voiceNotesOffered() ? ' / .voicenote' : '')
 
 /** drag payload of home file/folder rows (JSON array of absolute paths) */
 const DRAG_PATHS_MIME = 'application/x-genoffice-paths'
@@ -375,7 +398,13 @@ const FILTERS: { key: string; label: StringKey }[] = [
   { key: 'epub', label: 'filterEpub' },
   { key: 'drawio', label: 'filterDiagram' },
   { key: 'whiteboard', label: 'filterWhiteboard' },
+  { key: 'image', label: 'filterImage' },
+  { key: 'voice', label: 'filterVoice' },
 ]
+const OFFERED_FILTERS = FILTERS.filter(
+  ({ key }) =>
+    (key !== 'image' || imageEditorOffered()) && (key !== 'voice' || voiceNotesOffered()),
+)
 
 /** sidebar filter keys that stand for a family of extensions (mirrors recent-files.ts) */
 const FILTER_FAMILY: Record<string, readonly string[]> = {
@@ -388,6 +417,8 @@ const FILTER_FAMILY: Record<string, readonly string[]> = {
   xmind: ['xmind', 'mm'],
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
+  image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
+  voice: ['voicenote'],
 }
 
 function matchesFilter(entry: RecentEntry, filter: string): boolean {
@@ -1194,7 +1225,6 @@ export function Home({
   onNoticeAcknowledge,
   welcomeOpen = false,
   onSettingsOpenChange,
-  initialProjectRequest = null,
   active = true,
 }: {
   /** the live subscription connection (AppFrame owns the one instance) */
@@ -1212,8 +1242,6 @@ export function Home({
   welcomeOpen?: boolean
   /** Settings opened or closed (the welcome window stands down while it is open) */
   onSettingsOpenChange?: (open: boolean) => void
-  /** a project-screen open request buffered by AppFrame before Home mounted */
-  initialProjectRequest?: ProjectScreenRequest | null
   /** false while an editor tab covers Home; disables Home's global Space shortcut */
   active?: boolean
 }) {
@@ -1256,15 +1284,6 @@ export function Home({
   useEffect(() => {
     if (!aiOn) setAskMode(false)
   }, [aiOn])
-  // a project chat the project screen handed to the ask panel; cleared when the panel goes
-  const [askOpenChat, setAskOpenChat] = useState<{
-    projectId: string
-    chatId: string
-    seq: number
-  } | null>(null)
-  useEffect(() => {
-    if (!askMode) setAskOpenChat(null)
-  }, [askMode])
   // Google Drive (decision 0033) takes over the content area the same way
   const [driveMode, setDriveMode] = useState(false)
   const driveState = useDriveState()
@@ -1279,34 +1298,9 @@ export function Home({
   useEffect(() => {
     if (webdavServers !== null && !webdavOffered) setWebdavMode(false)
   }, [webdavServers, webdavOffered])
-  // the project screen (decision 0088) takes over the content area the same way
+  // the list of projects (decision 0088) takes over the content area the same way
   const [projectsMode, setProjectsMode] = useState(false)
-  const [projectRequest, setProjectRequest] = useState<ProjectScreenRequest | null>(null)
-  // the project screen asked for the first-connection notice ("[tidy up]" waits behind it)
-  const [projectsNoticeAsked, setProjectsNoticeAsked] = useState(false)
   const projectsOffered = typeof window.projectFolderApi?.listProjects === 'function'
-  // an AI panel's "[view]" (instructions or memory changed) opens the screen at that section
-  useEffect(() => {
-    if (!initialProjectRequest) return
-    setProjectsMode(true)
-    setAskMode(false)
-    setDriveMode(false)
-    setWebdavMode(false)
-    setSelectedFolder(null)
-    setProjectRequest(initialProjectRequest)
-  }, [initialProjectRequest])
-  useEffect(
-    () =>
-      subscribeProjectScreen(window.projectFolderApi, (request) => {
-        setProjectsMode(true)
-        setAskMode(false)
-        setDriveMode(false)
-        setWebdavMode(false)
-        setSelectedFolder(null)
-        setProjectRequest(request)
-      }),
-    [],
-  )
   const [filter, setFilter] = useState('all')
   // ── Starred groups (named buckets the Starred view can filter on) ──
   // groups that currently have at least one starred file (drives the pills)
@@ -1869,8 +1863,19 @@ export function Home({
   }
 
   const removeRecent = (paths: string[]) => {
+    const drop = new Set(paths)
+    if (hoveredFilePathRef.current && drop.has(hoveredFilePathRef.current)) {
+      hoveredFilePathRef.current = null
+    }
     setRowMenu(null)
     setSelected(new Set())
+    setListPage((prev) => {
+      if (!prev || prev.view !== 'recent') return prev
+      const nextEntries = prev.entries.filter((entry) => !drop.has(entry.path))
+      const removed = prev.entries.length - nextEntries.length
+      if (removed === 0) return prev
+      return { ...prev, entries: nextEntries, total: Math.max(0, prev.total - removed) }
+    })
     void window.aiOffice.removeRecent(paths).then(refresh)
   }
 
@@ -2092,6 +2097,7 @@ export function Home({
     xmind: () => window.aiOffice.newMindmap(newFileOpts),
     drawio: () => window.aiOffice.newDiagram(newFileOpts),
     whiteboard: () => window.aiOffice.newWhiteboard(newFileOpts),
+    voice: () => window.aiOffice.newVoice(newFileOpts),
     hwp: () => window.aiOffice.newHwp(newFileOpts),
     pdf: () => window.aiOffice.newPdf(newFileOpts),
   }
@@ -2148,10 +2154,33 @@ export function Home({
               </span>
             </button>
           )}
+          {imageEditorOffered() && (
+            <button
+              className="quick-pdf-tools"
+              data-kind="pasteImage"
+              data-tip="Ctrl+V"
+              onClick={() => void window.aiOffice.pasteImage()}
+            >
+              {t('pasteImage')}
+            </button>
+          )}
         </div>
       </>
     )
   }
+
+  useEffect(() => {
+    if (!imageEditorOffered()) return
+    const onPaste = (event: ClipboardEvent) => {
+      const typing =
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable="true"], [role="dialog"]')
+      if (typing || event.defaultPrevented || !isPastedPicture(event.clipboardData)) return
+      void window.aiOffice.pasteImage()
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [])
 
   // ── Sidebar folder tree ──
 
@@ -2483,6 +2512,12 @@ export function Home({
     const editable = editableAt(entry.path)
     const canDelete =
       context === 'folder' ? folderSelectedPaths.length === 0 : selectedPaths.length === 0
+    const canQuickRemove = canQuickRemoveRecentRow({
+      context,
+      view,
+      selectedCount: selectedPaths.length,
+      isRenaming,
+    })
     return (
       <li className="recent-row" key={entry.path}>
         <div
@@ -2503,9 +2538,33 @@ export function Home({
             else void window.aiOffice.openPath(entry.path)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && event.target === event.currentTarget) {
+            if (event.target !== event.currentTarget) return
+            if (event.key === 'Enter') {
               if (entry.missing) setConfirmMissing(entry)
               else void window.aiOffice.openPath(entry.path)
+              return
+            }
+            if (
+              canQuickRemove &&
+              isRecentRowRemoveKey({
+                key: event.key,
+                metaKey: event.metaKey,
+                ctrlKey: event.ctrlKey,
+                altKey: event.altKey,
+                shiftKey: event.shiftKey,
+                isComposing: event.nativeEvent.isComposing,
+              })
+            ) {
+              event.preventDefault()
+              const list = event.currentTarget.closest('.recent-list')
+              const items = Array.from(list?.querySelectorAll<HTMLElement>('.recent-item') ?? [])
+              const nextIdx = nextRecentFocusIndex(items.length, items.indexOf(event.currentTarget))
+              removeRecent([entry.path])
+              if (nextIdx >= 0 && list) {
+                requestAnimationFrame(() => {
+                  list.querySelectorAll<HTMLElement>('.recent-item')[nextIdx]?.focus()
+                })
+              }
             }
           }}
         >
@@ -2570,6 +2629,17 @@ export function Home({
             ref={rowMenu === entry.path ? rowMenuWrapRef : undefined}
             onClick={(event) => event.stopPropagation()}
           >
+            {canQuickRemove && (
+              <button
+                type="button"
+                className="row-remove-btn"
+                title={t('removeFromList')}
+                aria-label={t('removeFromList')}
+                onClick={() => removeRecent([entry.path])}
+              >
+                <IconClose size={14} />
+              </button>
+            )}
             <button
               className="more-btn"
               aria-label={t('moreActions')}
@@ -3084,7 +3154,13 @@ export function Home({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!active) return
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.defaultPrevented || event.ctrlKey || event.altKey) return
+      const isMacDelete =
+        navigator.platform.toLowerCase().includes('mac') &&
+        event.metaKey &&
+        !event.shiftKey &&
+        event.key === 'Backspace'
+      if (event.metaKey && !isMacDelete) return
       const target = event.target as HTMLElement | null
       const tag = target?.tagName
       if (
@@ -3119,6 +3195,14 @@ export function Home({
           const toOpen = quickLookPath
           closeQuickLook()
           void window.aiOffice.openPath(toOpen)
+          return
+        }
+        if ((!event.shiftKey && event.key === 'Delete') || isMacDelete) {
+          event.preventDefault()
+          event.stopPropagation()
+          const toDelete = quickLookPath
+          closeQuickLook()
+          deleteFiles([toDelete])
           return
         }
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -3211,7 +3295,7 @@ export function Home({
               </div>
             ) : (
               <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                {FILTERS.map((f) => (
+                {OFFERED_FILTERS.map((f) => (
                   <button
                     key={f.key}
                     className={`filter-pill${filter === f.key ? ' active' : ''}`}
@@ -3287,6 +3371,8 @@ export function Home({
           <MobileStoreHomeCard />
         </section>
 
+        {view === 'recent' && voiceNotesOffered() && <UnsavedRecordings />}
+
         <section
           className="recents"
           aria-label={view === 'recent' ? t('secRecent') : t('secStarred')}
@@ -3337,7 +3423,7 @@ export function Home({
             ) : (
               <div className="toolbar-filters">
                 <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                  {FILTERS.map((f) => (
+                  {OFFERED_FILTERS.map((f) => (
                     <button
                       key={f.key}
                       className={`filter-pill${filter === f.key ? ' active' : ''}`}
@@ -3704,21 +3790,7 @@ export function Home({
         </Suspense>
       ) : projectsMode && projectsOffered ? (
         <Suspense fallback={null}>
-          <ProjectsPanel
-            request={projectRequest}
-            aiSettings={aiSettings}
-            statuses={connection.statuses}
-            noticeDue={noticeDue}
-            onNoticeNeeded={() => setProjectsNoticeAsked(true)}
-            onOpenAiSettings={() => setSettingsRequest({ section: 'aiApiKey' })}
-            aiOn={aiOn}
-            onOpenHomeAsk={(chat) => {
-              if (!aiOn) return
-              setProjectsMode(false)
-              setAskMode(true)
-              setAskOpenChat((prev) => ({ ...chat, seq: (prev?.seq ?? 0) + 1 }))
-            }}
-          />
+          <ProjectsPanel active={active} />
         </Suspense>
       ) : askMode && aiOn ? (
         <Suspense fallback={null}>
@@ -3727,7 +3799,6 @@ export function Home({
             aiSettings={aiSettings}
             noticeDue={noticeDue}
             onOpenAiSettings={() => setSettingsRequest({ section: 'aiApiKey' })}
-            openChatRequest={askOpenChat}
             onOpenPath={(path) => void window.aiOffice.openPath(path)}
             onGoToRecents={
               recentSettings?.showOnHome && recentSettings.record
@@ -3916,6 +3987,11 @@ export function Home({
               onRevealInFolder={() => {
                 void window.aiOffice.revealPath(quickLookPath)
               }}
+              onDelete={() => {
+                const target = quickLookPath
+                closeQuickLook()
+                deleteFiles([target])
+              }}
               onClose={closeQuickLook}
             />
           </Suspense>
@@ -3930,8 +4006,6 @@ export function Home({
         noticeDue,
         settingsVisited,
         askMode,
-        projectsMode,
-        projectsNoticeAsked,
       }) && <FirstConnectionDialog onAcknowledge={onNoticeAcknowledge} />}
       {/* documents with unsaved content left in recovery copies, asked about
           once at launch; the main process keeps Home in front meanwhile */}

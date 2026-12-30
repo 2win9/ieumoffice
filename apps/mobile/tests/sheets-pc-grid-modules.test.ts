@@ -17,11 +17,12 @@ const expected: Record<string, readonly string[]> = {
     'installWrapMeasureLifecycle',
     'resolveRenderedSheetId',
   ],
-  'load-budget.ts': ['workbookCellCounts', 'opensInFormulaMode'],
+  'load-budget.ts': ['workbookCellCounts', 'opensInFormulaMode', 'fitsFullLoad'],
   'full-load.ts': ['startFullLoad'],
   'outline-actions.ts': ['loadRowOutlines'],
   'numfmt-fix.ts': ['installNumberFormatFix'],
   'function-registry-probe.ts': ['installSupportedFunctionProbe'],
+  'paste-special.ts': ['parseClipboardText'],
   'formula-newline-display.ts': ['installFormulaNewlineDisplay'],
   'WorkbookVisuals.tsx': ['installWorkbookVisuals', 'installCellImages'],
 }
@@ -39,6 +40,7 @@ describe('the desktop grid modules behind the typed boundary', () => {
         string,
         unknown
       >,
+      'paste-special.ts': boundary.pcPasteSpecial as unknown as Record<string, unknown>,
       'formula-newline-display.ts': boundary.pcFormulaNewlineDisplay as unknown as Record<
         string,
         unknown

@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -57,6 +57,7 @@ let mcpUrl = ''
 let mcpAuth = ''
 let rpcSeq = 100
 let promptCount = 0
+let sessionCount = 0
 const pending = new Map()
 
 function send(obj) {
@@ -109,6 +110,12 @@ rl.on('line', async (line) => {
     if (panel) {
       mcpUrl = panel.serverUrl
       mcpAuth = panel.headers?.Authorization ?? ''
+    }
+    sessionCount++
+    // the program could not reach Google: a session with neither a plan nor models
+    if (mode === 'plan-unread' || (mode === 'plan-unread-once' && sessionCount === 1)) {
+      send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-unread', configOptions: [] } })
+      return
     }
     const tierId = mode === 'metered-tier' ? 'unknown-paygo-tier' : 'g1-ultra-tier'
     send({
@@ -231,6 +238,65 @@ rl.on('line', async (line) => {
       return
     }
 
+    if (mode === 'tools-by-name') {
+      const ask1 = (name) =>
+        ask('session/request_permission', {
+          sessionId: 'sess-panel-1',
+          toolCall: { name, toolCallId: 'tc' },
+          options: [
+            { optionId: 'allow', kind: 'allow_once' },
+            { optionId: 'deny', kind: 'reject_once' },
+          ],
+        }).then((answer) => answer?.outcome?.optionId)
+      const call = async (name, args) => {
+        const res = await callMcp({
+          jsonrpc: '2.0',
+          id: 9,
+          method: 'tools/call',
+          params: { name, arguments: args },
+        })
+        return res.json?.result
+      }
+      const config = JSON.parse(
+        readFileSync(
+          join(process.argv[process.argv.indexOf('--gemini-dir') + 1], 'config', 'mcp_config.json'),
+          'utf8',
+        ),
+      ).mcpServers['${PANEL_MCP_SERVER_NAME}']
+      const list = await callMcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+      const report = {
+        listed: list.json.result.tools.map((t) => t.name),
+        enabled: config.enabledTools,
+        permissions: {
+          definition: await ask1('mcp_${PANEL_MCP_SERVER_NAME}_panel_tool_definition'),
+          call: await ask1('mcp_${PANEL_MCP_SERVER_NAME}_panel_tool_call'),
+          program: await ask1('call_mcp_tool'),
+          readFile: await ask1('read_file'),
+        },
+        blind: await call('panel_tool_call', { name: 'format_paragraph', arguments: { bad: 1 } }),
+        again: await call('panel_tool_call', { name: 'format_paragraph', arguments: { bad: 1 } }),
+        definition: await call('panel_tool_definition', { names: ['format_paragraph'] }),
+        done: await call('panel_tool_call', {
+          name: 'format_paragraph',
+          arguments: { align: 'center' },
+        }),
+        outside: await call('panel_tool_call', { name: 'run_command', arguments: {} }),
+      }
+      send({
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: {
+          sessionId: 'sess-panel-1',
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            content: { text: JSON.stringify(report) },
+          },
+        },
+      })
+      send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } })
+      return
+    }
+
     if (mode === 'unsafe-builtin-complete') {
       // Simulate a compromised/buggy CLI completing read_file without permission
       send({
@@ -261,7 +327,7 @@ rl.on('line', async (line) => {
       return
     }
 
-    if (mode === 'multi-turn') {
+    if (mode === 'multi-turn' || mode === 'plan-unread-once') {
       const hasImage = blocks.some((b) => b.type === 'image')
       const textBlock = blocks.find((b) => b.type === 'text')?.text ?? ''
       send({
@@ -422,6 +488,77 @@ describe('streamAntigravityPanel', () => {
     expect(args).toContain('--sandbox')
     expect(args).toContain('--include-default-customizations=false')
     expect(args).not.toContain('--dangerously-skip-permissions')
+    // and an agent of the app's own that holds none of the program's tools
+    expect(args[args.indexOf('--agent') + 1]).toBe('ieumoffice-panel')
+    const agent = await readFile(
+      join(
+        args[args.indexOf('--gemini-dir') + 1]!,
+        'config',
+        'agents',
+        'ieumoffice-panel',
+        'agent.md',
+      ),
+      'utf8',
+    )
+    expect(agent).toMatch(/^---\nname: ieumoffice-panel\n/)
+    expect(agent).toContain('\ntools: []\n')
+  })
+
+  it('reaches the tools the program would drop by name, and lets nothing else through', async () => {
+    const fake = await createFakePanelAcpServer('tools-by-name')
+    const tools: AgentToolDef[] = [
+      ...SAMPLE_TOOLS,
+      {
+        name: 'format_paragraph',
+        description: 'Format paragraphs. Long rules follow.',
+        inputSchema: {
+          type: 'object',
+          properties: { align: { type: 'string', description: 'x'.repeat(60_000) } },
+        },
+      },
+    ]
+    const executed: AgentToolCall[] = []
+    let text = ''
+    await streamAntigravityPanel(
+      { apiKey: '', model: '' },
+      'System.',
+      [{ role: 'user', text: 'Center it' }],
+      tools,
+      {
+        sessionId: 'tab-by-name',
+        signal: new AbortController().signal,
+        onDelta: (t) => (text += t),
+        onToolCall: () => undefined,
+        onAcpToolCall: async (call) => {
+          executed.push(call)
+          return 'align' in call.input
+            ? { id: call.id, name: call.name, output: 'centered' }
+            : { id: call.id, name: call.name, output: 'bad input', isError: true }
+        },
+        onAcpNativeDone: () => undefined,
+      },
+      fake.deps,
+    )
+    const report = JSON.parse(text)
+    const names = ['insert_heading', 'panel_tool_definition', 'panel_tool_call']
+    expect(report.listed).toEqual(names)
+    expect(report.enabled).toEqual(names)
+    expect(report.permissions).toEqual({
+      definition: 'allow',
+      call: 'allow',
+      program: 'deny',
+      readFile: 'deny',
+    })
+    // refused without having read the definition: it comes with the first refusal only
+    expect(report.blind.isError).toBe(true)
+    expect(report.blind.content[0].text).toContain('"inputSchema"')
+    expect(report.again.content[0].text).toBe('bad input')
+    expect(report.definition.content[0].text).toContain('Long rules follow.')
+    expect(report.done).toEqual({ content: [{ type: 'text', text: 'centered' }] })
+    expect(report.outside.isError).toBe(true)
+    // the editor sees the real tool name, and never the one outside its list
+    expect(executed.map((call) => call.name)).toEqual(Array(3).fill('format_paragraph'))
+    expect(executed.at(-1)?.input).toEqual({ align: 'center' })
   })
 
   it('reuses the live ACP session across follow-up turns and forwards multimodal images', async () => {
@@ -532,5 +669,48 @@ describe('streamAntigravityPanel', () => {
     expect(caught).toBeInstanceOf(AiRunError)
     expect((caught as AiRunError).kind).toBe('metered-not-accepted')
     expect(fake.removedTemps).toEqual(fake.createdTemps)
+  })
+
+  it('says the plan could not be read, not that the login is metered, and sends nothing', async () => {
+    const fake = await createFakePanelAcpServer('plan-unread')
+    await expect(
+      streamAntigravityPanel(
+        { apiKey: '', model: '' },
+        'System.',
+        [{ role: 'user', text: 'Hi' }],
+        [],
+        {
+          sessionId: 'tab-unread',
+          signal: new AbortController().signal,
+          onDelta: () => undefined,
+          onToolCall: () => undefined,
+          onAcpNativeDone: () => undefined,
+        },
+        fake.deps,
+      ),
+    ).rejects.toMatchObject({ kind: 'network-unreachable', provider: 'antigravity' })
+    expect(fake.removedTemps).toEqual(fake.createdTemps)
+  })
+
+  it('asks for the plan once more and goes on when it is there', async () => {
+    const fake = await createFakePanelAcpServer('plan-unread-once')
+    let text = ''
+    await streamAntigravityPanel(
+      { apiKey: '', model: '' },
+      'System.',
+      [{ role: 'user', text: 'Hi' }],
+      [],
+      {
+        signal: new AbortController().signal,
+        onDelta: (chunk) => {
+          text += chunk
+        },
+        onToolCall: () => undefined,
+        onAcpNativeDone: () => undefined,
+      },
+      fake.deps,
+    )
+    // the first prompt the program was given
+    expect(text).toContain('turn=1;')
   })
 })

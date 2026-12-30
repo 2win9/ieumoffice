@@ -14,6 +14,7 @@ import {
   AiScrollToBottom,
   AiModelPicker,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -73,6 +74,7 @@ import {
   AgentLoop,
   IPC_STREAM_SILENCE_TIMEOUT_MS,
   type AgentImage,
+  type AgentMessage,
   type IpcStreamError,
   type ToolDisplay,
   composeWithDrive,
@@ -81,7 +83,7 @@ import {
   toolStepLabel,
 } from '@genoffice/agent-core'
 import type { RenderSlide } from '@genoffice/pptx-render'
-import type { AiSubscriptionProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
+import type { AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
 import {
   chatOnlyProviderSelected,
   localContextLimit,
@@ -101,10 +103,42 @@ import { runSlidesStaticQualityAudit } from './slides-static-qc'
 import type { QualityFinding } from '@genoffice/agent-core'
 import { extractJsonObject, parseOutlineJson } from './outline-json'
 import { createDeckContextGate } from './deck-context-gate'
-import { buildPageSystemPrompt } from './page-system-prompt'
+import { redactionCount } from './redact-view'
+import {
+  buildPageSystemPrompt,
+  STYLE_SKILL_STRUCTURE,
+} from '@genoffice/pipelines/slides/writer-prompt'
+import { INFOGRAPHIC_OUTLINE_RULES, infographicPageRules } from './infographic-guide'
+import {
+  captureDeckStart,
+  deckInfographicSources,
+  sampleNoticeGroups,
+  type DeckStart,
+} from './infographic-evidence'
+import {
+  conversationInfographicSources,
+  restoredUserText,
+  textCardEvidence,
+} from './infographic-conversation'
+import {
+  deckText,
+  dominantDeckFonts,
+  preparePageInfographics,
+  specBackground,
+  specTextColor,
+  SPEC_EMU_WIDTH,
+  type InfographicKit,
+} from './infographic-writes'
+import type { MeasureSlideText } from './infographics'
+import { writeSlidePage } from './page-writer'
+import { SampleConfirmCard } from './SampleConfirmCard'
 import { defaultFontsPageNote, defaultFontsStyleNote } from './default-fonts'
 import { slidesAiFontRoles } from '@genoffice/ui/slides-ai-fonts'
-import { createWindowTemplateSelectionState } from './template-selection-state'
+import {
+  builtinTemplateById,
+  createWindowTemplateSelectionState,
+  resolveAppliedTemplate,
+} from './template-selection-state'
 import { TemplateGallery, TemplateStartGallery } from './TemplateGallery'
 import { TemplatePicker } from './TemplatePicker'
 import { DeckOptionsBar } from './DeckOptionsBar'
@@ -134,7 +168,6 @@ import {
 } from './edit-queue'
 import { createFilesSkill } from './files-skill'
 import { useGenerateHandoff } from './generate-handoff'
-import { STYLE_SKILL_STRUCTURE } from './style-skill-prompt'
 import { createElectronTransport, type TransportHooks } from './transport'
 import {
   blockedRunOf,
@@ -147,6 +180,7 @@ import { renderSlidesToPngBase64 } from '../export-render'
 import {
   isQcEnabled,
   isUnsupportedImageInputError,
+  dropQcPage,
   mergeQcPages,
   NO_SCREENSHOT_NOTE,
   qcSlidePage,
@@ -560,6 +594,26 @@ const MODEL_BRIDGE: AiModelPickerBridge = {
   openModelSettings: () => window.slidesApi.openAiModelSettings().catch(() => {}),
 }
 
+/**
+ * Text width in pt as the renderer's canvas measures it: set at `${size}px`,
+ * the px width is the width in pt. Undefined where there is no canvas; the
+ * infographic layout then estimates.
+ */
+function canvasMeasureText(): MeasureSlideText | undefined {
+  if (typeof OffscreenCanvas === 'undefined') return undefined
+  const ctx = new OffscreenCanvas(1, 1).getContext('2d')
+  if (!ctx) return undefined
+  return (text, sizePt, fontFamily, bold) => {
+    const family = fontFamily ? `"${fontFamily.replace(/["\\]/g, '')}", ` : ''
+    ctx.font = `${bold ? 'bold ' : ''}${sizePt}px ${family}sans-serif`
+    return ctx.measureText(text).width
+  }
+}
+
+/** The person's own messages among stored chat entries, as infographic material */
+const storedUserTexts = (entries: ReadonlyArray<{ role: string; text: string }>): string[] =>
+  entries.filter((entry) => entry.role === 'user').map((entry) => restoredUserText(entry.text))
+
 export function AiPanel({
   slides,
   current,
@@ -781,6 +835,10 @@ export function AiPanel({
   const [templateGallery, setTemplateGallery] = useState<{ initialTemplateId?: string } | null>(
     null,
   )
+  /**
+   * A template was picked and no request has gone through since. The notice it stands for
+   * is worded from the deck as it is now, and is out of the way while a request runs.
+   */
   const [templateNotice, setTemplateNotice] = useState(false)
   const focusInputAfterGallery = useRef(false)
   const browseTemplates = (initialTemplateId?: string) => setTemplateGallery({ initialTemplateId })
@@ -819,6 +877,12 @@ export function AiPanel({
 
   // The loop instance survives across renders; closures read refs for the latest state
   const slidesRef = useRef(slides)
+  /**
+   * The deck an AI tool handed over that no render has brought back yet. The loop asks for the
+   * document's state right after the tool; `slidesRef` still holds the deck from before it then.
+   */
+  const handedDeckRef = useRef<RenderSlide[] | null>(null)
+  if (slidesRef.current !== slides) handedDeckRef.current = null
   slidesRef.current = slides
   const currentRef = useRef(current)
   currentRef.current = current
@@ -973,15 +1037,17 @@ export function AiPanel({
     lang,
     busy,
     loop: () => loopRef.current,
-    onOpen: (opened) => openProjectChat(opened),
-    onRemoteMessages: (entries, running) =>
+    onOpen: (opened, initial) => openProjectChat(opened, initial),
+    onRemoteMessages: (entries, running) => {
+      userTextsRef.current = [...userTextsRef.current, ...storedUserTexts(entries)]
       setChat((prev) =>
         placeRemoteEntries(
           prev,
           entries.map((entry) => entryFromStored(entry)),
           running,
         ),
-      ),
+      )
+    },
     onNewChat: () => newChat(),
     consolidation: async () => {
       // the same gate as a send: nothing goes out until a provider can run
@@ -993,6 +1059,7 @@ export function AiPanel({
       })
       return { transport, gate: sendGate.peek }
     },
+    hidesSomething: () => slidesRef.current.some((slide) => redactionCount(slide) > 0),
   })
   const projectPanelRef = useRef(projectPanel)
   projectPanelRef.current = projectPanel
@@ -1024,6 +1091,7 @@ export function AiPanel({
         skillsRef.current.restoreHistory(
           msgs.map((m) => (m.role === 'user' ? skillChipRefsOf(m.skills) : undefined)),
         )
+        userTextsRef.current = [...storedUserTexts(msgs), ...userTextsRef.current]
         // a reopened conversation starts with no MCP choices of another chat (user MCP spec 7.6)
         windowMcpState()?.newConversation()
         // Restore model context: follow-ups after reopening a file continue the earlier conversation (only when the loop is idle with no history)
@@ -1150,6 +1218,9 @@ export function AiPanel({
 
   /** Synchronous re-entry guard between runWith trigger and loop.run (see the comment inside runWith) */
   const runStartingRef = useRef(false)
+  /** bumped when a conversation is left: a request still being prepared for it never starts */
+  const conversationRef = useRef(0)
+  const mountedRef = useRef(true)
   /**
    * Resolves the in-flight queue page run: AgentLoop reports completion through
    * events rather than a promise, so onDone/onError hand the outcome back here.
@@ -1288,6 +1359,99 @@ export function AiPanel({
     }
   }
 
+  // ── Infographics (decision 0241, PPTX side) ──
+  /** The deck as this conversation's first run found it: what deck text may back a figure */
+  const deckStartRef = useRef<DeckStart | null>(null)
+  /**
+   * What the person wrote in this conversation, in the order sent: earlier messages of a
+   * reopened chat and those sent from another window too. Never what the app wrote for them.
+   */
+  const userTextsRef = useRef<string[]>([])
+  /** the last message's own infographic material (a question card answer without the AI's numbers) */
+  const lastEvidenceTextRef = useRef<string | undefined>(undefined)
+  /**
+   * The tools this run executed, as messages. A connection that runs the tools
+   * itself (Antigravity) hands the loop its records only when the run ends, so
+   * what the run read is infographic material before it reaches the loop's history.
+   */
+  const runToolMessagesRef = useRef<AgentMessage[]>([])
+  /** The open example-figure card: its count, and how to answer the waiting tool */
+  const [activeSample, setActiveSample] = useState<{ count: number } | null>(null)
+  const sampleResolverRef = useRef<((allowed: boolean) => void) | null>(null)
+  const decideSample = (allowed: boolean) => {
+    const resolve = sampleResolverRef.current
+    sampleResolverRef.current = null
+    setActiveSample(null)
+    resolve?.(allowed)
+  }
+  /** Reads the conversation's starting deck once, before its first run */
+  const captureConversationStart = async (isCurrent: () => boolean) => {
+    if (deckStartRef.current) return
+    const start = await captureDeckStart(slidesRef.current, async (slideIndex, id) => {
+      const data = await window.slidesApi.getChartData?.(slideIndex, id)
+      return data ? { title: data.title } : null
+    }).catch(() => captureDeckStart(slidesRef.current))
+    // a conversation left meanwhile keeps nothing: the next one reads its own start
+    if (isCurrent()) deckStartRef.current = start
+  }
+  const infographicKitRef = useRef<InfographicKit | null>(null)
+  if (!infographicKitRef.current) {
+    const measureText = canvasMeasureText()
+    infographicKitRef.current = {
+      sources: (deck) => [
+        ...deckInfographicSources(deckStartRef.current, deck ?? slidesRef.current),
+        ...conversationInfographicSources(
+          userTextsRef.current,
+          [...(loopRef.current?.messages ?? []), ...runToolMessagesRef.current],
+          langRef.current,
+        ),
+      ],
+      sampleCharts: () => deckStartRef.current?.sampleCharts ?? new Set(),
+      sampleGroups: () =>
+        deckStartRef.current?.sampleGroups ?? sampleNoticeGroups(slidesRef.current),
+      look: async () => {
+        const applied = await resolveAppliedTemplate(templateSelection.current(), (name) =>
+          window.slidesApi.loadStyleTemplate(name),
+        ).catch(() => null)
+        const template = applied?.basedOn ? builtinTemplateById(applied.basedOn) : undefined
+        if (template)
+          return {
+            palette: template.palette,
+            titleFont: template.fonts.title,
+            bodyFont: template.fonts.body,
+          }
+        const schemes = await window.slidesApi.getChartColorSchemes?.().catch(() => null)
+        const palette = schemes?.find((scheme) => scheme.key === 'colorful')?.colors ?? []
+        const own = dominantDeckFonts(slidesRef.current)
+        if (own.bodyFont) return { palette, ...own }
+        // a deck with no text yet: the fonts of Settings › General, when chosen
+        const chosen = await window.slidesApi
+          .getAiDefaultFonts?.(langRef.current)
+          .then((fonts) => (fonts ? slidesAiFontRoles(fonts) : null))
+          .catch(() => null)
+        return { palette, titleFont: chosen?.title ?? '', bodyFont: chosen?.body ?? '' }
+      },
+      uiLang: () => langRef.current,
+      ...(measureText ? { measureText } : {}),
+      confirmSamples: (count, signal) =>
+        new Promise<boolean>((resolve) => {
+          if (signal?.aborted) return resolve(false)
+          // one card at a time: an older open question is closed as declined
+          sampleResolverRef.current?.(false)
+          sampleResolverRef.current = resolve
+          setActiveSample({ count })
+          // Stop closes the card as declined, so the waiting tool ends
+          signal?.addEventListener(
+            'abort',
+            () => {
+              if (sampleResolverRef.current === resolve) decideSample(false)
+            },
+            { once: true },
+          )
+        }),
+    }
+  }
+
   const loopRef = useRef<AgentLoop | null>(null)
   if (!loopRef.current) {
     // The three slides generation steps (style/planning/per-page HTML) force the high-quality model (only with the anthropic provider;
@@ -1402,6 +1566,7 @@ export function AiPanel({
                       kind: chunk.errorCode,
                       provider: chunk.errorProvider,
                       resetsAt: chunk.errorResetsAt,
+                      freeCode: chunk.errorFreeCode,
                     })
                   : undefined) ??
                 chunk.error ??
@@ -1484,13 +1649,18 @@ export function AiPanel({
           const all = await window.slidesApi.getAllComments()
           return Array.isArray(all) ? (all[slideIndex] ?? []) : []
         },
-        addComment: async (op) => {
-          await window.slidesApi.addComment({ slideIndex: op.slideIndex, text: op.text })
-        },
-        fitWidthPx: () => fitWidthPx,
+        addComment: (op) => window.slidesApi.addComment(op),
       },
-      applySlide: (i, updated) => applySlideRef.current(i, updated),
-      applyDeck: (all, goTo) => applyDeckRef.current(all, goTo),
+      applySlide: (i, updated) => {
+        handedDeckRef.current = (handedDeckRef.current ?? slidesRef.current).map((slide, at) =>
+          at === i ? updated : slide,
+        )
+        applySlideRef.current(i, updated)
+      },
+      applyDeck: (all, goTo) => {
+        handedDeckRef.current = all
+        applyDeckRef.current(all, goTo)
+      },
       landGeneratedPages: async (
         pageMarkers: string[],
         mode?: 'replace' | 'append' | 'insert_at',
@@ -1520,6 +1690,7 @@ export function AiPanel({
               'imageFailures' in res && Array.isArray(res.imageFailures)
                 ? res.imageFailures
                 : undefined
+            handedDeckRef.current = res.slides
             applyDeckRef.current(res.slides, insertedIndex ?? appendedFrom)
             // When the draft lands successfully, path is the real path; notify App to update the title bar
             if (res.path) onPathChangeRef.current?.(res.path)
@@ -1558,6 +1729,7 @@ export function AiPanel({
             slideIndex,
           )
           if (res && 'slides' in res && Array.isArray(res.slides)) {
+            handedDeckRef.current = res.slides
             applyDeckRef.current(res.slides, slideIndex)
             if (res.path) onPathChangeRef.current?.(res.path)
             qcPagesRef.current = mergeQcPages(qcPagesRef.current, 'replace_at', {
@@ -1614,33 +1786,38 @@ export function AiPanel({
           `Now design page ${args.pageIndex}/${args.totalPages}.\n` +
           `Title: ${args.title}\nLayout: ${args.layout}\nContent brief (use real data/facts): ${args.brief}${imgBlock}${ctxBlock}${skeletonBlock}${fontsBlock}\n\n` +
           "Return only this page's spec JSON."
-        // One repair round: feed the exact validation error back so the model can fix its JSON
-        let lastErr = ''
-        for (let attempt = 0; attempt < 2; attempt++) {
-          if (args.signal?.aborted) break
-          const msg =
-            attempt === 0
-              ? userMsg
-              : `${userMsg}\n\nYour previous output was rejected: ${lastErr}. Output the corrected JSON object only.`
+        // One repair round: feed the exact validation error back so the model can fix its JSON.
+        // Infographic elements are checked and laid out before the page is built; a refusal
+        // of them is that round's reason (page-writer.ts).
+        const kit = infographicKitRef.current
+        // a page whose brief names no infographic is written as it always was
+        const named = /\binfographic\b/i.test(args.brief)
+        return writeSlidePage({
+          userMsg: kit && named ? `${userMsg}\n\n${infographicPageRules('request')}` : userMsg,
           // Text-heavy spec JSON can exceed the default 8192 tokens; single-page requests get a higher cap
-          const r = await runLlmOnce(sys, msg, 120000, true, args.signal, 16384)
-          if (!r.ok || !r.text) {
-            lastErr = r.error ?? tGlobal('aiErrEmptyOutput')
-            if (r.stopKind) return { ok: false, error: lastErr, stopKind: r.stopKind }
-            continue
-          }
-          try {
-            const res = await window.slidesApi.localGeneratePage({
-              specJson: r.text,
+          callModel: (msg) => runLlmOnce(sys, msg, 120000, true, args.signal, 16384),
+          build: (specJson) =>
+            window.slidesApi.localGeneratePage({
+              specJson,
               ...(args.defaultFonts ? { defaultFonts: args.defaultFonts } : {}),
-            })
-            if (res?.ok && res.marker) return res
-            lastErr = res?.error ?? tGlobal('aiErrUnknown')
-          } catch (e) {
-            lastErr = e instanceof Error ? e.message : String(e)
-          }
-        }
-        return { ok: false, error: lastErr || tGlobal('aiErrUnknown') }
+            }),
+          ...(kit
+            ? {
+                prepare: (items, spec) =>
+                  preparePageInfographics(kit, items, {
+                    emuPerPx: SPEC_EMU_WIDTH / args.canvasW,
+                    // the deck the tool call started on, not one its earlier pages replaced
+                    ...(args.evidenceDeck ? { deck: args.evidenceDeck } : {}),
+                    langText: `${deckText(args.evidenceDeck ?? slidesRef.current)} ${args.title} ${args.brief}`,
+                    ...(specBackground(spec) ? { background: specBackground(spec)! } : {}),
+                    ...(specTextColor(spec) ? { textColor: specTextColor(spec)! } : {}),
+                  }),
+              }
+            : {}),
+          ...(args.signal ? { signal: args.signal } : {}),
+          emptyOutput: tGlobal('aiErrEmptyOutput'),
+          unknownError: tGlobal('aiErrUnknown'),
+        })
       },
       // ── In-tool planning: given topic+page count, the LLM produces a structured outline (batched recursion scheduled by the skill).
       // Fixes "missing pages at the input side" at the root: the main agent doesn't hand-write dozens of pages of pages JSON.
@@ -1683,7 +1860,9 @@ export function AiPanel({
           'The deck is projected, with body text at 20pt or more: plan each content page to hold about six short lines or three to four cards, and give dense material more pages rather than more words per page.\n' +
           '\n' +
           '## image_queries\n' +
-          'Array: one entry per photo slot on the page. If the reference material contains ready image URLs (starting with http), use them directly; otherwise put English image-search keywords (describing a concrete scene, e.g. "summer palace kunming lake", not generic words like "park") — the system auto-searches and fills real URLs back. Travel/product/people/brand pages get images by default; give [] only when the page truly needs no photos (fill with typography/icons; never count on CSS-drawn fake images).'
+          'Array: one entry per photo slot on the page. If the reference material contains ready image URLs (starting with http), use them directly; otherwise put English image-search keywords (describing a concrete scene, e.g. "summer palace kunming lake", not generic words like "park") — the system auto-searches and fills real URLs back. Travel/product/people/brand pages get images by default; give [] only when the page truly needs no photos (fill with typography/icons; never count on CSS-drawn fake images).\n' +
+          '\n' +
+          INFOGRAPHIC_OUTLINE_RULES
         const styleBlock = a.styleSkill
           ? `\n[Confirmed design style Style Skill; choose layout accordingly while planning]:\n${a.styleSkill}`
           : ''
@@ -1721,6 +1900,11 @@ export function AiPanel({
           lastErr = parsed.error
         }
         return { ok: false, error: lastErr }
+      },
+      infographics: infographicKitRef.current ?? undefined,
+      // a page removed after landing leaves the post-run layout check, later pages shift back
+      pageRemoved: (index) => {
+        qcPagesRef.current = dropQcPage(qcPagesRef.current, index)
       },
       generationStopped: () => generationStoppedRef.current ?? undefined,
       markGenerationStopped: (kind) => {
@@ -1873,9 +2057,13 @@ export function AiPanel({
     accessRef.current = access
     loopRef.current = new AgentLoop({
       transport: createElectronTransport(() => settingsRef.current, transportHooksRef.current),
+      sentWithDocument: true,
       systemSuffix: aiLangDirective,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () => localModelCapabilities(settingsRef.current).tools !== false,
+      // edits undoing each other (insert then delete the same block) bring the document back to an earlier state
+      documentState: () =>
+        JSON.stringify((handedDeckRef.current ?? access.getSlides()).map((s) => s.nodes)),
       skill: composeWithDrive('slides+files', '', () => loopRef.current?.messages ?? [], [
         createSlidesSkill(access),
         createFilesSkill(availableAttachments, (path) => readAttachmentPathsRef.current.add(path)),
@@ -1914,6 +2102,21 @@ export function AiPanel({
           patchLastAssistant((last) => ({ tools: [...(last.tools ?? []), activity] }))
         },
         onToolExecuted: ({ call, execution }) => {
+          // what this run read is infographic material right away (see runToolMessagesRef)
+          runToolMessagesRef.current.push(
+            { role: 'assistant', text: '', toolCalls: [call] },
+            {
+              role: 'tool',
+              results: [
+                {
+                  id: call.id,
+                  name: call.name,
+                  output: execution.output,
+                  isError: execution.isError,
+                },
+              ],
+            },
+          )
           const activity: ToolActivity = {
             name: call.name,
             summary: execution.summary,
@@ -1954,6 +2157,7 @@ export function AiPanel({
           patchLastAssistant({ usage: runUsageRef.current })
         },
         onDone: ({ text, cancelled, turnLimit, truncated, stalled }) => {
+          decideSample(false)
           const baseText = stalled
             ? formatStalledRunSummary(langRef.current, runToolsRef.current)
             : turnLimit
@@ -1984,6 +2188,9 @@ export function AiPanel({
             return next
           })
           const handedDone = handedRunRef.current.settle(!cancelled)
+          // a request that went through used the picked template; one that failed or was
+          // stopped did not, so its notice (and the apply action on it) comes back
+          if (!cancelled) setTemplateNotice(false)
           void finishHistoryBatch().finally(() => {
             setBusy(false)
             if (!cancelled && ranTools) {
@@ -2018,6 +2225,7 @@ export function AiPanel({
           if (cancelled && streamedTextRef.current) logRunFailure('stopped')
         },
         onError: (error) => {
+          decideSample(false)
           logRunFailure('error', error)
           // a failed make writes nothing: the deck stays untitled
           handedRunRef.current.settle(false)
@@ -2075,6 +2283,8 @@ export function AiPanel({
       runWith(preset.text, preset.displayText, {
         slideShot: preset.slideShot ?? false,
         ...(preset.scope ? { scope: preset.scope } : {}),
+        // what the person sees as sent; the text itself may quote the deck around it
+        evidenceText: preset.displayText ?? preset.text,
       })
     else {
       setInput(preset.text)
@@ -2245,6 +2455,8 @@ export function AiPanel({
       scope?: AiScopeQuoteData
       /** resend of the last message: quote what it quoted */
       retry?: boolean
+      /** what the message adds to the infographic material, when not the message itself */
+      evidenceText?: string
     },
     /** the chosen skills: their text goes to the model, their chips onto the bubble */
     skillUse: SkillUse = NO_SKILL_USE,
@@ -2293,8 +2505,11 @@ export function AiPanel({
     instructionRef.current = instruction
     lastInstructionRef.current = instruction
     lastDisplayTextRef.current = displayText
+    lastEvidenceTextRef.current = opts?.evidenceText
     lastTurnToolsRef.current = []
     runToolsRef.current = []
+    runToolMessagesRef.current = []
+    userTextsRef.current = [...userTextsRef.current, opts?.evidenceText ?? instruction]
     streamedTextRef.current = ''
     runSnapshotIdRef.current = null
     runUsageRef.current = undefined
@@ -2330,6 +2545,7 @@ export function AiPanel({
     setMarks(null)
     // Persist the user message (store display text + attachment metadata; loop.restore rebuilds model context on file reopen)
     persistMessage('user', shown, undefined, sentAtts, scope, skillUse.chips)
+    const isCurrent = conversationGuard()
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
         // AI Beautify sends the current slide's rendering along, so the model sees what it edits;
@@ -2347,24 +2563,78 @@ export function AiPanel({
             modelInstruction += `\n\n(${NO_SCREENSHOT_NOTE})`
           }
         }
-        // Clear the flag before run: loop.run sets running synchronously, leaving no re-entry window
-        runStartingRef.current = false
-        await onBeforeRunRef.current?.()
-        runBaseRef.current = deckFingerprint(slidesRef.current)
-        if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
-        // the chosen project's context for this request (after the send gate, right before the run)
-        await projectPanelRef.current.prepareSend()
-        loop.run(modelInstruction, images)
+        if (await prepareRun(isCurrent)) loop.run(modelInstruction, images)
       })
       .catch(() => {
+        if (!isCurrent()) return
         runStartingRef.current = false
         projectPanelRef.current.finishSend()
         void finishHistoryBatch().finally(() => setBusy(false))
       })
   }
 
+  /** Whether the conversation a request was made in still goes on, asked after each wait */
+  const conversationGuard = () => {
+    const conversation = conversationRef.current
+    return () => mountedRef.current && conversationRef.current === conversation
+  }
+
+  /**
+   * What every run waits for right before it starts: pending edits of the app, its undo batch
+   * and the chosen project's context for this request. False: the conversation was left
+   * meanwhile (`leaveRun` ended what was open), so nothing may start.
+   */
+  const prepareRun = async (isCurrent: () => boolean): Promise<boolean> => {
+    if (!isCurrent()) return false
+    await onBeforeRunRef.current?.()
+    if (!isCurrent()) return false
+    // the deck this conversation started on: the deck text a figure may quote
+    await captureConversationStart(isCurrent)
+    if (!isCurrent()) return false
+    runBaseRef.current = deckFingerprint(slidesRef.current)
+    const batchOpened = await window.slidesApi.beginHistoryBatch()
+    if (!isCurrent()) {
+      if (batchOpened) await window.slidesApi.endHistoryBatch()
+      return false
+    }
+    if (batchOpened) historyBatchActiveRef.current = true
+    await projectPanelRef.current.prepareSend()
+    if (!isCurrent()) return false
+    // cleared last: loop.run follows synchronously, so no second request gets in between
+    runStartingRef.current = false
+    return true
+  }
+
+  /**
+   * The run in flight, or the request being prepared, stops being this panel's. A reset loop
+   * reports neither done nor error, so everything a run holds is given back here.
+   */
+  const leaveRun = () => {
+    conversationRef.current++
+    runStartingRef.current = false
+    loopRef.current?.reset()
+    // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
+    windowMcpState()?.newConversation()
+    projectPanelRef.current.finishSend()
+    if (historyBatchActiveRef.current) {
+      historyBatchActiveRef.current = false
+      void window.slidesApi.endHistoryBatch()
+    }
+    queueRunResolverRef.current?.(false)
+    queueRunResolverRef.current = null
+  }
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      // only what is open: a remount of the same panel (StrictMode) keeps a request that has
+      // opened nothing yet, and after a real unmount `conversationGuard` drops it
+      if (loopRef.current?.busy || historyBatchActiveRef.current) leaveRun()
+    }
+  }, [])
+
   /** One page of a queue submission — runWith's bookkeeping minus the composer and the user bubble */
-  const runQueuePage = (instruction: string) =>
+  const runQueuePage = (instruction: string, requests: readonly string[]) =>
     new Promise<boolean>((resolve) => {
       const loop = loopRef.current
       if (!loop || loop.busy || runStartingRef.current || qcRunningRef.current) {
@@ -2379,6 +2649,10 @@ export function AiPanel({
       lastSkillUseRef.current = NO_SKILL_USE
       lastTurnToolsRef.current = []
       runToolsRef.current = []
+      runToolMessagesRef.current = []
+      // the instruction quotes the marked elements; only the requests are the person's words
+      userTextsRef.current = [...userTextsRef.current, ...requests]
+      lastEvidenceTextRef.current = requests.join('\n')
       streamedTextRef.current = ''
       runSnapshotIdRef.current = null
       runUsageRef.current = undefined
@@ -2394,19 +2668,13 @@ export function AiPanel({
       setBusy(true)
       setMarks(null)
       queueRunResolverRef.current = resolve
-      void Promise.resolve(onBeforeRunRef.current?.())
-        .then(() => {
-          runBaseRef.current = deckFingerprint(slidesRef.current)
-          return window.slidesApi.beginHistoryBatch()
-        })
-        .then(async (ok) => {
-          if (ok) historyBatchActiveRef.current = true
-          runStartingRef.current = false
-          // the chosen project's context for this page's request, right before the run
-          await projectPanelRef.current.prepareSend()
-          loop.run(instruction)
+      const isCurrent = conversationGuard()
+      void prepareRun(isCurrent)
+        .then((ready) => {
+          if (ready) loop.run(instruction)
         })
         .catch(() => {
+          if (!isCurrent()) return
           runStartingRef.current = false
           projectPanelRef.current.finishSend()
           queueRunResolverRef.current = null
@@ -2469,7 +2737,10 @@ export function AiPanel({
     if (skipped.length > 0) onQueueConsume?.(skipped.map((r) => r.item.key))
     for (let i = 0; i < groups.length; i++) {
       const group = groups[i]!
-      const ok = await runQueuePage(buildPageInstruction(group, groups.length, i + 1))
+      const ok = await runQueuePage(
+        buildPageInstruction(group, groups.length, i + 1),
+        group.entries.map((e) => e.item.instruction),
+      )
       if (!ok) break // stopped or failed: the remaining pages stay queued for a retry
       onQueueConsume?.(group.entries.map((e) => e.item.key))
     }
@@ -2627,14 +2898,16 @@ export function AiPanel({
       {
         attachments: lastAttachmentsRef.current,
         retry: true,
+        ...(lastEvidenceTextRef.current !== undefined
+          ? { evidenceText: lastEvidenceTextRef.current }
+          : {}),
       },
       lastSkillUseRef.current,
     )
 
   /** "Continue with …" on a blocked run: that provider becomes the stored selection (the model
       picker shows it) and the last request runs again on it */
-  const continueWith = (provider: AiSubscriptionProviderId) =>
-    sendGate.continueWith(provider, retry)
+  const continueWith = (provider: AiProviderId) => sendGate.continueWith(provider, retry)
 
   /** "New chat": a new project chat when a project is chosen, else the reset as before */
   const newChat = () => {
@@ -2644,8 +2917,15 @@ export function AiPanel({
   }
 
   /** a project chat, this document's earlier chat, or (no project) the per-document chat */
-  const openProjectChat = (opened: ProjectChatOpened) => {
+  const openProjectChat = (opened: ProjectChatOpened, initial = false) => {
     documentChatEpochRef.current++
+    // a request made while the panel started (one handed to this tab) keeps its chat
+    if (
+      initial &&
+      (chatRef.current.length > 0 || runStartingRef.current || loopRef.current?.busy)
+    ) {
+      return
+    }
     resetConversation()
     if (opened.kind === 'document') {
       loadDocumentChat()
@@ -2657,6 +2937,7 @@ export function AiPanel({
     skillsRef.current.restoreHistory(
       msgs.map((m) => (m.role === 'user' ? skillChipRefsOf(m.skills) : undefined)),
     )
+    userTextsRef.current = storedUserTexts(msgs)
     loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
   }
 
@@ -2667,9 +2948,7 @@ export function AiPanel({
     // question cards belong to the chat: an open one answers skip, all states go
     inlineQuestions.resetConversation()
     qcAbortRef.current?.abort()
-    loopRef.current?.reset()
-    // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
-    windowMcpState()?.newConversation()
+    leaveRun()
     setBusy(false)
     setChat([])
     setMarks(null)
@@ -2685,6 +2964,11 @@ export function AiPanel({
     setAttachNotice(null)
     sentAttachmentsRef.current = []
     readAttachmentPathsRef.current.clear()
+    // a new conversation starts from the deck as it is then, with none of this one's words
+    deckStartRef.current = null
+    userTextsRef.current = []
+    runToolMessagesRef.current = []
+    decideSample(false)
   }
 
   const mergeAttachments = (result: AttachmentAddResult | null) => {
@@ -2791,6 +3075,9 @@ export function AiPanel({
     )
   }
 
+  const pastRows = workByTurn(historicChat, false, isQuestionToolActivity, true)
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2855,7 +3142,7 @@ export function AiPanel({
         {/* Past conversation (read-only transcript, not fed to the model), displayed continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
-            {historicChat.map((entry, i) => (
+            {pastRows.map(({ entry, work }, i) => (
               <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && (
@@ -2870,7 +3157,7 @@ export function AiPanel({
                 )}
                 <HistoricToolSteps
                   lang={lang}
-                  tools={entry.tools}
+                  tools={work}
                   hasDetail={hasToolDetail}
                   renderDetail={renderToolDetail}
                 />
@@ -2926,7 +3213,7 @@ export function AiPanel({
             )}
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (
             entry.role === 'assistant' &&
             !entry.text &&
@@ -2962,13 +3249,14 @@ export function AiPanel({
               {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                 <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
               )}
-              {entry.role === 'assistant' && entry.tools && entry.tools.length > 0 && (
+              {entry.role === 'assistant' && work.length > 0 && (
                 <AiWorkSteps
                   lang={lang}
-                  steps={entry.tools}
+                  steps={work}
+                  active={workBusy}
                   hasDetail={hasToolDetail}
                   renderDetail={renderToolDetail}
-                  isError={Boolean(entry.error)}
+                  isError={workError}
                 />
               )}
               {entry.role === 'assistant' ? (
@@ -2982,11 +3270,19 @@ export function AiPanel({
                       questionAnswer={inlineQuestions.textCardStates[`m-${i}`]?.answer}
                       onQuestionSubmit={(view, answer) => {
                         inlineQuestions.markTextCard(`m-${i}`, 'submitted', answer)
-                        runWith(inlineQuestions.formatFollowUp(lang, view, answer))
+                        runWith(inlineQuestions.formatFollowUp(lang, view, answer), undefined, {
+                          evidenceText: textCardEvidence(lang, view, answer),
+                        })
                       }}
                       onQuestionSkip={(view) => {
                         inlineQuestions.markTextCard(`m-${i}`, 'skipped')
-                        runWith(inlineQuestions.formatFollowUp(lang, view, { kind: 'skip' }))
+                        runWith(
+                          inlineQuestions.formatFollowUp(lang, view, { kind: 'skip' }),
+                          undefined,
+                          {
+                            evidenceText: '',
+                          },
+                        )
                       }}
                     />
                   </div>
@@ -3021,6 +3317,7 @@ export function AiPanel({
                     kind={entry.blocked.kind}
                     provider={entry.blocked.provider}
                     resetsAt={entry.blocked.resetsAt}
+                    freeCode={entry.blocked.freeCode}
                     message={entry.error}
                     settings={liveSettings}
                     // only the run that just stopped can be continued
@@ -3033,6 +3330,7 @@ export function AiPanel({
                 ))}
               {entry.deckProgress && <DeckProgressCard progress={entry.deckProgress} />}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiContinuing')}
@@ -3050,6 +3348,8 @@ export function AiPanel({
                       .join('\n')
                     runWith(
                       `Please fix the following quality audit findings in the slides:\n${summary}`,
+                      undefined,
+                      { evidenceText: '' },
                     )
                   }}
                 />
@@ -3077,7 +3377,7 @@ export function AiPanel({
                             canGenerateOtherDoc: true,
                             hasSavedPath: Boolean(currentFilePath),
                           },
-                          onRunAi: (prompt) => runWith(prompt),
+                          onRunAi: (prompt) => runWith(prompt, undefined, { evidenceText: '' }),
                           onOpenTweaks,
                           onGenerateOtherDoc: openGenerateForCurrentDocument,
                         }
@@ -3114,6 +3414,12 @@ export function AiPanel({
       />
 
       <div className="ai-composer">
+        {activeSample && (
+          <SampleConfirmCard
+            count={activeSample.count}
+            onDecide={(allowed) => decideSample(allowed)}
+          />
+        )}
         {editQueue && editQueue.length > 0 && (
           <EditQueueCard
             items={editQueue}
@@ -3157,9 +3463,10 @@ export function AiPanel({
         <TemplatePicker
           state={templateSelection}
           galleryOpen={templateGallery !== null}
-          appliesNotice={templateNotice}
+          appliesNotice={templateNotice && !busy ? (deckEmpty ? 'empty' : 'existing') : null}
           onBrowse={browseTemplates}
           onRemove={() => setTemplateNotice(false)}
+          onApplyExisting={() => runWith(t('aiTplApplyExistingPrompt'))}
         />
         <DeckOptionsBar
           lang={lang}
@@ -3381,7 +3688,7 @@ export function AiPanel({
             selectionReady={templateSelectionReady}
             onDismiss={() => setTemplateGallery(null)}
             onPicked={(changed) => {
-              if (changed) setTemplateNotice(!deckEmpty)
+              if (changed) setTemplateNotice(true)
               focusInputAfterGallery.current = true
               setTemplateGallery(null)
             }}

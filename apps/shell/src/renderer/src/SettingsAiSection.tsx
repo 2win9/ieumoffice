@@ -15,12 +15,14 @@ import {
 import type { Lang } from '@genoffice/i18n'
 import { AI_SUBSCRIPTION_PROVIDERS, selectAiProvider } from '@genoffice/ai-provider/browser'
 import type { AiSettings, AiSubscriptionProviderId } from '@genoffice/ai-provider/browser'
+import { FreeSolarSection } from './FreeSolarSection'
 import { LocalAiSection } from './LocalAiSection'
 import type { TFunc } from './locale'
 import type { SubscriptionConnection } from './subscription-client'
 import {
   CODEX_MAY_KEEP_HISTORY,
   aiSelectionChoices,
+  aiSelectionLabel,
   aiSelectionValue,
   changeAiSettings,
   readAiSettings,
@@ -30,7 +32,7 @@ import {
   withHeadlessSubscription,
   withReadUrlGithubToken,
 } from './settings-ai'
-import type { AiSelectionChoice, SubscriptionAccountAction } from './settings-ai'
+import type { SubscriptionAccountAction } from './settings-ai'
 
 // ── AI section of the settings dialog ─────────────────────
 // What everyone sees is the subscription connection: the two connect cards and
@@ -77,25 +79,6 @@ export function SubscriptionSummary({
       </div>
     </>
   )
-}
-
-function choiceLabel(choice: AiSelectionChoice, t: TFunc, lang: Lang): string {
-  const name = choice.name ?? ''
-  if (choice.kind === 'auto') {
-    if (!name) return aiSubscriptionText(lang, 'pickerAuto')
-    // with the model it runs on, when the program listed its models
-    return choice.model
-      ? aiSubscriptionText(lang, 'pickerAutoUsingModel', { provider: name, model: choice.model })
-      : aiSubscriptionText(lang, 'pickerAutoUsing', { provider: name })
-  }
-  if (choice.unavailable) return t('setAiUseUnavailable', { provider: name })
-  const running = choice.model ? `${name} · ${choice.model}` : name
-  if (choice.metered) return `${running} · ${aiSubscriptionText(lang, 'pickerPaid')}`
-  // the Anthropic key provider is also called "Claude": the tag tells the two apart
-  if (choice.kind === 'subscription') {
-    return `${running} · ${aiSubscriptionText(lang, 'pickerSubscription')}`
-  }
-  return name
 }
 
 /**
@@ -270,6 +253,8 @@ export function AiSection({
   return (
     <>
       <h3 className="set-pane-title">{t('setSecAi')}</h3>
+      {/* the first item of the AI section (owner's request): free AI with no sign-in */}
+      <FreeSolarSection lang={lang} settings={settings} />
       <h4 className="set-pane-subtitle set-sub-title">{t('setSubTitle')}</h4>
       <div className="set-field-desc set-ai-note">{aiSubscriptionText(lang, 'connectBody')}</div>
       <div className="set-sub-cards" ref={cardsRef}>
@@ -371,7 +356,7 @@ export function AiSection({
               ariaLabel={t('setAiUse')}
               options={choices.map((choice) => ({
                 value: choice.value,
-                label: choiceLabel(choice, t, lang),
+                label: aiSelectionLabel(choice, t, lang),
                 disabled: choice.unavailable,
               }))}
               onPick={(value) => {

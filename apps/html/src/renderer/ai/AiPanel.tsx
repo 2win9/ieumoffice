@@ -23,6 +23,7 @@ import {
   AiToolsUnsupportedNotice,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -77,7 +78,7 @@ import {
   type ProjectRunPrepared,
   useSubscriptionUsageUpdates,
 } from '@genoffice/ui'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
   AgentLoop,
@@ -86,7 +87,7 @@ import {
   windowMcpUsableServers,
   toolStepLabel,
 } from '@genoffice/agent-core'
-import type { AgentImage, IpcStreamError } from '@genoffice/agent-core'
+import type { AgentImage, AgentMessage, IpcStreamError } from '@genoffice/agent-core'
 import type {
   AddFolderResult,
   ChatMessage,
@@ -98,11 +99,7 @@ import type {
   ProjectNotice,
   ProjectScreenSection,
 } from '@genoffice/project-store'
-import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider'
 import { chatOnlyProviderSelected, localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
@@ -176,7 +173,8 @@ import {
   resolveQueue,
   type EditQueueItem,
 } from './edit-queue'
-import { buildProjection } from './redact'
+import { buildProjection, mayWithhold } from './redact'
+import { conversationInfographicSources, describeInfographicMarkers } from './infographic-markers'
 import { useGenerateHandoff } from './generate-handoff'
 
 /** [chip label, composer prefill]: blank page → design something new; page with content → rework it */
@@ -450,7 +448,8 @@ const MAX_HTML_CHANGE_LINES = 24
 
 function clipHtmlText(text: unknown, max = 56): string {
   if (typeof text !== 'string') return ''
-  const compact = text.replace(/\s+/g, ' ').trim()
+  // a diagram marker reads as the figure it became, not as its request JSON
+  const compact = describeInfographicMarkers(text).replace(/\s+/g, ' ').trim()
   return compact.length > max ? `${compact.slice(0, max - 1)}…` : compact
 }
 
@@ -636,6 +635,11 @@ export const AiPanel = memo(function AiPanel({
 }): ReactElement {
   const { lang, t } = useI18n()
   const [chat, setChat] = useState<ChatEntry[]>([])
+  /** the transcript as rendered last, for tools that run inside the loop */
+  const chatNowRef = useRef(chat)
+  chatNowRef.current = chat
+  /** the document when this conversation's first run started: diagram evidence comes from text it already had */
+  const conversationStartRef = useRef<string | null>(null)
   const [prompt, setPrompt] = useState('')
   const inlineQuestions = useAiInlineQuestions()
   const [qualityFindings, setQualityFindings] = useState<QualityFinding[]>([])
@@ -776,6 +780,7 @@ export const AiPanel = memo(function AiPanel({
     loop: () => loopRef.current,
     onOpen: (opened) => openProjectChat(opened),
     onRemoteMessage: (entry) => showRemoteMessage(entry),
+    hidesSomething: () => mayWithhold(depsRef.current.access.getText()),
   })
   const projectChatRef = useRef(projectChat)
   projectChatRef.current = projectChat
@@ -809,8 +814,10 @@ export const AiPanel = memo(function AiPanel({
   /** the brief card docked in the composer slot while plan_page waits for the user */
   const [activeBrief, setActiveBrief] = useState<Brief | null>(null)
   const briefResolverRef = useRef<((d: BriefDecision) => void) | null>(null)
-  /** the page writer stopped early: keep-or-discard card for what arrived */
-  const [activePartial, setActivePartial] = useState<{ lines: number } | null>(null)
+  /** the page writer stopped early: keep-or-discard card for what arrived; with `sample`, the same card asks before example-data diagrams land */
+  const [activePartial, setActivePartial] = useState<{ lines: number; sample?: number } | null>(
+    null,
+  )
   const partialResolverRef = useRef<((keep: boolean) => void) | null>(null)
   /** confirmed-brief receipts rendered after the user message they belong to (view-only, not chat data) */
   const [receipts, setReceipts] = useState<Array<{ afterIdx: number; brief: Brief }>>([])
@@ -1006,29 +1013,28 @@ export const AiPanel = memo(function AiPanel({
   }, [panelWidth])
 
   const settingsRef = useRef<AiSettings | null>(null)
-  /** whether generate_image can run, as the main process answers (refreshed on mount and window focus) */
+  /** whether generate_image can run, as the main process answers (refreshed with the connection and before each run) */
   const imageGenAvailableRef = useRef(false)
-  useEffect(() => {
-    let alive = true
-    const refresh = () => {
+  const refreshImageGenAvailable = useCallback(
+    (): Promise<void> =>
       // tests render the panel without a full preload bridge: a missing call must not take it down
       Promise.resolve()
         .then(() => window.htmlApi.aiToolCapabilities())
         .then((capabilities) => {
-          if (alive)
-            imageGenAvailableRef.current = capabilities?.imageGeneration?.available === true
+          imageGenAvailableRef.current = capabilities?.imageGeneration?.available === true
         })
         .catch(() => {
-          if (alive) imageGenAvailableRef.current = false
-        })
-    }
+          imageGenAvailableRef.current = false
+        }),
+    [],
+  )
+  // a connection that came or went changes which image route can run
+  useEffect(() => {
+    const refresh = () => void refreshImageGenAvailable()
     refresh()
     window.addEventListener('focus', refresh)
-    return () => {
-      alive = false
-      window.removeEventListener('focus', refresh)
-    }
-  }, [])
+    return () => window.removeEventListener('focus', refresh)
+  }, [refreshImageGenAvailable, subscription.statuses])
   const langRef = useRef(lang)
   langRef.current = lang
   const depsRef = useRef(deps)
@@ -1048,6 +1054,12 @@ export const AiPanel = memo(function AiPanel({
   const lastSkillUseRef = useRef<SkillUse>(NO_SKILL_USE)
   const runMutatedRef = useRef(false)
   const runChangeLinesRef = useRef<HtmlChangeLine[]>([])
+  /**
+   * The tools this run executed, as messages. A connection that runs the tools
+   * itself (Antigravity) hands the loop its records only when the run ends, so
+   * what the run read is diagram material before it reaches the loop's history.
+   */
+  const runToolMessagesRef = useRef<AgentMessage[]>([])
   /** tool activity of the whole run, for transcript persistence */
   const runToolsRef = useRef<ToolActivity[]>([])
   /** tokens billed so far in the in-flight run (summed across turns) */
@@ -1322,6 +1334,7 @@ export const AiPanel = memo(function AiPanel({
   if (!loopRef.current) {
     loopRef.current = new AgentLoop<DocSnapshot>({
       transport: transportRef.current,
+      sentWithDocument: true,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () =>
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
@@ -1358,8 +1371,30 @@ export const AiPanel = memo(function AiPanel({
               availableAttachments()
                 .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
                 .map((a) => a.name),
+            getInfographicSources: () =>
+              conversationInfographicSources(
+                chatNowRef.current.flatMap((e) =>
+                  e.role === 'user' ? [e.instruction ?? e.text] : [],
+                ),
+                [...(loopRef.current?.messages ?? []), ...runToolMessagesRef.current],
+                langRef.current,
+              ),
+            confirmSampleInfographics: (count) =>
+              awaitPerson(
+                'choice',
+                tGlobal('aiWaitPartialStep', {
+                  adopt: tGlobal('aiSampleAllow'),
+                  discard: tGlobal('aiSampleDecline'),
+                }),
+                new Promise<boolean>((resolve) => {
+                  partialResolverRef.current = resolve
+                  setActivePartial({ lines: 0, sample: count })
+                }),
+              ),
+            getConversationStart: () => conversationStartRef.current,
           },
           () => imageGenAvailableRef.current,
+          { infographics: true },
         ),
         createSearchSkill(),
         createFilesSkill(availableAttachments),
@@ -1387,6 +1422,8 @@ export const AiPanel = memo(function AiPanel({
         ...panelProjectSkill({ run: projectChat.run, lang: () => langRef.current }),
       ]),
       captureSnapshot: () => depsRef.current.getSnapshot(),
+      // edits undoing each other (insert then delete the same block) bring the document back to an earlier state
+      documentState: () => depsRef.current.getSnapshot().text,
       systemSuffix: () => aiLangDirective(langRef.current),
       events: {
         onText: (text) => patchLast({ text }),
@@ -1400,6 +1437,20 @@ export const AiPanel = memo(function AiPanel({
           }))
         },
         onToolExecuted: ({ call, execution, snapshotBefore }) => {
+          runToolMessagesRef.current.push(
+            { role: 'assistant', text: '', toolCalls: [call] },
+            {
+              role: 'tool',
+              results: [
+                {
+                  id: call.id,
+                  name: call.name,
+                  output: execution.output,
+                  isError: execution.isError,
+                },
+              ],
+            },
+          )
           if (execution.mutated) {
             runMutatedRef.current = true
             if (runChangeLinesRef.current.length < MAX_HTML_CHANGE_LINES) {
@@ -1736,7 +1787,9 @@ export const AiPanel = memo(function AiPanel({
     lastScopeRef.current = scope
     runMutatedRef.current = false
     runChangeLinesRef.current = []
+    runToolMessagesRef.current = []
     runSnapshotRef.current = null
+    conversationStartRef.current ??= depsRef.current.access.getText()
     // the marks show what the last run changed: a new run starts with none
     depsRef.current.clearHighlights()
     depsRef.current.onPrompt(displayText ?? instruction)
@@ -1769,21 +1822,22 @@ export const AiPanel = memo(function AiPanel({
     void (async () => {
       try {
         settingsRef.current = await window.htmlApi.getAiSettings()
+        // a request held for the connection check goes out the moment the check ends
+        await refreshImageGenAvailable()
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
         if (!mountedRef.current || seq !== sendSeqRef.current) return
         // the chosen project's context is read now and holds for this request (spec 5.4)
         const prepared = await projectChatRef.current.prepareSend()
-        if (!mountedRef.current || seq !== sendSeqRef.current) {
-          void projectChatRef.current.finishSend()
-          return
-        }
+        // whoever cancelled it ended the run; ending it here could end the next one
+        if (!mountedRef.current || seq !== sendSeqRef.current) return
         showPreparedNotices(prepared)
         // the skill text rides with this request only; the bubble and the record keep the chips
         await loop.run(instruction + skillUse.text, images.length > 0 ? images : undefined)
       } catch (err) {
-        void projectChatRef.current.finishSend()
-        // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble
+        // a send cancelled during its pre-run reads must not paint its error onto a later turn's
+        // bubble, nor end a later run
         if (!mountedRef.current || seq !== sendSeqRef.current) return
+        void projectChatRef.current.finishSend()
         patchLast({
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
@@ -1834,6 +1888,7 @@ export const AiPanel = memo(function AiPanel({
   /** pre-run send in flight (reads before loop.run): cancelling it drops the empty reply and marks the message undelivered */
   const cancelPendingSend = (): void => {
     sendSeqRef.current++
+    void projectChatRef.current.finishSend()
     setChat((prev) => {
       const last = prev.at(-1)
       if (!last || last.role !== 'assistant' || !last.streaming || last.text) return prev
@@ -1907,7 +1962,7 @@ export const AiPanel = memo(function AiPanel({
   }
 
   /** "Continue with …" on a blocked run: that provider becomes the selection (the picker shows it) and the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     // the blocked request again, with the attachments and scope it was sent with
     const last = [...chat].reverse().find((entry) => entry.role === 'user')
     sendGate.continueWith(provider, () => {
@@ -1939,6 +1994,8 @@ export const AiPanel = memo(function AiPanel({
     sendGate.reset()
     stop()
     loopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    void projectChatRef.current.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     setBusy(false)
@@ -1953,6 +2010,7 @@ export const AiPanel = memo(function AiPanel({
     // the cards go with the chat, and the snapshots and marks with them
     setSnapshots([])
     runSnapshotRef.current = null
+    conversationStartRef.current = null
     depsRef.current.clearHighlights()
     attachmentsRef.current = []
     setAttachments([])
@@ -1969,8 +2027,9 @@ export const AiPanel = memo(function AiPanel({
   /** a chat was opened (or the person went back to the document's own): show it, hand it to the loop */
   const openProjectChat = (opened: ProjectChatOpened): void => {
     // a conversation on screen gives way; an empty panel keeps what its composer holds
-    if (busy || chat.length > 0) resetConversation()
+    if (busyRef.current || chat.length > 0) resetConversation()
     else loopRef.current?.reset()
+    conversationStartRef.current = null
     // another chat opens: no MCP choices of the one before (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     setProjectNotices([])
@@ -2392,6 +2451,8 @@ export const AiPanel = memo(function AiPanel({
   /** a docked card the run is waiting on: the live reply shows it in place of the clock */
   const panelWait = panelWaitOf(waitingForPerson, activeBrief, activePartial)
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2496,7 +2557,7 @@ export const AiPanel = memo(function AiPanel({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             const own = receipts.filter((r) => r.afterIdx === i)
             return (
@@ -2561,10 +2622,10 @@ export const AiPanel = memo(function AiPanel({
               key={i}
               className={`ai-msg ai-msg-assistant${entry.isError ? ' ai-msg-error' : ''}${entry.streaming ? ' ai-msg-streaming' : ''}`}
             >
-              {hasTools &&
+              {work.length > 0 &&
                 (entry.restored ? (
                   // a reopened chat: each question card step becomes its read-only card, in place
-                  restoredToolSegments(entry.tools!).map((segment, k) =>
+                  restoredToolSegments(work).map((segment, k) =>
                     segment.kind === 'question' ? (
                       <AiQuestionReceipt key={k} lang={lang} activity={segment.activity} />
                     ) : (
@@ -2572,17 +2633,19 @@ export const AiPanel = memo(function AiPanel({
                         key={k}
                         lang={lang}
                         steps={segment.steps}
-                        isError={entry.isError}
+                        isError={workError}
+                        active={workBusy}
                       />
                     ),
                   )
                 ) : (
                   <AiWorkSteps
                     lang={lang}
-                    steps={entry.tools!}
-                    isError={entry.isError}
+                    steps={work}
+                    isError={workError}
+                    active={workBusy}
                     summaryLabel={(() => {
-                      const wait = stepsWaitOf(entry.tools!)
+                      const wait = stepsWaitOf(work)
                       return wait ? t(WAIT_LABEL[wait]) : undefined
                     })()}
                   />
@@ -2592,6 +2655,7 @@ export const AiPanel = memo(function AiPanel({
                   kind={entry.blocked.kind}
                   provider={entry.blocked.provider}
                   resetsAt={entry.blocked.resetsAt}
+                  freeCode={entry.blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   // only the run that just stopped offers "continue with …": it reruns the last request
@@ -2662,6 +2726,7 @@ export const AiPanel = memo(function AiPanel({
                 </span>
               ) : (
                 <AiReplyProgress
+                  lang={lang}
                   reply={entry}
                   thinking={t('aiThinking')}
                   working={t('aiWorking')}
@@ -2761,21 +2826,29 @@ export const AiPanel = memo(function AiPanel({
       )}
       {activePartial && !activeBrief && (
         <div className="ai-composer">
-          <div className="brief-card ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
-            <div className="ai-partial-title">{t('aiPartialTitle')}</div>
+          <div
+            className="brief-card ai-partial-card"
+            role="group"
+            aria-label={t(activePartial.sample ? 'aiSampleTitle' : 'aiPartialTitle')}
+          >
+            <div className="ai-partial-title">
+              {t(activePartial.sample ? 'aiSampleTitle' : 'aiPartialTitle')}
+            </div>
             <div className="ai-partial-body">
-              {t('aiPartialBody', { lines: activePartial.lines })}
+              {activePartial.sample
+                ? t('aiSampleBody', { n: activePartial.sample })
+                : t('aiPartialBody', { lines: activePartial.lines })}
             </div>
             <div className="brief-actions">
               <button type="button" className="brief-btn" onClick={() => decidePartial(false)}>
-                {t('aiPartialDiscard')}
+                {t(activePartial.sample ? 'aiSampleDecline' : 'aiPartialDiscard')}
               </button>
               <button
                 type="button"
                 className="brief-btn primary"
                 onClick={() => decidePartial(true)}
               >
-                {t('aiPartialAdopt')}
+                {t(activePartial.sample ? 'aiSampleAllow' : 'aiPartialAdopt')}
               </button>
             </div>
           </div>

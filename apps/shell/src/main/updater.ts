@@ -23,7 +23,12 @@ import {
   startMacSwap,
 } from './mac-update'
 import type { UpdateLogger } from './update-log'
-import { reopenedByInstaller, requestUpdateRestart, updateRestartRequested } from './update-restart'
+import {
+  reopenedByInstaller,
+  requestUpdateRestart,
+  updateRestartHeld,
+  updateRestartRequested,
+} from './update-restart'
 import type { UpdateInfo } from 'electron-updater'
 import { createI18n, getUiLang, htmlLang } from '@genoffice/i18n'
 import { GITHUB_LATEST_RELEASE_URL, githubReleaseTagUrl } from '@genoffice/electron-utils'
@@ -221,7 +226,7 @@ const tUpd = createI18n({
     updDesc:
       '이 업데이트에는 성능 개선과 버그 수정이 포함되어 있습니다. 지금 업데이트하는 것을 권장합니다.',
     updDownload: '지금 업데이트',
-    updLater: '최소화',
+    updLater: '나중에',
     updInstall: '다시 시작 및 설치',
     updDownloading: '업데이트 다운로드 중…',
     updFailed: '업데이트 다운로드에 실패했습니다. 네트워크를 확인한 후 다시 시도하세요.',
@@ -869,6 +874,22 @@ export async function checkForUpdatesNow(): Promise<void> {
   manualCheckInFlight = true
   try {
     const lang = getUiLang()
+    if (process.windowsStore) {
+      // the Store's page is where an update is installed, which ends a recording
+      if (updateRestartHeld(() => void checkForUpdatesNow())) return
+      try {
+        await shell.openExternal('ms-windows-store://downloadsandupdates')
+      } catch (err) {
+        log('opening Microsoft Store failed:', (err as Error)?.message ?? err)
+        await dialog.showMessageBox({
+          type: 'warning',
+          title: tUpd(lang, 'updTitle'),
+          message: tUpd(lang, 'updCheckFailed'),
+          buttons: ['OK'],
+        })
+      }
+      return
+    }
     if (fakeShowAgain) {
       fakeShowAgain()
       return
@@ -942,7 +963,8 @@ export function initAutoUpdater(
   // latest-linux.yml. On Linux the updater only works for AppImage runs
   // (electron-updater's AppImageUpdater needs the APPIMAGE env var the
   // AppImage runtime sets); deb installs update manually via apt.
-  if (!app.isPackaged) return
+  // MSIX installations receive updates from Microsoft Store.
+  if (!app.isPackaged || process.windowsStore) return
   const isLinuxAppImage = process.platform === 'linux' && Boolean(process.env.APPIMAGE)
   if (process.platform !== 'win32' && process.platform !== 'darwin' && !isLinuxAppImage) return
 
@@ -1105,7 +1127,9 @@ export function initAutoUpdater(
   // cancelled: the right moment to hand over to the installer. Only "Restart &
   // Install" installs. An ordinary quit never does: the user would not know an
   // install is running and could open the app into it (decision 0077).
-  app.on('will-quit', () => {
+  app.on('will-quit', (event) => {
+    // held for what is still being written: it comes once more
+    if (event.defaultPrevented) return
     if (!selfUpdates || phase !== 'downloaded' || latestSeenVersion === null) return
     if (!updateRestartRequested()) return
     if (isMac) startMacSwapFor(latestSeenVersion)
@@ -1176,6 +1200,7 @@ export function initAutoUpdater(
     onInstall: () => {
       closeUpdateWindow()
       if (latestSeenVersion === null || phase !== 'downloaded') return
+      if (updateRestartHeld(actions.onInstall)) return
       log('restart requested to install', latestSeenVersion)
       requestUpdateRestart()
       // let the window fully close before tearing the app down; the installer

@@ -3,18 +3,34 @@
  * so `tools/scan/index.ts` can lazily code-split `ScanFlow.tsx`.
  */
 import type {
+  BookCameraLaunchOptions,
+  BookCameraLaunchResult,
+  ScanBatchPageOp,
   ScanCapability,
-  ScanImportImagePayload,
-  ScanImportImageResult,
+  ScanDraftAdoptSessionResult,
+  ScanDraftDetail,
+  ScanDraftIngestResult,
+  ScanDraftMutationResult,
+  ScanDraftOpenResult,
+  ScanDraftRecognizeResult,
+  ScanDraftRenderedPage,
+  ScanDraftSourceImage,
+  ScanDraftStagedJpegResult,
+  ScanDraftSummary,
+  ScanDraftThumbnail,
   ScanLaunchResult,
-  ScanOcrLine,
+  ScanLaunchTarget,
+  ScanPageSettingsPatch,
+  ScanQuality,
+  ScanRecoveredPages,
   ScanResultPayload,
-  ScanStagedPageResult,
+  ScanSourceSettings,
   ScanZipPageEntry,
 } from '@genoffice/mobile-bridge/scan'
 import { createContext, createElement, useContext, type ReactNode } from 'react'
 import type { HomeHost } from '../../home/homeHost'
 import type { ScanFallbackKind } from './ScanUnavailableView'
+import type { DraftPdfStager } from './scanPdfStager'
 import type {
   ScanBuildOptions,
   ScanBuildOutcome,
@@ -25,38 +41,47 @@ import type {
 /** Recorded in `prefs.tipsSeen` once the user accepts Android's first-use ML Kit notice. */
 export const SCAN_MLKIT_NOTICE_TIP_ID = 'scanMlKitNotice:v1'
 
+/** Recorded in `prefs.tipsSeen` when the user declines Android's first-use ML Kit notice. */
+export const SCAN_MLKIT_DECLINED_TIP_ID = 'scanMlKitNoticeDeclined:v1'
+
 export type ScanPhase =
-  'checking' | 'notice' | 'scanning' | 'unavailable' | 'review' | 'processing' | 'result'
+  | 'checking'
+  | 'home'
+  | 'notice'
+  | 'scanning'
+  | 'unavailable'
+  | 'draft-error'
+  | 'review'
+  | 'output'
+  | 'processing'
+  | 'result'
 
 /** Test / preview dependency injection hooks for ScanFlow. */
 export interface ScanEnv {
   readonly checkCapability?: (host: HomeHost) => Promise<ScanCapability>
   readonly launchScanner?: (
     host: HomeHost,
-    options?: { readonly sessionId?: string; readonly maxPages?: number },
+    options?: { readonly sessionId?: string; readonly target?: ScanLaunchTarget },
   ) => Promise<ScanLaunchResult>
-  readonly importImage?: (
-    host: HomeHost,
-    payload: ScanImportImagePayload,
-  ) => Promise<ScanImportImageResult>
-  readonly readPage?: (host: HomeHost, sessionId: string, pageId: string) => Promise<Uint8Array>
-  readonly recognizePage?: (
-    host: HomeHost,
-    sessionId: string,
-    pageId: string,
-    preferredLangs?: readonly string[],
-  ) => Promise<ScanOcrLine[]>
   readonly discardSession?: (host: HomeHost, sessionId: string) => Promise<{ ok: boolean }>
   readonly saveCopy?: (host: HomeHost, payload: ScanResultPayload) => Promise<{ name: string }>
   readonly share?: (host: HomeHost, payload: ScanResultPayload) => Promise<{ ok: boolean }>
-  readonly stageJpegOutput?: (
+  readonly stageDraftJpegOutput?: (
     host: HomeHost,
     payload: {
-      readonly sessionId: string
-      readonly sourcePageId?: string
-      readonly bytes?: Uint8Array
+      readonly draftId: string
+      readonly pageId: string
+      readonly quality?: ScanQuality
+      readonly sessionId?: string
     },
-  ) => Promise<ScanStagedPageResult>
+  ) => Promise<ScanDraftStagedJpegResult>
+  /** Keeps a PDF's pictures on disk; overriding `renderDraftPage` alone turns that off. */
+  readonly createPdfStager?: (
+    host: HomeHost,
+    draftId: string,
+    quality: ScanQuality,
+  ) => DraftPdfStager
+  readonly readOutput?: (host: HomeHost, sessionId: string, pageId: string) => Promise<Uint8Array>
   readonly savePageCopy?: (
     host: HomeHost,
     payload: { readonly sessionId: string; readonly pageId: string; readonly name: string },
@@ -74,10 +99,125 @@ export interface ScanEnv {
       readonly mode: 'save' | 'share'
     },
   ) => Promise<{ name: string }>
+  // Persistent scan draft bridge overrides (store, review, and home flows)
+  readonly adoptSession?: (
+    host: HomeHost,
+    sessionNonce: string,
+  ) => Promise<ScanDraftAdoptSessionResult>
+  readonly listDrafts?: (host: HomeHost) => Promise<ScanDraftSummary[]>
+  /** Pages put into bundles after the app was closed during a scan; each is told once. */
+  readonly takeRecovered?: (host: HomeHost) => Promise<ScanRecoveredPages[]>
+  readonly openDraft?: (
+    host: HomeHost,
+    draftId: string,
+    options?: { readonly ownerId?: string; readonly sessionNonce?: string },
+  ) => Promise<ScanDraftOpenResult>
+  readonly closeDraft?: (
+    host: HomeHost,
+    draftId: string,
+    options?: { readonly lockToken?: string; readonly sessionNonce?: string },
+  ) => Promise<{ ok: boolean }>
+  readonly renameDraft?: (host: HomeHost, draftId: string, name: string) => Promise<ScanDraftDetail>
+  readonly addSessionPagesToDraft?: (
+    host: HomeHost,
+    payload: {
+      readonly draftId?: string
+      readonly sessionId: string
+      readonly pageIds: readonly string[]
+      readonly defaultName?: string
+      readonly hidden?: boolean
+    },
+  ) => Promise<ScanDraftMutationResult>
+  readonly addPhotoToDraft?: (
+    host: HomeHost,
+    payload: {
+      readonly draftId?: string
+      readonly bytes: Uint8Array
+      readonly defaultName?: string
+      readonly hidden?: boolean
+      readonly detectQuad?: boolean
+    },
+  ) => Promise<ScanDraftMutationResult>
+  readonly updatePageSettings?: (
+    host: HomeHost,
+    draftId: string,
+    pageId: string,
+    patch: ScanPageSettingsPatch,
+  ) => Promise<ScanDraftDetail>
+  readonly updateSourceSettings?: (
+    host: HomeHost,
+    draftId: string,
+    sourceId: string,
+    settings: ScanSourceSettings,
+  ) => Promise<ScanDraftDetail>
+  readonly launchBookCamera?: (
+    host: HomeHost,
+    options?: BookCameraLaunchOptions,
+  ) => Promise<BookCameraLaunchResult>
+  readonly ingestDraftIncoming?: (
+    host: HomeHost,
+    draftId: string,
+    options?: { readonly defaultName?: string; readonly hidden?: boolean },
+  ) => Promise<ScanDraftIngestResult>
+  readonly batchUpdatePages?: (
+    host: HomeHost,
+    draftId: string,
+    pageIds: readonly string[],
+    op: ScanBatchPageOp,
+  ) => Promise<ScanDraftDetail>
+  readonly reorderPages?: (
+    host: HomeHost,
+    draftId: string,
+    pageIds: readonly string[],
+  ) => Promise<ScanDraftDetail>
+  readonly deletePages?: (
+    host: HomeHost,
+    draftId: string,
+    pageIds: readonly string[],
+  ) => Promise<ScanDraftDetail>
+  readonly renderDraftPage?: (
+    host: HomeHost,
+    draftId: string,
+    pageId: string,
+    quality?: ScanQuality,
+  ) => Promise<ScanDraftRenderedPage>
+  readonly readDraftSource?: (
+    host: HomeHost,
+    draftId: string,
+    sourceId: string,
+  ) => Promise<ScanDraftSourceImage>
+  readonly thumbnailDraftPage?: (
+    host: HomeHost,
+    draftId: string,
+    pageId: string,
+    maxLongSide?: number,
+  ) => Promise<ScanDraftThumbnail>
+  readonly recognizeDraftPage?: (
+    host: HomeHost,
+    draftId: string,
+    pageId: string,
+    preferredLangs?: readonly string[],
+  ) => Promise<ScanDraftRecognizeResult>
+  readonly markDraftExported?: (
+    host: HomeHost,
+    draftId: string,
+    exportedName?: string,
+  ) => Promise<ScanDraftDetail>
+  readonly listRecentNames?: (host: HomeHost) => Promise<string[]>
+  readonly recordRecentName?: (host: HomeHost, name: string) => Promise<string[]>
+  readonly copyText?: (text: string) => Promise<void>
+  readonly deleteDraft?: (host: HomeHost, draftId: string) => Promise<{ ok: boolean }>
+  readonly onFocusExistingDraft?: (draftId: string) => void
+  /** Book camera launch hook (tested alongside `bookCameraReady`). */
+  readonly onScanBook?: (options: { readonly mlKitBypassed: boolean }) => void
+  /** Test override for the scan home [Book] visibility gate. */
+  readonly bookCameraReady?: boolean
   readonly buildOutput?: (options: ScanBuildOptions) => Promise<ScanBuildOutcome>
   readonly pickPhotos?: () => Promise<readonly File[] | null>
   readonly initialPhase?: ScanPhase
   readonly initialCapability?: ScanCapability
+  readonly initialDraft?: ScanDraftDetail
+  readonly initialDrafts?: readonly ScanDraftSummary[]
   readonly initialPages?: readonly ScanReviewPage[]
   readonly initialResults?: readonly ScanResultFile[]
   readonly initialFallback?: ScanFallbackKind
@@ -91,6 +231,8 @@ export interface ScanEnv {
 export interface ScanFlowProps {
   readonly host: HomeHost
   readonly onClose: () => void
+  /** Optional persistent draft ID to open directly into the review stage. */
+  readonly initialDraftId?: string
 }
 
 const ScanEnvContext = createContext<ScanEnv>({})

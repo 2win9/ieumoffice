@@ -30,21 +30,33 @@ import { MemoSheet } from '../components/MemoSheet'
 import { IconFlowView, IconPageView, IconTable } from '../components/MobileIcons'
 import { PageNumberSheet } from '../components/PageNumberSheet'
 import { Sheet } from '../components/Sheet'
-import { Button, Icon, iconPx, PageIndicator } from '../ds'
+import { ActionTiles, Button, Icon, iconPx, PageIndicator } from '../ds'
 import { FontChoices } from '../ds/FontChoices'
 import { translateMobile } from '../i18n'
 import { translateHwpTable } from '../i18n/hwpTable'
 import type { MobileStringKey } from '../i18n/strings'
 import { useEditorCovered } from '../shell/EditorLayer'
 import { rememberedLayout, rememberLayout } from '../shell/layoutMemory'
-import { useViewportLayout } from '../shell/useViewportLayout'
+import { systemFontScale, useViewportLayout } from '../shell/useViewportLayout'
 import { pickHwpStudioMatch } from './hwpSearchJump'
 import {
+  actionIcon,
   EditorShell,
   type EditorFormatGroup,
   type EditorQuickActionItem,
 } from '../shell/EditorShell'
-import type { EditorDocument, EditorHost, EditorKind, EditorWorkspaceProps } from './editorKind'
+import type { HwpSelection } from '../../../../hwp/src/renderer/ai/hwp-skill'
+import type {
+  AgentPlace,
+  AgentSelectionResult,
+} from '../../../../hwp/studio-plugin/agent-plugin.mjs'
+import type {
+  EditorAiUndo,
+  EditorDocument,
+  EditorHost,
+  EditorKind,
+  EditorWorkspaceProps,
+} from './editorKind'
 import type { FlowFormatAction, FlowMemo, HwpFontSelection } from './flowEditing'
 import { createFlowSyncedPort } from './flowSyncedPort'
 import { HwpCellSplitSheet } from './HwpCellSplitSheet'
@@ -77,6 +89,9 @@ type WholeDocument = PageNumberDocument & {
   free(): void
 }
 
+/** The choices of the edit bar's alignment button; ids and labels are the same words. */
+const ALIGN_ACTIONS = ['alignLeft', 'alignCenter', 'alignRight', 'alignJustify'] as const
+
 /** Text scale of the HWP flow view (document sizes are in pt). */
 const FLOW_ZOOM_DEFAULT = 1.2
 const FLOW_ZOOM_MIN = 0.8
@@ -84,7 +99,13 @@ const FLOW_ZOOM_MAX = 2.4
 const FLOW_ZOOM_STEP = 0.15
 
 /** The flow view's text scale, as before one value for the whole app: the next document keeps it. */
-let lastFlowZoom = FLOW_ZOOM_DEFAULT
+let lastFlowZoom: number | null = null
+
+/** Until the user picks a size, the text is as large as the system's font size asks for. */
+function firstFlowZoom(): number {
+  const zoom = FLOW_ZOOM_DEFAULT * systemFontScale()
+  return +Math.min(FLOW_ZOOM_MAX, Math.max(FLOW_ZOOM_MIN, zoom)).toFixed(2)
+}
 
 /**
  * A failed save check, as before one flag for the whole app: it stays set until a
@@ -180,6 +201,8 @@ function startHwpDocument(
   protection: { readonly encrypted: boolean; readonly distribution: boolean },
   initialLocation?: DocumentJumpTarget,
 ): EditorDocument {
+  // asked now: a save gives the document another session
+  const passwordOpened = openedWithPassword(openedSession.sessionId)
   let pendingSearchJump = initialLocation?.kind === 'hwp' ? initialLocation : null
   const tNow = host.translate
   let tableDeleteUndoToken = 0
@@ -274,11 +297,12 @@ function startHwpDocument(
     lost: false,
     flowAiBusy: false,
     lostRecovery: null,
-    flowZoom: lastFlowZoom,
+    flowZoom: lastFlowZoom ?? firstFlowZoom(),
   })
   const setFlowZoom = (next: (zoom: number) => number) => {
-    lastFlowZoom = next(kept.get().flowZoom)
-    kept.set({ flowZoom: lastFlowZoom })
+    const flowZoom = next(kept.get().flowZoom)
+    lastFlowZoom = flowZoom
+    kept.set({ flowZoom })
   }
 
   const hwpEditorRef: { current: HwpMobileEditorHandle | null } = { current: null }
@@ -1007,17 +1031,24 @@ function startHwpDocument(
   }
 
   /** Shows a checked place: in the flow view by its block, on the page through the plugin. */
-  const revealCheckedPlace = (place: Place) => {
-    const path = place.anchor.path?.map((step) => ({
-      controlIndex: step.controlIndex,
-      cellIndex: step.cellIndex,
-      cellParaIndex: step.cellParaIndex ?? 0,
-    }))
-    const sec = place.anchor.section ?? 0
+  const revealCheckedPlace = (place: Place) =>
+    revealAgentPlace({
+      sec: place.anchor.section ?? 0,
+      para: place.anchor.para,
+      path: place.anchor.path?.map((step) => ({
+        controlIndex: step.controlIndex,
+        cellIndex: step.cellIndex,
+        cellParaIndex: step.cellParaIndex ?? 0,
+      })),
+      offset: 0,
+      length: 0,
+    })
+
+  const revealAgentPlace = ({ sec, para, path, offset }: AgentPlace) => {
     if (hwpLayoutRef.current === 'flow') {
       flowRef.current?.reveal({
         sec,
-        para: place.anchor.para,
+        para,
         path: path && path.length > 0 ? path : null,
       })
       return
@@ -1025,9 +1056,10 @@ function startHwpDocument(
     void hwpEditorRef.current
       ?.callPlugin('reveal', {
         sec,
-        para: place.anchor.para,
+        para,
         ...(path && path.length > 0 ? { path } : {}),
-        offset: 0,
+        offset,
+        // a place, not a selection: the marks already show the changed text
         length: 0,
       })
       .catch(() => {})
@@ -1169,6 +1201,7 @@ function startHwpDocument(
     const [cellSplitOpen, setCellSplitOpen] = useState(false)
     /** The shell's format sheet ([Aa]); the block menu of the page view opens it too. */
     const [formatSheetOpen, setFormatSheetOpen] = useState(false)
+    const [alignSheetOpen, setAlignSheetOpen] = useState(false)
     const [fontSelection, setFontSelection] = useState<HwpFontSelection | null>(null)
     const [fontPickerOpen, setFontPickerOpen] = useState(false)
     const choosingFont = useRef(false)
@@ -1225,6 +1258,17 @@ function startHwpDocument(
       }
     }, [canEditActive, covered, formatSheetOpen, hwpLayout, lost, mode])
 
+    useEffect(() => {
+      setAlignSheetOpen(false)
+    }, [canEditActive, covered, hwpLayout, lost, mode])
+
+    const chooseAlign = async (id: (typeof ALIGN_ACTIONS)[number]) => {
+      if (hwpLayout === 'flow') flowRef.current?.runFormat(id)
+      // the block on the page is kept only while a sheet is open over the change
+      else await hwpEditorRef.current?.runAction(id)
+      setAlignSheetOpen(false)
+    }
+
     const openFontPicker = useCallback(() => {
       setFormatSheetOpen(false)
       setFontPickerOpen(true)
@@ -1274,6 +1318,13 @@ function startHwpDocument(
         setTableSheetOpen(false)
       }
     }, [tableState])
+
+    // The sheet lies over the lower half, where the keyboard would come up again over its
+    // buttons; the docked panel stands beside the page and leaves the typing alone.
+    const tableSheetCovers = tableSheetOpen && !isWideTableDock
+    useEffect(() => {
+      if (tableSheetCovers) hwpEditorRef.current?.hideKeyboard()
+    }, [tableSheetCovers])
 
     const handleTableAction = useCallback(
       (request: MobileTableActionRequest) => {
@@ -1458,6 +1509,20 @@ function startHwpDocument(
         disabled: !fontSelection,
         onPress: openFontPicker,
       }
+      // first in the bar: a 360px phone shows only two or three tools before it has to be swiped
+      const alignAction: EditorQuickActionItem = {
+        id: 'align',
+        label: tNow('docxUiAlignment'),
+        icon: actionIcon('alignLeft'),
+        expanded: alignSheetOpen,
+        testId: 'hwp-align-btn',
+        onPress: () => {
+          setFormatSheetOpen(false)
+          setFontPickerOpen(false)
+          setTableSheetOpen(false)
+          setAlignSheetOpen((open) => !open)
+        },
+      }
       if (hwpLayout === 'flow') {
         // editing in the flow view: character and paragraph formats; tables and pictures need the page view
         const flow = (
@@ -1478,6 +1543,7 @@ function startHwpDocument(
           quickActions: [
             flow('undo', 'undo'),
             flow('redo', 'redo'),
+            alignAction,
             flow('bold', 'bold'),
             flow('italic', 'italic'),
             flow('underline', 'underline'),
@@ -1504,10 +1570,7 @@ function startHwpDocument(
               id: 'paragraph',
               title: tNow('fmtGroupParagraph'),
               items: [
-                flow('alignLeft', 'alignLeft'),
-                flow('alignCenter', 'alignCenter'),
-                flow('alignRight', 'alignRight'),
-                flow('alignJustify', 'alignJustify'),
+                ...ALIGN_ACTIONS.map((id) => flow(id, id)),
                 flow('lineSpacingWider', 'lineSpacingWider'),
                 flow('lineSpacingNarrower', 'lineSpacingNarrower'),
                 flow('bulletList', 'bulletList'),
@@ -1543,7 +1606,7 @@ function startHwpDocument(
       const hwp = (id: HwpQuickAction, label: MobileStringKey): EditorQuickActionItem => ({
         id,
         label: tNow(label),
-        onPress: () => hwpEditorRef.current?.runAction(id),
+        onPress: () => void hwpEditorRef.current?.runAction(id),
       })
       const tableAction: EditorQuickActionItem[] =
         mode === 'edit' && canEditActive && tableState !== null
@@ -1554,7 +1617,10 @@ function startHwpDocument(
                 icon: <IconTable size={iconPx('m')} />,
                 showLabel: true,
                 expanded: tableSheetOpen,
-                onPress: () => setTableSheetOpen((open) => !open),
+                onPress: () => {
+                  setAlignSheetOpen(false)
+                  setTableSheetOpen((open) => !open)
+                },
               },
             ]
           : []
@@ -1563,6 +1629,7 @@ function startHwpDocument(
           ...tableAction,
           hwp('undo', 'undo'),
           hwp('redo', 'redo'),
+          alignAction,
           hwp('bold', 'bold'),
           hwp('italic', 'italic'),
           hwp('underline', 'underline'),
@@ -1590,10 +1657,7 @@ function startHwpDocument(
             id: 'paragraph',
             title: tNow('fmtGroupParagraph'),
             items: [
-              hwp('alignLeft', 'alignLeft'),
-              hwp('alignCenter', 'alignCenter'),
-              hwp('alignRight', 'alignRight'),
-              hwp('alignJustify', 'alignJustify'),
+              ...ALIGN_ACTIONS.map((id) => hwp(id, id)),
               hwp('lineSpacingWider', 'lineSpacingWider'),
               hwp('lineSpacingNarrower', 'lineSpacingNarrower'),
               hwp('bulletList', 'bulletList'),
@@ -1616,6 +1680,7 @@ function startHwpDocument(
         ],
       }
     }, [
+      alignSheetOpen,
       canEditActive,
       fontLabels.font,
       fontSelection,
@@ -1761,7 +1826,11 @@ function startHwpDocument(
           quickActions={quickActions}
           formatGroups={formatGroups}
           formatOpen={formatSheetOpen}
-          onFormatOpenChange={setFormatSheetOpen}
+          onFormatOpenChange={(open) => {
+            setFormatSheetOpen(open)
+            if (open) setAlignSheetOpen(false)
+          }}
+          onInsertOpen={() => setAlignSheetOpen(false)}
           moreItems={[
             {
               id: 'pageThumbs',
@@ -1866,7 +1935,7 @@ function startHwpDocument(
                   onOpenTableSheet={() => setTableSheetOpen(true)}
                   onOpenCellSplit={() => setCellSplitOpen(true)}
                   onExitCellSelect={exitTableCellSelection}
-                  formatSheetOpen={formatSheetOpen || fontPickerOpen}
+                  formatSheetOpen={formatSheetOpen || fontPickerOpen || alignSheetOpen}
                   onOpenFormatSheet={() => setFormatSheetOpen(true)}
                 />
               </div>
@@ -1912,6 +1981,27 @@ function startHwpDocument(
               options={documentFontChoices(selectedFont, fontSelection?.families)}
               value={selectedFont}
               onChange={chooseFont}
+            />
+          </div>
+        </Sheet>
+        <Sheet
+          open={alignSheetOpen && mode === 'edit' && canEditActive && !covered}
+          title={tNow('docxUiAlignment')}
+          closeLabel={tNow('cancel')}
+          onClose={() => setAlignSheetOpen(false)}
+          testId="hwp-align-sheet"
+          modal={false}
+          initialDetent="auto"
+        >
+          <div className="mobile-format-panel">
+            <ActionTiles
+              items={ALIGN_ACTIONS.map((id) => ({
+                id,
+                label: tNow(id),
+                icon: actionIcon(id),
+                testId: `hwp-${id}`,
+                onPress: () => void chooseAlign(id),
+              }))}
             />
           </div>
         </Sheet>
@@ -2029,50 +2119,62 @@ function startHwpDocument(
       type PrintPagesBatch = {
         pageCount: number
         from: number
-        pages: Array<{ svg: string; width: number; height: number }>
+        pages: Array<{ svg: string; width: number; height: number; textLayout?: string }>
       }
-      const { assembleImagesToPdf, renderSvgPageToJpeg } = await import('./shared/pdfExport')
-      const rendered: Array<{
-        bytes: Uint8Array
-        mime: 'image/jpeg' | 'image/png'
-        widthPt: number
-        heightPt: number
-      }> = []
-
-      let total = 0
+      const [{ openRasterPdfFile, renderSvgPageToJpeg }, { holdPdf }] = await Promise.all([
+        import('./shared/pdfExport'),
+        import('@genoffice/mobile-bridge/print'),
+      ])
+      const file = await holdPdf(host.client, {
+        sessionId: doc.session.sessionId,
+        suggestedName: doc.session.name,
+      })
       const fontCssCache = new Map<string, string>()
-      const MAX_BATCHES = 1000
-      for (let call = 0; call < MAX_BATCHES; call += 1) {
-        const batch = (await studio.callPlugin('printPages', rendered.length)) as PrintPagesBatch
-        if (!batch || !Array.isArray(batch.pages)) {
-          throw new Error('printPages returned an invalid payload')
+      try {
+        const pdf = await openRasterPdfFile((bytes) => file.append(bytes))
+        let made = 0
+        let total = 0
+        const MAX_BATCHES = 1000
+        for (let call = 0; call < MAX_BATCHES; call += 1) {
+          const batch = (await studio.callPlugin('printPages', made, {
+            textLayout: true,
+          })) as PrintPagesBatch
+          if (!batch || !Array.isArray(batch.pages)) {
+            throw new Error('printPages returned an invalid payload')
+          }
+          if (call > 0 && batch.pageCount !== total) {
+            throw new Error('the document changed while printing')
+          }
+          total = batch.pageCount
+          if (batch.from !== made) {
+            throw new Error('print pages came back out of order')
+          }
+          if (total > 0 && batch.pages.length === 0) {
+            throw new Error('printPages stopped returning pages before the end of the document')
+          }
+          for (const page of batch.pages) {
+            await pdf.addPage(
+              await renderSvgPageToJpeg(page.svg, page.width, page.height, [], {
+                fontCssCache,
+                textLayout: page.textLayout ?? '',
+              }),
+            )
+            made += 1
+            options?.onProgress?.(made, total)
+          }
+          if (made >= total) break
         }
-        if (call > 0 && batch.pageCount !== total) {
-          throw new Error('the document changed while printing')
-        }
-        total = batch.pageCount
-        if (batch.from !== rendered.length) {
-          throw new Error('print pages came back out of order')
-        }
-        if (total > 0 && batch.pages.length === 0) {
-          throw new Error('printPages stopped returning pages before the end of the document')
-        }
-        for (const page of batch.pages) {
-          rendered.push(
-            await renderSvgPageToJpeg(page.svg, page.width, page.height, [], {
-              pageCount: total,
-              fontCssCache,
-            }),
-          )
-          options?.onProgress?.(rendered.length, total)
-        }
-        if (rendered.length >= total) break
+        if (made < total) throw new Error('printPages did not reach the end of the document')
+        await pdf.finish()
+        await file.flush()
+        stillHere()
+      } catch (err) {
+        await file.close()
+        throw err
+      } finally {
+        fontCssCache.clear()
       }
-      fontCssCache.clear()
-
-      const bytes = await assembleImagesToPdf(rendered)
-      stillHere()
-      return { kind: 'bytes', bytes, fileName: doc.session.name }
+      return { kind: 'file', file, fileName: doc.session.name }
     },
 
     async writeRecovery(doc) {
@@ -2090,6 +2192,21 @@ function startHwpDocument(
       })
       // No copy this time when it fails.
       await tracked(api.writeRecovery(doc.session, port, flags)).catch(() => {})
+    },
+
+    keepsAiChat: !passwordOpened,
+
+    async readAiSelection() {
+      const studio = hwpEditorRef.current
+      if (hwpLayoutRef.current !== 'page' || !studioReady || !studio) return null
+      const picked = (await studio.callPlugin('selection')) as AgentSelectionResult | null
+      // a selection the editor made itself to show a change is not the person's
+      if (!picked?.ok || picked.own) return null
+      const { inTable, contiguous } = picked
+      const segments = picked.segments.filter((segment) => segment.length > 0)
+      if (segments.length === 0) return null
+      const token: HwpSelection = { segments, inTable, contiguous }
+      return { text: segments.map((segment) => segment.text).join('\n'), token }
     },
 
     async createAiRun(ctx) {
@@ -2126,6 +2243,8 @@ function startHwpDocument(
           () => ctx.getLang(),
         )
         await agent.begin()
+        agent.setSelection((ctx.getSelection?.()?.token as HwpSelection | undefined) ?? null)
+        if (ctx.request) agent.prepare(ctx.request)
         aiTouched = false
         const skill = wrapSkillWithViewEditGate(agent.skill, {
           isMutatingTool: (name) => agent.editTools.has(name),
@@ -2135,6 +2254,9 @@ function startHwpDocument(
         })
         return {
           skill,
+          layOut: agent.layOut,
+          systemSuffix: agent.systemSuffix,
+          documentState: agent.documentState,
           async finish() {
             if (!accepting) return
             accepting = false
@@ -2149,10 +2271,19 @@ function startHwpDocument(
               }
               if (studioEditedRef.current) reloading = await operation.publish()
               if (!changed || disposed || lost) return
-              ctx.setUndo({
+              const entry: EditorAiUndo = {
                 summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', {
                   count: changed.places,
                 }),
+                changes: {
+                  lines: changed.lines,
+                  show: (index) => {
+                    const place = changed.placeOf(index)
+                    if (place) revealAgentPlace(place)
+                  },
+                  clearMarks: () =>
+                    void hwpEditorRef.current?.callPlugin('clearMarks').catch(() => {}),
+                },
                 undo: () => {
                   void (async () => {
                     const undo = await startAiOperation()
@@ -2167,7 +2298,11 @@ function startHwpDocument(
                         studioEditedRef.current = true
                         rebuilt = await undo.publish()
                       }
-                      if (outcome !== 'reverted') undoRefused()
+                      // what went back is marked as changed too: there is nothing to look at any more
+                      if (outcome === 'reverted') entry.changes?.clearMarks?.()
+                      else undoRefused()
+                      // nothing went back: the card must not say that it did
+                      if (outcome === 'refused') ctx.setUndo(entry)
                     } finally {
                       accepting = false
                       aiTouched = false
@@ -2175,7 +2310,8 @@ function startHwpDocument(
                     }
                   })().catch(undoRefused)
                 },
-              })
+              }
+              ctx.setUndo(entry)
             } finally {
               aiTouched = false
               operation.finish(reloading)

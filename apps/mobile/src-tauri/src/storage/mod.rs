@@ -1,5 +1,7 @@
 pub mod backup;
+mod content;
 pub mod home;
+pub mod parts;
 pub mod prefs;
 pub mod print;
 pub mod received;
@@ -9,15 +11,20 @@ pub mod session;
 pub mod thumbnails;
 
 pub use backup::{HwpBackupEntry, HwpBackupStore, MAX_HWP_BACKUPS};
+pub use parts::{PartsStore, StagedParts};
 pub use prefs::{MobileAppPrefs, MobileAppPrefsPatch, MobileHomePrefsPatch, PrefsStore};
 pub use print::{PdfStageTarget, PrintSessionContext, PrintStagingService};
 pub use recent::{RecentDocEntry, RecentStore};
-pub use recovery::{RecoveryEntry, RecoveryStore};
+pub use recovery::{
+    RecoveryDocument, RecoveryEdits, RecoveryEntry, RecoveryState, RecoveryStore,
+};
 pub use session::{MobileDocFormat, MobileDocSession, persistent_doc_key, untitled_doc_key};
 pub use thumbnails::{ThumbnailCache, ThumbnailPayload};
 
+use crate::ai::chats::MobileAiChatStore;
 use crate::commands::readers::store::ReaderStore;
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
+use content::DocumentContent;
 use crate::hwp::{
     HwpBaseline, HwpFixPayload, HwpPassword, HwpPasswordError, HwpPasswordKind, TabSpot,
     apply_hwp_save_fixes, hwp_password_kind, lock_hwp, unlock_hwp, extract_hwp_baseline, find_new_tabs,
@@ -32,7 +39,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri_plugin_ieum_mobile::fs::{
     FolderGrantState, NativeFileBridge, NativeFsError, NativeFsErrorKind, PickedFile,
-    WRITE_WORK_RELATIVE_DIR, write_new_uri_from_file, write_uri_from_file,
+    WRITE_WORK_RELATIVE_DIR, write_picked_uri_from_file, write_uri_from_file,
 };
 use uuid::Uuid;
 
@@ -114,6 +121,24 @@ fn password_unsupported() -> MobileError {
     )
 }
 
+/// A copy of a document with a password, outside its own file, is one without it.
+fn no_copy_of_locked() -> MobileError {
+    MobileError::with_detail(
+        MobileErrorCode::PasswordProtected,
+        "mobile.recovery.protected",
+        "nothing of a document with a password is kept",
+    )
+}
+
+/// What the page has once a document was saved under another name. When it cannot be told, copies
+/// of the document come from the page.
+fn saved_pdf(
+    format: MobileDocFormat,
+    content: impl FnOnce() -> std::io::Result<DocumentContent>,
+) -> Option<DocumentContent> {
+    (format == MobileDocFormat::Pdf).then(content)?.ok()
+}
+
 /// Locks the bytes about to be written with the password the document was opened with.
 /// Nothing is written when that fails: a plain copy of a protected document must not land.
 fn relock_hwp(bytes: &[u8], format: MobileDocFormat, password: &HwpPassword) -> MobileResult<Vec<u8>> {
@@ -192,6 +217,8 @@ struct ActiveSession {
     distribution: bool,
     /// True for password-protected PDF/Excel/OOXML sessions that must not print, export PDF, or cache thumbnails.
     content_protected: bool,
+    /// What the page has of a PDF: what it was given, or what it saved last.
+    page_content: Option<DocumentContent>,
     hwp_baseline: Option<HwpBaseline>,
     /// The password a protected HWP/HWPX document was opened with: saves and edited shares are
     /// locked with it again. Wiped when the session goes away.
@@ -307,6 +334,17 @@ fn is_same_document_target(prev: &ActiveSession, picked: &PickedFile) -> bool {
     false
 }
 
+fn refuse_same_target(prev: Option<&ActiveSession>, picked: &PickedFile) -> MobileResult<()> {
+    if prev.is_some_and(|prev| is_same_document_target(prev, picked)) {
+        return Err(MobileError::with_detail(
+            MobileErrorCode::InvalidArgument,
+            "mobile.saveAs.sameAsOriginal",
+            "cannot overwrite the original document; choose a different file",
+        ));
+    }
+    Ok(())
+}
+
 fn io_error(e: std::io::Error) -> MobileError {
     MobileError::with_detail(MobileErrorCode::InternalError, "mobile.fs.ioError", e.to_string())
 }
@@ -339,6 +377,7 @@ pub struct MobileFileService {
     backups: HwpBackupStore,
     prefs: PrefsStore,
     readers: Arc<ReaderStore>,
+    chats: Arc<MobileAiChatStore>,
     sessions: Mutex<SessionSlots>,
     backed_up_keys: Mutex<BTreeSet<String>>,
     fail_backup_for_test: AtomicBool,
@@ -348,6 +387,7 @@ pub struct MobileFileService {
     favorites: home::FavoriteStore,
     deferred_docs: Mutex<VecDeque<DeferredDoc>>,
     print_staging: PrintStagingService,
+    parts: Option<PartsStore>,
 }
 
 impl MobileFileService {
@@ -356,20 +396,29 @@ impl MobileFileService {
             MobileError::with_detail(MobileErrorCode::InternalError, "mobile.storage.initFailed", e.to_string())
         })?;
         let readers = Arc::new(ReaderStore::new(&app_data_dir));
+        let chats = Arc::new(MobileAiChatStore::new(&app_data_dir, Some(bridge.as_ref())));
         let print_staging = PrintStagingService::new();
+        let mut parts = None;
         if let Ok(dirs) = bridge.native_dirs() {
+            let store = PartsStore::new(&dirs.cache_dir);
+            store.clear();
+            parts = Some(store);
             print_staging.cleanup_stale_print_dir(&dirs.cache_dir);
+            print_staging.cleanup_stale_shared_pdfs(&dirs.share_temp_dir);
             ThumbnailCache::cleanup_stale_temp_files(&dirs.cache_dir);
             let _ = std::fs::remove_dir_all(dirs.cache_dir.join(TEXT_CHUNKS_RELATIVE_DIR));
         }
+        let recovery = RecoveryStore::new(app_data_dir.clone());
+        recovery.clean_up();
         Ok(Self {
             bridge,
             recent: RecentStore::new(app_data_dir.clone()),
             received: received::ReceivedStore::new(app_data_dir.clone()),
-            recovery: RecoveryStore::new(app_data_dir.clone()),
+            recovery,
             backups: HwpBackupStore::new(app_data_dir.clone()),
             prefs: PrefsStore::new(app_data_dir.clone()),
             readers,
+            chats,
             folders: home::FolderStore::new(&app_data_dir),
             favorites: home::FavoriteStore::new(&app_data_dir),
             sessions: Mutex::new(SessionSlots::default()),
@@ -378,11 +427,16 @@ impl MobileFileService {
             openable: Mutex::new(None),
             deferred_docs: Mutex::new(VecDeque::new()),
             print_staging,
+            parts,
         })
     }
 
     pub fn reader_store(&self) -> Arc<ReaderStore> {
         self.readers.clone()
+    }
+
+    pub fn chat_store(&self) -> Arc<MobileAiChatStore> {
+        self.chats.clone()
     }
 
     /// Promotes a staged pending session to active once the WebView has committed the switch.
@@ -486,6 +540,7 @@ impl MobileFileService {
             encrypted: false,
             distribution: false,
             content_protected: false,
+            page_content: None,
             hwp_baseline: None,
             hwp_password: None,
             staged_text_path: None,
@@ -512,8 +567,11 @@ impl MobileFileService {
         &self,
         prev_session_id: Option<&str>,
         picked: PickedFile,
+        written: Option<DocumentContent>,
     ) -> MobileResult<MobileDocSession> {
-        let entry = self.build_picked_session(picked, true, None)?;
+        let mut entry = self.build_picked_session(picked, true, None)?;
+        entry.page_content = written;
+        entry.content_protected = written.is_some_and(|content| content.locked);
         let session = entry.session.clone();
         let mut guard = self.sessions.lock().unwrap();
         if let Some(prev_id) = prev_session_id {
@@ -551,6 +609,7 @@ impl MobileFileService {
             encrypted: false,
             distribution: false,
             content_protected: false,
+            page_content: None,
             hwp_baseline: None,
             hwp_password: None,
             staged_text_path: None,
@@ -623,6 +682,7 @@ impl MobileFileService {
             encrypted: false,
             distribution: false,
             content_protected: false,
+            page_content: None,
             hwp_baseline: None,
             hwp_password: None,
             staged_text_path: None,
@@ -801,6 +861,7 @@ impl MobileFileService {
             encrypted: false,
             distribution: false,
             content_protected: false,
+            page_content: None,
             hwp_baseline: None,
             hwp_password: None,
             staged_text_path: None,
@@ -854,6 +915,14 @@ impl MobileFileService {
         };
         const DOCX_READ_MAX_BYTES: usize = 32 * 1024 * 1024;
         let docx_too_large = || MobileError::new(MobileErrorCode::InvalidArgument, "mobile.docx.tooLarge");
+        if format == MobileDocFormat::Pdf && (local.is_some() || uri.is_some()) {
+            return Ok(ReadFileBytesResult {
+                bytes_base64: B64.encode(self.read_pdf_bytes(session_id)?),
+                tracking_dropped: None,
+                encrypted: None,
+                distribution: None,
+            });
+        }
         let raw = match (local, uri) {
             (Some(local), _) if format == MobileDocFormat::Docx => local
                 .read_bounded(DOCX_READ_MAX_BYTES)
@@ -896,7 +965,6 @@ impl MobileFileService {
             return Err(MobileError::new(MobileErrorCode::InvalidArgument, "mobile.docx.encrypted"));
         }
         let non_hwp_encrypted = match format {
-            MobileDocFormat::Pdf => print::pdf_bytes_have_encrypt_dict(&raw),
             MobileDocFormat::Xlsx | MobileDocFormat::Pptx => {
                 thumbnails::is_ole2_encrypted_ooxml(&raw)
             }
@@ -913,6 +981,108 @@ impl MobileFileService {
             encrypted: None,
             distribution: None,
         })
+    }
+
+    /// A PDF as it is in its file, for the page that opens it as raw bytes. One that is locked marks
+    /// its session, so that no thumbnail or print of it is made. A session without a file has none.
+    pub fn read_pdf_bytes(&self, session_id: &str) -> MobileResult<Vec<u8>> {
+        let active = self.active_session(session_id)?;
+        if active.session.format != MobileDocFormat::Pdf {
+            return Err(MobileError::with_detail(
+                MobileErrorCode::InvalidArgument,
+                "mobile.pdf.notPdf",
+                "only a PDF is read as raw bytes",
+            ));
+        }
+        let raw = match (active.local, active.uri) {
+            (Some(local), _) => local.read()?,
+            (None, Some(uri)) => self.bridge.read_uri_bytes(&uri).map_err(map_fs_error)?,
+            (None, None) => Vec::new(),
+        };
+        self.page_has(session_id, Some(DocumentContent::of(&raw)));
+        Ok(raw)
+    }
+
+    /// Notes what the page has of a PDF from now on. One that is locked marks its session.
+    fn page_has(&self, session_id: &str, content: Option<DocumentContent>) {
+        if let Some(active) = self.sessions.lock().unwrap().find_mut(session_id) {
+            active.page_content = content;
+            active.content_protected |= content.is_some_and(|content| content.locked);
+        }
+    }
+
+    /// Copies the PDF of a session from its own file among the staged ones, without the page having
+    /// a part in it. It is refused unless it is byte for byte what the page has: the file may have
+    /// been changed by somebody else since, and edits are about the bytes they were made on.
+    pub fn parts_copy_document(&self, session_id: &str) -> MobileResult<StagedParts> {
+        let active = self.active_session(session_id)?;
+        if active.session.format != MobileDocFormat::Pdf {
+            return Err(MobileError::with_detail(
+                MobileErrorCode::InvalidArgument,
+                "mobile.pdf.notPdf",
+                "only a PDF is copied this way",
+            ));
+        }
+        if active.encrypted || active.distribution || active.content_protected {
+            return Err(no_copy_of_locked());
+        }
+        let changed = || {
+            MobileError::with_detail(
+                MobileErrorCode::InvalidArgument,
+                "mobile.parts.documentChanged",
+                "the file is not what the page has",
+            )
+        };
+        let of_page = active.page_content.ok_or_else(changed)?;
+        let parts = self.parts()?;
+        let id = parts.begin()?;
+        let copied = (|| {
+            let staged = parts.file(&id)?;
+            match (&active.local, &active.uri) {
+                (Some(LocalSource::CacheFile(path)), _) => {
+                    std::fs::copy(path, &staged).map_err(io_error)?;
+                }
+                (None, Some(uri)) => {
+                    self.bridge.copy_uri_to_file(uri, &staged).map_err(map_fs_error)?;
+                }
+                (None, None) => return Err(changed()),
+            }
+            let copied = DocumentContent::of_file(&staged).map_err(io_error)?;
+            // a save may have ended meanwhile, and the page has another document then
+            let now = self.active_session(session_id)?.page_content;
+            if copied != of_page || now != Some(of_page) {
+                return Err(changed());
+            }
+            Ok(StagedParts { id: id.clone(), bytes: copied.bytes })
+        })();
+        if copied.is_err() {
+            let _ = parts.discard(&id);
+        }
+        copied
+    }
+
+    fn parts(&self) -> MobileResult<&PartsStore> {
+        self.parts.as_ref().ok_or_else(|| {
+            MobileError::new(MobileErrorCode::InternalError, "mobile.fs.ioError")
+        })
+    }
+
+    /// The contents of a file, staged piece by piece (see `parts.rs`).
+    pub fn parts_begin(&self) -> MobileResult<String> {
+        self.parts()?.begin()
+    }
+
+    pub fn parts_append(&self, id: &str, offset: u64, chunk_base64: &str) -> MobileResult<u64> {
+        self.parts()?.append(id, offset, chunk_base64)
+    }
+
+    pub fn parts_discard(&self, id: &str) -> MobileResult<()> {
+        self.parts()?.discard(id)
+    }
+
+    /// Where a staged file lies, for the commands that take a file.
+    pub fn parts_path(&self, parts: &StagedParts) -> MobileResult<PathBuf> {
+        self.parts()?.whole(parts)
     }
 
     fn ensure_staged_text_path(&self, session_id: &str) -> MobileResult<(PathBuf, u64)> {
@@ -1103,6 +1273,9 @@ impl MobileFileService {
         }
         let work_dir = self.write_work_dir()?;
         write_uri_from_file(self.bridge.as_ref(), &uri, src, &work_dir).map_err(map_fs_error)?;
+        if active.session.format == MobileDocFormat::Pdf {
+            self.page_has(session_id, DocumentContent::of_file(src).ok());
+        }
         let _ = self.recovery.discard(&active.session.doc_key);
         Ok(SaveFileBytesResult {
             ok: true,
@@ -1122,11 +1295,41 @@ impl MobileFileService {
         src: &Path,
         hwp_fix: Option<HwpFixPayload>,
     ) -> MobileResult<MobileDocSession> {
+        self.save_as_file_from_path_with_guard(
+            session_id,
+            suggested_name,
+            format,
+            src,
+            hwp_fix,
+            false,
+        )
+    }
+
+    /// `forbid_same_target`: as in `save_as_file_bytes_with_guard`.
+    pub fn save_as_file_from_path_with_guard(
+        &self,
+        session_id: Option<&str>,
+        suggested_name: &str,
+        format: MobileDocFormat,
+        src: &Path,
+        hwp_fix: Option<HwpFixPayload>,
+        forbid_same_target: bool,
+    ) -> MobileResult<MobileDocSession> {
+        let prev_active = self.lookup_prev_session(session_id);
         if format.is_hwp_family() {
             let raw_bytes = std::fs::read(src).map_err(io_error)?;
+            if forbid_same_target {
+                return self.save_as_checked(
+                    prev_active,
+                    suggested_name,
+                    format,
+                    raw_bytes,
+                    hwp_fix,
+                    forbid_same_target,
+                );
+            }
             return self.save_as_decoded(session_id, suggested_name, format, raw_bytes, hwp_fix);
         }
-        let prev_active = self.lookup_prev_session(session_id);
         if let Some(prev) = &prev_active
             && (prev.encrypted || prev.distribution)
         {
@@ -1140,14 +1343,17 @@ impl MobileFileService {
             .bridge
             .create_save_file(suggested_name, format.mime())
             .map_err(map_fs_error)?;
+        if forbid_same_target {
+            refuse_same_target(prev_active.as_ref(), &picked)?;
+        }
         let work_dir = self.write_work_dir()?;
-        write_new_uri_from_file(self.bridge.as_ref(), &picked.uri, src, &work_dir)
+        write_picked_uri_from_file(self.bridge.as_ref(), &picked.uri, src, &work_dir)
             .map_err(map_fs_error)?;
         if let Some(prev) = &prev_active {
             let _ = self.recovery.discard(&prev.session.doc_key);
         }
         let prev_id = prev_active.as_ref().map(|p| p.session.session_id.as_str());
-        self.replace_saved_as_slot(prev_id, picked)
+        self.replace_saved_as_slot(prev_id, picked, saved_pdf(format, || DocumentContent::of_file(src)))
     }
 
     /// Copies the active document into the local file `dest` (replaced if it exists), e.g. a
@@ -1178,6 +1384,18 @@ impl MobileFileService {
             Some(sid) => guard.find(sid).cloned(),
             None => guard.active.clone().or_else(|| guard.pending.clone()),
         }
+    }
+
+    /// A session and where its document lies, for whoever writes the document without the bytes
+    /// going through the WebView.
+    pub(crate) fn session_place(&self, session_id: &str) -> MobileResult<(MobileDocSession, Option<String>)> {
+        let active = self.active_session(session_id)?;
+        Ok((active.session, active.uri))
+    }
+
+    /// The session goes on in `picked`, which has been written already.
+    pub(crate) fn saved_as(&self, session_id: &str, picked: PickedFile) -> MobileResult<MobileDocSession> {
+        self.replace_saved_as_slot(Some(session_id), picked, None)
     }
 
     fn active_session(&self, session_id: &str) -> MobileResult<ActiveSession> {
@@ -1212,7 +1430,7 @@ impl MobileFileService {
     }
 
     /// `<cache>/ieum-tmp/home/write`, where a document's original is kept while it is written.
-    fn write_work_dir(&self) -> MobileResult<PathBuf> {
+    pub(crate) fn write_work_dir(&self) -> MobileResult<PathBuf> {
         let dirs = self.bridge.native_dirs().map_err(|e| {
             MobileError::with_detail(MobileErrorCode::InternalError, "mobile.fs.ioError", e.detail)
         })?;
@@ -1312,6 +1530,9 @@ impl MobileFileService {
         self.bridge
             .write_uri_bytes_atomic(&uri, &final_bytes)
             .map_err(map_fs_error)?;
+        if active.session.format == MobileDocFormat::Pdf {
+            self.page_has(session_id, Some(DocumentContent::of(&final_bytes)));
+        }
         let _ = self.recovery.discard(&active.session.doc_key);
 
         Ok(SaveFileBytesResult {
@@ -1435,16 +1656,8 @@ impl MobileFileService {
             .bridge
             .create_save_file(suggested_name, format.mime())
             .map_err(map_fs_error)?;
-        if forbid_same_target
-            && prev_active
-                .as_ref()
-                .is_some_and(|prev| is_same_document_target(prev, &picked))
-        {
-            return Err(MobileError::with_detail(
-                MobileErrorCode::InvalidArgument,
-                "mobile.saveAs.sameAsOriginal",
-                "cannot overwrite the original document; choose a different file",
-            ));
+        if forbid_same_target {
+            refuse_same_target(prev_active.as_ref(), &picked)?;
         }
         self.bridge
             .write_uri_bytes_atomic(&picked.uri, &final_bytes)
@@ -1453,7 +1666,8 @@ impl MobileFileService {
             let _ = self.recovery.discard(&prev.session.doc_key);
         }
         let prev_id = prev_active.as_ref().map(|p| p.session.session_id.as_str());
-        let session = self.replace_saved_as_slot(prev_id, picked)?;
+        let written = saved_pdf(format, || Ok(DocumentContent::of(&final_bytes)));
+        let session = self.replace_saved_as_slot(prev_id, picked, written)?;
         if let Some(password) = carried_password
             && let Some(saved) = self.sessions.lock().unwrap().find_mut(&session.session_id)
         {
@@ -1620,6 +1834,30 @@ impl MobileFileService {
             .map_err(map_fs_error)
     }
 
+    /// Shares an edited copy that lies in the file `src`, which is moved to the folder of files
+    /// that other apps were given. A document with a password goes the way of `share_file`.
+    pub fn share_edited_from_path(
+        &self,
+        session_id: &str,
+        suggested_name: &str,
+        src: &Path,
+    ) -> MobileResult<()> {
+        let active = self.active_session(session_id)?;
+        if active.session.format.is_hwp_family() || active.encrypted || active.distribution {
+            let bytes = B64.encode(std::fs::read(src).map_err(io_error)?);
+            return self.share_file(session_id, suggested_name, MobileShareMode::Edited, Some(&bytes));
+        }
+        let dirs = self.bridge.native_dirs().map_err(|e| {
+            MobileError::with_detail(MobileErrorCode::InternalError, "mobile.fs.ioError", e.detail)
+        })?;
+        let shared = print::shared_file_path(&dirs.share_temp_dir, suggested_name)?;
+        parts::move_file(src, &shared).map_err(io_error)?;
+        let format = MobileDocFormat::from_name(suggested_name);
+        self.bridge
+            .share_file_from_path(&shared, suggested_name, format.mime())
+            .map_err(map_fs_error)
+    }
+
     pub fn list_recent_docs(&self) -> MobileResult<Vec<RecentDocEntry>> {
         self.recent.list()
     }
@@ -1719,6 +1957,33 @@ impl MobileFileService {
         )
     }
 
+    /// Prints, shares, or saves a held PDF (`PdfStageTarget::Hold`); see `PrintStagingService::send`.
+    pub fn print_stage_send(
+        &self,
+        stage_id: &str,
+        session_id: &str,
+        target: PdfStageTarget,
+    ) -> MobileResult<Option<String>> {
+        // Re-check session protection before handing off to OS print/share/save.
+        let active = self.active_session(session_id)?;
+        let ctx = self.print_context_for_session(session_id)?;
+        if ctx.encrypted || ctx.distribution {
+            self.print_staging.abort(stage_id);
+            return Err(MobileError::with_detail(
+                MobileErrorCode::PasswordProtected,
+                "mobile.print.protectedRefused",
+                "encrypted or distribution documents cannot be printed or exported as PDF",
+            ));
+        }
+        self.print_staging.send(
+            stage_id,
+            session_id,
+            target,
+            self.bridge.as_ref(),
+            &|picked| is_same_document_target(&active, picked),
+        )
+    }
+
     pub fn print_stage_abort(&self, stage_id: &str) {
         self.print_staging.abort(stage_id);
     }
@@ -1736,25 +2001,70 @@ impl MobileFileService {
         title: &str,
         bytes_base64: &str,
     ) -> MobileResult<()> {
-        // Encrypted documents never write recovery copies.
-        {
-            let guard = self.sessions.lock().unwrap();
-            let is_protected = [guard.active.as_ref(), guard.pending.as_ref()]
-                .into_iter()
-                .flatten()
-                .any(|s| {
-                    s.session.doc_key == doc_key
-                        && (s.encrypted || s.distribution || s.hwp_password.is_some())
-                });
-            if is_protected {
-                return Ok(());
-            }
+        if self.has_no_recovery(doc_key) {
+            return Ok(());
         }
         let bytes = B64.decode(bytes_base64).map_err(|e| {
             MobileError::with_detail(MobileErrorCode::InvalidArgument, "mobile.decode.base64", e.to_string())
         })?;
         self.recovery.write(doc_key, format, title, &bytes)?;
         Ok(())
+    }
+
+    /// The recovery copy that lies in the file `src`, which is moved to its place.
+    pub fn recovery_write_from_path(
+        &self,
+        doc_key: &str,
+        format: MobileDocFormat,
+        title: &str,
+        src: &Path,
+    ) -> MobileResult<()> {
+        if self.has_no_recovery(doc_key) {
+            return Ok(());
+        }
+        self.recovery.write_from_path(doc_key, format, title, src)?;
+        Ok(())
+    }
+
+    /// Begins a copy that is `document`, as the page has it, and a log of the edits to it.
+    pub fn recovery_begin(&self, doc_key: &str, document: RecoveryDocument<'_>) -> MobileResult<String> {
+        self.refuse_locked(doc_key)?;
+        self.recovery.begin(doc_key, document)
+    }
+
+    /// Adds to the log of a copy; `state` comes with the piece that makes a state whole.
+    pub fn recovery_append(
+        &self,
+        doc_key: &str,
+        copy_id: &str,
+        offset: u64,
+        chunk_base64: &str,
+        state: Option<&RecoveryState>,
+    ) -> MobileResult<u64> {
+        self.refuse_locked(doc_key)?;
+        let chunk = B64.decode(chunk_base64).map_err(|e| {
+            MobileError::with_detail(MobileErrorCode::InvalidArgument, "mobile.decode.base64", e.to_string())
+        })?;
+        self.recovery.append(doc_key, copy_id, offset, &chunk, state)
+    }
+
+    fn refuse_locked(&self, doc_key: &str) -> MobileResult<()> {
+        if self.has_no_recovery(doc_key) || self.is_protected_doc_key(doc_key) {
+            return Err(no_copy_of_locked());
+        }
+        Ok(())
+    }
+
+    /// Encrypted documents never write recovery copies.
+    fn has_no_recovery(&self, doc_key: &str) -> bool {
+        let guard = self.sessions.lock().unwrap();
+        [guard.active.as_ref(), guard.pending.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|s| {
+                s.session.doc_key == doc_key
+                    && (s.encrypted || s.distribution || s.hwp_password.is_some())
+            })
     }
 
     pub fn recovery_list(&self) -> MobileResult<Vec<RecoveryEntry>> {
@@ -1764,6 +2074,14 @@ impl MobileFileService {
     pub fn recovery_read(&self, doc_key: &str) -> MobileResult<String> {
         let bytes = self.recovery.read(doc_key)?;
         Ok(B64.encode(bytes))
+    }
+
+    pub fn recovery_read_document(&self, doc_key: &str) -> MobileResult<Vec<u8>> {
+        self.recovery.read_document(doc_key)
+    }
+
+    pub fn recovery_read_edits(&self, doc_key: &str) -> MobileResult<Vec<u8>> {
+        self.recovery.read_edits(doc_key)
     }
 
     pub fn recovery_discard(&self, doc_key: &str) -> MobileResult<()> {
@@ -1859,7 +2177,7 @@ impl MobileFileService {
     }
 
     /// Moves everything keyed by a renamed document (recent and favorite rows, the recovery
-    /// copy, HWP backups, saved reader positions, and active/pending sessions) to its new
+    /// copy, HWP backups, saved reader positions, the AI conversation, and active/pending sessions) to its new
     /// location. Returns the new docKey.
     pub(crate) fn rekey_document(
         &self,
@@ -1875,6 +2193,8 @@ impl MobileFileService {
         self.backups
             .rekey(old_key, old_uri, &new_key, new_uri, new_name)?;
         self.readers.rekey(old_key, &new_key)?;
+        // a conversation that stays behind is only not found; the rename itself went through
+        let _ = self.chats.rekey(old_key, &new_key);
         {
             let mut keys = self.backed_up_keys.lock().unwrap();
             if keys.remove(old_key) {
@@ -1909,5 +2229,38 @@ impl MobileFileService {
         let prefs = self.prefs.update_with_home(patch, home)?;
         let _ = self.bridge.set_app_theme(&prefs.theme);
         Ok(prefs)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri_plugin_ieum_mobile::fs::{HostFileBridge, MockPickedDoc};
+
+    #[test]
+    fn a_locked_pdf_marks_its_session_however_it_is_read() {
+        let locked = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<< /Encrypt 5 0 R /Root 1 0 R >>\n%%EOF\n";
+        for raw in [true, false] {
+            let tmp = tempfile::tempdir().unwrap();
+            let bridge = Arc::new(HostFileBridge::new());
+            bridge.set_cache_dir(tmp.path().join("cache"));
+            let files = MobileFileService::new(tmp.path().join("data"), bridge.clone()).unwrap();
+            bridge.set_next_pick_open(MockPickedDoc {
+                uri: "content://docs/locked.pdf".into(),
+                name: "locked.pdf".into(),
+                bytes: locked.to_vec(),
+                writable: true,
+                ephemeral: false,
+            });
+            let session = files.pick_open_file(&["pdf".into()]).unwrap();
+            files.commit_session(&session.session_id);
+            assert!(!files.is_protected_doc_key(&session.doc_key));
+            if raw {
+                files.read_pdf_bytes(&session.session_id).unwrap();
+            } else {
+                files.read_file_bytes(&session.session_id).unwrap();
+            }
+            assert!(files.is_protected_doc_key(&session.doc_key));
+        }
     }
 }

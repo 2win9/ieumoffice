@@ -2,6 +2,8 @@
 /// and password hash. Also: workbook structure protection
 /// (`<workbookProtection>`) and allow-edit ranges (`<protectedRanges>`).
 import type { SheetPasswordHash } from './xlsx-protection-hash'
+import { decodeXmlText } from './xlsx-escapes'
+import { formulaOnGrid } from './xlsx-structure'
 
 export class SheetProtectionError extends Error {}
 
@@ -79,14 +81,6 @@ function isTrue(value: string | undefined): boolean {
   return value === '1' || value === 'true'
 }
 
-function unescapeAttr(value: string): string {
-  return value
-    .replaceAll('&quot;', '"')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-}
-
 export function parseSheetProtectionElement(element: string): ParsedSheetProtection {
   const allow = { ...DEFAULT_SHEET_PROTECTION_ALLOW }
   for (const permission of SHEET_PROTECTION_PERMISSIONS) {
@@ -100,8 +94,8 @@ export function parseSheetProtectionElement(element: string): ParsedSheetProtect
   const password: SheetPasswordHash | null = hashValue
     ? {
         algorithmName: readAttribute(element, 'algorithmName') ?? 'SHA-512',
-        hashValue: unescapeAttr(hashValue),
-        saltValue: unescapeAttr(readAttribute(element, 'saltValue') ?? ''),
+        hashValue: decodeXmlText(hashValue),
+        saltValue: decodeXmlText(readAttribute(element, 'saltValue') ?? ''),
         spinCount: Number(readAttribute(element, 'spinCount') ?? '0') || 0,
       }
     : legacy
@@ -303,7 +297,7 @@ export function applyProtectedRanges(
           ? ` password="${range.password.legacy}"`
           : ` algorithmName="${escapeAttr(range.password.algorithmName)}" hashValue="${escapeAttr(range.password.hashValue)}" saltValue="${escapeAttr(range.password.saltValue)}" spinCount="${range.password.spinCount}"`
         : ''
-      return `<protectedRange sqref="${escapeAttr(range.sqref)}" name="${escapeAttr(range.name)}"${passwordAttrs}/>`
+      return `<protectedRange sqref="${escapeAttr(formulaOnGrid(range.sqref))}" name="${escapeAttr(range.name)}"${passwordAttrs}/>`
     })
     .join('')
   const element = `<protectedRanges>${body}</protectedRanges>`

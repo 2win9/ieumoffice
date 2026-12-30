@@ -53,12 +53,23 @@ import {
 } from '@genoffice/ai-search'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { copyFileReplacing } from '@genoffice/electron-utils/atomic-write'
 import { copyFileExclusiveSync } from '@genoffice/electron-utils/copy-file'
 import { sharedSubscriptionStatuses } from '@genoffice/ai-provider/subscription'
-import { PDF_CHANNELS, PDF_TOOLS_HANDOFF, type PdfToolsHandoffTool } from '../shared/ipc'
-import { CertificateEncryptionError, WrongPasswordError, decryptDocument } from './pdf-crypt'
+import {
+  PDF_CHANNELS,
+  PDF_TOOLS_HANDOFF,
+  SIGNATURE_KEPT_ERROR,
+  type PdfToolsHandoffTool,
+} from '../shared/ipc'
+import {
+  CertificateEncryptionError,
+  WrongPasswordError,
+  canRelock,
+  decryptDocument,
+} from './pdf-crypt'
 import { killAllOcrHelpers, ocrPagePng } from './ocr'
 import { AI_OFF_FALLBACK, createScreenAiJobs } from './screen-ai-jobs'
 import {
@@ -118,7 +129,10 @@ import type {
   SignaturePosition,
 } from '../shared/ipc'
 import { writePdfAtomically } from './atomic-write'
+import { pacePdfLib } from './pdf-lib-pace'
+import { confirmSignatureLoss, signatureRisk } from './signature-guard'
 import { imagesToPdfBytes, readImageInfo } from './images-to-pdf'
+import { SavedAnnotsCache } from './saved-annots-cache'
 import { watchDiskFile, type DiskWatch, type DiskWatchDeps } from './disk-watch'
 import {
   copyPdfToPath,
@@ -173,6 +187,8 @@ import { registerPdfPrintLayout } from './print-layout'
 import { ResultStore, documentHashOfFile } from '../../../../packages/pdf-structure/src/store'
 /** the largest slice readFileChunk hands over IPC (the renderer loops) */
 const PDF_READ_CHUNK_MAX_BYTES = 8 * 1024 * 1024
+
+pacePdfLib()
 
 const tDlg = createI18n({
   zh: {
@@ -976,6 +992,19 @@ function stopViewWatch(wcId: number): void {
   diskWatchByWc.delete(wcId)
 }
 
+/** Each view's saved pen, shape and text-box annotations, read once per file version */
+const savedAnnotsCache = new SavedAnnotsCache({
+  version: async (path) => {
+    const { size, mtimeMs } = await stat(path)
+    return `${size}:${mtimeMs}`
+  },
+  readFile: async (path) => new Uint8Array(await readFile(path)),
+  readAll: async (bytes, password) => {
+    const { readAllEditableAnnots } = await import('./read-editable-annots')
+    return readAllEditableAnnots(bytes, password === undefined ? {} : { password })
+  },
+})
+
 /**
  * Write `path` as this view: other views' watchers wait while it is written,
  * and on success this view's record and watcher move to the written bytes, so
@@ -990,11 +1019,51 @@ async function writeOwnFile<T>(wcId: number, path: string, write: () => Promise<
     if (watcher?.path === path) watcher.rebase(docDiskStates.get(wcId)?.get(path) ?? null)
     return result
   } finally {
+    savedAnnotsCache.dropPath(path)
     const left = (ownWritesInFlight.get(path) ?? 1) - 1
     if (left > 0) ownWritesInFlight.set(path, left)
     else ownWritesInFlight.delete(path)
   }
 }
+
+/**
+ * Password-protected files this view was allowed to write over although they may be signed.
+ * Once a plain file is rewritten its signatures read as broken and nothing is asked again;
+ * behind a password that cannot be seen, so the answer is kept here.
+ */
+const signatureLossAccepted = new Map<number, Set<string>>()
+
+/** True when a write over the open file must stop to keep a certificate signature that still holds */
+async function signatureStopsWrite(
+  contents: WebContents,
+  path: string,
+  auto: boolean,
+): Promise<boolean> {
+  if (signatureLossAccepted.get(contents.id)?.has(path)) return false
+  // an unreadable file is the write's own failure to report
+  const risk = await viewDocumentBytes(contents.id, path).then(signatureRisk, () => 'none' as const)
+  if (risk === 'none') return false
+  if (auto) return true
+  if (!(await confirmSignatureLoss(BrowserWindow.fromWebContents(contents), getUiLang()))) {
+    return true
+  }
+  if (risk === 'unknown') {
+    const accepted = signatureLossAccepted.get(contents.id) ?? new Set<string>()
+    signatureLossAccepted.set(contents.id, accepted.add(path))
+  }
+  return false
+}
+
+/** A page change written straight over the open file; throws when the person keeps its signature */
+async function rewriteOpenFile(
+  contents: WebContents,
+  path: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  if (await signatureStopsWrite(contents, path, false)) throw new Error(SIGNATURE_KEPT_ERROR)
+  await writeOwnFile(contents.id, path, () => writePdfAtomically(path, bytes))
+}
+
 /** A derived copy (redacted or certificate-signed) becomes this tab's document */
 let pdfRedactionSavedHook: ((wc: WebContents, path: string) => void) | null = null
 
@@ -1812,6 +1881,7 @@ function registerPdfIpc(): void {
         permissions: opened.permissions,
         neededPassword: opened.neededPassword,
         unlockedAs: opened.unlockedAs,
+        relockable: canRelock(opened),
       }
     } catch (err) {
       if (err instanceof WrongPasswordError) return { ok: false as const, reason: 'wrong-password' }
@@ -1922,6 +1992,9 @@ function registerPdfIpc(): void {
       if (await conflictStopsSave(e.sender, path, auto)) {
         return { ok: false, error: 'external-modified' }
       }
+      if (await signatureStopsWrite(e.sender, path, auto)) {
+        return { ok: false, error: SIGNATURE_KEPT_ERROR }
+      }
     }
     if (request.redactions !== undefined) {
       let regions
@@ -1946,6 +2019,7 @@ function registerPdfIpc(): void {
       if (
         request.markups.length ||
         request.annotDeletes?.length ||
+        request.annotMoves?.length ||
         request.drawings.length ||
         request.noteEdits?.length ||
         request.formValues.length ||
@@ -1954,6 +2028,7 @@ function registerPdfIpc(): void {
         request.textInserts?.length ||
         request.imageEdits?.length ||
         request.rotations?.length ||
+        request.pageMargins?.length ||
         request.deletedPages?.length ||
         request.pageOrder?.length ||
         request.metadata
@@ -1970,13 +2045,18 @@ function registerPdfIpc(): void {
     const restoredSource = recovery.viewBytes(e.sender.id, path)
     try {
       // Refresh the record for the written bytes (writeOwnFile does, watcher included)
-      const { skippedTextEdits, skippedTextInserts, skippedImageEdits } = await writeOwnFile(
-        e.sender.id,
-        target,
-        () =>
-          restoredSource
-            ? savePdfBytesToPath(restoredSource, target, request)
-            : savePdfToPath(path, target, request),
+      const {
+        skippedTextEdits,
+        skippedTextInserts,
+        skippedImageEdits,
+        skippedAnnotMoves,
+        skippedRewrites,
+        skippedFreeTexts,
+        skippedPageMargins,
+      } = await writeOwnFile(e.sender.id, target, () =>
+        restoredSource
+          ? savePdfBytesToPath(restoredSource, target, request)
+          : savePdfToPath(path, target, request),
       )
       // a save in place changed the document's hash: its note link follows (spec 5.4)
       if (target === path && request.redactions === undefined) void noteLinks.afterSave(path)
@@ -2011,6 +2091,10 @@ function registerPdfIpc(): void {
         ...(skippedTextEdits.length > 0 ? { skippedTextEdits } : {}),
         ...(skippedTextInserts.length > 0 ? { skippedTextInserts } : {}),
         ...(skippedImageEdits.length > 0 ? { skippedImageEdits } : {}),
+        ...(skippedAnnotMoves?.length ? { skippedAnnotMoves } : {}),
+        ...(skippedRewrites?.length ? { skippedRewrites } : {}),
+        ...(skippedFreeTexts?.length ? { skippedFreeTexts } : {}),
+        ...(skippedPageMargins?.length ? { skippedPageMargins } : {}),
       }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2265,6 +2349,24 @@ function registerPdfIpc(): void {
     return readAnnotSubjects(await viewDocumentBytes(e.sender.id, path))
   })
 
+  // only the view's own files: the ink tools' editable saved annotations of the asked
+  // pages (spec S12), read from the file (or the view's recovery copy), never written.
+  // The first question reads every page; the rest are answered from that
+  ipcMain.handle(PDF_CHANNELS.savedAnnots, async (e, request: unknown) => {
+    const r = (request ?? {}) as { path?: unknown; pages?: unknown; password?: unknown }
+    if (!pdfPathGranted(e.sender.id, r.path)) {
+      throw new Error('pdf: path not granted to this view')
+    }
+    if (!Array.isArray(r.pages)) throw new Error('pdf: malformed saved-annots request')
+    const pages = r.pages.filter((n): n is number => Number.isInteger(n) && n >= 0)
+    const copy = recovery.viewBytes(e.sender.id, r.path)
+    return savedAnnotsCache.pages(
+      e.sender.id,
+      { path: r.path, copy, ...(typeof r.password === 'string' ? { password: r.password } : {}) },
+      pages,
+    )
+  })
+
   ipcMain.handle(PDF_CHANNELS.listStaticFormFills, async (e, path: unknown) => {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('pdf: path not granted to this view')
@@ -2397,6 +2499,7 @@ function registerPdfIpc(): void {
           String(suggestedName || 'pages.pdf'),
         )
         await writeFile(targetPath, bytes)
+        noteDocumentMade({ path: targetPath, webContentsId: e.sender.id })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath }
       } catch (err) {
@@ -2432,7 +2535,7 @@ function registerPdfIpc(): void {
           sourcePdf,
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2486,7 +2589,7 @@ function registerPdfIpc(): void {
           copied.bytes,
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2530,7 +2633,7 @@ function registerPdfIpc(): void {
           pictures,
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2593,7 +2696,7 @@ function registerPdfIpc(): void {
         )
         skippedCount += skipped.length
         if (!merged) return { ok: true, insertedCount: 0, skippedCount }
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count, skippedCount }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2713,7 +2816,7 @@ function registerPdfIpc(): void {
           new Uint8Array(await readFile(path)),
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, bytes))
+        await rewriteOpenFile(e.sender, path, bytes)
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2806,6 +2909,7 @@ function registerPdfIpc(): void {
 
         if (singleTarget) {
           await writePdfAtomically(singleTarget, result.parts[0]!.bytes)
+          noteDocumentMade({ path: singleTarget, webContentsId: sender.id })
           shell.showItemInFolder(singleTarget)
           return {
             ok: true,
@@ -2834,6 +2938,7 @@ function registerPdfIpc(): void {
           )
           taken.add(target)
           await writePdfAtomically(target, part.bytes)
+          noteDocumentMade({ path: target, webContentsId: sender.id })
           written.push(target)
         }
         const firstPath = written[0]!
@@ -2879,6 +2984,11 @@ function registerPdfIpc(): void {
           String(suggestedName || 'merged.pdf'),
         )
         await writeFile(targetPath, merged)
+        noteDocumentMade({
+          path: targetPath,
+          webContentsId: e.sender.id,
+          sources: picked.filePaths,
+        })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath, appendedCount: appended }
       } catch (err) {
@@ -2908,6 +3018,7 @@ function registerPdfIpc(): void {
           String(suggestedName || 'merged-pages.pdf'),
         )
         await writeFile(targetPath, bytes)
+        noteDocumentMade({ path: targetPath, webContentsId: e.sender.id })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath }
       } catch (err) {
@@ -2943,7 +3054,7 @@ function registerPdfIpc(): void {
           new Uint8Array(await readFile(other)),
           pages,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, removed, inserted }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2985,7 +3096,7 @@ function registerPdfIpc(): void {
       }
       try {
         const bytes = await setPageSizeBytes(new Uint8Array(await readFile(path)), width, height)
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, bytes))
+        await rewriteOpenFile(e.sender, path, bytes)
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -3010,6 +3121,7 @@ function registerPdfIpc(): void {
           String(suggestedName || 'split-pages.pdf'),
         )
         await writeFile(targetPath, bytes)
+        noteDocumentMade({ path: targetPath, webContentsId: e.sender.id })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath }
       } catch (err) {
@@ -3033,7 +3145,7 @@ function registerPdfIpc(): void {
       }
       try {
         const bytes = await cropPagesBytes(new Uint8Array(await readFile(path)), pages, rect)
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, bytes))
+        await rewriteOpenFile(e.sender, path, bytes)
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -3060,6 +3172,7 @@ function registerPdfIpc(): void {
         try {
           for (const [i, b64] of images.entries()) {
             await writeFile(outputPaths[i]!, Buffer.from(b64, 'base64'))
+            noteDocumentMade({ path: outputPaths[i]!, webContentsId: e.sender.id })
           }
           // Reveal the exported images so success is never silent
           shell.showItemInFolder(outputPaths[0]!)
@@ -3081,6 +3194,7 @@ function registerPdfIpc(): void {
         const outputPaths = buildExportImagePaths(dir, baseName, pageNumbers, ext)
         for (const [i, b64] of images.entries()) {
           await writeFile(outputPaths[i]!, Buffer.from(b64, 'base64'))
+          noteDocumentMade({ path: outputPaths[i]!, webContentsId: e.sender.id })
         }
         // Reveal the exported images so success is never silent
         shell.showItemInFolder(outputPaths[0]!)
@@ -3118,6 +3232,7 @@ function registerPdfIpc(): void {
             ),
             // a user request from the AI panel: the connected subscription may be used
             context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+            owner: { senderId },
             signal,
           },
         ),
@@ -3129,6 +3244,7 @@ function registerPdfIpc(): void {
           abortMediaCalls(senderId)
           return run.catch(() => undefined)
         },
+        owner: senderId,
       })
       try {
         return await run
@@ -3450,8 +3566,10 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     allowedByWc.delete(wcId)
     dirtyByWc.delete(wcId)
     docDiskStates.delete(wcId)
+    signatureLossAccepted.delete(wcId)
     sliceDigests.delete(wcId)
     stopViewWatch(wcId)
+    savedAnnotsCache.dropView(wcId)
     certEntriesByWc.delete(wcId)
     saveAsTargetByWc.delete(wcId)
     imageTargetByWc.delete(wcId)
@@ -3467,6 +3585,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     dirtyByWc.delete(wcId)
     // the remounted renderer watches again once it has read its file
     stopViewWatch(wcId)
+    savedAnnotsCache.dropView(wcId)
   })
 }
 

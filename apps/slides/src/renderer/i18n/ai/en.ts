@@ -22,6 +22,7 @@ export const en = {
   aiFactCheckPrompt:
     'Fact-check this deck: verify the figures, dates, names, and claims, then point out and correct any errors',
   aiImageBtn: 'AI Image',
+  aiTools: 'AI tools',
   aiImagePrompt:
     "Generate an image that matches this slide's content and insert it in a suitable spot on the slide",
   aiBeautifyBtn: 'AI Beautify',
@@ -73,6 +74,11 @@ export const en = {
   aiQueueHint: 'Mark what to change on any page, then send them all at once.',
   aiQueueSend: 'Send edits ({count})',
   aiQueueDiscard: 'Discard',
+  aiSampleTitle: 'Use example figures in a chart?',
+  aiSampleBody:
+    'The AI wants to put {n} chart(s) or diagram(s) with made-up example figures, not real data, on the slides. Each one will be labeled as example data.',
+  aiSampleAllow: 'Use examples',
+  aiSampleDecline: "Don't add",
   aiQueueDiscardConfirm: 'Discard all queued edits ({count})?',
   aiQueueRowEdit: 'Edit',
   aiQueuePending: 'Unsent edits: {count}',
@@ -248,6 +254,11 @@ export const en = {
   aiTplPreviewAlt: '{name} cover preview',
   aiTplAppliesToNew:
     'Your existing slides stay as they are. This template applies to slides the AI makes from now on.',
+  aiTplAppliesOnGenerate:
+    'Template selected. Enter a topic below and the AI will build slides in this style.',
+  aiTplApplyToExisting: 'Apply to current slides',
+  aiTplApplyExistingPrompt:
+    'Apply the selected template to all existing slides while keeping all existing text and data.',
   aiTplFontsNotice:
     'Template fonts are included in this app. Other programs such as PowerPoint may show a different font.',
   aiTplOpenFonts: 'Open fonts folder',
@@ -256,6 +267,8 @@ export const en = {
   aiTplFontsTwo: 'Fonts: titles {title}, body {body}',
   aiTplFontsTemplate: "Fonts: the chosen template's own",
   aiTplFontsChange: 'Change',
+  aiTplDesc_research_talk:
+    'White pages, a navy rule under each headline, and only the key words in bold navy. Made for research talks.',
   aiTplDesc_coral: 'Cream and orange-pink on near-black, with oversized condensed headlines.',
   aiTplDesc_blue_professional:
     'Cream background with vivid cobalt accents. Clean, modern, and businesslike.',

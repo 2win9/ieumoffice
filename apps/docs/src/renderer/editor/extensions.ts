@@ -23,6 +23,7 @@ import {
 } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { appendsAtEnd, touchedTopLevelBlocks } from './touched-blocks'
+import { readWebCellMarker, readWebTableMarker } from './paste-web-table'
 import { containsNode, localEditBlocks, touchedNeedsRecompute } from './local-edit'
 import { installProseMirrorPerf } from './prosemirror-perf'
 import type { EditorView } from '@tiptap/pm/view'
@@ -240,7 +241,7 @@ import {
 } from './decoration-extensions'
 import { JustifyShrinkExtension } from './justify-shrink'
 import { CjkPunctShrinkExtension } from './cjk-punct-shrink'
-import { AutoDirectionExtension } from './direction'
+import { AutoDirectionExtension, TypedRtlRunExtension } from './direction'
 import { AutoCorrectExtension } from './autocorrect'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
@@ -984,6 +985,8 @@ function blockAttrs(
   // never snaps, including the line="0" opt-out form), multiples scale
   if ((lineRule === 'exact' && lineRawTwips) || lineRule === 'atLeast') {
     classes.push('doc-lh-fixed')
+    // an exact rule is a hard line pitch: no run may grow it (styles.css)
+    if (lineRule === 'exact') classes.push('doc-lh-exact')
     attrs['class'] = classes.join(' ')
   } else {
     const mult =
@@ -2709,7 +2712,13 @@ const STRAY_LINE_PROPS = new Set([
   '--doc-grid-pitch',
   'font-size',
 ])
-const STRAY_LINE_CLASSES = new Set(['doc-lh-fixed', 'doc-nosnap', 'sp-auto-b', 'sp-auto-a'])
+const STRAY_LINE_CLASSES = new Set([
+  'doc-lh-fixed',
+  'doc-lh-exact',
+  'doc-nosnap',
+  'sp-auto-b',
+  'sp-auto-a',
+])
 
 function strayLineCss(spec: DomSpec, strayAttrs: Record<string, string>): string {
   const attrs = spec[1] as Record<string, string>
@@ -3603,7 +3612,11 @@ export const DocTable = Node.create({
     }
   },
   parseHTML() {
-    return [{ tag: 'table.doc-table' }, { tag: 'table' }]
+    // the layout of a pasted foreign table comes in markers (paste-web-table.ts)
+    return [
+      { tag: 'table.doc-table' },
+      { tag: 'table', getAttrs: (element) => ({ ...readWebTableMarker(element) }) },
+    ]
   },
   renderHTML({ node }) {
     const attrs: Record<string, string> = { class: 'doc-table' }
@@ -3974,7 +3987,7 @@ export const DocTableCell = Node.create({
     return tableCellAttrs
   },
   parseHTML() {
-    return [{ tag: 'td' }]
+    return [{ tag: 'td', getAttrs: (element) => ({ ...readWebCellMarker(element) }) }]
   },
   renderHTML({ node }) {
     return tableCellSpec('td', node)
@@ -3989,7 +4002,7 @@ export const DocTableHeader = Node.create({
     return tableCellAttrs
   },
   parseHTML() {
-    return [{ tag: 'th' }]
+    return [{ tag: 'th', getAttrs: (element) => ({ ...readWebCellMarker(element) }) }]
   },
   renderHTML({ node }) {
     return tableCellSpec('th', node)
@@ -6434,11 +6447,43 @@ function mountTextboxEditors(
   return { cleanup, sync, setEditable, commit }
 }
 
+/**
+ * The selected picture's resize handle under the pointer, found by geometry.
+ * A behind-text picture paints under the body text (negative z-index on its
+ * wrap, which the handles inside it cannot escape), so the text above takes
+ * the hit while the handles still show; Word still lets them be grabbed.
+ */
+function imageResizeHandleAt(view: EditorView, x: number, y: number): HTMLElement | null {
+  const handles = view.dom.querySelectorAll<HTMLElement>(
+    '.ProseMirror-selectednode .img-resize-handle',
+  )
+  for (const handle of handles) {
+    const r = handle.getBoundingClientRect()
+    if (r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return handle
+  }
+  return null
+}
+
 /** drag the corner handle of a selected image to resize it */
 function imageResizePlugin(): Plugin {
   return new Plugin({
     props: {
       handleDOMEvents: {
+        // a covered handle shows its resize cursor through the text above it
+        mousemove: (view, event) => {
+          const target = event.target as HTMLElement
+          const covered = target.closest?.('.img-resize-handle')
+            ? null
+            : imageResizeHandleAt(view, event.clientX, event.clientY)
+          const direction = covered?.dataset.resizeHandle
+          if (direction) view.dom.setAttribute('data-covered-handle', direction)
+          else view.dom.removeAttribute('data-covered-handle')
+          return false
+        },
+        mouseleave: (view) => {
+          view.dom.removeAttribute('data-covered-handle')
+          return false
+        },
         mousedown: (view, event) => {
           const target = event.target as HTMLElement
           if (target.classList?.contains('box-resize-handle')) {
@@ -6535,7 +6580,9 @@ function imageResizePlugin(): Plugin {
             window.addEventListener('mouseup', onUp)
             return true
           }
-          const handle = target.closest('.img-resize-handle') as HTMLElement | null
+          const handle =
+            (target.closest('.img-resize-handle') as HTMLElement | null) ??
+            imageResizeHandleAt(view, event.clientX, event.clientY)
           const direction = handle?.dataset.resizeHandle as ImageResizeHandle | undefined
           if (!handle || !direction || !IMAGE_RESIZE_HANDLES.includes(direction)) return false
           const wrapper = handle.closest('.doc-protected') as HTMLElement | null
@@ -7165,6 +7212,7 @@ export const TextboxParagraph = Node.create({
     if (node.content.size === 0 && !marker) classes.push('doc-textbox-para-empty')
     if ((lineRule === 'exact' && lineRawTwips) || lineRule === 'atLeast')
       classes.push('doc-lh-fixed')
+    if (lineRule === 'exact' && lineRawTwips) classes.push('doc-lh-exact')
     if (node.attrs.snapToGrid === false) classes.push('doc-nosnap')
     const attrs: Record<string, string> = { class: classes.join(' ') }
     if (node.attrs.styleId) attrs['data-style'] = String(node.attrs.styleId)
@@ -7489,6 +7537,9 @@ export const editorExtensions = [
   PPrChangeExtension,
   ParaMarkDelExtension,
   RevisionOriginalExtension,
+  // before AutoDirectionExtension on purpose: plugins run in the reverse order,
+  // and it needs the direction that one has just given the paragraph
+  TypedRtlRunExtension,
   AutoDirectionExtension,
   StoryViewExtension,
 ]

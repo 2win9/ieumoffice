@@ -10,10 +10,11 @@ import {
   FEEDBACK_STRINGS,
   FEEDBACK_SURVEY_URL as PC_SURVEY_URL,
 } from '../../shell/src/main/feedback'
-import { MobileLocaleProvider } from '../src/renderer/i18n'
+import { MobileLocaleProvider, translateMobile } from '../src/renderer/i18n'
 import { homeStrings } from '../src/renderer/i18n/home'
 import { ko as koHelp } from '../src/renderer/i18n/home/help/ko'
 import { HELP_ARTICLES } from '../src/renderer/home/help/articles'
+import { hasVoiceNotes } from '../src/renderer/editors/voice/released'
 import {
   FEEDBACK_SURVEY_URL,
   feedbackOsLabel,
@@ -31,7 +32,11 @@ import {
 import type { HomeHost } from '../src/renderer/home/homeHost'
 import { resetHomeRuntimeForTest, setHomeRuntime } from '../src/renderer/home/homeRuntime'
 import { getHomePrefs, resetHomePrefsForTest } from '../src/renderer/home/prefsStore'
-import { HelpSection } from '../src/renderer/settings/sections/HelpSection'
+import {
+  AboutSection,
+  FeedbackRow,
+  GuideSection,
+} from '../src/renderer/settings/sections/HelpSection'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const OPEN_URL = 'mobile_home_open_external_url'
@@ -81,7 +86,8 @@ describe('whatsNewToShow', () => {
     }
     expect(whatsNewToShow('', conf.version, WHATS_NEW_ENTRIES)).toEqual([])
     expect(whatsNewToShow(null, conf.version, WHATS_NEW_ENTRIES)).toEqual([])
-    expect(latestWhatsNewEntry(conf.version, WHATS_NEW_ENTRIES)).not.toBeNull()
+    // Help names the installed version, not an older one
+    expect(latestWhatsNewEntry(conf.version, WHATS_NEW_ENTRIES)?.version).toBe(conf.version)
   })
 
   it('Help picks the latest entry not newer than the app', () => {
@@ -173,18 +179,19 @@ afterEach(() => {
   resetHomePrefsForTest()
 })
 
-describe('HelpSection', () => {
+describe('the help pages', () => {
   it('draws every row without a runtime and opens each article in a sheet', async () => {
-    await render(<HelpSection onClose={() => {}} />)
-    for (const id of ['home-help-replay', 'home-help-feedback', 'home-help-whats-new']) {
+    await render(<GuideSection onClose={() => {}} />)
+    for (const id of ['home-help-access', 'home-help-replay']) {
       expect(byTestId(id)).not.toBeNull()
     }
-    expect(HELP_ARTICLES).toHaveLength(6)
+    // Voice notes add theirs in builds that have them (`voice-release.json`).
+    expect(HELP_ARTICLES).toHaveLength(hasVoiceNotes ? 10 : 9)
     for (const article of HELP_ARTICLES) {
       await click(byTestId(`home-help-article-${article.id}`))
       const sheet = byTestId('home-help-article-sheet')
       expect(sheet?.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
-        koHelp[article.titleKey as keyof typeof koHelp],
+        translateMobile('ko', article.titleKey),
       )
       const paragraphs = byTestId(`home-help-article-${article.id}-body`)?.querySelectorAll('p')
       expect(paragraphs).toHaveLength(article.bodyKeys.length)
@@ -198,7 +205,7 @@ describe('HelpSection', () => {
     const fake = fakeClient()
     setHomeRuntime(hostFor(fake.client))
     const onClose = vi.fn()
-    await render(<HelpSection onClose={onClose} />)
+    await render(<GuideSection onClose={onClose} />)
     await click(byTestId('home-help-replay'))
     expect(fake.setAppPrefs).toHaveBeenCalledWith({ firstRunDone: false })
     expect(getHomePrefs().firstRunDone).toBe(false)
@@ -210,7 +217,7 @@ describe('HelpSection', () => {
     const showToast = vi.fn()
     setHomeRuntime(hostFor(fake.client, showToast))
     const onClose = vi.fn()
-    await render(<HelpSection onClose={onClose} />)
+    await render(<GuideSection onClose={onClose} />)
     await click(byTestId('home-help-replay'))
     expect(onClose).not.toHaveBeenCalled()
     expect(showToast).toHaveBeenCalledWith(
@@ -220,7 +227,7 @@ describe('HelpSection', () => {
 
   it('replays in memory and closes when there is no runtime', async () => {
     const onClose = vi.fn()
-    await render(<HelpSection onClose={onClose} />)
+    await render(<GuideSection onClose={onClose} />)
     await click(byTestId('home-help-replay'))
     expect(getHomePrefs().firstRunDone).toBe(false)
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -229,7 +236,7 @@ describe('HelpSection', () => {
   it('"what\'s new" shows the latest entry up to the app version', async () => {
     const fake = fakeClient()
     setHomeRuntime(hostFor(fake.client))
-    await render(<HelpSection onClose={() => {}} />)
+    await render(<AboutSection />)
     await click(byTestId('home-help-whats-new'))
     const sheet = byTestId('home-help-whats-new-sheet')
     expect(sheet?.textContent).toContain('0.1.0')
@@ -248,7 +255,7 @@ describe('privacy policy', () => {
   it('opens exactly the policy page and nothing else', async () => {
     const fake = fakeClient()
     setHomeRuntime(hostFor(fake.client))
-    await render(<HelpSection onClose={() => {}} />)
+    await render(<AboutSection />)
     await click(byTestId('home-help-privacy'))
     const opened = fake.invoke.mock.calls.filter(([command]) => command === OPEN_URL)
     expect(opened).toEqual([[OPEN_URL, { url: 'https://ieumoffice.com/privacy' }]])
@@ -262,7 +269,7 @@ describe('privacy policy', () => {
       if (command === OPEN_URL) throw new Error('no browser')
       return { version: '0.1.0', platform: 'android', osVersion: '15' }
     })
-    await render(<HelpSection onClose={() => {}} />)
+    await render(<AboutSection />)
     await click(byTestId('home-help-privacy'))
     expect(showToast).toHaveBeenCalledWith({
       message: koHelp.homeHelpFeedbackOpenFailed,
@@ -307,7 +314,7 @@ describe('send feedback', () => {
     setHomeRuntime(hostFor(fake.client))
     const writeText = vi.fn(async () => {})
     setClipboard(writeText)
-    await render(<HelpSection onClose={() => {}} />)
+    await render(<FeedbackRow />)
     await click(byTestId('home-help-feedback'))
 
     const dialog = byTestId('home-help-feedback-dialog')
@@ -337,7 +344,7 @@ describe('send feedback', () => {
     setHomeRuntime(hostFor(fake.client))
     const writeText = vi.fn(async () => {})
     setClipboard(writeText)
-    await render(<HelpSection onClose={() => {}} />)
+    await render(<FeedbackRow />)
     await click(byTestId('home-help-feedback'))
     await click(byTestId('home-help-feedback-cancel'))
     expect(writeText).not.toHaveBeenCalled()
@@ -354,7 +361,7 @@ describe('send feedback', () => {
       const fake = fakeClient({ appInfo: { version: '0.1.0', platform: 'ios', osVersion: '18.1' } })
       setHomeRuntime(hostFor(fake.client))
       arrange()
-      await render(<HelpSection onClose={() => {}} />)
+      await render(<FeedbackRow />)
       await click(byTestId('home-help-feedback'))
       await click(byTestId('home-help-feedback-open'))
 
@@ -371,7 +378,7 @@ describe('send feedback', () => {
   it('without a runtime the dialog works but opens nothing', async () => {
     const writeText = vi.fn(async () => {})
     setClipboard(writeText)
-    await render(<HelpSection onClose={() => {}} />)
+    await render(<FeedbackRow />)
     await click(byTestId('home-help-feedback'))
     await click(byTestId('home-help-feedback-open'))
     expect(writeText).toHaveBeenCalledWith('버전 -\n운영체제 -\n화면 언어 ko')

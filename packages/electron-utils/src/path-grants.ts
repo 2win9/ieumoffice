@@ -15,7 +15,7 @@
 /// another view's reads. The ledger holds no Electron imports — callers wire
 /// `release` to their own destroyed handlers and keep this unit-testable.
 
-import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
 /** grants per view; soft-capped so a runaway caller cannot grow it forever */
 const MAX_GRANTS_PER_VIEW = 512
@@ -27,6 +27,8 @@ export interface PathGrants {
   has(wcId: number, path: string): boolean
   /** drop a view's grants (webContents destroyed / tab closed) */
   release(wcId: number): void
+  /** the shell's watcher of granted reads: called on each `has` that allows one; null clears it */
+  onRead(watcher: ((wcId: number, path: string) => void) | null): void
 }
 
 /** Symbol.for: every app bundle ships its own copy of this module, and the
@@ -44,6 +46,7 @@ export function sharedPathGrants(): PathGrants {
 
 export function createPathGrants(): PathGrants {
   const byView = new Map<number, Set<string>>()
+  let watcher: ((wcId: number, path: string) => void) | null = null
   return {
     grant(wcId, paths) {
       let set = byView.get(wcId)
@@ -59,10 +62,15 @@ export function createPathGrants(): PathGrants {
     },
     has(wcId, path) {
       const set = byView.get(wcId)
-      return set !== undefined && set.has(resolve(path))
+      if (set === undefined || !set.has(resolve(path))) return false
+      watcher?.(wcId, path)
+      return true
     },
     release(wcId) {
       byView.delete(wcId)
+    },
+    onRead(next) {
+      watcher = next
     },
   }
 }
@@ -75,5 +83,8 @@ export function createPathGrants(): PathGrants {
 export function isBesideDocument(docPath: string | undefined, filePath: string): boolean {
   if (!docPath) return false
   const rel = relative(dirname(resolve(docPath)), resolve(filePath))
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  // `..foo.md` is a sibling name, not a parent hop: only `..` and `..<sep>` leave the folder
+  const outside =
+    rel === '..' || rel.startsWith(`..${sep}`) || rel.startsWith('../') || rel.startsWith('..\\')
+  return rel !== '' && !outside && !isAbsolute(rel)
 }

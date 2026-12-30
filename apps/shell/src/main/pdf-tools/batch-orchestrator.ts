@@ -22,6 +22,8 @@ export type BatchItemStepResult =
       outputs: { id: string; name: string; size: number }[]
       achievedBytes?: number
       targetBytes?: number
+      lockedKept?: number
+      pageNotes?: string[]
     }
   | { status: 'skipped' | 'failed'; reason: PdfToolError | 'unlocked-missing' }
   | { status: 'canceled' }
@@ -103,6 +105,8 @@ export async function runBatchItems(
         outputs: res.outputs,
         ...(res.achievedBytes !== undefined ? { achievedBytes: res.achievedBytes } : {}),
         ...(res.targetBytes !== undefined ? { targetBytes: res.targetBytes } : {}),
+        ...(res.lockedKept ? { lockedKept: res.lockedKept } : {}),
+        ...(res.pageNotes?.length ? { pageNotes: res.pageNotes } : {}),
       })
     } else if (res.status === 'failed' || res.status === 'skipped') {
       outcomes.push({

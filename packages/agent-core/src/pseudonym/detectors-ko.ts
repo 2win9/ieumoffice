@@ -30,6 +30,11 @@ export interface PiiSpan {
   value: string
   /** Optional safe demographic hint (e.g. "1980년대·남" for RRN) that reveals no exact PII. */
   hint?: string
+  /**
+   * May well be something else (a document number after the name of a bank). A review leaves it
+   * to the person; the vault hides it all the same, since a marker can be turned back.
+   */
+  doubtful?: boolean
 }
 
 export interface DetectPiiOptions {
@@ -124,12 +129,66 @@ const LOOKALIKE_CONTEXT_RE =
   /(?:ISBN|ISSN|EAN|바코드|법인등록번호|법인번호|제품번호|품목코드|문서번호)\s*[:：]?\s*$/i
 
 const RRN_RE = /(?<!\d)([0-9０-９]{6})\s*[-–—]\s*([1-8１-８][0-9０-９]{6})(?!\d)/g
+// The same number with a space or nothing where the hyphen goes. Its date and check digit have to
+// hold, as above, and the birth has to be in the past (`readBareRrn`).
+const BARE_RRN_RE =
+  /(?<![0-9０-９])[0-9０-９]{6}[ \u00a0]{0,2}[1-8１-８][0-9０-９]{6}(?![0-9０-９])/g
+const RRN_LABEL_RE = /(?:주\s*민|외\s*국\s*인)\s*(?:등\s*록\s*)?번\s*호[\s:：|()]*$/
 const CARD_RE = /(?<!\d)(?:\d{4}[-\s]\d{4}[-\s]\d{4}[-\s]\d{3,4})(?!\d)/g
 const BIZNO_RE = /(?<!\d)\d{3}-\d{2}-\d{5}(?!\d)/g
 const PHONE_RE = /(?<!\d)(?:01[016789]|02|0[3-6][1-5]|070)\s*[-.)]\s*\d{3,4}\s*[-.]\s*\d{4}(?!\d)/g
+// A mobile number written with spaces, or in one piece. The old 011–019 numbers need a separator:
+// ten digits in a row are too often something else.
+const PHONE_GAP = String.raw`[ \u00a0]{0,2}[-–—.·)]?[ \u00a0]{0,2}`
+const MOBILE_RE = new RegExp(
+  String.raw`(?<!\d)(?<!(?<!\d)0\.)(?:010${PHONE_GAP}\d{4}${PHONE_GAP}\d{4}|01[16789][-–—.·) \u00a0]{1,3}\d{3,4}${PHONE_GAP}\d{4})(?!\d)`,
+  'g',
+)
+// The international form: +82 10-1234-5678, +82 (0)2 123 4567, 82-10-1234-5678
+const INTERNATIONAL_PHONE_RE = new RegExp(
+  String.raw`(?<!\d)(?:(?:\+[ \u00a0]?|00)82${PHONE_GAP}(?:\(0\)|0)?${PHONE_GAP}(?:1[016789]|2|[3-6][1-5]|70)|82[-–—. \u00a0]{1,3}0?10)${PHONE_GAP}\d{3,4}${PHONE_GAP}\d{4}(?!\d)`,
+  'g',
+)
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g
-const ACCOUNT_CONTEXT_RE =
-  /(?:계좌(?:번호)?|입금\s*계좌|예금\s*계좌|국민|신한|우리|하나|농협|기업|카카오뱅크|토스뱅크|새마을금고|우체국)\s*[:：|]?\s*(\d{2,6}-\d{2,6}-\d{2,7}(?:-\d{1,3})?)/g
+// Bank accounts have no checksum, so only the words before a number tell one. After the label
+// `계좌(번호)` it is an account whatever bank stands between the two; right after the name of a
+// bank alone it may be something else, which `readBankNumber` weighs.
+const ACCOUNT_NUMBER = String.raw`(\d{2,6}-\d{2,6}-\d{2,9}(?:-\d{1,6})?)(?!-?\d)`
+const ACCOUNT_GAP = String.raw`[\s:：|/,·()[\]]*`
+/** Everyday words that are short names of banks too. */
+const BANK_WORDS = '국민|신한|우리|하나|기업'
+const BANK_NAME = String.raw`[가-힣]{0,10}(?:은행|뱅크|금고|농협|수협|신협|우체국)|(?<![가-힣])(?:${BANK_WORDS})`
+const LABELLED_ACCOUNT_RE = new RegExp(
+  String.raw`계\s*좌(?:\s*번\s*호)?${ACCOUNT_GAP}(?:(?:[A-Za-z]{2,4}\s?)?(?:${BANK_NAME})${ACCOUNT_GAP})?${ACCOUNT_NUMBER}`,
+  'g',
+)
+const BANK_NUMBER_RE = new RegExp(`(${BANK_NAME})${ACCOUNT_GAP}${ACCOUNT_NUMBER}`, 'g')
+const KNOWN_BANK_RE = new RegExp(
+  `^(?:${BANK_WORDS})$|(?:농협|수협|신협|금고|우체국)$|` +
+    '(?:국민|신한|우리|하나|기업|농협|수협|산업|제일|씨티|아이엠|대구|부산|경남|광주|전북|제주)은행$|' +
+    '(?:카카오|토스|케이)뱅크$',
+)
+const NUMBER_LABEL_RE =
+  /(?:문서|접수|관리|계약|주문|승인|사건|고객|제품|등록|일련|법인)\s*번\s*호\s*[:：|]?\s*$/
+const DATE_RE = /^(?:19|20)?\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])$/
+const PHONE_LIKE_RE = /^0(?:2|[1-7]\d|80|50\d)-\d{3,4}-\d{4}$/
+
+/** What a hyphenated number right after the name of a bank, with no label, is taken for. */
+function readBankNumber(before: string, bank: string, number: string): 'sure' | 'doubtful' | null {
+  if (NUMBER_LABEL_RE.test(before) || LOOKALIKE_CONTEXT_RE.test(before)) return null
+  if (PHONE_LIKE_RE.test(number)) return null
+  const digits = digitsOnly(number).length
+  const looksNumberedByYear = /^(?:19|20)\d{2}-/.test(number)
+  const looksLikeBizNo = /^\d{3}-\d{2}-\d{5}$/.test(number)
+  // accounts in Korea have 10 to 16 digits
+  return KNOWN_BANK_RE.test(bank) &&
+    digits >= 10 &&
+    digits <= 16 &&
+    !looksNumberedByYear &&
+    !looksLikeBizNo
+    ? 'sure'
+    : 'doubtful'
+}
 
 // Label-adjacent values: `성명: 김민수`, `성명 | 김민수` (table row formatting from read_document/read_table)
 const NAME_LABEL_RE =
@@ -140,6 +199,17 @@ const ADDRESS_LABEL_RE =
 // Strict-mode extra identifiers (student/employee/case/patient/membership IDs with labels)
 const STRICT_ID_LABEL_RE =
   /(?:학\s*번|사\s*번|군\s*번|수\s*험\s*번\s*호|환\s*자\s*번\s*호|사\s*건\s*번\s*호|민\s*원\s*번\s*호|자\s*격\s*번\s*호)\s*(?:[:：|]|\t+)\s*([A-Za-z0-9가-힣-]{4,24})/g
+
+/** What 13 digits with no hyphen are taken for; a barcode of Korea begins with 880, as a birth in 1988 does. */
+function readBareRrn(before: string, raw: string): 'sure' | 'doubtful' | null {
+  const d = digitsOnly(raw)
+  const born = ('1256'.includes(d[6]!) ? 1900 : 2000) + Number(d.slice(0, 2))
+  if (born > new Date().getFullYear()) return null
+  if (!d.startsWith('880') || RRN_LABEL_RE.test(before)) return 'sure'
+  let sum = 0
+  for (let i = 0; i < 13; i++) sum += Number(d[i]) * (i % 2 === 0 ? 1 : 3)
+  return sum % 10 === 0 ? 'doubtful' : 'sure'
+}
 
 function isLookalikeContext(text: string, start: number): boolean {
   const before = text.slice(Math.max(0, start - 24), start)
@@ -175,6 +245,23 @@ export function detectKoreanPii(text: string, options: DetectPiiOptions = {}): P
       end: start + m[0].length,
       value: m[0],
       ...(check.hint ? { hint: check.hint } : {}),
+    })
+  }
+
+  for (const m of text.matchAll(BARE_RRN_RE)) {
+    const start = m.index ?? 0
+    if (isLookalikeContext(text, start)) continue
+    const check = isValidKoreanRrn(m[0])
+    if (!check.valid) continue
+    const reading = readBareRrn(text.slice(Math.max(0, start - 24), start), m[0])
+    if (!reading) continue
+    addNonOverlapping(spans, {
+      kind: 'rrn',
+      start,
+      end: start + m[0].length,
+      value: m[0],
+      ...(check.hint ? { hint: check.hint } : {}),
+      ...(reading === 'doubtful' ? { doubtful: true } : {}),
     })
   }
 
@@ -214,27 +301,40 @@ export function detectKoreanPii(text: string, options: DetectPiiOptions = {}): P
       value: m[0],
     })
   }
-  for (const m of text.matchAll(PHONE_RE)) {
-    const start = m.index ?? 0
-    if (isLookalikeContext(text, start)) continue
-    addNonOverlapping(spans, {
-      kind: 'phone',
-      start,
-      end: start + m[0].length,
-      value: m[0],
-    })
+  // the international form first, or only the part after its +82 would be hidden
+  for (const re of [INTERNATIONAL_PHONE_RE, PHONE_RE, MOBILE_RE]) {
+    for (const m of text.matchAll(re)) {
+      const start = m.index ?? 0
+      if (isLookalikeContext(text, start)) continue
+      addNonOverlapping(spans, {
+        kind: 'phone',
+        start,
+        end: start + m[0].length,
+        value: m[0],
+      })
+    }
   }
 
-  // 5. Bank account in financial context
-  for (const m of text.matchAll(ACCOUNT_CONTEXT_RE)) {
+  // 5. Bank account: after its label, then after the name of a bank alone
+  for (const m of text.matchAll(LABELLED_ACCOUNT_RE)) {
     const num = m[1]
-    if (!num) continue
-    const start = (m.index ?? 0) + m[0].lastIndexOf(num)
+    if (!num || DATE_RE.test(num)) continue
+    const end = (m.index ?? 0) + m[0].length
+    addNonOverlapping(spans, { kind: 'account', start: end - num.length, end, value: num })
+  }
+  for (const m of text.matchAll(BANK_NUMBER_RE)) {
+    const [whole, bank, num] = m
+    if (!bank || !num || DATE_RE.test(num)) continue
+    const from = m.index ?? 0
+    const reading = readBankNumber(text.slice(Math.max(0, from - 24), from), bank, num)
+    if (!reading) continue
+    const end = from + whole.length
     addNonOverlapping(spans, {
       kind: 'account',
-      start,
-      end: start + num.length,
+      start: end - num.length,
+      end,
       value: num,
+      ...(reading === 'doubtful' ? { doubtful: true } : {}),
     })
   }
 

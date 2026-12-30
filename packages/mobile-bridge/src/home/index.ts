@@ -11,6 +11,7 @@
 import {
   invokeMobileCommand,
   MobileCommandError,
+  discardMobileSession,
   type MobileClient,
   type MobileDocSession,
 } from '../transport'
@@ -84,6 +85,15 @@ export function listFolders(client: MobileClient): Promise<LinkedFolder[]> {
 /** Opens the system folder picker; rejects with `USER_CANCELLED` when the user backs out. */
 export function linkFolder(client: MobileClient, replaceId?: string): Promise<LinkedFolder> {
   return call(client, 'mobile_home_link_folder', withoutUndefined({ replaceId }))
+}
+
+/** Another name in the app only; the folder on the device keeps its own. */
+export function renameFolder(
+  client: MobileClient,
+  id: string,
+  name: string,
+): Promise<LinkedFolder> {
+  return call(client, 'mobile_home_rename_folder', { id, name })
 }
 
 export function unlinkFolder(client: MobileClient, id: string): Promise<UnlinkFolderResult> {
@@ -284,6 +294,30 @@ export async function takeIncoming(client: MobileClient): Promise<IncomingBatch 
     return res as IncomingBatch
   }
   return null
+}
+
+/** Type of text another app shared without a file (`IeumFilePlugin.kt`, `storage/home/mod.rs`). */
+const SHARED_TEXT_MIME = 'application/x-ieum-shared-text'
+
+export function isSharedText(batch: IncomingBatch): boolean {
+  return batch.entries.length === 1 && batch.entries[0]!.mime === SHARED_TEXT_MIME
+}
+
+/** The shared text of such a batch, to open as a new document. */
+export async function readSharedText(
+  client: MobileClient,
+  batch: IncomingBatch,
+): Promise<{ name: string; bytesBase64: string }> {
+  const entry = batch.entries[0]!
+  const session = await openIncomingEntry(client, batch.id, entry.id)
+  try {
+    return {
+      name: entry.name,
+      bytesBase64: (await client.readFileBytes(session.sessionId)).bytesBase64,
+    }
+  } finally {
+    await discardMobileSession(client, session.sessionId).catch(() => {})
+  }
 }
 
 export function openIncomingEntry(

@@ -35,6 +35,7 @@ import {
   showSaveDialogWithMemory,
   type PrintDialogWindow,
 } from '@genoffice/electron-utils'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import {
   LABEL_SPEC_FILE_NAME,
   ensurePrintLayoutIpc,
@@ -404,6 +405,7 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
       const target = await targetOf(e, 'png', request, options)
       if (!target) return { ok: true, canceled: true }
       await atomicWriteFile(target, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))
+      noteDocumentMade({ path: target, webContentsId: e.sender.id })
       return { ok: true, path: target }
     } catch (err) {
       return { ok: false, error: messageOf(err) }
@@ -417,6 +419,7 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
       const target = await targetOf(e, 'svg', request, options)
       if (!target) return { ok: true, canceled: true }
       await atomicWriteFile(target, Buffer.from(`${XML_DECLARATION}${svg}`, 'utf8'))
+      noteDocumentMade({ path: target, webContentsId: e.sender.id })
       return { ok: true, path: target }
     } catch (err) {
       return { ok: false, error: messageOf(err) }
@@ -449,6 +452,7 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
       const target = await targetOf(e, 'pdf', request, options)
       if (!target) return { ok: true, canceled: true }
       await atomicWriteFile(target, await pageToPdf(html))
+      noteDocumentMade({ path: target, webContentsId: e.sender.id })
       return { ok: true, path: target }
     } catch (err) {
       return { ok: false, error: messageOf(err) }
@@ -466,6 +470,7 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
         const target = await targetOf(e, 'markdown', request, options)
         if (!target) return { ok: true, canceled: true }
         await atomicWriteFile(target, Buffer.from(text, 'utf8'))
+        noteDocumentMade({ path: target, webContentsId: e.sender.id })
         return { ok: true, path: target }
       } catch (err) {
         return { ok: false, error: messageOf(err) }

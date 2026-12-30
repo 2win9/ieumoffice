@@ -19,6 +19,27 @@ import type { PrintWorksheet } from '../src/renderer/print-html'
 import type { PrintVisualSnapshot } from '../src/renderer/print-visuals'
 
 describe('decodeHeaderFooter', () => {
+  it.each([
+    ['&LResearch&', { left: 'Research&' }],
+    ['&C&', { center: '&' }],
+    ['&RRef &q &j', { right: 'Ref &q &j' }],
+  ] as const)('preserves literal characters in %s', (encoded, expected) => {
+    expect(decodeHeaderFooter(encoded)).toEqual(expected)
+  })
+
+  it('keeps unknown-code casing and a terminal ampersand through print rendering', () => {
+    const decoded = decodeHeaderFooter('&LRef &q &')
+    expect(
+      renderHeaderFooterSection(decoded?.left ?? '', {
+        page: 1,
+        total: 1,
+        date: new Date(2026, 0, 1),
+        fileName: 'Book.xlsx',
+        sheetName: 'Sheet1',
+      }),
+    ).toBe('Ref &amp;q &amp;')
+  })
+
   it('splits left/center/right sections and keeps resolvable field codes', () => {
     expect(decodeHeaderFooter('&L&A&CSeite &P von &N')).toEqual({
       left: '&A',
@@ -316,9 +337,21 @@ describe('resolveEffectivePageSetup', () => {
     const setup = resolveEffectivePageSetup({}, null, { printArea: "'S'!$B$4:$A$1" })
     expect(setup.printAreas).toEqual(['A1:B4'])
     const payload = buildSheetPrintPayload(fakeWorksheet(), setup, 'Book.pdf', 'S1')
-    expect(payload.html).toContain('<table>')
+    expect(payload.html).toContain('<table ')
     expect(payload.html).toContain('A1')
     expect(payload.html).toContain('B3')
+  })
+
+  it('gives each page table the colgroup-sum width (fixed layout needs a non-auto width)', () => {
+    const worksheet: PrintWorksheet = {
+      ...fakeWorksheet(),
+      getLastColumn: () => 2,
+      // 20px / 5px / 60px, like a narrow coloured column between text columns
+      getColumnWidth: (column: number) => [20, 5, 60][column] ?? 100,
+    }
+    const payload = buildSheetPrintPayload(worksheet, payloadSetup({}), 'Book.pdf', 'S1')
+    // 0.75pt per px: 15 + 3.75 + 45
+    expect(payload.html).toContain('<table style="width:63.75pt">')
   })
 
   it('drops title rows stretched past the cap by inserts between them', () => {
@@ -328,7 +361,7 @@ describe('resolveEffectivePageSetup', () => {
     expect(setup.printTitles).toBeNull()
     // the export payload still builds instead of throwing on the span
     const payload = buildSheetPrintPayload(fakeWorksheet(), setup, 'Book.pdf', 'S1')
-    expect(payload.html).toContain('<table>')
+    expect(payload.html).toContain('<table ')
   })
 })
 
@@ -853,7 +886,7 @@ describe('layoutSheetPrint', () => {
       getColumnWidth: () => Infinity,
     }
     const payload = buildSheetPrintPayload(hostile, payloadSetup({}), 'Book.pdf', 'S1')
-    expect(payload.html).toContain('<table>')
+    expect(payload.html).toContain('<table ')
     expect(payload.html).not.toContain('NaN')
     expect(payload.html).not.toContain('Infinity')
     expect(payload.margins).toEqual({ top: 0, bottom: 0, left: 0, right: 0 })

@@ -10,7 +10,8 @@ Edytor PDF ma pięć kart na wstążce: **Narzędzia główne / Adnotacje / Edyc
 - Przesuwanie widoku: włącz **Narzędzie Rączka** (karty Narzędzia główne i Widok) i przeciągaj, aby przesuwać stronę w każdą stronę. Gdy jest włączone, przeciąganie nie zaznacza tekstu, a zwykłe kliknięcie nadal otwiera łącze. Przeciąganie z wciśniętym środkowym przyciskiem (kółkiem) przesuwa widok bez narzędzia. Esc lub wybór innego narzędzia je wyłącza. Gdy żaden tekst nie jest zaznaczony, H je włącza i wyłącza. Jedno kliknięcie środkowym przyciskiem uruchamia automatyczne przewijanie.
 - Obracanie: dla jednej strony lub wszystkich z menu Strony; obroty są zapisywane w pliku przy zapisie.
 - Wyszukiwanie: ctrl+F na pełnym tekście z podświetleniem wszystkich trafień.
-- Zaszyfrowane pliki PDF: otwiera je monit o haśle (we własnym małym oknie); hasło jest używane tylko w tej sesji. Taki dokument można edytować i zapisywać; zapis zachowuje hasło. **Adnotacje → Chroń** ustawia, zmienia lub usuwa hasło oraz to, co wolno czytelnikom.
+- Zamiana: kliknij strzałkę po lewej stronie paska wyszukiwania lub naciśnij ctrl+H, aby otworzyć wiersz zamiany. **Zamień** zmienia bieżące wystąpienie, a **Zamień wszystko** cały dokument; wystarczy jedno cofnięcie. Jeśli nowy tekst ma inną długość, reszta wiersza się przesuwa, ale nic nie przechodzi do następnego wiersza. Wynik podaje strony, na których wiersz może wyjść poza obszar tekstu lub zasłonić sąsiedni tekst. Słowa na zeskanowanych obrazach nie są zamieniane.
+- Zaszyfrowane pliki PDF: otwiera je monit o haśle (we własnym małym oknie); hasło jest używane tylko w tej sesji. Taki dokument można edytować i zapisywać; zapis zachowuje hasło. PDF przetłumaczony poleceniem **Tłumaczenie dokumentu** zachowuje to samo hasło i ograniczenia; pliki Markdown i EPUB nie mają hasła. **Adnotacje → Chroń** ustawia, zmienia lub usuwa hasło oraz to, co wolno czytelnikom.
 - Na karcie **Widok** wybierz **Prezentuj** lub naciśnij F5, aby rozpocząć od pierwszej strony na pełnym ekranie. Ctrl+F5 rozpoczyna od bieżącej strony. Klawisze Page Up i Page Down przechodzą do poprzedniej i następnej strony. Naciśnij Esc, aby zakończyć.
 
 ## Zaznaczanie tekstu i oznaczanie (Adnotacje)
@@ -47,6 +48,16 @@ Narzędzia do rysowania: **tusz, prostokąt, elipsa, linia, strzałka, notatka**
 
   Pomyliłeś się? Przycisk wyczyszczenia oznaczeń kasuje bieżące oznaczenia, więc możesz narysować od nowa.
 
+## Pióro i pismo odręczne (Adnotacje)
+
+Karta Adnotacje ma cztery narzędzia do pisania odręcznego: **Pióro ▾**, **Zakreślacz odręczny**, **Pole tekstowe adnotacji** i **Gumka**. Wybrane pióro i ustawienia zostają zapamiętane na tym komputerze, a to, co napiszesz, trafia do pliku przy zapisie.
+
+- **Pióro**: w ▾ wybierz **Pióro wieczne** lub **Długopis**, grubość i kolor. Pióro wieczne zmienia grubość zależnie od nacisku na tablecie graficznym; długopis pisze zawsze tą samą grubością.
+- **Zakreślacz odręczny**: rysuje odręcznie półprzezroczystą linię, niezależnie od tekstu. Zatrzymaj się na końcu, a linia stanie się prosta. Kolor i grubość wybierasz prawym przyciskiem myszy.
+- **Pole tekstowe adnotacji**: kliknij stronę, aby wstawić pole, i pisz. Można wybrać czcionkę, rozmiar, kolor tekstu i pogrubienie. Przeciągnij pole, aby je przesunąć, przeciągnij prawą krawędź, aby zmienić szerokość, i kliknij dwukrotnie, aby poprawić tekst. Inne aplikacje PDF pokazują je jako adnotację, a tekst dokumentu się nie zmienia. To inne narzędzie niż **Dodaj tekst**, które wstawia tekst do dokumentu. Pole z odpowiedziami można tylko przesunąć lub usunąć. Jeśli inna aplikacja zmieni pole i narysuje je od nowa własną czcionką, polskie znaki, takie jak ą czy ł, oraz pisma niełacińskie mogą wyświetlać się błędnie.
+- **Gumka**: usuwa w całości dotknięte linie, także pismo, kształty i zakreślenia już zapisane w pliku. Nigdy nie usuwa podpisów i pomija zakreślenia z notatką; kliknij je, aby je usunąć.
+- Gdy zetrzesz tylko część linii pisma z innej aplikacji, reszta zostanie narysowana na nowo w sposób tej aplikacji i może wyglądać trochę inaczej.
+
 ## Przypięte notatki i wątki komentarzy
 
 - **Narzędzie notatki** umieszcza pinezkę i otwiera kartę przy marginesie na tekst (imię autora można ustawić); po potwierdzeniu zapisuje się jako standardowa adnotacja tekstowa PDF.
@@ -66,7 +77,7 @@ Narzędzia do rysowania: **tusz, prostokąt, elipsa, linia, strzałka, notatka**
 - **Podpis obrazkowy**: umieść obraz jako podpis.
 - Zapisane podpisy można wykorzystywać ponownie.
 - **Podpis certyfikatem** (karta Adnotacje): podpisz certyfikatem z magazynu systemowego lub z pliku .p12/.pfx; opcjonalnie pokaż podpis na stronie i opcjonalnie certyfikuj dokument przed późniejszymi zmianami.
-- Podpisanie zawsze zapisuje **nowy plik** (aktualizacja przyrostowa — wcześniejsze podpisy zostają ważne) i otwiera podpisaną kopię na miejscu. Zapisz najpierw: podpis obejmuje plik taki, jaki leży na dysku.
+- Podpisanie zawsze zapisuje **nowy plik** (aktualizacja przyrostowa — wcześniejsze podpisy zostają ważne) i otwiera podpisaną kopię na miejscu. Zapisz najpierw: podpis obejmuje plik taki, jaki leży na dysku. Zmiana podpisanego pliku PDF i zapisanie go unieważnia podpis. Wcześniej pojawia się pytanie, a autozapis nie rusza tego pliku. Aby zachować podpisany plik, użyj **Zapisz jako**.
 - Baner nad dokumentem wylicza istniejące podpisy; **Pokaż podpisy** prezentuje ważność, zakres i łańcuch certyfikatów każdego. Odwołania (CRL/OCSP) nie są sprawdzane.
 
 ## Operacje na stronach (Strony)

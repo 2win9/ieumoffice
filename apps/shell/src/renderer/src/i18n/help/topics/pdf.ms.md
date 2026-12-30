@@ -10,7 +10,8 @@ Editor PDF mempunyai lima tab pada reben: **Laman Utama / Anotasi / Edit / Halam
 - Mengalihkan paparan: hidupkan **Alat Tangan** (tab Laman Utama dan Pandangan) dan seret untuk mengalihkan halaman ke semua arah. Semasa ia hidup, menyeret tidak memilih teks dan klik biasa masih membuka pautan. Menyeret sambil menekan butang tengah (roda) mengalihkan paparan tanpa alat ini. Esc atau memilih alat lain mematikannya. Apabila tiada teks dipilih, tekan H untuk menghidupkan atau mematikannya. Satu klik butang tengah memulakan tatal automatik.
 - Putaran: setiap halaman atau kesemua halaman melalui menu Halaman, dan putaran itu ditulis semula semasa menyimpan.
 - Carian: ctrl+F untuk mencari teks penuh, dengan semua hasil ditanda.
-- PDF yang disulitkan: prompts pertanyaan kata laluan dalam tetingkap kecil tersendiri, dan kata laluan itu hanya digunakan untuk sesi ini. Dokumen seperti ini boleh disunting dan disimpan; apabila disimpan, kata laluannya kekal. **Anotasi → Lindung** menetapkan, menukar atau membuang kata laluan dan perkara yang dibenarkan kepada pembaca.
+- Ganti: klik anak panah di sebelah kiri bar carian, atau tekan ctrl+H, untuk membuka baris penggantian. **Ganti** menukar padanan semasa dan **Ganti Semua** menukar seluruh dokumen; satu kali buat asal sudah memadai untuk mengembalikannya. Jika panjang teks baharu berbeza, baki baris itu turut beralih, tetapi tiada apa-apa berpindah ke baris seterusnya. Hasilnya menyatakan halaman yang barisnya mungkin melepasi kawasan teks atau menindih teks di sebelah. Perkataan dalam imej imbasan tidak diganti.
+- PDF yang disulitkan: prompts pertanyaan kata laluan dalam tetingkap kecil tersendiri, dan kata laluan itu hanya digunakan untuk sesi ini. Dokumen seperti ini boleh disunting dan disimpan; apabila disimpan, kata laluannya kekal. PDF yang diterjemah dengan **Terjemah dokumen** mengekalkan kata laluan dan sekatan yang sama; fail Markdown dan EPUB tiada kata laluan. **Anotasi → Lindung** menetapkan, menukar atau membuang kata laluan dan perkara yang dibenarkan kepada pembaca.
 - Pada tab **Pandangan**, pilih **Bentang** atau tekan F5 untuk bermula dari halaman pertama dalam skrin penuh. Ctrl+F5 bermula dari halaman semasa. Tekan Page Up atau Page Down untuk ke halaman sebelumnya atau seterusnya. Tekan Esc untuk keluar.
 
 ## Memilih teks dan menanda (Anotasi)
@@ -49,6 +50,16 @@ Alat lukis yang disediakan: **dakwat, segi empat, elips, garis lurus, anak panah
 
   Jika silap, tekan butang kosongkan tanda untuk menghapuskan tanda semasa dan melukis semula.
 
+## Pen dan tulisan tangan (Anotasi)
+
+Tab Anotasi ada empat alat untuk menulis dengan tangan: **Pen ▾**, **Penyerlah tangan**, **Kotak teks anotasi** dan **Pemadam**. Pen dan tetapan yang dipilih diingat pada PC ini, dan apa yang anda tulis masuk ke dalam fail semasa disimpan.
+
+- **Pen**: dalam ▾ pilih **Pen dakwat** atau **Pen mata bulat**, ketebalan dan warna. Pen dakwat berubah tebal mengikut tekanan pada tablet pen; pen mata bulat sentiasa menulis dengan ketebalan yang sama.
+- **Penyerlah tangan**: melukis garisan lut sinar dengan tangan, tidak terikat pada teks. Berhenti seketika di hujung untuk menjadikannya lurus. Klik kanan untuk memilih warna dan ketebalan.
+- **Kotak teks anotasi**: klik halaman untuk meletakkan kotak, kemudian taip. Anda boleh memilih fon, saiz, warna teks dan tebal. Seret kotak untuk mengalihkannya, seret tepi kanannya untuk menukar lebar, dan dwiklik untuk menyunting teks. Apl PDF lain memaparkannya sebagai anotasi, dan teks dokumen tidak berubah. Ini alat yang berbeza daripada **Tambah teks**, yang meletakkan teks ke dalam dokumen. Kotak yang ada balasan hanya boleh dialihkan atau dipadam. Jika apl lain mengubah kotak dan melukisnya semula dengan fonnya sendiri, teks tulisan bukan Latin seperti Korea atau Cina mungkin kelihatan rosak.
+- **Pemadam**: memadam keseluruhan lakaran yang disentuhnya, termasuk tulisan, bentuk dan serlahan yang sudah disimpan dalam fail. Ia tidak pernah memadam tandatangan, dan serlahan yang ada nota dilangkau; klik serlahan itu untuk memadamnya.
+- Jika anda memadam hanya sebahagian lakaran daripada tulisan yang dibuat dalam apl lain, bakinya dilukis semula mengikut cara apl ini dan mungkin kelihatan sedikit berbeza.
+
 ## Nota melekat dan utas komen
 
 - **Alat nota** menetapkan pin dan membuka kad pada margin untuk teks tersebut, dengan nama pengarang yang boleh dikonfigurasikan. Setelah disahkan, ia disimpan sebagai anotasi teks PDF biasa.
@@ -68,7 +79,7 @@ Alat lukis yang disediakan: **dakwat, segi empat, elips, garis lurus, anak panah
 - **Tandatangan imej**: letakkan gambar sebagai tanda tangan.
 - Tandatangan yang telah disimpan boleh digunakan semula.
 - **Tandatangan sertifikat** (tab Anotasi): tandatangani dengan sertifikat daripada storan sistem atau fail .p12/.pfx; pilihan tunjukkan tandatangan pada halaman, dan pilihan bersertifikatkan dokumen daripada perubahan kemudian.
-- Menandatangani sentiasa menulis **fail baharu** (kemas kini bertambah — tandatangan terdahulu kekal sah) dan membuka salinan bertandatangan di tempatnya. Simpan dahulu: tandatangan meliputi fail seperti tersimpan pada cakera.
+- Menandatangani sentiasa menulis **fail baharu** (kemas kini bertambah — tandatangan terdahulu kekal sah) dan membuka salinan bertandatangan di tempatnya. Simpan dahulu: tandatangan meliputi fail seperti tersimpan pada cakera. Mengubah PDF yang ditandatangani lalu menyimpannya menjadikan tandatangannya tidak sah. Anda ditanya sebelum itu berlaku, dan simpanan automatik tidak menyentuh fail itu. Gunakan **Simpan Sebagai** untuk mengekalkan fail yang ditandatangani.
 - Sepanduk di atas dokumen menyenaraikan tandatangan sedia ada; **Lihat tandatangan** menunjukkan kesahihan, liputan dan rantaian sertifikat setiap satu. Pembatalan (CRL/OCSP) tidak disemak.
 
 ## Operasi halaman (Halaman)

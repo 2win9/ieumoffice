@@ -202,6 +202,44 @@ describe('the read side of the phone desktop API', () => {
     ])
   })
 
+  it('takes boolean results, which the engine marks as such (issue #1009)', async () => {
+    const { api } = apiWithSession(() => ({
+      ok: true,
+      result: {
+        cells: [
+          {
+            sheet: '대장',
+            row: 0,
+            column: 1,
+            formatted: 'TRUE',
+            boolean: true,
+            isError: false,
+            isFormula: true,
+          },
+          { sheet: '대장', row: 1, column: 1, formatted: '3', number: 3, isFormula: true },
+        ],
+      },
+    }))
+    const result = await api.recalcWorkbook({
+      sessionId: SESSION_ID,
+      edits: [],
+      reads: [
+        { sheetId: 'sheet-1', range: { startRow: 0, endRow: 1, startColumn: 1, endColumn: 1 } },
+      ],
+    })
+    expect(result.cells).toEqual([
+      {
+        sheetId: 'sheet-1',
+        row: 0,
+        column: 1,
+        formatted: 'TRUE',
+        boolean: true,
+        isFormula: true,
+      },
+      { sheetId: 'sheet-1', row: 1, column: 1, formatted: '3', number: 3, isFormula: true },
+    ])
+  })
+
   it('closeWorkbook closes the engine session, deletes the working copy and forgets the session', async () => {
     const { api, sent, engineRequests } = apiWithSession(() => ({ ok: true, result: {} }))
     await api.closeWorkbook(SESSION_ID)
@@ -305,6 +343,56 @@ describe('opening a workbook on the phone', () => {
       command: 'mobile_sheets_temp_delete',
       args: { path: '/work/a.xlsx' },
     })
+  })
+
+  it('does not seed a blank workbook when an existing .xlsx copies as 0 bytes', async () => {
+    const files = { mobile_sheets_copy_session_to_temp: { path: '/work/empty.xlsx', size: 0 } }
+    const { client, sent } = fakeClient(
+      () => ({ ok: false, error: { code: 'workbook_error', message: 'invalid Zip archive' } }),
+      files,
+    )
+    await expect(
+      openMobileWorkbook(client, new MobileWorkbookSessions(), {
+        session: { ...session('xlsx'), uriHint: 'empty.xlsx' },
+        isUntitled: false,
+        locale: 'ko',
+      }),
+    ).rejects.toThrow('invalid Zip archive')
+    expect(sent.some((call) => call.command === 'mobile_sheets_temp_write_bytes')).toBe(false)
+    expect(sent.at(-1)).toEqual({
+      command: 'mobile_sheets_temp_delete',
+      args: { path: '/work/empty.xlsx' },
+    })
+  })
+
+  it('seeds a blank workbook when a brand-new untitled .xlsx has 0 bytes', async () => {
+    const files = { mobile_sheets_copy_session_to_temp: { path: '/work/new.xlsx', size: 0 } }
+    const { client, sent } = fakeClient(
+      () => ({ ok: true, result: { ...openResult, sheets: [sheetMeta()] } }),
+      files,
+    )
+    const file = await openMobileWorkbook(client, new MobileWorkbookSessions(), {
+      session: session('xlsx'),
+      isUntitled: true,
+      locale: 'ko',
+    })
+    expect(sent.some((call) => call.command === 'mobile_sheets_temp_write_bytes')).toBe(true)
+    expect(file.fileBytes).toBeGreaterThan(0)
+  })
+
+  it('opens a workbook whose name uses macOS NFD Hangul decomposition', async () => {
+    const nfdName = '매출보고서.xlsx'.normalize('NFD')
+    const files = { mobile_sheets_copy_session_to_temp: { path: '/work/nfd.xlsx', size: 1024 } }
+    const { client } = fakeClient(
+      () => ({ ok: true, result: { ...openResult, sheets: [sheetMeta()] } }),
+      files,
+    )
+    const file = await openMobileWorkbook(client, new MobileWorkbookSessions(), {
+      session: { ...session('xlsx'), name: nfdName, uriHint: nfdName },
+      isUntitled: false,
+      locale: 'ko',
+    })
+    expect(file.name).toBe(nfdName)
   })
 })
 

@@ -334,6 +334,7 @@ describe('setPdfPageSize', () => {
         [595, 842],
         [612, 792],
         [420, 595],
+        [516, 729],
         [842, 1191],
         [612, 1008],
       ] as const) {
@@ -408,7 +409,7 @@ describe('mirrorPageEngine', () => {
     const loadPdfium = vi.fn(async () => {
       throw new Error('not asked for')
     })
-    const engine = mirrorPageEngine(loadPdfium)
+    const engine = mirrorPageEngine(loadPdfium, loadPdfium)
     const a = await plainPages(2)
     const b = await plainPages(3, 200)
     const merged = await engine.mergePdfBytes(a, [b])

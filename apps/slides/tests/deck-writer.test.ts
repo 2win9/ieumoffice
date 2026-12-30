@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
 import { DECK_WRITER_TOOLS, specText } from '../src/renderer/ai/deck-writer'
-import { STYLE_SKILL_STRUCTURE } from '../src/renderer/ai/style-skill-prompt'
+import { STYLE_SKILL_STRUCTURE } from '@genoffice/pipelines/slides/writer-prompt'
 
 const blank = { widthPx: 1280, heightPx: 720, nodes: [] } as unknown as RenderSlide
 const page = (title: string, text = title) => ({
@@ -162,5 +162,19 @@ describe('design_deck and write_slides', () => {
 
   it('count figures in the text only, not in coordinates', () => {
     expect(specText(page('A', 'hello').spec)).toBe('hello')
+    // a table cell may be a bare string, and a withheld span in it must be seen too
+    expect(
+      specText({
+        elements: [
+          {
+            type: 'table',
+            rows: [
+              ['Item', { text: 'After' }],
+              ['{{이름}}', '3'],
+            ],
+          },
+        ],
+      }),
+    ).toBe('Item\nAfter\n{{이름}}\n3')
   })
 })

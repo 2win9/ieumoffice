@@ -22,6 +22,7 @@ export const he = {
   aiFactCheckPrompt:
     'בדוק את העובדות במצגת זו: אמת מספרים, תאריכים, שמות וטענות, ואז הצבע על שגיאות ותקן אותן',
   aiImageBtn: 'תמונת AI',
+  aiTools: 'כלי AI',
   aiImagePrompt: 'צור תמונה שמתאימה לתוכן השקופית הזו והוסף אותה במקום מתאים בשקופית',
   aiBeautifyBtn: 'עיצוב AI',
   aiBeautifyPrompt: 'עצב את השקופית הזו: שפר את הפריסה, הצבעים והטיפוגרפיה כדי שתיראה מקצועית יותר',
@@ -71,6 +72,11 @@ export const he = {
   aiQueueHint: 'סמן מה לשנות בכל שקופית ושלח הכול בבת אחת.',
   aiQueueSend: 'שליחת עריכות ({count})',
   aiQueueDiscard: 'בטל',
+  aiSampleTitle: 'להשתמש במספרים לדוגמה בתרשים?',
+  aiSampleBody:
+    'ה-AI רוצה לשים בשקופיות {n} תרשימים או דיאגרמות עם מספרים לדוגמה מומצאים במקום נתונים אמיתיים. בכל אחד יצוין שהנתונים הם לדוגמה.',
+  aiSampleAllow: 'להשתמש בדוגמה',
+  aiSampleDecline: 'לא להוסיף',
   aiQueueDiscardConfirm: 'לבטל את כל העריכות בתור ({count})?',
   aiQueueRowEdit: 'ערוך',
   aiQueuePending: 'עריכות שלא נשלחו: {count}',
@@ -243,6 +249,10 @@ export const he = {
   aiTplPreviewAlt: 'תצוגה מקדימה של השער: {name}',
   aiTplAppliesToNew:
     'השקופיות הקיימות נשארות כמו שהן. התבנית הזו תחול על שקופיות שה-AI ייצור מעכשיו.',
+  aiTplAppliesOnGenerate: 'התבנית נבחרה. הזן נושא למטה וה-AI ייצור שקופיות בסגנון זה.',
+  aiTplApplyToExisting: 'החל על השקופיות הנוכחיות',
+  aiTplApplyExistingPrompt:
+    'החל את התבנית שנבחרה על כל השקופיות הקיימות תוך שמירה על כל הטקסט והנתונים הקיימים.',
   aiTplFontsNotice:
     'גופני התבנית כלולים באפליקציה הזו. תוכנות אחרות, כמו PowerPoint, עשויות להציג גופן אחר.',
   aiTplOpenFonts: 'פתיחת תיקיית הגופנים',
@@ -251,6 +261,8 @@ export const he = {
   aiTplFontsTwo: 'גופנים: כותרות {title}, טקסט {body}',
   aiTplFontsTemplate: 'גופנים: של התבנית שנבחרה',
   aiTplFontsChange: 'שינוי',
+  aiTplDesc_research_talk:
+    'רקע לבן, קו כחול כהה מתחת לכותרת, ורק מילות המפתח מודגשות בכחול. מתאים להצגת מחקר.',
   aiTplDesc_coral: 'קרם וורוד-כתום על רקע כמעט שחור, עם כותרות ענקיות וצרות.',
   aiTplDesc_blue_professional: 'רקע בצבע קרם עם נגיעות של כחול קובלט עז. נקי, מודרני וענייני.',
   aiTplDesc_monochrome: 'רקע בצבע שנהב, טקסט שחור בלבד וכותרות בגופן סריפי. בלי צבע בכלל.',

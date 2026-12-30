@@ -19,6 +19,7 @@ import {
   skillTemplateText,
   templateDocumentOf,
   useAiSidebarEnabled,
+  useAlignMarks,
   useSplitPaneFocusPing,
   useSplitPaneRole,
   LiveSplit,
@@ -57,6 +58,7 @@ import { renameAction } from '../shared/rename-mode'
 import { readSourceText, writeSourceText, type SourceTextFormat } from '../shared/source-text'
 import { startRecoveryCopies } from './recovery-copy'
 import { PlainTextEditor, type PlainTextEditorHandle } from './source/PlainTextEditor'
+import { showAlignMarks } from './editor/alignMarks'
 import { buildExtensions } from './editor/extensions'
 import { tiptapFindTarget } from './editor/findTarget'
 import { collectOutline, type OutlineItem } from './editor/outline'
@@ -72,7 +74,7 @@ import { applyEditorFont, rememberEditorFont, storedEditorFont } from './editor-
 import { ImageHostDialog } from './components/ImageHostDialog'
 import { RedactMenu } from './components/RedactMenu'
 import { OutlinePane } from './components/OutlinePane'
-import { SourcePane } from './components/SourcePane'
+import { SourcePane, type SourcePaneHandle } from './components/SourcePane'
 import { SlashMenu, type SlashMenuHandle } from './components/SlashMenu'
 import { WikiSuggestMenu, type WikiSuggestMenuHandle } from './components/WikiSuggestMenu'
 import { BacklinksPane } from './components/BacklinksPane'
@@ -90,15 +92,22 @@ import { EDIT_QUEUE_MAX, selectionForAnchor, type EditQueueItem } from './ai/edi
 import { addQueueAnchor, clearQueueAnchors, removeQueueAnchors } from './editor/aiQueueAnchors'
 import { DOCX_MAX_IMAGE_PX, exportDocxBytes } from './export/docxExport'
 import { decodeImageDataUrl, toDocxImage } from './export/exportImage'
-import { buildPrintHtml } from './export/printHtml'
+import { buildPrintHtml, buildPrintHtmlWithCursor } from './export/printHtml'
 import { PrintPreviewDialog, type PrintPreviewContent } from './print/PrintPreviewDialog'
 import { selectionPrintRoot, sourcePrintRoot } from './print/print-content'
+import {
+  cursorTargetFromBlockIndex,
+  cursorTargetFromProseMirror,
+  topLevelBlockIndexFromSource,
+  type PrintCursorTarget,
+} from './print/print-cursor-page'
 import { diagramSvgToPng, renderDiagram } from './editor/diagrams'
 import type { DiagramLanguage } from './editor/diagrams'
 import type { ExportFormat, SaveMode } from '../shared/ipc'
 import { uiOp } from './editor/ops'
 import { hasRedactionIn } from './editor/Redaction'
 import { appendMarkdownAtEnd, joinNoteAppends } from './note-append'
+import { serializeCurrentDocument } from './current-file-text'
 
 type LoadStatus = 'loading' | 'ready' | 'error'
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -200,6 +209,7 @@ export default function App() {
   /** F5: the document alone in fullscreen (presentation) */
   const [presenting, setPresenting] = useState(false)
   const preSourceViewRef = useRef(false)
+  const textModeRef = useRef<TextMode>('markdown')
   const sourceRef = useRef<PlainTextEditorHandle | null>(null)
   const sourceTextRef = useRef('')
   const sourceFormatRef = useRef<SourceTextFormat>({ bom: false, eol: '\n', trailingNewline: true })
@@ -251,6 +261,7 @@ export default function App() {
   const [graphOpen, setGraphOpen] = useState(false)
   const [sourceViewOpen, setSourceViewOpen] = useState(false)
   const [sourceText, setSourceText] = useState('')
+  const sourcePaneRef = useRef<SourcePaneHandle | null>(null)
   const sourceViewOpenRef = useRef(false)
   const pendingSourceRef = useRef<string | null>(null)
   const sourceApplyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -323,10 +334,10 @@ export default function App() {
   // file is loaded or saved, and whenever the pairing could not be established
   const sourceMapRef = useRef<SourceMap | null>(null)
   /** the body a save writes: unchanged blocks verbatim from disk, edited runs re-serialized */
-  const bodyMarkdown = (current: Editor): string => {
+  const bodyMarkdown = useCallback((current: Editor): string => {
     const map = sourceMapRef.current
     return map ? spliceMarkdown(current, current.state.doc, map) : current.getMarkdown()
-  }
+  }, [])
   const filePathRef = useRef<string | null>(null)
   const slashMenuRef = useRef<SlashMenuHandle>(null)
   const wikiSuggestMenuRef = useRef<WikiSuggestMenuHandle>(null)
@@ -373,7 +384,7 @@ export default function App() {
     if (typeof window.markdownApi.takeWikiFragment !== 'function') return
     void window.markdownApi.takeWikiFragment(path).then((fragment) => {
       if (!fragment || filePathRef.current !== path) return
-      const pos = wikiFragmentPosition(current.state.doc, fragment)
+      const pos = wikiFragmentPosition(current.state.doc, fragment, current.markdown)
       if (pos === null) return
       const selection = TextSelection.near(current.state.doc.resolve(pos))
       current.view.dispatch(current.state.tr.setSelection(selection).scrollIntoView())
@@ -490,6 +501,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('mdapp.showOutline', outlineOpen ? '1' : '0')
   }, [outlineOpen])
+  useAlignMarks(status === 'ready' ? textMode : null, (marks) => {
+    if (sourceMode) sourceRef.current?.showAlignMarks(marks)
+    else if (editor) showAlignMarks(editor, marks)
+  })
   const tiptapTarget = useMemo(() => (editor ? tiptapFindTarget(editor) : null), [editor])
   // source mode searches the buffer the user is actually looking at
   const findTarget = sourceMode ? (sourceRef.current?.findTarget() ?? null) : tiptapTarget
@@ -509,6 +524,7 @@ export default function App() {
   const loadFromPath = useCallback(
     (path: string | null, raw: string, modePath: string | null = path) => {
       const mode = textModeForPath(modePath)
+      textModeRef.current = mode
       setTextMode(mode)
       if (sourceApplyTimerRef.current) clearTimeout(sourceApplyTimerRef.current)
       sourceApplyTimerRef.current = null
@@ -661,27 +677,6 @@ export default function App() {
     }
   }, [])
 
-  /** The exact text a save would write right now; null before the document is ready. */
-  const currentFileText = useCallback((): string | null => {
-    const current = editorRef.current
-    if (!current || statusRef.current !== 'ready') return null
-    return serializeMarkdown(
-      envelopeRef.current,
-      current.state.doc,
-      () => bodyMarkdown(current),
-      originalSourceRef.current,
-    )
-  }, [])
-
-  const openSource = useCallback(() => {
-    const text = currentFileText()
-    if (text === null) return
-    setSourceText(text)
-    // the Find panel drives a selection in the canvas the user can no longer see
-    setShowFind(false)
-    setSourceViewOpen(true)
-  }, [currentFileText])
-
   /** Push the pane's pending text into the editor now (the keystroke path is debounced). */
   const flushSource = useCallback(() => {
     if (sourceApplyTimerRef.current) clearTimeout(sourceApplyTimerRef.current)
@@ -701,6 +696,33 @@ export default function App() {
     // user closed on purpose closed
     if (inner && !hadFrontmatter) setFmOpen(true)
   }, [])
+
+  /** The exact text a save would write right now; null before the document is ready. */
+  const currentFileText = useCallback(
+    (options?: { flushSource?: boolean }): string | null =>
+      serializeCurrentDocument({
+        status: statusRef.current,
+        textMode: textModeRef.current,
+        sourceText: sourceTextRef.current,
+        sourceFormat: sourceFormatRef.current,
+        editor: editorRef.current,
+        getEnvelope: () => envelopeRef.current,
+        bodyMarkdown,
+        getOriginalSource: () => originalSourceRef.current,
+        flushPendingSource: options?.flushSource ? flushSource : undefined,
+      }),
+    [bodyMarkdown, flushSource],
+  )
+
+  const openSource = useCallback(() => {
+    if (isSourceMode(textModeRef.current)) return
+    const text = currentFileText()
+    if (text === null) return
+    setSourceText(text)
+    // the Find panel drives a selection in the canvas the user can no longer see
+    setShowFind(false)
+    setSourceViewOpen(true)
+  }, [currentFileText])
 
   const closeSource = useCallback(() => {
     flushSource()
@@ -879,7 +901,7 @@ export default function App() {
   /** Serialize and write to disk; false when canceled/failed (caller keeps the tab open) */
   const doSave = useCallback(
     async (mode: SaveMode, suggestedName?: string, auto = false): Promise<boolean> => {
-      if (sourceMode) return doSaveSource(mode, auto)
+      if (isSourceMode(textModeRef.current)) return doSaveSource(mode, auto)
       flushSource()
       const current = editorRef.current
       if (!current || statusRef.current !== 'ready' || savingRef.current) return false
@@ -997,7 +1019,7 @@ export default function App() {
         savingRef.current = false
       }
     },
-    [flushSource, sourceMode, doSaveSource],
+    [bodyMarkdown, flushSource, doSaveSource],
   )
 
   /**
@@ -1160,25 +1182,52 @@ export default function App() {
   const buildMarkdownPrintSnapshot = useCallback(() => {
     const current = editorRef.current
     if (!current || statusRef.current !== 'ready') return null
+    if (!sourceMode && sourceViewOpenRef.current) flushSource()
     const title =
       (filePathRef.current
         ? filePathRef.current.replace(/^.*[/\\]/, '').replace(/\.(md|markdown|txt|json)$/i, '')
         : deriveAutoFileName(current)) || 'Untitled'
     let printRoot: HTMLElement = current.view.dom
     let selectionRoot: HTMLElement | null
+    let cursorTarget: PrintCursorTarget | null
     if (sourceMode) {
       printRoot = sourcePrintRoot(sourceTextRef.current)
       const picked = sourceRef.current?.selectedText() ?? ''
       selectionRoot = picked ? sourcePrintRoot(picked) : null
+      const offset = sourceRef.current?.cursorOffset() ?? null
+      cursorTarget = offset !== null ? { kind: 'source-offset', offset } : null
     } else {
       selectionRoot = selectionPrintRoot(current.view)
+      if (sourceViewOpenRef.current) {
+        const info = sourcePaneRef.current?.cursorInfo()
+        let blockIndex: number | null = null
+        if (info) {
+          const parsed = parseDocText(info.text)
+          const body = stripLegacyFencedDivs(parsed.body)
+          const map = buildSourceMap(current, current.state.doc, body) ?? sourceMapRef.current
+          blockIndex = topLevelBlockIndexFromSource(
+            info.text,
+            info.offset,
+            parsed.frontmatter.length,
+            map,
+          )
+        }
+        cursorTarget =
+          cursorTargetFromBlockIndex(current.view.dom, blockIndex) ??
+          cursorTargetFromProseMirror(current.view)
+      } else {
+        cursorTarget = cursorTargetFromProseMirror(current.view)
+      }
     }
+    const marked = cursorTarget ? buildPrintHtmlWithCursor(printRoot, title, cursorTarget) : null
     return {
       html: buildPrintHtml(printRoot, title),
+      previewHtml: marked?.html ?? null,
+      cursorMarkerId: marked?.markerId ?? null,
       selectionHtml: selectionRoot ? buildPrintHtml(selectionRoot, title) : null,
       title,
     }
-  }, [sourceMode])
+  }, [flushSource, sourceMode])
 
   const printDoc = useCallback(
     (initialDestination?: string) => {
@@ -1266,15 +1315,9 @@ export default function App() {
     // editor is still loading keeps the main process retrying its request
     // instead of failing on a document that is merely not ready yet.
     const offReadText = window.markdownApi.onReadTextRequest(() => {
-      const current = editorRef.current
-      if (!current || statusRef.current !== 'ready') return
       try {
-        const text = serializeMarkdown(
-          envelopeRef.current,
-          current.state.doc,
-          () => bodyMarkdown(current),
-          originalSourceRef.current,
-        )
+        const text = currentFileText({ flushSource: true })
+        if (text === null) return
         window.markdownApi.sendReadTextResult({ text })
       } catch (err) {
         window.markdownApi.sendReadTextResult({
@@ -1370,7 +1413,18 @@ export default function App() {
       offRenamed()
       window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [doSave, printDoc, zoomIn, zoomOut, openFind, toggleSource, loadFromPath, sourceMode, t])
+  }, [
+    currentFileText,
+    doSave,
+    printDoc,
+    zoomIn,
+    zoomOut,
+    openFind,
+    toggleSource,
+    loadFromPath,
+    sourceMode,
+    t,
+  ])
 
   // Cmd/Ctrl+wheel over the document canvas: five percentage points per notch
   // whatever the OS scroll setting; a trackpad pinch (ctrl+wheel in Chromium)
@@ -1748,6 +1802,7 @@ export default function App() {
               </div>
               {sourceViewOpen && (
                 <SourcePane
+                  ref={sourcePaneRef}
                   value={sourceText}
                   onChange={onSourceChange}
                   onFocusChange={onSourceFocusChange}
@@ -1873,6 +1928,8 @@ export default function App() {
       {printPreview !== null && (
         <PrintPreviewDialog
           html={printPreview.html}
+          previewHtml={printPreview.previewHtml}
+          cursorMarkerId={printPreview.cursorMarkerId}
           selectionHtml={printPreview.selectionHtml}
           title={printPreview.title}
           initialDestination={printPreview.initialDestination}

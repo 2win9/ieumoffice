@@ -22,6 +22,7 @@ export const id = {
   aiFactCheckPrompt:
     'Periksa fakta dek ini: verifikasi angka, tanggal, nama, dan klaim, lalu tunjukkan dan perbaiki kesalahannya',
   aiImageBtn: 'Gambar AI',
+  aiTools: 'Alat AI',
   aiImagePrompt:
     'Buat gambar yang sesuai dengan isi slide ini dan sisipkan di posisi yang tepat pada slide',
   aiBeautifyBtn: 'Percantik AI',
@@ -74,6 +75,11 @@ export const id = {
   aiQueueHint: 'Tandai bagian yang ingin diubah di setiap slide, lalu kirim sekaligus.',
   aiQueueSend: 'Kirim {count} suntingan',
   aiQueueDiscard: 'Buang',
+  aiSampleTitle: 'Pakai angka contoh dalam grafik?',
+  aiSampleBody:
+    'AI ingin menaruh {n} grafik atau diagram dengan angka contoh rekaan, bukan data sebenarnya, di slide. Masing-masing akan ditandai sebagai data contoh.',
+  aiSampleAllow: 'Pakai contoh',
+  aiSampleDecline: 'Jangan tambahkan',
   aiQueueDiscardConfirm: 'Buang semua {count} suntingan?',
   aiQueueRowEdit: 'Edit',
   aiQueuePending: 'Masih ada {count} suntingan yang belum dikirim',
@@ -249,6 +255,11 @@ export const id = {
   aiTplPreviewAlt: 'Pratinjau sampul {name}',
   aiTplAppliesToNew:
     'Slide yang sudah ada tidak berubah. Templat ini berlaku untuk slide yang dibuat AI mulai sekarang.',
+  aiTplAppliesOnGenerate:
+    'Templat dipilih. Masukkan topik di bawah dan AI akan membuat slide dengan gaya ini.',
+  aiTplApplyToExisting: 'Terapkan ke slide saat ini',
+  aiTplApplyExistingPrompt:
+    'Terapkan templat yang dipilih ke semua slide yang ada dengan tetap mempertahankan seluruh teks dan data yang ada.',
   aiTplFontsNotice:
     'Font templat sudah disertakan dalam aplikasi ini. Program lain seperti PowerPoint mungkin menampilkan font yang berbeda.',
   aiTplOpenFonts: 'Buka folder font',
@@ -257,6 +268,8 @@ export const id = {
   aiTplFontsTwo: 'Font: judul {title}, teks {body}',
   aiTplFontsTemplate: 'Font: milik templat yang dipilih',
   aiTplFontsChange: 'Ubah',
+  aiTplDesc_research_talk:
+    'Latar putih, garis biru tua di bawah judul, hanya kata kunci yang tebal biru. Untuk presentasi penelitian.',
   aiTplDesc_coral:
     'Krem dan merah muda jingga di atas latar hampir hitam, dengan judul besar dan ramping.',
   aiTplDesc_blue_professional:

@@ -23,6 +23,7 @@ import { useMobileLocale } from '../../../i18n'
 import type { DocxParsed } from '../contract'
 import { parseDocxOffThread } from '../read/parseOffThread'
 import { clampPageScale, closestPageIndex, fitPageScale } from './layout'
+import { announcePages } from './pagesOnScreen'
 import { openPreviewSource } from './previewSource'
 import './page.css'
 
@@ -34,6 +35,8 @@ export interface DocxPageHandle {
 type Props = {
   parsed: DocxParsed
   savedBytes: Uint8Array | null
+  /** The document with edits not saved yet (Back leaves editing without saving), or null. */
+  unsavedBytes: () => Promise<Uint8Array | null>
   lang: Lang
   /** When the wait for the pages began (Date.now()). */
   since?: number
@@ -78,7 +81,7 @@ function Thumbnail({ source }: { source: HTMLElement }) {
 }
 
 export default forwardRef<DocxPageHandle, Props>(function DocxPageView(
-  { parsed, savedBytes, lang, since, onFitChange },
+  { parsed, savedBytes, unsavedBytes, lang, since, onFitChange },
   ref,
 ) {
   const { t } = useMobileLocale()
@@ -90,6 +93,7 @@ export default forwardRef<DocxPageHandle, Props>(function DocxPageView(
   const [thumbs, setThumbs] = useState(false)
   const fit = useRef<() => void>(noop)
   const floating = useFloatingReporter()
+  const announced = useRef<ReturnType<typeof announcePages> | null>(null)
   const reportFit = useRef(onFitChange)
   reportFit.current = onFitChange
   const closeThumbs = useCallback(() => setThumbs(false), [])
@@ -110,11 +114,16 @@ export default forwardRef<DocxPageHandle, Props>(function DocxPageView(
     setSheets([])
     setActive(0)
     let live = true
+    const pages = announcePages()
+    announced.current = pages
     let source: ReturnType<typeof openPreviewSource> | undefined
-    const worker = savedBytes ? parseDocxOffThread(savedBytes.slice()) : undefined
+    let worker: ReturnType<typeof parseDocxOffThread> | undefined
     const prepare = async () => {
       let model = parsed
-      if (worker) {
+      const bytes = (await unsavedBytes()) ?? savedBytes
+      if (!live) return
+      if (bytes) {
+        worker = parseDocxOffThread(bytes.slice())
         const result = await worker.result
         if (!live) return
         if (!result || !('parsed' in result)) throw new Error('Unable to read saved Word pages')
@@ -126,14 +135,16 @@ export default forwardRef<DocxPageHandle, Props>(function DocxPageView(
     }
     void prepare().catch(() => {
       source?.dispose()
+      pages.gone()
       if (live) setFailure(true)
     })
     return () => {
       live = false
+      pages.gone()
       worker?.dispose()
       source?.dispose()
     }
-  }, [parsed, savedBytes, lang])
+  }, [parsed, savedBytes, unsavedBytes, lang])
 
   useLayoutEffect(() => {
     const host = renderRoot.current
@@ -189,6 +200,7 @@ export default forwardRef<DocxPageHandle, Props>(function DocxPageView(
       if (next.length === pages.length && next.every((page, i) => page === pages[i])) return
       pages = next
       setSheets(next)
+      if (next.length > 0) announced.current?.shows({ root: host, pages: next })
       resize()
     }
     fit.current = () => {

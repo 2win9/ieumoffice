@@ -46,15 +46,16 @@ Regeln: Die Dateiendung bleibt automatisch erhalten; unzulässige Zeichen, Punkt
 
 ## Drucken
 
-Datei ▸ Drucken (⌘P/Strg+P) öffnet in jedem Editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram und Whiteboard — ein Druckfenster mit Live-Vorschau. Wenn unter Seitenlayout nichts geändert wird und der Systemdruckdialog gewählt ist, bleibt der Druckweg unverändert.
+Datei ▸ Drucken (⌘P/Strg+P) öffnet in jedem Editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard und Image — ein Druckfenster mit Live-Vorschau. Wenn unter Seitenlayout nichts geändert wird und der Systemdruckdialog gewählt ist, bleibt der Druckweg unverändert.
 
 - **Ausgabeziel (Drucker, PDF, Bilder)**: Wählen Sie in einer Liste einen installierten Drucker, **Als PDF speichern**, **Als Bilder speichern** oder den **Systemdruckdialog**. Der Bildexport unterstützt PNG und JPG (Hoch 90 %, Mittel 80 %, Kleine Datei 65 %) als nummerierte Einzeldateien oder als ZIP-Archiv. Bei geschützten PDFs sind PDF- und Bildspeicherung deaktiviert, Drucken bleibt möglich.
-- **Live-Druckvorschau**: Alle zehn Editoren zeigen vor der Ausgabe eine Live-Vorschau. Ändern Seitenlayout, Graustufen, Wasserzeichen oder Kopf-/Fußzeilen die Ausgabeseiten, werden die tatsächlichen Seiten bei Bedarf mit Seitenwechsel, Zoom und Seitenplan-Umschalter gerendert.
+- **Live-Druckvorschau**: Alle elf Editoren zeigen vor der Ausgabe eine Live-Vorschau. Ändern Seitenlayout, Graustufen, Wasserzeichen oder Kopf-/Fußzeilen die Ausgabeseiten, werden die tatsächlichen Seiten bei Bedarf mit Seitenwechsel, Zoom und Seitenplan-Umschalter gerendert.
 - **Layout**: Wählen Sie Eine Seite pro Blatt, Mehrere Seiten pro Blatt (2, 4, 6, 9 oder 16, optional mit Seitenrahmen), Broschüre (links oder rechts gebunden), Poster (Spalten × Zeilen, Überlappung, Schnittmarken und Kachelkoordinaten) oder Etiketten (eine Seite je Etikett oder Wiederholung, Startzelle, A4-Vorlagen oder eigene Maße).
 - **Skalierung, Ausrichtung, Seiten und Reihenfolge**: Wählen Sie Tatsächliche Größe (100 %), An Papier anpassen, Übergroße Seiten verkleinern oder Benutzerdefiniert (10 %–400 %) sowie Automatisch, Hochformat oder Querformat. Nur ungerade/gerade Seiten und Umgekehrte Reihenfolge zählen die fertigen Ausgabeseiten.
 - **Wasserzeichen, Kopf-/Fußzeilen, Graustufen und Auflösung**: Fügen Sie reine Druck-Wasserzeichen (Text oder Bild) und 6 Kopf-/Fußzeilenfelder (Titel, Datum, Seitenzahl oder eigener Text) hinzu, ohne das Dokument zu verändern. Graustufen und Auflösung (Automatisch, 150, 300 oder 600 dpi) steuern die Rasterqualität.
 - **Seitenbereiche und Auswahl**: Docs und Markdown paginieren markierten Text ab Seite 1 neu; Slides druckt gewählte Folien; PDF gewählte Seiten; Hangul unterstützt Alle, Aktuelle Seite oder Bereich; Sheets druckt aktive Blätter, Arbeitsmappe oder Auswahl.
 - **Systemdruckdialog**: Wählen Sie für Broschüren den Duplexdruck über die kurze Kante und lassen Sie Seitenbereich sowie Seiten pro Blatt im Systemdialog unverändert.
+- **Heften, Papierfächer und andere Druckerfunktionen (Windows)**: **Druckereinstellungen** im Druckfenster öffnet die Einstellungen des gewählten Druckers. Änderungen dort werden gespeichert und gelten auch beim Drucken aus anderen Programmen. Nur für einen Druck wählen Sie die Funktion im Systemdruckdialog. Steht der beidseitige Druck auf **Druckereinstellung verwenden**, gilt die Duplexeinstellung des Druckers.
 
 PDFs werden in der aktuellen Seitenreihenfolge und Drehung gedruckt.
 

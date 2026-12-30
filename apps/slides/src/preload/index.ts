@@ -18,6 +18,7 @@ import { CONNECTOR_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/connector
 import { splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { createPrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import { VERSION_TIMELINE_BRIDGE_KEY } from '@genoffice/electron-utils/version-timeline-channels'
 import { versionTimelineBridge } from '@genoffice/electron-utils/version-timeline-bridge'
 import { generateEditorBridge } from '@genoffice/electron-utils/generate-editor-bridge'
@@ -29,15 +30,26 @@ import type {
   DeckChange,
   AddChartOp,
   AddElementOp,
+  EquationRef,
+  InsertEquationOp,
+  InsertObjectOp,
   AiRunFailure,
   ApplyEditScriptOp,
   ApplyTxnOp,
   AddImageBytesOp,
   AddInkOp,
+  ActionFileLabels,
+  AddInkToSlidesOp,
+  SetActionsOp,
+  DeckShowSetup,
+  ReplaceInkOp,
+  StoredCustomShow,
   AddMediaBytesOp,
   ReplacePictureBytesOp,
   AddSmartArtOp,
   ApplyThemeOp,
+  NativeClipboardOp,
+  ReplaceFontOp,
   AddBlankSlideOp,
   AddSlideOp,
   PasteSlideOp,
@@ -53,26 +65,33 @@ import type {
   SetLinkOp,
   AiSettings,
   CopyElementsOp,
+  PasteContentOp,
   PasteElementsOp,
   DuplicateElementsOp,
   EditTableCellOp,
-  EditTableStyleOp,
   EditChartOp,
+  CompressPicturesOp,
   EditPictureSrcRectOp,
+  EditPictureSrcRectsOp,
+  FormatPictureOp,
+  PictureTargetRef,
   EditPictureOpacityOp,
   GroupElementsOp,
   UngroupElementOp,
   BatchEditTransformOp,
-  SetTableColWidthOp,
   SetTableRowHeightOp,
   SetTableCellAnchorOp,
   TableStructureIpcOp,
-  TableMergeIpcOp,
   ReorderElementOp,
   SetAdvanceTimesOp,
   SetAnimationsOp,
   SetSlideHiddenOp,
   SetTransitionOp,
+  SaveRecordingOp,
+  SetMediaPlaybackOp,
+  SetTransitionOptionsOp,
+  VideoFileWrite,
+  SetTransitionSoundOp,
   SectionInfo,
   AddSectionOp,
   RenameSectionOp,
@@ -99,6 +118,7 @@ import type {
   EditConnectorEndpointsOp,
   SetShapeGeometryOp,
   SetElementFontOp,
+  SetTextLanguageOp,
   SetElementParagraphFormatOp,
   FindReplaceOp,
   SetSlideLayoutOp,
@@ -108,7 +128,13 @@ import type {
   MasterEditFillOp,
   MasterEditStrokeOp,
   MasterDeleteElementOp,
-  MasterAddElementOp,
+  MasterNudgeOp,
+  MasterSetPlaceholderOp,
+  MasterViewKind,
+  HandoutSetup,
+  PageHeaderFooter,
+  ViewGuide,
+  MasterInsertObjectOp,
   ExportImagesOp,
   SavePictureOp,
   ExportPdfOp,
@@ -118,7 +144,10 @@ import type {
   SlidesApi,
   AutoSaveDefault,
   UiTheme,
-  SetEffectsPatch,
+  SetAltTextOp,
+  SetEffectsOp,
+  SetTextEffectsOp,
+  SetViewSettingsOp,
 } from '../shared/ipc'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
 import {
@@ -225,6 +254,7 @@ const api: SlidesApi = {
   setShowFullScreen: (on) => ipcRenderer.invoke('slides:show-fullscreen', on),
   privateFontFaces: () => ipcRenderer.invoke('slides:private-font-faces'),
   privateFontData: (id) => ipcRenderer.invoke('slides:private-font-data', id),
+  privateFontRejected: (srcs) => ipcRenderer.invoke('slides:private-font-rejected', srcs),
   fontInstallLocal: () => ipcRenderer.invoke('slides:font-install-local'),
   openTemplateFontsFolder: () => ipcRenderer.invoke('slides:open-template-fonts-folder'),
   renderTemplateCover: (id, lang) => ipcRenderer.invoke('slides:template-cover-render', id, lang),
@@ -241,7 +271,8 @@ const api: SlidesApi = {
   consumeHeadlessExport: () => ipcRenderer.invoke('slides:consume-headless-export'),
   headlessExportDone: (result: { ok: boolean; error?: string }) =>
     ipcRenderer.send('slides:headless-export-done', result),
-  newBlank: (fitWidthPx, size) => ipcRenderer.invoke('slides:new-blank', fitWidthPx, size),
+  newBlank: (fitWidthPx, size, grid) =>
+    ipcRenderer.invoke('slides:new-blank', fitWidthPx, size, grid),
   landGeneratedPages: (
     pageMarkers: string[],
     fitWidthPx: number,
@@ -261,6 +292,7 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:local-page-generate', op),
   editText: (op: EditTextOp) => ipcRenderer.invoke('slides:edit-text', op),
   setElementFont: (op: SetElementFontOp) => ipcRenderer.invoke('slides:set-element-font', op),
+  setTextLanguage: (op: SetTextLanguageOp) => ipcRenderer.invoke('slides:set-text-language', op),
   setElementParagraphFormat: (op: SetElementParagraphFormatOp) =>
     ipcRenderer.invoke('slides:set-element-paragraph-format', op),
   findReplace: (op: FindReplaceOp) => ipcRenderer.invoke('slides:find-replace', op),
@@ -276,6 +308,21 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:edit-connector-endpoints', op),
   editPictureSrcRect: (op: EditPictureSrcRectOp) =>
     ipcRenderer.invoke('slides:edit-picture-src-rect', op),
+  editPictureSrcRects: (op: EditPictureSrcRectsOp) =>
+    ipcRenderer.invoke('slides:edit-picture-src-rects', op),
+  formatPicture: (op: FormatPictureOp) => ipcRenderer.invoke('slides:format-picture', op),
+  pictureEffectSource: (op: PictureTargetRef) =>
+    ipcRenderer.invoke('slides:picture-effect-source', op),
+  compressPictures: (op: CompressPicturesOp) => ipcRenderer.invoke('slides:compress-pictures', op),
+  getAltText: (op) => ipcRenderer.invoke('slides:get-alt-text', op),
+  setAltText: (op: SetAltTextOp) => ipcRenderer.invoke('slides:set-alt-text', op),
+  getViewSettings: () => ipcRenderer.invoke('slides:get-view-settings'),
+  setViewSettings: (op: SetViewSettingsOp) => ipcRenderer.invoke('slides:set-view-settings', op),
+  inheritedGuides: (slideIndex: number) =>
+    ipcRenderer.invoke('slides:inherited-guides', slideIndex),
+  getThemeColors: () => ipcRenderer.invoke('slides:get-theme-colors'),
+  getThemePalette: (slideIndex) => ipcRenderer.invoke('slides:get-theme-palette', slideIndex),
+  setThemeColors: (op) => ipcRenderer.invoke('slides:set-theme-colors', op),
   editPictureOpacity: (op: EditPictureOpacityOp) =>
     ipcRenderer.invoke('slides:edit-picture-opacity', op),
   editImageFill: (op: EditFillImageOp) => ipcRenderer.invoke('slides:edit-image-fill', op),
@@ -285,6 +332,7 @@ const api: SlidesApi = {
     slideIndex: number
     sourceId: string
     adjust: Record<string, number>
+    warp?: string
     groupId?: string
     preview?: boolean
   }) => ipcRenderer.invoke('slides:set-shape-adjust', op),
@@ -294,25 +342,27 @@ const api: SlidesApi = {
     sourceId: string
     anchor: 'top' | 'middle' | 'bottom'
   }) => ipcRenderer.invoke('slides:set-text-anchor', op),
-  setTextBodyProps: (op: {
-    slideIndex: number
-    sourceId: string
-    props: {
-      vert?: 'horz' | 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
-      autofit?: 'none' | 'shrink' | 'resize'
-      insets?: Partial<{ l: number; t: number; r: number; b: number }>
-      wrap?: boolean
-    }
-  }) => ipcRenderer.invoke('slides:set-text-body-props', op),
-  setEffects: (op: { slideIndex: number; sourceId: string; effects: SetEffectsPatch }) =>
-    ipcRenderer.invoke('slides:set-effects', op),
-  clipboardExternal: () => ipcRenderer.invoke('slides:clipboard-external'),
+  setTextBodyProps: (op: Parameters<SlidesApi['setTextBodyProps']>[0]) =>
+    ipcRenderer.invoke('slides:set-text-body-props', op),
+  clipboardContents: () => ipcRenderer.invoke('slides:clipboard-contents'),
+  setEffects: (op: SetEffectsOp) => ipcRenderer.invoke('slides:set-effects', op),
+  setTextEffects: (op: SetTextEffectsOp) => ipcRenderer.invoke('slides:set-text-effects', op),
+  clipboardExternal: (only?: 'image' | 'text' | 'html') =>
+    ipcRenderer.invoke('slides:clipboard-external', only),
+  pasteContent: (op: PasteContentOp) => ipcRenderer.invoke('slides:paste-content', op),
   groupElements: (op: GroupElementsOp) => ipcRenderer.invoke('slides:group-elements', op),
   ungroupElement: (op: UngroupElementOp) => ipcRenderer.invoke('slides:ungroup-element', op),
   batchEditTransform: (op: BatchEditTransformOp) =>
     ipcRenderer.invoke('slides:batch-edit-transform', op),
   getRenderSlides: () => ipcRenderer.invoke('slides:get-render-slides'),
   addElement: (op: AddElementOp) => ipcRenderer.invoke('slides:add-element', op),
+  insertObject: (op: InsertObjectOp) => ipcRenderer.invoke('slides:insert-object', op),
+  newObjectLook: (slideIndex: number | null, kind: string) =>
+    ipcRenderer.invoke('slides:new-object-look', slideIndex, kind),
+  setObjectDefault: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:set-object-default', slideIndex, sourceId),
+  insertEquation: (op: InsertEquationOp) => ipcRenderer.invoke('slides:insert-equation', op),
+  equationLatex: (at: EquationRef) => ipcRenderer.invoke('slides:equation-latex', at),
   deleteElement: (op: DeleteElementOp) => ipcRenderer.invoke('slides:delete-element', op),
   deleteElements: (op: DeleteElementsOp) => ipcRenderer.invoke('slides:delete-elements', op),
   addSlide: (op: AddSlideOp) => ipcRenderer.invoke('slides:add-slide', op),
@@ -320,7 +370,22 @@ const api: SlidesApi = {
   addSlideWithLayout: (op: AddSlideWithLayoutOp) =>
     ipcRenderer.invoke('slides:add-slide-with-layout', op),
   getLayouts: () => ipcRenderer.invoke('slides:get-layouts'),
-  masterEnter: (fitWidthPx: number) => ipcRenderer.invoke('slides:master-enter', fitWidthPx),
+  masterEnter: (fitWidthPx: number, view?: MasterViewKind) =>
+    ipcRenderer.invoke('slides:master-enter', fitWidthPx, view),
+  masterStep: (by: -1 | 1) => ipcRenderer.invoke('slides:master-step', by),
+  masterNudge: (op: MasterNudgeOp) => ipcRenderer.invoke('slides:master-nudge', op),
+  masterSetPlaceholder: (op: MasterSetPlaceholderOp) =>
+    ipcRenderer.invoke('slides:master-set-placeholder', op),
+  masterSetOrientation: (orientation: HandoutSetup['orientation']) =>
+    ipcRenderer.invoke('slides:master-set-orientation', orientation),
+  handoutSetup: () => ipcRenderer.invoke('slides:handout-setup'),
+  masterGuides: () => ipcRenderer.invoke('slides:master-guides'),
+  masterSetGuides: (guides: ViewGuide[]) => ipcRenderer.invoke('slides:master-set-guides', guides),
+  notesPages: (slideIndexes: number[]) => ipcRenderer.invoke('slides:notes-pages', slideIndexes),
+  handoutPages: (count: number) => ipcRenderer.invoke('slides:handout-pages', count),
+  getPageHeaderFooter: () => ipcRenderer.invoke('slides:get-page-header-footer'),
+  applyPageHeaderFooter: (settings: PageHeaderFooter) =>
+    ipcRenderer.invoke('slides:apply-page-header-footer', settings),
   masterOpen: (partPath: string) => ipcRenderer.invoke('slides:master-open', partPath),
   masterClose: () => ipcRenderer.invoke('slides:master-close'),
   masterEditText: (op: MasterEditTextOp) => ipcRenderer.invoke('slides:master-edit-text', op),
@@ -330,7 +395,8 @@ const api: SlidesApi = {
   masterEditStroke: (op: MasterEditStrokeOp) => ipcRenderer.invoke('slides:master-edit-stroke', op),
   masterDeleteElement: (op: MasterDeleteElementOp) =>
     ipcRenderer.invoke('slides:master-delete-element', op),
-  masterAddElement: (op: MasterAddElementOp) => ipcRenderer.invoke('slides:master-add-element', op),
+  masterInsertObject: (op: MasterInsertObjectOp) =>
+    ipcRenderer.invoke('slides:master-insert-object', op),
   editFill: (op: EditFillOp) => ipcRenderer.invoke('slides:edit-fill', op),
   editStroke: (op: EditStrokeOp) => ipcRenderer.invoke('slides:edit-stroke', op),
   flipElements: (op: FlipElementOp) => ipcRenderer.invoke('slides:flip-elements', op),
@@ -347,24 +413,33 @@ const api: SlidesApi = {
   deleteSlides: (op: DeleteSlidesOp) => ipcRenderer.invoke('slides:delete-slides', op),
   duplicateSlides: (op: DuplicateSlidesOp) => ipcRenderer.invoke('slides:duplicate-slides', op),
   reorderElement: (op: ReorderElementOp) => ipcRenderer.invoke('slides:reorder-element', op),
-  setElementHidden: (op: { slideIndex: number; sourceId: string; hidden: boolean }) =>
-    ipcRenderer.invoke('slides:set-element-hidden', op),
+  listObjects: (slideIndex) => ipcRenderer.invoke('slides:list-objects', slideIndex),
+  setObjectsHidden: (op) => ipcRenderer.invoke('slides:set-objects-hidden', op),
+  setObjectsLocked: (op) => ipcRenderer.invoke('slides:set-objects-locked', op),
+  moveObject: (op) => ipcRenderer.invoke('slides:move-object', op),
+  editGroupMember: (op) => ipcRenderer.invoke('slides:edit-group-member', op),
   setElementName: (op: { slideIndex: number; sourceId: string; name: string }) =>
     ipcRenderer.invoke('slides:set-element-name', op),
   editTableCell: (op: EditTableCellOp) => ipcRenderer.invoke('slides:edit-table-cell', op),
   tableStructure: (op: TableStructureIpcOp) => ipcRenderer.invoke('slides:table-structure', op),
-  tableMerge: (op: TableMergeIpcOp) => ipcRenderer.invoke('slides:table-merge', op),
-  setTableColWidth: (op: SetTableColWidthOp) =>
-    ipcRenderer.invoke('slides:set-table-col-width', op),
+  editTable: (op: Parameters<SlidesApi['editTable']>[0]) =>
+    ipcRenderer.invoke('slides:edit-table', op),
+  drawTable: (op: Parameters<SlidesApi['drawTable']>[0]) =>
+    ipcRenderer.invoke('slides:draw-table', op),
+  fitTableColumn: (op: Parameters<SlidesApi['fitTableColumn']>[0]) =>
+    ipcRenderer.invoke('slides:fit-table-column', op),
+  tableStyleSamples: (op: Parameters<SlidesApi['tableStyleSamples']>[0]) =>
+    ipcRenderer.invoke('slides:table-style-samples', op),
   setTableRowHeight: (op: SetTableRowHeightOp) =>
     ipcRenderer.invoke('slides:set-table-row-height', op),
+  setTableCellVert: (op: Parameters<SlidesApi['setTableCellVert']>[0]) =>
+    ipcRenderer.invoke('slides:set-table-cell-vert', op),
   setTableCellAnchor: (op: SetTableCellAnchorOp) =>
     ipcRenderer.invoke('slides:set-table-cell-anchor', op),
-  editTableStyle: (op: EditTableStyleOp) => ipcRenderer.invoke('slides:edit-table-style', op),
   editChart: (op: EditChartOp) => ipcRenderer.invoke('slides:edit-chart', op),
   getChartColorSchemes: () => ipcRenderer.invoke('slides:chart-color-schemes'),
-  getChartData: (slideIndex: number, sourceId: string) =>
-    ipcRenderer.invoke('slides:get-chart-data', slideIndex, sourceId),
+  getChartData: (slideIndex: number, sourceId: string, groupId?: string) =>
+    ipcRenderer.invoke('slides:get-chart-data', slideIndex, sourceId, groupId),
   copyElements: (op: CopyElementsOp) => ipcRenderer.invoke('slides:copy-elements', op),
   copyElementsImage: (clipboardToken: string, pngBase64: string) =>
     ipcRenderer.invoke('slides:copy-elements-image', clipboardToken, pngBase64),
@@ -375,6 +450,8 @@ const api: SlidesApi = {
   addInk: (op: AddInkOp) => ipcRenderer.invoke('slides:add-ink', op),
   addChart: (op: AddChartOp) => ipcRenderer.invoke('slides:add-chart', op),
   addSmartArt: (op: AddSmartArtOp) => ipcRenderer.invoke('slides:add-smartart', op),
+  convertToSmartArt: (op) => ipcRenderer.invoke('slides:convert-to-smartart', op),
+  smartArtEdit: (op) => ipcRenderer.invoke('slides:smartart-edit', op),
   addImageBytes: (op: AddImageBytesOp) => ipcRenderer.invoke('slides:add-image-bytes', op),
   replacePictureBytes: (op: ReplacePictureBytesOp) =>
     ipcRenderer.invoke('slides:replace-picture-bytes', op),
@@ -383,8 +460,20 @@ const api: SlidesApi = {
   addMediaBytes: (op: AddMediaBytesOp) => ipcRenderer.invoke('slides:add-media-bytes', op),
   getMediaData: (slideIndex: number, sourceId: string) =>
     ipcRenderer.invoke('slides:media-data', slideIndex, sourceId),
-  insertModel3d: (slideIndex: number, fitWidthPx: number) =>
-    ipcRenderer.invoke('slides:insert-model3d', slideIndex, fitWidthPx),
+  getMediaPlayback: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:get-media-playback', slideIndex, sourceId),
+  setMediaPlayback: (op: SetMediaPlaybackOp) => ipcRenderer.invoke('slides:set-media-playback', op),
+  saveMedia: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:save-media', slideIndex, sourceId),
+  pickModel3d: () => ipcRenderer.invoke('slides:pick-model3d'),
+  addModel3d: (op) => ipcRenderer.invoke('slides:add-model3d', op),
+  getModel3dData: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:model3d-data', slideIndex, sourceId),
+  getModel3dState: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:model3d-state', slideIndex, sourceId),
+  setModel3dView: (op) => ipcRenderer.invoke('slides:set-model3d-view', op),
+  screenSources: () => ipcRenderer.invoke('slides:screen-sources'),
+  captureScreenSource: (op) => ipcRenderer.invoke('slides:capture-screen-source', op),
   setLink: (op: SetLinkOp) => ipcRenderer.invoke('slides:set-link', op),
   getLink: (slideIndex: number, sourceId: string) =>
     ipcRenderer.invoke('slides:get-link', slideIndex, sourceId),
@@ -394,10 +483,53 @@ const api: SlidesApi = {
   getHeaderFooter: (slideIndex: number) =>
     ipcRenderer.invoke('slides:get-header-footer', slideIndex),
   applyTheme: (op: ApplyThemeOp) => ipcRenderer.invoke('slides:apply-theme', op),
+  listReplaceableFonts: () => ipcRenderer.invoke('slides:list-replaceable-fonts'),
+  replaceFont: (op: ReplaceFontOp) => ipcRenderer.invoke('slides:replace-font', op),
   setTransition: (op: SetTransitionOp) => ipcRenderer.invoke('slides:set-transition', op),
-  getTransition: (slideIndex: number) => ipcRenderer.invoke('slides:get-transition', slideIndex),
+  getTransitionInfo: (slideIndex: number) =>
+    ipcRenderer.invoke('slides:get-transition-info', slideIndex),
+  setTransitionOptions: (op: SetTransitionOptionsOp) =>
+    ipcRenderer.invoke('slides:set-transition-options', op),
+  setTransitionSound: (op: SetTransitionSoundOp) =>
+    ipcRenderer.invoke('slides:set-transition-sound', op),
+  pickSoundFile: (title: string) => ipcRenderer.invoke('slides:pick-sound-file', title),
+  applyTransitionToAll: (slideIndex: number) =>
+    ipcRenderer.invoke('slides:apply-transition-to-all', slideIndex),
+  getShowTimings: () => ipcRenderer.invoke('slides:get-show-timings'),
+  videoFileOpen: (defaultName: string) => ipcRenderer.invoke('slides:video-file-open', defaultName),
+  videoFileWrite: (op: VideoFileWrite) => ipcRenderer.invoke('slides:video-file-write', op),
+  videoFileClose: (id: number, keep: boolean) =>
+    ipcRenderer.invoke('slides:video-file-close', id, keep),
+  saveRecording: (op: SaveRecordingOp) => ipcRenderer.invoke('slides:save-recording', op),
+  clearNarration: (slideIndexes: number[]) =>
+    ipcRenderer.invoke('slides:clear-narration', slideIndexes),
+  microphoneAccess: () => ipcRenderer.invoke('slides:microphone-access'),
+  microphoneDone: () => ipcRenderer.send('slides:microphone-done'),
+  getShowSetup: () => ipcRenderer.invoke('slides:get-show-setup'),
+  setShowSetup: (setup: DeckShowSetup) => ipcRenderer.invoke('slides:set-show-setup', setup),
+  getCustomShows: () => ipcRenderer.invoke('slides:get-custom-shows'),
+  getActions: (slideIndex: number, sourceId: string, groupId?: string) =>
+    ipcRenderer.invoke('slides:get-actions', slideIndex, sourceId, groupId),
+  setActions: (op: SetActionsOp) => ipcRenderer.invoke('slides:set-actions', op),
+  getSlideActions: (slideIndex: number) =>
+    ipcRenderer.invoke('slides:get-slide-actions', slideIndex),
+  getActionSoundUrl: (slideIndex: number, rId: string) =>
+    ipcRenderer.invoke('slides:get-action-sound-url', slideIndex, rId),
+  pickActionFile: (kind: 'file' | 'presentation', labels: { title: string; filter: string }) =>
+    ipcRenderer.invoke('slides:pick-action-file', kind, labels),
+  openActionFile: (target: string, labels: ActionFileLabels) =>
+    ipcRenderer.invoke('slides:open-action-file', target, labels),
+  setCustomShows: (shows: StoredCustomShow[]) =>
+    ipcRenderer.invoke('slides:set-custom-shows', shows),
+  addInkToSlides: (op: AddInkToSlidesOp) => ipcRenderer.invoke('slides:add-ink-to-slides', op),
+  replaceInk: (op: ReplaceInkOp) => ipcRenderer.invoke('slides:replace-ink', op),
+  getTransitionSoundUrl: (slideIndex: number) =>
+    ipcRenderer.invoke('slides:get-transition-sound-url', slideIndex),
+  getEffectSoundUrl: (slideIndex: number, rId: string) =>
+    ipcRenderer.invoke('slides:get-effect-sound-url', slideIndex, rId),
   setAdvanceTimes: (op: SetAdvanceTimesOp) => ipcRenderer.invoke('slides:set-advance-times', op),
   getAnimations: (slideIndex: number) => ipcRenderer.invoke('slides:get-animations', slideIndex),
+  previewAnimations: (op: SetAnimationsOp) => ipcRenderer.invoke('slides:preview-animations', op),
   getShapeKeys: (slideIndex: number) => ipcRenderer.invoke('slides:get-shape-keys', slideIndex),
   setAnimations: (op: SetAnimationsOp) => ipcRenderer.invoke('slides:set-animations', op),
   setSlideHidden: (op: SetSlideHiddenOp) => ipcRenderer.invoke('slides:set-hidden', op),
@@ -418,8 +550,16 @@ const api: SlidesApi = {
   getAllComments: () => ipcRenderer.invoke('slides:get-all-comments'),
   addComment: (op) => ipcRenderer.invoke('slides:add-comment', op),
   deleteComment: (op) => ipcRenderer.invoke('slides:delete-comment', op),
-  nativeClipboard: (op: 'cut' | 'copy' | 'paste') =>
-    ipcRenderer.invoke('slides:native-clipboard', op),
+  resolveComment: (op) => ipcRenderer.invoke('slides:resolve-comment', op),
+  accessibilityFacts: () => ipcRenderer.invoke('slides:accessibility-facts'),
+  comparePick: () => ipcRenderer.invoke('slides:compare-pick'),
+  compareBytes: (bytes, name) => ipcRenderer.invoke('slides:compare-bytes', bytes, name),
+  compareRead: () => ipcRenderer.invoke('slides:compare-read'),
+  compareSlide: (index) => ipcRenderer.invoke('slides:compare-slide', index),
+  compareTake: (op) => ipcRenderer.invoke('slides:compare-take', op),
+  compareEnd: () => ipcRenderer.invoke('slides:compare-end'),
+  addTitle: (op) => ipcRenderer.invoke('slides:add-title', op),
+  nativeClipboard: (op: NativeClipboardOp) => ipcRenderer.invoke('slides:native-clipboard', op),
   beginHistoryBatch: () => ipcRenderer.invoke('slides:history-batch-begin'),
   endHistoryBatch: () => ipcRenderer.invoke('slides:history-batch-end'),
   applyEditScript: (op: ApplyEditScriptOp) => ipcRenderer.invoke('slides:apply-edit-script', op),
@@ -428,6 +568,9 @@ const api: SlidesApi = {
   aiSnapshotAlive: (ids: number[]) => ipcRenderer.invoke('slides:ai-snapshot-alive', ids),
   undo: () => ipcRenderer.invoke('slides:undo'),
   redo: () => ipcRenderer.invoke('slides:redo'),
+  noteView: (view: Parameters<SlidesApi['noteView']>[0]) =>
+    ipcRenderer.send('slides:note-view', view),
+  historyView: () => ipcRenderer.invoke('slides:history-view'),
   pickExportDir: () => ipcRenderer.invoke('slides:pick-export-dir'),
   exportImages: (op: ExportImagesOp) => ipcRenderer.invoke('slides:export-images', op),
   pickExportPdfPath: (defaultName: string) =>
@@ -571,12 +714,17 @@ const api: SlidesApi = {
     ipcRenderer.on('slides:audience-nav', listener)
     return () => ipcRenderer.removeListener('slides:audience-nav', listener)
   },
+  onPresenterAudienceChanged: (handler: (hasAudience: boolean) => void) => {
+    const listener = (_e: IpcRendererEvent, hasAudience: boolean) => handler(hasAudience)
+    ipcRenderer.on('slides:presenter-audience-changed', listener)
+    return () => ipcRenderer.removeListener('slides:presenter-audience-changed', listener)
+  },
   // ── Generate hand-off (spec 8.5): take the request left for this tab; report a run that started with it ──
   takeGenerateHandoff: () => ipcRenderer.invoke('slides:handoff-take'),
   reportGenerateRunStarted: (attachedPaths: string[]) =>
     ipcRenderer.invoke('slides:handoff-run-started', attachedPaths),
   // the open deck as edited, for a skill's template (spec 5.6)
-  templateBytes: () => ipcRenderer.invoke('slides:template-bytes'),
+  templateBytes: (most) => ipcRenderer.invoke('slides:template-bytes', most),
   restoreTimelineBytes: (bytes: Uint8Array) =>
     ipcRenderer.invoke('slides:timeline-restore-bytes', bytes),
 }
@@ -622,6 +770,8 @@ contextBridge.exposeInMainWorld(PROJECT_FOLDER_BRIDGE_KEY, projectFolderBridge(i
 contextBridge.exposeInMainWorld('aiOfficeSplit', splitPaneBridge(ipcRenderer))
 // Settings' AI switch: the screen only reads it and hears changes (hides its AI parts)
 const appChoice = appChoiceBridge()
+// Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
+contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
   get: appChoice.get,
   onChange: appChoice.onChange,

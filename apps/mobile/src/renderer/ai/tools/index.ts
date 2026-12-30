@@ -200,6 +200,8 @@ const tools: MobileAiTools = {
       if (!prompt) return toolError('invalid_input', 'The picture request is empty.')
       const choice = mobileImageModelChoice(request.model, route.provider, route.model)
       if (choice.kind === 'refuse') return toolError('invalid_model', choice.message)
+      const refusal = await bound.pictureRefusal?.(route.provider, choice.model)
+      if (refusal) return toolError('unavailable', refusal)
       const { mobileGenerateImage } = await loadGenerate()
       return mobileGenerateImage(
         bound.client,

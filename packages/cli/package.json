@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./install": "./src/install.ts",
     "./agent-skills": "./src/agent-skills.ts",
+    "./agent-mcp": "./src/agent-mcp.ts",
     "./mcp-launch": "./src/mcp-launch.ts",
     "./control-protocol": "./src/control-protocol.ts"
   },
@@ -49,7 +50,7 @@
     "jszip": "^3.10.1",
     "numfmt": "^3.2.6",
     "pngjs": "^7.0.0",
-    "undici": "^6.29.0",
+    "undici": "^6.29.2",
     "zod": "^4.3.6"
   },
   "devDependencies": {

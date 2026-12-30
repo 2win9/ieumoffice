@@ -1,7 +1,12 @@
 // Files other apps hand to this app (open with, share in). Owned by track T6: a single document goes
 // the old way (App opens it in view mode); several files or a picture come as a batch that the app
 // layer shows on its receive screen (spec 3.8).
-import { takeIncoming, type IncomingBatch } from '@genoffice/mobile-bridge/home'
+import {
+  isSharedText,
+  readSharedText,
+  takeIncoming,
+  type IncomingBatch,
+} from '@genoffice/mobile-bridge/home'
 import {
   isMobileCommandError,
   type MobileClient,
@@ -11,6 +16,8 @@ import { documentOpenErrorKey } from '../editors/docx/read/errors'
 import type { MobileStringKey } from '../i18n/strings'
 
 const batches: IncomingBatch[] = []
+/** Shared text taken from another app that is not open yet. */
+const texts: IncomingBatch[] = []
 const listeners = new Set<() => void>()
 
 /**
@@ -60,7 +67,8 @@ export async function takeIncomingDocument(client: MobileClient): Promise<Mobile
   if ((client as Partial<MobileClient>).transport) {
     try {
       const batch = await takeIncoming(client)
-      if (batch && batch.entries.length > 0) queueBatch(batch)
+      if (batch && isSharedText(batch)) texts.push(batch)
+      else if (batch && batch.entries.length > 0) queueBatch(batch)
     } catch {
       // no batch path here; the single document path below still runs
     }
@@ -69,10 +77,10 @@ export async function takeIncomingDocument(client: MobileClient): Promise<Mobile
   try {
     session = await client.consumePendingOpenIntent()
   } catch (err) {
-    settleStartup('none')
+    settleStartup(texts.length > 0 ? 'document' : 'none')
     throw err
   }
-  settleStartup(session ? 'document' : 'none')
+  settleStartup(session || texts.length > 0 ? 'document' : 'none')
   return session
 }
 
@@ -122,19 +130,18 @@ let receiving: Promise<void> = Promise.resolve()
 
 /**
  * Takes the next received document and opens it. Calls run one after another, so a file that
- * arrives while another one opens is not lost and two opens never overlap.
+ * arrives while another one opens is not lost and two opens never overlap. Text shared without a
+ * file opens as a new Markdown document that is not saved yet (`openText`).
  */
 export function receiveIncomingDocument(
   client: MobileClient,
   open: (session: MobileDocSession) => Promise<unknown>,
   report: (key: MobileStringKey) => void,
+  openText?: (text: { name: string; bytesBase64: string }) => Promise<unknown>,
 ): Promise<void> {
-  receiving = receiving.then(async () => {
+  const opening = async (run: () => Promise<void>) => {
     try {
-      const session = await takeIncomingDocument(client)
-      if (!session) return
-      setOpeningName(session.name)
-      await open(session)
+      await run()
     } catch (err) {
       const key = incomingErrorKey(err)
       if (!key) return
@@ -143,15 +150,84 @@ export function receiveIncomingDocument(
     } finally {
       if (openingName !== null) setOpeningName(null)
     }
+  }
+  receiving = receiving.then(async () => {
+    await opening(async () => {
+      const session = await takeIncomingDocument(client)
+      if (!session) return
+      setOpeningName(session.name)
+      await open(session)
+    })
+    for (let batch = texts.shift(); batch; batch = texts.shift()) {
+      const shared = batch
+      await opening(async () => {
+        setOpeningName(shared.entries[0]!.name)
+        await openText?.(await readSharedText(client, shared))
+      })
+    }
   })
   return receiving
+}
+
+/** App icon shortcut / quick action names delivered by native launch handlers. */
+export type IncomingShortcutAction = 'scan'
+
+let lastHandledShortcutSeq = 0
+
+function readWindowPendingShortcut(): { action: IncomingShortcutAction; seq: number } | null {
+  if (typeof window === 'undefined') return null
+  const raw = (window as { __ieumPendingShortcut?: unknown }).__ieumPendingShortcut
+  if (!raw || typeof raw !== 'object') return null
+  const record = raw as Record<string, unknown>
+  if (record.action !== 'scan') return null
+  const seq = typeof record.seq === 'number' && Number.isFinite(record.seq) ? record.seq : 0
+  if (seq <= 0 || seq <= lastHandledShortcutSeq) return null
+  return { action: 'scan', seq }
+}
+
+/** Takes and marks handled any waiting app-icon shortcut action, deduplicated by sequence id. */
+export function takePendingShortcut(): IncomingShortcutAction | null {
+  const pending = readWindowPendingShortcut()
+  if (!pending) return null
+  lastHandledShortcutSeq = pending.seq
+  if (typeof window !== 'undefined') {
+    delete (window as { __ieumPendingShortcut?: unknown }).__ieumPendingShortcut
+  }
+  return pending.action
+}
+
+/** Calls `listener` whenever native code announces an app-icon shortcut launch. */
+export function subscribeIncomingShortcut(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  const onShortcut = (event: Event) => {
+    const detail = (event as CustomEvent<unknown>).detail
+    if (detail && typeof detail === 'object') {
+      const record = detail as Record<string, unknown>
+      if (record.action === 'scan' && typeof record.seq === 'number') {
+        ;(window as { __ieumPendingShortcut?: unknown }).__ieumPendingShortcut = {
+          action: 'scan',
+          seq: record.seq,
+        }
+      }
+    }
+    listener()
+  }
+  window.addEventListener('ieum:shortcut', onShortcut)
+  return () => {
+    window.removeEventListener('ieum:shortcut', onShortcut)
+  }
 }
 
 /** Tests only: drops queued batches and forgets the start-up take. */
 export function resetIncomingForTest(): void {
   batches.length = 0
+  texts.length = 0
   startup = 'pending'
   openingName = null
+  lastHandledShortcutSeq = 0
   receiving = Promise.resolve()
-  delete (window as { __ieumIncomingPending?: unknown }).__ieumIncomingPending
+  if (typeof window !== 'undefined') {
+    delete (window as { __ieumIncomingPending?: unknown }).__ieumIncomingPending
+    delete (window as { __ieumPendingShortcut?: unknown }).__ieumPendingShortcut
+  }
 }

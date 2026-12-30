@@ -84,6 +84,19 @@ The author's own account, in Korean, is at
   on this PC only and sends nothing to the internet.
   Visio files (`.vsdx`) are imported as new diagrams. Export to PNG, SVG or
   PDF, printing, and drawing from Mermaid in the AI panel.
+- **Images**: opens photos and pictures (PNG, JPEG, WebP, GIF, BMP) to crop them,
+  correct light and color, add text, arrows and numbers, and rub out what should
+  not be there. It finds the faces in your photos and covers them, many photos at
+  once; the faces are found on your PC. Ask in the AI panel and the AI uses the
+  same tools. Saves as PNG, JPEG or WebP.
+- **Voice notes**: record a meeting or an interview, or open a sound file, and
+  the app writes down who said what and when, on this PC. Recording is done by a
+  small program of its own, so it goes on when the window is closed or the app
+  stops. Correct the text and the speakers' names, check them by listening, and
+  make a Hangul, Word, Markdown, text or subtitle file of it. Speakers who sound like
+  one person are asked about, never merged by themselves. The models that write
+  it down (about 500 MB) are downloaded when you agree, the first time. Voice
+  note files (`.voicenote`) are the same as in the mobile app.
 - **New documents from your documents**: start "Make a new document" from a
   starred group on the home screen, from files you picked, or from an
   editor's File menu, and the material is turned into a PowerPoint deck, an
@@ -199,11 +212,16 @@ OpenAI, and their terms can change.
 
 ## Images, pictures and search
 
-- **Image generation** works when you have entered the key of an image
-  provider under **Settings → AI → Advanced**, or when the Codex program on
-  this PC is signed in with a paid ChatGPT plan; pictures made through Codex
-  are charged to that plan. ChatGPT connected directly in the app does not
-  make images. Without either, slides use pictures found by search instead.
+- **Image generation** works with any one of these:
+  - a paid ChatGPT plan signed in to the Codex program on this PC
+  - a connected Google Antigravity (your Google AI plan), only when you ask
+    inside the app, never for terminal commands or MCP
+  - the key of an image provider entered under **Settings → AI → Advanced**
+
+  Pictures made through Codex or Antigravity count against that plan. ChatGPT
+  connected directly in the app does not make images. Without any of them,
+  slides use pictures found by search instead.
+
 - **Looking at pictures**: a picture you attach is shown to the AI you are
   using, subscription included. Video and sound analysis need a key-based
   provider that supports video.
@@ -260,6 +278,11 @@ Installers are published on the
 [Releases page](https://github.com/pblsketch/ieumoffice/releases) as
 `IeumOffice-Setup-<version>.exe`, for 64-bit Windows 10 and 11. If that page
 is still empty, no release has been published yet; build from source instead.
+
+You can also get it from [Microsoft Store](https://apps.microsoft.com/detail/9N4S71CQXZWH). The Store version is
+signed by Microsoft, so it installs without the warnings below or a Smart App
+Control block, and the Store keeps it updated. New versions reach the Store a
+little after the GitHub release, once Microsoft has reviewed them.
 
 **The installer is not code-signed.** Windows will warn that the publisher is
 unknown, typically with a "Windows protected your PC" window in which you
@@ -358,7 +381,9 @@ check fails, nothing happens and the app keeps working. To check yourself, use
 (**Help → Check for Updates…** on a Mac). Pre-release versions are offered
 only when you choose the beta channel under **Settings → About**. The Mac build
 installs updates itself when it sits in Applications; the Linux `deb` and `rpm`
-installs only tell you about a new version.
+installs only tell you about a new version. The Windows version from Microsoft
+Store is updated by the Store, and **Check for Updates…** opens the Store's
+updates page.
 
 ## Building from source
 
@@ -420,9 +445,9 @@ project easy to take.
   the Windows proxy setting. Claude Code and Codex are separate programs: they
   see only the proxy environment variables (`HTTPS_PROXY` and the like), not a
   proxy that is set in Windows alone.
-- **Image generation needs a key or a paid ChatGPT plan**: either the key
-  of an image provider, or the Codex program on this PC signed in with a
-  paid ChatGPT plan (Plus or higher), as described above.
+- **Image generation needs a plan or a key**: a paid ChatGPT plan (Plus or
+  higher) signed in to Codex, a connected Google Antigravity, or the key of
+  an image provider, as described above.
 - **Translations.** 20 of the 22 interface languages are machine-translated
   and have not been reviewed by native speakers.
 - **Hiding does not reach everywhere.** Parts you hid from AI in the
@@ -467,7 +492,7 @@ line holds why, as fixed words and counts. To tell when the whole app went down,
 memory numbers to `crash-heartbeat.json` every 30 seconds; no document text, file names or paths, and it is never sent
 anywhere.
 
-Document Scan in the mobile app processes scanned photos and recognized text strictly on your device and never uploads them. On Android, Document Scan uses Google ML Kit, whose SDK sends diagnostic and usage metrics (device info, app version, per-installation diagnostic identifier, performance, API configuration, input/output sizes, and error codes) directly to Google with no opt-out switch. On iOS, Document Scan uses Apple's built-in frameworks and sends no metrics. The full list is in [PRIVACY.md](PRIVACY.md).
+Document Scan in the mobile app processes scanned photos and recognized text strictly on your device and never uploads them. On Android, [Document] uses Google's document scanner, while [Book] uses the app's own camera screen and asks for camera permission only the first time you use [Book]. For [Document] scanning and on-device text recognition (including [Book] pages), the Android build uses Google ML Kit, whose SDK sends diagnostic and usage metrics (device info, app version, per-installation diagnostic identifier, performance, API configuration, input/output sizes, and error codes) directly to Google with no opt-out switch. Turning handwriting in a PDF into text, or finding it, uses ML Kit on Android too: the app asks first, then downloads a recognition model from Google, and the language it is set to is added to those metrics. Your strokes and the text read from them are not sent. On iOS, Document Scan uses Apple's built-in frameworks and sends no metrics. The full list is in [PRIVACY.md](PRIVACY.md).
 
 ## Contributing and reporting problems
 
@@ -494,6 +519,7 @@ IeumOffice is built with help from many people. See
 - [@kimisjun](https://github.com/kimisjun) — mind map on the command line and in MCP
 - [@Neosiki](https://github.com/Neosiki) — CLI, HWP and ODT fixes
 - [@ryu982](https://github.com/ryu982) — 5% wheel zoom steps
+- [@seunggabi](https://github.com/seunggabi) — faster CI checks
 - [@thecodinglog](https://github.com/thecodinglog) — spreadsheet formula bar and cell menu
 - [@wlsgur11](https://github.com/wlsgur11) — Markdown export
 - [@wonby1n](https://github.com/wonby1n) — EPUB MCP reads

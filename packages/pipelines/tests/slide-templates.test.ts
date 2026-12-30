@@ -31,6 +31,7 @@ const ENTRY = resolve(here, '../src/slides/templates/index.ts')
 
 /** The fixed list: id, name and scheme in display order. */
 const ROSTER = [
+  ['research-talk', 'Research Talk', 'light'],
   ['coral', 'Coral', 'mixed'],
   ['blue-professional', 'Blue Professional', 'light'],
   ['monochrome', 'Monochrome', 'light'],
@@ -48,7 +49,7 @@ const ROSTER = [
 describe('listSlideTemplates', () => {
   it('preserves the original roster and adds all pinned Design Diversity styles in source order', () => {
     const list = listSlideTemplates()
-    expect(list).toHaveLength(62)
+    expect(list).toHaveLength(63)
     expect(list.slice(0, ROSTER.length).map((t) => [t.id, t.name, t.scheme])).toEqual(
       ROSTER.map((row) => [...row]),
     )
@@ -78,7 +79,7 @@ describe('listSlideTemplates', () => {
 
 describe('findSlideTemplate', () => {
   it('finds a template by id or by name, ignoring case and outer spaces', () => {
-    const coral = listSlideTemplates()[0]!
+    const coral = listSlideTemplates().find((t) => t.id === 'coral')!
     for (const key of ['coral', 'CORAL', 'Coral', '  coRAL  ']) {
       expect(findSlideTemplate(key)).toBe(coral)
     }
@@ -132,7 +133,7 @@ describe('coral', () => {
     expect(coral.styleSheet).toMatch(/- Wallpaper numeral: .* numeral in solid #D44A4A /)
     for (const spec of Object.values(coral.sampleCover ?? {})) {
       for (const el of spec.elements) {
-        if (el.type === 'image') continue
+        if (el.type === 'image' || el.type === 'table') continue
         for (const p of el.paragraphs ?? [])
           for (const r of p.runs) expect(r.color).toMatch(/^#[0-9A-F]{6}$/)
       }
@@ -158,26 +159,39 @@ function moduleFile(from: string, specifier: string): string {
   return hit
 }
 
-describe('the renderer-safe templates entry', () => {
-  it('reaches only files of its own folder and no package at all', () => {
-    const folder = dirname(ENTRY)
-    const seen = new Set<string>()
-    const packages: string[] = []
-    const queue = [ENTRY]
-    while (queue.length > 0) {
-      const file = queue.pop()!
-      if (seen.has(file)) continue
-      seen.add(file)
-      for (const specifier of valueImports(readFileSync(file, 'utf8'))) {
-        if (specifier.startsWith('.')) queue.push(moduleFile(file, specifier))
-        else packages.push(`${specifier} (from ${file})`)
-      }
+/** What a module loads at run time: every file it reaches, the packages, and the files outside the templates folder */
+function reachedFrom(entry: string) {
+  const seen = new Set<string>()
+  const packages: string[] = []
+  const queue = [entry]
+  while (queue.length > 0) {
+    const file = queue.pop()!
+    if (seen.has(file)) continue
+    seen.add(file)
+    for (const specifier of valueImports(readFileSync(file, 'utf8'))) {
+      if (specifier.startsWith('.')) queue.push(moduleFile(file, specifier))
+      else packages.push(`${specifier} (from ${file})`)
     }
+  }
+  const outside = [...seen].filter((file) => {
+    const path = relative(dirname(ENTRY), file)
+    return path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)
+  })
+  return { seen, packages, outside }
+}
+
+describe('the renderer-safe entries', () => {
+  it('the writer texts load nothing but the templates folder', () => {
+    const entry = resolve(here, '../src/slides/writer-prompt.ts')
+    const { packages, outside } = reachedFrom(entry)
     expect(packages).toEqual([])
-    const outside = [...seen].filter((file) => {
-      const path = relative(folder, file)
-      return path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)
-    })
+    expect(outside).toEqual([entry])
+  })
+
+  it('the templates reach only files of their own folder and no package at all', () => {
+    const folder = dirname(ENTRY)
+    const { seen, packages, outside } = reachedFrom(ENTRY)
+    expect(packages).toEqual([])
     expect(outside).toEqual([])
     // the walk really followed the catalog down to a template file
     expect([...seen].some((file) => file.endsWith('coral.ts'))).toBe(true)

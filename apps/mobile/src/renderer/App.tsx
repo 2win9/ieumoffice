@@ -23,6 +23,8 @@ import {
   type RecoveryEntry,
 } from '@genoffice/mobile-bridge/transport'
 import { initialDocumentMode, type DocumentMode } from '@genoffice/mobile-bridge/view-edit-gate'
+import type { HeldPdf } from '@genoffice/mobile-bridge/print'
+import { readRecoveryDocument, readRecoveryEdits } from '@genoffice/mobile-bridge/recovery-edits'
 import type { DocumentJumpTarget } from '@genoffice/mobile-bridge/search'
 import { useMobileAi } from './ai/useMobileAi'
 import { HomeScreen } from './components/HomeScreen'
@@ -35,17 +37,20 @@ import type {
   EditorHost,
   EditorKind,
   EditorPdfExportResult,
+  PdfNotice,
 } from './editors/editorKind'
 import { findEditorKind, openableExtensions } from './editors/registry'
+import { AppVoiceNotices } from './editors/voice/home/HomeVoiceNotes'
 import { homeActErrorKeyOf } from './home/actions'
 import { confirmEditorOn } from './home/editorGate'
 import { HomeAppLayer } from './home/HomeAppLayer'
-import type { HomeHost } from './home/homeHost'
+import type { HomeHost, UntitledCopy } from './home/homeHost'
 import { receiveIncomingDocument } from './home/incoming'
 import { ensureLoaded } from './home/prefsStore'
 import { MobileLocaleProvider, translateMobile, type MobileStringKey } from './i18n'
 import { DEFAULT_PREFS, detectSystemLang, resolveInitialLang } from './settings/defaultPrefs'
 import { SettingsContent, SettingsScreen } from './settings/SettingsScreen'
+import type { SettingsPageId } from './settings/settingsPages'
 import { documentClient, type DocumentLease } from './documentClient'
 import { orderRecovery } from './recoveryOrder'
 import { BackStackProvider } from './shell/backStack'
@@ -82,9 +87,19 @@ const endsWithin = (work: Promise<unknown>, ms: number): Promise<boolean> =>
 const RECOVERY_IDLE_MS = 2000
 const RECOVERY_PERIODIC_MS = 30000
 
+/** What an editor opens a recovery copy from: a whole file, or a document and what was done to it. */
+async function readRecoveryCopy(client: MobileClient, { docKey, edits }: RecoveryEntry) {
+  if (!edits) return { recoveryBytesBase64: await client.recoveryRead(docKey) }
+  const [recoveryBytes, recoveryEdits] = await Promise.all([
+    readRecoveryDocument(client, docKey),
+    readRecoveryEdits(client, docKey),
+  ])
+  return { recoveryBytes, recoveryEdits }
+}
+
 type ScreenView = 'home' | 'editor' | 'settings'
 
-/** A PDF being made (progress overlay) or made and kept in memory (result sheet). */
+/** A PDF being made (progress overlay) or made and kept until the result sheet closes. */
 type PdfFlow =
   | {
       readonly phase: 'making'
@@ -100,11 +115,20 @@ type PdfFlow =
       readonly seq: number
       readonly sessionId: string
       readonly fileName: string
-      readonly bytes: Uint8Array
-      readonly noticeKey?: MobileStringKey
+      /** In memory, or a file on the device that closing the flow gives back. */
+      readonly made: Uint8Array | HeldPdf
+      readonly notices: readonly PdfNotice[]
       /** A share or save is on its way. */
       readonly busy: boolean
     }
+
+const pdfNoticesOf = (exported: EditorPdfExportResult): readonly PdfNotice[] => {
+  if (exported.kind === 'file') return exported.notices ?? []
+  return exported.kind === 'bytes' && exported.noticeKey ? [{ key: exported.noticeKey }] : []
+}
+
+const heldPdfOf = (flow: PdfFlow | null): HeldPdf | null =>
+  flow?.phase === 'result' && !(flow.made instanceof Uint8Array) ? flow.made : null
 
 /** A PDF made of the document that is still open. */
 interface MadePdf {
@@ -143,6 +167,12 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   const [screen, setScreen] = useState<ScreenView>('home')
   // The home's [Settings] tab. 'settings' of ScreenView is the Back screen over an open document.
   const [settingsTabOpen, setSettingsTabOpen] = useState(false)
+  // the page the Back screen opens at: the AI panel and [Original backups] go straight to theirs
+  const [settingsPage, setSettingsPage] = useState<SettingsPageId>('root')
+  const openSettingsOver = useCallback((page: SettingsPageId) => {
+    setSettingsPage(page)
+    setScreen('settings')
+  }, [])
   // The open document was restored in the settings tab: closing it goes back there, once.
   const returnToSettingsTabRef = useRef(false)
   const [startupReady, setStartupReady] = useState(false)
@@ -226,10 +256,10 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       modeRef.current = 'edit'
     },
     getLang: () => langRef.current,
-    openSettings: () => setScreen('settings'),
-    showNotice: (message) => showToast(message),
+    openSettings: () => openSettingsOver('ai'),
+    showNotice: (message, action) => showToast(action ? { message, action } : message),
   })
-  const { refreshAiState, resetForDocument: resetAiForDocument, cancel: cancelAiRun } = ai
+  const { refreshAiState, resetForDocument: resetAiForDocument } = ai
 
   const nativeSystemDark = useNativeSystemDark()
 
@@ -300,6 +330,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   /** Of those, what was waited for in vain. */
   const gaveUpRef = useRef(new WeakSet<Promise<unknown>>())
   const writeRecoveryRef = useRef<() => Promise<void>>(async () => {})
+  /** The recovery copy the open document came from: it stays until that document is in a file. */
+  const restoredFromRef = useRef<{ seq: number; docKey: string } | null>(null)
   const saveDocumentInternal = useCallback(
     async (doc: ActiveDocState, forceSaveAs = false): Promise<boolean> => {
       // a kind without saving does not save
@@ -317,6 +349,11 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       // a copy begun while the save was ending would stay behind a document that has it all
       if (saved && openSeqRef.current === opening && now && !now.dirty) {
         void client.recoveryDiscard(doc.session.docKey).catch(() => {})
+        const restored = restoredFromRef.current
+        if (restored?.seq === opening) {
+          restoredFromRef.current = null
+          await client.recoveryDiscard(restored.docKey).catch(() => {})
+        }
       }
       return saved
     },
@@ -460,7 +497,13 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     (opening: number, client: MobileClient): EditorHost => ({
       client,
       markDirty: (dirty) => {
-        if (openSeqRef.current === opening) sessionControllerRef.current?.markDirty(dirty)
+        if (openSeqRef.current !== opening) return
+        const before = sessionControllerRef.current?.getActive()
+        sessionControllerRef.current?.markDirty(dirty)
+        // undone back to what the file holds: the copy of the undone changes is not an unsaved
+        // document any more. A document that was lost keeps its copy.
+        if (dirty || !before?.dirty || openedDocRef.current?.doc.lost?.()) return
+        void client.recoveryDiscard(before.session.docKey).catch(() => {})
       },
       updateSession: (meta) => {
         knowSession(meta.session)
@@ -476,6 +519,9 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       },
       contentChanged: () => {
         if (openSeqRef.current === opening) setContentVersion((version) => version + 1)
+      },
+      wantRecovery: () => {
+        if (openSeqRef.current === opening) void writeRecoveryRef.current()
       },
       refreshHome: () => refreshHomeData(),
       openSession: async (session) => {
@@ -494,6 +540,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       options?: {
         isUntitled?: boolean
         recoveryBytesBase64?: string
+        recoveryBytes?: Uint8Array
+        recoveryEdits?: Uint8Array
         returnToSettingsTab?: boolean
         /** Only in place of this opening (a lost document opened again). */
         replaces?: number
@@ -534,6 +582,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
           isUntitled,
           lang: langRef.current,
           recoveryBytesBase64: options?.recoveryBytesBase64,
+          recoveryBytes: options?.recoveryBytes,
+          recoveryEdits: options?.recoveryEdits,
           initialLocation: options?.initialLocation,
         })
       } catch (err) {
@@ -583,7 +633,9 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       setOpenedDoc(next)
       // a read-only kind or document opens in view mode, even when untitled
       setMode(
-        kind.editable && next.doc.editable !== false ? initialDocumentMode({ isUntitled }) : 'view',
+        kind.editable && next.doc.editable !== false && !next.doc.opensInView
+          ? initialDocumentMode({ isUntitled })
+          : 'view',
       )
       setNoticeBanner(opened.noticeKey ? translateMobile(langRef.current, opened.noticeKey) : null)
       setScreen('editor')
@@ -603,6 +655,25 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     ],
   )
   openLoadedSessionRef.current = openLoadedSession
+
+  /** Opens these bytes as a new document that is in no file yet. */
+  const openUntitledCopy = useCallback(
+    async ({ format, name, bytesBase64, bytes }: UntitledCopy): Promise<boolean> => {
+      const kind = findEditorKind(format)
+      if (!kind) {
+        notifyNotOpenable()
+        return false
+      }
+      const session = await client.createUntitledSession(kind.recoveryFormat(format))
+      const switched = await openLoadedSession(
+        { ...session, name },
+        { isUntitled: true, recoveryBytesBase64: bytesBase64, recoveryBytes: bytes },
+      )
+      if (switched) sessionControllerRef.current?.markDirty(true)
+      return switched
+    },
+    [client, notifyNotOpenable, openLoadedSession],
+  )
 
   // Initial load + external Share-In / Open-With intent check.
   useEffect(() => {
@@ -642,14 +713,16 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         client,
         (session) => openLoadedSession(session, { isUntitled: false }),
         (key) => showToast({ message: translateMobile(langRef.current, key), tone: 'error' }),
+        (text) => openUntitledCopy({ format: 'md', ...text }),
       )
     })()
     return () => {
       mounted = false
     }
-  }, [client, openLoadedSession, refreshAiState, refreshHomeData, showToast])
+  }, [client, openLoadedSession, openUntitledCopy, refreshAiState, refreshHomeData, showToast])
 
-  // Write recovery copy on idle, periodic tick, and backgrounding; cancel active AI stream on hide.
+  // Write recovery copy on idle, periodic tick, and backgrounding. A running AI request goes on
+  // while another app is in front; a connection the system cuts shows the usual notice with [Retry].
   const writeRecoveryNow = useCallback(async () => {
     const doc = activeDocRef.current
     if (!doc || !doc.dirty || doc.encrypted || doc.distribution) return
@@ -682,14 +755,11 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   useEffect(() => {
     if (typeof document === 'undefined') return
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        cancelAiRun()
-        void writeRecoveryNow()
-      }
+      if (document.visibilityState === 'hidden') void writeRecoveryNow()
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [cancelAiRun, writeRecoveryNow])
+  }, [writeRecoveryNow])
 
   const handleCreateNew = useCallback(
     async (format: MobileDocFormat) => {
@@ -699,11 +769,14 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     [client, openLoadedSession],
   )
 
-  const openSettingsFromHome = useCallback(() => {
-    void refreshAiState()
-    void refreshHomeData()
-    setScreen('settings')
-  }, [refreshAiState, refreshHomeData])
+  const openSettingsFromHome = useCallback(
+    (page: SettingsPageId = 'root') => {
+      void refreshAiState()
+      void refreshHomeData()
+      openSettingsOver(page)
+    },
+    [openSettingsOver, refreshAiState, refreshHomeData],
+  )
 
   const openSettingsTab = useCallback(() => {
     void refreshAiState()
@@ -720,29 +793,18 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       },
       createNew: (format) => handleCreateNew(format),
       showToast: (input) => showToast(input),
+      dismissToast,
       refreshHome: refreshHomeData,
       openSettings: openSettingsFromHome,
-      openUntitledCopy: async ({ format, name, bytesBase64 }) => {
-        const kind = findEditorKind(format)
-        if (!kind) {
-          notifyNotOpenable()
-          return false
-        }
-        const session = await client.createUntitledSession(kind.recoveryFormat(format))
-        const switched = await openLoadedSession(
-          { ...session, name },
-          { isUntitled: true, recoveryBytesBase64: bytesBase64 },
-        )
-        if (switched) sessionControllerRef.current?.markDirty(true)
-        return switched
-      },
+      openUntitledCopy,
     }),
     [
       client,
+      dismissToast,
       handleCreateNew,
-      notifyNotOpenable,
       openLoadedSession,
       openSettingsFromHome,
+      openUntitledCopy,
       refreshHomeData,
       showToast,
     ],
@@ -816,7 +878,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   const handleRestoreRecovery = useCallback(
     async (entry: RecoveryEntry) => {
       try {
-        const bytesBase64 = await client.recoveryRead(entry.docKey)
+        const copy = await readRecoveryCopy(client, entry)
         const kind = findEditorKind(entry.format)
         if (!kind) {
           notifyNotOpenable()
@@ -825,9 +887,12 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         const session = await client.createUntitledSession(kind.recoveryFormat(entry.format))
         const switched = await openLoadedSession(
           { ...session, name: entry.title },
-          { isUntitled: true, recoveryBytesBase64: bytesBase64 },
+          { isUntitled: true, ...copy },
         )
-        if (switched) sessionControllerRef.current?.markDirty(true)
+        if (switched) {
+          restoredFromRef.current = { seq: openSeqRef.current, docKey: entry.docKey }
+          sessionControllerRef.current?.markDirty(true)
+        }
       } catch (err) {
         if (documentOpenErrorKey(err)) {
           notifyNotOpenable(err)
@@ -929,6 +994,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   const pdfBusyRef = useRef(false)
   const [pdfFlow, setPdfFlowState] = useState<PdfFlow | null>(null)
   const setPdfFlow = useCallback((next: PdfFlow | null) => {
+    const held = heldPdfOf(pdfFlowRef.current)
+    if (held && held !== heldPdfOf(next)) void held.close()
     pdfFlowRef.current = next
     setPdfFlowState(next)
   }, [])
@@ -956,6 +1023,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         if (err.code === 'USER_CANCELLED') return
         if (err.code === 'PASSWORD_PROTECTED') key = 'homePrintProtected'
         else if (err.messageKey === 'mobile.print.tooLarge') key = 'homePrintTooLarge'
+        else if (err.messageKey === 'mobile.fs.noSpace') key = 'homePdfNoSpace'
       }
       showToast({ message: translateMobile(langRef.current, key), tone: 'error' })
     },
@@ -998,6 +1066,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       const now = pdfFlowRef.current as PdfFlow | null
       const current = now?.id === id && openedDocRef.current === opened
       if (!current || !exported) {
+        if (exported?.kind === 'file') void exported.file.close()
         updatePdfFlow(id, () => null)
         return null
       }
@@ -1031,11 +1100,12 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
           seq: opened.seq,
           sessionId: doc.session.sessionId,
           fileName: pdfSuggestedName(exported.fileName),
-          bytes: exported.bytes,
-          noticeKey: exported.noticeKey,
+          made: exported.kind === 'file' ? exported.file : exported.bytes,
+          notices: pdfNoticesOf(exported),
           busy: false,
         }))
       } catch (err) {
+        if (exported.kind === 'file') void exported.file.close()
         updatePdfFlow(id, () => null)
         pdfErrorToast(err, 'homePdfExportFailed')
       }
@@ -1051,18 +1121,23 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       if (!flow || flow.phase !== 'result' || flow.busy) return
       const { id } = flow
       updatePdfFlow(id, (now) => (now.phase === 'result' ? { ...now, busy: true } : now))
-      // every send stages the bytes again
-      const params = {
-        sessionId: flow.sessionId,
-        suggestedName: flow.fileName,
-        bytes: flow.bytes,
-      }
       try {
         const printBridge = await import('@genoffice/mobile-bridge/print')
-        if (how === 'share') {
+        const { made } = flow
+        const send = async () => {
+          if (!(made instanceof Uint8Array)) return made.send(how)
+          // every send stages the bytes again
+          const params = {
+            sessionId: flow.sessionId,
+            suggestedName: flow.fileName,
+            bytes: made,
+          }
+          if (how === 'save') return printBridge.savePdfBytes(client, params)
           await printBridge.sharePdfBytes(client, params)
-        } else {
-          const name = await printBridge.savePdfBytes(client, params)
+          return undefined
+        }
+        const name = await send()
+        if (how === 'save' && name !== undefined) {
           if (pdfFlowRef.current?.id === id) {
             showToast(translateMobile(langRef.current, 'homePdfSaved', { name }))
           }
@@ -1093,13 +1168,26 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
           await printBridge.printSessionPdf(client, doc.session.sessionId)
           return
         }
-        await printBridge.printPdfBytes(client, {
-          sessionId: doc.session.sessionId,
-          suggestedName: exported.fileName,
-          bytes: exported.bytes,
-        })
-        if (exported.noticeKey) {
-          showToast(translateMobile(langRef.current, exported.noticeKey))
+        if (exported.kind === 'file') {
+          try {
+            await exported.file.send('print')
+          } finally {
+            await exported.file.close()
+          }
+        } else {
+          await printBridge.printPdfBytes(client, {
+            sessionId: doc.session.sessionId,
+            suggestedName: exported.fileName,
+            bytes: exported.bytes,
+          })
+        }
+        const notices = pdfNoticesOf(exported)
+        if (notices.length > 0) {
+          showToast(
+            notices
+              .map(({ key, params }) => translateMobile(langRef.current, key, params))
+              .join(' '),
+          )
         }
       } catch (err) {
         pdfErrorToast(err, 'homePrintFailed')
@@ -1147,6 +1235,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     prefs,
     ...ai.settingsProps,
     backups,
+    openSessionId: activeDoc?.session.sessionId,
     onUpdatePrefs: (patch: MobileAppPrefsPatch) => void handleUpdatePrefs(patch),
     onDeleteBackup: async (backupId: string) => {
       try {
@@ -1182,7 +1271,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
             onRemoveRecent={(id) => void handleRemoveRecent(id)}
             onRestoreRecovery={(entry) => void handleRestoreRecovery(entry)}
             onDiscardRecovery={(docKey) => void handleDiscardRecovery(docKey)}
-            onOpenSettings={openSettingsFromHome}
+            onOpenSettings={() => openSettingsFromHome()}
             settingsTab={{
               open: settingsTabOpen,
               onOpen: openSettingsTab,
@@ -1204,6 +1293,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         {screen === 'settings' && (
           <SettingsScreen
             {...settingsProps}
+            initialPage={settingsPage}
             onBack={() => setScreen(activeDoc ? 'editor' : 'home')}
             onRestoreBackup={(backupId, target) => handleRestoreBackup(backupId, target, false)}
           />
@@ -1245,9 +1335,15 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
                   : {}),
                 onOpenBackups: () => {
                   void refreshHomeData()
-                  setScreen('settings')
+                  openSettingsOver('backups')
                 },
                 aiPanelContent: ai.panel,
+                aiPanelHeader: ai.panelHeader,
+                aiPanelOpen: ai.panelOpen,
+                onAiPanelOpenChange: ai.setPanelOpen,
+                aiPanelReturnsFocus: ai.panelReturnsFocus,
+                onAiPress: ai.takeSelection,
+                aiReview: ai.review,
               }}
               mode={mode}
               canEdit={canEditActive}
@@ -1264,8 +1360,12 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
           <PdfExportResultSheet
             key={`pdf-export-${shownPdfFlow.id}`}
             fileName={shownPdfFlow.fileName}
-            sizeBytes={shownPdfFlow.bytes.byteLength}
-            noticeKey={shownPdfFlow.noticeKey}
+            sizeBytes={
+              shownPdfFlow.made instanceof Uint8Array
+                ? shownPdfFlow.made.byteLength
+                : shownPdfFlow.made.size
+            }
+            notices={shownPdfFlow.notices}
             busy={shownPdfFlow.busy}
             onShare={() => void sendPdf('share')}
             onSave={() => void sendPdf('save')}
@@ -1286,6 +1386,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
           activeDoc={activeDoc}
           mode={mode}
         />
+        <AppVoiceNotices host={homeHost} screen={screen} />
         <ToastHost toast={toast} onDismiss={dismissToast} />
       </BackStackProvider>
     </MobileLocaleProvider>

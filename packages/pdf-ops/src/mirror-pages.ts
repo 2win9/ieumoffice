@@ -14,7 +14,14 @@
  * changes one, that test fails and the copy here is changed to match.
  */
 import { PDFBool, PDFDocument, PDFName, degrees, rgb } from 'pdf-lib'
+import {
+  drawFieldValues,
+  flattenAnnotsWith,
+  type FieldTextFont,
+  type FlattenPdfium,
+} from './annot-flatten'
 import { readPdfTextWith, type PdfTextPdfium } from './mirror-text'
+import { pageSeats, seatedPages } from './page-seats'
 import type { PageEngine } from './tools'
 
 /**
@@ -44,9 +51,11 @@ export async function mergePdfInOrder(
 /** Extract the given pages (original indices) into bytes of a new PDF, as extractPagesBytes does */
 export async function extractPdfPages(bytes: Uint8Array, pages: number[]): Promise<Uint8Array> {
   const src = await PDFDocument.load(bytes, { updateMetadata: false })
+  const seats = pageSeats(src)
   const out = await PDFDocument.create()
-  const valid = pages.filter((p) => p >= 0 && p < src.getPageCount())
-  const copied = await out.copyPages(src, valid)
+  // a repeated index is one page, as in extractPagesBytes
+  const valid = [...new Set(pages.filter((p) => p >= 0 && p < seats.length))]
+  const copied = await out.copyPages(src, seatedPages(seats, valid))
   for (const p of copied) out.addPage(p)
   return out.save({ useObjectStreams: false })
 }
@@ -295,9 +304,13 @@ export async function splitPdfPages(bytes: Uint8Array, perPage: 2 | 4 | 9): Prom
 
 /**
  * A page engine made of the mirrors, for the phone. PDFium is loaded by the
- * caller and only when text is read.
+ * caller and only when text is read or annotations are drawn in, `textFont`
+ * only when a field's value has to be drawn first.
  */
-export function mirrorPageEngine(loadPdfium: () => Promise<PdfTextPdfium>): PageEngine {
+export function mirrorPageEngine(
+  loadPdfium: () => Promise<PdfTextPdfium & FlattenPdfium>,
+  textFont: FieldTextFont,
+): PageEngine {
   return {
     mergePdfBytes: (first, others) => mergePdfInOrder([first, ...others]),
     extractPagesBytes: extractPdfPages,
@@ -307,5 +320,7 @@ export function mirrorPageEngine(loadPdfium: () => Promise<PdfTextPdfium>): Page
     mergePagesBytes: mergePagesPdf,
     setPageSizeBytes: setPdfPageSize,
     splitPagesBytes: splitPdfPages,
+    flattenAnnotsBytes: async (bytes) =>
+      flattenAnnotsWith(await loadPdfium(), await drawFieldValues(bytes, textFont)),
   }
 }

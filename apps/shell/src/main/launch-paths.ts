@@ -1,4 +1,7 @@
 import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { imageEditorOn, isPlainPicture } from './image-editor-on'
+import { isVoiceNote, voiceNotesOn } from './voice-notes-on'
 
 /** Every extension the suite opens; also the contract the packaged file
  *  associations must advertise (tests/file-associations.test.ts), so a file
@@ -28,7 +31,14 @@ export const LAUNCHABLE_EXTS = [
   'dio',
   'vsdx',
   'whiteboard',
+  'voicenote',
   'excalidraw',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
 ] as const
 
 /**
@@ -76,16 +86,36 @@ function payloadLaunchPaths(additionalData: unknown): string[] {
   return paths
 }
 
+/** A desktop entry with %U hands files over as file:// URLs instead of paths. */
+function launchArgPath(arg: string): string {
+  if (!/^file:\/\//i.test(arg)) return arg
+  try {
+    return fileURLToPath(arg)
+  } catch {
+    return arg
+  }
+}
+
+/** A picture or a voice note named on the command line is no document while its editor is not offered. */
+function launchable(path: string): boolean {
+  return (
+    SUPPORTED_LAUNCH_RE.test(path) &&
+    (imageEditorOn() || !isPlainPicture(path)) &&
+    (voiceNotesOn() || !isVoiceNote(path))
+  )
+}
+
 export function collectLaunchPaths(
   argv: readonly string[],
   additionalData?: unknown,
   exists: (path: string) => boolean = existsSync,
 ): string[] {
-  const supported = argv.filter((path) => SUPPORTED_LAUNCH_RE.test(path) && exists(path))
+  const args = argv.map(launchArgPath)
+  const supported = args.filter((path) => launchable(path) && exists(path))
   const payload = payloadLaunchPaths(additionalData)
   const fallback =
     supported.length === 0 && payload.length === 0
-      ? argv.find((path) => UNSUPPORTED_LAUNCH_RE.test(path) && exists(path))
+      ? args.find((path) => UNSUPPORTED_LAUNCH_RE.test(path) && exists(path))
       : undefined
   return [...new Set([...supported, ...payload, ...(fallback ? [fallback] : [])])]
 }

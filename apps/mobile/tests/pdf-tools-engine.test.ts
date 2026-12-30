@@ -15,7 +15,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
-import { PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
+import { PDFBool, PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   MIN_SPLIT_MAX_BYTES,
@@ -50,6 +50,7 @@ import {
   type PictureOps,
   type Surface,
 } from '../src/renderer/tools/engine/picture'
+import { pdfLibFontkit } from '../src/renderer/editors/sheets/pdf/fonts'
 import type { ToolFile, ToolRunOutcome } from '../src/renderer/tools/engine/types'
 import {
   blankCandidatesPdf,
@@ -87,6 +88,12 @@ async function loadNodeQpdf(): Promise<{ create: CreateQpdf; wasmLocation: strin
   return { create: glue.default, wasmLocation: QPDF_WASM }
 }
 
+const SANS_KR = resolve(here, '../src/renderer/assets/fonts/GenOfficeSansKR-Regular-subset.woff2')
+async function nodeTextFont(doc: PDFDocument) {
+  doc.registerFontkit(pdfLibFontkit as unknown as Parameters<typeof doc.registerFontkit>[0])
+  return doc.embedFont(readFileSync(SANS_KR), { subset: true })
+}
+
 // ---------------------------------------------------------------------------
 // Fakes
 
@@ -112,6 +119,7 @@ function core(overrides: Partial<CoreDeps> = {}): EngineCore {
   return createEngineCore({
     loadPdfium: loadNodePdfium,
     loadQpdf: loadNodeQpdf,
+    fieldTextFont: nodeTextFont,
     pictures: noPictures(),
     randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
     ...overrides,
@@ -144,7 +152,7 @@ function file(name: string, bytes: Uint8Array, mime = 'application/pdf', reads?:
   }
 }
 
-const mirrorEngine = mirrorPageEngine(loadNodePdfium)
+const mirrorEngine = mirrorPageEngine(loadNodePdfium, nodeTextFont)
 
 function checked(
   tool: PdfToolId,
@@ -321,6 +329,7 @@ describe('page tools', () => {
       ['nup', { perSheet: 4, direction: 'vertical', separator: true }, 'a-4up.pdf'],
       ['nup', { perSheet: 9, direction: 'horizontal', separator: true }, 'a-9up.pdf'],
       ['pageSize', { paper: 'A4' }, 'a-A4.pdf'],
+      ['pageSize', { paper: 'B5' }, 'a-B5.pdf'],
       ['pageSize', { paper: 'Letter' }, 'a-Letter.pdf'],
       ['pageSize', { paper: 'A3' }, 'a-A3.pdf'],
       ['splitPages', { perPage: 2 }, 'a-split.pdf'],
@@ -331,7 +340,29 @@ describe('page tools', () => {
       const [made] = okFiles(await c.run(tool, [file('a.pdf', s.rich)], options))
       same(made!.bytes, (await mirror(tool, [s.rich], options, 8))[0]!)
       expect(made!.name).toBe(name)
+      if (tool === 'pageSize' && options.paper === 'B5') {
+        const doc = await PDFDocument.load(made!.bytes, { updateMetadata: false })
+        for (const page of doc.getPages()) {
+          const rot = ((page.getRotation().angle % 360) + 360) % 360
+          const expected = rot === 90 || rot === 270 ? [729, 516] : [516, 729]
+          expect([Math.round(page.getWidth()), Math.round(page.getHeight())]).toEqual(expected)
+        }
+      }
     }
+  })
+
+  it('keeps a Korean field value the saved file leaves to its reader to draw', async () => {
+    // as the PDF editor saves it: the value, the old look of the field, and NeedAppearances
+    const doc = await PDFDocument.create()
+    const field = doc.getForm().createTextField('name')
+    field.addToPage(doc.addPage([400, 300]), { x: 20, y: 200, width: 200, height: 24 })
+    doc.getForm().updateFieldAppearances()
+    field.setText('홍길동')
+    doc.getForm().acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
+    const bytes = await doc.save({ updateFieldAppearances: false })
+    const [sheet] = okFiles(await core().run('nup', [file('form.pdf', bytes)], { perSheet: 2 }))
+    const read = await mirrorEngine.readText(sheet!.bytes)
+    expect(read.pages.map((page) => page.text).join('')).toContain('홍길동')
   })
 
   it('runs duplex on one or more files, reading sequentially and matching PC bytes', async () => {
@@ -505,6 +536,7 @@ describe('images to PDF', () => {
       { imagePaper: 'image', margin: 'none' },
       { imagePaper: 'A3', margin: 'small' },
       { imagePaper: 'A5', margin: 'large' },
+      { imagePaper: 'B5', margin: 'none' },
       { imagePaper: 'Letter', margin: 'large' },
       { imagePaper: 'Legal', margin: 'none' },
     ]
@@ -518,6 +550,15 @@ describe('images to PDF', () => {
       same(made!.bytes, (await mirror('imagesToPdf', images, options, 1))[0]!)
       expect(made!.name).toBe('IMG_0.pdf')
       expect(reads).toEqual({ order: ['IMG_0.png', 'IMG_1.jpg', 'IMG_2.png'], most: 1 })
+      if (options.imagePaper === 'B5') {
+        const doc = await PDFDocument.load(made!.bytes, { updateMetadata: false })
+        // pictures(): 40x20 (landscape), 400x300 EXIF 6 (portrait), 300x60 (landscape)
+        expect(doc.getPages().map((p) => [p.getWidth(), p.getHeight()])).toEqual([
+          [729, 516],
+          [516, 729],
+          [729, 516],
+        ])
+      }
     }
   })
 
@@ -633,6 +674,25 @@ describe('text, compress, annotations', () => {
     expect(await c.run('stripAnnots', [file('a.pdf', s.text3)], {})).toEqual({
       ok: false,
       reason: 'no-annots',
+    })
+  })
+
+  it('leaves locked annotations and says how many', async () => {
+    const notes = async (flags: readonly number[]) => {
+      const doc = await PDFDocument.load(s.text3)
+      for (const F of flags) {
+        const note = { Type: 'Annot', Subtype: 'Text', Rect: [10, 10, 30, 30], F }
+        doc.getPage(0).node.addAnnot(doc.context.register(doc.context.obj(note)))
+      }
+      return file('a.pdf', await doc.save())
+    }
+    const c = core()
+    const outcome = await c.run('stripAnnots', [await notes([4, 132, 68])], {})
+    expect(outcome).toMatchObject({ ok: true, lockedKept: 2 })
+    expect(await c.run('stripAnnots', [await notes([4])], {})).not.toHaveProperty('lockedKept')
+    expect(await c.run('stripAnnots', [await notes([132])], {})).toEqual({
+      ok: false,
+      reason: 'annots-locked',
     })
   })
 })
@@ -896,6 +956,15 @@ describe('imports', () => {
     /^@neslinesli93\/qpdf-wasm(\/dist\/qpdf\.wasm\?url)?$/,
   ]
 
+  /** the phone app's own Korean font and its pdf-lib adapter, for field values (assets.ts only) */
+  const OWN_FONT = [
+    '../../assets/fonts/GenOfficeSansKR-Regular-subset.woff2?url',
+    '../../editors/sheets/pdf/fonts',
+  ]
+
+  /** "change to another format" on packages/pdf2docx, loaded when it is asked for (core.ts only) */
+  const CONVERSIONS = ['../convert/office', '../convert/pictures', '../convert/text']
+
   it('takes only pdf-ops, pdf-lib, PDFium, qpdf, jszip and its own files, never the PC apps', () => {
     const files = engineFiles()
     expect(files.length).toBeGreaterThan(5)
@@ -911,6 +980,8 @@ describe('imports', () => {
         expect(spec, `${relative(ENGINE_DIR, path)} imports ${spec}`).not.toMatch(
           /apps[\\/](pdf[\\/]src[\\/]main|shell)|^electron$|^node:/,
         )
+        if (path.endsWith('assets.ts') && OWN_FONT.includes(spec)) continue
+        if (path.endsWith('core.ts') && CONVERSIONS.includes(spec)) continue
         if (spec.startsWith('.')) {
           const target = resolve(dirname(path), spec)
           expect(

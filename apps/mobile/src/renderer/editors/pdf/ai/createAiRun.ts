@@ -18,6 +18,8 @@ export interface PdfAiEnv {
   readonly viewer: () => PdfViewerHandle | null
   /** Where the reader is when no viewer is mounted. */
   readonly keptView: PdfKeptView
+  /** A page has no text to read: offers to recognize it, or says why it cannot be. */
+  readonly wantText?: (pageIndex: number) => void
   /** The check/cross painter of add_form_mark; default the PC painter. */
   readonly paintMark?: FormMarkPainter
 }
@@ -46,14 +48,23 @@ export async function createPdfAiRun(env: PdfAiEnv, ctx: EditorAiContext): Promi
       // one run is one change card: taken back at once, unless the document changed since
       ctx.setUndo({
         summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', { count: changed.places }),
+        changes: {
+          lines: changed.lines.map((line) => ({ ...line, showable: line.page !== undefined })),
+          show: (index) => {
+            const page = changed.lines[index]?.page
+            if (page) env.viewer()?.scrollToPage(page - 1)
+          },
+        },
         undo: () => {
-          ctx.setUndo(null)
+          // nothing went back: the card must not say that it did
           if (changed.undo() !== 'reverted') {
             env.host.showToast({
               message: translateMobile(ctx.getLang(), 'aiUndoRefused'),
               tone: 'error',
             })
+            return false
           }
+          ctx.setUndo(null)
         },
       })
     },

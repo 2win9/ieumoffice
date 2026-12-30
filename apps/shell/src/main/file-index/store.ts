@@ -24,7 +24,7 @@ const TOKENIZER_VERSION = 2
  * which search excerpts would quote. 2: pptx comments join the extracted body.
  * 3: Word marks, workbook hiding names and Hangul hiding memos are honoured too.
  */
-const EXTRACT_VERSION = 3
+export const EXTRACT_VERSION = 3
 
 /**
  * `cloud`: indexed by name only because the file is not on this PC and lies in
@@ -409,6 +409,17 @@ export class FileIndexStore {
       const now = row ? statOrNull(path) : null
       return !!row && !!now && now.mtimeMs === row.mtime_ms && now.sizeBytes === row.size_bytes
     })
+  }
+
+  /**
+   * The indexed body of this very version of a file, cut at `MAX_BODY_CHARS`; null when the
+   * index has another version, only the name, or nothing of it.
+   */
+  textAsOf(path: string, mtimeMs: number, sizeBytes: number): string | null {
+    const row = this.db
+      .prepare('SELECT body FROM files WHERE path = ? AND mtime_ms = ? AND size_bytes = ?')
+      .get(path, mtimeMs, sizeBytes) as { body: string | null } | undefined
+    return row?.body ?? null
   }
 
   private matchScored(expr: string): Array<{ rowid: number; score: number }> {

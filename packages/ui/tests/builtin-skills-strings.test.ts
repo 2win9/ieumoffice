@@ -120,11 +120,16 @@ describe('BUILTIN_SKILL_STRINGS', () => {
   it('ships hangeul-gosu for the Hangul editor, with the older Hangul skills as fallbacks', () => {
     const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Record<string, unknown>[]
     const byName = (name: string) => manifest.find((e) => e.name === name)
+    const notice = readFileSync(join(__dirname, '../../../NOTICE'), 'utf8')
+    const commit = notice
+      .split('- hangeul-gosu: https://github.com/yoorrard/hangeul-gosu, repository root,\n')[1]
+      ?.match(/^ {2}based on commit ([0-9a-f]{40}) \(/)?.[1]
+    expect(commit).toBeDefined()
     expect(byName('hangeul-gosu')).toEqual({
       name: 'hangeul-gosu',
       source: 'yoorrard/hangeul-gosu',
       path: '',
-      commit: '345ed2951fdac4335e25b5278ce485ad1f1fa478',
+      commit,
       license: 'MIT',
       agentOnly: false,
       modified: true,
@@ -168,6 +173,51 @@ describe('BUILTIN_SKILL_STRINGS', () => {
       modified: false,
     })
     expect(builtinSkillDesc('ko', 'hangeul-gosu')).toMatch(/설치/)
+  })
+
+  it('ships drawio-design for the diagram editor, with diagram as its fallback', () => {
+    const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Record<string, unknown>[]
+    const byName = (name: string) => manifest.find((e) => e.name === name)
+    const notice = readFileSync(join(__dirname, '../../../NOTICE'), 'utf8')
+    const commit = notice
+      .split('- drawio-design: https://github.com/MitchStares/drawio-design, path\n')[1]
+      ?.match(/read at commit ([0-9a-f]{40})\./)?.[1]
+    expect(commit).toBeDefined()
+    expect(byName('drawio-design')).toEqual({
+      name: 'drawio-design',
+      source: 'MitchStares/drawio-design',
+      path: 'skills/drawio-design',
+      commit,
+      license: 'MIT',
+      agentOnly: false,
+      modified: true,
+      basicBody: 'ieumoffice-basic.md',
+    })
+    const folder = join(MANIFEST, '..', 'drawio-design')
+    const text = readFileSync(join(folder, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n')
+    expect(text.startsWith('---\nname: drawio-design\n')).toBe(true)
+    const front = text.split('\n---\n')[0]!
+    expect(front.split('\n').slice(-2)).toEqual(['metadata:', '  ieum-editors: diagram'])
+    const description = /\ndescription: '(.+)'\n/.exec(front)?.[1] ?? ''
+    expect(description.length).toBeGreaterThan(80)
+    expect(description.length).toBeLessThanOrEqual(1024)
+    expect(text.slice(front.length + 5).startsWith('\n## In IeumOffice\n')).toBe(true)
+    const guide = readFileSync(join(folder, 'ieumoffice-basic.md'), 'utf8').replace(/\r\n/g, '\n')
+    expect(guide.length).toBeLessThanOrEqual(10 * 1024)
+    expect(guide).toMatch(/\n## \d\. Check before you answer \(required\)\n/)
+    expect(readFileSync(join(folder, 'LICENSE'), 'utf8')).toMatch(/^MIT License/)
+    expect(readFileSync(join(folder, 'LICENSE.original'), 'utf8')).toMatch(/^MIT License/)
+    expect(byName('diagram')).toEqual({
+      name: 'diagram',
+      source: 'ieumoffice',
+      path: '',
+      commit: '',
+      license: 'Apache-2.0',
+      agentOnly: false,
+      modified: false,
+      fallbackFor: 'drawio-design',
+    })
+    expect(builtinSkillDesc('ko', 'drawio-design')).toMatch(/52종/)
   })
 
   it('ships the four document skills for the agent window only, as upstream wrote them', () => {

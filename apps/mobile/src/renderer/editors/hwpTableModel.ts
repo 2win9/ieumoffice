@@ -105,7 +105,7 @@ export function hwpTableCapabilities(state: MobileTableState): HwpTableCapabilit
     canMerge: state.inCellSelectionMode && state.hasMultiCellSelection,
     canDeleteRow: state.rowCount > 1 && selectedRows < state.rowCount,
     canDeleteCol: state.colCount > 1 && selectedCols < state.colCount,
-    canMergeBeforeSplit: !state.hasMultiCellSelection && state.isMergedCell,
+    canMergeBeforeSplit: state.hasMultiCellSelection,
   }
 }
 

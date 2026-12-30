@@ -37,13 +37,14 @@ ieumoffice render deck.pptx --out shots/ --el e_12 [--pad 16]   # plus the page 
 ieumoffice render deck.pptx --out shots/ --grid [--cols 4] [--tile 320]   # plus <stem>-grid.png: every page on one contact sheet
 ieumoffice create --type xlsx --from table.json --out book.xlsx   # 2-D array or {sheets:[{name,rows}]}; "=..." cells are formulas
 ieumoffice create --type xlsx --from data.csv --out data.xlsx [--header] [--decimal ,]   # ISO dates become real dates; sep= lines are honoured
-ieumoffice sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] --json   # values, formulas, sheet features; --formats adds styles, widths, heights
+ieumoffice sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] [--notes] --json   # values, formulas, sheet features; --formats adds styles, widths, heights; --notes lists the sheet's notes and threaded comments (sheet, A1 address, author, text; threads add id, parentId, date, done)
 ieumoffice sheet apply book.xlsx --cells cells.json    # [{cell:"B2", value|formula, style?, sheet?}]
 ieumoffice sheet apply book.xlsx --ops ops.json [--dry-run]   # workbook DSL: cells, formats, charts, tables, filters, conditional formats, validation, links, notes, panes, page setup, sheets (`ieumoffice guide sheets`)
 ieumoffice sheet check book.xlsx --json                # formula errors, missing-sheet references, broken defined names, chart ranges off the data, ### columns (suggest: set_col_width), placeholder text, existing rules; exit 0
 ieumoffice sheet links book.xlsx                       # external [n] links: stored path, resolved path, reachable, source sheets
 ieumoffice sheet links book.xlsx --update              # re-read reachable sources and write the computed values as the formulas' cached <v> (formulas untouched; unreachable links keep their cache)
 ieumoffice sheet links book.xlsx --break 1,2           # break links: formulas become their cached values, the links' parts are removed and surviving links renumber
+ieumoffice sheet recalc book.xlsx --json               # recalculate every formula and write the results as their cached <v> (formulas untouched): what a workbook written by a library without values needs; reports the errors the formulas compute, and any formula the engine could not compute
 ieumoffice create --type docx --from report.md --out report.docx      # or --from fragment.html (restricted HTML)
 ieumoffice convert notes.md --to docx|html
 ieumoffice convert report.docx --to html               # the Word editor's standalone-HTML export
@@ -106,7 +107,7 @@ ieumoffice skill remove codex   # remove a copy this app wrote (here: the older 
 ieumoffice install-cli   # put ieumoffice on the PATH
 ieumoffice mcp --http 3000 [--host 127.0.0.1] [--token secret]   # Streamable HTTP for clients on other machines; omit --http for stdio
 ieumoffice mcp --compact-schemas   # advertise ops/cells/data as plain arrays instead of the per-op schema (smaller tools/list; also GENOFFICE_MCP_COMPACT_SCHEMAS=1)
-ieumoffice mcp install all   # register the stdio server with every coding agent found (or one: claude-code, codex, cursor, gemini, copilot, opencode, windsurf)
+ieumoffice mcp install all   # register the stdio server with every AI app found (or one: claude-desktop, claude-code, codex, cursor, vscode, gemini, copilot, opencode, windsurf)
 ieumoffice mcp list          # each agent's MCP config and whether ieumoffice is registered; `mcp uninstall <agent>` removes the entry
 ```
 
@@ -115,6 +116,8 @@ Word and Markdown commands run the docs and markdown editors under jsdom (instal
 Workbook writes go through `@genoffice/xlsx-gateway` (the app's save path). The in-memory workbook validates and applies the cell, format and structure ops; ops the snapshot cannot hold (charts, images, tables, filters, conditional formats, validation, hyperlinks, notes, panes, page setup, protection, defined names, tab order) become the gateway's declarative save payloads, as the app's edit journal does. `add_pivot` and `add_sparkline` run headless too; only `refresh_pivot` and edits to objects created in an editor session (`add_table_row` / `add_table_column`, `delete_table_row` / `delete_table_column` / `delete_table`, `edit_shape`, `delete_visual`) are refused headless. After writing formulas ieumoffice evaluates them with the xlsx sidecar and stores the results as cached values, so `sheet read` and plain readers see numbers, not blanks.
 
 `create`/`slides apply` take the same ops the in-app AI uses (`@genoffice/pptx-ops`), as a JSON array or `{ "ops": [...] }`; `--ops -` reads stdin. Image ops accept a local file path in their `bytes` field. A rejected op comes back with the guided error and its usage line so the caller can fix and retry; atomic transactions leave the file untouched.
+
+Ops and merge data read from stdin accept UTF-8 or BOM-declared UTF-16LE/BE; UTF-32 is unsupported. Map outlines, diagram Mermaid source, and whiteboard templates read from stdin follow the same encoding rule. Input size limits count raw bytes before decoding.
 
 `create --type pptx --spec` is the CLI end of the app's deck generation pipeline (`@genoffice/pipelines`): the caller's agent does the design work following `ieumoffice guide slides design`, writing the style sheet, the outline and one page spec file per slide (`ieumoffice guide slides spec`), and the same page builder the app uses turns them into a pptx, measuring every text box and growing it to its content. Where the app separates the stages into model calls, the CLI separates them into files: `slides check` validates the outline against the planning rules and builds and audits a single page file, then checks it against its outline entry and the style sheet's palette (both found beside the page files), `create --spec <dir>` runs the same checks on every file and refuses to assemble a deck with pages missing or disagreeing with the outline, and `slides replace` rebuilds one slide from its file. `slides audit` runs the app's deterministic layout audit; `slides render` gives the agent PNGs to look at. No model call happens inside ieumoffice.
 
@@ -137,8 +140,9 @@ ranges, available ids, sheet names, usage lines) come back as fields in
 
 `ieumoffice merge <template> --data <values> --out <file>` fills `{{key}}`
 placeholders in a `.docx`, `.pptx` or `.xlsx` template from a JSON object
-(a file, inline JSON or `-` for stdin). UTF-8 files and stdin may carry one
-leading BOM; characters inside the JSON values are not removed. Nested objects flatten to dotted keys
+(a file, inline JSON or `-` for stdin). JSON files and stdin accept UTF-8 or
+BOM-declared UTF-16LE/BE. One leading UTF-8 BOM is allowed; characters inside
+the JSON values are not removed. Nested objects flatten to dotted keys
 (`{{a.b}}`); keys may be in any script (`{{이름}}`), made of letters, digits, `_`, `.` and `-`;
 arrays are not expanded and come back in `detail.ignored_keys`;
 whitespace inside the braces is tolerated. The fill runs on the engines' own

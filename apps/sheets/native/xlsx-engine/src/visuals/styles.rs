@@ -69,11 +69,6 @@ pub fn read_styles(
         .and_then(|xf| numeric_attribute(xf, "fontId"))
         .and_then(|index| fonts.get(index))
         .and_then(|font| font.family.clone());
-    let style_xfs = document
-        .descendants()
-        .find(|node| node.has_tag_name("cellStyleXfs"))
-        .map(|node| mc_children(node, "xf"))
-        .unwrap_or_default();
     let styles = cell_xfs
         .map(|node| {
             mc_children(node, "xf")
@@ -101,27 +96,13 @@ pub fn read_styles(
                             })
                     });
                     let alignment = xf.children().find(|child| child.has_tag_name("alignment"));
-                    // Without applyProtection the xf inherits its named
-                    // style's (cellStyleXfs) protection, as Excel does.
-                    let protection_owner = if xf
-                        .attribute("applyProtection")
-                        .is_some_and(|value| value == "1" || value == "true")
-                    {
-                        Some(xf)
-                    } else {
-                        style_xfs
-                            .get(numeric_attribute(xf, "xfId").unwrap_or(0))
-                            .copied()
-                    };
-                    let protection_attr = |name: &str| {
-                        protection_owner
-                            .and_then(|owner| {
-                                owner
-                                    .children()
-                                    .find(|child| child.has_tag_name("protection"))
-                            })
-                            .and_then(|node| node.attribute(name))
-                    };
+                    // Excel goes by the cell xf's own <protection> whatever
+                    // applyProtection says, and never by the named style's.
+                    let protection = xf
+                        .children()
+                        .find(|child| child.has_tag_name("protection"));
+                    let protection_attr =
+                        |name: &str| protection.and_then(|node| node.attribute(name));
                     // Excel resolves scheme fonts against the theme; the
                     // literal <name val> is only a cached copy.
                     let font_family = match (font.scheme.as_deref(), theme_fonts) {

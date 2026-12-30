@@ -13,6 +13,8 @@ export const pl = {
     'Nie znaleziono tego folderu. Jeśli go przeniesiono lub usunięto, połącz go ponownie.',
   homeFolderLost: 'Brak dostępu do folderu. Połącz go ponownie.',
   homeFolderMenu: 'Menu: {name}',
+  homeFolderRenameHint:
+    'Zmieni się tylko nazwa widoczna w aplikacji. Folder na urządzeniu nadal nazywa się „{name}”.',
   homeFolderRemove: 'Usuń',
   homeFolderRemoveTitle: 'Usunąć folder „{name}”?',
   homeFolderRemoveBody:

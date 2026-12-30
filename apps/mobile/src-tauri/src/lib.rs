@@ -1,17 +1,22 @@
 pub mod ai;
 pub mod commands;
+pub mod device_log;
+pub mod drive;
 pub mod error;
 pub mod hwp;
+pub mod scan_ffi;
 pub mod search;
 pub mod secrets;
 pub mod sheets;
 pub mod storage;
+pub mod voice;
+pub mod web_content;
 
 use crate::ai::MobileAiService;
 use crate::search::DocSearchService;
 use crate::storage::MobileFileService;
 use std::sync::Arc;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_ieum_mobile::fs::NativeFileBridge;
 use tauri_plugin_ieum_mobile::{resolve_auth_bridge, resolve_file_bridge};
 
@@ -31,24 +36,60 @@ pub fn handle_opened_urls(bridge: &dyn NativeFileBridge, urls: &[url::Url]) -> u
     queued
 }
 
+/// Google Drive, in a build made with a Google client.
+fn open_drive(
+    app: &tauri::AppHandle,
+    app_data_dir: &std::path::Path,
+    auth_bridge: Arc<dyn tauri_plugin_ieum_mobile::auth::NativeAuthBridge>,
+) -> commands::drive::MobileDrive {
+    let platform = resolve_file_bridge(app);
+    let (Some(client), Ok(dirs)) = (drive::auth::compiled_drive_client(), platform.native_dirs()) else {
+        return commands::drive::MobileDrive(None);
+    };
+    let teller = app.clone();
+    let changed = Arc::new(move || {
+        let _ = teller.emit(drive::DRIVE_EVENT, ());
+    });
+    let service = drive::DriveService::new(client, app_data_dir, &dirs.cache_dir, auth_bridge, changed);
+    // The copies come back from Drive, and the sealed token is of no use on another phone.
+    let folder = app_data_dir.join("drive");
+    if std::fs::create_dir_all(&folder).is_ok() {
+        let _ = platform.exclude_from_backup(&folder);
+    }
+    let bridge = drive::bridge::DriveFileBridge::new(platform, service.files.clone());
+    tauri_plugin_ieum_mobile::replace_file_bridge(app, Arc::new(bridge));
+    commands::drive::MobileDrive(Some(service))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "ios")]
+    let builder = web_content::reload_when_terminated(builder);
+    builder
         .plugin(tauri_plugin_ieum_mobile::init_file())
         .plugin(tauri_plugin_ieum_mobile::init_auth())
         .plugin(tauri_plugin_ieum_mobile::init_scan())
+        .plugin(tauri_plugin_ieum_mobile::init_voice())
+        .plugin(tauri_plugin_ieum_mobile::init_hearing())
+        .plugin(tauri_plugin_ieum_mobile::init_sounds())
+        .plugin(tauri_plugin_ieum_mobile::init_speech())
+        .plugin(tauri_plugin_ieum_mobile::init_handwriting())
         .setup(|app| {
             let app_data_dir = app
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("ieumoffice-mobile"));
-            let file_bridge = resolve_file_bridge(app.handle());
             let auth_bridge = resolve_auth_bridge(app.handle());
+            // Drive comes first: everything below asks for the file bridge, which it wraps.
+            app.manage(open_drive(app.handle(), &app_data_dir, auth_bridge.clone()));
+            let file_bridge = resolve_file_bridge(app.handle());
             let file_service = Arc::new(
                 MobileFileService::new(app_data_dir.clone(), file_bridge)
                     .map_err(|e| std::io::Error::other(e.to_string()))?,
             );
             let ai_service = Arc::new(MobileAiService::new(app_data_dir.clone(), auth_bridge));
+            let (voice_data, voice_service) = (app_data_dir.clone(), file_service.clone());
             let search_service = Arc::new(DocSearchService::new(
                 app_data_dir,
                 file_service.clone(),
@@ -60,12 +101,23 @@ pub fn run() {
             // T1 sheets state
             app.manage(crate::sheets::SheetsState::for_app(app.handle())?);
 
+            commands::voice_sounds::tidy(app.handle());
+
+            // Voice notes state
+            app.manage(Arc::new(commands::voice_notes::VoiceFiles {
+                folders: crate::voice::folders::Folders::new(&voice_data.join("voice")),
+                notes: crate::voice::notes::Notes::new(&voice_data, voice_service),
+            }));
+
             // T2 pdf state
 
             // T3 pdf tools state
 
             // T4 html state
             app.manage(Arc::new(commands::html::MobileWebState::new(resolve_file_bridge(app.handle()))));
+
+            // T7 AI conversations (shared with MobileFileService: they follow a rename and a delete)
+            app.manage(app.state::<Arc<MobileFileService>>().chat_store());
 
             // T5 readers state (shared with MobileFileService so renames rekey reading positions)
             app.manage(app.state::<Arc<MobileFileService>>().reader_store());
@@ -85,8 +137,23 @@ pub fn run() {
             )));
 
             // V2 scan state
-            app.manage(Arc::new(commands::scan::MobileScanState::for_bridge(
-                resolve_file_bridge(app.handle()).as_ref(),
+            let scan_file_bridge = resolve_file_bridge(app.handle());
+            let scan_app_data_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("ieumoffice-mobile"));
+            let scan_received = scan_app_data_dir.join(commands::scan::SCAN_RECEIVED_DIR_NAME);
+            if std::fs::create_dir_all(&scan_received).is_ok() {
+                let _ = scan_file_bridge.exclude_from_backup(&scan_received);
+            }
+            app.manage(Arc::new(
+                commands::scan::MobileScanState::for_bridge(scan_file_bridge.as_ref())
+                    // Android keeps a scanner result for an app it stopped; iOS scans inside the app.
+                    .with_received(scan_received, cfg!(target_os = "android")),
+            ));
+            app.manage(Arc::new(commands::scan::ScanDraftStore::new(
+                scan_app_data_dir,
+                Some(scan_file_bridge.as_ref()),
             )));
 
             Ok(())
@@ -98,6 +165,11 @@ pub fn run() {
             commands::files::mobile_open_recent_doc,
             commands::files::mobile_consume_pending_open_intent,
             commands::files::mobile_read_file_bytes,
+            commands::files::mobile_read_pdf_bytes,
+            commands::files::mobile_parts_begin,
+            commands::files::mobile_parts_append,
+            commands::files::mobile_parts_discard,
+            commands::files::mobile_parts_copy_document,
             commands::files::mobile_text_probe,
             commands::files::mobile_text_read_range,
             commands::files::mobile_hwp_unlock,
@@ -111,6 +183,10 @@ pub fn run() {
             commands::files::mobile_recovery_list,
             commands::files::mobile_recovery_read,
             commands::files::mobile_recovery_discard,
+            commands::files::mobile_recovery_begin,
+            commands::files::mobile_recovery_append,
+            commands::files::mobile_recovery_read_document,
+            commands::files::mobile_recovery_read_edits,
             commands::files::mobile_hwp_backup_list,
             commands::files::mobile_hwp_backup_restore,
             commands::files::mobile_hwp_backup_delete,
@@ -120,11 +196,69 @@ pub fn run() {
             commands::files::mobile_print_stage_begin,
             commands::files::mobile_print_stage_append,
             commands::files::mobile_print_stage_finish,
+            commands::files::mobile_print_stage_send,
             commands::files::mobile_print_stage_abort,
             commands::files::mobile_print_session_pdf,
+            commands::drive::mobile_drive_state,
+            commands::drive::mobile_drive_set_training_ack,
+            commands::drive::mobile_drive_set_ai_access,
+            commands::drive::mobile_drive_connect,
+            commands::drive::mobile_drive_disconnect,
+            commands::drive::mobile_drive_pick,
+            commands::drive::mobile_drive_list,
+            commands::drive::mobile_drive_open,
+            commands::drive::mobile_drive_wake,
+            commands::drive::mobile_drive_take_notices,
+            commands::drive::mobile_drive_answer,
+            commands::drive::mobile_drive_clear_copies,
+            commands::drive::mobile_drive_is_document,
+            commands::drive::mobile_drive_ai_search,
+            commands::drive::mobile_drive_ai_read,
+            commands::drive::mobile_drive_ai_pdf,
             commands::prefs::mobile_get_app_prefs,
             commands::prefs::mobile_set_app_prefs,
             commands::input_access::mobile_input_access,
+            commands::voice::mobile_voice_state,
+            commands::voice::mobile_voice_begin,
+            commands::voice::mobile_voice_send,
+            commands::voice::mobile_voice_recover,
+            commands::voice::mobile_voice_meter,
+            commands::voice::mobile_voice_open_settings,
+            commands::voice_hear::mobile_voice_hear_state,
+            commands::voice_hear::mobile_voice_hear,
+            commands::voice_hear::mobile_voice_hear_stop,
+            commands::voice_hear::mobile_voice_models_remove,
+            commands::voice_hear::mobile_voice_heard,
+            commands::voice_hear::mobile_voice_heard_drop,
+            commands::voice_hear::mobile_voice_heard_adopt,
+            commands::voice_notes::mobile_voice_folders,
+            commands::voice_notes::mobile_voice_folder_read,
+            commands::voice_notes::mobile_voice_folder_write,
+            commands::voice_notes::mobile_voice_folder_remove,
+            commands::voice_notes::mobile_voice_tidy,
+            commands::voice_notes::mobile_voice_note_names,
+            commands::voice_notes::mobile_voice_note_open,
+            commands::voice_notes::mobile_voice_note_copy,
+            commands::voice_notes::mobile_voice_note_exists,
+            commands::voice_notes::mobile_voice_note_compare,
+            commands::voice_notes::mobile_voice_bytes,
+            commands::voice_notes::mobile_voice_size,
+            commands::voice_notes::mobile_voice_checksum,
+            commands::voice_notes::mobile_voice_build,
+            commands::voice_notes::mobile_voice_build_add,
+            commands::voice_notes::mobile_voice_build_add_part,
+            commands::voice_notes::mobile_voice_build_share,
+            commands::voice_notes::mobile_voice_build_drop,
+            commands::voice_notes::mobile_voice_note_pick,
+            commands::voice_notes::mobile_voice_note_write,
+            commands::voice_notes::mobile_voice_note_finish,
+            commands::voice_notes::mobile_voice_note_let_go,
+            commands::voice_notes::mobile_voice_note_saved_as,
+            commands::voice_sounds::mobile_voice_import,
+            commands::voice_sounds::mobile_voice_import_prepare,
+            commands::voice_sounds::mobile_voice_import_state,
+            commands::voice_sounds::mobile_voice_import_stop,
+            commands::voice_sounds::mobile_voice_sound,
             commands::ai::mobile_get_ai_settings,
             commands::ai::mobile_set_ai_settings,
             commands::ai::mobile_ai_validate_key,
@@ -182,6 +316,7 @@ pub fn run() {
             commands::home::update::mobile_app_update_start,
             commands::home::mobile_home_list_folders,
             commands::home::mobile_home_link_folder,
+            commands::home::mobile_home_rename_folder,
             commands::home::mobile_home_unlink_folder,
             commands::home::mobile_home_count_folder_entries,
             commands::home::mobile_home_list_folder,
@@ -219,6 +354,9 @@ pub fn run() {
             commands::ai::relay::mobile_ai_get_custom_endpoint,
             commands::ai::relay::mobile_ai_set_custom_endpoint,
             commands::ai::relay::mobile_ai_clear_custom_endpoint,
+            commands::ai::free_partner::mobile_free_solar_token_present,
+            commands::ai::free_partner::mobile_free_solar_token_clear,
+            commands::ai::free_partner::mobile_free_solar_pow,
             commands::ai::web::mobile_ai_search_start,
             commands::ai::web::mobile_ai_web_fetch_start,
             commands::ai::web::mobile_ai_web_cancel,
@@ -229,6 +367,10 @@ pub fn run() {
             commands::ai::tools::mobile_ai_results_put_image,
             commands::ai::tools::mobile_ai_results_read_image,
             commands::ai::report::mobile_ai_report_send,
+            commands::ai::chats::mobile_ai_chat_read,
+            commands::ai::chats::mobile_ai_chat_write,
+            commands::ai::chats::mobile_ai_chats_count,
+            commands::ai::chats::mobile_ai_chats_clear,
 
             // V1 mindmap
             commands::mindmap::mobile_mindmap_save_export,
@@ -247,6 +389,41 @@ pub fn run() {
             commands::scan::mobile_scan_save_page_copy,
             commands::scan::mobile_scan_share_page,
             commands::scan::mobile_scan_export_pages_zip,
+            commands::scan::mobile_scan_draft_list,
+            commands::scan::mobile_scan_draft_adopt_session,
+            commands::scan::mobile_scan_draft_take_recovered,
+            commands::scan::mobile_scan_draft_open,
+            commands::scan::mobile_scan_draft_close,
+            commands::scan::mobile_scan_draft_create_temp,
+            commands::scan::mobile_scan_draft_rename,
+            commands::scan::mobile_scan_draft_add_from_session,
+            commands::scan::mobile_scan_draft_add_photo,
+            commands::scan::mobile_scan_draft_prepare_incoming,
+            commands::scan::mobile_scan_draft_ingest_incoming,
+            commands::scan::mobile_scan_draft_update_source_settings,
+            commands::scan::mobile_scan_draft_update_page_settings,
+            commands::scan::mobile_scan_draft_batch_update_pages,
+            commands::scan::mobile_scan_draft_reorder_pages,
+            commands::scan::mobile_scan_draft_delete_pages,
+            commands::scan::mobile_scan_draft_render_page,
+            commands::scan::mobile_scan_draft_stage_jpeg_output,
+            commands::scan::mobile_scan_draft_stage_pdf_page,
+            commands::scan::mobile_scan_read_page_head,
+            commands::scan::mobile_scan_assemble_pdf_output,
+            commands::scan::mobile_scan_read_output,
+            commands::scan::mobile_scan_note_pdf_fallback,
+            commands::scan::mobile_scan_draft_read_source,
+            commands::scan::mobile_scan_draft_thumbnail,
+            commands::scan::mobile_scan_draft_read_ocr,
+            commands::scan::mobile_scan_draft_write_ocr,
+            commands::scan::mobile_scan_draft_recognize_page,
+            commands::scan::mobile_scan_draft_mark_exported,
+            commands::scan::mobile_scan_draft_recent_names,
+            commands::scan::mobile_scan_draft_record_recent_name,
+            commands::scan::mobile_scan_draft_delete,
+            commands::scan::mobile_scan_draft_delete_all,
+            commands::scan::mobile_scan_draft_storage_usage,
+            commands::scan::mobile_scan_book_camera_launch,
 
             // Multi-document folder search
             commands::search::mobile_doc_search_start,
@@ -260,6 +437,13 @@ pub fn run() {
             commands::search::mobile_doc_search_save_presets,
             commands::search::mobile_doc_search_index_stats,
             commands::search::mobile_doc_search_clear_index,
+            commands::speech::mobile_speech_voices,
+            commands::speech::mobile_speech_speak,
+            commands::speech::mobile_speech_stop,
+            commands::handwriting::mobile_handwriting_state,
+            commands::handwriting::mobile_handwriting_download,
+            commands::handwriting::mobile_handwriting_remove,
+            commands::handwriting::mobile_handwriting_recognize,
         ])
         .build(tauri::generate_context!())
         .expect("error while building IeumOffice mobile application")

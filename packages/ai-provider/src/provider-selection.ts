@@ -10,11 +10,13 @@
  * them, and a selected provider that cannot run is reported, never replaced.
  */
 import {
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
   AI_BRAIN_SUBSCRIPTION_PROVIDERS,
   AI_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
   isSubscriptionCli,
 } from './providers'
+import { FREE_PARTNER_ID, freePartnerOn } from './free-partner'
 import type {
   AiProviderId,
   AiProviderSelection,
@@ -26,6 +28,7 @@ import type {
 } from './types'
 
 export {
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
   AI_BATCH_SUBSCRIPTION_PROVIDERS,
   AI_BRAIN_SUBSCRIPTION_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
@@ -111,10 +114,12 @@ export function subscriptionConnection(
  * providers and removed ids are never "configured".
  */
 export function isKeyProviderConfigured(
-  settings: Pick<AiSettings, 'providers'>,
+  settings: Pick<AiSettings, 'providers' | 'freePartnerOn'>,
   provider: AiProviderId,
 ): boolean {
   if (isSubscriptionProvider(provider)) return false
+  // the free AI has no key: it is usable once the person turned it on
+  if (provider === FREE_PARTNER_ID) return freePartnerOn(settings)
   const meta = AI_PROVIDERS.find((m) => m.id === provider)
   const config = settings.providers?.[provider]
   if (!meta || !config) return false
@@ -142,7 +147,8 @@ export function subscriptionStateOf(
   id: AiSubscriptionProviderId,
 ): AiSubscriptionStatus['state'] {
   return (
-    statuses[id]?.state ?? (id === 'chatgpt' || id === 'antigravity' ? 'signed-out' : 'checking')
+    statuses[id]?.state ??
+    (id === 'chatgpt' || id === 'antigravity' || id === 'copilot' ? 'signed-out' : 'checking')
   )
 }
 
@@ -204,7 +210,10 @@ export function isChatOnlyProvider(provider: AiProviderId): boolean {
 }
 
 export function selectAiProvider(
-  settings: Pick<AiSettings, 'provider' | 'providers' | 'meteredAccepted' | 'subscriptionOff'>,
+  settings: Pick<
+    AiSettings,
+    'provider' | 'providers' | 'meteredAccepted' | 'subscriptionOff' | 'freePartnerOn'
+  >,
   statuses: AiSubscriptionStatuses,
   options?: SelectAiProviderOptions,
 ): AiProviderChoice {
@@ -212,7 +221,7 @@ export function selectAiProvider(
   const selection = providerSelectionOf(settings)
   if (selection === 'auto') {
     let ready: AiSubscriptionProviderId | undefined
-    for (const id of allowedSubscriptions) {
+    for (const id of options?.subscriptions ?? AI_AUTO_SUBSCRIPTION_PROVIDERS) {
       const state = subscriptionOffIn(settings, id) ? 'off' : subscriptionStateOf(statuses, id)
       if (state === 'ready') ready = id
       if (state === 'ready' || state === 'checking') break

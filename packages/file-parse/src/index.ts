@@ -1,4 +1,5 @@
 export {
+  decodeTextBytes,
   parseFileToText,
   SIDECAR_EXTS,
   type ParsedFile,
@@ -34,6 +35,7 @@ export {
   type SidecarTokens,
 } from './sidecar-client'
 export {
+  allowVoiceNotes,
   ATTACHABLE_EXTS,
   ATTACHABLE_IMAGE_EXTS,
   ATTACHABLE_MAX_BYTES,
@@ -52,6 +54,7 @@ export { pptToText } from './ppt'
 export { pptxToText } from './pptx'
 export { xlsxToText } from './xlsx'
 export { pdfToText } from './pdf'
+export { readVoiceNote, voiceNoteToText } from './voicenote'
 export { whiteboardToText } from './whiteboard'
 export { xmindToText } from './xmind'
 export { readZipTextParts } from './zip-text-parts'
@@ -77,3 +80,4 @@ export {
   type XlsxHidingMark,
   type XlsxRedactor,
 } from './xlsx-redaction'
+export { decodeHtmlBytes } from './html-charset'

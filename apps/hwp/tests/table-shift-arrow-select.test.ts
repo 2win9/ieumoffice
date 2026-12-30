@@ -459,7 +459,7 @@ describe('hancomCellShiftArrow and shift-promoted cell block selection', () => {
     expect(ih._ieumShiftCellSelection).toBe(true)
 
     const f5 = keyEvent({ key: 'F5' })
-    expect(hancomCellBlockKey(ih, f5)).toBe(false)
+    expect(hancomCellBlockKey(ih, f5)).toBe(true)
     expect(ih._ieumShiftCellSelection).toBe(false)
 
     // After F5 cleared the flag, Shift+Arrow resizes again
@@ -467,6 +467,32 @@ describe('hancomCellShiftArrow and shift-promoted cell block selection', () => {
     expect(hancomCellBlockKey(ih, resizeAfterF5)).toBe(true)
     expect(ih.dispatcher.dispatch).toHaveBeenCalledWith('ieum:table-cell-resize', {
       direction: 'down',
+    })
+  })
+
+  it('clears the shift-promoted flag when F7/F8 or F3 explicitly switches the cell block', () => {
+    const start: Pos = {
+      sectionIndex: 0,
+      paragraphIndex: 0,
+      charOffset: 0,
+      parentParaIndex: 1,
+      controlIndex: 0,
+      cellIndex: 0,
+      cellParaIndex: 0,
+    }
+    const ih = makeFakeIh(start, { rows: 2, cols: 2 })
+    ih.cursor.setAnchor()
+    ih.cursor.setPosForTest({ ...start, cellIndex: 2 })
+    expect(hancomCellShiftArrow(ih, start, null, 1)).toBe(true)
+    expect(ih._ieumShiftCellSelection).toBe(true)
+
+    expect(hancomCellBlockKey(ih, keyEvent({ key: 'F7' }))).toBe(true)
+    expect(ih._ieumShiftCellSelection).toBe(false)
+
+    const resize = keyEvent({ key: 'ArrowRight', shiftKey: true })
+    expect(hancomCellBlockKey(ih, resize)).toBe(true)
+    expect(ih.dispatcher.dispatch).toHaveBeenCalledWith('ieum:table-cell-resize', {
+      direction: 'right',
     })
   })
 

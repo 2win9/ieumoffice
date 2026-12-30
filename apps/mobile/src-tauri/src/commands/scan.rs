@@ -7,6 +7,27 @@
 //! Save-copy and share commands use `NativeFileBridge` directly and never touch the active
 //! document session, recent documents list, or recovery copies.
 
+pub mod book;
+pub mod draft_commands;
+pub mod draft_store;
+pub mod pdf_output;
+pub mod received;
+
+pub use book::*;
+pub use draft_commands::*;
+pub use draft_store::{
+    BatchPageOp, DRAFT_FORMAT_VERSION, DraftAdoptSessionResult, DraftDeleteAllResult, DraftDetail,
+    DraftFile, DraftIncomingTarget, DraftIngestResult, DraftMutationResult, DraftOcrCacheRead,
+    DraftOcrCacheWrite, DraftOpenResult, DraftPage, DraftPageView, DraftRecentNames,
+    DraftRecognizeResult, DraftRenderedPage, DraftSource, DraftSourceBytes, DraftSourceOrigin,
+    DraftStagedJpegResult, DraftStorageUsage, DraftSummary, DraftThumbnail,
+    MAX_RECENT_EXPORT_NAMES, PageFlag, PageSettingsPatch, SCAN_DRAFTS_DIR_NAME, ScanDraftStore,
+    SourceDiagnostics,
+};
+
+pub use pdf_output::*;
+pub use received::{ReceiptTarget, RecoveredPages, SCAN_RECEIVED_DIR_NAME};
+
 use crate::commands::files::OkResult;
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
@@ -31,7 +52,7 @@ use uuid::Uuid;
 pub const SCAN_TEMP_RELATIVE_DIR: &str = "ieum-tmp/scan";
 
 /// Maximum imported image payload (30 MiB) to guard WebView/IPC memory.
-const MAX_IMPORT_IMAGE_BYTES: usize = 30 * 1024 * 1024;
+pub(in crate::commands::scan) const MAX_IMPORT_IMAGE_BYTES: usize = 30 * 1024 * 1024;
 
 /// Allowed output MIME types for document scan results.
 pub const SCAN_ALLOWED_MIMES: [&str; 5] = [
@@ -46,12 +67,29 @@ pub const SCAN_ALLOWED_MIMES: [&str; 5] = [
 struct ScanSessionEntry {
     dir: PathBuf,
     next_page_index: u32,
+    /// The renderer it was made for (`MobileScanState::adopt` counts them).
+    renderer: u64,
+    /// The OS scanner is in front and has not answered yet.
+    scanning: bool,
+}
+
+/// Which renderer uses the scan sessions; a reloaded one cannot ask for the old ones.
+#[derive(Debug, Default)]
+struct ScanRenderer {
+    nonce: Option<String>,
+    count: u64,
 }
 
 /// Managed scan session directory registry.
 pub struct MobileScanState {
     temp_root: PathBuf,
     sessions: Mutex<HashMap<String, ScanSessionEntry>>,
+    renderer: Mutex<ScanRenderer>,
+    /// Folder of scanner results that survive a restart (`received.rs`).
+    received_root: Option<PathBuf>,
+    /// Whether the system may hand a scanner result to a later process of the app.
+    late_results: bool,
+    claiming: Mutex<()>,
 }
 
 impl MobileScanState {
@@ -61,7 +99,102 @@ impl MobileScanState {
         Self {
             temp_root,
             sessions: Mutex::new(HashMap::new()),
+            renderer: Mutex::new(ScanRenderer::default()),
+            received_root: None,
+            late_results: false,
+            claiming: Mutex::new(()),
         }
+    }
+
+    /// Keeps scanner results under `root`, where a restart does not wipe them.
+    pub fn with_received(mut self, root: PathBuf, late_results: bool) -> Self {
+        self.received_root = Some(root);
+        self.late_results = late_results;
+        self
+    }
+
+    pub(in crate::commands::scan) fn received_root(&self) -> Option<&std::path::Path> {
+        self.received_root.as_deref()
+    }
+
+    pub(in crate::commands::scan) fn late_results(&self) -> bool {
+        self.late_results
+    }
+
+    pub(in crate::commands::scan) fn claim_guard(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.claiming.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn current_renderer(&self) -> u64 {
+        self.renderer.lock().unwrap_or_else(|p| p.into_inner()).count
+    }
+
+    /// Notes which renderer runs now. When it is a new one, output files staged for the old one
+    /// are deleted; its scanner results stay for `ScanDraftStore::claim_received`.
+    pub fn adopt(&self, session_nonce: &str) {
+        let current = {
+            let mut renderer = self.renderer.lock().unwrap_or_else(|p| p.into_inner());
+            if renderer.nonce.as_deref() == Some(session_nonce) {
+                return;
+            }
+            renderer.nonce = Some(session_nonce.to_string());
+            renderer.count += 1;
+            renderer.count
+        };
+        let mut sessions = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
+        sessions.retain(|_, entry| {
+            let keep = entry.renderer == current
+                || entry.scanning
+                || self
+                    .received_root
+                    .as_deref()
+                    .is_some_and(|root| entry.dir.starts_with(root));
+            if !keep {
+                let _ = fs::remove_dir_all(&entry.dir);
+            }
+            keep
+        });
+    }
+
+    /// True while the scanner or the renderer that asked for this session still needs it.
+    pub(in crate::commands::scan) fn is_awaited(&self, session_id: &str) -> bool {
+        let current = self.current_renderer();
+        self.sessions
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(session_id)
+            .is_some_and(|entry| entry.scanning || entry.renderer == current)
+    }
+
+    fn set_scanning(&self, session_id: &str, scanning: bool) {
+        let mut guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(entry) = guard.get_mut(session_id) {
+            entry.scanning = scanning;
+        }
+    }
+
+    /// A session for one scanner launch, kept across a restart when a target is known.
+    fn open_scan_session(&self, target: &ReceiptTarget) -> MobileResult<(String, PathBuf, u32)> {
+        let Some(root) = &self.received_root else {
+            return self.ensure_session(None);
+        };
+        let id = Uuid::new_v4().to_string();
+        let dir = root.join(&id);
+        // Registered first: a claim running now must not take the new folder for a left-over.
+        self.sessions.lock().unwrap_or_else(|p| p.into_inner()).insert(
+            id.clone(),
+            ScanSessionEntry {
+                dir: dir.clone(),
+                next_page_index: 1,
+                renderer: self.current_renderer(),
+                scanning: true,
+            },
+        );
+        if let Err(err) = received::open_receipt(&dir, target) {
+            let _ = self.discard_session(&id);
+            return Err(err);
+        }
+        Ok((id, dir, 1))
     }
 
     pub fn for_bridge(file_bridge: &dyn NativeFileBridge) -> Self {
@@ -72,8 +205,11 @@ impl MobileScanState {
         Self::new(root)
     }
 
-    fn ensure_session(&self, session_id: Option<&str>) -> MobileResult<(String, PathBuf, u32)> {
-        let mut guard = self.sessions.lock().unwrap();
+    pub(in crate::commands::scan) fn ensure_session(
+        &self,
+        session_id: Option<&str>,
+    ) -> MobileResult<(String, PathBuf, u32)> {
+        let mut guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(id) = session_id {
             validate_opaque_id(id, "sessionId")?;
             let entry = guard.get(id).ok_or_else(|| {
@@ -96,18 +232,20 @@ impl MobileScanState {
             ScanSessionEntry {
                 dir: dir.clone(),
                 next_page_index: 1,
+                renderer: self.current_renderer(),
+                scanning: false,
             },
         );
         Ok((id, dir, 1))
     }
 
-    fn has_session(&self, session_id: &str) -> bool {
-        let guard = self.sessions.lock().unwrap();
+    pub(in crate::commands::scan) fn has_session(&self, session_id: &str) -> bool {
+        let guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
         guard.contains_key(session_id)
     }
 
     fn advance_session(&self, session_id: &str, added: u32) -> bool {
-        let mut guard = self.sessions.lock().unwrap();
+        let mut guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(entry) = guard.get_mut(session_id) {
             entry.next_page_index = entry.next_page_index.saturating_add(added);
             true
@@ -116,11 +254,15 @@ impl MobileScanState {
         }
     }
 
-    fn resolve_page_path(&self, session_id: &str, page_id: &str) -> MobileResult<PathBuf> {
+    pub(in crate::commands::scan) fn resolve_page_path(
+        &self,
+        session_id: &str,
+        page_id: &str,
+    ) -> MobileResult<PathBuf> {
         validate_opaque_id(session_id, "sessionId")?;
         validate_page_file_name(page_id)?;
         let dir = {
-            let guard = self.sessions.lock().unwrap();
+            let guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
             guard
                 .get(session_id)
                 .map(|entry| entry.dir.clone())
@@ -149,10 +291,18 @@ impl MobileScanState {
         Ok(canon_file)
     }
 
+    /// Forgets a session without touching its folder.
+    pub(in crate::commands::scan) fn forget_session(&self, session_id: &str) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(session_id);
+    }
+
     pub fn discard_session(&self, session_id: &str) -> MobileResult<()> {
         validate_opaque_id(session_id, "sessionId")?;
         let dir = {
-            let mut guard = self.sessions.lock().unwrap();
+            let mut guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
             guard
                 .remove(session_id)
                 .map(|entry| entry.dir)
@@ -218,7 +368,7 @@ pub struct ScanZipPageEntry {
     pub entry_name: String,
 }
 
-fn validate_opaque_id(value: &str, field: &str) -> MobileResult<()> {
+pub(in crate::commands::scan) fn validate_opaque_id(value: &str, field: &str) -> MobileResult<()> {
     let valid = !value.is_empty()
         && value.len() <= 128
         && value
@@ -253,7 +403,7 @@ fn validate_page_file_name(page_id: &str) -> MobileResult<()> {
     Ok(())
 }
 
-fn map_scan_error(err: NativeScanError) -> MobileError {
+pub(in crate::commands::scan) fn map_scan_error(err: NativeScanError) -> MobileError {
     match err.kind {
         NativeScanErrorKind::UserCancelled => {
             MobileError::with_detail(MobileErrorCode::UserCancelled, "mobile.scan.cancelled", err.detail)
@@ -347,11 +497,29 @@ pub fn launch_scan_impl(
     state: &MobileScanState,
     scan_bridge: &dyn NativeScanBridge,
     session_id: Option<&str>,
-    max_pages: Option<u32>,
+) -> MobileResult<ScanLaunchResult> {
+    launch_scan_into(state, scan_bridge, session_id, None)
+}
+
+/// Runs the OS scanner. With a target, the pages survive the app being stopped meanwhile and
+/// `ScanDraftStore::claim_received` puts them where the target says.
+pub fn launch_scan_into(
+    state: &MobileScanState,
+    scan_bridge: &dyn NativeScanBridge,
+    session_id: Option<&str>,
+    target: Option<&ReceiptTarget>,
 ) -> MobileResult<ScanLaunchResult> {
     let created_new = session_id.is_none();
-    let (id, dir, start_index) = state.ensure_session(session_id)?;
-    let scanned = match scan_bridge.launch_scanner(&dir, start_index, max_pages) {
+    let (id, dir, start_index) = match (session_id, target) {
+        (None, Some(target)) => state.open_scan_session(target)?,
+        _ => state.ensure_session(session_id)?,
+    };
+    let answer = scan_bridge.launch_scanner(&dir, start_index);
+    if answer.is_ok() && target.is_some() && state.has_session(&id) {
+        received::mark_received(&dir);
+    }
+    state.set_scanning(&id, false);
+    let scanned = match answer {
         Ok(pages) => pages,
         Err(err) => {
             if created_new || !state.has_session(&id) {
@@ -564,7 +732,16 @@ pub fn stage_scan_jpeg_output_impl(
     })
 }
 
-/// Saves a disk-backed scan session JPEG page directly via T6's file-path streaming helper.
+/// Kind of a staged output file, from the name this module gave it.
+fn staged_mime(page_id: &str) -> &'static str {
+    if page_id.ends_with(".pdf") {
+        "application/pdf"
+    } else {
+        "image/jpeg"
+    }
+}
+
+/// Saves a disk-backed scan session output (a JPEG page or a finished PDF) directly via T6's file-path streaming helper.
 pub fn save_scan_page_copy(
     state: &MobileScanState,
     bridge: &dyn NativeFileBridge,
@@ -575,7 +752,7 @@ pub fn save_scan_page_copy(
     let name = sanitize_scan_file_name(suggested_name)?;
     let src_path = state.resolve_page_path(session_id, page_id)?;
     let picked = bridge
-        .create_save_file(&name, "image/jpeg")
+        .create_save_file(&name, staged_mime(page_id))
         .map_err(map_fs_error)?;
     let work_dir = state.temp_root.join("_work");
     write_new_uri_from_file(bridge, &picked.uri, &src_path, &work_dir).map_err(map_fs_error)?;
@@ -587,7 +764,7 @@ pub fn save_scan_page_copy(
     Ok(ScanSaveCopyResult { name: saved_name })
 }
 
-/// Shares a disk-backed scan session JPEG page directly via T6's file-path share helper.
+/// Shares a disk-backed scan session output (a JPEG page or a finished PDF) directly via T6's file-path share helper.
 pub fn share_scan_page(
     state: &MobileScanState,
     bridge: &dyn NativeFileBridge,
@@ -620,7 +797,7 @@ pub fn share_scan_page(
         ));
     }
     let result = bridge
-        .share_file_from_path(&share_path, &name, "image/jpeg")
+        .share_file_from_path(&share_path, &name, staged_mime(page_id))
         .map_err(map_fs_error);
     if result.is_err() {
         let _ = fs::remove_dir_all(&share_dir);
@@ -790,7 +967,7 @@ pub fn export_scan_pages_zip(
     }
 }
 
-async fn run_blocking<T, F>(op: F) -> MobileResult<T>
+pub(in crate::commands::scan) async fn run_blocking<T, F>(op: F) -> MobileResult<T>
 where
     T: Send + 'static,
     F: FnOnce() -> MobileResult<T> + Send + 'static,
@@ -819,12 +996,17 @@ pub async fn mobile_scan_launch<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, std::sync::Arc<MobileScanState>>,
     session_id: Option<String>,
-    max_pages: Option<u32>,
+    target: Option<ReceiptTarget>,
 ) -> MobileResult<ScanLaunchResult> {
     let scan_bridge = resolve_scan_bridge(&app);
     let state = state.inner().clone();
     run_blocking(move || {
-        launch_scan_impl(state.as_ref(), scan_bridge.as_ref(), session_id.as_deref(), max_pages)
+        launch_scan_into(
+            state.as_ref(),
+            scan_bridge.as_ref(),
+            session_id.as_deref(),
+            Some(&target.unwrap_or_default()),
+        )
     })
     .await
 }
@@ -1049,12 +1231,11 @@ mod tests {
             confidence: Some(0.97),
         }]));
 
-        let first = launch_scan_impl(&state, &scan_bridge, None, Some(10)).unwrap();
+        let first = launch_scan_impl(&state, &scan_bridge, None).unwrap();
         assert_eq!(first.pages.len(), 1);
         assert_eq!(first.pages[0].page_id, "page-001.jpg");
 
-        let second =
-            launch_scan_impl(&state, &scan_bridge, Some(&first.session_id), Some(10)).unwrap();
+        let second = launch_scan_impl(&state, &scan_bridge, Some(&first.session_id)).unwrap();
         assert_eq!(second.session_id, first.session_id);
         assert_eq!(second.pages[0].page_id, "page-002.jpg");
 
@@ -1066,11 +1247,14 @@ mod tests {
             &scan_bridge,
             &first.session_id,
             "page-001.jpg",
-            &["ko-KR".into()],
+            &["ko-KR".into(), "en-US".into()],
         )
         .unwrap();
         assert_eq!(ocr.lines.len(), 1);
         assert_eq!(ocr.lines[0].text, "스캔 테스트");
+        let calls = scan_bridge.recorded_ocr_calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].1, vec!["ko-KR".to_string(), "en-US".to_string()]);
 
         let session_dir = tmp.path().join("ieum-tmp/scan").join(&first.session_id);
         assert!(session_dir.exists());
@@ -1115,7 +1299,7 @@ mod tests {
             "cancelled",
         )));
 
-        let err = launch_scan_impl(&state, &scan_bridge, None, None).unwrap_err();
+        let err = launch_scan_impl(&state, &scan_bridge, None).unwrap_err();
         assert_eq!(err.code, MobileErrorCode::UserCancelled);
         assert_eq!(err.message_key, "mobile.scan.cancelled");
         let entries: Vec<_> = fs::read_dir(&root).unwrap().collect();
@@ -1191,7 +1375,6 @@ mod tests {
             &self,
             dest_dir: &std::path::Path,
             start_index: u32,
-            _max_pages: Option<u32>,
         ) -> Result<Vec<ScannedPageFile>, NativeScanError> {
             // Simulate ScanFlow closing while continue-scan is active.
             self.state.discard_session(&self.session_id).unwrap();
@@ -1215,6 +1398,13 @@ mod tests {
         ) -> Result<Vec<NativeOcrLine>, NativeScanError> {
             unreachable!()
         }
+
+        fn launch_book_camera(
+            &self,
+            _request: &tauri_plugin_ieum_mobile::scan::BookCameraLaunchRequest,
+        ) -> Result<tauri_plugin_ieum_mobile::scan::BookCameraLaunchOutcome, NativeScanError> {
+            unreachable!()
+        }
     }
 
     #[test]
@@ -1230,7 +1420,7 @@ mod tests {
             thumb_base64: "AQID".into(),
         }]));
 
-        let first = launch_scan_impl(state.as_ref(), &host_bridge, None, Some(10)).unwrap();
+        let first = launch_scan_impl(state.as_ref(), &host_bridge, None).unwrap();
         let session_dir = root.join(&first.session_id);
         assert!(session_dir.exists());
 
@@ -1238,13 +1428,8 @@ mod tests {
             state: state.clone(),
             session_id: first.session_id.clone(),
         };
-        let err = launch_scan_impl(
-            state.as_ref(),
-            &race_bridge,
-            Some(&first.session_id),
-            Some(10),
-        )
-        .unwrap_err();
+        let err = launch_scan_impl(state.as_ref(), &race_bridge, Some(&first.session_id))
+            .unwrap_err();
         assert_eq!(err.code, MobileErrorCode::UserCancelled);
         assert!(!session_dir.exists(), "recreated session dir must be removed");
 
@@ -1274,7 +1459,7 @@ mod tests {
             thumb_base64: "AQ==".into(),
         }]));
 
-        let launched = launch_scan_impl(&state, &scan_bridge, None, Some(10)).unwrap();
+        let launched = launch_scan_impl(&state, &scan_bridge, None).unwrap();
 
         // Unrotated page stays in place with zero copy.
         let staged1 = stage_scan_jpeg_output_impl(

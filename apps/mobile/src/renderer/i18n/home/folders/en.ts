@@ -13,6 +13,8 @@ export const en = {
   homeFolderLostMissing: "This folder can't be found. If you moved or deleted it, link it again.",
   homeFolderLost: "The folder can't be reached. Link it again.",
   homeFolderMenu: 'Menu for {name}',
+  homeFolderRenameHint:
+    'This changes only the name shown in the app. The folder on your device stays “{name}”.',
   homeFolderRemove: 'Remove',
   homeFolderRemoveTitle: 'Remove the folder "{name}"?',
   homeFolderRemoveBody:

@@ -9,6 +9,7 @@
 import { formatAddress, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
 import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { readLiveWorksheetCells } from '../demo-sync'
+import { loadedSheet } from '../loaded-cells'
 import { findSheetCellsInFile, sidecarFindAvailable } from '../sidecar-find'
 import { ensureLazyRangeLoaded, readSheetRangeMapped } from '../univer-sync'
 import type { LazyWorkbookState } from '../univer-state'
@@ -82,7 +83,22 @@ function buildMatcher(
   }
 }
 
+/** 1,234,000 / ₩1,234,000 / 1,234,000원: cells hold the number without its commas. */
+const WRITTEN_AMOUNT = /^[₩￦$€£¥]?\s*(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?)\s*원?$/
+
 export async function findWorkbookCells(
+  ctx: WorkbookReadContext,
+  options: FindCellsOptions,
+): Promise<FindCellsOutcome> {
+  const found = await findCellsAsWritten(ctx, options)
+  if (found.error || found.matches.length > 0) return found
+  if (options.regex || options.errorsOnly || options.lookIn === 'formulas') return found
+  const amount = WRITTEN_AMOUNT.exec(options.query.trim())?.[1]
+  if (!amount) return found
+  return findCellsAsWritten(ctx, { ...options, query: amount.replaceAll(',', '') })
+}
+
+async function findCellsAsWritten(
   ctx: WorkbookReadContext,
   options: FindCellsOptions,
 ): Promise<FindCellsOutcome> {
@@ -238,6 +254,15 @@ async function findInLazyWorkbook(
   for (const worksheet of targets) {
     const sheetId = worksheet.getSheetId()
     const sheetName = worksheet.getSheetName()
+    const loaded = loadedSheet(state, worksheet)
+    if (loaded) {
+      for await (const { row, column, value, formula } of loaded.cells()) {
+        if (!test(value, formula)) continue
+        if (!push({ sheetName, address: formatAddress(row, column), value, formula })) break
+      }
+      if (truncated) break
+      continue
+    }
     // Session edits first: they shadow file cells at the same coordinates
     const journal = state.editJournal.cells.get(sheetId)
     const shadowed = new Set<string>()

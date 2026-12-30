@@ -16,12 +16,13 @@ import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { PRODUCT_NAME } from '@genoffice/i18n'
 import { aiEffortOf, aiEffortsOf, type AiEffort } from './effort'
+import { AiRunError } from './run-error'
 import type { AiSubscriptionModel } from './types'
 import { subscriptionModelsOf } from './subscription/contract'
 import {
   onSubscriptionLoginChange,
   onSubscriptionOffChange,
-  setAntigravityLogoutSource,
+  setSubscriptionLogoutSource,
 } from './subscription/launch'
 import { locateSubscriptionProgram, type SubscriptionProgram } from './subscription/locate'
 import { setSubscriptionModelSource } from './subscription/models'
@@ -32,7 +33,7 @@ import {
   type SubscriptionChildRegistry,
   type SubscriptionSpawn,
 } from './subscription/process'
-import { setAntigravityStatusSource, type SubscriptionLogin } from './subscription/status'
+import { setSubscriptionStatusSource, type SubscriptionLogin } from './subscription/status'
 import { createTrackedTempDir, removeTrackedTempDir } from './subscription/temp-dirs'
 
 export const ANTIGRAVITY_TEMP_PREFIX = 'genoffice-antigravity-acp-'
@@ -42,6 +43,7 @@ const MAX_ACP_LINE_BYTES = 16 * 1024 * 1024
 const MODEL_CACHE_TTL_MS = 30_000
 const EXIT_GRACE_MS = 600
 const ACP_AUTH_REQUIRED_CODE = -32000
+const PLAN_REREAD_DELAY_MS = 1_000
 
 export interface AcpRpcMessage {
   jsonrpc?: unknown
@@ -59,6 +61,8 @@ export interface AcpRpcError {
 }
 
 export interface AcpLaunchOptions {
+  /** name of an agent definition in the session's own configuration (`writeAntigravityPanelAgent`) */
+  agent?: string | undefined
   /** isolated directory passed to `--gemini-dir` (omitted only for `logout` so the CLI can clear its own auth store) */
   geminiDir?: string | undefined
   /** required when passing HTTP MCP servers in `session/new` */
@@ -76,6 +80,7 @@ export function antigravityAcpLaunchArgs(options: AcpLaunchOptions): string[] {
     'acp',
     ...(options.processPerSession ? ['--process-per-session'] : []),
     ...(options.sandbox ? ['--sandbox'] : []),
+    ...(options.agent ? ['--agent', options.agent] : []),
     '--disable-telemetry',
     '--include-default-customizations=false',
     ...(options.geminiDir ? ['--gemini-dir', options.geminiDir] : []),
@@ -214,6 +219,60 @@ export function parseAntigravityModels(sessionNew: unknown): AiSubscriptionModel
   return undefined
 }
 
+/**
+ * Whether `session/new` came back without anything the program reads from Google.
+ * When its first request there fails, the program (seen on 1.6.5) reports no error:
+ * the session opens with neither a plan nor a model list. That says nothing about
+ * the login, so it must not read as a pay-as-you-go one. An answer that lists
+ * models and names no known plan still does (`parseAntigravityTier`).
+ */
+export function antigravityPlanUnread(sessionNew: unknown): boolean {
+  const result = asRecord(sessionNew)
+  if (asRecord(asRecord(result?._meta)?.antigravity)?.tier) return false
+  return !parseAntigravityModels(result)?.length
+}
+
+/**
+ * `session/new`, asked a second time when the plan could not be read. Only a
+ * program started with `--process-per-session` reads it again; without that
+ * flag the failed reading stays for as long as the program runs.
+ */
+export async function openAntigravitySession(
+  client: AcpClient,
+  params: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<unknown> {
+  const first = await client.request('session/new', params, timeoutMs)
+  if (!antigravityPlanUnread(first)) return first
+  const sessionId = asRecord(first)?.sessionId
+  if (typeof sessionId === 'string' && sessionId) {
+    void client.request('session/close', { sessionId }, 2_000).catch(() => undefined)
+  }
+  await new Promise((resolve) => setTimeout(resolve, PLAN_REREAD_DELAY_MS))
+  return client.request('session/new', params, timeoutMs)
+}
+
+/**
+ * Why a session must not be given a prompt, or undefined when it may: its login is
+ * a plan, or a login billed by use that the person accepted.
+ */
+export function antigravityLoginRefusal(
+  sessionNew: unknown,
+  meteredAccepted: boolean,
+): AiRunError | undefined {
+  const login = parseAntigravityTier(asRecord(sessionNew)?._meta)
+  if (!login.signedIn || login.loginMethod === 'subscription' || meteredAccepted) return undefined
+  return antigravityPlanUnread(sessionNew)
+    ? new AiRunError('network-unreachable', 'Antigravity could not read the plan from Google', {
+        provider: 'antigravity',
+      })
+    : new AiRunError(
+        'metered-not-accepted',
+        'Antigravity login is not a verified subscription plan and metered usage was not accepted',
+        { provider: 'antigravity' },
+      )
+}
+
 // ── Bounded JSON-RPC stdio client ──
 
 interface PendingRpc {
@@ -310,6 +369,38 @@ export async function writeAntigravityMcpConfig(
   )
 }
 
+const PANEL_AGENT_NAME = 'ieumoffice-panel'
+
+/**
+ * The agent the basic AI panel runs: no tools of the program, only those of the
+ * session's MCP servers. The default agent holds file, shell, web and planning tools,
+ * and the planning one (`update_steps`) asks no permission, so the panel's own check
+ * could only end the run when the model had already used it (seen live on 1.6.0).
+ * A version that does not know the definition runs its default agent, and that check
+ * still stands.
+ */
+const PANEL_AGENT_DEFINITION = `---
+name: ${PANEL_AGENT_NAME}
+description: Reads and edits the document open in the app, with the tools the app offers.
+mainAgent: true
+subagent: false
+inheritMcp: true
+tools: []
+---
+
+# Role
+
+You read and edit the document that is open in the app, with the tools of the app's MCP server.
+`
+
+/** Write the panel's agent definition into a session's private `--gemini-dir`; answers its name */
+export async function writeAntigravityPanelAgent(geminiDir: string): Promise<string> {
+  const dir = join(geminiDir, 'config', 'agents', PANEL_AGENT_NAME)
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'agent.md'), PANEL_AGENT_DEFINITION, 'utf8')
+  return PANEL_AGENT_NAME
+}
+
 /**
  * Wrap a spawned `agy acp` child process with bounded NDJSON JSON-RPC framing.
  * Lines exceeding `MAX_ACP_LINE_BYTES` fail the client and terminate the tree.
@@ -317,8 +408,13 @@ export async function writeAntigravityMcpConfig(
 export function attachAcpClient(
   child: ChildProcessWithoutNullStreams,
   handlers: AcpClientHandlers = {},
-  deps: { killTree?: ((child: SubscriptionChildLike) => void) | undefined } = {},
+  deps: {
+    killTree?: ((child: SubscriptionChildLike) => void) | undefined
+    /** the program's name in error messages */
+    label?: string | undefined
+  } = {},
 ): AcpClient {
+  const label = deps.label ?? 'Antigravity'
   const pending = new Map<number, PendingRpc>()
   let nextId = 1
   let closed = false
@@ -426,7 +522,7 @@ export function attachAcpClient(
     failAll(
       new AcpRpcRejection(
         'process',
-        `Antigravity ACP exited${code !== null ? ` with code ${code}` : ''}`,
+        `${label} ACP exited${code !== null ? ` with code ${code}` : ''}`,
       ),
     )
     handlers.onClose?.(code, signal)
@@ -436,13 +532,13 @@ export function attachAcpClient(
     child,
     request(method, params, timeoutMs = 20_000) {
       if (closed || killed) {
-        return Promise.reject(new AcpRpcRejection(method, 'Antigravity ACP is not running'))
+        return Promise.reject(new AcpRpcRejection(method, `${label} ACP is not running`))
       }
       const id = nextId++
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           pending.delete(id)
-          reject(new AcpRpcRejection(method, `Antigravity ACP timed out on ${method}`))
+          reject(new AcpRpcRejection(method, `${label} ACP timed out on ${method}`))
         }, timeoutMs)
         timer.unref?.()
         pending.set(id, { method, resolve, reject, timer })
@@ -605,6 +701,8 @@ export async function probeAntigravityAcp(
       await client.request('session/close', { sessionId }, 500).catch(() => undefined)
     }
 
+    // no answer about the login: the status service asks again with a new program
+    if (antigravityPlanUnread(sessionRes)) return null
     const login = parseAntigravityTier(sessionObj?._meta)
     const models = parseAntigravityModels(sessionRes)
     if (models?.length) {
@@ -709,12 +807,12 @@ export async function listAntigravitySubscriptionModels(
 }
 
 // Register sources for the subscription status service, model lister, and logout
-setAntigravityStatusSource(async ({ program, signal, timeoutMs }) => {
+setSubscriptionStatusSource('antigravity', async ({ program, signal, timeoutMs }) => {
   const result = await probeAntigravityAcp(program, { signal, timeoutMs })
   return result ? result.login : null
 })
 
-setAntigravityLogoutSource(({ program, timeoutMs, baseEnv, spawn }) =>
+setSubscriptionLogoutSource('antigravity', ({ program, timeoutMs, baseEnv, spawn }) =>
   logoutAntigravityAcp(program, { timeoutMs, baseEnv }, { spawn }),
 )
 

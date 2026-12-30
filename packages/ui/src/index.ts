@@ -13,7 +13,13 @@ export {
   connectorAttachText,
   type ConnectorAttachStringKey,
 } from './strings-attach-menu'
-export { AiWorkSteps, type AiWorkStep, type AiWorkStepsProps } from './AiWorkSteps'
+export { workByTurn } from './work-by-turn'
+export {
+  AiWorkSteps,
+  aiStepRunningLabel,
+  type AiWorkStep,
+  type AiWorkStepsProps,
+} from './AiWorkSteps'
 export { AiReplyFooter, type AiReplyFooterProps } from './AiReplyFooter'
 export { AiScrollToBottom, useScrollToBottom, type ScrollToBottomState } from './AiScrollToBottom'
 export { AI_PANEL_STRINGS, aiPanelText, type AiPanelStringKey } from './strings-ai-panel'
@@ -279,12 +285,15 @@ export {
 } from './live-split'
 export {
   ColorPicker,
+  ColorPickerThemeContext,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
   type ColorPickerProps,
   type ColorPickerStrings,
   type ColorSwatch,
+  type ThemeColorPick,
+  type ThemePaletteCell,
   canPickScreenColor,
   pickScreenColor,
 } from './color-picker'
@@ -469,6 +478,7 @@ export {
   aiSubscriptionVendorName,
   aiUsagePercent,
   formatAiResetTime,
+  freeSolarStopText,
   isAiBlockedRunKind,
   type AiBlockedRunKind,
   type AiConnectPromptView,
@@ -540,7 +550,7 @@ export {
   AiSubscriptionCard,
   type AiSubscriptionCardActions,
 } from './AiSubscriptionCard'
-export { AiConnectGuide } from './AiConnectGuide'
+export { AiConnectGuide, type AiConnectGuideSolar } from './AiConnectGuide'
 export {
   AI_CONNECT_PATHS,
   AI_CONNECT_STEPS,
@@ -556,6 +566,16 @@ export {
   type AiConnectStepsView,
 } from './connect-guide'
 export { AiBlockedNotice } from './AiBlockedNotice'
+export { FreeSolarKeyRow, FREE_SOLAR_KEY_DONE_MS } from './FreeSolarKeyRow'
+export {
+  FreeSolarAgeLine,
+  FreeSolarConsent,
+  FreeSolarNotice,
+  FreeSolarStartTerms,
+  FreeSolarTermsLine,
+  useFreeSolarDataConsent,
+} from './FreeSolarTerms'
+export { FREE_SOLAR_LOW_QUOTA, freeSolarLowRemaining, useFreeSolarStatus } from './use-free-solar'
 export { AiRunStopNotice } from './AiRunStopNotice'
 export {
   runContinueNote,
@@ -640,8 +660,11 @@ export {
   memoryLinesOf,
   panelProjectSkill,
   projectSystemPrompt,
+  proposalIdOf,
   windowProjectFolderBridge,
 } from './project-skill'
+export { ruleIdOf } from './project-work-tools'
+export type { DocumentRequests, RuleProposals } from './project-work-tools'
 export type {
   CreateProjectRunOptions,
   PanelProjectSkillOptions,
@@ -679,6 +702,7 @@ export type {
   ConsolidateProjectMemoryResult,
   ProjectMemoryBridge,
 } from './project-memory-consolidate'
+export { followAlignMarks, useAlignMarks, type AlignMarksBridge } from './align-marks'
 export { PROJECT_CHAT_STRINGS, projectChatText } from './strings-project-chat'
 export { useProjectPanel } from './use-project-panel'
 export type {
@@ -749,6 +773,7 @@ export {
   type QuestionCardStatus,
   type QuestionCardSubmission,
 } from './AiQuestionCard'
+export { QuestionFields, useQuestionForm, type QuestionForm } from './question-form'
 export {
   AiQuestionReceipt,
   isQuestionToolActivity,
@@ -832,3 +857,5 @@ export {
   type StalledRunSummaryLabels,
   type StalledRunSummaryTool,
 } from './strings-stalled-summary'
+
+export { usePanelDocuments } from './use-panel-documents'

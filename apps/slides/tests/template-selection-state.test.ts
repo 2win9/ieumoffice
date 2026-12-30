@@ -9,10 +9,10 @@ import { listSlideTemplates, presentationStyleSheet } from '@genoffice/pipelines
 import {
   createTemplateSelectionState,
   resolveAppliedTemplate,
-  styleWithRequests,
   withAddedRequest,
   type TemplateSelectionBridge,
 } from '../src/renderer/ai/template-selection-state'
+import { styleWithRequests } from '@genoffice/pipelines/slides/writer-prompt'
 import {
   normalizeTemplateSelection,
   TEMPLATE_ADJUSTMENTS_MAX_CHARS,

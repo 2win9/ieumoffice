@@ -16,7 +16,7 @@
 - 다이어그램 명령: `diagram read`·`diagram apply`(`src/commands/diagram.ts`, MCP `diagram_read`·`diagram_apply`), `create --type drawio`(MCP `create_drawio`), `convert <다이어그램> --to pdf|png|svg`, `guide diagram`. 판단은 `src/formats/diagram.ts`, 앱 띄우기는 `src/formats/diagram-app.ts`다.
 - 마인드맵 명령: `map read`·`map apply`·`map create --outline`(`src/commands/map.ts`, MCP `map_read`·`map_apply`·`map_create`), `guide map`. 판단은 `src/formats/map.ts`다. 모두 `@genoffice/xmind-engine`으로 이 프로세스에서 돈다(결정 0150).
 - 화이트보드 명령: `whiteboard read`·`whiteboard apply`(`src/commands/whiteboard.ts`, MCP `whiteboard_read`·`whiteboard_apply`), `create --type whiteboard`(MCP `create_whiteboard`), `convert <파일.whiteboard> --to md|pdf|png|svg`, `guide whiteboard`. `.whiteboard` 읽기·고치기·마크다운 개요(`--to md`)·생성은 `@genoffice/whiteboard-engine/node`(Rust WASM)로 이 프로세스에서 돌고, `pdf|png|svg` 변환은 `--headless-export`를 쓴다. `.excalidraw*`는 종료 코드 2(`unsupported`)로 거절한다.
-- PC에 등록하는 이름(`src/names.ts`)과 등록 작업: PATH 연결(`src/install.ts`), 에이전트 MCP 설정에 항목 쓰기(`src/agent-mcp.ts`), 스킬 설치(`src/agent-skills.ts`), MCP 클라이언트가 실행할 명령 조립(`src/mcp-launch.ts`).
+- PC에 등록하는 이름(`src/names.ts`)과 등록 작업: PATH 연결(`src/install.ts`), 에이전트 MCP 설정에 항목 쓰기(`src/agent-mcp.ts`), 스킬 설치(`src/agent-skills.ts`), MCP 클라이언트가 실행할 명령 조립(`src/mcp-launch.ts`). MCP 등록 표에는 스킬 표의 도구에 더해 Claude 데스크톱(`claude-desktop`)과 VS Code(`vscode`)가 있다(결정 0311). 두 줄은 스킬 폴더가 없어 자기 이름과 설정 폴더를 표 안에 갖는다(`own`).
 - 실행 중인 앱과의 연결: 제어 채널(`src/control.ts`, `src/control-protocol.ts`), 열려 있는 문서 확인(`src/gui.ts`), 앱 실행 파일과 번들 자원 찾기(`src/resources.ts`).
 - 경로 정책과 감사 기록(`src/fs.ts`, `src/audit.ts`), 번들 빌드(`build.mjs`, `collect-deps.mjs`), 실행기(`bin/ieumoffice`, `bin/ieumoffice.cmd`).
 
@@ -43,7 +43,7 @@
 - 한 문서에 작업 하나다. 같은 문서에 다른 프로세스(앱 포함)의 작업이 돌고 있으면 `document-job-running`으로 거절한다(`assertNoRunningJob`, EPUB이면 `suggestion`이 `epub status`를 가리킨다).
 - 터미널 명령은 작업이 끝날 때까지 앞에서 돌고 진행을 stderr에 쓴다. Ctrl+C는 작업을 `interrupted`로 멈추고 답한다. MCP 도구는 작업을 서버 프로세스 안에 띄우고 바로 답한다(`trackBackgroundJob`). 서버가 끝나면 그 작업은 `interrupted`로 멈춘다.
 - `epub translate`는 저장된 책 파일을 읽고 원본을 바꾸지 않는다. 결과 파일이 이미 있으면 `--force`가 있어야 하고, 원본과 같은 경로는 `invalid_argument`다. 번역하지 않는 책(DRM, 고정 배치, EPUB이 아님, 손상, 너무 큼, 고른 장에 글 없음)은 보내기 전에 종료 코드 1, `unsupported`와 `detail.reason`으로 거절한다. 앱의 편집 잠금은 앱 안에서 시작한 번역에만 걸리므로, 명령어는 앱에 열린 책도 디스크의 상태로 번역한다.
-- 목표 언어가 `ar`, `he`, `hi`이거나 PDF가 암호화돼 있으면 `--format pdf`를 보내기 전에 거절한다(`PDF_UNWRITABLE_LANGUAGES`). 원본 PDF는 바꾸지 않는다.
+- 목표 언어가 `ar`, `he`, `hi`이면 `--format pdf`를 보내기 전에 거절한다(`PDF_UNWRITABLE_LANGUAGES`). 암호화된 PDF는 결과에 원본의 암호와 제한을 다시 건다(`writeTranslatedPdfFile`, 앱과 같은 `apps/pdf/src/main/protected-rewrite.ts`, 결정 0276). 다시 걸 수 없는 문서는 `assertProtectionKept`가 보내기 전에 거절한다. 원본 PDF는 바꾸지 않는다.
 - 필요 없는 상태 확인으로 벤더 프로그램을 띄우지 않는다. `subscriptionProvidersInPlay`가 결과를 바꿀 수 있는 제공자만 고르고, 없으면 상태 확인을 건너뛴다. 확인이 실패하거나 시간이 넘으면 연결되지 않은 것으로 본다.
 - 구독 프로그램을 띄울 수 있는 프로세스는 끝날 때 그것을 끝낸다(`endSubscriptionChildrenWith`: `exit`와 `SIGHUP`·`SIGINT`·`SIGTERM`). 실제 요청을 실행하는 경우에는 강제 종료에 대비해 `dataDir`에 자식 기록도 남긴다. 앱의 다음 시작이 그 기록으로 정리한다.
 - 로그인 정보를 다루지 않는다. 명령줄에는 자체 로그인이 없고 자격 증명을 저장하지 않는다. 종량 허용은 앱의 기록을 읽기만 하고(`write`는 아무것도 하지 않는다) 맞지 않는 동의는 "동의 안 됨"으로 보고 앱이 지우게 둔다.
@@ -65,7 +65,7 @@
 - 한글 엔진의 WASM은 번들에 들어가지 않는다. `rhwpWasmPath`(`src/resources.ts`)가 설치본의 `Resources/wasm`이나 체크아웃의 `node_modules`에서 찾아 `GENOFFICE_RHWP_WASM`으로 넘긴다. 번들 안에서는 `import.meta.url`이 비어서 읽는 쪽이 스스로 찾지 못한다. 워드 → 한글 변환도 같은 파일을 읽어 엔진에 넘긴다. HWP 5 컨테이너 WASM도 같은 방식으로 `hwp5WasmPath`(`src/resources.ts`)가 `GENOFFICE_HWP5_WASM_PATH` → 설치본의 `Resources/wasm/hwp5_bg.wasm` → 체크아웃의 `packages/hwp5-wasm/pkg/hwp5_wasm_bg.wasm` 순으로 찾는다. 단독 배포 묶음(`pack-tarball.mjs`)은 `wasm/hwp5_bg.wasm`을 싣고 `ieum-parse-sidecar` 네이티브 바이너리는 싣지 않는다(결정 0156).
 - 설치본은 번들 옆에 jsdom과 그 의존 패키지를 `Resources/cli/node_modules`로 싣는다(`collect-deps.mjs`). 실행에 쓰지 않는 파일(`.d.ts`·`.map`·`.md` 등, 라이선스·고지 글은 남긴다)은 빼고 복사한다. Windows 설치·업데이트 시간은 파일 수에 따라 늘기 때문이다(결정 0166). 빼는 목록은 `isRuntimeFile`이 정한다.
 - 문서 명령의 DOM은 jsdom이 만든다(`src/dom.ts`). jsdom 28은 자기 undici 사본의 쿠키 모듈에서 `globalThis.Headers`를 읽는데, 그 전역은 Node 내장 undici와 그 wasm 파서를 그 자리에서 깨운다. 가상 메모리 상한(`ulimit -v`)이 낮은 환경에서는 그 순간 프로세스가 죽으므로 `withInertHeaders`가 jsdom을 불러오는 동안만 빈 클래스로 바꾸고 곧바로 되돌린다. 이 감싸기를 걷어내지 않는다.
-- MCP 도구 목록 전체의 크기에는 상한이 있다(`tests/mcp.test.ts`, 133KiB, 간추린 스키마는 54KiB). 도구를 더할 때는 설명과 옵션 설명을 짧게 쓴다.
+- MCP 도구 목록 전체의 크기에는 상한이 있다(`tests/mcp.test.ts`, 151KiB, 간추린 스키마는 54KiB). 도구를 더할 때는 설명과 옵션 설명을 짧게 쓴다.
 - MCP 클라이언트는 셸 없이 프로세스를 띄운다. Windows에서 `.cmd`나 `cmd /c`를 등록하면 공백이 든 경로가 쪼개지므로, 등록하는 명령은 "앱 실행 파일을 Node로, 번들 CLI를 인자로"다(`src/mcp-launch.ts`). 이 파일은 순수 문자열 코드라 렌더러도 import한다.
 - 에이전트 설정 파일은 키 하나만 쓰거나 지운다. `ieumoffice` 이름의 항목이 우리 실행기가 아닌 것을 가리키면 강제 옵션 없이는 바꾸지 않는다. JSON 설정은 다시 직렬화되고 TOML은 해당 표만 줄 단위로 바꾼다. symlink인 설정은 대상에 써서 링크를 보존한다.
 - 한글 문서 고치기(`src/formats/hwp-edit.ts`, 결정 0079): 연산 하나는 `{ "op": <도구 이름>, ...입력 }`이고, `apps/hwp/src/renderer/ai/hwp-skill.ts`의 `createHwpSkill`이 `apps/hwp/studio-plugin/agent-plugin.mjs`를 부르는 길을 그대로 탄다. 편집기 대신 `headlessHost`가 플러그인의 호스트가 된다: 변경 하나는 엔진 스냅숏 하나이고(`saveSnapshot`, 던지면 `restoreSnapshot`), 끝날 때마다 `document-changed`를 알려 플러그인이 기억한 글자를 버리게 한다. 이 호스트를 바꾸지 않는다: 편집기의 변경 묶음과 같아야 플러그인의 "개체를 잃으면 되돌린다"가 여기서도 선다. 메모를 지울 변경은 물어볼 사람이 없으니 거절한다(`confirmMemoRemoval`이 거짓). 화면·네트워크·모델이 필요한 도구(`NOT_HEADLESS`)는 `unsupported`로 거절한다. 저장(`saveHwpSession`)은 앱의 저장 순서와 같다: `.hwp`는 `exportHwpVerify`의 쪽수가 같을 때만, 새 탭은 플러그인의 `measureTabs`로 재고, `applySaveFixes`, 컨테이너 형식 확인, HWPX는 메모 유실 수. 열 때(`openHwpForEdit`)는 앱의 열기처럼 변경 추적을 빼고 구역 뒤 목록과 필드 종류를 간직한다. 그래서 `apps/hwp`의 도구 정의·플러그인·`src/main`의 저장 모듈을 고치면 명령어도 바뀐다. 그쪽 테스트와 함께 `tests/hwp-apply.test.ts`를 돌린다. 연산 목록(`guide hwp`, MCP `hwp-ops` 형식)은 도구 정의에서 만들므로 엔진을 띄우지 않는다. 편집기 AI에 도구가 늘면 이 명령에도 저절로 들어오고(결정 0137의 문서 꼴 연산이 그랬다), `HWP_GROUPS`에 자리를 정해 주지 않으면 연산 목록의 "other"에 놓인다. MCP 도구 목록의 크기 한도(`tests/mcp.test.ts`)도 함께 본다.
@@ -81,6 +81,7 @@
   - 앱과 달리 묻지 않고 쓴다. 잃은 것은 항목마다 `hwp_dropped`·`hwp_changed` 경고와 `detail.hwp_report`(패키지의 `Loss` 그대로)다. 경고 글의 이름 표 `FEATURE_LABEL`은 `LossFeature`마다 하나라 패키지가 기능을 더하면 형 검사가 실패한다. 식별자 목록은 `docs/contracts.md`가 밖에 약속하고, `tests/convert-docx-hwp.test.ts`가 그 목록과 이름 표를 맞춘다.
   - 마크다운 → 한글(`convert <md> --to hwp|hwpx`, 결정 0135)은 `markdownToDocx`의 워드 바이트를 같은 `docxToHangul`에 `look: 'hangul'`로 넘긴다. 그 워드 문서에는 지킬 모양이 없어서 표가 한글 문서의 모양을 받는다(패키지의 `look.ts`). `.docx`를 바꿀 때는 넘기지 않는다(`'word'`). 시험은 `tests/convert-markdown-hwp.test.ts`다.
   - 이 파일에서 `CliError`로 바꾸는 것은 `hwp-readback`(`--to hwpx` 안내)과 `not-docx` 둘이다. 엔진이 WebAssembly 메모리를 만들지 못한 실패는 잡지 않고 `runCli`에 넘긴다(`src/wasm.ts`).
+- `src/agent-mcp.ts`는 앱의 설정 → 연동이 직접 import한다(`@genoffice/cli/agent-mcp`). 그래서 문서 엔진을 끌어오는 `fs.ts`·`limits.ts`를 import하지 않는다. 안전 쓰기 도우미 `realizedPath`·`writeOutput`은 `src/config-write.ts`에 두고 `fs.ts`가 다시 내보낸다.
 - 이 패키지는 `@genoffice/i18n`과 `@genoffice/electron-utils`를 import하지만 `package.json`의 `dependencies`에는 적혀 있지 않다(workspace 호이스팅에 기대는 기존 구조다).
 
 ## 테스트

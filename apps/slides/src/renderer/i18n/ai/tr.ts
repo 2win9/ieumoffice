@@ -22,6 +22,7 @@ export const tr = {
   aiFactCheckPrompt:
     'Bu sunumdaki bilgileri doğrulayın: rakamları, tarihleri, adları ve iddiaları kontrol edin, hataları belirtip düzeltin',
   aiImageBtn: 'AI Görsel',
+  aiTools: 'Yapay zekâ araçları',
   aiImagePrompt:
     'Bu slaytın içeriğine uygun bir görsel oluşturun ve slaytta uygun bir yere ekleyin',
   aiBeautifyBtn: 'AI ile Güzelleştir',
@@ -74,6 +75,11 @@ export const tr = {
     'Herhangi bir sayfada değiştirilecekleri işaretleyin, sonra hepsini birden gönderin.',
   aiQueueSend: 'Düzenlemeleri gönder ({count})',
   aiQueueDiscard: 'Vazgeç',
+  aiSampleTitle: 'Grafikte örnek rakamlar kullanılsın mı?',
+  aiSampleBody:
+    'Yapay zekâ slaytlara gerçek veriler yerine uydurma örnek rakamlarla {n} grafik veya diyagram koymak istiyor. Her birinde verilerin örnek olduğu yazacak.',
+  aiSampleAllow: 'Örnek kullan',
+  aiSampleDecline: 'Ekleme',
   aiQueueDiscardConfirm: 'Kuyrukdaki tüm düzenlemeler ({count}) atılsın mı?',
   aiQueueRowEdit: 'Düzenle',
   aiQueuePending: 'Gönderilmemiş düzenlemeler: {count}',
@@ -248,6 +254,11 @@ export const tr = {
   aiTplPreviewAlt: '{name} kapak önizlemesi',
   aiTplAppliesToNew:
     "Mevcut slaytlarınız olduğu gibi kalır. Bu şablon, AI'ın bundan sonra oluşturacağı slaytlar için geçerlidir.",
+  aiTplAppliesOnGenerate:
+    'Şablon seçildi. Aşağıya bir konu girin, AI bu stilde slaytlar oluştursun.',
+  aiTplApplyToExisting: 'Mevcut slaytlara uygula',
+  aiTplApplyExistingPrompt:
+    'Seçilen şablonu, mevcut tüm metin ve verileri koruyarak tüm mevcut slaytlara uygula.',
   aiTplFontsNotice:
     'Şablon yazı tipleri bu uygulamaya dahildir. PowerPoint gibi diğer programlar farklı bir yazı tipi gösterebilir.',
   aiTplOpenFonts: 'Yazı tipleri klasörünü aç',
@@ -256,6 +267,8 @@ export const tr = {
   aiTplFontsTwo: 'Yazı tipleri: başlıklar {title}, gövde {body}',
   aiTplFontsTemplate: 'Yazı tipleri: seçilen şablonun kendi yazı tipleri',
   aiTplFontsChange: 'Değiştir',
+  aiTplDesc_research_talk:
+    'Beyaz zemin, başlığın altında lacivert çizgi, yalnızca anahtar sözcükler kalın lacivert. Araştırma sunumları için.',
   aiTplDesc_coral:
     'Neredeyse siyah zemin üzerinde krem ve turuncu-pembe; aşırı büyük dar başlıklar.',
   aiTplDesc_blue_professional:

@@ -47,6 +47,7 @@ import { docxEditorStrings } from '../../../i18n/docx/editor'
 import type { DocxParsed, DocxSaveInput, DocxSelectionState, MountDocxEditor } from '../contract'
 import { createCommands } from './commands'
 import { flowExtensions, isLocalPicture, readOnlyGuard } from './extensions'
+import { pagePictureView } from './pagePictures'
 
 const translate = createI18n(docxEditorStrings)
 let nextInstance = 0
@@ -272,7 +273,7 @@ export const mountDocxEditor: MountDocxEditor = async (options) => {
     editor = new Editor({
       element: body,
       editable,
-      extensions: [...flowExtensions, readOnlyGuard(() => editable)],
+      extensions: [...flowExtensions, pagePictureView(parsed), readOnlyGuard(() => editable)],
       content: blocksToPmDoc(parsed.blocks, readSections(parsed), pmDocOptions(parsed)),
       editorProps: {
         attributes: {
@@ -344,7 +345,7 @@ export const mountDocxEditor: MountDocxEditor = async (options) => {
   let selectionRevision = 0
   let submitted: typeof saved | null = null
   let state = selectionState(editor, parsed, selectionRevision)
-  let notifiedState = state
+  let notifiedState: DocxSelectionState | null = state
   let editedAt = new Date().toISOString()
   let composing = false
   let pendingChange = false
@@ -382,7 +383,7 @@ export const mountDocxEditor: MountDocxEditor = async (options) => {
       state = next
       if (
         (Object.keys(next) as (keyof DocxSelectionState)[]).some(
-          (key) => notifiedState[key] !== next[key],
+          (key) => notifiedState?.[key] !== next[key],
         )
       ) {
         notifiedState = next
@@ -481,6 +482,9 @@ export const mountDocxEditor: MountDocxEditor = async (options) => {
       root.dataset.docxEditing = String(next)
       editor.setEditable(next, false)
       editor.view.dom.setAttribute('aria-readonly', String(!next))
+      // a toolbar that came back while the paper was read-only holds that state, not the one
+      // last told: undo stayed off after editing again although its history was there
+      notifiedState = null
       schedulePublish()
     },
     isDirty: () => !editor.state.doc.eq(saved),

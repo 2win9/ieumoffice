@@ -15,6 +15,7 @@ import {
   presentationStyleSheet,
   type SlideTemplate,
 } from '@genoffice/pipelines/slides/templates'
+import { ADDED_REQUESTS_HEADING } from '@genoffice/pipelines/slides/writer-prompt'
 import type {
   TemplateSelection,
   TemplateSelectionInput,
@@ -282,10 +283,6 @@ export async function resolveAppliedTemplate(
   }
 }
 
-const ADDED_REQUESTS_HEADING =
-  '## Requests the user added to this style (oldest first)\n' +
-  'Where a request conflicts with the style above, the request wins; where two requests conflict, the later one wins. Everything the requests do not mention stays as the style sets it: keep its fonts and its layouts unless a request says to change them.'
-
 const REQUESTS_HEADING_LINE = ADDED_REQUESTS_HEADING.split('\n')[0]!
 
 /**
@@ -297,11 +294,4 @@ function liftTemplatePart(styleSkill: string): string {
   const at = styleSkill.indexOf(`\n\n${REQUESTS_HEADING_LINE}`)
   if (at < 0) return presentationStyleSheet(styleSkill)
   return `${presentationStyleSheet(styleSkill.slice(0, at))}${styleSkill.slice(at)}`
-}
-
-/** The style text the planner and the page writer read: the template's text, then the added requests as a block of their own */
-export function styleWithRequests(styleText: string, requests: readonly string[]): string {
-  if (requests.length === 0) return styleText
-  const list = requests.map((request, i) => `${i + 1}. ${request}`).join('\n')
-  return `${styleText}\n\n${ADDED_REQUESTS_HEADING}\n${list}`
 }

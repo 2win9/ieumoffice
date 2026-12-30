@@ -21,6 +21,28 @@ const base: FillSeriesOptions = {
 const JAN_31_2024 = 45322
 
 describe('fillSeriesLine', () => {
+  it.each([{ seeds: [1e308, 1.5e308] }, { seeds: [-1e308, -1.5e308] }, { seeds: [1e308, -1e308] }])(
+    'stops autofill before numeric overflow for $seeds',
+    ({ seeds }) => {
+      const options = { ...base, type: 'autofill' as const }
+      expect(fillSeriesLine(seeds, 5, options)).toEqual(seeds)
+      expect(planFillSeries([...seeds.map((value) => [value]), [null]], options)).toEqual([])
+    },
+  )
+
+  it.each(['2026-02-30', '2025-02-29', '2024-04-31'])(
+    'rejects the invalid ISO calendar date %s instead of rolling it into another month',
+    (text) => {
+      expect(parseSeriesNumber(text, true)).toBeNull()
+      expect(parseSeriesNumber(text, true, true)).toBeNull()
+    },
+  )
+
+  it('keeps valid leap days and the workbook epoch when parsing a series date', () => {
+    expect(parseSeriesNumber('2024-02-29', true)).toBe(JAN_31_2024 + 29)
+    expect(parseSeriesNumber('2024-02-29', true, true)).toBe(JAN_31_2024 + 29 - 1462)
+  })
+
   it('linear series adds the step from the first seed only', () => {
     expect(fillSeriesLine([5, 100], 4, { ...base, step: 2 })).toEqual([5, 7, 9, 11])
   })
@@ -71,6 +93,9 @@ describe('fillSeriesLine', () => {
 
   it('parses dialog numbers and, for dates, calendar text', () => {
     expect(parseSeriesNumber(' 2,5 ', false)).toBe(2.5)
+    expect(parseSeriesNumber('0,125', false)).toBe(0.125)
+    expect(parseSeriesNumber('1,000', false)).toBe(1000)
+    expect(parseSeriesNumber('-1,234,567.5', false)).toBe(-1234567.5)
     expect(parseSeriesNumber('', false)).toBeNull()
     expect(parseSeriesNumber('2024-01-31', false)).toBeNull()
     expect(parseSeriesNumber('2024-01-31T00:00', true)).toBe(JAN_31_2024)

@@ -1,9 +1,10 @@
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use crate::hwp::{HwpFixPayload, TabSpot};
+use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use crate::storage::{
     HwpBackupEntry, MobileDocFormat, MobileDocSession, MobileFileService, MobileShareMode,
-    PdfStageTarget, ReadFileBytesResult, RecentDocEntry, RecoveryEntry, RestoreBackupResult,
-    RestoreTarget, SaveFileBytesResult, TextProbeResult, TextRangeResult,
+    PdfStageTarget, ReadFileBytesResult, RecentDocEntry, RecoveryDocument, RecoveryEntry,
+    RecoveryState, RestoreBackupResult, RestoreTarget, SaveFileBytesResult, StagedParts, TextProbeResult, TextRangeResult,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -62,10 +63,11 @@ pub async fn mobile_open_recent_doc(
 }
 
 #[tauri::command]
-pub fn mobile_consume_pending_open_intent(
+pub async fn mobile_consume_pending_open_intent(
     state: State<'_, Arc<MobileFileService>>,
 ) -> MobileResult<Option<MobileDocSession>> {
-    state.consume_pending_open_intent()
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || svc.consume_pending_open_intent()).await
 }
 
 #[tauri::command]
@@ -75,6 +77,83 @@ pub async fn mobile_read_file_bytes(
 ) -> MobileResult<ReadFileBytesResult> {
     let svc = state.inner().clone();
     run_blocking_file_op(move || svc.read_file_bytes(&session_id)).await
+}
+
+/// A PDF as raw bytes: as text in an answer they take several times as long to reach the page.
+#[tauri::command]
+pub async fn mobile_read_pdf_bytes(
+    state: State<'_, Arc<MobileFileService>>,
+    session_id: String,
+) -> MobileResult<tauri::ipc::Response> {
+    let svc = state.inner().clone();
+    let bytes = run_blocking_file_op(move || svc.read_pdf_bytes(&session_id)).await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PartsBegun {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PartsLength {
+    pub bytes: u64,
+}
+
+/// Begins a file that comes piece by piece (`storage/parts.rs`).
+#[tauri::command]
+pub async fn mobile_parts_begin(
+    state: State<'_, Arc<MobileFileService>>,
+) -> MobileResult<PartsBegun> {
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || Ok(PartsBegun { id: svc.parts_begin()? })).await
+}
+
+#[tauri::command]
+pub async fn mobile_parts_append(
+    state: State<'_, Arc<MobileFileService>>,
+    id: String,
+    offset: u64,
+    chunk_base64: String,
+) -> MobileResult<PartsLength> {
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || {
+        Ok(PartsLength {
+            bytes: svc.parts_append(&id, offset, &chunk_base64)?,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mobile_parts_discard(
+    state: State<'_, Arc<MobileFileService>>,
+    id: String,
+) -> MobileResult<OkResult> {
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || {
+        svc.parts_discard(&id)?;
+        Ok(OkResult { ok: true })
+    })
+    .await
+}
+
+/// Copies the PDF of a session among the staged files, from its own file.
+#[tauri::command]
+pub async fn mobile_parts_copy_document(
+    state: State<'_, Arc<MobileFileService>>,
+    session_id: String,
+) -> MobileResult<StagedParts> {
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || svc.parts_copy_document(&session_id)).await
+}
+
+fn no_contents() -> MobileError {
+    MobileError::with_detail(
+        MobileErrorCode::InvalidArgument,
+        "mobile.save.missingBytes",
+        "neither bytesBase64 nor parts was given",
+    )
 }
 
 #[tauri::command]
@@ -124,34 +203,51 @@ pub async fn mobile_hwp_new_tabs(
 pub async fn mobile_save_file_bytes(
     state: State<'_, Arc<MobileFileService>>,
     session_id: String,
-    bytes_base64: String,
+    bytes_base64: Option<String>,
+    parts: Option<StagedParts>,
     hwp_fix: Option<HwpFixPayload>,
 ) -> MobileResult<SaveFileBytesResult> {
     let svc = state.inner().clone();
-    run_blocking_file_op(move || svc.save_file_bytes(&session_id, &bytes_base64, hwp_fix)).await
+    run_blocking_file_op(move || match (parts, bytes_base64) {
+        (Some(parts), _) => svc.save_file_from_path(&session_id, &svc.parts_path(&parts)?, hwp_fix),
+        (None, Some(bytes)) => svc.save_file_bytes(&session_id, &bytes, hwp_fix),
+        (None, None) => Err(no_contents()),
+    })
+    .await
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn mobile_save_as_file_bytes(
     state: State<'_, Arc<MobileFileService>>,
     session_id: Option<String>,
     suggested_name: String,
     format: MobileDocFormat,
-    bytes_base64: String,
+    bytes_base64: Option<String>,
+    parts: Option<StagedParts>,
     hwp_fix: Option<HwpFixPayload>,
     forbid_same_target: Option<bool>,
 ) -> MobileResult<MobileDocSession> {
     let svc = state.inner().clone();
     let forbid_same = forbid_same_target.unwrap_or(false);
-    run_blocking_file_op(move || {
-        svc.save_as_file_bytes_with_guard(
+    run_blocking_file_op(move || match (parts, bytes_base64) {
+        (Some(parts), _) => svc.save_as_file_from_path_with_guard(
             session_id.as_deref(),
             &suggested_name,
             format,
-            &bytes_base64,
+            &svc.parts_path(&parts)?,
             hwp_fix,
             forbid_same,
-        )
+        ),
+        (None, Some(bytes)) => svc.save_as_file_bytes_with_guard(
+            session_id.as_deref(),
+            &suggested_name,
+            format,
+            &bytes,
+            hwp_fix,
+            forbid_same,
+        ),
+        (None, None) => Err(no_contents()),
     })
     .await
 }
@@ -163,10 +259,18 @@ pub async fn mobile_share_file(
     suggested_name: String,
     mode: MobileShareMode,
     bytes_base64: Option<String>,
+    parts: Option<StagedParts>,
 ) -> MobileResult<OkResult> {
     let svc = state.inner().clone();
     run_blocking_file_op(move || {
-        svc.share_file(&session_id, &suggested_name, mode, bytes_base64.as_deref())?;
+        match (mode, parts) {
+            (MobileShareMode::Edited, Some(parts)) => svc.share_edited_from_path(
+                &session_id,
+                &suggested_name,
+                &svc.parts_path(&parts)?,
+            )?,
+            _ => svc.share_file(&session_id, &suggested_name, mode, bytes_base64.as_deref())?,
+        }
         Ok(OkResult { ok: true })
     })
     .await
@@ -194,9 +298,16 @@ pub fn mobile_recovery_write(
     doc_key: String,
     format: MobileDocFormat,
     title: String,
-    bytes_base64: String,
+    bytes_base64: Option<String>,
+    parts: Option<StagedParts>,
 ) -> MobileResult<OkResult> {
-    state.recovery_write(&doc_key, format, &title, &bytes_base64)?;
+    match (parts, bytes_base64) {
+        (Some(parts), _) => {
+            state.recovery_write_from_path(&doc_key, format, &title, &state.parts_path(&parts)?)?
+        }
+        (None, Some(bytes)) => state.recovery_write(&doc_key, format, &title, &bytes)?,
+        (None, None) => return Err(no_contents()),
+    }
     Ok(OkResult { ok: true })
 }
 
@@ -222,6 +333,81 @@ pub fn mobile_recovery_discard(
 ) -> MobileResult<OkResult> {
     state.recovery_discard(&doc_key)?;
     Ok(OkResult { ok: true })
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryBegun {
+    pub copy_id: String,
+}
+
+/// Begins a recovery copy that is a document and a log of its edits (`storage/recovery.rs`).
+#[tauri::command]
+pub async fn mobile_recovery_begin(
+    state: State<'_, Arc<MobileFileService>>,
+    doc_key: String,
+    bytes_base64: Option<String>,
+    parts: Option<StagedParts>,
+) -> MobileResult<RecoveryBegun> {
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || {
+        let copy_id = match (parts, bytes_base64) {
+            (Some(parts), _) => {
+                svc.recovery_begin(&doc_key, RecoveryDocument::File(&svc.parts_path(&parts)?))?
+            }
+            (None, Some(text)) => {
+                let bytes = B64.decode(text).map_err(|e| {
+                    MobileError::with_detail(
+                        MobileErrorCode::InvalidArgument,
+                        "mobile.decode.base64",
+                        e.to_string(),
+                    )
+                })?;
+                svc.recovery_begin(&doc_key, RecoveryDocument::Bytes(&bytes))?
+            }
+            (None, None) => return Err(no_contents()),
+        };
+        Ok(RecoveryBegun { copy_id })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mobile_recovery_append(
+    service: State<'_, Arc<MobileFileService>>,
+    doc_key: String,
+    copy_id: String,
+    offset: u64,
+    chunk_base64: String,
+    state: Option<RecoveryState>,
+) -> MobileResult<PartsLength> {
+    let svc = service.inner().clone();
+    run_blocking_file_op(move || {
+        Ok(PartsLength {
+            bytes: svc.recovery_append(&doc_key, &copy_id, offset, &chunk_base64, state.as_ref())?,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mobile_recovery_read_document(
+    state: State<'_, Arc<MobileFileService>>,
+    doc_key: String,
+) -> MobileResult<tauri::ipc::Response> {
+    let svc = state.inner().clone();
+    let bytes = run_blocking_file_op(move || svc.recovery_read_document(&doc_key)).await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+pub async fn mobile_recovery_read_edits(
+    state: State<'_, Arc<MobileFileService>>,
+    doc_key: String,
+) -> MobileResult<tauri::ipc::Response> {
+    let svc = state.inner().clone();
+    let bytes = run_blocking_file_op(move || svc.recovery_read_edits(&doc_key)).await?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
@@ -337,6 +523,26 @@ pub async fn mobile_print_stage_finish(
     let svc = state.inner().clone();
     run_blocking_file_op(move || {
         let saved_name = svc.print_stage_finish(&stage_id, &session_id)?;
+        Ok(PrintStageFinishResult {
+            ok: true,
+            saved_name,
+        })
+    })
+    .await
+}
+
+/// Prints, shares, or saves a PDF staged with the `hold` target; it stays held except after
+/// printing. `savedName` as in `mobile_print_stage_finish`.
+#[tauri::command]
+pub async fn mobile_print_stage_send(
+    state: State<'_, Arc<MobileFileService>>,
+    stage_id: String,
+    session_id: String,
+    target: PdfStageTarget,
+) -> MobileResult<PrintStageFinishResult> {
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || {
+        let saved_name = svc.print_stage_send(&stage_id, &session_id, target)?;
         Ok(PrintStageFinishResult {
             ok: true,
             saved_name,

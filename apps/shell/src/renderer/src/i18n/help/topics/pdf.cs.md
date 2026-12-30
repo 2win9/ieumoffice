@@ -10,7 +10,8 @@ Editor PDF má pět karet na pásku: **Domů / Anotace / Úpravy / Stránky / Zo
 - Posun zobrazení: zapněte **nástroj Ruka** (karty Domů a Zobrazení) a tažením posouvejte stránku všemi směry. Dokud je zapnutý, tažení nevybírá text a obyčejné kliknutí odkaz dál otevře. Tažení se stisknutým prostředním tlačítkem (kolečkem) posouvá zobrazení i bez nástroje. Vypne ho Esc nebo výběr jiného nástroje. Když není vybraný žádný text, klávesa H ho zapíná a vypíná. Jedno klepnutí prostředním tlačítkem spustí automatické posouvání.
 - Otáčení: jednotlivé stránky nebo všechny z nabídky Stránky; otočení se při uložení zapíší zpět do souboru.
 - Vyhledávání: ctrl+F v celém textu se zvýrazněním všech nálezů.
-- Šifrované soubory PDF: otevře je výzva k zadání hesla (v samostatném malém okně); heslo se použije pouze pro tuto relaci. Takový dokument lze upravovat a ukládat; uložení heslo zachová. **Anotace → Chránit** nastaví, změní nebo odebere heslo a to, co smějí čtenáři.
+- Nahrazení: kliknutím na šipku vlevo na panelu hledání nebo stisknutím ctrl+H otevřete řádek nahrazení. **Nahradit** změní aktuální výskyt, **Nahradit vše** celý dokument; vše vrátíte jediným krokem zpět. Má-li nový text jinou délku, zbytek řádku se posune, ale nic se nezalomí na další řádek. Výsledek uvádí stránky, kde může řádek přesáhnout oblast textu nebo překrýt sousední text. Slova v naskenovaných obrázcích se nenahrazují.
+- Šifrované soubory PDF: otevře je výzva k zadání hesla (v samostatném malém okně); heslo se použije pouze pro tuto relaci. Takový dokument lze upravovat a ukládat; uložení heslo zachová. PDF přeložené příkazem **Překlad dokumentu** si zachová stejné heslo i omezení; soubory Markdown a EPUB heslo nemají. **Anotace → Chránit** nastaví, změní nebo odebere heslo a to, co smějí čtenáři.
 - Na kartě **Zobrazení** zvolte **Prezentovat** nebo stiskněte F5 pro spuštění od první stránky na celé obrazovce. Ctrl+F5 spustí prezentaci od aktuální stránky. Klávesami Page Up a Page Down přejdete na předchozí či další stránku, klávesou Esc prezentaci ukončíte.
 
 ## Výběr textu a značení (Anotace)
@@ -47,6 +48,16 @@ Nástroje: **tuš, obdélník, elipsa, čára, šipka, poznámka**, navíc **za�
 
   Udělali jste chybu? Tlačítko pro vymazání značek smaže aktuální značky, takže můžete kreslit znovu.
 
+## Pero a ruční psaní (Anotace)
+
+Karta Anotace má čtyři nástroje pro psaní rukou: **Pero ▾**, **Ruční zvýrazňovač**, **Textové pole poznámky** a **Guma**. Vybrané pero a nastavení si pamatuje tento počítač a co napíšete, se při uložení zapíše do souboru.
+
+- **Pero**: v ▾ vyberte **Plnicí pero** nebo **Propiska**, tloušťku a barvu. Plnicí pero mění tloušťku podle přítlaku na grafickém tabletu; propiska píše pořád stejně silně.
+- **Ruční zvýrazňovač**: táhne rukou průsvitnou čáru nezávislou na textu. Když se na konci chvíli zastavíte, čára se narovná. Pravým tlačítkem vyberete barvu a tloušťku.
+- **Textové pole poznámky**: kliknutím na stránku umístíte pole a můžete psát. Vybrat lze písmo, velikost, barvu textu a tučné. Pole přetažením posunete, tažením pravého okraje změníte šířku a dvojím kliknutím upravíte text. Jiné PDF aplikace ho zobrazí jako poznámku a text dokumentu se nezmění. Je to jiný nástroj než **Přidat text**, který vkládá text do dokumentu. Pole s odpověďmi lze jen posunout nebo smazat. Když jiná aplikace pole upraví a překreslí vlastním písmem, mohou se písmena s diakritikou, například č nebo ř, i nelatinková písma zobrazit chybně.
+- **Guma**: maže celé tahy, kterých se dotkne, i ručně psaný text, tvary a zvýraznění už uložené v souboru. Nikdy nemaže podpisy a přeskakuje zvýraznění s poznámkou; ta smažete kliknutím.
+- Když smažete jen některé tahy písma z jiné aplikace, zbytek se překreslí způsobem této aplikace a může vypadat trochu jinak.
+
 ## Připnuté poznámky a vlákna komentářů
 
 - **Nástroj poznámky** umístí špendlík a otevře kartu v okraji pro text (jméno autora lze nastavit); po potvrzení se uloží jako standardní textová anotace PDF.
@@ -66,7 +77,7 @@ Nástroje: **tuš, obdélník, elipsa, čára, šipka, poznámka**, navíc **za�
 - **Podpis jako obrázek**: umístěte podpis jako obrázek.
 - Uložené podpisy lze opakovaně používat.
 - **Podpis certifikátem** (karta Anotovat): podepište certifikátem ze systémového úložiště nebo ze souboru .p12/.pfx; volitelně ukážete podpis na stránce a volitelně certifikujete dokument proti pozdějším změnám.
-- Podepsání vždy zapíše **nový soubor** (přírůstková aktualizace — dřívější podpisy zůstávají platné) a podepsaná kopie se otevře na místě. Nejdřív uložte: podpis kryje soubor takový, jaký leží na disku.
+- Podepsání vždy zapíše **nový soubor** (přírůstková aktualizace — dřívější podpisy zůstávají platné) a podepsaná kopie se otevře na místě. Nejdřív uložte: podpis kryje soubor takový, jaký leží na disku. Když podepsané PDF změníte a uložíte, podpis přestane platit. Předem se zobrazí dotaz a automatické ukládání soubor nechá být. Podepsaný soubor zachováte pomocí **Uložit jako**.
 - Banner nad dokumentem vypíše existující podpisy; **Zobrazit podpisy** ukáže platnost, pokrytí a řetěz certifikátů každého z nich. Odvolání (CRL/OCSP) se nekontroluje.
 
 ## Operace se stránkami (Stránky)

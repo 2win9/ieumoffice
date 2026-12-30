@@ -8,10 +8,12 @@ import {
   getInteractiveParseSidecar,
   isParseSidecarEnabled,
   parseFileToText,
+  readVoiceNote,
   SidecarInfraError,
   type ParsedFile,
 } from '@genoffice/file-parse'
 import { readStream as wasmReadStream } from '@genoffice/hwp5-wasm'
+import { getUiLang } from '@genoffice/i18n'
 import {
   ENCRYPTED as HWP5_ENCRYPTED_FLAG,
   FILE_HEADER as HWP5_FILE_HEADER,
@@ -19,6 +21,8 @@ import {
   ensureHwp5Wasm,
   inspectHwp5WithWasm,
 } from '../../../../hwp/src/main/hwp5-file'
+import { noteAsText } from '../../../../voice/src/shared/labels'
+import { voiceNotesOn } from '../voice-notes-on'
 import {
   QUICK_LOOK_SUPPORTED_EXTS,
   isQuickLookSupportedPath,
@@ -197,6 +201,18 @@ const ALWAYS_ZIP_EXTS: ReadonlySet<string> = new Set([
   'whiteboard',
 ])
 
+/** The text of a note, read past its sound: a file of hours is as quick as a short one. */
+async function voiceNotePreview(filePath: string): Promise<Partial<QuickLookPayload>> {
+  if (!voiceNotesOn()) return { error: 'unsupported' }
+  try {
+    const text = noteAsText(await readVoiceNote(filePath), getUiLang())
+    const truncated = text.length > MAX_PLAIN_CHARS
+    return { ok: true, plainText: truncated ? text.slice(0, MAX_PLAIN_CHARS) : text, truncated }
+  } catch {
+    return { error: 'unreadable' }
+  }
+}
+
 async function peekMagic4(filePath: string): Promise<Buffer> {
   const fh = await open(filePath, 'r')
   try {
@@ -350,7 +366,8 @@ export async function extractEmbeddedThumbnail(
 
 /** Parse CSV or TSV text into a single sheet preview */
 function parseDelimitedSheet(name: string, text: string, delimiter: ',' | '\t'): QuickLookSheet {
-  const lines = text.split(/\r?\n/).filter((line, idx, arr) => !(idx === arr.length - 1 && !line))
+  // One row past the limit is enough to know the preview was cut.
+  const lines = delimitedRecords(text, delimiter, MAX_SHEET_ROWS + 1)
   const truncatedRows = lines.length > MAX_SHEET_ROWS
   const slicedLines = lines.slice(0, MAX_SHEET_ROWS)
   let truncatedCols = false
@@ -363,6 +380,39 @@ function parseDelimitedSheet(name: string, text: string, delimiter: ',' | '\t'):
     return cells
   })
   return { name, rows, truncatedRows, truncatedCols }
+}
+
+/**
+ * The first `max` rows of a delimited file, still as text. A quoted CSV cell may hold line
+ * breaks, so a line with an open quote goes on into the next one. An open quote that never
+ * closes is a stray mark, not a cell: that line stays a row of its own.
+ */
+function delimitedRecords(text: string, delimiter: ',' | '\t', max: number): string[] {
+  const lines = text.split(/\r?\n/)
+  if (lines.at(-1) === '') lines.pop()
+  if (delimiter === '\t') return lines.slice(0, max)
+  const records: string[] = []
+  let quoteNeverCloses = false
+  for (let i = 0; i < lines.length && records.length < max; i++) {
+    let end = i
+    if (!quoteNeverCloses && hasOddQuotes(lines[i]!)) {
+      end = i + 1
+      while (end < lines.length && !hasOddQuotes(lines[end]!)) end++
+      if (end === lines.length) {
+        quoteNeverCloses = true
+        end = i
+      }
+    }
+    records.push(lines.slice(i, end + 1).join('\n'))
+    i = end
+  }
+  return records
+}
+
+function hasOddQuotes(line: string): boolean {
+  let odd = false
+  for (let at = line.indexOf('"'); at >= 0; at = line.indexOf('"', at + 1)) odd = !odd
+  return odd
 }
 
 function splitDelimitedLine(line: string, delimiter: ',' | '\t'): string[] {
@@ -737,6 +787,7 @@ export async function extractQuickLook(
   }
 
   const sized: QuickLookPayload = { ...base, sizeBytes, mtimeMs }
+  if (family === 'voice') return { ...sized, ...(await voiceNotePreview(filePath)) }
   const maxBytes = family === 'image' ? MAX_IMAGE_BYTES : MAX_DOCUMENT_BYTES
   if (sizeBytes > maxBytes) {
     let allowStreamingZip = false

@@ -569,6 +569,7 @@ export const es = {
   dlgFrReplaceAll: 'Reemplazar todo',
   dlgFrMatches: '{position} de {count}',
   dlgFrNoMatch: 'No se encontraron coincidencias',
+  dlgFrSearching: 'Buscando…',
   dlgFrReplacedAll: 'Se reemplazaron {count} ocurrencia(s)',
   dlgFrReplaceFailed: 'No se pudieron reemplazar {count}',
   dlgFrResultSheet: 'Hoja',

@@ -42,10 +42,12 @@ import {
 } from '../shared/gosu-build'
 import { atomicWriteFile, copyFileReplacing } from './atomic-write'
 import { atomicWriteVia, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 import { hwp5PasswordKind, transformHwp5Password } from './hwp5-password'
 import { hwpxPasswordKind, transformHwpxPassword } from './hwpx-password'
 import { registerHwpBibliographyIpc } from './bibliography-ipc'
+import { isExistingWritableBackupDir, readHwpBackupDir } from './backup-dir'
 import { readHwpDefaultFormat } from './default-format'
 import { registerHwpMacrosIpc } from './macros-ipc'
 import { validateMacroSyntax } from '../../studio-plugin/macro-interpreter.mjs'
@@ -156,9 +158,9 @@ interface RuntimePaths {
    * could be opened. Without a shell a built document can only go into an
    * empty tab.
    */
-  openUntitledCopy?: (path: string, title: string) => number | null
+  openUntitledCopy?: (path: string, title: string, askedBy: number) => number | null
   /** an untitled tab now shows a built document: its tab takes the document's name */
-  nameUntitledTab?: (webContentsId: number, title: string) => void
+  nameUntitledTab?: (webContentsId: number, title: string, askedBy: number) => void
 }
 
 let runtime: RuntimePaths = { preloadPath: '' }
@@ -346,6 +348,47 @@ const recoveryHost: HwpRecoveryHost = {
 
 /** Why a save stood down: the file moved on disk after this copy read or wrote it. */
 const EXTERNAL_MODIFIED = 'hwp: external-modified'
+
+class BackupDirError extends Error {
+  readonly dir: string
+  constructor(dir: string, cause?: unknown) {
+    super(`hwp: backup directory unavailable: ${dir}`, cause !== undefined ? { cause } : undefined)
+    this.dir = dir
+  }
+}
+
+const BACKUP_DIR_ERRNO_CODES = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EROFS'])
+
+function resolveBackupDestination(target: string, backupDir: string | null): string {
+  if (backupDir !== null && !isExistingWritableBackupDir(backupDir)) {
+    throw new BackupDirError(backupDir)
+  }
+  return backupPathFor(target, backupDir)
+}
+
+async function runBackupWrite(
+  target: string,
+  backupDir: string | null,
+  writeBackup: () => Promise<void>,
+): Promise<void> {
+  try {
+    await writeBackup()
+  } catch (err) {
+    if (backupDir !== null) {
+      const code = (err as NodeJS.ErrnoException | null)?.code
+      const errPath = (err as NodeJS.ErrnoException | null)?.path
+      const isSourceError = typeof errPath === 'string' && errPath === target
+      if (
+        !isSourceError &&
+        ((typeof code === 'string' && BACKUP_DIR_ERRNO_CODES.has(code)) ||
+          !isExistingWritableBackupDir(backupDir))
+      ) {
+        throw new BackupDirError(backupDir, err)
+      }
+    }
+    throw err
+  }
+}
 
 /**
  * Normalize a file path for open-tab comparison so relative segments, separator styles,
@@ -901,7 +944,7 @@ function registerHwpIpc(): void {
     const restored = kind !== 'protected' ? await hwpRecoveryOnRead(e.sender, path) : null
     trackedByWc.delete(wcId)
     trackingDroppedByWc.delete(wcId)
-    if (bytesMatchFormat(bytes, 'hwp') && hasTrackedChanges(bytes)) {
+    if (hasTrackedChanges(bytes)) {
       // the editor gets the document as it reads now; one that cannot be had is not saved
       const current = withoutTrackedChanges(bytes)
       if (current) {
@@ -987,6 +1030,7 @@ function registerHwpIpc(): void {
         fieldKindsByWc.delete(wcId)
         return { ok: true, mode: 'current', name, format, bytes }
       }
+      noteDocumentMade({ path: resolved, webContentsId: wcId, byAi: true })
       if (runtime.openGeneratedPath?.(resolved)) {
         return { ok: true, mode: 'new-tab', name, format }
       }
@@ -1039,6 +1083,7 @@ function registerHwpIpc(): void {
         if (!target) return { ok: true, canceled: true }
         const pdf = await printJobToPdf(printJob, printWindow)
         await atomicWriteFile(target, pdf)
+        noteDocumentMade({ path: target, webContentsId: wcId })
         // a headless export stays silent: no tab, no file manager window
         if (isHeadlessMode()) return { ok: true, path: target }
         try {
@@ -1235,6 +1280,7 @@ function registerHwpIpc(): void {
         }
         const recoveryBefore = hwpRecoveryBeforeSave(wcId)
         const written = writtenByWc.get(wcId) ?? new Set<string>()
+        const backupDir = readHwpBackupDir(app)
         let backupPath: string | undefined
         await withDocumentWriteLock(target, async () => {
           if (
@@ -1267,7 +1313,7 @@ function registerHwpIpc(): void {
               beforeReplace: async () => {
                 await ensureUnchanged()
                 if (needsBackup(target, existsSync(target), written)) {
-                  backupPath = backupPathFor(target)
+                  const dest = resolveBackupDestination(target, backupDir)
                   const previous = await readFile(target)
                   const kind = await passwordKind(previous, pending.format)
                   const backup =
@@ -1277,13 +1323,12 @@ function registerHwpIpc(): void {
                   if (kind === 'unsupported' && snapshot.password !== null) {
                     throw new Error('hwp: cannot protect the previous version')
                   }
-                  await atomicWriteVia(
-                    backupPath,
-                    (temp) => writeFile(temp, backup, { mode: 0o600 }),
-                    {
+                  await runBackupWrite(target, backupDir, () =>
+                    atomicWriteVia(dest, (temp) => writeFile(temp, backup, { mode: 0o600 }), {
                       requireRename: true,
-                    },
+                    }),
                   )
+                  backupPath = dest
                 }
                 await ensureUnchanged()
                 hwpRecoveryClearForProtection(wcId, target)
@@ -1292,8 +1337,9 @@ function registerHwpIpc(): void {
             password.commit(snapshot)
           } else {
             if (needsBackup(target, existsSync(target), written)) {
-              backupPath = backupPathFor(target)
-              await copyFileReplacing(target, backupPath)
+              const dest = resolveBackupDestination(target, backupDir)
+              await runBackupWrite(target, backupDir, () => copyFileReplacing(target, dest))
+              backupPath = dest
             }
             await atomicWriteFile(
               target,
@@ -1323,6 +1369,9 @@ function registerHwpIpc(): void {
         }
         passwordUnsupportedByWc.delete(wcId)
         if (isNewPath) fileSavedHook?.(e.sender, target)
+        // the hook may have moved a new file into a folder: the path is the view's now
+        const savedPath = savePathByWc.get(wcId) ?? target
+        noteDocumentWritten({ path: savedPath, webContentsId: wcId, auto: saveOptions.auto })
         return done({
           ok: true,
           path: target,
@@ -1331,6 +1380,9 @@ function registerHwpIpc(): void {
           ...(memosLost > 0 ? { memosLost } : {}),
         })
       } catch (err) {
+        if (err instanceof BackupDirError) {
+          return done({ ok: false, reason: 'backup_dir', error: err.dir })
+        }
         return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
       }
     },
@@ -1476,15 +1528,18 @@ function registerHwpIpc(): void {
             `hwp: master pages or memos were not put back on submission save (${fixed.tailsSkipped})`,
           )
         }
+        const backupDir = readHwpBackupDir(app)
         let backupPath: string | undefined
         if (existsSync(pending.path)) {
-          backupPath = backupPathFor(pending.path)
-          await copyFileReplacing(pending.path, backupPath)
+          const dest = resolveBackupDestination(pending.path, backupDir)
+          await runBackupWrite(pending.path, backupDir, () => copyFileReplacing(pending.path, dest))
+          backupPath = dest
         }
         await atomicWriteFile(
           pending.path,
           Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
         )
+        noteDocumentMade({ path: pending.path, webContentsId: wcId })
         // Intentionally leave savePathByWc, openPathByWc, dirtyByWc, writtenByWc,
         // recovery, and fileSavedHook completely untouched.
         return done({
@@ -1494,6 +1549,9 @@ function registerHwpIpc(): void {
           ...(tailsLost ? { tailsLost: true as const } : {}),
         })
       } catch (err) {
+        if (err instanceof BackupDirError) {
+          return done({ ok: false, reason: 'backup_dir', error: err.dir })
+        }
         return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
       }
     },
@@ -1578,7 +1636,15 @@ function installFileShortcuts(wc: WebContents): void {
     }
     if (input.type !== 'keyDown' || input.isAutoRepeat) return
     if (input.alt) {
-      if (hancomFileKey(wc, input)) event.preventDefault()
+      const run = hancomFileKey(wc, input)
+      if (!run) return
+      event.preventDefault()
+      // with a dialog open in the editor the letter is the dialog's own (셀 보호 is Alt+P there)
+      void editorTakes(wc, `alt-${input.code.slice(3).toLowerCase()}` as EditorKey).then(
+        (taken) => {
+          if (!taken) run()
+        },
+      )
       return
     }
     const mod = process.platform === 'darwin' ? input.meta : input.control
@@ -1654,54 +1720,53 @@ function installFileShortcuts(wc: WebContents): void {
 
 /**
  * Hangul's file keys, Alt+N/O/S/V/P: new, open, save, save as, print (decision 0060). Not on a
- * Mac, where Option with a letter types a character. True when the key was one of them.
+ * Mac, where Option with a letter types a character. What the key does, or null when it is none
+ * of them.
  */
 export function hancomFileKey(
   wc: WebContents,
   input: Pick<Electron.Input, 'code' | 'shift' | 'control' | 'meta'>,
-): boolean {
-  if (process.platform === 'darwin' || input.shift || input.control || input.meta) return false
+): (() => void) | null {
+  if (process.platform === 'darwin' || input.shift || input.control || input.meta) return null
   switch (input.code) {
     case 'KeyN':
-      if (!runtime.newDocument) return false
-      runtime.newDocument()
-      return true
+      return runtime.newDocument ?? null
     case 'KeyO':
-      if (!runtime.openFileDialog) return false
-      runtime.openFileDialog()
-      return true
+      return runtime.openFileDialog ?? null
     case 'KeyS':
-      void requestHwpSave(wc, 'save')
-      return true
+      return () => void requestHwpSave(wc, 'save')
     case 'KeyV':
-      void requestHwpSave(wc, 'saveAs')
-      return true
+      return () => void requestHwpSave(wc, 'saveAs')
     case 'KeyP':
-      requestHwpPreview(wc, 'print')
-      return true
+      return () => requestHwpPreview(wc, 'print')
     default:
-      return false
+      return null
   }
 }
 
+/** The keys the main process asks the editor frame about (editorTakes). */
+type EditorKey =
+  | 'ctrl-shift-s'
+  | 'ctrl-shift-h'
+  | 'ctrl-tab'
+  | 'ctrl-shift-tab'
+  | 'ctrl-e'
+  | 'ctrl-c'
+  | 'ctrl-x'
+  | 'cmd-c'
+  | 'cmd-x'
+  | 'alt-n'
+  | 'alt-o'
+  | 'alt-s'
+  | 'alt-v'
+  | 'alt-p'
+
 /**
- * Asks the editor frame whether a key the main process took is one of Hangul's table keys there
- * (studio-plugin/hancom-keys.mjs, MAIN_PROCESS_KEYS), and lets it run the table command if so.
- * False when the frame cannot say: the key then does what it does in the app.
+ * Asks the editor frame whether a key the main process took is one of Hangul's table keys there, or
+ * one of a dialog that is open in it (studio-plugin/hancom-keys.mjs, MAIN_PROCESS_KEYS), and lets it
+ * do that if so. False when the frame cannot say: the key then does what it does in the app.
  */
-export async function editorTakes(
-  wc: WebContents,
-  key:
-    | 'ctrl-shift-s'
-    | 'ctrl-shift-h'
-    | 'ctrl-tab'
-    | 'ctrl-shift-tab'
-    | 'ctrl-e'
-    | 'ctrl-c'
-    | 'ctrl-x'
-    | 'cmd-c'
-    | 'cmd-x',
-): Promise<boolean> {
+export async function editorTakes(wc: WebContents, key: EditorKey): Promise<boolean> {
   if (wc.isDestroyed()) return false
   const frame = wc.mainFrame?.framesInSubtree.find((f) => /\/studio\//.test(f.url))
   if (!frame) return false
@@ -2004,7 +2069,7 @@ async function placeBuiltDocument(sender: WebContents, raw: unknown): Promise<Bu
     // nothing changes for the tab until its editor shows the result (settleBuiltDocument)
     const commit = pendingCurrent.hold(wcId, () => {
       markBuiltInto(wcId, request.name)
-      runtime.nameUntitledTab?.(wcId, title)
+      runtime.nameUntitledTab?.(wcId, title, wcId)
     })
     return { ok: true, mode: 'current', name: request.name, commit }
   }
@@ -2013,7 +2078,7 @@ async function placeBuiltDocument(sender: WebContents, raw: unknown): Promise<Bu
     // the tab knows whether the person edited the earlier result; it loads the new one only if not
     if (target && !target.isDestroyed() && (await askToReplaceBuilt(target, request))) {
       untitledCopyByWc.set(earlierId, { name: request.name, format: 'hwpx', built: true })
-      runtime.nameUntitledTab?.(earlierId, title)
+      runtime.nameUntitledTab?.(earlierId, title, wcId)
       return { ok: true, mode: 'replaced', tab: earlierId, name: request.name }
     }
   }
@@ -2030,7 +2095,7 @@ async function placeBuiltDocument(sender: WebContents, raw: unknown): Promise<Bu
     await rm(dir, { recursive: true, force: true }).catch(() => {})
     return { ok: false, error: 'hwp: the built document could not be written for its tab' }
   }
-  const tab = runtime.openUntitledCopy(path, title)
+  const tab = runtime.openUntitledCopy(path, title, wcId)
   const contents = tab === null ? undefined : webContents.fromId(tab)
   if (tab === null || !contents) {
     await rm(dir, { recursive: true, force: true }).catch(() => {})

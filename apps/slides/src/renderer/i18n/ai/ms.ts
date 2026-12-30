@@ -22,6 +22,7 @@ export const ms = {
   aiFactCheckPrompt:
     'Semak fakta dek ini: sahkan angka, tarikh, nama dan dakwaan, kemudian nyatakan dan betulkan kesilapan',
   aiImageBtn: 'Imej AI',
+  aiTools: 'Alat AI',
   aiImagePrompt:
     'Jana imej yang sepadan dengan kandungan slaid ini dan sisipkannya di kedudukan yang sesuai pada slaid',
   aiBeautifyBtn: 'Percantik AI',
@@ -73,6 +74,11 @@ export const ms = {
   aiQueueHint: 'Tandakan apa yang hendak diubah pada mana-mana slaid, kemudian hantar sekali gus.',
   aiQueueSend: 'Hantar {count} suntingan',
   aiQueueDiscard: 'Buang',
+  aiSampleTitle: 'Guna angka contoh dalam carta?',
+  aiSampleBody:
+    'AI mahu meletakkan {n} carta atau rajah dengan angka contoh rekaan, bukan data sebenar, pada slaid. Setiap satu akan ditanda sebagai data contoh.',
+  aiSampleAllow: 'Guna contoh',
+  aiSampleDecline: 'Jangan tambah',
   aiQueueDiscardConfirm: 'Buang semua {count} suntingan?',
   aiQueueRowEdit: 'Sunting',
   aiQueuePending: 'Masih ada {count} suntingan yang belum dihantar',
@@ -248,6 +254,11 @@ export const ms = {
   aiTplPreviewAlt: 'Pratonton muka depan {name}',
   aiTplAppliesToNew:
     'Slaid sedia ada kekal seperti asal. Templat ini digunakan untuk slaid yang dibuat oleh AI mulai sekarang.',
+  aiTplAppliesOnGenerate:
+    'Templat dipilih. Masukkan topik di bawah dan AI akan membina slaid dalam gaya ini.',
+  aiTplApplyToExisting: 'Gunakan pada slaid semasa',
+  aiTplApplyExistingPrompt:
+    'Gunakan templat yang dipilih pada semua slaid sedia ada sambil mengekalkan semua teks dan data sedia ada.',
   aiTplFontsNotice:
     'Fon templat disertakan dalam aplikasi ini. Program lain seperti PowerPoint mungkin memaparkan fon yang berbeza.',
   aiTplOpenFonts: 'Buka folder fon',
@@ -256,6 +267,8 @@ export const ms = {
   aiTplFontsTwo: 'Fon: tajuk {title}, teks {body}',
   aiTplFontsTemplate: 'Fon: milik templat yang dipilih',
   aiTplFontsChange: 'Tukar',
+  aiTplDesc_research_talk:
+    'Latar putih, garis biru tua di bawah tajuk, hanya kata kunci ditebalkan biru. Untuk pembentangan penyelidikan.',
   aiTplDesc_coral:
     'Krim dan merah jambu jingga pada latar hampir hitam, dengan tajuk besar dan tirus.',
   aiTplDesc_blue_professional:

@@ -2689,7 +2689,31 @@ button.status-item[aria-pressed='true'] {
   background: var(--canvas);
 }
 
-/* thumbnail rail of the paper preview: the printed pages, small, down the side of the stage */
+/* the stage column: the stage with the deck's speaker notes strip beneath it, in one stable
+   wrapper so the frame survives rail, dock and notes changes */
+.preview-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-main .preview-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* the pane holding the stage and the deck dock is the query basis for the dock overlay */
+.pane-preview.with-deck {
+  position: relative;
+  flex-direction: row;
+  container-type: inline-size;
+}
+
+/* thumbnail rail of the paper preview and the deck: thumbnails down the side of the stage */
 .pane-preview.with-rail {
   flex-direction: row;
 }
@@ -3468,7 +3492,7 @@ button.status-item[aria-pressed='true'] {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .html-blank-templates-panel {
@@ -3481,6 +3505,18 @@ button.status-item[aria-pressed='true'] {
   box-shadow: var(--shadow-menu);
 }
 
+.html-blank-templates-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.html-blank-templates-heading {
+  min-width: 0;
+}
+
 .html-blank-templates-title {
   margin: 0 0 4px;
   font-size: 14px;
@@ -3489,9 +3525,34 @@ button.status-item[aria-pressed='true'] {
 }
 
 .html-blank-templates-subtitle {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.html-blank-templates-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.html-blank-templates-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.html-blank-templates-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .html-blank-templates-grid {

@@ -22,6 +22,7 @@ export const vi = {
   aiFactCheckPrompt:
     'Kiểm chứng thông tin bài thuyết trình này: xác minh số liệu, ngày tháng, tên gọi và các nhận định, sau đó chỉ ra và sửa các lỗi sai',
   aiImageBtn: 'Ảnh AI',
+  aiTools: 'Công cụ AI',
   aiImagePrompt:
     'Tạo hình ảnh phù hợp với nội dung của trang này và chèn vào vị trí thích hợp trên trang chiếu',
   aiBeautifyBtn: 'Làm đẹp bằng AI',
@@ -73,6 +74,11 @@ export const vi = {
   aiQueueHint: 'Đánh dấu nội dung cần thay đổi trên bất kỳ trang nào, sau đó gửi tất cả cùng lúc.',
   aiQueueSend: 'Gửi chỉnh sửa ({count})',
   aiQueueDiscard: 'Hủy bỏ',
+  aiSampleTitle: 'Dùng số liệu ví dụ trong biểu đồ?',
+  aiSampleBody:
+    'AI muốn đặt {n} biểu đồ hoặc sơ đồ dùng số liệu ví dụ tự đặt ra thay vì dữ liệu thật lên trang chiếu. Mỗi cái sẽ ghi rõ đó là dữ liệu ví dụ.',
+  aiSampleAllow: 'Dùng ví dụ',
+  aiSampleDecline: 'Không thêm',
   aiQueueDiscardConfirm: 'Hủy bỏ tất cả {count} chỉnh sửa trong hàng đợi?',
   aiQueueRowEdit: 'Chỉnh sửa',
   aiQueuePending: 'Chỉnh sửa chưa gửi: {count}',
@@ -248,6 +254,11 @@ export const vi = {
   aiTplPreviewAlt: 'Xem trước trang bìa {name}',
   aiTplAppliesToNew:
     'Các trang chiếu hiện có vẫn giữ nguyên. Mẫu này được áp dụng cho các trang chiếu AI tạo từ bây giờ.',
+  aiTplAppliesOnGenerate:
+    'Đã chọn mẫu. Nhập chủ đề bên dưới để AI tạo các trang chiếu theo kiểu này.',
+  aiTplApplyToExisting: 'Áp dụng cho trang chiếu hiện tại',
+  aiTplApplyExistingPrompt:
+    'Áp dụng mẫu đã chọn cho tất cả các trang chiếu hiện có nhưng vẫn giữ nguyên toàn bộ văn bản và dữ liệu hiện có.',
   aiTplFontsNotice:
     'Phông chữ của mẫu có sẵn trong ứng dụng này. Các chương trình khác như PowerPoint có thể hiển thị phông chữ khác.',
   aiTplOpenFonts: 'Mở thư mục phông chữ',
@@ -256,6 +267,8 @@ export const vi = {
   aiTplFontsTwo: 'Phông chữ: tiêu đề {title}, nội dung {body}',
   aiTplFontsTemplate: 'Phông chữ: của mẫu đã chọn',
   aiTplFontsChange: 'Đổi',
+  aiTplDesc_research_talk:
+    'Nền trắng, đường kẻ xanh navy dưới tiêu đề, chỉ từ khóa in đậm màu xanh. Dành cho trình bày nghiên cứu.',
   aiTplDesc_coral: 'Màu kem và hồng cam trên nền gần như đen, tiêu đề cỡ lớn, nét đậm và hẹp.',
   aiTplDesc_blue_professional:
     'Nền kem với điểm nhấn xanh cô-ban rực rỡ. Gọn gàng, hiện đại, nghiêm túc.',

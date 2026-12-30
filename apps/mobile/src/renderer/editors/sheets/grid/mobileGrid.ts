@@ -1,8 +1,9 @@
 import type { Lang } from '@genoffice/i18n'
+import { createTauriMobileTransport } from '@genoffice/mobile-bridge/transport'
 import { DeviceInputEventType } from '@univerjs/engine-render'
 import type { WorkbookFile } from '../../../../../../sheets/src/shared/desktop-api'
 import { disposeFormulaStreamHold } from '../../../../../../sheets/src/renderer/formula-stream-hold'
-import { setModuleLang } from '../../../../../../sheets/src/renderer/i18n/locale'
+import { setModuleLang, t } from '../../../../../../sheets/src/renderer/i18n/locale'
 import {
   applyUniverLocale,
   univerLocaleFor,
@@ -19,17 +20,20 @@ import { installExcelCompat } from './excelCompat'
 import { installFormulaBarSync } from './formulaBarSync'
 import { installPinchZoom } from './pinchZoom'
 import { installSheetWheelScroll } from './wheelScroll'
-import { installViewportStreaming, openLazyWorkbookOnPhone } from './lazyWorkbook'
-import { pcUniverSync } from './pcGridModules'
-import { installNoAutoFillOptions } from './autoFillOptions'
+import { installConditionalFormatPaint } from './conditionalFormatPaint'
+import { installViewportStreaming, openLazyWorkbookOnPhone, type SheetView } from './lazyWorkbook'
+import { pcPasteSpecial, pcUniverSync } from './pcGridModules'
+import { installNoOptionButtons } from './autoFillOptions'
 import { installSheetPictures } from './sheetPictures'
 import { installEditJournal } from '../journal/editJournal'
+import { createDoubleTapEdit } from './doubleTapEdit'
 import { installEditReveal } from './editReveal'
 import { installGestureLayer } from './gestureLayer'
 import { installProtectionGuard, type ProtectionGuard } from './protectionGuard'
 import { installValidationStop } from './validationStop'
 import { installViewModeGuard } from './viewModeGuard'
 import { holdKeyboardDuringLoad, installKeyboardOnlyWhileEditing } from './keyboardHold'
+import { installIosTyping } from './iosTyping'
 import type { HeaderAxis } from './headerMenu'
 import { translateMobile } from '../../../i18n'
 
@@ -101,18 +105,25 @@ export interface MobileGrid {
   readonly edits: EditHold
   /** What a protected sheet refuses. */
   readonly protection: Pick<ProtectionGuard, 'refusal'>
+  /** Puts what is being typed into its cell and closes the editor there; false: it was refused. */
+  readonly commitTyping: () => Promise<boolean>
   /** True while a save runs or a data-validation answer is pending (PR #734). */
   isBusy(): boolean
   /** Surfaces the busy refusal notice matching `isBusy()`. */
   refuseBusy(): void
   /** The last refusal's notice since this was asked. */
   takeNotice(): string | null
-  load(file: WorkbookFile): Promise<void>
+  /** iOS is in the middle of typing into the editor's input, which must keep its focus (iosTyping.ts). */
+  typing(): boolean
+  /** `view`: where to show it, for a file that is opened again after a save. */
+  load(file: WorkbookFile, view?: SheetView | null): Promise<void>
   setViewMode(view: boolean): void
   /** Re-measure after the element moved or the viewport changed size. */
   relayout(): void
   dispose(): void
 }
+
+const transport = createTauriMobileTransport()
 
 let liveGrid: MobileGrid | null = null
 
@@ -131,12 +142,26 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
   element.style.inset = '0'
   element.style.visibility = 'hidden'
   document.body.appendChild(element)
-  const runtime = createMobileUniver({ container: element, darkMode: options.darkMode })
+  // before Univer, whose shortcuts listen on the window too
+  const iosTyping = installIosTyping()
+  const runtime = createMobileUniver({
+    container: element,
+    darkMode: options.darkMode,
+    clipboard: {
+      readText: () => transport.invoke<string>('mobile_clipboard_text', { text: null }),
+      rowsOf: pcPasteSpecial.parseClipboardText,
+      onNothing: () => notice(t('dlgPasteSpecialNothing')),
+    },
+  })
+  iosTyping.attach(runtime)
   // Sheet plugins start with the first workbook unit, and the installers below
   // resolve their services; the desktop boots on a blank workbook the same way
   // (loadWorkbookSkeleton disposes it when the file arrives).
   runtime.univerAPI.createWorkbook({})
   const formulaBar = installDesktopFormulaBar(runtime)
+  // The mobile conditional-format UI registers its render controller without ever building it, so a
+  // file's rules would load and never paint; this installs the same cell-content interceptor.
+  const conditionalFormatPaint = installConditionalFormatPaint(runtime)
   const formulaBarSync = installFormulaBarSync(runtime)
   const disposeNameBoxA11y = installNameBoxA11y(element, options.lang)
   const lazyWorkbookRef: { current: LazyWorkbookState | null } = { current: null }
@@ -147,8 +172,8 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
   const disposeWheel = installSheetWheelScroll(element, runtime)
   // The rendered sheet's pictures, read-only (decision 0194 narrowed: no charts or shapes).
   const pictures = installSheetPictures(runtime, lazyWorkbookRef)
-  // Univer's desktop fill-options button: off screen and too small on the phone.
-  const disposeAutoFillOptions = installNoAutoFillOptions(runtime)
+  // Univer's desktop fill-options and paste-options buttons: too small on the phone, and in the way.
+  const disposeAutoFillOptions = installNoOptionButtons(runtime)
   let lastNotice: string | null = null
   const notice = (message: string) => {
     lastNotice = message
@@ -181,35 +206,33 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
     if (validation.waiting()) notice(translateMobile(options.lang, 'sheetsValidationPendingEdit'))
     else options.onEditHeld?.()
   }
-  const edits = createEditHold(
-    async () => {
-      let stop = () => {}
-      const stopped = new Promise<void>((resolve) => {
-        stop = () => {
-          // the answers still out are only told when they come; the edits go on
-          validation.abandon()
-          resolve()
-        }
-      })
-      // shown only when the answer is not there at once
-      let hide = () => {}
-      const shown = setTimeout(() => {
-        if (!validation.waiting()) return
-        const message = translateMobile(options.lang, 'sheetsValidationChecking')
-        hide = options.onRuleWait?.(message, stop) ?? hide
-      })
-      try {
-        return (
-          (await commitOpenCell(openCell, composition, stopped)) &&
-          (await validation.settled(stopped))
-        )
-      } finally {
-        clearTimeout(shown)
-        hide()
+  const commitTyping = async () => {
+    let stop = () => {}
+    const stopped = new Promise<void>((resolve) => {
+      stop = () => {
+        // the answers still out are only told when they come; the edits go on
+        validation.abandon()
+        resolve()
       }
-    },
-    () => validation.settled(),
-  )
+    })
+    // shown only when the answer is not there at once
+    let hide = () => {}
+    const shown = setTimeout(() => {
+      if (!validation.waiting()) return
+      const message = translateMobile(options.lang, 'sheetsValidationChecking')
+      hide = options.onRuleWait?.(message, stop) ?? hide
+    })
+    try {
+      return (
+        (await commitOpenCell(openCell, composition, stopped)) &&
+        (await validation.settled(stopped))
+      )
+    } finally {
+      clearTimeout(shown)
+      hide()
+    }
+  }
+  const edits = createEditHold(commitTyping, () => validation.settled())
   const viewGuard = installViewModeGuard(runtime, {
     initialView: viewMode,
     held: busy,
@@ -222,12 +245,14 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
     refuseBusy()
   })
   let cellEditing = false
+  const doubleTapEdit = createDoubleTapEdit(runtime)
   const gestures = installGestureLayer(element, runtime, {
     isViewMode: () => viewMode,
     isCellEditing: () => cellEditing,
     onHeaderLongPress: (axis, index, wasSelected) =>
       options.onHeaderLongPress?.(axis, index, wasSelected),
     onCellLongPress: (row, column, wasSelected) => options.onCellMenu?.(row, column, wasSelected),
+    onDoubleTap: () => doubleTapEdit.open(),
   })
   const disposeReveal = installEditReveal(runtime, element)
   const protection = installProtectionGuard(runtime, {
@@ -236,9 +261,7 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
     notify: notice,
   })
   const beforeEdit = api.addEvent(api.Event.BeforeSheetEditStart, (params) => {
-    // Univer reads two quick presses as a double click even when the first
-    // was a swipe; only a judged double tap opens the editor (spec 2.8-1).
-    if (params.eventType === DeviceInputEventType.Dblclick && !gestures.acceptsDoubleTap()) {
+    if (doubleTapEdit.isUniversOwn(params.eventType)) {
       params.cancel = true
       return
     }
@@ -252,13 +275,14 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
     options.onEditRequestInView()
   })
   const keyboard = installKeyboardOnlyWhileEditing(() => cellEditing)
-  const editStarted = api.addEvent(api.Event.SheetEditStarted, () => {
+  const editStarted = api.addEvent(api.Event.SheetEditStarted, ({ eventType }) => {
     cellEditing = true
-    keyboard.editingStarted()
+    keyboard.editingStarted(!iosTyping.typing() && eventType !== DeviceInputEventType.Keyboard)
     options.onCellEditing(true)
   })
   const editEnded = api.addEvent(api.Event.SheetEditEnded, () => {
     cellEditing = false
+    iosTyping.finish()
     options.onCellEditing(false)
   })
 
@@ -269,6 +293,7 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
     runtime,
     lazyWorkbookRef,
     edits,
+    commitTyping,
     protection,
     isBusy: busy,
     refuseBusy,
@@ -277,13 +302,14 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
       lastNotice = null
       return taken
     },
-    async load(file) {
+    typing: iosTyping.typing,
+    async load(file, view = null) {
       quietFocus?.end()
       const quiet = holdKeyboardDuringLoad(element, () => cellEditing)
       quietFocus = quiet
       // the previous file's pictures go with its workbook (a save reopens the saved file here)
       pictures.clear()
-      await openLazyWorkbookOnPhone(runtime, lazyWorkbookRef, file, options.onMessage)
+      await openLazyWorkbookOnPhone(runtime, lazyWorkbookRef, file, options.onMessage, view)
       // as the desktop's open: after the first window is in
       if (!disposed) pictures.queue()
       if (disposed) quiet.end()
@@ -307,6 +333,7 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
       if (disposed) return
       disposed = true
       quietFocus?.end()
+      iosTyping.dispose()
       composition.dispose()
       keyboard.dispose()
       beforeEdit.dispose()
@@ -326,6 +353,7 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
       disposeJournal()
       disposeNameBoxA11y()
       formulaBar.dispose()
+      conditionalFormatPaint.dispose()
       formulaBarSync.dispose()
       disposeStreaming()
       disposeCompat()

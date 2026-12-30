@@ -59,6 +59,17 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.mobile-sheet-header[hidden] {
+  display: none;
+}
+
+.mobile-sheet-header-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
 .mobile-sheet-title-wrap {
   display: flex;
   align-items: center;
@@ -76,6 +87,10 @@
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  /* Room for the focus ring of a field as wide as the sheet: a scroll area cuts it off at its
+   * sides. The margin takes the room back, so what is inside keeps its place. */
+  margin-inline: calc(-1 * var(--m-space-1));
+  padding-inline: var(--m-space-1);
   padding-top: var(--m-space-3);
   padding-bottom: var(--m-space-2);
 }
@@ -103,6 +118,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--m-space-half);
+}
+
+/* groups that follow each other without a line between them */
+.mobile-menu-section + .mobile-menu-section {
+  margin-block-start: var(--m-space-3);
 }
 
 .mobile-menu-section-title {

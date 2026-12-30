@@ -22,6 +22,7 @@ export const fr = {
   aiFactCheckPrompt:
     'Vérifiez les faits de cette présentation : contrôlez les chiffres, dates, noms et affirmations, puis signalez et corrigez les erreurs',
   aiImageBtn: 'Image IA',
+  aiTools: 'Outils IA',
   aiImagePrompt:
     'Générez une image en rapport avec le contenu de cette diapositive et insérez-la à un endroit approprié',
   aiBeautifyBtn: 'Design IA',
@@ -74,6 +75,11 @@ export const fr = {
   aiQueueHint: 'Marquez ce qui doit changer sur chaque page, puis envoyez tout en une fois.',
   aiQueueSend: 'Envoyer les modifications ({count})',
   aiQueueDiscard: 'Abandonner',
+  aiSampleTitle: 'Utiliser des chiffres d’exemple dans un graphique ?',
+  aiSampleBody:
+    'L’IA veut placer sur les diapositives {n} graphique(s) ou diagramme(s) avec des chiffres d’exemple inventés au lieu de données réelles. Chacun indiquera qu’il s’agit de données d’exemple.',
+  aiSampleAllow: 'Utiliser des exemples',
+  aiSampleDecline: 'Ne pas ajouter',
   aiQueueDiscardConfirm: 'Abandonner toutes les modifications en attente ({count}) ?',
   aiQueueRowEdit: 'Modifier',
   aiQueuePending: 'Modifications non envoyées : {count}',
@@ -250,6 +256,11 @@ export const fr = {
   aiTplPreviewAlt: 'Aperçu de la couverture : {name}',
   aiTplAppliesToNew:
     "Vos diapositives existantes restent telles quelles. Ce modèle s'applique aux diapositives que l'IA créera désormais.",
+  aiTplAppliesOnGenerate:
+    "Modèle sélectionné. Saisissez un sujet ci-dessous et l'IA créera les diapositives dans ce style.",
+  aiTplApplyToExisting: 'Appliquer aux diapositives actuelles',
+  aiTplApplyExistingPrompt:
+    'Appliquez le modèle sélectionné à toutes les diapositives existantes tout en conservant le texte et les données actuels.',
   aiTplFontsNotice:
     "Les polices du modèle sont incluses dans cette application. D'autres logiciels, comme PowerPoint, peuvent afficher une police différente.",
   aiTplOpenFonts: 'Ouvrir le dossier des polices',
@@ -258,6 +269,8 @@ export const fr = {
   aiTplFontsTwo: 'Polices : titres {title}, corps {body}',
   aiTplFontsTemplate: 'Polices : celles du modèle choisi',
   aiTplFontsChange: 'Modifier',
+  aiTplDesc_research_talk:
+    'Fond blanc, filet bleu marine sous le titre, seuls les mots clés en gras bleu. Pour présenter une recherche.',
   aiTplDesc_coral:
     'Crème et rose orangé sur fond presque noir, avec de très grands titres étroits.',
   aiTplDesc_blue_professional:

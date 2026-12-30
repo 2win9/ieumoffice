@@ -16,6 +16,8 @@ import type {
   FreeAiConnectResult,
   FreeAiProviderId,
   FreeAiQuota,
+  FreePartnerEnableResult,
+  FreePartnerStatus,
 } from '@genoffice/ai-provider'
 import type { UpdateChannel, UpdateUiState } from './update-api'
 import type { RecentFileSettings } from './recent-file-settings'
@@ -244,6 +246,8 @@ export interface HomeApi {
   kbSearch(query: { q: string; limit?: number }, scope?: string): Promise<KbSearchHit[]>
   /** one page of a corpus file's parsed text (path must be in kbList; with `scope`, in the run's group) */
   kbRead(path: string, offset: number, scope?: string): Promise<KbReadPage>
+  /** the panel holds an empty conversation from here on (not when a saved chat is opened) */
+  kbNewConversation(): Promise<void>
   /** open a run narrowed to one starred group; main mints the scope and keeps the narrowing.
    *  Rejects when the group has no starred files (the run must not widen to all).
    *  With a project chosen in the home ask: `{ group, projectId }`, the project folder
@@ -285,6 +289,9 @@ export interface HomeApi {
   /** open a new, untitled one-page diagram tab; its first save proposes .drawio */
   newDiagram(opts?: NewFileOpts): Promise<void>
   newWhiteboard(opts?: NewFileOpts): Promise<void>
+  newVoice(opts?: NewFileOpts): Promise<void>
+  /** opens the picture on the clipboard as a new one, or says that there is none */
+  pasteImage(): Promise<void>
   /** open a blank HWP editor tab; the file is named at its first save */
   newHwp(opts?: NewFileOpts): Promise<void>
   /** create a blank single-page PDF in the default save folder and open it */
@@ -333,6 +340,8 @@ export interface HomeApi {
   getLanguage(): Promise<UiLanguage>
   /** switch + persist the UI language; main rebuilds its menus to match */
   setLanguage(lang: UiLanguage): Promise<void>
+  /** the UI language was switched in any window (a project's tab stays open through it) */
+  onLanguageChanged(handler: (lang: UiLanguage) => void): () => void
   /** current update channel (persisted in userData/app-settings.json; default 'stable') */
   getUpdateChannel(): Promise<UpdateChannel>
   /** switch + persist the update channel; triggers an immediate update check */
@@ -388,6 +397,8 @@ export interface HomeApi {
   getAiPanelPrefs(): Promise<AiPanelPrefs>
   /** merge + persist; broadcasts 'app:ai-panel-prefs-changed' to all web contents */
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
+  /** they changed in any window: the AI panel of a project's tab follows */
+  onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   /** zoom (percent) every editor starts a document at; persisted as `docDefaultZoom` */
   getDocDefaultZoom(): Promise<number>
   setDocDefaultZoom(percent: number): Promise<number>
@@ -402,6 +413,12 @@ export interface HomeApi {
   getHwpDefaultFormat(): Promise<HwpDefaultFormat>
   /** persist the choice; an unknown value is stored as HWP */
   setHwpDefaultFormat(format: HwpDefaultFormat): Promise<HwpDefaultFormat>
+  /** custom folder for Hangul .bak backups, or null when kept beside the document (userData/app-settings.json) */
+  getHwpBackupDir?(): Promise<string | null>
+  /** persist the custom folder, or null to keep .bak backups beside the document */
+  setHwpBackupDir?(dir: string | null): Promise<string | null>
+  /** directory picker to choose the Hangul backup folder; resolves to the new folder, or null when canceled or unusable */
+  pickHwpBackupDir?(): Promise<string | null>
   /** fonts AI slide generation uses when the request names none (userData/app-settings.json) */
   getSlidesAiFonts?(): Promise<SlidesAiFonts>
   /** persist the choice; resolves to the value as stored (unknown parts fall back to the defaults) */
@@ -502,6 +519,18 @@ export interface HomeApi {
   getFreeAiQuota(provider: FreeAiProviderId): Promise<FreeAiQuota | null>
   /** open the provider's page where a key is made */
   openFreeAiKeyPage(provider: FreeAiProviderId): Promise<void>
+  /**
+   * Turn free Solar on: the main process asks for its install token (with the
+   * proof of work when asked) and saves the switch only when that worked.
+   * The token itself never comes back here.
+   */
+  enableFreeSolar(): Promise<FreePartnerEnableResult>
+  /** turn free Solar off; the token is kept for the next time */
+  disableFreeSolar(): Promise<FreePartnerStatus>
+  /** where free Solar stands; `refresh` asks the service for today's quota */
+  getFreeSolarStatus(refresh?: boolean): Promise<FreePartnerStatus>
+  /** told whenever free Solar's state changes (a chat answer's quota, a stop) */
+  onFreeSolarChanged(handler: (status: FreePartnerStatus) => void): () => void
 }
 
 export interface AiCatalogEntry extends AiProviderMeta {
@@ -599,8 +628,10 @@ export const HOME_CHANNELS = {
   newMarkdown: 'home:new-markdown',
   newHtml: 'home:new-html',
   newMindmap: 'home:new-mindmap',
+  pasteImage: 'home:paste-image',
   newDiagram: 'home:new-diagram',
   newWhiteboard: 'home:new-whiteboard',
+  newVoice: 'home:new-voice',
   newHwp: 'home:new-hwp',
   newPdf: 'home:new-pdf',
   removeRecent: 'home:remove-recent',
@@ -658,6 +689,9 @@ export const HOME_CHANNELS = {
   pickDefaultSaveDir: 'home:pick-default-save-dir',
   getHwpDefaultFormat: 'home:get-hwp-default-format',
   setHwpDefaultFormat: 'home:set-hwp-default-format',
+  getHwpBackupDir: 'home:get-hwp-backup-dir',
+  setHwpBackupDir: 'home:set-hwp-backup-dir',
+  pickHwpBackupDir: 'home:pick-hwp-backup-dir',
   getSlidesAiFonts: 'home:get-slides-ai-fonts',
   setSlidesAiFonts: 'home:set-slides-ai-fonts',
   openGitHubRepo: 'home:open-github-repo',

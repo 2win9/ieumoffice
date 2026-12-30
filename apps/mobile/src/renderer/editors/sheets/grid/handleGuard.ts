@@ -39,3 +39,19 @@ export function reachPoints(x: number, y: number, reach = HANDLE_REACH_PX): [num
   }
   return points
 }
+
+/** A press this close (CSS px) to the middle of a handle, both ways, is on its dot. */
+export const HANDLE_DOT_PX = 10
+/** Half of the square in which Univer takes a press for a handle (`expandCornerSize`). */
+const HANDLE_HALF_PX = 20
+
+/** Points that all lie on one handle only when the press is on its dot (canvas offsets). */
+export function dotPoints(x: number, y: number): [number, number][] {
+  const away = HANDLE_HALF_PX - HANDLE_DOT_PX
+  return [
+    [x - away, y - away],
+    [x + away, y - away],
+    [x - away, y + away],
+    [x + away, y + away],
+  ]
+}

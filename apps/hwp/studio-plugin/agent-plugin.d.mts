@@ -1,7 +1,8 @@
-﻿export declare const AGENT_PLUGIN_ID: 'ieum-agent'
+export declare const AGENT_PLUGIN_ID: 'ieum-agent'
 
 import type { DocumentProfile } from '@genoffice/doc-rules'
 import type {
+  FindCaption,
   FindMatch,
   FindOptions,
   FindReplaceResult,
@@ -88,6 +89,8 @@ export interface AgentFindResult {
   count: number
   /** the first matches only; `count` is the real total */
   matches: AgentMatch[]
+  /** the captions that hold the text; not counted in `count`, and out of reach of a replace */
+  captions?: FindCaption[]
 }
 
 /**
@@ -100,6 +103,16 @@ export interface AgentPlace {
   path?: { controlIndex: number; cellIndex: number; cellParaIndex: number }[]
   offset: number
   length: number
+}
+
+/** A paragraph with text: of the body, or of a table cell or text box where it has a path */
+export interface AgentParagraphText extends Pick<AgentPlace, 'sec' | 'para' | 'path'> {
+  text: string
+}
+
+/** A run to mark in a paragraph, and how that paragraph reads */
+export interface AgentMarkedText extends AgentPlace {
+  paragraph: string
 }
 
 export type AgentReplaceResult =
@@ -293,6 +306,11 @@ export type AgentStyleParagraphsResult =
       rules: { style: string; paragraphs: number; skipped?: number }[]
       place?: AgentPlace
       keptOwnLook?: number
+      /**
+       * paragraphs given a style that numbers its paragraphs where lines start with a mark of
+       * their own: they took the look without the number, by style
+       */
+      numberOff?: { style: string; paragraphs: number }[]
       standIn?: AgentStandInFont[]
     }
   | { ok: false; reason: 'style_exists' }
@@ -436,6 +454,106 @@ export interface AgentPageFitResult {
   pages: { page: number; fillPercent: number; freeMm: number }[]
 }
 
+export type AgentFormCoverage = {
+  area: 'body' | 'tables' | 'fields' | 'layout' | 'structure' | 'metadata'
+  status: 'checked' | 'partial' | 'unavailable' | 'excluded'
+  reason: 'unsupported' | 'readError' | 'limit' | 'ambiguous' | 'noBaseline' | null
+}
+export interface AgentFormReviewIdentity {
+  documentId: string
+  revision: number
+}
+export interface AgentFormReviewRef extends AgentFormReviewIdentity {
+  roundId: string | null
+  scanId: string
+}
+export type AgentFormReviewLocation = AgentFormReviewRef &
+  ({ issueId: string } | { changeIndex: number })
+export interface AgentFormRepairRequest extends AgentFormReviewRef {
+  issueId: string
+  value: string
+}
+export type AgentFormRepairResult =
+  | { status: 'applied'; revision: number }
+  | { status: 'stale'; reason: 'changed' }
+  | { status: 'invalid'; reason: 'empty' | 'format' }
+  | { status: 'blocked'; reason: 'locked' | 'protected' }
+  | { status: 'failed'; reason: 'editor' }
+export type AgentFormRevealResult = { status: 'shown' | 'stale' | 'unavailable' }
+
+export interface AgentFormReviewShape {
+  rows: number
+  cols: number
+}
+export interface AgentFormReviewMerge {
+  row: number
+  col: number
+  rowSpan: number
+  colSpan: number
+}
+export interface AgentFormReviewBaseline extends AgentFormReviewIdentity {
+  pageCount: number | null
+  tables: (AgentFormReviewShape & { table: number; key: string; merges: AgentFormReviewMerge[] })[]
+  structureComplete: boolean
+  clips: (AgentCutCell & { page: number })[]
+  layoutComplete: boolean
+}
+export interface AgentFormReviewOptions {
+  roundId: string | null
+  scanId: string
+  source: 'manual' | 'auto' | 'repair'
+  interrupted?: boolean
+  mixedEdits?: boolean
+  baseline?: AgentFormReviewBaseline | null
+  forbidWords?: string[]
+}
+export interface AgentFormTarget {
+  kind: 'text' | 'cell' | 'field' | 'page' | 'metadata'
+  place: AgentPlace | null
+  page: number | null
+  table: number | null
+  row: number | null
+  col: number | null
+  field: number | null
+}
+export interface AgentFormIssue {
+  id: string
+  group: 'priority' | 'candidate' | 'personal'
+  reasons: (
+    | 'required'
+    | 'emptyField'
+    | 'placeholder'
+    | 'forbidden'
+    | 'clipped'
+    | 'possibleBlank'
+    | 'personal'
+  )[]
+  label: string
+  target: AgentFormTarget
+  editable: boolean
+  clipOrigin: 'new' | 'existing' | 'unknown' | null
+}
+export type AgentFormChange = { target: AgentFormTarget | null } & (
+  | { kind: 'tableCount'; before: number; after: number }
+  | { kind: 'tableRemoved'; before: AgentFormReviewShape; after: null }
+  | { kind: 'tableAdded'; before: null; after: AgentFormReviewShape }
+  | { kind: 'dimensions'; before: AgentFormReviewShape; after: AgentFormReviewShape }
+  | { kind: 'merges'; before: AgentFormReviewMerge[]; after: AgentFormReviewMerge[] }
+)
+export interface AgentFormReview extends AgentFormReviewIdentity {
+  roundId: string | null
+  scanId: string
+  source: AgentFormReviewOptions['source']
+  interrupted: boolean
+  mixedEdits: boolean
+  state: 'idle' | 'checking' | 'ready' | 'partial' | 'failed' | 'stale'
+  comparison: 'none' | 'complete' | 'partial'
+  pages: { before: number | null; after: number | null }
+  issues: AgentFormIssue[]
+  changes: AgentFormChange[]
+  coverage: AgentFormCoverage[]
+}
+
 export interface AgentFormSnapshot {
   pageCount: number
   tableCount: number
@@ -463,6 +581,7 @@ export interface AgentFormResidue {
 }
 
 export interface AgentFormGuardResult {
+  coverage?: AgentFormCoverage[]
   ok: boolean
   pageCount: number
   pageDelta?: number
@@ -1038,6 +1157,8 @@ export interface AgentTableSummary {
   cols: number
   /** the number of the table whose cell this one sits in; absent for a table of the body */
   inTable?: number
+  /** the text of the table's own caption; absent when it has none */
+  caption?: string
   /** the line of text the table follows, cut short; empty when there is none close by */
   near: string
   /** the text of its first cells that hold any, each cut short */
@@ -1075,6 +1196,8 @@ export type AgentReadTableResult =
       table: number
       rows: number
       cols: number
+      /** the text of the table's own caption; absent when it has none */
+      caption?: string
       cells: AgentTableCell[]
       /** the table goes on: the row to read from next */
       nextRow?: number
@@ -1338,6 +1461,9 @@ export interface AgentMissingFontLabels {
   /** the tooltip of that entry and of the font box */
   hint: string
 }
+
+/** A 53-bit hash of bytes (cyrb53), as hex with the length: equal bytes give equal keys. */
+export declare function bytesDigest(bytes: Uint8Array): string
 
 /**
  * Whether a line break between the texts `left` and `right` of a cell splits a word, as
@@ -1999,6 +2125,8 @@ export interface AgentPicture {
   near: string
   /** the table it sits in, as listTables numbers tables; null when it is in the body text */
   table: number | null
+  /** the text of the picture's own caption; absent when it has none */
+  caption?: string
   placement?: { kind: 'inline' } | { kind: 'floating'; xMm: number; yMm: number }
 }
 
@@ -2038,11 +2166,14 @@ export interface AgentPluginSurface {
   foreignChanges(): number
   /** moves with every edit of the document and every document swapped in */
   documentRevision(): number
+  /** a short key of what the document holds: equal while an edit left it as it was */
+  documentDigest(): string
   notifySavedAtRevision(
     fileName: string | undefined,
     expectedRevision: number,
   ): Promise<{ ok: true; wasDirty: boolean }> | undefined
-  readText(): string
+  /** the document's text; with `captions` the captions of tables and pictures are lines of it */
+  readText(options?: { captions?: boolean }): string
   listPictures(): AgentPictureList
   readPicture(picture: number): AgentReadPictureResult
   deletePicture(picture: number, options?: AgentChangeOptions): AgentPictureEditResult
@@ -2132,6 +2263,12 @@ export interface AgentPluginSurface {
   /** every cut-off cell of the document, measured as checkLayout does, in one call; reads only */
   cutCells(): AgentCutCell[]
   readTable(table: number, fromRow?: number | null): AgentReadTableResult
+  /** Local comparison keys in request order, empty for blank text and null for missing locations. */
+  formCellDigests(
+    table: number,
+    cells: { row: number; col: number }[],
+    choices: boolean,
+  ): (string | null)[] | null
   fillCells(
     table: number,
     cells: AgentCellText[],
@@ -2271,7 +2408,7 @@ export interface AgentPluginSurface {
     options?: AgentChangeOptions,
   ): AgentEditStyleResult
   /** pages for printing from `from`, as many as are drawn in about two seconds */
-  printPages(from: number): AgentPrintPages
+  printPages(from: number, options?: { textLayout?: boolean }): AgentPrintPages
   /** once the start-up look at the PC's fonts is over: whether print can use the screen's fonts */
   printFontsReady(): Promise<boolean>
   /** each page's size as the print path lays it out, from `from`, measured for about two seconds */
@@ -2321,6 +2458,11 @@ export interface AgentPluginSurface {
   fitPages(options?: AgentPageFitOptions, changeOptions?: AgentChangeOptions): AgentPageFitResult
   /** capture table structure and page count before filling a form */
   snapshotForm(): AgentFormSnapshot
+  formReviewIdentity(): AgentFormReviewIdentity
+  formReviewBaseline(): AgentFormReviewBaseline
+  reviewForm(options: AgentFormReviewOptions): AgentFormReview
+  applyFormRepair(request: AgentFormRepairRequest): AgentFormRepairResult
+  revealFormReview(request: AgentFormReviewLocation): AgentFormRevealResult
   /** check form structure integrity, page growth, and leftover placeholders/forbidden words */
   checkFormGuard(options?: AgentFormGuardOptions): AgentFormGuardResult
   setColumns(
@@ -2356,6 +2498,13 @@ export interface AgentPluginSurface {
     spec: AgentHeaderFooterChange,
     options?: AgentChangeOptions,
   ): AgentHeaderFooterResult
+  /** the paragraphs with text in reading order, for the app to find texts in (markTexts) */
+  paragraphTexts(): AgentParagraphText[]
+  /**
+   * mark these texts on the pages like the changes, instead of the ones marked so before; how
+   * many there are. clearMarks leaves them
+   */
+  markTexts(places: AgentMarkedText[]): { ok: true; count: number }
   /** take the marks of the changes made so far off the pages */
   clearMarks(): { ok: true }
   undo(steps: number, expectedForeign: number): AgentUndoResult
@@ -2457,7 +2606,11 @@ export interface AgentPluginSurface {
     options?: AuditCitationsOptions,
   ): AuditCitationsResult
   /** search across body, tables (including nested), text boxes, and footnotes/endnotes */
-  findMatches(options?: FindOptions): FindResult
+  findMatches(options?: FindOptions, deferTableDetails?: boolean): FindResult
+  findMatchDetails(
+    matches: FindMatch[],
+    expectedRevision: number,
+  ): Pick<FindMatch, 'page' | 'spansObject'>[] | null
   /** replace one, selected, or all matches in a single user undo step */
   replaceFindMatches(
     options: FindOptions,
@@ -2476,6 +2629,8 @@ export interface AgentPluginSurface {
   ): WriteDocOutlineMapResult
   /** current caret body paragraph `(sec, para)`, or null if unavailable */
   caretPosition(): OutlineCaret | null
+  /** 0-based page index where the caret or active selection focus is rendered, or null */
+  caretPage(): number | null
   /** promote or demote an outline heading (and subtree by default) in one undo step */
   changeOutlineLevel(
     params: ChangeOutlineLevelParams,
@@ -2526,7 +2681,8 @@ export interface AgentPluginSurface {
 export interface AgentPrintPages {
   pageCount: number
   from: number
-  pages: { svg: string; width: number; height: number }[]
+  /** `textLayout` (the engine's JSON) only when asked for; it also holds text no page draws */
+  pages: { svg: string; width: number; height: number; textLayout?: string }[]
 }
 
 /** Page sizes in CSS pixels as the print path lays the pages out, from page `from`. */
@@ -2587,6 +2743,12 @@ export interface AgentPluginHost {
     addMenuItem?(spec: { menuId: string; commandId: string; position?: 'top' | 'bottom' }): void
   }
 }
+
+export declare function resolveCaretPageIndex(
+  input: unknown,
+  wasm: unknown,
+  objectEditingPage?: number | null,
+): number | null
 
 export declare const agentPlugin: {
   id: typeof AGENT_PLUGIN_ID

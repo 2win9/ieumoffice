@@ -22,6 +22,7 @@ export const ko = {
   aiFactCheckPrompt:
     '이 슬라이드의 내용을 팩트체크해 주세요: 수치, 날짜, 이름, 주장을 확인하고 오류를 지적하여 수정해 주세요',
   aiImageBtn: 'AI 이미지',
+  aiTools: 'AI 도구',
   aiImagePrompt:
     '이 슬라이드의 내용에 어울리는 이미지를 생성해 슬라이드의 적절한 위치에 삽입해 주세요',
   aiBeautifyBtn: 'AI 꾸미기',
@@ -73,6 +74,11 @@ export const ko = {
   aiQueueHint: '여러 페이지에서 고칠 곳을 표시한 뒤 한 번에 보낼 수 있습니다.',
   aiQueueSend: '{count}개 편집 보내기',
   aiQueueDiscard: '버리기',
+  aiSampleTitle: '예시 수치로 차트를 넣을까요?',
+  aiSampleBody:
+    'AI가 실제 자료가 아닌 꾸며 낸 예시 수치로 차트나 도해 {n}개를 슬라이드에 넣으려 합니다. 하나하나에 예시 자료라고 표시됩니다.',
+  aiSampleAllow: '예시로 넣기',
+  aiSampleDecline: '넣지 않기',
   aiQueueDiscardConfirm: '편집 {count}개를 모두 버릴까요?',
   aiQueueRowEdit: '편집',
   aiQueuePending: '아직 보내지 않은 편집이 {count}개 있습니다',
@@ -248,6 +254,11 @@ export const ko = {
   aiTplPreviewAlt: '{name} 표지 미리보기',
   aiTplAppliesToNew:
     '지금 있는 슬라이드는 그대로입니다. 앞으로 AI가 만드는 슬라이드에 이 템플릿이 적용됩니다.',
+  aiTplAppliesOnGenerate:
+    '이 템플릿이 선택되었습니다. 아래에 주제를 입력하면 이 스타일로 슬라이드를 만듭니다.',
+  aiTplApplyToExisting: '지금 슬라이드에 적용',
+  aiTplApplyExistingPrompt:
+    '선택한 템플릿을 지금 있는 모든 슬라이드에 적용해 주세요. 기존 글과 데이터는 그대로 유지해 주세요.',
   aiTplFontsNotice:
     '템플릿 글꼴은 이 앱에 들어 있습니다. 파워포인트 같은 다른 프로그램에서 열면 다른 글꼴로 보일 수 있습니다.',
   aiTplOpenFonts: '글꼴 폴더 열기',
@@ -256,6 +267,8 @@ export const ko = {
   aiTplFontsTwo: '글꼴: 제목 {title}, 본문 {body}',
   aiTplFontsTemplate: '글꼴: 고른 템플릿의 글꼴',
   aiTplFontsChange: '바꾸기',
+  aiTplDesc_research_talk:
+    '흰 바탕에 제목 아래 남색 선 하나, 핵심 단어만 남색으로 굵게. 연구 발표와 보고에 맞는 단정한 느낌',
   aiTplDesc_coral: '검정에 가까운 바탕에 크림색과 주황빛 분홍, 크고 굵은 제목 글씨',
   aiTplDesc_blue_professional: '크림색 바탕에 선명한 파란색 포인트. 깔끔하고 단정한 업무용 느낌',
   aiTplDesc_monochrome: '아이보리 바탕에 검은 글씨만. 명조풍 제목에 색을 전혀 쓰지 않은 차분함',

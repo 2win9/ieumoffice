@@ -18,6 +18,7 @@ import {
   AiModelPicker,
   AiToolsUnsupportedNotice,
   AiWorkSteps,
+  workByTurn,
   AiEmptyHints,
   formatStalledRunSummary,
   useAiEscapeStop,
@@ -78,7 +79,7 @@ import {
   type MindMapTreeNode,
   toolStepLabel,
 } from '@genoffice/agent-core'
-import type { AiSubscriptionProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
+import type { AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
 import { chatOnlyProviderSelected, localModelCapabilities } from '@genoffice/ai-provider/browser'
 import type {
   AiSettings,
@@ -127,6 +128,7 @@ import { applyRevisionsBy } from '../editor/revisions'
 import { DOCS_CONTINUE_INSTRUCTION } from './continuation'
 import { waitForFullContent } from '../phased-content'
 import { currentDocGeneration } from '../file-actions'
+import { hasRedactionIn } from '../editor/redaction'
 import { createFilesSkill } from './files-skill'
 import { boundChatHistory } from './chat-retention'
 import {
@@ -198,20 +200,23 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[] | undefined
   restored: boolean | undefined
+  active?: boolean | undefined
   isError?: boolean | undefined
 }) {
   if (!tools || tools.length === 0) return null
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   return (
     <>
       <AiWorkSteps
         lang={lang}
         steps={tools.filter((t) => !isQuestionToolActivity(t))}
         isError={isError}
+        active={active}
       />
       {questionToolActivities(tools).map((activity, k) => (
         <AiQuestionReceipt key={`q${k}`} lang={lang} activity={activity} />
@@ -224,6 +229,7 @@ function ReplyToolSteps({
 function restoredToolOf(t: {
   name: string
   summary: string
+  active?: boolean | undefined
   isError?: boolean
   input?: string
   output?: string
@@ -850,6 +856,13 @@ function AiPanelInner({
       writerEpochRef.current++
       partialResolverRef.current?.(false)
       partialResolverRef.current = null
+      // the panel goes (another document, AI turned off): neither a send still being
+      // prepared nor the reply in flight goes on without it
+      if (pendingSendRef.current) pendingSendRef.current.aborted = true
+      pendingSendRef.current = null
+      loopRef.current?.reset()
+      // the next panel begins another chat (user MCP spec 7.6)
+      windowMcpState()?.newConversation()
     },
     [],
   )
@@ -1043,9 +1056,9 @@ function AiPanelInner({
     }
   }
   /**
-   * A new run or chat starts without the last run's marks. With tracking off no block
-   * keeps one either way (a redo can bring a cleared one back); with tracking on the
-   * yellow under the revisions stays for the Review tab, as before.
+   * A new run starts without the last run's marks. With tracking off no block keeps one
+   * either way (a redo can bring a cleared one back); with tracking on the yellow under
+   * the revisions stays for the Review tab, as before.
    */
   const dropRunMarks = () => {
     if (marksShownRef.current || !trackChangesRef.current) clearMarks()
@@ -1242,6 +1255,7 @@ function AiPanelInner({
       )
     },
     onNewChat: () => newChat(),
+    hidesSomething: () => hasRedactionIn(editor, 0, editor.state.doc.content.size),
   })
   projectRef.current = project
 
@@ -1337,6 +1351,7 @@ function AiPanelInner({
     })
     loopRef.current = new AgentLoop<ProseMirrorNode>({
       transport: transportRef.current,
+      sentWithDocument: true,
       systemSuffix: aiLangDirective,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () => localModelCapabilities(settingsRef.current).tools !== false,
@@ -1406,6 +1421,11 @@ function AiPanelInner({
         ...panelProjectSkill({ run: project.chat.run, lang: () => langRef.current }),
       ]),
       captureSnapshot: () => captureRollbackSnapshot(editorRef.current),
+      // edits undoing each other (insert then delete the same block) bring the document back to an earlier state
+      documentState: () => {
+        const ed = editorRef.current
+        return ed ? JSON.stringify(ed.state.doc.toJSON()) : undefined
+      },
       events: {
         onText: (text) => patchLastAssistant({ text }),
         onToolStart: (call) => {
@@ -1840,8 +1860,7 @@ function AiPanelInner({
 
   /** "continue with ..." on a blocked run: that provider becomes the selection (the picker and
       the other windows follow the settings file's change event), then the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId) =>
-    sendGate.continueWith(provider, retry)
+  const continueWith = (provider: AiProviderId) => sendGate.continueWith(provider, retry)
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
@@ -1878,6 +1897,8 @@ function AiPanelInner({
     }
     abandonWriter()
     loopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    projectRef.current?.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     sendGate.reset()
@@ -1898,7 +1919,9 @@ function AiPanelInner({
     setAttachments([])
     setAttachNotice(null)
     sentAttachmentsRef.current = []
-    dropRunMarks()
+    // only a run's own marks: the chat of a document's project opens right after the
+    // document, and must not take the marks of an alignment with it
+    if (marksShownRef.current) clearMarks()
   }
 
   /** "New chat": a new chat of the chosen project, or (no project) today's reset (spec 5.3.7) */
@@ -2069,6 +2092,9 @@ function AiPanelInner({
     )
   }
 
+  const pastRows = workByTurn(historicChat, false, isQuestionToolActivity, true)
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2133,7 +2159,7 @@ function AiPanelInner({
         {/* past conversation (read-only transcript, not fed to the model), shown continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
-            {historicChat.map((entry, i) => (
+            {pastRows.map(({ entry, work, workError }, i) => (
               <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && (
@@ -2146,12 +2172,7 @@ function AiPanelInner({
                 {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                   <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
                 )}
-                <ReplyToolSteps
-                  lang={lang}
-                  tools={entry.tools}
-                  restored
-                  isError={Boolean(entry.error)}
-                />
+                <ReplyToolSteps lang={lang} tools={work} restored isError={workError} />
                 <SkillUsedNotes tools={entry.tools} />
                 {project.messageParts(entry)}
                 {entry.skillProposals?.map((key) => skillCards.render(key))}
@@ -2200,7 +2221,7 @@ function AiPanelInner({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (
             entry.role === 'assistant' &&
             !entry.text &&
@@ -2238,9 +2259,10 @@ function AiPanelInner({
               {entry.role === 'assistant' && (
                 <ReplyToolSteps
                   lang={lang}
-                  tools={entry.tools}
+                  tools={work}
                   restored={entry.restored}
-                  isError={Boolean(entry.error)}
+                  active={workBusy}
+                  isError={workError}
                 />
               )}
               {entry.role === 'assistant' ? (
@@ -2296,6 +2318,7 @@ function AiPanelInner({
                   kind={blockedCause.kind}
                   provider={blockedCause.provider}
                   resetsAt={blockedCause.resetsAt}
+                  freeCode={blockedCause.freeCode}
                   message={entry.error}
                   settings={liveSettings}
                   // only the run that just stopped can be continued on another connection
@@ -2324,6 +2347,7 @@ function AiPanelInner({
                 />
               )}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}

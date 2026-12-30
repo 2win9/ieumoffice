@@ -18,6 +18,11 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
  * the same tap, or a screen remounting), and the stack and the history would
  * drift apart until Back leaves the app. So a layer opened while backs are
  * pending gets its entry only after the last of them has arrived.
+ *
+ * On Android the native side asks SYSTEM_BACK first (IeumFilePlugin
+ * interceptSystemBack) and the history is only its fallback: the web view skips
+ * entries made without a touch, which every re-armed entry is, so Back left the
+ * app past a screen that still had a question to ask.
  */
 export interface BackStack {
   /** On top, or right above the topmost of the layers `above` (at the bottom without any). */
@@ -31,7 +36,13 @@ interface Layer {
   readonly onBack: () => void
 }
 
+/** Names the layer of a `useBackLayer` while it is there. */
+export type BackLayerRef = { readonly current: number | null }
+
 const HISTORY_KEY = 'ieumBackLayer'
+
+/** Window function for the native Back: runs the top layer, or answers false when there is none. */
+export const SYSTEM_BACK = '__ieumSystemBack'
 
 export function createBackStack(win: Window): BackStack {
   const layers: Layer[] = []
@@ -61,6 +72,16 @@ export function createBackStack(win: Window): BackStack {
     // entry until the owner really closes it (remove() then pops it).
     arm(top.id)
     top.onBack()
+  })
+
+  Object.assign(win, {
+    [SYSTEM_BACK]: () => {
+      const top = layers[layers.length - 1]
+      if (!top) return false
+      // a handler that throws is still a Back the app took, not one that leaves it
+      queueMicrotask(() => top.onBack())
+      return true
+    },
   })
 
   return {
@@ -147,8 +168,8 @@ export function CoveredBackLayers({
   const own = useMemo<BackStack>(() => {
     let ids: number[] = []
     return {
-      push(onBack) {
-        const id = stack.push(onBack, coveredRef.current ? ids : undefined)
+      push(onBack, above) {
+        const id = stack.push(onBack, above ?? (coveredRef.current ? ids : undefined))
         ids.push(id)
         return id
       },
@@ -162,15 +183,29 @@ export function CoveredBackLayers({
   return <BackStackContext.Provider value={own}>{children}</BackStackContext.Provider>
 }
 
-/** While `active`, Back (system or [‹]) runs `onBack`; layers opened later close first. */
-export function useBackLayer(active: boolean, onBack: () => void): void {
+/**
+ * While `active`, Back (system or [‹]) runs `onBack`; layers opened later close first. With
+ * `above`, what another call gave, it goes right over that layer: under all that is open on it.
+ */
+export function useBackLayer(
+  active: boolean,
+  onBack: () => void,
+  above?: BackLayerRef,
+): BackLayerRef {
   const stack = useContext(BackStackContext)
   const onBackRef = useRef(onBack)
   onBackRef.current = onBack
+  const idRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!active) return
-    const id = stack.push(() => onBackRef.current())
-    return () => stack.remove(id)
-  }, [active, stack])
+    const under = above?.current
+    const id = stack.push(() => onBackRef.current(), under ? [under] : undefined)
+    idRef.current = id
+    return () => {
+      idRef.current = null
+      stack.remove(id)
+    }
+  }, [active, stack, above])
+  return idRef
 }

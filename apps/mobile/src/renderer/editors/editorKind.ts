@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react'
+import type { AiChangeLine } from '@genoffice/ui'
 import type { AgentSkill } from '@genoffice/agent-core'
 import type { Lang, Params } from '@genoffice/i18n'
 import type { ActiveDocState } from '@genoffice/mobile-bridge/session-state'
+import type { HeldPdf } from '@genoffice/mobile-bridge/print'
 import type { DocumentJumpTarget } from '@genoffice/mobile-bridge/search'
 import type {
   MobileClient,
@@ -57,6 +59,10 @@ export interface EditorOpenRequest {
   readonly isUntitled: boolean
   readonly lang?: Lang
   readonly recoveryBytesBase64?: string
+  /** The same as `recoveryBytesBase64` without the encoding; only the PDF editor reads it. */
+  readonly recoveryBytes?: Uint8Array
+  /** What was done to `recoveryBytes` and not saved, for a copy that keeps the two apart. */
+  readonly recoveryEdits?: Uint8Array
   readonly initialLocation?: DocumentJumpTarget
 }
 
@@ -81,6 +87,12 @@ export interface EditorPdfExportOptions {
   onProgress?(done: number, total: number): void
 }
 
+/** A non-fatal thing to say about a made PDF (glyphs drawn with a stand-in, what it leaves out). */
+export interface PdfNotice {
+  readonly key: MobileStringKey
+  readonly params?: Readonly<Record<string, string | number>>
+}
+
 /** PDF output produced by an editor for native printing or PDF sharing. */
 export type EditorPdfExportResult =
   | {
@@ -89,6 +101,13 @@ export type EditorPdfExportResult =
       readonly fileName: string
       /** Optional non-fatal notice shown after export (e.g. missing glyphs). */
       readonly noticeKey?: MobileStringKey
+    }
+  | {
+      /** Written to a file on the device while it was made; whoever gets it closes it. */
+      readonly kind: 'file'
+      readonly file: HeldPdf
+      readonly fileName: string
+      readonly notices?: readonly PdfNotice[]
     }
   | {
       /** Unmodified PDF session: Rust copies and prints directly from the original URI. */
@@ -122,8 +141,24 @@ export interface EditorDocument {
   settled?(): Promise<void>
   /** Throws when the tools cannot be prepared (shown as a connection error). */
   createAiRun?(ctx: EditorAiContext): Promise<EditorAiRun>
+  /**
+   * What the person has selected, asked when they open the AI: their message is then about it.
+   * Null when nothing is, or when the text may not go to the AI.
+   */
+  readAiSelection?(): EditorAiSelection | null | Promise<EditorAiSelection | null>
+  /**
+   * true: the conversation about this document is kept on the device with it. Left out for a
+   * document opened with a password: nothing of it is written outside the document.
+   */
+  readonly keepsAiChat?: boolean
+  /** Absent: the panel offers what suits any text. */
+  readonly aiStart?: EditorAiStart
+  /** Links to places of this document in the AI's answers, when it can go to them. */
+  readonly aiLinks?: EditorAiLinks
   /** Created once per document; renders EditorShell with `frame` plus its own bars and sheets. */
   readonly Workspace: ComponentType<EditorWorkspaceProps>
+  /** true: opens to be looked at also when it is new, as a recording is made before it is edited. */
+  readonly opensInView?: boolean
   /** false: this document is read-only even though its kind can edit. */
   readonly editable?: boolean
   /** false: the AI entry points stay hidden for this document (e.g. a file opened with a password). */
@@ -165,6 +200,8 @@ export interface EditorHost {
   dismissToast?(id: string): void
   /** Content changed (every keystroke, AI edit, undo): App restarts the 2 s recovery timer. */
   contentChanged(): void
+  /** A recovery copy is due although the person has not paused. */
+  wantRecovery?(): void
   refreshHome(): Promise<void>
   openSession(session: MobileDocSession): Promise<void>
   /** Closes a lost document and opens it again; home when a copy there has to be decided on. */
@@ -172,6 +209,50 @@ export interface EditorHost {
   translate(key: MobileStringKey, params?: Params): string
   /** From shell/useViewportLayout.ts. */
   windowClass(): MobileWindowClass
+}
+
+/** Links the model writes to a place in the document, such as `[B12](sheetnav://B12)`. */
+export interface EditorAiLinks {
+  /** what the links start with, e.g. `sheetnav://` */
+  readonly scheme: string
+  /** Shows the place; false when the document has no such place. */
+  follow(href: string): boolean
+}
+
+/** What the AI panel offers before the first message, in place of the requests for any text. */
+export interface EditorAiStart {
+  /** An id, what the button says, and what is sent for it. */
+  readonly requests: readonly (readonly [
+    id: string,
+    label: MobileStringKey,
+    prompt: MobileStringKey,
+  ])[]
+  /** What the person should know about what is sent. */
+  lines(): readonly MobileStringKey[]
+}
+
+/** The part of the document a message is about. */
+export interface EditorAiSelection {
+  readonly text: string
+  /** The editor's own form of it; without one the text goes along with the message. */
+  readonly token?: unknown
+}
+
+/** What one AI run changed, place by place, where the editor can tell. */
+export interface EditorAiChanges {
+  readonly lines: readonly AiChangeLine[]
+  /** Brings the place of a `showable` line into view, without opening the keyboard. */
+  show(index: number): void
+  /** Takes the marks of the changes off the document: the person has seen them. */
+  clearMarks?(): void
+}
+
+/** What one AI run did to the document, and the way back. */
+export interface EditorAiUndo {
+  readonly summary: string
+  /** Answers false when it changed nothing: the card keeps its undo. */
+  readonly undo: () => boolean | void
+  readonly changes?: EditorAiChanges
 }
 
 export interface EditorAiContext {
@@ -183,12 +264,34 @@ export interface EditorAiContext {
     isUntitled: boolean
   }
   switchToEdit(): void
-  setUndo(entry: { summary: string; undo: () => void } | null): void
+  setUndo(entry: EditorAiUndo | null): void
   getLang(): Lang
+  /** What the message is about, when the editor gave its own form of it (`readAiSelection`). */
+  getSelection?(): EditorAiSelection | null
+  /** What is sent, for an editor that fits the request to it. */
+  readonly request?: EditorAiRequest
+}
+
+export interface EditorAiRequest {
+  /** the person's words, those of the conversation so far included */
+  readonly text: string
+  /** the names of the photos that go with the message */
+  readonly attachments: readonly string[]
+  /** the provider that answers; null while none is connected */
+  readonly provider: string | null
 }
 
 export interface EditorAiRun {
   readonly skill: AgentSkill
+  /**
+   * Lays out the whole request around everything the panel put together, the question card
+   * included: the tools and the rules this request needs. Absent: all of them go.
+   */
+  layOut?(composed: AgentSkill): AgentSkill
+  /** What goes at the very end of the system text, behind what `layOut` adds. */
+  systemSuffix?(): string
+  /** The loop's `documentState`: equal answers mean the document holds the same. */
+  documentState?(): string | undefined
   /** After the run ends (done, error or stop). */
   finish?(): void | Promise<void>
 }

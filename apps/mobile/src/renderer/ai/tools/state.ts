@@ -34,6 +34,8 @@ export interface MobileAiToolsBinding {
   /** the AI settings snapshot the AI sheet shows (selected provider and models) */
   getAiSettings(): MobileAiSettingsSnapshot | null
   getChatgptStatus(): MobileChatGptStatus | null
+  /** why this picture provider, another one than the chat's, may not get a request made of the open document */
+  pictureRefusal?(provider: MobileAiImageProvider, model: string): Promise<string | null>
 }
 
 let binding: MobileAiToolsBinding | null = null

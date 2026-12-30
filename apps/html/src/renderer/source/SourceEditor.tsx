@@ -7,12 +7,18 @@ import {
   useRef,
   useState,
 } from 'react'
-import { EditorState } from '@codemirror/state'
+import { EditorState, type Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { External, buildExtensions, setSourceVisible } from './cm-setup'
-import { base64Decorations, refreshBase64Decorations } from './cm-perf'
-import { addAiRanges, aiHighlightField, clearAiRanges } from './cm-highlight'
+import { base64Decorations, refreshBase64Decorations, startTagEnd } from './cm-perf'
+import {
+  addAiRanges,
+  aiHighlightField,
+  alignedField,
+  clearAiRanges,
+  setAlignedRanges,
+} from './cm-highlight'
 import { cmFindTarget } from './find-target'
 import { useI18n } from '../i18n/locale'
 import type { FindTarget } from '@genoffice/ui'
@@ -35,6 +41,10 @@ export interface SourceEditorHandle {
   clearHighlights(): void
   /** the source ranges the marks of the AI's changes cover now (mapped through later edits) */
   aiRanges(): Array<[number, number]>
+  /** mark these ranges as changed by an alignment, and no other */
+  markAligned(ranges: Array<[number, number]>): void
+  /** the ranges marked so, mapped through later edits */
+  alignedRanges(): Array<[number, number]>
   /** select and scroll a source range into view; focus only when the user asked for the editor */
   revealRange(from: number, to: number, focus?: boolean): void
   /** the main selection in source offsets; null until the editor is mounted */
@@ -46,6 +56,17 @@ export interface SourceEditorHandle {
   focus(): void
   /** adapter for the find/replace panel; null until the editor is mounted */
   findTarget(): FindTarget | null
+}
+
+function rangesOf(
+  view: EditorView | null,
+  field: typeof aiHighlightField,
+): Array<[number, number]> {
+  const ranges: Array<[number, number]> = []
+  view?.state.field(field).between(0, view.state.doc.length, (from, to) => {
+    ranges.push([from, to])
+  })
+  return ranges
 }
 
 export interface CursorInfo {
@@ -60,6 +81,8 @@ interface Props {
   onChange: (text: string) => void
   onCursor: (cursor: CursorInfo) => void
   onBeforeReplace?: () => void
+  /** a find hit became the active one by the user's search, next or previous */
+  onFindActivate?: (from: number, to: number) => void
   /** when false (preview-only mode), heavy language/gutter extensions defer until visible */
   visible?: boolean
   /** only the editor's own transactions report changes; External-annotated ones are already known to the caller */
@@ -79,13 +102,29 @@ interface Props {
 interface MenuState {
   from: number
   to: number
+  /**
+   * The document the selection was made in, kept by reference: a selection can be megabytes,
+   * and its text is only wanted if the command is chosen. It is read from this document and
+   * not from the one on screen at the click, because the page can change while the menu is
+   * open and the caller writes the mark only where the page still reads what was selected.
+   */
+  doc: Text
   x: number
   y: number
 }
 
 export const SourceEditor = memo(
   forwardRef<SourceEditorHandle, Props>(function SourceEditor(
-    { initialText, onChange, onCursor, onBeforeReplace, visible = true, className, onRedact },
+    {
+      initialText,
+      onChange,
+      onCursor,
+      onBeforeReplace,
+      onFindActivate,
+      visible = true,
+      className,
+      onRedact,
+    },
     ref,
   ) {
     const { lang, t } = useI18n()
@@ -96,10 +135,12 @@ export const SourceEditor = memo(
     const onChangeRef = useRef(onChange)
     const onCursorRef = useRef(onCursor)
     const onBeforeReplaceRef = useRef(onBeforeReplace)
+    const onFindActivateRef = useRef(onFindActivate)
     const visibleRef = useRef(visible)
     onChangeRef.current = onChange
     onCursorRef.current = onCursor
     onBeforeReplaceRef.current = onBeforeReplace
+    onFindActivateRef.current = onFindActivate
     visibleRef.current = visible
 
     const cursorRafRef = useRef<number | null>(null)
@@ -151,6 +192,7 @@ export const SourceEditor = memo(
           return () => docListeners.current.delete(listener)
         },
         () => onBeforeReplaceRef.current?.(),
+        (from, to) => onFindActivateRef.current?.(from, to),
       )
       return () => {
         if (cursorRafRef.current !== null) {
@@ -197,6 +239,7 @@ export const SourceEditor = memo(
         y: event.clientY,
         from: sel.from,
         to: sel.to,
+        doc: view.state.doc,
       })
     }
 
@@ -278,15 +321,11 @@ export const SourceEditor = memo(
           if (!field || field.size === 0) return
           view.dispatch({ effects: [clearAiRanges.of(null)] })
         },
-        aiRanges() {
-          const view = viewRef.current
-          if (!view) return []
-          const ranges: Array<[number, number]> = []
-          view.state.field(aiHighlightField).between(0, view.state.doc.length, (from, to) => {
-            ranges.push([from, to])
-          })
-          return ranges
+        aiRanges: () => rangesOf(viewRef.current, aiHighlightField),
+        markAligned(ranges) {
+          viewRef.current?.dispatch({ effects: [setAlignedRanges.of(ranges)] })
         },
+        alignedRanges: () => rangesOf(viewRef.current, alignedField),
         revealRange(from, to, focus = true) {
           const view = viewRef.current
           if (!view) return
@@ -295,8 +334,12 @@ export const SourceEditor = memo(
           let b = Math.max(a, Math.min(to, len))
           if (!focus && b - a > 8192) {
             const head = view.state.sliceDoc(a, Math.min(len, a + 512))
-            const gt = head.indexOf('>')
+            const gt = startTagEnd(head)
             b = gt >= 0 ? a + gt + 1 : a + Math.min(512, b - a)
+            // a selection that ends inside a folded payload would open it
+            view.state.field(base64Decorations, false)?.between(b, b, (from, to) => {
+              if (from < b && b < to) b = from
+            })
           }
           view.dispatch({
             selection: { anchor: a, head: b },
@@ -341,11 +384,10 @@ export const SourceEditor = memo(
               className="source-ctx-item"
               role="menuitem"
               onClick={() => {
-                const view = viewRef.current
                 const range: SourceRange = {
                   from: menu.from,
                   to: menu.to,
-                  text: view ? view.state.sliceDoc(menu.from, menu.to) : '',
+                  text: menu.doc.sliceString(menu.from, menu.to),
                 }
                 setMenu(null)
                 onRedactRef.current?.(range)

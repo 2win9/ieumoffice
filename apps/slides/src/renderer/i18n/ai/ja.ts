@@ -22,6 +22,7 @@ export const ja = {
   aiFactCheckPrompt:
     'このスライドの内容をファクトチェックしてください:数値・日付・名称・主張を確認し、誤りを指摘して修正してください',
   aiImageBtn: 'AI 画像',
+  aiTools: 'AI ツール',
   aiImagePrompt: 'このスライドの内容に合った画像を生成し、スライドの適切な位置に挿入してください',
   aiBeautifyBtn: 'AI デザイン',
   aiBeautifyPrompt:
@@ -72,6 +73,11 @@ export const ja = {
   aiQueueHint: '各ページで直したい箇所に印を付け、まとめて送信できます。',
   aiQueueSend: '{count} 件を送信',
   aiQueueDiscard: '破棄',
+  aiSampleTitle: '例の数値でグラフを入れますか？',
+  aiSampleBody:
+    'AI が実際のデータではなく架空の例の数値で、グラフや図解を {n} 個スライドに入れようとしています。どれにも例のデータであることが表示されます。',
+  aiSampleAllow: '例として入れる',
+  aiSampleDecline: '入れない',
   aiQueueDiscardConfirm: '{count} 件の編集をすべて破棄しますか?',
   aiQueueRowEdit: '編集',
   aiQueuePending: '{count} 件の編集が未送信です',
@@ -247,6 +253,11 @@ export const ja = {
   aiTplPreviewAlt: '{name} の表紙プレビュー',
   aiTplAppliesToNew:
     '今あるスライドはそのままです。これから AI が作るスライドにこのテンプレートが適用されます。',
+  aiTplAppliesOnGenerate:
+    'テンプレートを選択しました。下にテーマを入力すると、このスタイルでスライドを作成します。',
+  aiTplApplyToExisting: '現在のスライドに適用',
+  aiTplApplyExistingPrompt:
+    '選択したテンプレートを現在のすべてのスライドに適用してください。既存のテキストとデータはそのまま維持してください。',
   aiTplFontsNotice:
     'テンプレートのフォントはこのアプリに含まれています。PowerPoint などほかのアプリで開くと、別のフォントで表示されることがあります。',
   aiTplOpenFonts: 'フォント フォルダーを開く',
@@ -255,6 +266,7 @@ export const ja = {
   aiTplFontsTwo: 'フォント：見出し {title}、本文 {body}',
   aiTplFontsTemplate: 'フォント：選んだテンプレートのフォント',
   aiTplFontsChange: '変更',
+  aiTplDesc_research_talk: '白い背景、見出しの下に紺色の線、重要な語だけを紺の太字に。研究発表向け',
   aiTplDesc_coral: '黒に近い背景にクリームとオレンジがかったピンク。大きく太い見出し',
   aiTplDesc_blue_professional: 'クリーム色の背景に鮮やかな青のアクセント。すっきりしたビジネス向け',
   aiTplDesc_monochrome: 'アイボリーの背景に黒い文字だけ。明朝風の見出しで、色を使わない落ち着き',
