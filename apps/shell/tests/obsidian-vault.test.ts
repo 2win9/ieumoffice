@@ -383,6 +383,34 @@ describe('7 Obsidian tools & multi-vault rules', () => {
     expect(pickerNotes.some((n) => n.relPath.includes('.obsidian'))).toBe(false)
   })
 
+  it('does not rewrite a note that holds hidden text, which the AI only saw as its placeholder', async () => {
+    const singleVault = [twoVaults()[0]!]
+    const note = join(vaultA, 'Contacts.md')
+    const raw =
+      '# Contacts\n\nCall <span class="redact-span" data-redaction="" data-label="phone">010-1234-5678</span> today.\n'
+    await writeFile(note, raw, 'utf8')
+    const deps = makeDeps()
+    for (const input of [
+      // the whole note as the AI read it: the number would become "{{phone}}"
+      { path: 'Contacts.md', content: '# Contacts\n\nCall {{phone}} tomorrow.\n' },
+      // a replacement that would reach into the hidden words, which the AI never saw
+      { path: 'Contacts.md', old_text: '5678', new_text: '0000', replace_all: true },
+    ]) {
+      const res = await executeObsidianTool('update_note', input, singleVault, deps)
+      expect(res.isError).toBe(true)
+      expect(await readFile(note, 'utf8')).toBe(raw)
+    }
+    // adding at the end leaves what is there as it is
+    const appended = await executeObsidianTool(
+      'append_note',
+      { path: 'Contacts.md', content: '- one more' },
+      singleVault,
+      deps,
+    )
+    expect(appended.isError).toBe(false)
+    expect(await readFile(note, 'utf8')).toBe(`${raw}- one more`)
+  })
+
   it('uses parseFileToText and skips unsaved open notes in search_notes and list_notes', async () => {
     const secretFile = join(vaultA, 'Secret.md')
     const unsavedFile = join(vaultA, 'Draft.md')

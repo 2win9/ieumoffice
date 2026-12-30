@@ -11,7 +11,11 @@ import {
 } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import { tempPathBeside } from '@genoffice/electron-utils/atomic-write'
-import { ATTACHABLE_IMAGE_EXTS, ATTACHABLE_IMAGE_MAX_BYTES } from '@genoffice/file-parse'
+import {
+  ATTACHABLE_IMAGE_EXTS,
+  ATTACHABLE_IMAGE_MAX_BYTES,
+  hidingMarksOf,
+} from '@genoffice/file-parse'
 import { atomicWriteFile } from '../atomic-write'
 import {
   comparablePath,
@@ -1098,6 +1102,15 @@ export async function executeObsidianTool(
       if (await deps.isFileOpen(recheck.absPath)) {
         return err(
           `Note "${recheck.relPath}" is currently open in an editor tab. Edit it in the open tab instead.`,
+        )
+      }
+      // The AI read the hidden words of the note as their placeholders: writing the note
+      // anew would put the placeholders in their place, and a replacement could change
+      // words it never saw. Adding to the end (append_note) leaves them as they are.
+      const bytes = await readFile(recheck.absPath)
+      if ((await hidingMarksOf(recheck.absPath, bytes)) !== 'none') {
+        return err(
+          `${recheck.relPath} holds text hidden from the AI, which update_note would change or lose. Use append_note to add to it, or ask the person to edit it in its tab.`,
         )
       }
       let next: string
