@@ -91,7 +91,8 @@ const HWP_ACTION_COMMANDS: Record<HwpQuickAction, string> = {
 
 export interface HwpMobileEditorHandle {
   readonly getSavePort: () => MobileHwpEditorPort
-  readonly runAction: (action: HwpQuickAction) => void
+  /** Resolves when the page editor is done with it; false when it did not run. */
+  readonly runAction: (action: HwpQuickAction) => Promise<boolean>
   readonly fitToWidth: () => void
   /** Takes the focus out of the document, so the on-screen keyboard goes down and stays down. */
   readonly hideKeyboard: () => void
@@ -1576,9 +1577,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
             },
           }
         },
-        runAction(action) {
-          void runQuickAction(action)
-        },
+        runAction: runQuickAction,
         fitToWidth,
         hideKeyboard,
         startEditAtTap: () => {
