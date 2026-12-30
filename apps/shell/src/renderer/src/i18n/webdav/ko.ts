@@ -49,6 +49,19 @@ export const ko = {
   webdavErrNetwork: '서버에 닿지 못했습니다. 주소와 네트워크를 확인하세요.',
   webdavErrCertificate:
     '이 PC가 서버의 인증서를 믿을 수 없어 연결하지 않았습니다. NAS가 스스로 만든 인증서라면 공인 인증서로 바꾸거나, 그 인증서를 이 PC에 등록하세요.',
+  webdavCertTitle: '이 PC가 이 서버의 인증서를 믿지 않아 아직 연결하지 않았습니다.',
+  webdavCertNormal: 'NAS가 스스로 만든 인증서면 흔히 있는 일입니다.',
+  webdavCertBody:
+    '아래 지문을 NAS 관리 화면에 나오는 인증서 지문과 비교해 같을 때만 믿으세요. 비밀번호는 아직 보내지 않았습니다.',
+  webdavCertFingerprint: '지문(SHA-256)',
+  webdavCertIssuer: '발급자',
+  webdavCertExpires: '만료',
+  webdavCertTrust: '이 인증서를 믿고 연결',
+  webdavCertChanged:
+    '서버의 인증서가 전에 믿은 것과 다릅니다. 직접 바꾼 적이 없다면 누군가 연결을 가로채는 것일 수 있으니 믿지 마세요.',
+  webdavCertTrusted: '직접 확인한 인증서로 연결합니다.',
+  webdavErrCertificateOpen:
+    '이 PC가 서버의 인증서를 믿지 않아 연결하지 않았습니다. 설정 → 연동에서 인증서를 확인하세요.',
   webdavErrLimit: '서버는 최대 10개까지 연결할 수 있습니다.',
   webdavErrTooLarge: '파일이 너무 커서 열 수 없습니다.',
   webdavErrRateLimit: '서버가 잠시 뒤에 다시 시도하라고 합니다.',

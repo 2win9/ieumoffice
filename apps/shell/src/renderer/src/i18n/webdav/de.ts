@@ -53,6 +53,20 @@ export const de = {
   webdavErrNetwork: 'Der Server ist nicht erreichbar. Prüfen Sie Adresse und Netzwerk.',
   webdavErrCertificate:
     'Dieser PC vertraut dem Zertifikat des Servers nicht und hat keine Verbindung hergestellt. Wenn Ihr NAS sein Zertifikat selbst ausgestellt hat, verwenden Sie ein vertrauenswürdiges oder registrieren Sie es auf diesem PC.',
+  webdavCertTitle:
+    'Dieser PC vertraut dem Zertifikat dieses Servers nicht und hat sich noch nicht verbunden.',
+  webdavCertNormal: 'Das ist bei einem NAS üblich, das sein Zertifikat selbst ausgestellt hat.',
+  webdavCertBody:
+    'Vergleichen Sie den Fingerabdruck unten mit dem auf der Oberfläche Ihres NAS und vertrauen Sie ihm nur, wenn beide übereinstimmen. Ihr Passwort wurde nicht gesendet.',
+  webdavCertFingerprint: 'Fingerabdruck (SHA-256)',
+  webdavCertIssuer: 'Ausgestellt von',
+  webdavCertExpires: 'Gültig bis',
+  webdavCertTrust: 'Zertifikat vertrauen und verbinden',
+  webdavCertChanged:
+    'Das Zertifikat des Servers ist nicht das, dem Sie zuvor vertraut haben. Wenn Sie es nicht geändert haben, fängt möglicherweise jemand die Verbindung ab: Vertrauen Sie ihm nicht.',
+  webdavCertTrusted: 'Verbindung mit dem von Ihnen geprüften Zertifikat.',
+  webdavErrCertificateOpen:
+    'Dieser PC vertraut dem Zertifikat des Servers nicht und hat sich nicht verbunden. Prüfen Sie das Zertifikat unter Einstellungen → Integrationen.',
   webdavErrLimit: 'Sie können bis zu 10 Server verbinden.',
   webdavErrTooLarge: 'Die Datei ist zu groß zum Öffnen.',
   webdavErrRateLimit: 'Der Server bittet, es später erneut zu versuchen.',

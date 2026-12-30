@@ -8,22 +8,17 @@
  * reads any file the person has open or attaches.
  */
 import { join } from 'node:path'
-import { dialog, ipcMain, net, safeStorage, webContents, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, safeStorage, session, webContents, type BrowserWindow } from 'electron'
 import type { Lang } from '@genoffice/i18n'
 import { openPlan } from '@genoffice/google-drive'
-import {
-  WebDavClient,
-  hasDotSegment,
-  parseServerUrl,
-  type DavError,
-  type FetchLike,
-} from '@genoffice/webdav'
+import { WebDavClient, hasDotSegment, parseServerUrl, type DavError } from '@genoffice/webdav'
 import {
   MAX_WEBDAV_SERVERS,
   WEBDAV_CHANNELS,
   type WebDavAddFailure,
   type WebDavAddRequest,
   type WebDavAddResult,
+  type WebDavCertificate,
   type WebDavEntry,
   type WebDavKeptCopies,
   type WebDavListResult,
@@ -38,6 +33,7 @@ import {
   type WebDavNotice,
   type WebDavQuestion,
 } from './webdav-files'
+import { WebDavConnections, isFingerprint } from './webdav-connections'
 import { WebDavServers } from './webdav-servers'
 import { copyFileName, webdavText } from './webdav-strings'
 
@@ -82,8 +78,7 @@ function addFailure(error: DavError): WebDavAddFailure {
 }
 
 export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
-  // no cookies: with the session cookie of an earlier sign-in, a server takes a wrong password
-  const fetch: FetchLike = (url, init) => net.fetch(url, { ...init, credentials: 'omit' })
+  const connections = new WebDavConnections((name, options) => session.fromPartition(name, options))
   const servers = new WebDavServers(join(deps.userData(), 'webdav-servers.json'), {
     available: () => driveTokenSeals(safeStorage, process.platform),
     encrypt: (text) => safeStorage.encryptString(text),
@@ -104,7 +99,7 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
       credentials: secrets.username
         ? { username: secrets.username, password: secrets.password }
         : null,
-      fetch,
+      fetch: connections.forServer(secrets.url, secrets.certificate),
       knownScheme: secrets.auth,
       onScheme: (scheme) => void servers.setAuth(id, scheme),
     })
@@ -157,13 +152,18 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
         return t('noticeCopyFailed', { name: notice.name })
       case 'sign-in':
         return t('noticeSignIn', { name: notice.name })
+      case 'certificate':
+        return t('noticeCertificate', { name: notice.name })
       case 'upload-failed':
         return t('noticeUploadFailed', { name: notice.name })
     }
   }
 
   const notify = (notice: WebDavNotice) => {
-    if (notice.kind === 'sign-in' && servers.setRefused(notice.serverId, true)) broadcast()
+    if (notice.kind === 'sign-in' || notice.kind === 'certificate') {
+      const problem = notice.kind === 'sign-in' ? 'password' : 'certificate'
+      if (servers.setProblem(notice.serverId, problem)) broadcast()
+    }
     const options = {
       type: notice.kind === 'saved-copy' ? ('info' as const) : ('warning' as const),
       title: t('dialogTitle'),
@@ -182,13 +182,15 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
     isOpen: deps.isOpen,
     ask,
     notify,
+    reached: (id) => seen(id, { ok: true }),
     copyName: (name) => copyFileName(name, t('copySuffix')),
   })
 
-  /** What a list or an open says about the saved password; a server that takes it again gets the waiting saves */
-  const signInSeen = (id: string, result: { ok: true } | { ok: false; kind: string }) => {
-    if (!result.ok && result.kind !== 'not-connected') return
-    if (!servers.setRefused(id, !result.ok)) return
+  /** What a request says about the saved password and certificate; a server reached again gets the waiting saves */
+  function seen(id: string, result: { ok: true } | { ok: false; kind: string }): void {
+    if (!result.ok && result.kind !== 'not-connected' && result.kind !== 'certificate') return
+    const problem = result.ok ? null : result.kind === 'certificate' ? 'certificate' : 'password'
+    if (!servers.setProblem(id, problem)) return
     if (result.ok) files.reconnected(id)
     broadcast()
   }
@@ -208,18 +210,42 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
     url: string,
     username: string,
     password: string,
+    trusted: string | null,
     known: { id: string; auth: 'basic' | 'digest' | null } | null = null,
-  ): Promise<DavError | null> => {
+  ): Promise<{ error: DavError; certificate: WebDavCertificate | null } | null> => {
+    const connection = connections.forCheck(url, trusted)
     const client = new WebDavClient({
       baseUrl: url,
       credentials: username ? { username, password } : null,
-      fetch,
+      fetch: connection.fetch,
       // a server already known keeps its scheme: a new password is no reason to accept a step down
       knownScheme: known?.auth ?? null,
       ...(known ? { onScheme: (scheme) => void servers.setAuth(known.id, scheme) } : {}),
     })
     const result = await client.check()
-    return result.ok ? null : result
+    if (result.ok) return null
+    return {
+      error: result,
+      certificate: result.kind === 'certificate' ? connection.refused() : null,
+    }
+  }
+
+  const refusal = (problem: {
+    error: DavError
+    certificate: WebDavCertificate | null
+  }): WebDavAddResult => ({
+    ok: false,
+    reason: addFailure(problem.error),
+    ...(problem.certificate ? { certificate: problem.certificate } : {}),
+  })
+
+  /** Ask a saved server again, with the certificate given in place of the one trusted before */
+  const probeSaved = (id: string, trusted: string | null) => {
+    const info = servers.info().find((s) => s.id === id)!
+    return probe(info.url, info.username, servers.secrets(id)?.password ?? '', trusted, {
+      id,
+      auth: servers.saved(id).auth,
+    })
   }
 
   ipcMain.handle(WEBDAV_CHANNELS.add, async (_event, raw: unknown): Promise<WebDavAddResult> => {
@@ -233,9 +259,16 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
     const password = typeof r.password === 'string' ? r.password.slice(0, 500) : ''
     const name =
       (typeof r.name === 'string' ? r.name.trim().slice(0, 60) : '') || new URL(parsed.url).hostname
-    const problem = await probe(parsed.url, username, password)
-    if (problem) return { ok: false, reason: addFailure(problem) }
-    const id = await servers.add({ name, url: parsed.url, username, password })
+    const trusted = isFingerprint(r.trustCertificate) ? r.trustCertificate : null
+    const problem = await probe(parsed.url, username, password, trusted)
+    if (problem) return refusal(problem)
+    const id = await servers.add({
+      name,
+      url: parsed.url,
+      username,
+      password,
+      certificate: trusted,
+    })
     if (!id) return { ok: false, reason: 'limit' }
     void files.start()
     broadcast()
@@ -251,16 +284,53 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
       }
       const password = typeof rawPassword === 'string' ? rawPassword.slice(0, 500) : ''
       const known = servers.info().find((s) => s.id === rawId)!
-      const problem = await probe(known.url, known.username, password, {
+      const { auth, certificate } = servers.saved(rawId)
+      const problem = await probe(known.url, known.username, password, certificate, {
         id: rawId,
-        auth: servers.secrets(rawId)?.auth ?? null,
+        auth,
       })
-      if (problem) return { ok: false, reason: addFailure(problem) }
+      if (problem) {
+        if (problem.error.kind === 'certificate') seen(rawId, problem.error)
+        return refusal(problem)
+      }
       await servers.setPassword(rawId, password)
       clients.delete(rawId)
       files.reconnected(rawId)
       broadcast()
       return { ok: true, id: rawId }
+    },
+  )
+
+  ipcMain.handle(
+    WEBDAV_CHANNELS.certificate,
+    async (_event, rawId: unknown): Promise<WebDavCertificate | null> => {
+      await servers.load()
+      if (typeof rawId !== 'string' || !ID.test(rawId) || !servers.has(rawId)) return null
+      const problem = await probeSaved(rawId, servers.saved(rawId).certificate)
+      seen(rawId, problem ? problem.error : { ok: true })
+      return problem?.certificate ?? null
+    },
+  )
+
+  ipcMain.handle(
+    WEBDAV_CHANNELS.trustCertificate,
+    async (_event, rawId: unknown, rawFingerprint: unknown): Promise<WebDavAddResult> => {
+      await servers.load()
+      if (typeof rawId !== 'string' || !ID.test(rawId) || !servers.has(rawId)) {
+        return { ok: false, reason: 'not-found' }
+      }
+      if (!isFingerprint(rawFingerprint)) return { ok: false, reason: 'certificate' }
+      const problem = await probeSaved(rawId, rawFingerprint)
+      // saved once the server has shown this very certificate; what it says after that is another matter
+      if (problem && ['certificate', 'network'].includes(problem.error.kind)) {
+        return refusal(problem)
+      }
+      await servers.setCertificate(rawId, rawFingerprint)
+      clients.delete(rawId)
+      if (problem) seen(rawId, problem.error)
+      else files.reconnected(rawId)
+      broadcast()
+      return problem ? refusal(problem) : { ok: true, id: rawId }
     },
   )
 
@@ -289,7 +359,7 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
       const client = typeof rawId === 'string' && ID.test(rawId) ? clientFor(rawId) : null
       if (!client || !path) return { ok: false, kind: 'not-connected' }
       const result = await client.list(path)
-      signInSeen(rawId as string, result)
+      seen(rawId as string, result)
       if (!result.ok) return toErrorKind(result)
       const entries: WebDavEntry[] = result.entries.map((item) => {
         const entry: WebDavEntry = {
@@ -317,7 +387,7 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
       }
       const result = await files.open(rawId, path)
       // an open without a client says nothing about the password
-      if (clientFor(rawId)) signInSeen(rawId, result)
+      if (clientFor(rawId)) seen(rawId, result)
       if (result.ok) return result
       if (result.kind === 'unsupported' || result.kind === 'disk') {
         return { ok: false, kind: result.kind }

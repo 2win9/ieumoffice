@@ -15,7 +15,7 @@ export const WEBDAV_ERROR_KEYS: Record<WebDavErrorKind | 'unsupported' | 'disk',
     'too-large': 'webdavErrTooLarge',
     'rate-limit': 'webdavErrRateLimit',
     locked: 'webdavErrLocked',
-    certificate: 'webdavErrCertificate',
+    certificate: 'webdavErrCertificateOpen',
     network: 'webdavErrNetwork',
     unsupported: 'webdavUnsupported',
     disk: 'webdavErrDisk',
@@ -209,7 +209,7 @@ export function WebDavPanel({
               {t(error)}
             </p>
           )}
-          {error === 'webdavErrAuth' && (
+          {(error === 'webdavErrAuth' || error === 'webdavErrCertificateOpen') && (
             <button className="drive-ghost" onClick={onOpenSettings}>
               {t('webdavOpenSettings')}
             </button>

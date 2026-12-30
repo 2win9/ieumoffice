@@ -410,6 +410,11 @@ The app does only what you ask: listing a folder you open, downloading a file
 you open, and uploading a document you saved. Before replacing a file it checks
 that the file on the server is still the one you opened; if it changed, you
 choose to overwrite it, save a copy beside it, or keep the change on this PC.
+If the server's certificate is one your system does not trust, the app stops
+before it sends the password and shows you the certificate's fingerprint. Only
+a certificate you then choose to trust is accepted, for that server only, and
+its fingerprint is kept on this PC with the server's address.
+
 A WebDAV file you opened reaches the AI
 only the way any open document does, through the AI panel you use.
 

@@ -50,6 +50,19 @@ export const es = {
   webdavErrNetwork: 'No se puede acceder al servidor. Revisa la dirección y tu red.',
   webdavErrCertificate:
     'Este PC no confía en el certificado del servidor, por lo que no se conectó. Si tu NAS firmó su propio certificado, usa uno de confianza o registra ese certificado en este PC.',
+  webdavCertTitle: 'Este PC no confía en el certificado de este servidor y aún no se ha conectado.',
+  webdavCertNormal: 'Es habitual en un NAS que firmó su propio certificado.',
+  webdavCertBody:
+    'Compara la huella de abajo con la que muestra la pantalla de tu NAS y confía solo si coinciden. Tu contraseña no se ha enviado.',
+  webdavCertFingerprint: 'Huella (SHA-256)',
+  webdavCertIssuer: 'Emitido por',
+  webdavCertExpires: 'Caduca',
+  webdavCertTrust: 'Confiar en este certificado y conectar',
+  webdavCertChanged:
+    'El certificado del servidor no es el que aceptaste antes. Si no lo has cambiado, alguien podría estar interceptando la conexión: no confíes en él.',
+  webdavCertTrusted: 'Se conecta con el certificado que comprobaste.',
+  webdavErrCertificateOpen:
+    'Este PC no confía en el certificado del servidor, por lo que no se conectó. Revisa el certificado en Ajustes → Integraciones.',
   webdavErrLimit: 'Puedes conectar hasta 10 servidores.',
   webdavErrTooLarge: 'El archivo es demasiado grande para abrirlo.',
   webdavErrRateLimit: 'El servidor pide que lo intentes más tarde.',

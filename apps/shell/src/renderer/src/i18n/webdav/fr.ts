@@ -51,6 +51,20 @@ export const fr = {
   webdavErrNetwork: "Impossible de joindre le serveur. Vérifiez l'adresse et votre réseau.",
   webdavErrCertificate:
     'Ce PC ne fait pas confiance au certificat du serveur et ne s’est pas connecté. Si votre NAS a signé lui-même son certificat, utilisez un certificat reconnu ou enregistrez-le sur ce PC.',
+  webdavCertTitle:
+    'Ce PC ne fait pas confiance au certificat de ce serveur et ne s’est pas encore connecté.',
+  webdavCertNormal: 'C’est courant pour un NAS qui a signé lui-même son certificat.',
+  webdavCertBody:
+    'Comparez l’empreinte ci-dessous avec celle affichée par votre NAS et ne faites confiance que si elles sont identiques. Votre mot de passe n’a pas été envoyé.',
+  webdavCertFingerprint: 'Empreinte (SHA-256)',
+  webdavCertIssuer: 'Émis par',
+  webdavCertExpires: 'Expire le',
+  webdavCertTrust: 'Faire confiance et se connecter',
+  webdavCertChanged:
+    'Le certificat du serveur n’est pas celui que vous aviez approuvé. Si vous ne l’avez pas changé, quelqu’un intercepte peut-être la connexion : ne l’approuvez pas.',
+  webdavCertTrusted: 'Connexion avec le certificat que vous avez vérifié.',
+  webdavErrCertificateOpen:
+    'Ce PC ne fait pas confiance au certificat du serveur et ne s’est pas connecté. Vérifiez le certificat dans Paramètres → Intégrations.',
   webdavErrLimit: "Vous pouvez connecter jusqu'à 10 serveurs.",
   webdavErrTooLarge: 'Le fichier est trop volumineux pour être ouvert.',
   webdavErrRateLimit: 'Le serveur demande de réessayer plus tard.',

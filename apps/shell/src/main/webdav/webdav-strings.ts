@@ -20,6 +20,8 @@ const zh = {
   noticeCopyFailed: '无法将“{name}”的副本保存到 WebDAV 服务器。你的更改只保存在这台电脑上。',
   noticeSignIn:
     '服务器拒绝了登录，“{name}”未能上传。更改已保存在这台电脑上，在设置 → 集成中重新输入密码后会再次上传。',
+  noticeCertificate:
+    '这台电脑不信任服务器的证书，“{name}”未能上传。更改已保存在这台电脑上。请在设置 → 集成中查看该证书。',
   ok: '确定',
 }
 
@@ -44,6 +46,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'A copy of “{name}” could not be saved to the WebDAV server. Your changes are on this PC only.',
     noticeSignIn:
       'The server refused the sign-in, so “{name}” was not uploaded. Your changes are saved on this PC and will go up once you enter the password again in Settings → Integrations.',
+    noticeCertificate:
+      'This PC doesn’t trust the server’s certificate, so “{name}” was not uploaded. Your changes are saved on this PC. Check the certificate in Settings → Integrations.',
     ok: 'OK',
   } satisfies Keys,
   ja: {
@@ -63,6 +67,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       '「{name}」のコピーを WebDAV サーバーに保存できませんでした。変更はこの PC にだけあります。',
     noticeSignIn:
       'サーバーがサインインを拒否したため、「{name}」をアップロードできませんでした。変更はこの PC に保存されています。設定 → 連携でパスワードを入力し直すとアップロードします。',
+    noticeCertificate:
+      'この PC はサーバーの証明書を信頼していないため、「{name}」をアップロードできませんでした。変更はこの PC に保存されています。設定 → 連携で証明書を確認してください。',
     ok: 'OK',
   } satisfies Keys,
   ko: {
@@ -82,6 +88,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       '“{name}”의 사본을 WebDAV 서버에 저장하지 못했습니다. 고친 내용은 이 PC에만 있습니다.',
     noticeSignIn:
       '서버가 로그인을 거절해 “{name}”을(를) 올리지 못했습니다. 고친 내용은 이 PC에 저장돼 있고, 설정 → 연동에서 비밀번호를 다시 입력하면 올립니다.',
+    noticeCertificate:
+      '이 PC가 서버의 인증서를 믿지 않아 “{name}”을(를) 올리지 못했습니다. 고친 내용은 이 PC에 저장돼 있습니다. 설정 → 연동에서 인증서를 확인하세요.',
     ok: '확인',
   } satisfies Keys,
   fr: {
@@ -101,6 +109,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Impossible d’enregistrer une copie de « {name} » sur le serveur WebDAV. Vos modifications sont uniquement sur ce PC.',
     noticeSignIn:
       'Le serveur a refusé la connexion : « {name} » n’a pas été envoyé. Vos modifications sont enregistrées sur ce PC et partiront dès que vous aurez ressaisi le mot de passe dans Paramètres → Intégrations.',
+    noticeCertificate:
+      'Ce PC ne fait pas confiance au certificat du serveur : « {name} » n’a pas été envoyé. Vos modifications sont enregistrées sur ce PC. Vérifiez le certificat dans Paramètres → Intégrations.',
     ok: 'OK',
   } satisfies Keys,
   de: {
@@ -120,6 +130,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Eine Kopie von „{name}“ konnte nicht auf dem WebDAV-Server gespeichert werden. Ihre Änderungen sind nur auf diesem PC.',
     noticeSignIn:
       'Der Server hat die Anmeldung abgelehnt, „{name}“ wurde nicht hochgeladen. Ihre Änderungen sind auf diesem PC gespeichert und werden hochgeladen, sobald Sie das Passwort unter Einstellungen → Integrationen neu eingeben.',
+    noticeCertificate:
+      'Dieser PC vertraut dem Zertifikat des Servers nicht, „{name}“ wurde nicht hochgeladen. Ihre Änderungen sind auf diesem PC gespeichert. Prüfen Sie das Zertifikat unter Einstellungen → Integrationen.',
     ok: 'OK',
   } satisfies Keys,
   es: {
@@ -139,6 +151,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'No se pudo guardar una copia de «{name}» en el servidor WebDAV. Tus cambios están solo en este PC.',
     noticeSignIn:
       'El servidor rechazó el inicio de sesión y «{name}» no se subió. Tus cambios están guardados en este PC y se subirán cuando vuelvas a introducir la contraseña en Ajustes → Integraciones.',
+    noticeCertificate:
+      'Este PC no confía en el certificado del servidor y «{name}» no se subió. Tus cambios están guardados en este PC. Revisa el certificado en Ajustes → Integraciones.',
     ok: 'Aceptar',
   } satisfies Keys,
   th: {
@@ -159,6 +173,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'บันทึกสำเนาของ “{name}” ไปยังเซิร์ฟเวอร์ WebDAV ไม่ได้ การแก้ไขของคุณอยู่ในพีซีเครื่องนี้เท่านั้น',
     noticeSignIn:
       'เซิร์ฟเวอร์ปฏิเสธการลงชื่อเข้าใช้ จึงไม่ได้อัปโหลด “{name}” การแก้ไขของคุณบันทึกอยู่ในพีซีเครื่องนี้ และจะอัปโหลดเมื่อคุณกรอกรหัสผ่านอีกครั้งที่ การตั้งค่า → การเชื่อมต่อ',
+    noticeCertificate:
+      'พีซีเครื่องนี้ไม่เชื่อถือใบรับรองของเซิร์ฟเวอร์ จึงไม่ได้อัปโหลด “{name}” การแก้ไขของคุณบันทึกอยู่ในพีซีเครื่องนี้ โปรดตรวจสอบใบรับรองที่ การตั้งค่า → การเชื่อมต่อ',
     ok: 'ตกลง',
   } satisfies Keys,
   id: {
@@ -178,6 +194,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Salinan “{name}” tidak dapat disimpan ke server WebDAV. Perubahan Anda hanya ada di PC ini.',
     noticeSignIn:
       'Server menolak login, jadi “{name}” tidak diunggah. Perubahan Anda tersimpan di PC ini dan akan diunggah setelah Anda memasukkan lagi kata sandi di Pengaturan → Integrasi.',
+    noticeCertificate:
+      'PC ini tidak memercayai sertifikat server, jadi “{name}” tidak diunggah. Perubahan Anda tersimpan di PC ini. Periksa sertifikat di Pengaturan → Integrasi.',
     ok: 'OK',
   } satisfies Keys,
   ru: {
@@ -197,6 +215,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Не удалось сохранить копию «{name}» на сервере WebDAV. Ваши изменения есть только на этом ПК.',
     noticeSignIn:
       'Сервер отклонил вход, поэтому «{name}» не загружен. Изменения сохранены на этом ПК и будут загружены, когда вы снова введёте пароль в Настройки → Интеграции.',
+    noticeCertificate:
+      'Этот ПК не доверяет сертификату сервера, поэтому «{name}» не загружен. Изменения сохранены на этом ПК. Проверьте сертификат в Настройки → Интеграции.',
     ok: 'ОК',
   } satisfies Keys,
   ar: {
@@ -216,6 +236,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'تعذّر حفظ نسخة من «{name}» على خادم WebDAV. تغييراتك موجودة على هذا الكمبيوتر فقط.',
     noticeSignIn:
       'رفض الخادم تسجيل الدخول، فلم يُرفع «{name}». تغييراتك محفوظة على هذا الكمبيوتر، وستُرفع بعد إدخال كلمة المرور مجددًا في الإعدادات ← التكاملات.',
+    noticeCertificate:
+      'لا يثق هذا الكمبيوتر بشهادة الخادم، فلم يُرفع «{name}». تغييراتك محفوظة على هذا الكمبيوتر. تحقق من الشهادة في الإعدادات ← التكاملات.',
     ok: 'موافق',
   } satisfies Keys,
   pt: {
@@ -235,6 +257,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Não foi possível salvar uma cópia de “{name}” no servidor WebDAV. Suas alterações estão somente neste PC.',
     noticeSignIn:
       'O servidor recusou o login e “{name}” não foi enviado. Suas alterações estão salvas neste PC e serão enviadas quando você digitar a senha de novo em Configurações → Integrações.',
+    noticeCertificate:
+      'Este PC não confia no certificado do servidor e “{name}” não foi enviado. Suas alterações estão salvas neste PC. Verifique o certificado em Configurações → Integrações.',
     ok: 'OK',
   } satisfies Keys,
   it: {
@@ -254,6 +278,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Impossibile salvare una copia di “{name}” sul server WebDAV. Le modifiche sono solo su questo PC.',
     noticeSignIn:
       'Il server ha rifiutato l’accesso e “{name}” non è stato caricato. Le modifiche sono salvate su questo PC e verranno caricate quando reinserirai la password in Impostazioni → Integrazioni.',
+    noticeCertificate:
+      'Questo PC non considera attendibile il certificato del server e “{name}” non è stato caricato. Le modifiche sono salvate su questo PC. Controlla il certificato in Impostazioni → Integrazioni.',
     ok: 'OK',
   } satisfies Keys,
   pl: {
@@ -273,6 +299,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Nie udało się zapisać kopii „{name}” na serwerze WebDAV. Zmiany są tylko na tym komputerze.',
     noticeSignIn:
       'Serwer odrzucił logowanie, więc „{name}” nie został przesłany. Zmiany są zapisane na tym komputerze i zostaną przesłane po ponownym wpisaniu hasła w Ustawienia → Integracje.',
+    noticeCertificate:
+      'Ten komputer nie ufa certyfikatowi serwera, więc „{name}” nie został przesłany. Zmiany są zapisane na tym komputerze. Sprawdź certyfikat w Ustawienia → Integracje.',
     ok: 'OK',
   } satisfies Keys,
   cs: {
@@ -292,6 +320,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Kopii souboru „{name}“ se nepodařilo uložit na server WebDAV. Vaše změny jsou jen v tomto počítači.',
     noticeSignIn:
       'Server odmítl přihlášení, takže se soubor „{name}“ nenahrál. Změny jsou uložené v tomto počítači a nahrají se, jakmile znovu zadáte heslo v Nastavení → Integrace.',
+    noticeCertificate:
+      'Tento počítač nedůvěřuje certifikátu serveru, takže se soubor „{name}“ nenahrál. Změny jsou uložené v tomto počítači. Zkontrolujte certifikát v Nastavení → Integrace.',
     ok: 'OK',
   } satisfies Keys,
   nl: {
@@ -311,6 +341,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Er kon geen kopie van “{name}” op de WebDAV-server worden opgeslagen. Uw wijzigingen staan alleen op deze pc.',
     noticeSignIn:
       'De server weigerde de aanmelding, dus “{name}” is niet geüpload. Uw wijzigingen staan op deze pc en worden geüpload zodra u het wachtwoord opnieuw invoert via Instellingen → Integraties.',
+    noticeCertificate:
+      'Deze pc vertrouwt het certificaat van de server niet, dus “{name}” is niet geüpload. Uw wijzigingen staan op deze pc. Controleer het certificaat via Instellingen → Integraties.',
     ok: 'OK',
   } satisfies Keys,
   ms: {
@@ -330,6 +362,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Salinan “{name}” tidak dapat disimpan ke pelayan WebDAV. Perubahan anda hanya ada pada PC ini.',
     noticeSignIn:
       'Pelayan menolak log masuk, jadi “{name}” tidak dimuat naik. Perubahan anda disimpan pada PC ini dan akan dimuat naik selepas anda memasukkan semula kata laluan dalam Tetapan → Integrasi.',
+    noticeCertificate:
+      'PC ini tidak mempercayai sijil pelayan, jadi “{name}” tidak dimuat naik. Perubahan anda disimpan pada PC ini. Semak sijil dalam Tetapan → Integrasi.',
     ok: 'OK',
   } satisfies Keys,
   he: {
@@ -349,6 +383,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'לא ניתן היה לשמור עותק של “{name}” בשרת WebDAV. השינויים שלך נמצאים רק במחשב זה.',
     noticeSignIn:
       'השרת דחה את ההתחברות ולכן “{name}” לא הועלה. השינויים שמורים במחשב זה ויועלו לאחר שתזין שוב את הסיסמה בהגדרות ← אינטגרציות.',
+    noticeCertificate:
+      'מחשב זה אינו סומך על האישור של השרת ולכן “{name}” לא הועלה. השינויים שמורים במחשב זה. בדוק את האישור בהגדרות ← אינטגרציות.',
     ok: 'אישור',
   } satisfies Keys,
   hi: {
@@ -368,6 +404,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       '“{name}” की प्रति WebDAV सर्वर पर सहेजी नहीं जा सकी। आपके बदलाव सिर्फ़ इस PC पर हैं।',
     noticeSignIn:
       'सर्वर ने साइन-इन अस्वीकार कर दिया, इसलिए “{name}” अपलोड नहीं हुई। आपके बदलाव इस PC पर सहेजे हैं और सेटिंग → इंटीग्रेशन में पासवर्ड फिर दर्ज करने पर अपलोड होंगे।',
+    noticeCertificate:
+      'यह PC सर्वर के प्रमाणपत्र पर भरोसा नहीं करता, इसलिए “{name}” अपलोड नहीं हुई। आपके बदलाव इस PC पर सहेजे हैं। सेटिंग → इंटीग्रेशन में प्रमाणपत्र जाँचें।',
     ok: 'ठीक है',
   } satisfies Keys,
   'zh-TW': {
@@ -386,6 +424,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopyFailed: '無法將「{name}」的副本儲存到 WebDAV 伺服器。你的變更只儲存在這台電腦上。',
     noticeSignIn:
       '伺服器拒絕了登入，「{name}」未能上傳。變更已儲存在這台電腦上，在設定 → 整合中重新輸入密碼後會再次上傳。',
+    noticeCertificate:
+      '這台電腦不信任伺服器的憑證，「{name}」未能上傳。變更已儲存在這台電腦上。請在設定 → 整合中檢視該憑證。',
     ok: '確定',
   } satisfies Keys,
   vi: {
@@ -405,6 +445,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       'Không thể lưu bản sao của “{name}” lên máy chủ WebDAV. Thay đổi của bạn chỉ có trên PC này.',
     noticeSignIn:
       'Máy chủ từ chối đăng nhập nên “{name}” chưa được tải lên. Thay đổi của bạn đã lưu trên PC này và sẽ được tải lên khi bạn nhập lại mật khẩu trong Cài đặt → Tích hợp.',
+    noticeCertificate:
+      'PC này không tin cậy chứng chỉ của máy chủ nên “{name}” chưa được tải lên. Thay đổi của bạn đã lưu trên PC này. Hãy kiểm tra chứng chỉ trong Cài đặt → Tích hợp.',
     ok: 'OK',
   } satisfies Keys,
   tr: {
@@ -424,6 +466,8 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
       '“{name}” dosyasının kopyası WebDAV sunucusuna kaydedilemedi. Değişiklikleriniz yalnızca bu bilgisayarda.',
     noticeSignIn:
       'Sunucu oturum açmayı reddettiği için “{name}” yüklenmedi. Değişiklikleriniz bu bilgisayarda kayıtlı; Ayarlar → Entegrasyonlar bölümünde parolayı yeniden girdiğinizde yüklenecek.',
+    noticeCertificate:
+      'Bu bilgisayar sunucunun sertifikasına güvenmediği için “{name}” yüklenmedi. Değişiklikleriniz bu bilgisayarda kayıtlı. Sertifikayı Ayarlar → Entegrasyonlar bölümünde denetleyin.',
     ok: 'Tamam',
   } satisfies Keys,
 })
