@@ -30,6 +30,8 @@
 - **슬라이드 발표자 노트 분리나 덱 구조를 손본 뒤 `page-system-prompt.test.ts`가 실패한다.** `apps/slides/tests/fixtures/page-system-prompt.baseline.json`은 옵션 미선택(발표자 노트 분리 꺼짐, 덱 구조 미지정) 시 바이트 동일성을 강제한다. 기본값일 때는 프롬프트 문자열에 한 글자도 덧붙이지 않는다.
 - **preload에서 `@genoffice/electron-utils` 루트를 가져오면 실행 직후 죽는다.** 루트 진입점은 Electron에 묶여 있다. 문서 고르기 다리(`doc-attach-bridge`)와 채널(`doc-attach-channels`)처럼 preload가 쓰는 모듈은 `package.json`의 `exports`에 하위 경로로 내보낸 것으로만 가져온다.
 - **화면(renderer)에서 `@genoffice/file-parse`를 값으로 가져올 수 없다.** Node에 묶여 있다. 첨부할 수 있는 형식 목록을 화면에도 보여야 하면, 그림 확장자 목록처럼 각 앱의 몫으로 둔다. 값은 편집기마다 같게 맞춘다(결정 0035).
+- **창을 모두 닫았는데 앱이 끝나지 않고, 탐색기에서 스페이스바를 누를 때마다 미리보기가 뜬다(0.14.4까지).** 숨겨 둔 `BrowserWindow`도 창이라, 하나라도 남으면 `window-all-closed`가 오지 않는다. 미리보기 창은 다음 것을 빨리 띄우려고 닫을 때 숨기기만 했다. → 다른 창이 모두 사라지면 숨은 창도 없앤다(`dropPreviewLeftAlone`). 부모 없이 숨겨 두는 창을 새로 만들면 같은 처리를 한다.
+- **pdf.js를 쓰는 화면은 `GlobalWorkerOptions.workerSrc`를 스스로 정해야 하고, 아무 PDF나 받는다면 `cmaps`·`standard_fonts`·`wasm`도 함께 실어야 한다.** 첫째가 없으면 모든 PDF가 실패하고(화이트보드, 0.13.1부터 0.14.4까지), 둘째가 없으면 오류 없이 글꼴이 안 든 한글과 JPEG 2000 그림만 빠진다. → `apps/pdf`·`apps/whiteboard`의 `electron.vite.config.ts`.
 
 ## 테스트
 
