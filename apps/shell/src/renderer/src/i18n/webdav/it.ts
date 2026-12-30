@@ -51,6 +51,20 @@ export const it = {
   webdavErrNetwork: 'Impossibile raggiungere il server. Controlla l’indirizzo e la rete.',
   webdavErrCertificate:
     'Questo PC non considera attendibile il certificato del server, quindi non si è connesso. Se il NAS ha firmato da sé il certificato, usane uno attendibile o registralo su questo PC.',
+  webdavCertTitle:
+    'Questo PC non considera attendibile il certificato di questo server e non si è ancora connesso.',
+  webdavCertNormal: 'È normale per un NAS che ha firmato da sé il certificato.',
+  webdavCertBody:
+    'Confronta l’impronta qui sotto con quella mostrata dal NAS e considerala attendibile solo se coincidono. La password non è stata inviata.',
+  webdavCertFingerprint: 'Impronta (SHA-256)',
+  webdavCertIssuer: 'Emesso da',
+  webdavCertExpires: 'Scade il',
+  webdavCertTrust: 'Considera attendibile e connetti',
+  webdavCertChanged:
+    'Il certificato del server non è quello che avevi accettato. Se non lo hai cambiato tu, qualcuno potrebbe intercettare la connessione: non accettarlo.',
+  webdavCertTrusted: 'Si connette con il certificato che hai verificato.',
+  webdavErrCertificateOpen:
+    'Questo PC non considera attendibile il certificato del server, quindi non si è connesso. Controlla il certificato in Impostazioni → Integrazioni.',
   webdavErrLimit: 'Puoi collegare fino a 10 server.',
   webdavErrTooLarge: 'Il file è troppo grande per essere aperto.',
   webdavErrRateLimit: 'Il server chiede di riprovare più tardi.',

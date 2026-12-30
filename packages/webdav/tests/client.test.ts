@@ -128,6 +128,12 @@ describe('auth', () => {
 })
 
 describe('differs', () => {
+  it('takes a tag without its quotes for the same tag', () => {
+    const entry = { etag: 'e1-2', modified: '' }
+    expect(differs({ etag: '"e1-2"', modified: '' }, entry)).toBe(false)
+    expect(differs({ etag: '"e1-3"', modified: '' }, entry)).toBe(true)
+  })
+
   it('compares tags first, then time and size', () => {
     expect(differs({ etag: '"a"', modified: '' }, { etag: '"b"', modified: '' })).toBe(true)
     expect(differs({ etag: '"a"', modified: '' }, { etag: '"a"', modified: 'x' })).toBe(false)
@@ -297,6 +303,28 @@ describe('WebDavClient', () => {
     })
     expect(done.ok).toBe(true)
     expect(sent[1]?.['if-match']).toBe('"cur"')
+  })
+
+  it('tells a save hidden behind the same tag by its size, and a deleted file before writing', async () => {
+    let puts = 0
+    let gone = false
+    const client = make(async (_url, init) => {
+      if (init?.method === 'PUT') {
+        puts += 1
+        return reply(204, '', { ETag: '"abc&1"' })
+      }
+      return gone ? reply(404) : reply(207, MULTISTATUS)
+    })
+    const mine = { etag: '"abc&1"', modified: '' }
+    const save = (size: number) =>
+      client.upload('/한글 문서.docx', new Uint8Array(3), 'x/y', { expect: { ...mine, size } })
+    // Nextcloud: two saves within a second carry one tag, so If-Match alone would let this through
+    expect(await save(2000)).toEqual({ ok: false, kind: 'changed' })
+    expect(puts).toBe(0)
+    expect((await save(2048)).ok).toBe(true)
+    gone = true
+    expect(await save(2048)).toEqual({ ok: false, kind: 'not-found' })
+    expect(puts).toBe(1)
   })
 
   it('looks first when the tag is weak or missing', async () => {

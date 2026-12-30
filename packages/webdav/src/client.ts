@@ -418,14 +418,21 @@ export class WebDavClient {
     if (options.create) {
       headers['If-None-Match'] = '*'
     } else if (options.expect) {
+      // Look first, also when there is a strong tag for If-Match. Nextcloud gives two saves
+      // within one second the same tag, so someone else's save can hide behind ours: their file
+      // is told by its size. And some servers write a deleted file anew whatever If-Match says.
+      const now = await this.stat(path, signal)
+      if (!now.ok) return now
       const etag = strongEtag(options.expect.etag)
       if (etag) {
+        const { size } = options.expect
+        if (size !== undefined && now.entry.size !== undefined && size !== now.entry.size) {
+          return { ok: false, kind: 'changed' }
+        }
         headers['If-Match'] = etag
-      } else {
-        // no strong tag to send: look first (a small window remains, but it is all this server offers)
-        const now = await this.stat(path, signal)
-        if (!now.ok) return now
-        if (differs(options.expect, now.entry)) return { ok: false, kind: 'changed' }
+      } else if (differs(options.expect, now.entry)) {
+        // no strong tag to send: this look is all such a server offers (a small window remains)
+        return { ok: false, kind: 'changed' }
       }
     }
     const res = await this.send('PUT', path, { headers, body: bytes }, signal, TRANSFER_TIMEOUT_MS)
@@ -468,9 +475,9 @@ export class WebDavClient {
   }
 }
 
-/** Weak comparison of entity tags: W/"x" and "x" name the same state */
+/** Weak comparison of entity tags: W/"x" and "x" name the same state, and some listings drop the quotes */
 function weakless(etag: string): string {
-  return etag.replace(/^W\//i, '')
+  return etag.replace(/^W\//i, '').replace(/^"(.*)"$/, '$1')
 }
 
 /** The server's entry is not the state `expect` describes */

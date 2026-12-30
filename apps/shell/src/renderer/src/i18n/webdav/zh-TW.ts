@@ -44,6 +44,18 @@ export const zhTW = {
   webdavErrNetwork: '無法連線到伺服器。請檢查位址和網路。',
   webdavErrCertificate:
     '這台電腦不信任伺服器的憑證，因此沒有連線。如果是 NAS 自行簽發的憑證，請改用受信任的憑證，或在這台電腦上註冊該憑證。',
+  webdavCertTitle: '這台電腦不信任此伺服器的憑證，因此尚未連線。',
+  webdavCertNormal: 'NAS 自行簽發的憑證會出現這種情況。',
+  webdavCertBody: '請將下方的指紋與 NAS 管理頁面顯示的憑證指紋比對，一致時再信任。密碼尚未送出。',
+  webdavCertFingerprint: '指紋 (SHA-256)',
+  webdavCertIssuer: '簽發者',
+  webdavCertExpires: '到期',
+  webdavCertTrust: '信任此憑證並連線',
+  webdavCertChanged:
+    '伺服器的憑證與先前信任的不同。如果你沒有更換過憑證，可能有人正在攔截連線，請不要信任。',
+  webdavCertTrusted: '使用你確認過的憑證連線。',
+  webdavErrCertificateOpen:
+    '這台電腦不信任伺服器的憑證，因此沒有連線。請在設定 → 整合中檢視該憑證。',
   webdavErrLimit: '最多只能連接 10 台伺服器。',
   webdavErrTooLarge: '檔案太大，無法開啟。',
   webdavErrRateLimit: '伺服器要求稍後再試。',

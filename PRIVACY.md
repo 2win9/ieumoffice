@@ -410,6 +410,11 @@ The app does only what you ask: listing a folder you open, downloading a file
 you open, and uploading a document you saved. Before replacing a file it checks
 that the file on the server is still the one you opened; if it changed, you
 choose to overwrite it, save a copy beside it, or keep the change on this PC.
+If the server's certificate is one your system does not trust, the app stops
+before it sends the password and shows you the certificate's fingerprint. Only
+a certificate you then choose to trust is accepted, for that server only, and
+its fingerprint is kept on this PC with the server's address.
+
 A WebDAV file you opened reaches the AI
 only the way any open document does, through the AI panel you use.
 
@@ -939,6 +944,8 @@ only, until the app closes.
   need no network; when there is none for the language, it does not read. How a
   voice app from another company treats the text is up to that app.
 - **Google Drive (optional).** You connect it under **Settings → Google Drive**.
+  From version 1.0.9 this is in the iPhone and iPad app. The Android app is built
+  without it for now; what is said about Android here applies once it is on.
   The app may reach only the files you choose in Google's own window and the files
   it makes, not the rest of your Drive. On **Android**, Google Play services holds
   the sign-in and the app keeps a one-hour access token in memory only. On **iOS**,
