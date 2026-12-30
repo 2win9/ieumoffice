@@ -566,7 +566,8 @@ function monthsOn(day: number, months: number, end: boolean): Scalar {
   const target = month + Math.trunc(months)
   const last = datePartsOf(daySerial(year, target + 1, 0)).day
   const serial = daySerial(year, target, end ? last : Math.min(of, last))
-  return serial < 0 || serial > LAST_DAY ? FormulaError.NUM : serial
+  // A month outside the host calendar can produce NaN.
+  return serial >= 0 && serial <= LAST_DAY ? serial : FormulaError.NUM
 }
 
 const inMonths =
