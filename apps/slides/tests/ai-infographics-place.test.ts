@@ -380,15 +380,16 @@ describe('placeSlideInfographic: content rules', () => {
     }
   })
 
-  it('refuses a line with a missing time: a later edit would turn the gap into 0', () => {
+  it('draws a line with a missing time as a gap, never as 0', () => {
     const rows = FIXTURES.line.rows.map((r) =>
       r.period === '2022' ? { ...r, value: null, unit: '' } : r,
     )
     const result = place({ ...FIXTURES.line, rows })
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.reason).toContain('no value for 2022')
-    expect(result.reason).toContain('Never write 0')
+    if (!result.ok || result.type !== 'chart') throw new Error('expected a chart')
+    const at = rows.findIndex((r) => r.period === '2022')
+    expect(result.chart.categories).toHaveLength(rows.length)
+    expect(result.chart.series[0]!.values).toEqual(rows.map((r) => r.value))
+    expect(result.chart.series[0]!.values[at]).toBeNull()
   })
 
   it('writes donut shares computed from the values', () => {

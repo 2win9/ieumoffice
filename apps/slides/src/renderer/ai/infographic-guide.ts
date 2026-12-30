@@ -35,7 +35,7 @@ export const INFOGRAPHIC_DRAWING_NOTE =
   `The app draws the figure itself: ${SHAPE_KINDS.join(', ')} as a group of editable shapes; ` +
   `${INFOGRAPHIC_CHART_KINDS.join(', ')} as a native PowerPoint chart. ` +
   `No text in it is smaller than ${PRESENTATION_MIN_TEXT_PT}pt: give it a box large enough for every row at that size. ` +
-  'On a slide a line needs a value for every time: with a missing one, ask for it, draw only the consecutive times that have values, or use bar. ' +
+  'A line with a missing time (value null) is drawn with a gap there: never write 0 or an estimate for it, and say in the page text which time is missing. ' +
   'A request that does not fit its box, or fails the checks, is refused and the reasons come back: enlarge the box, split the rows over two figures or pages, or ask for the missing data. Never shrink or crop it to make it fit.'
 
 /** The page spec element, one line, as the page format lists its other elements. */

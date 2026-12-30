@@ -901,11 +901,12 @@ const TOOLS: AgentToolDef[] = [
             type: 'object',
             properties: {
               name: { type: 'string' },
-              values: { type: 'array', items: { type: 'number' } },
+              values: { type: 'array', items: { type: ['number', 'null'] } },
             },
             required: ['name', 'values'],
           },
-          description: 'Data series (optional)',
+          description:
+            'Data series (optional). null = an empty cell: the chart leaves that point out. Never write 0 for a missing value',
         },
         dataSource: {
           type: 'string',
@@ -3738,7 +3739,9 @@ async function executeTool(
         if (gateErr) return fail(t('aiFailChartEdit'), gateErr)
         op.series = (call.input.series as Array<{ name: unknown; values: unknown[] }>).map((s) => ({
           name: String(s.name ?? ''),
-          values: (Array.isArray(s.values) ? s.values : []).map(Number),
+          values: (Array.isArray(s.values) ? s.values : []).map((v) =>
+            v === null ? null : Number(v),
+          ),
         }))
       }
       if (call.input.colorScheme != null) op.colorScheme = String(call.input.colorScheme)

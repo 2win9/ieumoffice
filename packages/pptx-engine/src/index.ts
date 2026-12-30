@@ -184,6 +184,7 @@ import {
   isChartexKind,
   retargetRelationshipTarget,
   writeChartWorkbook,
+  type ChartBlanksAs,
   type ChartLabelSpec,
   type ChartPlotSpec,
   type NewChartKind,
@@ -4553,7 +4554,8 @@ export function editChartElement(
     /** Bar direction for an explicit type change ('bar' = horizontal) */
     barDir?: 'col' | 'bar'
     categories?: string[]
-    series?: Array<{ name: string; values: number[] }>
+    /** null = an empty cell */
+    series?: Array<{ name: string; values: Array<number | null> }>
     title?: string
     colorScheme?: string[]
     legendPos?: 'b' | 't' | 'r' | 'l' | 'none'
@@ -4675,7 +4677,10 @@ export function editChartElement(
         ? pointColors.map((row) => row?.[ci])
         : undefined,
     )
-    series = cats.map((cat, ci) => ({ name: cat, values: series.map((s) => s.values[ci] ?? 0) }))
+    series = cats.map((cat, ci) => ({
+      name: cat,
+      values: series.map((s) => s.values[ci] ?? null),
+    }))
     pointColors = transposed
   }
   const title = patch.title ?? existing.title
@@ -4802,6 +4807,7 @@ export function editChartElement(
     ...(title !== undefined ? { title } : {}),
     categories,
     series,
+    blanksAs: chartBlanksAs(archive.readText(chartPath) ?? ''),
     offset: { x: 0, y: 0, cx: 0, cy: 0 },
     legendPos,
     dataLabels,
@@ -4957,6 +4963,15 @@ function plotSpecKind(p: ChartPlotSpec): NewChartKind {
     : (`line${suffix}${p.markers ? 'Markers' : 'NoMarkers'}` as NewChartKind)
 }
 
+/** What a chart part says to do at an empty cell; null when it does not say */
+function chartBlanksAs(xml: string): ChartBlanksAs | null {
+  const said = /<c:dispBlanksAs\b([^>]*)>/.exec(xml)
+  if (!said) return null
+  const val = /\bval=["'](gap|zero|span)["']/.exec(said[1]!)?.[1] as ChartBlanksAs | undefined
+  // the schema's default for the attribute
+  return val ?? 'zero'
+}
+
 /** The same chart types over `total` series: a series added goes to the last type, one
  *  taken away leaves it */
 function fitPlotCounts(plots: ChartPlotSpec[], total: number): ChartPlotSpec[] {
@@ -4994,28 +5009,31 @@ function derivedFamilyKind(model: ChartElement['chart']): NewChartKind {
 
 /**
  * A chart's data as the rows the data sheet edits. An X-Y chart has its X values as the
- * categories; a bubble series is two columns, its Y values and its sizes.
+ * categories; a bubble series is two columns, its Y values and its sizes. An empty cell is
+ * null (an empty X is ''): read as 0 it would be saved as a figure nobody gave.
  */
 function chartDataRows(
   model: ChartElement['chart'],
   sizeNames: Array<string | undefined> = [],
 ): {
   categories: string[]
-  series: Array<{ name: string; values: number[] }>
+  series: Array<{ name: string; values: Array<number | null> }>
 } {
   const plain = (s: ChartElement['chart']['series'][number]) => ({
     name: s.name ?? '',
-    values: s.values.map((v) => v ?? 0),
+    values: [...s.values],
   })
   if (model.kind !== 'scatter')
     return { categories: model.categories, series: model.series.map(plain) }
   const xs = model.series.find((s) => s.xValues)?.xValues
   const categories =
-    xs && model.categories.every((c) => c === '') ? xs.map((x) => String(x ?? 0)) : model.categories
+    xs && model.categories.every((c) => c === '')
+      ? xs.map((x) => (x == null ? '' : String(x)))
+      : model.categories
   let bubble = 0
   const series = model.series.flatMap((s) =>
     s.bubbleSizes
-      ? [plain(s), { name: sizeNames[bubble++] ?? '', values: s.bubbleSizes.map((v) => v ?? 0) }]
+      ? [plain(s), { name: sizeNames[bubble++] ?? '', values: [...s.bubbleSizes] }]
       : [plain(s)],
   )
   return { categories, series }
@@ -5160,7 +5178,8 @@ export function getChartElementData(
   kind: string
   title: string
   categories: string[]
-  series: Array<{ name: string; values: number[] }>
+  /** null = an empty cell */
+  series: Array<{ name: string; values: Array<number | null> }>
   /** Both by data row, like `series` */
   seriesColors: Array<string | undefined>
   pointColors: Array<Array<string | undefined> | undefined>
