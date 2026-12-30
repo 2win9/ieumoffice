@@ -238,6 +238,13 @@ function formatR1C1Axis(prefix: 'R' | 'C', abs: string, index: number, base: num
   return delta === 0 ? prefix : `${prefix}[${delta}]`
 }
 
+// Match all reference kinds on the original text. Generated RC:R[1]C[1]
+// otherwise looks like a whole-column reference on a second pass.
+const A1_REFERENCE_RE = new RegExp(
+  [A1_REF_RE, A1_COL_SPAN_RE, A1_ROW_SPAN_RE].map((re) => re.source).join('|'),
+  'gu',
+)
+
 /// Convert an A1 formula (located at 0-based `baseRow`, `baseCol`) into R1C1
 /// notation suitable for Google Sheets' `data-sheets-formula` attribute.
 export function a1FormulaToR1C1(formula: string, baseRow: number, baseCol: number): string {
@@ -245,74 +252,28 @@ export function a1FormulaToR1C1(formula: string, baseRow: number, baseCol: numbe
   return segments
     .map((segment, index) => {
       if (index % 2 === 1) return segment
-      let out = segment.replace(
-        A1_REF_RE,
-        (
-          match,
-          quoted: string | undefined,
-          bare: string | undefined,
-          aAbsC: string,
-          aCol: string,
-          aAbsR: string,
-          aRow: string,
-          bAbsC: string | undefined,
-          bCol: string | undefined,
-          bAbsR: string | undefined,
-          bRow: string | undefined,
-        ) => {
-          const c1 = columnIndex(aCol)
-          const r1 = Number(aRow) - 1
-          if (c1 < 0 || c1 >= MAX_GRID_COLUMNS || r1 < 0 || r1 >= MAX_GRID_ROWS) return match
-          const prefix =
-            quoted !== undefined ? `'${quoted}'!` : bare !== undefined ? `${bare}!` : ''
-          const first = `${formatR1C1Axis('R', aAbsR, r1, baseRow)}${formatR1C1Axis('C', aAbsC, c1, baseCol)}`
-          if (bCol === undefined || bRow === undefined) return `${prefix}${first}`
-          const c2 = columnIndex(bCol)
-          const r2 = Number(bRow) - 1
-          if (c2 < 0 || c2 >= MAX_GRID_COLUMNS || r2 < 0 || r2 >= MAX_GRID_ROWS) return match
-          const second = `${formatR1C1Axis('R', bAbsR ?? '', r2, baseRow)}${formatR1C1Axis('C', bAbsC ?? '', c2, baseCol)}`
-          return `${prefix}${first}:${second}`
-        },
-      )
-      out = out.replace(
-        A1_COL_SPAN_RE,
-        (
-          match,
-          quoted: string | undefined,
-          bare: string | undefined,
-          aAbs: string,
-          aCol: string,
-          bAbs: string,
-          bCol: string,
-        ) => {
-          const c1 = columnIndex(aCol)
-          const c2 = columnIndex(bCol)
-          if (c1 < 0 || c1 >= MAX_GRID_COLUMNS || c2 < 0 || c2 >= MAX_GRID_COLUMNS) return match
-          const prefix =
-            quoted !== undefined ? `'${quoted}'!` : bare !== undefined ? `${bare}!` : ''
-          return `${prefix}${formatR1C1Axis('C', aAbs, c1, baseCol)}:${formatR1C1Axis('C', bAbs, c2, baseCol)}`
-        },
-      )
-      out = out.replace(
-        A1_ROW_SPAN_RE,
-        (
-          match,
-          quoted: string | undefined,
-          bare: string | undefined,
-          aAbs: string,
-          aRow: string,
-          bAbs: string,
-          bRow: string,
-        ) => {
-          const r1 = Number(aRow) - 1
-          const r2 = Number(bRow) - 1
-          if (r1 < 0 || r1 >= MAX_GRID_ROWS || r2 < 0 || r2 >= MAX_GRID_ROWS) return match
-          const prefix =
-            quoted !== undefined ? `'${quoted}'!` : bare !== undefined ? `${bare}!` : ''
-          return `${prefix}${formatR1C1Axis('R', aAbs, r1, baseRow)}:${formatR1C1Axis('R', bAbs, r2, baseRow)}`
-        },
-      )
-      return out
+      return segment.replace(A1_REFERENCE_RE, (reference) => {
+        const start = reference.lastIndexOf('!') + 1
+        const points: string[] = []
+        for (const point of reference.slice(start).split(':')) {
+          const axes = /^(?:(\$?)([A-Za-z]+))?(?:(\$?)(\d+))?$/.exec(point)
+          if (!axes) return reference
+          const [, absCol, col, absRow, row] = axes
+          let converted = ''
+          if (row) {
+            const r = Number(row) - 1
+            if (r < 0 || r >= MAX_GRID_ROWS) return reference
+            converted += formatR1C1Axis('R', absRow!, r, baseRow)
+          }
+          if (col) {
+            const c = columnIndex(col)
+            if (c < 0 || c >= MAX_GRID_COLUMNS) return reference
+            converted += formatR1C1Axis('C', absCol!, c, baseCol)
+          }
+          points.push(converted)
+        }
+        return reference.slice(0, start) + points.join(':')
+      })
     })
     .join('')
 }
