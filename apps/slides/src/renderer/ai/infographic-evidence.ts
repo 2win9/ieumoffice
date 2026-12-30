@@ -25,15 +25,6 @@ import type {
   TextLine,
 } from '@genoffice/pptx-render'
 
-/** A start-of-conversation chart: its data, for that same chart's own edits only. */
-export interface ChartStartData {
-  title: string
-  categories: string[]
-  series: Array<{ name: string; values: Array<number | null> }>
-  /** its title carried an example-data notice: its values back nothing, not even its own */
-  sample: boolean
-}
-
 /** A group that showed an example-data notice when the conversation started. */
 export interface SampleNoticeGroup {
   /** the group's ids (durable and source), any of which finds it */
@@ -48,8 +39,10 @@ export interface DeckStart {
   pieces: Array<Array<string | null>>
   /** groups that carried an example-data notice */
   sampleGroups: SampleNoticeGroup[]
-  /** charts read at the start, by every id that finds them */
-  charts: Map<string, ChartStartData>
+  /** ids of the charts whose title carried an example-data notice */
+  sampleCharts: Set<string>
+  /** the tables, by every id that finds them, as lines of tab-separated cells */
+  tables: Map<string, string>
 }
 
 /** Ids an element answers to: its durable id and its source id. */
@@ -177,19 +170,44 @@ export function deckCharts(
   return out
 }
 
-type ChartReader = (
-  slideIndex: number,
-  sourceId: string,
-) => Promise<{
-  title: string
-  categories: string[]
-  series: Array<{ name: string; values: Array<number | null> }>
-} | null>
+type ChartReader = (slideIndex: number, sourceId: string) => Promise<{ title: string } | null>
+
+/**
+ * The tables of a deck the way the model reads them, so a value can be found by
+ * its row and column. A line with withheld content is left out, and so is a
+ * table whose first line has some; `skip` holds groups whose text backs nothing.
+ */
+function deckTables(
+  slides: readonly RenderSlide[],
+  skip: ReadonlySet<string> = new Set(),
+): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (nodes: readonly RenderNode[]) => {
+    for (const node of nodes) {
+      if (nodeIds(node).some((id) => skip.has(id))) continue
+      if (node.type === 'group') walk(node.children)
+      if (node.type !== 'table') continue
+      const rows: string[][] = []
+      for (const cell of node.cells)
+        (rows[cell.row] ??= [])[cell.col] = paragraphsOf(cell.text?.lines ?? [])
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+      const lines = Array.from(rows, (row) =>
+        Array.from(row ?? [], (text) => text ?? '').join('\t'),
+      )
+      if (lines[0]?.includes(WITHHELD_MARK) !== false) continue
+      const text = lines.filter((line) => !line.includes(WITHHELD_MARK)).join('\n')
+      for (const id of nodeIds(node)) out.set(id, text)
+    }
+  }
+  for (const slide of slides) walk(slide.nodes)
+  return out
+}
 
 /**
  * Reads the deck the conversation starts on: its pieces, the groups that
- * show an example notice, and the data of each chart (a chart whose title
- * shows the notice is remembered as an example and backs nothing).
+ * show an example notice, its tables, and the charts whose title shows the notice.
  */
 export async function captureDeckStart(
   slides: readonly RenderSlide[],
@@ -197,21 +215,20 @@ export async function captureDeckStart(
 ): Promise<DeckStart> {
   const sampleGroups = sampleNoticeGroups(slides)
   const skip = new Set(sampleGroups.flatMap((group) => group.ids))
-  const charts = new Map<string, ChartStartData>()
+  const sampleCharts = new Set<string>()
   if (readChart) {
     for (const chart of deckCharts(slides)) {
       const data = await readChart(chart.slideIndex, chart.sourceId).catch(() => null)
-      if (!data) continue
-      const entry: ChartStartData = {
-        title: data.title ?? '',
-        categories: [...data.categories],
-        series: data.series.map((s) => ({ name: s.name, values: [...s.values] })),
-        sample: hasInfographicSampleNotice(data.title ?? ''),
-      }
-      for (const id of chart.ids) charts.set(id, entry)
+      if (hasInfographicSampleNotice(data?.title ?? ''))
+        for (const id of chart.ids) sampleCharts.add(id)
     }
   }
-  return { pieces: deckPieces(slides, skip), sampleGroups, charts }
+  return {
+    pieces: deckPieces(slides, skip),
+    sampleGroups,
+    sampleCharts,
+    tables: deckTables(slides, skip),
+  }
 }
 
 /**
@@ -228,8 +245,16 @@ export function deckInfographicSources(
     deckPieces(slides, new Set(sampleNoticeGroups(slides).flatMap((group) => group.ids)))
   const passages = survivingEvidence(startPieces, deckPieces(slides))
   if (!passages) return []
+  // a table that stands as it did then, whole: its values are found by row and column
+  const now = deckTables(slides, new Set(sampleNoticeGroups(slides).flatMap((group) => group.ids)))
+  const tables = new Set(
+    [...(start?.tables ?? now)]
+      .filter(([id, text]) => now.get(id) === text)
+      .map(([, text]) => text),
+  )
   return passages
     .flatMap((passage) => passage.split(WITHHELD_MARK))
     .filter((text) => text.trim() !== '')
     .map((text) => ({ name: '', text: text.replace(/\s+/g, ' ').trim() }))
+    .concat([...tables].map((text) => ({ name: '', text })))
 }

@@ -219,10 +219,6 @@ describe('infographics in the real deck', () => {
       check(chartOf(elements))
 
       const [chart] = deckCharts(r.slides!)
-      const start = await captureDeckStart(r.slides!, (slide, id) =>
-        ipc('slides:get-chart-data', slide, id),
-      )
-      expect(start.charts.get(chart!.ids[0]!)?.categories).toEqual(categories)
 
       // a style edit writes the part again: the text and the labels stay as they were
       expect(
@@ -267,6 +263,6 @@ describe('infographics in the real deck', () => {
     const start = await captureDeckStart(r.slides!, (slide, id) =>
       ipc('slides:get-chart-data', slide, id),
     )
-    expect([...start.charts.values()].every((chart) => chart.sample)).toBe(true)
+    expect(start.sampleCharts.has(deckCharts(r.slides!)[0]!.ids[0]!)).toBe(true)
   })
 })

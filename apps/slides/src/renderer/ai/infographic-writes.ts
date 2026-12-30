@@ -1,6 +1,5 @@
 /**
- * Writing slide infographics and checking AI-written chart values (decision
- * 0241, PPTX side). Every path that puts an infographic on a slide goes
+ * Writing slide infographics (decision 0241, PPTX side). Every path that puts an infographic on a slide goes
  * through here: the page writer of generate_deck and regenerate_slide,
  * write_slides, and insert_infographic. A request is verified against the
  * conversation's material, laid out (`./infographics`) and inserted with
@@ -9,21 +8,18 @@
  * text boxes, groups and charts reaches the deck.
  */
 import {
-  formatInfographicChartProblems,
   formatInfographicProblems,
   hasInfographicSampleNotice,
   INFOGRAPHIC_PHRASE_LANGS,
-  INFOGRAPHIC_PHRASES,
-  verifyInfographicChart,
   verifyInfographicRequest,
   WITHHELD_MARK,
-  type InfographicChartData,
   type InfographicPhraseLang,
   type InfographicSourceText,
 } from '@genoffice/pipelines/infographics'
 import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
 import type { ApplyTxnOp, ApplyTxnResult } from '../../shared/ipc'
-import type { ChartStartData, SampleNoticeGroup } from './infographic-evidence'
+import type { SampleNoticeGroup } from './infographic-evidence'
+import { CONFIRM_FIGURES } from './infographic-confirm'
 import { INFOGRAPHIC_ELEMENT_TYPE } from './infographic-guide'
 import {
   MIN_TEXT_PT,
@@ -49,8 +45,8 @@ export interface InfographicKit {
    * its later pages; absent, the deck as it is now.
    */
   sources(deck?: readonly RenderSlide[]): InfographicSourceText[]
-  /** a chart's data when the conversation started, by any of its ids; null when unknown */
-  chartStart(ids: readonly string[]): ChartStartData | null
+  /** ids of the charts that were example figures when the conversation started; edits keep it up to date */
+  sampleCharts(): Set<string>
   /** groups that showed an example-data notice when the conversation started */
   sampleGroups(): readonly SampleNoticeGroup[]
   /** accent colors and fonts the figures take: the chosen template's, else the deck's */
@@ -58,8 +54,6 @@ export interface InfographicKit {
   /** the screen language, for figure phrases when the deck's language cannot be told */
   uiLang(): string
   measureText?: MeasureSlideText
-  /** a start-of-conversation chart came back from an edit under a new id */
-  chartMoved?(from: readonly string[], to: string): void
   /** asks the person whether example figures may go in; false when declined or closed */
   confirmSamples?(count: number, signal?: AbortSignal): Promise<boolean>
 }
@@ -253,10 +247,10 @@ export function splitSources(sources: readonly InfographicSourceText[]): Infogra
 const NOT_FOUND_PROBE = 'not found in any material'
 
 const CHECK_ADVICE =
-  "Quote each row's evidence word for word from the material of this conversation (the user's messages and answers, attachments, read_url and web_search results, and text that was already in this deck when the conversation started), with the label, value, unit and period as that passage states them. When a value is missing or conflicts, ask the user for just those items with ask_questions instead of drawing it."
+  "Quote each row's evidence word for word from the material of this conversation (the user's messages and answers, attachments, read_url and web_search results, and text that was already in this deck when the conversation started), with the label, value, unit and period as that passage states them; from a table, quote its whole line and name the value's column in the title, text or period."
 
 const NOT_FOUND_ADVICE =
-  'Deck text counts only when it was already there when this conversation started; text written or changed during this conversation, anything a model wrote (replies, briefs, plans, context) and the numbers of charts in the deck are not evidence. Do not quote the same passage again: ask the user for the values with ask_questions.'
+  'Text you wrote or changed in the deck during this conversation, anything a model wrote (replies, briefs, plans, context) and the numbers of charts in the deck are not evidence. Do not quote the same passage again.'
 
 export interface PlacementInput {
   request: unknown
@@ -287,7 +281,7 @@ export async function prepareInfographic(
     const notFound = verified.problems.some((p) => p.reason.includes(NOT_FOUND_PROBE))
     return {
       ok: false,
-      reason: `${formatInfographicProblems(verified.problems)}\n${CHECK_ADVICE}${notFound ? `\n${NOT_FOUND_ADVICE}` : ''}`,
+      reason: `${formatInfographicProblems(verified.problems)}\n${CHECK_ADVICE}${notFound ? `\n${NOT_FOUND_ADVICE}` : ''}\n${CONFIRM_FIGURES}`,
     }
   }
   const { request } = verified
@@ -696,82 +690,6 @@ export async function removeLandedPage(
   return true
 }
 
-// ── Chart cells ───────────────────────────────────────────────────────
-
-/** The unit an AI-layer `unit` field gives; '' when it gives none. */
-export function chartUnitOf(raw: unknown): string {
-  return typeof raw === 'string' ? raw.trim() : ''
-}
-
-/** The unit a value-axis title names in its last parentheses ("Revenue (억원)" → "억원"); '' when none. */
-export function axisTitleUnit(title: unknown): string {
-  if (typeof title !== 'string') return ''
-  const m = /[(（]\s*([^()（）]{1,12}?)\s*[)）]\s*$/.exec(title.trim())
-  return m?.[1] ?? ''
-}
-
-const CHART_ADVICE =
-  'Nothing was changed. Give each series evidence: one quote per value, copied word for word from the material of this conversation (the user\'s messages and answers, attachments, read_url and web_search results, text already in the deck when the conversation started), holding the category and the value, and the series name when the chart has two or more series. Numbers of other charts in the deck are not evidence. When a quote writes a unit right after the number ("120억원"), pass that unit as written in unit (edit_chart: unit; apply_ops addChart: unit, or series[i].unit when the series differ). When a value is missing, ask the user with ask_questions.'
-
-/** Null when every cell is backed; else the problems and what to do, for the model. */
-export function chartCellProblems(
-  data: InfographicChartData,
-  sources: readonly InfographicSourceText[],
-  start?: ChartStartData | null,
-): string | null {
-  const own = start && !start.sample ? start : undefined
-  const r = verifyInfographicChart(data, splitSources(sources), own)
-  if (r.ok) return null
-  return `${formatInfographicChartProblems(r.problems, data)}\n${CHART_ADVICE}`
-}
-
-/** Series of a tool input with numbers and quotes as the check reads them. */
-export function chartSeriesOf(raw: unknown): Array<{
-  name: string
-  values: Array<number | null>
-  evidence?: string[]
-  unit?: string
-}> {
-  if (!Array.isArray(raw)) return []
-  return raw.map((s) => {
-    const r = (s ?? {}) as { name?: unknown; values?: unknown; evidence?: unknown; unit?: unknown }
-    const values = Array.isArray(r.values)
-      ? r.values.map((v) => (v === null ? null : typeof v === 'number' ? v : Number(v)))
-      : []
-    return {
-      name: String(r.name ?? ''),
-      values,
-      ...(Array.isArray(r.evidence) ? { evidence: r.evidence.map((e) => String(e ?? '')) } : {}),
-      ...(typeof r.unit === 'string' && r.unit.trim() ? { unit: r.unit.trim() } : {}),
-    }
-  })
-}
-
-/** The data after swapping rows and columns. */
-export function transposeChart(data: {
-  categories: readonly string[]
-  series: ReadonlyArray<{
-    name: string
-    values: ReadonlyArray<number | null>
-    evidence?: readonly string[]
-  }>
-}): {
-  categories: string[]
-  series: Array<{ name: string; values: Array<number | null>; evidence?: string[] }>
-} {
-  return {
-    categories: data.series.map((s) => s.name),
-    series: data.categories.map((name, j) => {
-      const evidence = data.series.map((s) => s.evidence?.[j] ?? '')
-      return {
-        name,
-        values: data.series.map((s) => s.values[j] ?? null),
-        ...(evidence.some(Boolean) ? { evidence } : {}),
-      }
-    }),
-  }
-}
-
 // ── Example-data notices that were there when the conversation started ──
 
 interface ProtectedGroup {
@@ -873,8 +791,9 @@ export function noticeOpProblem(
     if (name === 'ungroupElement' || name === 'setText') return NOTICE_PROBLEM
   }
   if (name === 'setChart') {
-    const patch = (op.patch ?? {}) as { title?: unknown }
-    if (patch.title !== undefined && !hasInfographicSampleNotice(String(patch.title ?? '')))
+    // new data makes it another chart; the notice was about the old figures
+    const patch = (op.patch ?? {}) as { title?: unknown; series?: unknown }
+    if (patch.series === undefined && noticeChartTitleProblem(patch.title))
       if (chartIdsAt(slideIndex, el, slides).some((ids) => sampleChart(ids))) return NOTICE_PROBLEM
   }
   return null
@@ -909,22 +828,9 @@ export function noticeScriptProblem(
   return null
 }
 
-/**
- * A chart title carrying the example-data notice in the deck's language, the
- * way an infographic chart carries it, so the chart stays marked as examples
- * in the saved deck and in a later conversation.
- */
-export function withSampleNotice(title: string, uiLang: string, deckText = ''): string {
-  if (hasInfographicSampleNotice(title)) return title
-  const notice = INFOGRAPHIC_PHRASES[deckLanguage(`${deckText} ${title}`, uiLang)].sample
-  return title.trim() ? `${title.trim()} (${notice})` : notice
-}
-
-/** Whether a chart title edit drops the notice of a chart that was an example when the conversation started. */
-export function noticeChartTitleProblem(
-  title: unknown,
-  start: ChartStartData | null,
-): string | null {
-  if (title === undefined || !start?.sample) return null
-  return hasInfographicSampleNotice(String(title ?? '')) ? null : NOTICE_PROBLEM
+/** Why a new title of a chart that was an example when the conversation started may not go in; null when it may. */
+export function noticeChartTitleProblem(title: unknown): string | null {
+  return title === undefined || title === null || hasInfographicSampleNotice(String(title))
+    ? null
+    : NOTICE_PROBLEM
 }

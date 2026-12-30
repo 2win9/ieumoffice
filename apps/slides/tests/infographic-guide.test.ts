@@ -97,23 +97,11 @@ describe('insert_infographic', () => {
   })
 })
 
-describe('chart evidence', () => {
-  it('edit_chart series take evidence parallel to values; old inputs stay valid', () => {
-    const schema = toolOf('edit_chart').inputSchema as Schema
-    expect(schema.required).toEqual(['slideIndex', 'sourceId'])
-    const series = schema.properties!.series!.items!
-    expect(series.required).toEqual(['name', 'values'])
-    expect(series.properties!.evidence!.type).toBe('array')
-    expect(series.properties!.evidence!.items!.type).toBe('string')
-    expect(String(series.properties!.evidence!.description)).toContain('Parallel to values')
-    expect(String(schema.properties!.dataSource!.description)).toContain('confirm')
-  })
-
-  it('apply_ops documents addChart evidence', () => {
-    const text = toolOf('apply_ops').description
-    expect(text).toContain('evidence: string[] parallel to values')
-    expect(text).toContain('series name when the chart has two or more series')
-    expect(text).toContain('confirm')
+describe('charts of the other tools', () => {
+  it('are described without quotes: only an infographic is checked against the material', () => {
+    expect(JSON.stringify(toolOf('edit_chart'))).not.toContain('evidence')
+    expect(toolOf('apply_ops').description).not.toContain('evidence')
+    expect(INFOGRAPHIC_CHAT_RULES).toContain('take their figures with dataSource as always')
   })
 })
 
@@ -138,8 +126,7 @@ describe('chat instructions', () => {
       'read_url and web_search results',
       'the text already in this deck',
       'Text written by a model is never evidence',
-      'only for that same chart',
-      'series name too when the chart has two or more series',
+      'call ask_questions with one required longText TextField',
       'Never build a chart, plot, gauge or progress ring out of shapes',
       '"sample": true',
       'confirm',
@@ -148,9 +135,11 @@ describe('chat instructions', () => {
   })
 
   it('say when a diagram is SmartArt and when it is an infographic', () => {
-    expect(INFOGRAPHIC_CHAT_RULES).toContain('only when the user says SmartArt')
+    expect(INFOGRAPHIC_CHAT_RULES).toContain('when the user says SmartArt')
     expect(INFOGRAPHIC_CHAT_RULES).toContain('is changed with the SmartArt ops')
-    expect(INFOGRAPHIC_CHAT_RULES).toContain('never turn to SmartArt')
+    expect(INFOGRAPHIC_CHAT_RULES).toContain(
+      'does not go in through a chart, a table, SmartArt or shapes',
+    )
   })
 
   it('tell the chat-only connection about the page spec element', () => {
@@ -176,7 +165,7 @@ describe('page writer fragment', () => {
       for (const kind of INFOGRAPHIC_CHART_KINDS) expect(text).toContain(kind)
       expect(text).toContain('native PowerPoint chart')
       expect(text).toContain('14pt')
-      expect(text).toContain('replaces the "Data visuals" rule')
+      expect(text).toContain('never compose the same figure from shapes')
     }
   })
 

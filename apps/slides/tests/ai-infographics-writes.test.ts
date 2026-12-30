@@ -1,17 +1,20 @@
 /**
- * Slide infographics and AI chart values end to end through the slides
+ * Slide infographics end to end through the slides
  * skill (decision 0241, PPTX side): what counts as evidence, inserting and
  * replacing with compensation, the page writer's one rewrite, the example
- * figure card, the chart cell check and the start-of-conversation notice.
+ * figure card, charts left to the other tools and the start-of-conversation notice.
  * The deck is a small fake of the op executor; no model or program runs.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentMessage } from '@genoffice/agent-core'
 import {
-  hasInfographicSampleNotice,
-  INFOGRAPHIC_PHRASES,
-  WITHHELD_MARK,
-} from '@genoffice/pipelines/infographics'
+  QUESTION_CARD_CATALOG_ID,
+  submitAction,
+  validateQuestionSurface,
+  type AgentMessage,
+} from '@genoffice/agent-core'
+import { xlsxToText } from '@genoffice/file-parse'
+import { INFOGRAPHIC_PHRASES, WITHHELD_MARK } from '@genoffice/pipelines/infographics'
+import { chartWorkbookXlsx } from '@genoffice/pptx-engine'
 import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
 import type { AgentToolCall, ApplyTxnOp, ApplyTxnResult } from '../src/shared/ipc'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
@@ -177,6 +180,8 @@ function applyOp(deck: FakeDeck, raw: Record<string, unknown>): string[] {
       slide.nodes.push({ ...groupNode(id, children), durableId: `e_${id}` } as RenderNode)
       return [id]
     }
+    case 'setChart':
+      return []
     case 'renameElement':
       deck.names.set(target.el!, String(raw.name))
       return []
@@ -238,13 +243,7 @@ function kitFor(deck: FakeDeck, conv: Conversation): InfographicKit {
       ...deckInfographicSources(conv.start, now ?? deck.slides),
       ...conversationInfographicSources(conv.userTexts, conv.messages, 'en'),
     ],
-    chartStart: (ids) => {
-      for (const id of ids) {
-        const hit = conv.start?.charts.get(id)
-        if (hit) return hit
-      }
-      return null
-    },
+    sampleCharts: () => conv.start?.sampleCharts ?? new Set(),
     sampleGroups: () => conv.start?.sampleGroups ?? [],
     look: async () => ({ palette: ['#2563EB', '#F59E0B'], titleFont: 'Arial', bodyFont: 'Arial' }),
     uiLang: () => 'en',
@@ -1067,234 +1066,200 @@ const addChart = (series: unknown[], extra: Record<string, unknown> = {}) => ({
   ],
 })
 
-describe('chart units', () => {
-  const unitChart = (
-    extra: Record<string, unknown> = {},
-    series: Record<string, unknown> = {},
-  ) => ({
-    ops: [
-      {
-        op: 'addChart',
-        target: { slide: 0 },
-        kind: 'bar',
-        categories: ['2023년'],
-        series: [{ name: '매출', values: [120], evidence: ['2023년 매출 120억원'], ...series }],
-        offset: { x: 0, y: 0, cx: 1, cy: 1 },
-        dataSource: 'user',
-        ...extra,
-      },
-    ],
-  })
-
-  it('addChart reads the unit its quotes write from the op or a series, and strips it', async () => {
-    const { call } = await setup()
-    conv.userTexts.push('2023년 매출 120억원')
-    const without = await call('apply_ops', unitChart())
-    expect(without.isError).toBe(true)
-    expect(without.output).toContain('unit')
-    const op = await call('apply_ops', unitChart({ unit: '억원' }))
-    expect(op.isError).toBeFalsy()
-    const series = await call('apply_ops', unitChart({}, { unit: '억원' }))
-    expect(series.isError).toBeFalsy()
-    const axis = await call('apply_ops', unitChart({ valAxisTitle: '매출 (억원)' }))
-    expect(axis.isError).toBeFalsy()
-    const sent = JSON.stringify(deck.sent)
-    expect(sent).not.toContain('"unit"')
-    expect(sent).not.toContain('evidence')
-  })
-
-  it('edit_chart takes one unit for all its series', async () => {
-    const slide = slideOf([...richSlide().nodes, chartNode('c1')])
-    const { call } = await setup([slide])
-    conv.userTexts.push('2023년 매출 120억원')
-    const editChart = vi.fn(async () => ({ slide: deck.slides[0], sourceId: 'c1' }))
-    ;(window as any).slidesApi.editChart = editChart
-    const input = {
-      slideIndex: 0,
-      sourceId: 'c1',
-      categories: ['2023년'],
-      series: [{ name: '매출', values: [120], evidence: ['2023년 매출 120억원'] }],
-      dataSource: 'user',
-    }
-    expect((await call('edit_chart', input)).isError).toBe(true)
-    expect((await call('edit_chart', { ...input, unit: '억원' })).isError).toBeFalsy()
-    expect(JSON.stringify(editChart.mock.calls)).not.toContain('"unit"')
-  })
-})
-
-describe('apply_ops addChart', () => {
-  it('needs a quote per value, and strips the quotes before the executor', async () => {
-    const { call } = await setup()
-    const missing = await call('apply_ops', addChart([{ name: 'Stores', values: [40, 25] }]))
-    expect(missing.isError).toBe(true)
-    expect(missing.output).toContain('evidence is empty')
-    expect(deck.sent).toHaveLength(0)
-    const ok = await call(
-      'apply_ops',
-      addChart([{ name: 'Stores', values: [40, 25], evidence: ['Seoul had 40', 'Busan had 25'] }]),
-    )
-    expect(ok.isError).toBeFalsy()
-    expect(JSON.stringify(deck.sent)).not.toContain('evidence')
-    expect(JSON.stringify(deck.sent)).not.toContain('dataSource')
-  })
-
-  it('with two series, each quote must name its series too', async () => {
-    const { call } = await setup()
-    const r = await call(
-      'apply_ops',
-      addChart([
-        { name: '2024', values: [40, 25], evidence: ['Seoul had 40', 'Busan had 25'] },
-        { name: '2023', values: [40, 25], evidence: ['Seoul had 40', 'Busan had 25'] },
-      ]),
-    )
-    expect(r.isError).toBe(true)
-    expect(r.output).toContain('series name')
-  })
-
-  it('asks once for example charts; declined, nothing is applied', async () => {
-    const { call } = await setup()
-    conv.confirm.mockResolvedValueOnce(false)
-    const r = await call(
-      'apply_ops',
-      addChart([{ name: 'S', values: [1, 2] }], { dataSource: 'sample' }),
-    )
-    expect(r.isError).toBe(true)
-    expect(deck.sent).toHaveLength(0)
-    expect(conv.confirm).toHaveBeenCalledOnce()
-  })
-
-  it('marks an allowed example chart in its title', async () => {
-    const { call } = await setup()
-    conv.confirm.mockResolvedValueOnce(true)
-    const r = await call(
-      'apply_ops',
-      addChart([{ name: 'S', values: [1, 2] }], { dataSource: 'sample', title: 'Visitors' }),
-    )
-    expect(r.isError).toBeFalsy()
-    const chart = deck.sent.flat().find((op) => (op as { op: string }).op === 'addChart') as {
-      title: string
-    }
-    expect(hasInfographicSampleNotice(chart.title)).toBe(true)
-    expect(chart.title.startsWith('Visitors (')).toBe(true)
-  })
-
-  it('does not let setChart change data around the check', async () => {
-    const { call } = await setup()
-    const r = await call('apply_ops', {
-      ops: [
-        {
-          op: 'setChart',
-          target: { slide: 0, el: 'c1' },
-          patch: { series: [{ name: 'S', values: [9] }] },
-        },
-      ],
-    })
-    expect(r.isError).toBe(true)
-    expect(r.output).toContain('edit_chart')
-  })
-})
-
-describe('edit_chart', () => {
-  const startChart = {
-    title: 'Stores',
-    categories: ['Seoul', 'Busan'],
-    series: [{ name: 'Stores', values: [40, 25] }],
-  }
-
+describe('charts through apply_ops and edit_chart', () => {
   async function chartSetup(title = 'Stores') {
-    const slide = slideOf([...richSlide().nodes, chartNode('c1'), chartNode('c2')])
-    const env = await setup([slide])
-    conv.start = await captureDeckStart(deck.slides, async (_i, id) =>
-      id === 'c1'
-        ? { ...startChart, title }
-        : { title: 'Other', categories: ['Daegu'], series: [{ name: 'Stores', values: [18] }] },
-    )
-    ;(window as any).slidesApi.editChart = vi.fn(async () => ({
+    const env = await setup([slideOf([...richSlide().nodes, chartNode('c1')])])
+    conv.start = await captureDeckStart(deck.slides, async () => ({ title }))
+    const editChart = vi.fn(async (_op: { title?: string }) => ({
       slide: deck.slides[0],
       sourceId: 'c1',
     }))
-    ;(window as any).slidesApi.getChartData = vi.fn(async () => startChart)
-    return env
+    ;(window as any).slidesApi.editChart = editChart
+    return { ...env, editChart }
   }
 
-  it('keeps values the chart already held without quotes, also with rows and columns swapped', async () => {
-    const { call } = await chartSetup()
-    const same = await call('edit_chart', {
-      slideIndex: 0,
-      sourceId: 'c1',
-      kind: 'line',
-      series: [{ name: 'Stores', values: [40, 25] }],
-      dataSource: 'document',
+  it('take their figures with dataSource alone: no quotes, no card', async () => {
+    const { call, editChart } = await chartSetup()
+    const two = [
+      { name: 'Sales', values: [120, 80] },
+      { name: 'Costs', values: [130, 90] },
+    ]
+    for (const dataSource of ['user', 'document', 'sample'])
+      expect((await call('apply_ops', addChart(two, { dataSource }))).isError).toBeFalsy()
+    const data = { slideIndex: 0, sourceId: 'c1', categories: ['Seoul', 'Daegu'], series: two }
+    expect((await call('edit_chart', { ...data, dataSource: 'user' })).isError).toBeFalsy()
+    expect((await call('edit_chart', { ...data, dataSource: 'sample' })).isError).toBeFalsy()
+    expect(editChart).toHaveBeenCalledTimes(2)
+    const patch = { series: two, categories: ['Seoul', 'Daegu'] }
+    const set = await call('apply_ops', {
+      ops: [{ op: 'setChart', target: { slide: 0, el: 'c1' }, patch }],
     })
-    expect(same.isError).toBeFalsy()
-    const swapped = await call('edit_chart', {
-      slideIndex: 0,
-      sourceId: 'c1',
-      categories: ['Stores'],
-      series: [
-        { name: 'Seoul', values: [40] },
-        { name: 'Busan', values: [25] },
-      ],
-      dataSource: 'document',
-    })
-    expect(swapped.isError).toBeFalsy()
+    expect(set.isError).toBeFalsy()
+    expect(conv.confirm).not.toHaveBeenCalled()
+    // and still need it
+    const none = await call('edit_chart', data)
+    expect(none.isError).toBe(true)
   })
 
-  it('does not take another chart’s values as evidence', async () => {
-    const { call } = await chartSetup()
-    const r = await call('edit_chart', {
-      slideIndex: 0,
-      sourceId: 'c1',
-      categories: ['Seoul', 'Daegu'],
-      series: [{ name: 'Stores', values: [40, 18] }],
-      dataSource: 'document',
+  it('keep the example-data notice of an infographic chart until real figures replace it', async () => {
+    const { call, editChart } = await chartSetup(`Stores (${INFOGRAPHIC_PHRASES.en.sample})`)
+    const chart = { slideIndex: 0, sourceId: 'c1', title: 'Stores' }
+    expect((await call('edit_chart', chart)).isError).toBe(true)
+    expect(editChart).not.toHaveBeenCalled()
+    const real = await call('edit_chart', {
+      ...chart,
+      series: [{ name: 'Stores', values: [41, 26] }],
+      dataSource: 'user',
+    })
+    expect(real.isError).toBeFalsy()
+    expect((await call('edit_chart', { ...chart, title: 'Stores 2024' })).isError).toBeFalsy()
+  })
+})
+
+describe('figures from a table, a picture and a table typed meanwhile', () => {
+  const costs = (seoul: string, busan: string) => ({
+    kind: 'bar',
+    title: '지역별 비용',
+    sample: false,
+    rows: [
+      { label: '서울', text: '', value: 130, unit: '', period: '', evidence: seoul },
+      { label: '부산', text: '', value: 90, unit: '', period: '', evidence: busan },
+    ],
+  })
+
+  it('draws any column of an attached workbook, read the way the app reads it', async () => {
+    const { call } = await setup()
+    const text = await xlsxToText(
+      Buffer.from(
+        chartWorkbookXlsx({
+          categories: ['서울', '부산'],
+          series: [
+            { name: '매출', values: [120, 80] },
+            { name: '비용', values: [130, 90] },
+          ],
+        }),
+      ),
+    )
+    const line = (name: string) => text.split('\n').find((l) => l.includes(name))!
+    expect(line('서울')).toMatch(/서울 \| 120 \| 130/)
+    conv.messages.push(
+      {
+        role: 'assistant',
+        text: '',
+        toolCalls: [{ id: 'a1', name: 'read_attachment', input: {} }],
+      },
+      {
+        role: 'tool',
+        results: [
+          {
+            id: 'a1',
+            name: 'read_attachment',
+            output: `File 실적.xlsx, total characters ${text.length}, this chunk covers 0-${text.length} (end of file)\n---\n${text}`,
+          },
+        ],
+      },
+    )
+    const request = costs(line('서울'), line('부산'))
+    const r = await call('insert_infographic', { slideIndex: 0, box: BOX, request })
+    expect(r.output).toContain('Inserted the chart')
+    // the sales, passed off as costs
+    const wrong = { ...request, rows: request.rows.map((x, i) => ({ ...x, value: [131, 80][i]! })) }
+    expect(
+      (await call('insert_infographic', { slideIndex: 0, box: BOX, request: wrong })).isError,
+    ).toBe(true)
+  })
+
+  const TABLE = [
+    ['지역', '매출', '비용'],
+    ['서울', '120', '130'],
+    ['부산', '80', '90'],
+  ]
+  const tableNode = (rows: Array<Array<string | { redact: string }>> = TABLE) =>
+    ({
+      ...textNode('tb', []),
+      type: 'table',
+      cells: rows.flatMap((cells, r) =>
+        cells.map((cell, c) => ({
+          row: r,
+          col: c,
+          x: c * 100,
+          y: r * 40,
+          w: 100,
+          h: 40,
+          text: (
+            textNode('x', [
+              typeof cell === 'string' ? cell : [{ text: '비밀', redact: cell.redact }],
+            ]) as unknown as { text: unknown }
+          ).text,
+        })),
+      ),
+    }) as unknown as RenderNode
+
+  it('draws any column of a table of the deck, but nothing of a line with withheld content', async () => {
+    const { call } = await setup([slideOf([...richSlide().nodes, tableNode()])])
+    const input = { slideIndex: 0, box: BOX, request: costs('서울\t120\t130', '부산\t80\t90') }
+    expect((await call('insert_infographic', input)).output).toContain('Inserted the chart')
+    const hidden = await setup([
+      slideOf([
+        ...richSlide().nodes,
+        tableNode([TABLE[0]!, ['서울', { redact: 'x' }, '130'], TABLE[2]!]),
+      ]),
+    ])
+    const r = await hidden.call('insert_infographic', {
+      ...input,
+      request: costs('서울 130', '부산\t80\t90'),
     })
     expect(r.isError).toBe(true)
-    expect((window as any).slidesApi.editChart).not.toHaveBeenCalled()
   })
 
-  it('marks example values put into a chart in its title', async () => {
-    const { call } = await chartSetup()
-    conv.confirm.mockResolvedValueOnce(true)
-    const r = await call('edit_chart', {
+  it('goes on through one card when there is no text to compare with', async () => {
+    const { call } = await setup()
+    // typed by the person after the conversation started; a picture leaves no text either
+    deck.slides = [slideOf([...richSlide().nodes, tableNode()])]
+    const refused = await call('insert_infographic', {
       slideIndex: 0,
-      sourceId: 'c1',
-      series: [{ name: 'Stores', values: [7, 9] }],
-      dataSource: 'sample',
+      box: BOX,
+      request: costs('서울\t120\t130', '부산\t80\t90'),
     })
-    expect(r.isError).toBeFalsy()
-    const op = (window as any).slidesApi.editChart.mock.calls[0][0] as { title: string }
-    expect(op.title.startsWith('Stores (')).toBe(true)
-    expect(hasInfographicSampleNotice(op.title)).toBe(true)
-  })
+    expect(refused.isError).toBe(true)
+    expect(refused.output).toContain('call ask_questions with one required longText TextField')
 
-  it('checks a rename of the categories alone', async () => {
-    const { call } = await chartSetup()
-    const r = await call('edit_chart', {
+    const values = '서울 130\n부산 90'
+    const surface = {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 's',
+        catalogId: QUESTION_CARD_CATALOG_ID,
+        components: [
+          { id: 'root', component: 'Column', children: ['v'] },
+          {
+            id: 'v',
+            component: 'TextField',
+            variant: 'longText',
+            label: '비용 숫자가 맞나요?',
+            value: { '@path': '/v' },
+          },
+        ],
+        dataModel: { v: values },
+      },
+    }
+    const card = validateQuestionSurface(surface)
+    if (!card.ok) throw new Error(card.errors.join('; '))
+    const output = JSON.stringify(submitAction(card.view, { v: values }, [], 0))
+    conv.messages.push(
+      {
+        role: 'assistant',
+        text: '',
+        toolCalls: [{ id: 'q', name: 'ask_questions', input: surface }],
+      },
+      { role: 'tool', results: [{ id: 'q', name: 'ask_questions', output }] },
+    )
+    const ok = await call('insert_infographic', {
       slideIndex: 0,
-      sourceId: 'c1',
-      categories: ['Seoul', 'Incheon'],
+      box: BOX,
+      request: costs('서울 130', '부산 90'),
     })
-    expect(r.isError).toBe(true)
-    expect(r.output).toContain('pass series with evidence')
-    const style = await call('edit_chart', { slideIndex: 0, sourceId: 'c1', legendPos: 'b' })
-    expect(style.isError).toBeFalsy()
-  })
-
-  it('refuses a title that drops the example-data notice of a chart that had one', async () => {
-    const notice = INFOGRAPHIC_PHRASES.en.sample
-    const { call } = await chartSetup(`Stores (${notice})`)
-    const r = await call('edit_chart', { slideIndex: 0, sourceId: 'c1', title: 'Stores' })
-    expect(r.isError).toBe(true)
-    expect((window as any).slidesApi.editChart).not.toHaveBeenCalled()
-    // and its values back nothing, not even its own
-    const values = await call('edit_chart', {
-      slideIndex: 0,
-      sourceId: 'c1',
-      series: [{ name: 'Stores', values: [40, 25] }],
-      dataSource: 'document',
-    })
-    expect(values.isError).toBe(true)
+    expect(ok.output).toContain('Inserted the chart')
   })
 })
 

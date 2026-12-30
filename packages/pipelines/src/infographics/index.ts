@@ -1,5 +1,5 @@
 /**
- * Infographic kinds, request and chart checks, document alignment, the
+ * Infographic kinds, request checks, document alignment, the
  * in-figure phrases and figure math shared by the editors.
  *
  * This entry runs unchanged in a browser renderer: it imports only files of
@@ -29,22 +29,11 @@ export {
   type InfographicRow,
 } from './request'
 export {
-  quoteProblems,
   verifyInfographicRequest,
-  type EvidenceTerms,
   type InfographicSourceText,
   type InfographicVerification,
   type VerifyInfographicOptions,
 } from './verify'
-export {
-  formatInfographicChartProblems,
-  verifyInfographicChart,
-  type InfographicChartData,
-  type InfographicChartProblem,
-  type InfographicChartSeries,
-  type InfographicChartStart,
-  type InfographicChartVerification,
-} from './chart'
 export {
   alignEvidencePieces,
   alignSequences,
