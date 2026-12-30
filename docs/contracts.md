@@ -1112,6 +1112,20 @@ ZIP이고, 안에 든 것은 아래와 같다.
 - **한글 문서를 PDF로 바꾼다.** `ieumoffice convert <파일.hwp|.hwpx> --to pdf`(MCP `convert`)는 창 없는 앱(`--headless-export`)에서 한글 편집기의 PDF 내보내기를 그대로 돌린다. 파일 메뉴의 "PDF로 내보내기", 다른 이름으로 저장의 PDF와 같은 인쇄 작업이라 쪽 모양과 글자 층이 같다. 한글 문서가 받는 경로는 PDF 하나다. 파일은 디스크에 있는 그대로 읽는다. 앱이 그 파일의 저장하지 않은 변경을 복구 사본으로 갖고 있어도 묻지 않고, 쓰지 않고, 지우지 않는다. 열리지 않는 파일은 종료 코드 3(`the input document did not open`)이고 PDF를 쓰지 않는다. 암호가 걸린 문서는 답할 사람이 없어 시간 초과로 실패한다. `ieumoffice render <파일.hwp|.hwpx>`(MCP `render`)는 같은 PDF 내보내기 결과를 쪽마다 PNG로 바꾼다. 옵션과 출력 구조는 다른 형식의 `render`와 같고, `--el`은 pptx에서만 된다.
 - **한글 읽기의 메모.** `hwpToText`와 `parseFileToText`는 메모가 있으면 본문과 표 뒤에 `### Comments` 블록을 붙인다. 첫 줄은 `- 작성자 (p.N): 첫 줄`, 이어지는 줄은 두 칸 들여쓰며, 작성자가 없으면 `unknown`, 쪽을 모르면 `(p.N)`을 뺀다. 메모가 없으면 블록을 붙이지 않는다. 같은 읽기를 쓰는 터미널 명령어(`ieumoffice hwp read`, `info`)와 MCP(`read_hwp`, `hwp_read`)의 출력에도 이 블록이 붙는다. 메모를 읽지 못하면 블록 없이 본문만 돌려준다. 이미 색인된 파일의 메모는 그 파일이 바뀌어 다시 색인될 때 검색에 들어간다. `hwpMemosOf`는 저장 검증을 위해 메모를 구조로 돌려주며, 엔진이 모델에 담지 못한 원시 기록은 세지 않는다.
 
+## 웹 페이지의 문서 링크 (`ieumoffice://open`, 결정 0310)
+
+웹 페이지가 문서를 이음오피스에서 열게 하는 주소다.
+
+```html
+<a href="ieumoffice://open?url=https%3A%2F%2Fexample.com%2Fform.hwp">이음오피스로 열기</a>
+```
+
+- `url`은 문서의 https 주소를 `encodeURIComponent`로 바꾼 값이다. 되풀이해 20개까지 적는다. 하나라도 https가 아니거나 로그인 정보가 들어 있으면 링크 전체를 거절한다.
+- 받는 확장자: `hwp` `hwpx` `docx` `xlsx` `xls` `pptx` `odt` `ods` `pdf` `csv` `txt` `md`. 이름은 응답의 `Content-Disposition`에서, 없으면 주소의 마지막 부분에서 읽는다. 파일 하나에 50MB까지다.
+- 로그인 없이 받을 수 있는 주소여야 한다. 앱은 브라우저의 쿠키를 쓰지 않는다.
+- 사용자가 "열기"를 누르면 기본 저장 폴더에 저장한 뒤 연다. 받지 못한 것은 주소를 알려 주고 나머지는 연다.
+- 앱이 설치되지 않은 PC에서는 브라우저가 아무 일도 하지 않거나 오류를 보인다. 페이지에 보통 내려받기 링크도 함께 두는 편이 좋다.
+
 ## 설치본과 업데이트
 
 - 설치 파일 이름은 `IeumOffice-Setup-<버전>.exe`, 설치 식별자는 `io.github.pblsketch.ieumoffice`, 실행 파일은 `IeumOffice.exe`다.

@@ -215,6 +215,13 @@ import { createDocPicker } from './doc-picker/doc-picker-window'
 import { createConnectorPicker } from './connector-picker/picker-window'
 import { handleDroppedFiles, type DroppedFilesDeps } from './dropped-files'
 import { collectLaunchPaths } from './launch-paths'
+import {
+  createWebOpen,
+  isWebOpenLink,
+  listenForWebOpenLinks,
+  markFromWeb,
+  takeLaunchLink,
+} from './web-open'
 
 import {
   buildDocsMenu,
@@ -949,6 +956,9 @@ if (!app.isPackaged) {
   // the Store gives its package an id of its own
   app.setAppUserModelId(PRODUCT_APP_ID)
 }
+
+// before anything reads an option: a launch by a web page's link has none (web-open.ts)
+const launchLink = takeLaunchLink(process.argv)
 
 /**
  * `--headless-export <file> --to <format> --out <path> [--json]`: one document, no
@@ -12195,7 +12205,27 @@ app.on('open-file', (event, filePath) => {
   else openLaunchPaths([filePath])
 })
 
+// Document links from web pages (web-open.ts): an event on macOS, an argument elsewhere
+const webOpen = createWebOpen({
+  lang: () => currentLang(),
+  window: () => shellWindow,
+  reveal: revealShellWindow,
+  save: async (name, bytes) => {
+    const path = await writeInDefaultSaveFolder(name, bytes)
+    await markFromWeb(path)
+    return path
+  },
+  openPaths: openLaunchPaths,
+})
+listenForWebOpenLinks(webOpen)
+if (launchLink) webOpen.receive(launchLink)
+
 app.on('second-instance', (_event, argv, _cwd, additionalData) => {
+  const link = argv.find(isWebOpenLink)
+  if (link) {
+    webOpen.receive(link)
+    return
+  }
   const paths = collectLaunchPaths(argv, additionalData)
   revealShellWindow()
   if (launchListGate.blocking()) deferredLaunchPaths.push(...paths)
@@ -13349,8 +13379,10 @@ app.whenReady().then(async () => {
       const paths = deferredLaunchPaths
       deferredLaunchPaths = []
       if (paths.length > 0) openLaunchPaths(paths)
+      webOpen.start()
     },
   })
+  if (!launchListGate.blocking()) webOpen.start()
   // macOS and Linux announce a shutdown here (Windows through the window session-end)
   // (the typings omit the event; preventDefault asks the OS to wait for the copies)
   const onShutdown = (event?: { preventDefault?: () => void }): void => {
