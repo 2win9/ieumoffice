@@ -1090,6 +1090,10 @@ describe('charts through apply_ops and edit_chart', () => {
     expect((await call('edit_chart', { ...data, dataSource: 'user' })).isError).toBeFalsy()
     expect((await call('edit_chart', { ...data, dataSource: 'sample' })).isError).toBeFalsy()
     expect(editChart).toHaveBeenCalledTimes(2)
+    // an empty cell stays empty on its way to the chart
+    const gapped = [{ name: 'Sales', values: [41, null] }]
+    await call('edit_chart', { ...data, series: gapped, dataSource: 'user' })
+    expect(editChart).toHaveBeenLastCalledWith(expect.objectContaining({ series: gapped }))
     const patch = { series: two, categories: ['Seoul', 'Daegu'] }
     const set = await call('apply_ops', {
       ops: [{ op: 'setChart', target: { slide: 0, el: 'c1' }, patch }],

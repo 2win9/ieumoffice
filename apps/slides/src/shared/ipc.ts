@@ -2191,7 +2191,8 @@ export interface EditChartOp {
     | 'funnel'
   /** Replace data (rebuilds the chart part); undefined = unchanged */
   categories?: string[]
-  series?: Array<{ name: string; values: number[] }>
+  /** null = an empty cell */
+  series?: Array<{ name: string; values: Array<number | null> }>
   /** Color scheme name (see CHART_COLOR_SCHEMES); undefined = unchanged */
   colorScheme?: string
   title?: string
@@ -3032,7 +3033,7 @@ export interface SlidesApi {
     kind: string
     title: string
     categories: string[]
-    series: Array<{ name: string; values: number[] }>
+    series: Array<{ name: string; values: Array<number | null> }>
     seriesColors: Array<string | undefined>
     pointColors: Array<Array<string | undefined> | undefined>
     /** Rows of `series` that hold a bubble series' sizes */
