@@ -1356,7 +1356,7 @@ const FUNCTIONS: Record<string, Built> = {
   TRUNC: numeric((value, places = 0) => rounded(value, places, Math.floor), 1, 2),
   MOD: numeric((value, divisor) => modulo(value, divisor!), 2),
   QUOTIENT: addIn(
-    (value, by) => (by === 0 ? FormulaError.DIV : Math.trunc(digits15(value / by!))),
+    (value, by) => (by === 0 ? FormulaError.DIV : finite(Math.trunc(digits15(value / by!)))),
     2,
   ),
   CEILING: numeric((value, step) => (step === 0 ? 0 : toMultiple(value, step!, Math.ceil)), 2),
