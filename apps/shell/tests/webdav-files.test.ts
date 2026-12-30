@@ -23,6 +23,8 @@ class FakeServer {
   files = new Map<string, Remote>()
   puts: { path: string; text: string; create: boolean; expect?: Validator | undefined }[] = []
   failNext: DavError['kind'] | null = null
+  /** every upload fails with this until it is cleared */
+  failAll: DavError['kind'] | null = null
   private counter = 1
 
   put(path: string, text: string) {
@@ -62,6 +64,7 @@ class FakeServer {
         _mime: string,
         options: { expect?: Validator; create?: boolean } = {},
       ) => {
+        if (this.failAll) return { ok: false, kind: this.failAll }
         if (this.failNext) {
           const kind = this.failNext
           this.failNext = null
@@ -290,6 +293,52 @@ describe('WebDavFiles saves', () => {
     await vi.waitFor(() => expect(server.files.get('/a.md')!.bytes.toString()).toBe('v2'), {
       timeout: 5_000,
     })
+  })
+
+  it('asks "gone" when the server without strong tags says the file is not there', async () => {
+    server.put('/a.md', 'v1')
+    answer = 'copy'
+    const files = service()
+    await files.start()
+    await files.open('s1', '/a.md')
+    server.files.delete('/a.md')
+    // the look before the write answers not-found there, not a failed If-Match
+    server.failNext = 'not-found'
+    await save(files, opened[0]!, 'mine')
+    expect(questions).toEqual([{ kind: 'gone', name: 'a.md' }])
+    expect(server.files.get('/a.md (copy)')!.bytes.toString()).toBe('mine')
+  })
+
+  it('asks once about a read-only folder and keeps the change here when no copy fits either', async () => {
+    server.put('/a.md', 'v1')
+    answer = 'copy'
+    const files = service()
+    await files.start()
+    await files.open('s1', '/a.md')
+    server.failAll = 'forbidden'
+    await save(files, opened[0]!, 'mine')
+    expect(notices).toEqual([{ kind: 'copy-failed', name: 'a.md' }])
+    expect(files.snapshot()[0]!.detached).toBe(true)
+    // later passes and saves do not bring the question back
+    files.reconnected('s1')
+    await save(files, opened[0]!, 'mine 2')
+    expect(questions).toEqual([{ kind: 'read-only', name: 'a.md' }])
+    expect(readFileSync(opened[0]!, 'utf8')).toBe('mine 2')
+  })
+
+  it('says once that the password was refused, and sends the save after a new one', async () => {
+    server.put('/a.md', 'v1')
+    const files = service()
+    await files.start()
+    await files.open('s1', '/a.md')
+    server.failAll = 'not-connected'
+    await save(files, opened[0]!, 'v2')
+    await save(files, opened[0]!, 'v3')
+    expect(notices).toEqual([{ kind: 'sign-in', name: 'a.md', serverId: 's1' }])
+    server.failAll = null
+    files.reconnected('s1')
+    await files.settled()
+    expect(server.files.get('/a.md')!.bytes.toString()).toBe('v3')
   })
 
   it('waits quietly while the server has no sign-in', async () => {

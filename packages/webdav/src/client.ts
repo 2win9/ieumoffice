@@ -33,7 +33,8 @@ const MAX_LISTING_BYTES = 16 * 1024 * 1024
  * app's limit or the server's quota; changed: the file on the server is no
  * longer the one this copy came from; conflict: a folder on the way is
  * missing; locked: another client holds a lock; rate-limit: the server asked
- * to slow down; network: anything else.
+ * to slow down; certificate: the server's certificate is not one this PC
+ * trusts (a NAS that signed its own); network: anything else.
  */
 export type DavErrorKind =
   | 'not-connected'
@@ -44,6 +45,7 @@ export type DavErrorKind =
   | 'conflict'
   | 'locked'
   | 'rate-limit'
+  | 'certificate'
   | 'network'
 
 export interface DavError {
@@ -122,6 +124,11 @@ function kindOfStatus(status: number): DavErrorKind {
   if (status === 423) return 'locked'
   if (status === 429 || status === 503) return 'rate-limit'
   return 'network'
+}
+
+/** Chromium names every refused certificate `ERR_CERT_…` in the message of the failed fetch */
+function kindOfFailure(error: unknown): DavErrorKind {
+  return /ERR_CERT_/.test(error instanceof Error ? error.message : '') ? 'certificate' : 'network'
 }
 
 function safeDecode(text: string): string {
@@ -250,8 +257,8 @@ export class WebDavClient {
           redirect: 'manual',
           signal: timeout(ms, signal),
         })
-      } catch {
-        return { ok: false, kind: 'network' }
+      } catch (error) {
+        return { ok: false, kind: kindOfFailure(error) }
       }
       if (response.status === 401 && !signedIn && this.learn(response)) {
         signedIn = true
@@ -365,7 +372,15 @@ export class WebDavClient {
     maxBytes: number,
     signal?: AbortSignal,
   ): Promise<DavResult<{ bytes: Uint8Array; validator: Validator }>> {
-    const res = await this.send('GET', path, {}, signal, TRANSFER_TIMEOUT_MS)
+    // Uncompressed: servers mark the tag of a compressed answer ("x" becomes "x-gzip"), and that
+    // tag never matches the file again, so the person's own save would look like someone else's
+    const res = await this.send(
+      'GET',
+      path,
+      { headers: { 'Accept-Encoding': 'identity' } },
+      signal,
+      TRANSFER_TIMEOUT_MS,
+    )
     if (!(res instanceof Response)) return res
     const declared = Number(res.headers.get('Content-Length') ?? NaN)
     if (Number.isFinite(declared) && declared > maxBytes) {

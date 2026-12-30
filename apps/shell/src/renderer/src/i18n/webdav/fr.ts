@@ -25,6 +25,7 @@ export const fr = {
     '{count} copie(s) de fichier restent sur ce PC (modifications non envoyées ou fichiers encore ouverts), dans : {folder}. Elles ne seront plus jamais envoyées.',
   webdavNeedPassword:
     "Ce PC n'a pas pu conserver le mot de passe chiffré. Saisissez-le de nouveau.",
+  webdavPasswordRefused: 'Le serveur a refusé le mot de passe enregistré. Saisissez le nouveau.',
   webdavNotPersisted:
     "Ce PC ne peut pas conserver le mot de passe chiffré : vous le saisirez de nouveau après la fermeture de l'application.",
   webdavPrivacy:
@@ -48,6 +49,8 @@ export const fr = {
   webdavErrNotFound: "Ce dossier ou ce fichier n'est pas sur le serveur.",
   webdavErrForbidden: "Ce compte n'est pas autorisé à faire cela.",
   webdavErrNetwork: "Impossible de joindre le serveur. Vérifiez l'adresse et votre réseau.",
+  webdavErrCertificate:
+    'Ce PC ne fait pas confiance au certificat du serveur et ne s’est pas connecté. Si votre NAS a signé lui-même son certificat, utilisez un certificat reconnu ou enregistrez-le sur ce PC.',
   webdavErrLimit: "Vous pouvez connecter jusqu'à 10 serveurs.",
   webdavErrTooLarge: 'Le fichier est trop volumineux pour être ouvert.',
   webdavErrRateLimit: 'Le serveur demande de réessayer plus tard.',

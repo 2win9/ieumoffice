@@ -17,6 +17,9 @@ const zh = {
   noticeCopy: '你的更改已作为“{copyName}”保存到 WebDAV 服务器。',
   noticeUploadFailed:
     '“{name}”未能上传到 WebDAV 服务器。更改已保存在这台电脑上，应用会再次尝试上传。',
+  noticeCopyFailed: '无法将“{name}”的副本保存到 WebDAV 服务器。你的更改只保存在这台电脑上。',
+  noticeSignIn:
+    '服务器拒绝了登录，“{name}”未能上传。更改已保存在这台电脑上，在设置 → 集成中重新输入密码后会再次上传。',
   ok: '确定',
 }
 
@@ -37,6 +40,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Your changes were saved to the WebDAV server as “{copyName}”.',
     noticeUploadFailed:
       '“{name}” could not be uploaded to the WebDAV server. Your changes are saved on this PC, and the app will try again.',
+    noticeCopyFailed:
+      'A copy of “{name}” could not be saved to the WebDAV server. Your changes are on this PC only.',
+    noticeSignIn:
+      'The server refused the sign-in, so “{name}” was not uploaded. Your changes are saved on this PC and will go up once you enter the password again in Settings → Integrations.',
     ok: 'OK',
   } satisfies Keys,
   ja: {
@@ -52,6 +59,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: '変更を WebDAV サーバーに「{copyName}」として保存しました。',
     noticeUploadFailed:
       '「{name}」を WebDAV サーバーにアップロードできませんでした。変更はこの PC に保存されており、アプリが再度アップロードを試みます。',
+    noticeCopyFailed:
+      '「{name}」のコピーを WebDAV サーバーに保存できませんでした。変更はこの PC にだけあります。',
+    noticeSignIn:
+      'サーバーがサインインを拒否したため、「{name}」をアップロードできませんでした。変更はこの PC に保存されています。設定 → 連携でパスワードを入力し直すとアップロードします。',
     ok: 'OK',
   } satisfies Keys,
   ko: {
@@ -67,6 +78,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: '고친 내용을 WebDAV 서버에 “{copyName}”(으)로 저장했습니다.',
     noticeUploadFailed:
       '“{name}”을(를) WebDAV 서버에 올리지 못했습니다. 고친 내용은 이 PC에 저장돼 있고, 앱이 다시 올려 봅니다.',
+    noticeCopyFailed:
+      '“{name}”의 사본을 WebDAV 서버에 저장하지 못했습니다. 고친 내용은 이 PC에만 있습니다.',
+    noticeSignIn:
+      '서버가 로그인을 거절해 “{name}”을(를) 올리지 못했습니다. 고친 내용은 이 PC에 저장돼 있고, 설정 → 연동에서 비밀번호를 다시 입력하면 올립니다.',
     ok: '확인',
   } satisfies Keys,
   fr: {
@@ -82,6 +97,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Vos modifications ont été enregistrées sur le serveur WebDAV sous « {copyName} ».',
     noticeUploadFailed:
       "« {name} » n'a pas pu être envoyé au serveur WebDAV. Vos modifications sont enregistrées sur ce PC, et l'application réessaiera.",
+    noticeCopyFailed:
+      'Impossible d’enregistrer une copie de « {name} » sur le serveur WebDAV. Vos modifications sont uniquement sur ce PC.',
+    noticeSignIn:
+      'Le serveur a refusé la connexion : « {name} » n’a pas été envoyé. Vos modifications sont enregistrées sur ce PC et partiront dès que vous aurez ressaisi le mot de passe dans Paramètres → Intégrations.',
     ok: 'OK',
   } satisfies Keys,
   de: {
@@ -97,6 +116,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Ihre Änderungen wurden als „{copyName}“ auf dem WebDAV-Server gespeichert.',
     noticeUploadFailed:
       '„{name}“ konnte nicht auf den WebDAV-Server hochgeladen werden. Ihre Änderungen sind auf diesem PC gespeichert, die App versucht es erneut.',
+    noticeCopyFailed:
+      'Eine Kopie von „{name}“ konnte nicht auf dem WebDAV-Server gespeichert werden. Ihre Änderungen sind nur auf diesem PC.',
+    noticeSignIn:
+      'Der Server hat die Anmeldung abgelehnt, „{name}“ wurde nicht hochgeladen. Ihre Änderungen sind auf diesem PC gespeichert und werden hochgeladen, sobald Sie das Passwort unter Einstellungen → Integrationen neu eingeben.',
     ok: 'OK',
   } satisfies Keys,
   es: {
@@ -112,6 +135,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Tus cambios se guardaron en el servidor WebDAV como «{copyName}».',
     noticeUploadFailed:
       'No se pudo subir «{name}» al servidor WebDAV. Tus cambios están guardados en este PC y la aplicación lo intentará de nuevo.',
+    noticeCopyFailed:
+      'No se pudo guardar una copia de «{name}» en el servidor WebDAV. Tus cambios están solo en este PC.',
+    noticeSignIn:
+      'El servidor rechazó el inicio de sesión y «{name}» no se subió. Tus cambios están guardados en este PC y se subirán cuando vuelvas a introducir la contraseña en Ajustes → Integraciones.',
     ok: 'Aceptar',
   } satisfies Keys,
   th: {
@@ -128,6 +155,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'บันทึกการเปลี่ยนแปลงของคุณไปยังเซิร์ฟเวอร์ WebDAV เป็น “{copyName}” แล้ว',
     noticeUploadFailed:
       'อัปโหลด “{name}” ไปยังเซิร์ฟเวอร์ WebDAV ไม่สำเร็จ การเปลี่ยนแปลงบันทึกไว้ในพีซีเครื่องนี้แล้ว และแอปจะลองอัปโหลดอีกครั้ง',
+    noticeCopyFailed:
+      'บันทึกสำเนาของ “{name}” ไปยังเซิร์ฟเวอร์ WebDAV ไม่ได้ การแก้ไขของคุณอยู่ในพีซีเครื่องนี้เท่านั้น',
+    noticeSignIn:
+      'เซิร์ฟเวอร์ปฏิเสธการลงชื่อเข้าใช้ จึงไม่ได้อัปโหลด “{name}” การแก้ไขของคุณบันทึกอยู่ในพีซีเครื่องนี้ และจะอัปโหลดเมื่อคุณกรอกรหัสผ่านอีกครั้งที่ การตั้งค่า → การเชื่อมต่อ',
     ok: 'ตกลง',
   } satisfies Keys,
   id: {
@@ -143,6 +174,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Perubahan Anda disimpan ke server WebDAV sebagai “{copyName}”.',
     noticeUploadFailed:
       '“{name}” tidak dapat diunggah ke server WebDAV. Perubahan Anda tersimpan di PC ini, dan aplikasi akan mencoba lagi.',
+    noticeCopyFailed:
+      'Salinan “{name}” tidak dapat disimpan ke server WebDAV. Perubahan Anda hanya ada di PC ini.',
+    noticeSignIn:
+      'Server menolak login, jadi “{name}” tidak diunggah. Perubahan Anda tersimpan di PC ini dan akan diunggah setelah Anda memasukkan lagi kata sandi di Pengaturan → Integrasi.',
     ok: 'OK',
   } satisfies Keys,
   ru: {
@@ -158,6 +193,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Ваши изменения сохранены на сервере WebDAV как «{copyName}».',
     noticeUploadFailed:
       'Не удалось загрузить «{name}» на сервер WebDAV. Изменения сохранены на этом ПК, приложение попробует ещё раз.',
+    noticeCopyFailed:
+      'Не удалось сохранить копию «{name}» на сервере WebDAV. Ваши изменения есть только на этом ПК.',
+    noticeSignIn:
+      'Сервер отклонил вход, поэтому «{name}» не загружен. Изменения сохранены на этом ПК и будут загружены, когда вы снова введёте пароль в Настройки → Интеграции.',
     ok: 'ОК',
   } satisfies Keys,
   ar: {
@@ -173,6 +212,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'تم حفظ تغييراتك على خادم WebDAV باسم «{copyName}».',
     noticeUploadFailed:
       'تعذّر رفع «{name}» إلى خادم WebDAV. تغييراتك محفوظة على هذا الكمبيوتر وسيعيد التطبيق المحاولة.',
+    noticeCopyFailed:
+      'تعذّر حفظ نسخة من «{name}» على خادم WebDAV. تغييراتك موجودة على هذا الكمبيوتر فقط.',
+    noticeSignIn:
+      'رفض الخادم تسجيل الدخول، فلم يُرفع «{name}». تغييراتك محفوظة على هذا الكمبيوتر، وستُرفع بعد إدخال كلمة المرور مجددًا في الإعدادات ← التكاملات.',
     ok: 'موافق',
   } satisfies Keys,
   pt: {
@@ -188,6 +231,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Suas alterações foram salvas no servidor WebDAV como “{copyName}”.',
     noticeUploadFailed:
       'Não foi possível enviar “{name}” ao servidor WebDAV. Suas alterações estão salvas neste PC e o aplicativo tentará novamente.',
+    noticeCopyFailed:
+      'Não foi possível salvar uma cópia de “{name}” no servidor WebDAV. Suas alterações estão somente neste PC.',
+    noticeSignIn:
+      'O servidor recusou o login e “{name}” não foi enviado. Suas alterações estão salvas neste PC e serão enviadas quando você digitar a senha de novo em Configurações → Integrações.',
     ok: 'OK',
   } satisfies Keys,
   it: {
@@ -203,6 +250,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Le tue modifiche sono state salvate sul server WebDAV come «{copyName}».',
     noticeUploadFailed:
       'Impossibile caricare «{name}» sul server WebDAV. Le tue modifiche sono salvate su questo PC e l’app riproverà.',
+    noticeCopyFailed:
+      'Impossibile salvare una copia di “{name}” sul server WebDAV. Le modifiche sono solo su questo PC.',
+    noticeSignIn:
+      'Il server ha rifiutato l’accesso e “{name}” non è stato caricato. Le modifiche sono salvate su questo PC e verranno caricate quando reinserirai la password in Impostazioni → Integrazioni.',
     ok: 'OK',
   } satisfies Keys,
   pl: {
@@ -218,6 +269,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Twoje zmiany zapisano na serwerze WebDAV jako „{copyName}”.',
     noticeUploadFailed:
       'Nie udało się przesłać „{name}” na serwer WebDAV. Zmiany są zapisane na tym komputerze, a aplikacja spróbuje ponownie.',
+    noticeCopyFailed:
+      'Nie udało się zapisać kopii „{name}” na serwerze WebDAV. Zmiany są tylko na tym komputerze.',
+    noticeSignIn:
+      'Serwer odrzucił logowanie, więc „{name}” nie został przesłany. Zmiany są zapisane na tym komputerze i zostaną przesłane po ponownym wpisaniu hasła w Ustawienia → Integracje.',
     ok: 'OK',
   } satisfies Keys,
   cs: {
@@ -233,6 +288,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Vaše změny byly uloženy na server WebDAV jako „{copyName}“.',
     noticeUploadFailed:
       'Soubor „{name}“ se nepodařilo nahrát na server WebDAV. Změny jsou uloženy v tomto počítači a aplikace to zkusí znovu.',
+    noticeCopyFailed:
+      'Kopii souboru „{name}“ se nepodařilo uložit na server WebDAV. Vaše změny jsou jen v tomto počítači.',
+    noticeSignIn:
+      'Server odmítl přihlášení, takže se soubor „{name}“ nenahrál. Změny jsou uložené v tomto počítači a nahrají se, jakmile znovu zadáte heslo v Nastavení → Integrace.',
     ok: 'OK',
   } satisfies Keys,
   nl: {
@@ -248,6 +307,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Uw wijzigingen zijn als “{copyName}” op de WebDAV-server opgeslagen.',
     noticeUploadFailed:
       '“{name}” kon niet naar de WebDAV-server worden geüpload. Uw wijzigingen zijn op deze pc opgeslagen en de app probeert het opnieuw.',
+    noticeCopyFailed:
+      'Er kon geen kopie van “{name}” op de WebDAV-server worden opgeslagen. Uw wijzigingen staan alleen op deze pc.',
+    noticeSignIn:
+      'De server weigerde de aanmelding, dus “{name}” is niet geüpload. Uw wijzigingen staan op deze pc en worden geüpload zodra u het wachtwoord opnieuw invoert via Instellingen → Integraties.',
     ok: 'OK',
   } satisfies Keys,
   ms: {
@@ -263,6 +326,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Perubahan anda disimpan ke pelayan WebDAV sebagai “{copyName}”.',
     noticeUploadFailed:
       '“{name}” tidak dapat dimuat naik ke pelayan WebDAV. Perubahan anda disimpan pada PC ini, dan aplikasi akan mencuba lagi.',
+    noticeCopyFailed:
+      'Salinan “{name}” tidak dapat disimpan ke pelayan WebDAV. Perubahan anda hanya ada pada PC ini.',
+    noticeSignIn:
+      'Pelayan menolak log masuk, jadi “{name}” tidak dimuat naik. Perubahan anda disimpan pada PC ini dan akan dimuat naik selepas anda memasukkan semula kata laluan dalam Tetapan → Integrasi.',
     ok: 'OK',
   } satisfies Keys,
   he: {
@@ -278,6 +345,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'השינויים שלך נשמרו בשרת WebDAV בשם “{copyName}”.',
     noticeUploadFailed:
       'לא ניתן היה להעלות את “{name}” לשרת WebDAV. השינויים שלך נשמרו במחשב זה והאפליקציה תנסה שוב.',
+    noticeCopyFailed:
+      'לא ניתן היה לשמור עותק של “{name}” בשרת WebDAV. השינויים שלך נמצאים רק במחשב זה.',
+    noticeSignIn:
+      'השרת דחה את ההתחברות ולכן “{name}” לא הועלה. השינויים שמורים במחשב זה ויועלו לאחר שתזין שוב את הסיסמה בהגדרות ← אינטגרציות.',
     ok: 'אישור',
   } satisfies Keys,
   hi: {
@@ -293,6 +364,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'आपके बदलाव WebDAV सर्वर पर “{copyName}” के रूप में सहेजे गए।',
     noticeUploadFailed:
       '“{name}” को WebDAV सर्वर पर अपलोड नहीं किया जा सका। आपके बदलाव इस PC पर सहेजे हैं, और ऐप दोबारा कोशिश करेगा।',
+    noticeCopyFailed:
+      '“{name}” की प्रति WebDAV सर्वर पर सहेजी नहीं जा सकी। आपके बदलाव सिर्फ़ इस PC पर हैं।',
+    noticeSignIn:
+      'सर्वर ने साइन-इन अस्वीकार कर दिया, इसलिए “{name}” अपलोड नहीं हुई। आपके बदलाव इस PC पर सहेजे हैं और सेटिंग → इंटीग्रेशन में पासवर्ड फिर दर्ज करने पर अपलोड होंगे।',
     ok: 'ठीक है',
   } satisfies Keys,
   'zh-TW': {
@@ -308,6 +383,9 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: '你的變更已作為「{copyName}」儲存到 WebDAV 伺服器。',
     noticeUploadFailed:
       '「{name}」未能上傳到 WebDAV 伺服器。變更已儲存在這台電腦上，應用程式會再次嘗試上傳。',
+    noticeCopyFailed: '無法將「{name}」的副本儲存到 WebDAV 伺服器。你的變更只儲存在這台電腦上。',
+    noticeSignIn:
+      '伺服器拒絕了登入，「{name}」未能上傳。變更已儲存在這台電腦上，在設定 → 整合中重新輸入密碼後會再次上傳。',
     ok: '確定',
   } satisfies Keys,
   vi: {
@@ -323,6 +401,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Thay đổi của bạn đã được lưu lên máy chủ WebDAV với tên “{copyName}”.',
     noticeUploadFailed:
       'Không thể tải “{name}” lên máy chủ WebDAV. Thay đổi của bạn đã được lưu trên PC này và ứng dụng sẽ thử lại.',
+    noticeCopyFailed:
+      'Không thể lưu bản sao của “{name}” lên máy chủ WebDAV. Thay đổi của bạn chỉ có trên PC này.',
+    noticeSignIn:
+      'Máy chủ từ chối đăng nhập nên “{name}” chưa được tải lên. Thay đổi của bạn đã lưu trên PC này và sẽ được tải lên khi bạn nhập lại mật khẩu trong Cài đặt → Tích hợp.',
     ok: 'OK',
   } satisfies Keys,
   tr: {
@@ -338,6 +420,10 @@ export const WEBDAV_MAIN_STRINGS = defineStrings({
     noticeCopy: 'Değişiklikleriniz WebDAV sunucusuna “{copyName}” olarak kaydedildi.',
     noticeUploadFailed:
       '“{name}” WebDAV sunucusuna yüklenemedi. Değişiklikleriniz bu bilgisayara kaydedildi ve uygulama yeniden deneyecek.',
+    noticeCopyFailed:
+      '“{name}” dosyasının kopyası WebDAV sunucusuna kaydedilemedi. Değişiklikleriniz yalnızca bu bilgisayarda.',
+    noticeSignIn:
+      'Sunucu oturum açmayı reddettiği için “{name}” yüklenmedi. Değişiklikleriniz bu bilgisayarda kayıtlı; Ayarlar → Entegrasyonlar bölümünde parolayı yeniden girdiğinizde yüklenecek.',
     ok: 'Tamam',
   } satisfies Keys,
 })

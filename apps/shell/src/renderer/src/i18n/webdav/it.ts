@@ -25,6 +25,7 @@ export const it = {
     '{count} copie di file restano su questo PC (modifiche non ancora caricate o ancora aperte), in: {folder}. Non saranno più inviate da nessuna parte.',
   webdavNeedPassword:
     'Questo PC non è riuscito a conservare la password cifrata. Inseriscila di nuovo.',
+  webdavPasswordRefused: 'Il server ha rifiutato la password salvata. Inserisci quella nuova.',
   webdavNotPersisted:
     'Questo PC non può conservare la password cifrata, quindi la inserirai di nuovo dopo la chiusura dell’app.',
   webdavPrivacy:
@@ -48,6 +49,8 @@ export const it = {
   webdavErrNotFound: 'Quella cartella o quel file non è sul server.',
   webdavErrForbidden: 'Questo account non può farlo.',
   webdavErrNetwork: 'Impossibile raggiungere il server. Controlla l’indirizzo e la rete.',
+  webdavErrCertificate:
+    'Questo PC non considera attendibile il certificato del server, quindi non si è connesso. Se il NAS ha firmato da sé il certificato, usane uno attendibile o registralo su questo PC.',
   webdavErrLimit: 'Puoi collegare fino a 10 server.',
   webdavErrTooLarge: 'Il file è troppo grande per essere aperto.',
   webdavErrRateLimit: 'Il server chiede di riprovare più tardi.',

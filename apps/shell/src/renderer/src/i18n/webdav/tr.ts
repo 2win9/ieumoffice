@@ -24,6 +24,7 @@ export const tr = {
   webdavRemoveKept:
     '{count} dosya kopyası bu bilgisayarda kalır (henüz yüklenmemiş değişiklikler veya hâlâ açık olanlar), konum: {folder}. Bunlar bir daha hiçbir yere gönderilmez.',
   webdavNeedPassword: 'Bu bilgisayar parolayı şifreli olarak saklayamadı. Lütfen yeniden girin.',
+  webdavPasswordRefused: 'Sunucu kayıtlı parolayı reddetti. Yeni parolayı girin.',
   webdavNotPersisted:
     'Bu bilgisayar parolayı şifreli olarak saklayamıyor; uygulama kapandıktan sonra yeniden girmeniz gerekir.',
   webdavPrivacy:
@@ -46,6 +47,8 @@ export const tr = {
   webdavErrNotFound: 'Bu klasör veya dosya sunucuda yok.',
   webdavErrForbidden: 'Bu hesabın bunu yapmaya izni yok.',
   webdavErrNetwork: 'Sunucuya ulaşılamıyor. Adresi ve ağınızı denetleyin.',
+  webdavErrCertificate:
+    'Bu bilgisayar sunucunun sertifikasına güvenmediği için bağlanmadı. NAS sertifikasını kendisi imzaladıysa güvenilir bir sertifika kullanın veya o sertifikayı bu bilgisayara kaydedin.',
   webdavErrLimit: 'En fazla 10 sunucu bağlayabilirsiniz.',
   webdavErrTooLarge: 'Dosya açılamayacak kadar büyük.',
   webdavErrRateLimit: 'Sunucu daha sonra yeniden denemenizi istedi.',

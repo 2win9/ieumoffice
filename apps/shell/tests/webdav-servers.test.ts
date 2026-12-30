@@ -51,6 +51,19 @@ describe('WebDavServers', () => {
     expect(second.secrets(id!)?.password).toBe('again')
   })
 
+  it('remembers a refused password until a new one is set, and says when that is news', async () => {
+    const servers = new WebDavServers(fileIn(), cipher())
+    const id = (await servers.add(input))!
+    expect(servers.info()[0]).toMatchObject({ refused: false })
+    expect(servers.setRefused(id, true)).toBe(true)
+    expect(servers.setRefused(id, true)).toBe(false)
+    // the password itself stays: a server may refuse for a while and take it again
+    expect(servers.info()[0]).toMatchObject({ refused: true, hasPassword: true })
+    await servers.setPassword(id, 'new')
+    expect(servers.info()[0]).toMatchObject({ refused: false })
+    expect(servers.setRefused('unknown', true)).toBe(false)
+  })
+
   it('treats an empty user name as an open server that needs no password', async () => {
     const servers = new WebDavServers(fileIn(), cipher())
     const id = await servers.add({ ...input, username: '', password: '' })

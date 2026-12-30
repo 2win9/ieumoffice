@@ -24,6 +24,7 @@ export const es = {
   webdavRemoveKept:
     '{count} copias de archivos se quedan en este PC (cambios sin subir o aún abiertas), en: {folder}. No se volverán a enviar a ninguna parte.',
   webdavNeedPassword: 'Este PC no pudo guardar la contraseña cifrada. Vuelve a introducirla.',
+  webdavPasswordRefused: 'El servidor rechazó la contraseña guardada. Introduce la nueva.',
   webdavNotPersisted:
     'Este PC no puede guardar la contraseña cifrada, así que tendrás que introducirla de nuevo al cerrar la aplicación.',
   webdavPrivacy:
@@ -47,6 +48,8 @@ export const es = {
   webdavErrNotFound: 'Esa carpeta o ese archivo no está en el servidor.',
   webdavErrForbidden: 'Esta cuenta no tiene permiso para hacer eso.',
   webdavErrNetwork: 'No se puede acceder al servidor. Revisa la dirección y tu red.',
+  webdavErrCertificate:
+    'Este PC no confía en el certificado del servidor, por lo que no se conectó. Si tu NAS firmó su propio certificado, usa uno de confianza o registra ese certificado en este PC.',
   webdavErrLimit: 'Puedes conectar hasta 10 servidores.',
   webdavErrTooLarge: 'El archivo es demasiado grande para abrirlo.',
   webdavErrRateLimit: 'El servidor pide que lo intentes más tarde.',

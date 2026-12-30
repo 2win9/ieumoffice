@@ -25,6 +25,8 @@ export const de = {
     '{count} Dateikopien bleiben auf diesem PC (noch nicht hochgeladene Änderungen oder noch geöffnet), in: {folder}. Sie werden nie wieder irgendwohin gesendet.',
   webdavNeedPassword:
     'Dieser PC konnte das Passwort nicht verschlüsselt speichern. Bitte erneut eingeben.',
+  webdavPasswordRefused:
+    'Der Server hat das gespeicherte Passwort abgelehnt. Geben Sie das neue ein.',
   webdavNotPersisted:
     'Dieser PC kann das Passwort nicht verschlüsselt speichern. Nach dem Schließen der App geben Sie es erneut ein.',
   webdavPrivacy:
@@ -49,6 +51,8 @@ export const de = {
   webdavErrNotFound: 'Dieser Ordner oder diese Datei ist nicht auf dem Server.',
   webdavErrForbidden: 'Dieses Konto darf das nicht tun.',
   webdavErrNetwork: 'Der Server ist nicht erreichbar. Prüfen Sie Adresse und Netzwerk.',
+  webdavErrCertificate:
+    'Dieser PC vertraut dem Zertifikat des Servers nicht und hat keine Verbindung hergestellt. Wenn Ihr NAS sein Zertifikat selbst ausgestellt hat, verwenden Sie ein vertrauenswürdiges oder registrieren Sie es auf diesem PC.',
   webdavErrLimit: 'Sie können bis zu 10 Server verbinden.',
   webdavErrTooLarge: 'Die Datei ist zu groß zum Öffnen.',
   webdavErrRateLimit: 'Der Server bittet, es später erneut zu versuchen.',

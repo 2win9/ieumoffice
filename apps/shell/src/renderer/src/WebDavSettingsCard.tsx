@@ -11,11 +11,12 @@ const FAILURE_KEYS: Record<WebDavAddFailure, WebDavStringKey> = {
   auth: 'webdavErrAuth',
   'not-found': 'webdavErrNotFound',
   forbidden: 'webdavErrForbidden',
+  certificate: 'webdavErrCertificate',
   network: 'webdavErrNetwork',
   limit: 'webdavErrLimit',
 }
 
-/** A server that wants a password this PC does not hold: asks for it again */
+/** A server that wants a password this PC does not hold, or refused the one it has: asks for it again */
 function PasswordAgain({ server }: { server: WebDavServerInfo }) {
   const { lang } = useI18n()
   const t = (key: WebDavStringKey) => webdavUiText(lang, key)
@@ -26,7 +27,9 @@ function PasswordAgain({ server }: { server: WebDavServerInfo }) {
   if (!api) return null
   return (
     <div className="set-intg-confirm set-webdav-form">
-      <div className="set-field-desc set-intg-warn">{t('webdavNeedPassword')}</div>
+      <div className="set-field-desc set-intg-warn">
+        {t(server.refused ? 'webdavPasswordRefused' : 'webdavNeedPassword')}
+      </div>
       <div className="set-drive-row">
         <input
           className="set-input"
@@ -139,7 +142,7 @@ export function WebDavSettingsCard() {
           {server.insecure && (
             <div className="set-field-desc set-intg-warn">{t('webdavInsecureWarn')}</div>
           )}
-          {!server.hasPassword && <PasswordAgain server={server} />}
+          {(!server.hasPassword || server.refused) && <PasswordAgain server={server} />}
           {server.hasPassword && !server.persisted && !server.open && (
             <div className="set-field-desc set-intg-warn">{t('webdavNotPersisted')}</div>
           )}

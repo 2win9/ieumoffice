@@ -24,6 +24,7 @@ export const id = {
   webdavRemoveKept:
     '{count} salinan berkas tetap ada di PC ini (perubahan belum terunggah, atau masih terbuka), di: {folder}. Salinan ini tidak akan dikirim ke mana pun lagi.',
   webdavNeedPassword: 'PC ini tidak dapat menyimpan kata sandi terenkripsi. Masukkan lagi.',
+  webdavPasswordRefused: 'Server menolak kata sandi yang tersimpan. Masukkan yang baru.',
   webdavNotPersisted:
     'PC ini tidak dapat menyimpan kata sandi terenkripsi, jadi Anda perlu memasukkannya lagi setelah aplikasi ditutup.',
   webdavPrivacy:
@@ -46,6 +47,8 @@ export const id = {
   webdavErrNotFound: 'Folder atau file itu tidak ada di server.',
   webdavErrForbidden: 'Akun ini tidak diizinkan melakukan itu.',
   webdavErrNetwork: 'Tidak dapat menjangkau server. Periksa alamat dan jaringan Anda.',
+  webdavErrCertificate:
+    'PC ini tidak memercayai sertifikat server, jadi tidak tersambung. Jika NAS Anda membuat sertifikatnya sendiri, gunakan sertifikat tepercaya atau daftarkan sertifikat itu di PC ini.',
   webdavErrLimit: 'Anda dapat menghubungkan hingga 10 server.',
   webdavErrTooLarge: 'File terlalu besar untuk dibuka.',
   webdavErrRateLimit: 'Server meminta Anda mencoba lagi nanti.',

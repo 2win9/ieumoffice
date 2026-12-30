@@ -25,6 +25,7 @@ export const pl = {
     'Kopie plików ({count}) zostaną na tym komputerze (zmiany jeszcze niewysłane lub pliki nadal otwarte) w: {folder}. Nigdzie już nie zostaną wysłane.',
   webdavNeedPassword:
     'Ten komputer nie mógł zachować hasła w postaci zaszyfrowanej. Wpisz je ponownie.',
+  webdavPasswordRefused: 'Serwer odrzucił zapisane hasło. Wpisz nowe.',
   webdavNotPersisted:
     'Ten komputer nie może zachować hasła w postaci zaszyfrowanej, więc po zamknięciu aplikacji trzeba je wpisać ponownie.',
   webdavPrivacy:
@@ -47,6 +48,8 @@ export const pl = {
   webdavErrNotFound: 'Tego folderu lub pliku nie ma na serwerze.',
   webdavErrForbidden: 'To konto nie ma uprawnień do tej czynności.',
   webdavErrNetwork: 'Nie można połączyć się z serwerem. Sprawdź adres i sieć.',
+  webdavErrCertificate:
+    'Ten komputer nie ufa certyfikatowi serwera, więc nie nawiązano połączenia. Jeśli NAS sam wystawił certyfikat, użyj zaufanego albo zarejestruj ten certyfikat na komputerze.',
   webdavErrLimit: 'Można połączyć maksymalnie 10 serwerów.',
   webdavErrTooLarge: 'Plik jest zbyt duży, aby go otworzyć.',
   webdavErrRateLimit: 'Serwer prosi o ponowną próbę później.',

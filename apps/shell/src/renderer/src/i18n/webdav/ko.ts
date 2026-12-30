@@ -24,6 +24,7 @@ export const ko = {
   webdavRemoveKept:
     '파일 사본 {count}개가 이 PC에 남습니다(아직 올리지 못한 수정이 있거나 열려 있는 것). 위치: {folder}. 이 사본은 어디로도 다시 전송되지 않습니다.',
   webdavNeedPassword: '이 PC에서는 비밀번호를 암호화해 보관하지 못했습니다. 다시 입력하세요.',
+  webdavPasswordRefused: '서버가 저장된 비밀번호를 거절했습니다. 새 비밀번호를 입력하세요.',
   webdavNotPersisted:
     '이 PC에서는 비밀번호를 암호화해 보관할 수 없어서, 앱을 닫으면 다시 입력해야 합니다.',
   webdavPrivacy:
@@ -46,6 +47,8 @@ export const ko = {
   webdavErrNotFound: '서버에 그 폴더나 파일이 없습니다.',
   webdavErrForbidden: '이 계정에는 그 작업을 할 권한이 없습니다.',
   webdavErrNetwork: '서버에 닿지 못했습니다. 주소와 네트워크를 확인하세요.',
+  webdavErrCertificate:
+    '이 PC가 서버의 인증서를 믿을 수 없어 연결하지 않았습니다. NAS가 스스로 만든 인증서라면 공인 인증서로 바꾸거나, 그 인증서를 이 PC에 등록하세요.',
   webdavErrLimit: '서버는 최대 10개까지 연결할 수 있습니다.',
   webdavErrTooLarge: '파일이 너무 커서 열 수 없습니다.',
   webdavErrRateLimit: '서버가 잠시 뒤에 다시 시도하라고 합니다.',

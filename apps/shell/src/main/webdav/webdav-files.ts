@@ -43,7 +43,12 @@ export type WebDavQuestion =
 export type WebDavAnswer = 'overwrite' | 'copy' | 'local'
 
 export type WebDavNotice =
-  { kind: 'saved-copy'; name: string; copyName: string } | { kind: 'upload-failed'; name: string }
+  | { kind: 'saved-copy'; name: string; copyName: string }
+  | { kind: 'upload-failed'; name: string }
+  /** no copy could be made beside it either: the change stays on this PC only */
+  | { kind: 'copy-failed'; name: string }
+  /** the server refused the saved password; the save waits for a new one */
+  | { kind: 'sign-in'; name: string; serverId: string }
 
 export interface WebDavFilesDeps {
   /** the client for a server, or null when it is gone or has no password */
@@ -112,6 +117,8 @@ export class WebDavFiles {
   private running = new Map<string, Promise<void>>()
   private rerun = new Set<string>()
   private failures = new Map<string, number>()
+  /** servers whose refused password was already told, until they are reconnected */
+  private signInTold = new Set<string>()
   private unwatch: (() => void) | null = null
   private loaded: Promise<void> | null = null
 
@@ -159,6 +166,7 @@ export class WebDavFiles {
 
   /** A server came back or got its password: try every save still waiting on it */
   reconnected(serverId: string): void {
+    this.signInTold.delete(serverId)
     for (const [key, entry] of this.entries) {
       if (entry.serverId !== serverId) continue
       this.failures.delete(key)
@@ -387,8 +395,13 @@ export class WebDavFiles {
   }
 
   private retryOrStop(key: string, entry: WebDavCacheEntry, error: DavError): void {
-    // not-connected waits for reconnected()
-    if (error.kind === 'not-connected') return
+    // not-connected waits for reconnected(); said once, or the save would silently stay here
+    if (error.kind === 'not-connected') {
+      if (this.signInTold.has(entry.serverId)) return
+      this.signInTold.add(entry.serverId)
+      this.deps.notify({ kind: 'sign-in', name: entry.name, serverId: entry.serverId })
+      return
+    }
     if (error.kind === 'too-large') {
       this.deps.notify({ kind: 'upload-failed', name: entry.name })
       return
@@ -414,7 +427,7 @@ export class WebDavFiles {
     const mime = uploadMime(entry.localPath)
 
     let put = await client.upload(entry.remotePath, bytes, mime, { expect: entry.validator })
-    if (!put.ok && put.kind === 'changed') {
+    if (!put.ok && (put.kind === 'changed' || put.kind === 'not-found')) {
       // a failed If-Match is also what a missing file answers: look which it is
       const now = await client.stat(entry.remotePath)
       const gone = !now.ok && now.kind === 'not-found'
@@ -490,6 +503,13 @@ export class WebDavFiles {
         return
       }
       // the name is taken: try the next number
+      if (made.kind === 'forbidden' || made.kind === 'conflict' || made.kind === 'not-found') {
+        // the folder takes no new file: another try would only ask the same question again
+        entry.detached = true
+        await this.saveIndex()
+        this.deps.notify({ kind: 'copy-failed', name: original })
+        return
+      }
       if (made.kind !== 'changed') {
         this.retryOrStop(key, entry, made)
         return

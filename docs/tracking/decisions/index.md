@@ -303,3 +303,4 @@
 | [0309](0309-3d-models-and-screenshots.md)                     | 3D 모델은 PowerPoint에서 잰 카메라로 그리고, 스크린샷은 창의 제 크기로 찍는다                                     | 2026-12-29 |
 | [0310](0310-open-documents-from-a-web-link.md)                | 웹 페이지의 링크로 문서를 연다. 링크는 주소만 나르고, 받기 전에 늘 묻는다                                         | 2026-12-30 |
 | [0311](0311-connect-other-ai-apps.md)                         | 설정 → 연동에서 AI 프로그램마다 [연결] 하나로 MCP를 등록하고, 손으로 하는 길은 한 곳에 접는다                     | 2026-12-17 |
+| [0312](0312-webdav-servers-on-pc.md)                          | PC에서 WebDAV 서버(NAS, Nextcloud)의 파일을 사본으로 열고, 바뀌지 않았을 때만 올린다                              | 2026-12-31 |

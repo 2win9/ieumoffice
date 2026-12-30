@@ -24,6 +24,7 @@ export const en = {
   webdavRemoveKept:
     '{count} file copies stay on this PC (edits not yet uploaded, or still open), in: {folder}. They are never sent anywhere again.',
   webdavNeedPassword: 'This PC could not keep the password encrypted. Enter it again.',
+  webdavPasswordRefused: 'The server refused the saved password. Enter the new one.',
   webdavNotPersisted:
     'This PC can’t keep the password encrypted, so you will enter it again after the app closes.',
   webdavPrivacy:
@@ -46,6 +47,8 @@ export const en = {
   webdavErrNotFound: 'That folder or file isn’t on the server.',
   webdavErrForbidden: 'This account isn’t allowed to do that.',
   webdavErrNetwork: 'Can’t reach the server. Check the address and your network.',
+  webdavErrCertificate:
+    'This PC doesn’t trust the server’s certificate, so it didn’t connect. If your NAS signed its own certificate, use a trusted one or register that certificate on this PC.',
   webdavErrLimit: 'You can connect up to 10 servers.',
   webdavErrTooLarge: 'The file is too large to open.',
   webdavErrRateLimit: 'The server asked to try again later.',

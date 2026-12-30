@@ -25,6 +25,8 @@ export const ja = {
     '{count} 件のファイルのコピーがこの PC に残ります（未アップロードの変更があるか、開いたままのもの）。場所：{folder}。これらはどこにも再送信されません。',
   webdavNeedPassword:
     'この PC ではパスワードを暗号化して保存できませんでした。もう一度入力してください。',
+  webdavPasswordRefused:
+    '保存したパスワードをサーバーが拒否しました。新しいパスワードを入力してください。',
   webdavNotPersisted:
     'この PC ではパスワードを暗号化して保存できないため、アプリを閉じたあと再入力が必要です。',
   webdavPrivacy:
@@ -47,6 +49,8 @@ export const ja = {
   webdavErrNotFound: 'そのフォルダーまたはファイルはサーバーにありません。',
   webdavErrForbidden: 'このアカウントにはその操作の権限がありません。',
   webdavErrNetwork: 'サーバーに接続できません。アドレスとネットワークを確認してください。',
+  webdavErrCertificate:
+    'この PC はサーバーの証明書を信頼していないため、接続しませんでした。NAS が自分で発行した証明書の場合は、信頼できる証明書を使うか、その証明書をこの PC に登録してください。',
   webdavErrLimit: '接続できるサーバーは最大 10 台です。',
   webdavErrTooLarge: 'ファイルが大きすぎて開けません。',
   webdavErrRateLimit: 'サーバーから、しばらくしてからやり直すよう求められました。',

@@ -24,6 +24,7 @@ export const vi = {
   webdavRemoveKept:
     '{count} bản sao tệp sẽ ở lại trên máy này (thay đổi chưa tải lên, hoặc tệp vẫn đang mở), tại: {folder}. Chúng sẽ không bao giờ được gửi đi đâu nữa.',
   webdavNeedPassword: 'PC này không thể lưu mật khẩu ở dạng mã hóa. Hãy nhập lại.',
+  webdavPasswordRefused: 'Máy chủ từ chối mật khẩu đã lưu. Hãy nhập mật khẩu mới.',
   webdavNotPersisted:
     'PC này không thể lưu mật khẩu ở dạng mã hóa, nên bạn sẽ phải nhập lại sau khi đóng ứng dụng.',
   webdavPrivacy:
@@ -45,6 +46,8 @@ export const vi = {
   webdavErrNotFound: 'Không có thư mục hoặc tệp đó trên máy chủ.',
   webdavErrForbidden: 'Tài khoản này không được phép làm việc đó.',
   webdavErrNetwork: 'Không kết nối được máy chủ. Hãy kiểm tra địa chỉ và mạng.',
+  webdavErrCertificate:
+    'PC này không tin cậy chứng chỉ của máy chủ nên đã không kết nối. Nếu NAS tự ký chứng chỉ, hãy dùng chứng chỉ đáng tin cậy hoặc đăng ký chứng chỉ đó trên PC này.',
   webdavErrLimit: 'Bạn có thể kết nối tối đa 10 máy chủ.',
   webdavErrTooLarge: 'Tệp quá lớn để mở.',
   webdavErrRateLimit: 'Máy chủ yêu cầu thử lại sau.',

@@ -24,6 +24,7 @@ export const ms = {
   webdavRemoveKept:
     '{count} salinan fail kekal pada PC ini (perubahan belum dimuat naik, atau masih dibuka), di: {folder}. Salinan ini tidak akan dihantar ke mana-mana lagi.',
   webdavNeedPassword: 'PC ini tidak dapat menyimpan kata laluan secara tersulit. Masukkan semula.',
+  webdavPasswordRefused: 'Pelayan menolak kata laluan yang disimpan. Masukkan yang baharu.',
   webdavNotPersisted:
     'PC ini tidak dapat menyimpan kata laluan secara tersulit, jadi anda perlu memasukkannya semula selepas aplikasi ditutup.',
   webdavPrivacy:
@@ -47,6 +48,8 @@ export const ms = {
   webdavErrNotFound: 'Folder atau fail itu tiada pada pelayan.',
   webdavErrForbidden: 'Akaun ini tidak dibenarkan melakukannya.',
   webdavErrNetwork: 'Tidak dapat menghubungi pelayan. Semak alamat dan rangkaian anda.',
+  webdavErrCertificate:
+    'PC ini tidak mempercayai sijil pelayan, jadi sambungan tidak dibuat. Jika NAS anda menandatangani sijilnya sendiri, gunakan sijil yang dipercayai atau daftarkan sijil itu pada PC ini.',
   webdavErrLimit: 'Anda boleh menyambung sehingga 10 pelayan.',
   webdavErrTooLarge: 'Fail terlalu besar untuk dibuka.',
   webdavErrRateLimit: 'Pelayan meminta anda mencuba semula kemudian.',

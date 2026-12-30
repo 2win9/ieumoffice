@@ -24,6 +24,7 @@ export const cs = {
   webdavRemoveKept:
     'Kopie souborů ({count}) zůstanou v tomto počítači (neodeslané úpravy nebo stále otevřené soubory) ve složce: {folder}. Nikam se už neodešlou.',
   webdavNeedPassword: 'Tento počítač nemohl heslo uložit v zašifrované podobě. Zadejte ho znovu.',
+  webdavPasswordRefused: 'Server odmítl uložené heslo. Zadejte nové.',
   webdavNotPersisted:
     'Tento počítač neumí heslo uložit zašifrovaně, takže ho po zavření aplikace zadáte znovu.',
   webdavPrivacy:
@@ -46,6 +47,8 @@ export const cs = {
   webdavErrNotFound: 'Tato složka nebo soubor na serveru není.',
   webdavErrForbidden: 'Tento účet to nesmí.',
   webdavErrNetwork: 'Server není dostupný. Zkontrolujte adresu a síť.',
+  webdavErrCertificate:
+    'Tento počítač nedůvěřuje certifikátu serveru, proto se nepřipojil. Pokud si NAS certifikát vystavil sám, použijte důvěryhodný nebo jej v tomto počítači zaregistrujte.',
   webdavErrLimit: 'Lze připojit nejvýše 10 serverů.',
   webdavErrTooLarge: 'Soubor je příliš velký na otevření.',
   webdavErrRateLimit: 'Server žádá, abyste to zkusili později.',

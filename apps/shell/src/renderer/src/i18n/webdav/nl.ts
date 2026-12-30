@@ -24,6 +24,7 @@ export const nl = {
   webdavRemoveKept:
     '{count} bestandskopieën blijven op deze pc (wijzigingen die nog niet zijn geüpload, of nog geopend) in: {folder}. Ze worden nergens meer naartoe gestuurd.',
   webdavNeedPassword: 'Deze pc kon het wachtwoord niet versleuteld bewaren. Voer het opnieuw in.',
+  webdavPasswordRefused: 'De server weigerde het bewaarde wachtwoord. Voer het nieuwe in.',
   webdavNotPersisted:
     'Deze pc kan het wachtwoord niet versleuteld bewaren, dus u voert het opnieuw in nadat de app is gesloten.',
   webdavPrivacy:
@@ -48,6 +49,8 @@ export const nl = {
   webdavErrNotFound: 'Die map of dat bestand staat niet op de server.',
   webdavErrForbidden: 'Dit account mag dat niet doen.',
   webdavErrNetwork: 'De server is niet bereikbaar. Controleer het adres en uw netwerk.',
+  webdavErrCertificate:
+    'Deze pc vertrouwt het certificaat van de server niet en heeft geen verbinding gemaakt. Als uw NAS het certificaat zelf heeft gemaakt, gebruik dan een vertrouwd certificaat of registreer het op deze pc.',
   webdavErrLimit: 'U kunt maximaal 10 servers koppelen.',
   webdavErrTooLarge: 'Het bestand is te groot om te openen.',
   webdavErrRateLimit: 'De server vraagt het later opnieuw te proberen.',

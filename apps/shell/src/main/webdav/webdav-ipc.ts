@@ -74,13 +74,16 @@ function addFailure(error: DavError): WebDavAddFailure {
       return 'not-found'
     case 'forbidden':
       return 'forbidden'
+    case 'certificate':
+      return 'certificate'
     default:
       return 'network'
   }
 }
 
 export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
-  const fetch: FetchLike = (url, init) => net.fetch(url, init)
+  // no cookies: with the session cookie of an earlier sign-in, a server takes a wrong password
+  const fetch: FetchLike = (url, init) => net.fetch(url, { ...init, credentials: 'omit' })
   const servers = new WebDavServers(join(deps.userData(), 'webdav-servers.json'), {
     available: () => driveTokenSeals(safeStorage, process.platform),
     encrypt: (text) => safeStorage.encryptString(text),
@@ -146,14 +149,25 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
     return answers[response] ?? 'local'
   }
 
+  const noticeText = (notice: WebDavNotice): string => {
+    switch (notice.kind) {
+      case 'saved-copy':
+        return t('noticeCopy', { copyName: notice.copyName })
+      case 'copy-failed':
+        return t('noticeCopyFailed', { name: notice.name })
+      case 'sign-in':
+        return t('noticeSignIn', { name: notice.name })
+      case 'upload-failed':
+        return t('noticeUploadFailed', { name: notice.name })
+    }
+  }
+
   const notify = (notice: WebDavNotice) => {
+    if (notice.kind === 'sign-in' && servers.setRefused(notice.serverId, true)) broadcast()
     const options = {
-      type: notice.kind === 'upload-failed' ? ('warning' as const) : ('info' as const),
+      type: notice.kind === 'saved-copy' ? ('info' as const) : ('warning' as const),
       title: t('dialogTitle'),
-      message:
-        notice.kind === 'saved-copy'
-          ? t('noticeCopy', { copyName: notice.copyName })
-          : t('noticeUploadFailed', { name: notice.name }),
+      message: noticeText(notice),
       buttons: [t('ok')],
       noLink: true,
     }
@@ -170,6 +184,14 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
     notify,
     copyName: (name) => copyFileName(name, t('copySuffix')),
   })
+
+  /** What a list or an open says about the saved password; a server that takes it again gets the waiting saves */
+  const signInSeen = (id: string, result: { ok: true } | { ok: false; kind: string }) => {
+    if (!result.ok && result.kind !== 'not-connected') return
+    if (!servers.setRefused(id, !result.ok)) return
+    if (result.ok) files.reconnected(id)
+    broadcast()
+  }
 
   void servers.load().then(() => {
     if (servers.info().length > 0) void files.start()
@@ -267,6 +289,7 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
       const client = typeof rawId === 'string' && ID.test(rawId) ? clientFor(rawId) : null
       if (!client || !path) return { ok: false, kind: 'not-connected' }
       const result = await client.list(path)
+      signInSeen(rawId as string, result)
       if (!result.ok) return toErrorKind(result)
       const entries: WebDavEntry[] = result.entries.map((item) => {
         const entry: WebDavEntry = {
@@ -293,6 +316,8 @@ export function registerWebDavIpc(deps: WebDavIpcDeps): WebDavService {
         return { ok: false, kind: 'not-found' }
       }
       const result = await files.open(rawId, path)
+      // an open without a client says nothing about the password
+      if (clientFor(rawId)) signInSeen(rawId, result)
       if (result.ok) return result
       if (result.kind === 'unsupported' || result.kind === 'disk') {
         return { ok: false, kind: result.kind }
@@ -325,6 +350,7 @@ function toErrorKind(error: DavError): {
     case 'too-large':
     case 'rate-limit':
     case 'locked':
+    case 'certificate':
     case 'network':
       return { ok: false, kind: error.kind }
     default:

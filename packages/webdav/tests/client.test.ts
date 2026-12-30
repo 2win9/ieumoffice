@@ -252,6 +252,26 @@ describe('WebDavClient', () => {
     expect(await client.download('/a.txt', 3)).toEqual({ ok: false, kind: 'too-large' })
   })
 
+  it('asks for the file uncompressed, so its tag is the one a write can name', async () => {
+    const client = make(async (_url, init) =>
+      new Headers(init?.headers).get('Accept-Encoding') === 'identity'
+        ? reply(200, 'hello', { ETag: '"e1"' })
+        : reply(200, 'hello', { ETag: '"e1-gzip"' }),
+    )
+    expect(await client.download('/a.md', 100)).toMatchObject({ validator: { etag: '"e1"' } })
+  })
+
+  it('tells a certificate this PC does not trust from a server that does not answer', async () => {
+    const refused = make(async () => {
+      throw new Error('net::ERR_CERT_AUTHORITY_INVALID')
+    })
+    expect(await refused.check()).toEqual({ ok: false, kind: 'certificate' })
+    const silent = make(async () => {
+      throw new Error('net::ERR_CONNECTION_REFUSED')
+    })
+    expect(await silent.check()).toEqual({ ok: false, kind: 'network' })
+  })
+
   it('uploads with If-Match and reports a changed file', async () => {
     const sent: Record<string, string>[] = []
     const client = make(async (_url, init) => {

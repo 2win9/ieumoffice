@@ -20,6 +20,7 @@ export const zh = {
   webdavRemoveKept:
     '{count} 个文件的副本会留在这台电脑上（有未上传的修改，或仍在打开），位置：{folder}。这些副本不会再发送到任何地方。',
   webdavNeedPassword: '此电脑无法加密保存密码，请重新输入。',
+  webdavPasswordRefused: '服务器拒绝了已保存的密码。请输入新密码。',
   webdavNotPersisted: '此电脑无法加密保存密码，关闭应用后需要重新输入。',
   webdavPrivacy:
     '密码只保存在这台电脑上，并经系统加密。文件只在你打开或保存时与你填写的服务器往来。',
@@ -39,6 +40,8 @@ export const zh = {
   webdavErrNotFound: '服务器上找不到这个文件夹或文件。',
   webdavErrForbidden: '此账号没有权限执行这个操作。',
   webdavErrNetwork: '无法连接服务器。请检查地址和网络。',
+  webdavErrCertificate:
+    '此电脑不信任服务器的证书，因此没有连接。如果是 NAS 自行签发的证书，请改用受信任的证书，或在这台电脑上注册该证书。',
   webdavErrLimit: '最多只能连接 10 台服务器。',
   webdavErrTooLarge: '文件太大，无法打开。',
   webdavErrRateLimit: '服务器要求稍后再试。',

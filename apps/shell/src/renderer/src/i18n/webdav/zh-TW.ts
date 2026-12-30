@@ -22,6 +22,7 @@ export const zhTW = {
   webdavRemoveKept:
     '{count} 個檔案的副本會留在這台電腦上（有尚未上傳的修改，或仍在開啟），位置：{folder}。這些副本不會再傳送到任何地方。',
   webdavNeedPassword: '這台電腦無法加密保存密碼，請重新輸入。',
+  webdavPasswordRefused: '伺服器拒絕了已儲存的密碼。請輸入新密碼。',
   webdavNotPersisted: '這台電腦無法加密保存密碼，關閉應用程式後需要重新輸入。',
   webdavPrivacy:
     '密碼只保存在這台電腦上，並經系統加密。檔案只在你開啟或儲存時，與你填寫的伺服器往來。',
@@ -41,6 +42,8 @@ export const zhTW = {
   webdavErrNotFound: '伺服器上找不到這個資料夾或檔案。',
   webdavErrForbidden: '此帳號沒有權限執行這個操作。',
   webdavErrNetwork: '無法連線到伺服器。請檢查位址和網路。',
+  webdavErrCertificate:
+    '這台電腦不信任伺服器的憑證，因此沒有連線。如果是 NAS 自行簽發的憑證，請改用受信任的憑證，或在這台電腦上註冊該憑證。',
   webdavErrLimit: '最多只能連接 10 台伺服器。',
   webdavErrTooLarge: '檔案太大，無法開啟。',
   webdavErrRateLimit: '伺服器要求稍後再試。',

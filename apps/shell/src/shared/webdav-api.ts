@@ -32,6 +32,8 @@ export interface WebDavServerInfo {
   hasPassword: boolean
   persisted: boolean
   insecure: boolean
+  /** the server refused the saved password since the app started: a new one is asked for */
+  refused: boolean
 }
 
 export interface WebDavAddRequest {
@@ -46,16 +48,23 @@ export interface WebDavAddRequest {
 /**
  * url: not a usable http(s) address; insecure: plain HTTP without the
  * person's confirmation; auth: the server refused the sign-in; not-found: the
- * folder is not on that server; forbidden; network: nothing answered;
- * limit: too many servers.
+ * folder is not on that server; forbidden; certificate: this PC does not trust
+ * the server's certificate; network: nothing answered; limit: too many servers.
  */
 export type WebDavAddFailure =
-  'url' | 'insecure' | 'auth' | 'not-found' | 'forbidden' | 'network' | 'limit'
+  'url' | 'insecure' | 'auth' | 'not-found' | 'forbidden' | 'certificate' | 'network' | 'limit'
 
 export type WebDavAddResult = { ok: true; id: string } | { ok: false; reason: WebDavAddFailure }
 
 export type WebDavErrorKind =
-  'not-connected' | 'not-found' | 'forbidden' | 'too-large' | 'rate-limit' | 'locked' | 'network'
+  | 'not-connected'
+  | 'not-found'
+  | 'forbidden'
+  | 'too-large'
+  | 'rate-limit'
+  | 'locked'
+  | 'certificate'
+  | 'network'
 
 export type WebDavEntryType =
   | 'folder'

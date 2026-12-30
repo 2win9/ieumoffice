@@ -39,6 +39,8 @@ export class WebDavServers {
   private servers: StoredServer[] = []
   /** passwords in memory, by server id */
   private passwords = new Map<string, string>()
+  /** servers that refused the saved password in this run */
+  private refused = new Set<string>()
   private loaded = false
 
   constructor(
@@ -109,6 +111,7 @@ export class WebDavServers {
       hasPassword: open || this.passwords.has(server.id),
       persisted: open || (server.password !== null && this.cipher.available()),
       insecure: server.url.startsWith('http://'),
+      refused: this.refused.has(server.id),
     }
   }
 
@@ -134,6 +137,14 @@ export class WebDavServers {
     if (!server || server.auth === auth || server.auth === 'digest') return
     server.auth = auth
     await this.save()
+  }
+
+  /** The server refused or took the saved password; true when that is news */
+  setRefused(id: string, refused: boolean): boolean {
+    if (!this.has(id) || this.refused.has(id) === refused) return false
+    if (refused) this.refused.add(id)
+    else this.refused.delete(id)
+    return true
   }
 
   has(id: string): boolean {
@@ -166,6 +177,7 @@ export class WebDavServers {
     if (!server) return false
     server.password = this.seal(password)
     this.passwords.set(id, password)
+    this.refused.delete(id)
     await this.save()
     return true
   }
@@ -173,6 +185,7 @@ export class WebDavServers {
   async remove(id: string): Promise<void> {
     this.servers = this.servers.filter((s) => s.id !== id)
     this.passwords.delete(id)
+    this.refused.delete(id)
     await this.save()
   }
 
