@@ -1810,6 +1810,9 @@ export function AiPanel({
                       markdown: ['```mermaid', mindMapToMermaid(entry.mindmap), '```'].join('\n'),
                     })
                   }}
+                  onOpenEditor={() => {
+                    if (entry.mindmap) void window.markdownApi.openMindMapInEditor(entry.mindmap)
+                  }}
                 />
               )}
               <SkillUsedNotes tools={entry.tools} />

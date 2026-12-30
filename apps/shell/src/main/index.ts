@@ -391,7 +391,9 @@ import {
   setMarkdownDocxExportedHook,
   setMarkdownFileSavedHook,
   setMarkdownHwpExport,
+  setMarkdownOpenMindMapHook,
 } from '../../../markdown/src/main/markdown-main'
+import { mindMapTreeToOutline } from './mindmap-from-tree'
 import {
   configureHwpRuntime,
   editorTakes,
@@ -6939,6 +6941,19 @@ function createShellWindow(): void {
   // markdown "convert & open in Docs" → route the fresh .docx to a docs tab
   setMarkdownDocxExportedHook((path) => {
     openMadeDocument(path)
+  })
+  // the AI mind map card's "make a GenOffice mind map": a new, unsaved map tab
+  // from the card's tree; the map editor has to be on (spec 7.3)
+  setMarkdownOpenMindMapHook(async (wc, tree) => {
+    if (!(await entrances.editorEntrance('mindmap'))) return false
+    if (wc.isDestroyed()) return false
+    revealShellWindow()
+    const tabs = ensureTabManager()
+    const contents = tabs.webContentsForTab(tabs.openMindmapFromOutline(mindMapTreeToOutline(tree)))
+    if (!contents) return false
+    driveService?.documents.madeIn(contents, wc.id)
+    followOpenerProject(contents, { kind: 'window', webContentsId: wc.id })
+    return true
   })
   // markdown → Hangul: the Word editor's converter with the look of a Hangul
   // document, since the bytes the Markdown editor hands over have no Word layout

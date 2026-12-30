@@ -52,6 +52,8 @@ import {
 } from '@genoffice/ai-search'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
+import type { MindMapTreeNode } from '@genoffice/agent-core'
+import { parseMindMapTree } from '@genoffice/agent-core/mind-map'
 import { ImageExportSessions } from './image-export'
 import { documentText } from './document-text'
 import { plainPrintWindow, printMarkdownDocument } from './print-document'
@@ -751,6 +753,19 @@ let hwpExport: MarkdownHwpExport | null = null
 export function setMarkdownHwpExport<L extends HwpCopyLoss>(lent: MarkdownHwpExport<L>): void {
   // the losses only travel from convert to confirm of the same lender
   hwpExport = lent as unknown as MarkdownHwpExport
+}
+
+/**
+ * The AI mind map card's "make a GenOffice mind map": the shell opens a new,
+ * unsaved map tab from the tree. Resolves false when nothing opened. Without
+ * it (the standalone app) the card's button does nothing.
+ */
+let openMindMapHook: ((wc: WebContents, tree: MindMapTreeNode) => Promise<boolean>) | null = null
+
+export function setMarkdownOpenMindMapHook(
+  hook: (wc: WebContents, tree: MindMapTreeNode) => Promise<boolean>,
+): void {
+  openMindMapHook = hook
 }
 
 /** Fired after a "convert & open in Docs" export — the shell routes the new .docx to a docs tab */
@@ -1627,6 +1642,14 @@ function registerMarkdownIpc(): void {
       })
     },
   )
+
+  ipcMain.handle(MARKDOWN_CHANNELS.openMindMapInEditor, async (e, raw: unknown) => {
+    if (!openMindMapHook) return false
+    // the renderer's tree is read again with the tool's own limits (labels, nodes, depth)
+    const parsed = parseMindMapTree({ root: raw }, 0)
+    if (!parsed.ok) return false
+    return openMindMapHook(e.sender, parsed.tree)
+  })
 
   ipcMain.handle(MARKDOWN_CHANNELS.saveImageAs, async (e, src: unknown) => {
     if (typeof src !== 'string') return { ok: false }
