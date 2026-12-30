@@ -77,6 +77,8 @@ import { INTEGRATIONS_CHANNELS } from '../shared/integrations-api'
 import type {
   IntegrationsApi,
   IntegrationsStatus,
+  McpCheckResult,
+  ProgramRow,
   SkillInstallState,
 } from '../shared/integrations-api'
 import { RESULT_STORE_CHANNELS } from '../shared/result-store-api'
@@ -867,6 +869,22 @@ const integrationsApi: IntegrationsApi = {
   },
   async copyText(text) {
     await ipcRenderer.invoke(INTEGRATIONS_CHANNELS.copyText, text)
+  },
+  async connectProgram(id, opts) {
+    return (await ipcRenderer.invoke(
+      INTEGRATIONS_CHANNELS.connectProgram,
+      id,
+      opts ?? {},
+    )) as ProgramRow
+  },
+  async disconnectProgram(id) {
+    return (await ipcRenderer.invoke(INTEGRATIONS_CHANNELS.disconnectProgram, id)) as ProgramRow
+  },
+  async checkMcp() {
+    return (await ipcRenderer.invoke(INTEGRATIONS_CHANNELS.checkMcp)) as McpCheckResult
+  },
+  async openAgentsHelp(id) {
+    await ipcRenderer.invoke(INTEGRATIONS_CHANNELS.openAgentsHelp, id)
   },
 }
 contextBridge.exposeInMainWorld('aiOfficeIntegrations', integrationsApi)

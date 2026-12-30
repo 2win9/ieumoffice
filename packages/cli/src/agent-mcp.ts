@@ -1,7 +1,16 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { isUtf8 } from 'node:buffer'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  statSync,
+} from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { agentConfigDir, type AgentId } from './agent-skills'
-import { realizedPath, writeOutput } from './fs'
+import { agentConfigDir, agentLabel, agentPresent, type AgentId } from './agent-skills'
+import { overwriteExisting, realizedPath, writeOutput } from './config-write'
 import type { McpLaunch } from './mcp-launch'
 import { APP_BINARY_NAME, CLI_BUNDLE_FILE, CLI_COMMAND, MCP_SERVER_NAME } from './names'
 
@@ -15,6 +24,12 @@ import { APP_BINARY_NAME, CLI_BUNDLE_FILE, CLI_COMMAND, MCP_SERVER_NAME } from '
  */
 
 export { MCP_SERVER_NAME }
+
+/**
+ * The skill table's tools, plus two that keep MCP servers but no skills folder
+ * this app installs to: Claude Desktop and VS Code (its user `mcp.json`).
+ */
+export type McpAgentId = AgentId | 'claude-desktop' | 'vscode'
 
 export type McpEntryStatus =
   /** no ieumoffice entry in the file */
@@ -48,10 +63,15 @@ interface TomlShape {
 }
 
 interface McpAgentDef {
-  id: AgentId
+  id: McpAgentId
   /** config file, relative to the agent's dotfolder unless the agent keeps it elsewhere */
   file: (configDir: string, home: string, explicit: boolean) => string
   shape: JsonShape | TomlShape
+  /** a tool the skill table does not know: its name and its config folder, whose presence means it is installed */
+  own?: {
+    label: string
+    dir: (env: NodeJS.ProcessEnv, home: string, platform: NodeJS.Platform) => string
+  }
 }
 
 const strings = (v: unknown): string[] =>
@@ -81,7 +101,53 @@ const bareEntry: JsonShape = {
   launchOf: plainLaunch,
 }
 
+/**
+ * Per-user application data. GENOFFICE_HOME stands in for the whole home, so
+ * the Windows APPDATA / LOCALAPPDATA of the real account are not read then.
+ */
+function roamingDir(env: NodeJS.ProcessEnv, home: string): string {
+  const fallback = join(home, 'AppData', 'Roaming')
+  return env.GENOFFICE_HOME ? fallback : env.APPDATA || fallback
+}
+
+function appSupportDir(env: NodeJS.ProcessEnv, home: string, platform: NodeJS.Platform): string {
+  if (platform === 'win32') return roamingDir(env, home)
+  if (platform === 'darwin') return join(home, 'Library', 'Application Support')
+  return env.XDG_CONFIG_HOME || join(home, '.config')
+}
+
+/**
+ * Claude Desktop from the Microsoft Store runs in a package whose roaming data
+ * Windows redirects to LocalCache, so its config is not where the installer
+ * build keeps it. The packaged folder wins when it exists.
+ */
+function claudeDesktopDir(env: NodeJS.ProcessEnv, home: string, platform: NodeJS.Platform): string {
+  if (platform === 'win32') {
+    const local = env.GENOFFICE_HOME
+      ? join(home, 'AppData', 'Local')
+      : env.LOCALAPPDATA || join(home, 'AppData', 'Local')
+    const packages = join(local, 'Packages')
+    let names: string[] = []
+    try {
+      names = readdirSync(packages)
+    } catch {
+      // no Packages folder: not a Store install
+    }
+    for (const name of names.filter((n) => /^claude_/i.test(n)).sort()) {
+      const dir = join(packages, name, 'LocalCache', 'Roaming', 'Claude')
+      if (isDir(dir)) return dir
+    }
+  }
+  return join(appSupportDir(env, home, platform), 'Claude')
+}
+
 const MCP_AGENTS: readonly McpAgentDef[] = [
+  {
+    id: 'claude-desktop',
+    file: (dir) => join(dir, 'claude_desktop_config.json'),
+    shape: bareEntry,
+    own: { label: 'Claude Desktop', dir: claudeDesktopDir },
+  },
   {
     id: 'claude-code',
     // `claude mcp add --scope user` writes ~/.claude.json, or <CLAUDE_CONFIG_DIR>/.claude.json
@@ -90,6 +156,21 @@ const MCP_AGENTS: readonly McpAgentDef[] = [
   },
   { id: 'codex', file: (dir) => join(dir, 'config.toml'), shape: { kind: 'toml' } },
   { id: 'cursor', file: (dir) => join(dir, 'mcp.json'), shape: stdioEntry },
+  {
+    id: 'vscode',
+    // the user-level mcp.json (VS Code 1.102 and later): a `servers` map, `inputs` and the rest kept
+    file: (dir) => join(dir, 'mcp.json'),
+    shape: {
+      kind: 'json',
+      key: 'servers',
+      entry: (l) => ({ type: 'stdio', command: l.command, args: l.args, ...withEnv(l) }),
+      launchOf: plainLaunch,
+    },
+    own: {
+      label: 'VS Code',
+      dir: (env, home, platform) => join(appSupportDir(env, home, platform), 'Code', 'User'),
+    },
+  },
   { id: 'gemini', file: (dir) => join(dir, 'settings.json'), shape: bareEntry },
   {
     id: 'copilot',
@@ -128,7 +209,7 @@ const MCP_AGENTS: readonly McpAgentDef[] = [
   { id: 'windsurf', file: (dir) => join(dir, 'mcp_config.json'), shape: bareEntry },
 ]
 
-export function mcpAgentIds(): AgentId[] {
+export function mcpAgentIds(): McpAgentId[] {
   return MCP_AGENTS.map((a) => a.id)
 }
 
@@ -137,18 +218,54 @@ export interface McpConfigOptions {
   home?: string
   /** use this folder as the agent's dotfolder instead of the probed one */
   dir?: string
+  /** whose folder layout to use (Claude Desktop and VS Code differ per system); defaults to this one */
+  platform?: NodeJS.Platform
+}
+
+/** The product name of any agent `mcp` registers in. */
+export function mcpAgentLabel(id: McpAgentId): string {
+  const def = MCP_AGENTS.find((a) => a.id === id)
+  return def?.own?.label ?? agentLabel(id as AgentId)
+}
+
+/** The folder the agent keeps its own config in (env overrides applied); null for an unknown agent. */
+function configDirOf(
+  def: McpAgentDef,
+  env: NodeJS.ProcessEnv,
+  home: string,
+  platform: NodeJS.Platform,
+) {
+  return def.own ? def.own.dir(env, home, platform) : agentConfigDir(def.id as AgentId, env, home)
+}
+
+/** Whether the agent is on this machine, judged by its config folder (as the skill table does). */
+export function mcpAgentPresent(id: McpAgentId, opts: McpConfigOptions = {}): boolean {
+  const def = MCP_AGENTS.find((a) => a.id === id)
+  if (!def) return false
+  const env = opts.env ?? process.env
+  const home = opts.home ?? homeOf(env)
+  if (!def.own) return agentPresent(id as AgentId, env, home)
+  return isDir(def.own.dir(env, home, opts.platform ?? process.platform))
 }
 
 /** Where `id` keeps its MCP servers; null for an unknown agent. */
-export function mcpConfigFile(id: AgentId, opts: McpConfigOptions = {}): string | null {
+export function mcpConfigFile(id: McpAgentId, opts: McpConfigOptions = {}): string | null {
   const def = MCP_AGENTS.find((a) => a.id === id)
   if (!def) return null
   const env = opts.env ?? process.env
   const home = opts.home ?? homeOf(env)
-  const dir = opts.dir ?? agentConfigDir(id, env, home)
+  const dir = opts.dir ?? configDirOf(def, env, home, opts.platform ?? process.platform)
   if (!dir) return null
   const explicit = opts.dir !== undefined || (id === 'claude-code' && !!env.CLAUDE_CONFIG_DIR)
   return def.file(dir, home, explicit)
+}
+
+function isDir(p: string): boolean {
+  try {
+    return statSync(p).isDirectory()
+  } catch {
+    return false
+  }
 }
 
 function homeOf(env: NodeJS.ProcessEnv): string {
@@ -156,7 +273,7 @@ function homeOf(env: NodeJS.ProcessEnv): string {
 }
 
 /** What a person pastes when the file cannot be edited for them. */
-export function mcpSnippet(id: AgentId, launch: McpLaunch): string {
+export function mcpSnippet(id: McpAgentId, launch: McpLaunch): string {
   const def = MCP_AGENTS.find((a) => a.id === id)!
   if (def.shape.kind === 'toml') return tomlTable(launch)
   return JSON.stringify(
@@ -166,14 +283,15 @@ export function mcpSnippet(id: AgentId, launch: McpLaunch): string {
   )
 }
 
-export function readMcpEntry(id: AgentId, file: string, launch: McpLaunch): McpEntryState {
+export function readMcpEntry(id: McpAgentId, file: string, launch: McpLaunch): McpEntryState {
   const def = MCP_AGENTS.find((a) => a.id === id)!
   if (!existsSync(file)) {
     return def.shape.kind === 'json' && existsSync(jsoncTwin(file))
       ? { status: 'manual', command: null }
       : { status: 'absent', command: null }
   }
-  const text = readFileSync(file, 'utf-8')
+  const text = readConfig(file)
+  if (text === null) return { status: 'manual', command: null }
   if (def.shape.kind === 'toml') return tomlState(text, launch)
   if (!text.trim()) return { status: 'absent', command: null }
   const doc = parseJsonObject(text)
@@ -190,32 +308,51 @@ export function readMcpEntry(id: AgentId, file: string, launch: McpLaunch): McpE
   return { status: isGenofficeLauncher(command, args) ? 'stale' : 'occupied', command }
 }
 
+export interface McpWriteOptions {
+  /** rewrite the existing file instead of renaming a temp file over it (see overwriteExisting) */
+  inPlace?: boolean
+}
+
 /** Set the ieumoffice entry (replacing any existing one); the caller has already decided that is allowed. */
-export function writeMcpEntry(id: AgentId, file: string, launch: McpLaunch): void {
+export function writeMcpEntry(
+  id: McpAgentId,
+  file: string,
+  launch: McpLaunch,
+  opts: McpWriteOptions = {},
+): void {
   const def = MCP_AGENTS.find((a) => a.id === id)!
-  const text = existsSync(file) ? readFileSync(file, 'utf-8') : ''
+  const text = existsSync(file) ? readConfig(file) : ''
+  if (text === null) throw new Error(`${file} is not UTF-8 text`)
   if (def.shape.kind === 'toml') {
+    if (tomlUneditable(text))
+      throw new Error(`${file} keeps its MCP servers in a form not edited here`)
+    const eol = eolOf(text)
     const stripped = removeTomlTable(text)
-    const body = stripped.length && !stripped.endsWith('\n') ? `${stripped}\n` : stripped
-    save(file, `${body}${body.trim().length ? '\n' : ''}${tomlTable(launch)}`)
+    const body = stripped.length && !stripped.endsWith('\n') ? `${stripped}${eol}` : stripped
+    const table = tomlTable(launch).replaceAll('\n', eol)
+    save(file, `${body}${body.trim().length ? eol : ''}${table}`, opts)
     return
   }
   const doc = text.trim() ? parseJsonObject(text) : {}
   if (!doc) throw new Error(`${file} is not a JSON object`)
-  const map = isRecord(doc[def.shape.key]) ? (doc[def.shape.key] as Record<string, unknown>) : {}
+  const map = doc[def.shape.key]
+  if (map !== undefined && !isRecord(map)) {
+    throw new Error(`"${def.shape.key}" in ${file} is not an object`)
+  }
   doc[def.shape.key] = { ...map, [MCP_SERVER_NAME]: def.shape.entry(launch) }
-  save(file, `${JSON.stringify(doc, null, 2)}\n`)
+  save(file, jsonLike(text, doc), opts)
 }
 
 /** Remove the ieumoffice entry; false when there was none. Other keys stay. */
-export function removeMcpEntry(id: AgentId, file: string): boolean {
+export function removeMcpEntry(id: McpAgentId, file: string, opts: McpWriteOptions = {}): boolean {
   const def = MCP_AGENTS.find((a) => a.id === id)!
   if (!existsSync(file)) return false
-  const text = readFileSync(file, 'utf-8')
+  const text = readConfig(file)
+  if (text === null) throw new Error(`${file} is not UTF-8 text`)
   if (def.shape.kind === 'toml') {
     const next = removeTomlTable(text)
     if (next === text) return false
-    save(file, next)
+    save(file, next, opts)
     return true
   }
   if (!text.trim()) return false
@@ -225,7 +362,7 @@ export function removeMcpEntry(id: AgentId, file: string): boolean {
   if (!isRecord(map) || !(MCP_SERVER_NAME in map)) return false
   const { [MCP_SERVER_NAME]: _dropped, ...rest } = map
   doc[def.shape.key] = rest
-  save(file, `${JSON.stringify(doc, null, 2)}\n`)
+  save(file, jsonLike(text, doc), opts)
   return true
 }
 
@@ -255,8 +392,12 @@ function fileName(p: string): string {
 }
 
 /** A symlinked config (stow, nix) is written through to its target so the link survives the rename. */
-function save(file: string, content: string): void {
+function save(file: string, content: string, opts: McpWriteOptions): void {
   const real = followLinks(file)
+  if (opts.inPlace) {
+    overwriteExisting(real, content)
+    return
+  }
   mkdirSync(dirname(real), { recursive: true })
   writeOutput(real, content)
 }
@@ -286,7 +427,31 @@ function jsoncTwin(file: string): string {
   return file.replace(/\.json$/, '.jsonc')
 }
 
+/** The file as text; null when it is not UTF-8, which a rewrite would garble. */
+function readConfig(file: string): string | null {
+  const bytes = readFileSync(file)
+  return isUtf8(bytes) ? bytes.toString('utf-8') : null
+}
+
+const eolOf = (text: string) => (text.includes('\r\n') ? '\r\n' : '\n')
+
+/** `doc` laid out as `text` was: its indent, line ends and final newline. */
+function jsonLike(text: string, doc: Record<string, unknown>): string {
+  const indent = /^\s*\{\r?\n([ \t]+)"/.exec(text)?.[1] ?? '  '
+  const out = JSON.stringify(doc, null, indent).replaceAll('\n', eolOf(text))
+  return text.trim() && !text.endsWith('\n') ? out : `${out}${eolOf(text)}`
+}
+
+/** An integer JavaScript cannot hold would come back changed from a rewrite. */
+function hasUnsafeInteger(text: string): boolean {
+  const bare = text.replace(/"[^"\\]*(?:\\.[^"\\]*)*"/g, '""')
+  return (bare.match(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g) ?? []).some(
+    (n) => /^-?\d+$/.test(n) && !Number.isSafeInteger(Number(n)),
+  )
+}
+
 function parseJsonObject(text: string): Record<string, unknown> | null {
+  if (hasUnsafeInteger(text)) return null
   try {
     const raw: unknown = JSON.parse(text)
     return isRecord(raw) ? raw : null
@@ -318,16 +483,48 @@ function tomlTableLines(lines: string[]): Array<[number, number]> {
     if (!TOML_HEADER.test(lines[i]!)) continue
     let end = i + 1
     while (end < lines.length && !/^\s*\[/.test(lines[end]!)) end++
+    const next = end
+    // comments after the last key introduce what follows (or are the person's own): not ours to drop
+    let last = end
+    while (last > i + 1 && /^\s*(#|$)/.test(lines[last - 1]!)) last--
+    const comment = lines.slice(last, end).findIndex((l) => l.trim().startsWith('#'))
+    if (comment >= 0) end = last + comment
     out.push([i, end])
-    i = end - 1
+    i = next - 1
   }
   return out
+}
+
+const TOML_SERVERS = `(?:"mcp_servers"|'mcp_servers'|mcp_servers)`
+const TOML_OURS = `(?:"ieumoffice"|'ieumoffice'|ieumoffice)`
+/** `mcp_servers = { … }`, or a dotted `mcp_servers.ieumoffice… =` key */
+const TOML_INLINE = new RegExp(`^\\s*${TOML_SERVERS}\\s*(?:=|\\.\\s*${TOML_OURS}\\s*[.=])`)
+const TOML_SERVERS_HEADER = new RegExp(`^\\s*\\[\\s*${TOML_SERVERS}\\s*\\]`)
+const TOML_OUR_KEY = new RegExp(`^\\s*${TOML_OURS}\\s*[.=]`)
+const TOML_QUOTED_HEADER = new RegExp(
+  `^\\s*\\[\\s*(?:"mcp_servers"|'mcp_servers')\\s*\\.\\s*${TOML_OURS}\\s*[.\\]]`,
+)
+
+/**
+ * The servers are kept in a form where adding `[mcp_servers.ieumoffice]` would
+ * define the same key twice, and Codex then refuses the whole file.
+ */
+function tomlUneditable(text: string): boolean {
+  let table: 'root' | 'servers' | 'other' = 'root'
+  for (const line of text.split('\n')) {
+    if (TOML_QUOTED_HEADER.test(line)) return true
+    if (/^\s*\[/.test(line)) table = TOML_SERVERS_HEADER.test(line) ? 'servers' : 'other'
+    else if (table === 'root' && TOML_INLINE.test(line)) return true
+    else if (table === 'servers' && TOML_OUR_KEY.test(line)) return true
+  }
+  return false
 }
 
 const meaningful = (lines: string[]) =>
   lines.map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
 
 function tomlState(text: string, launch: McpLaunch): McpEntryState {
+  if (tomlUneditable(text)) return { status: 'manual', command: null }
   const lines = text.split('\n')
   const ranges = tomlTableLines(lines)
   if (!ranges.length) return { status: 'absent', command: null }
@@ -380,5 +577,6 @@ function removeTomlTable(text: string): string {
     i = end
   }
   keep.push(...lines.slice(i))
-  return keep.join('\n').replace(/\n{3,}/g, '\n\n')
+  // a CRLF file whose last table was ours: the separator's lone CR goes with it
+  return keep.join('\n').replace(/(^|\n)\r$/, '$1')
 }
