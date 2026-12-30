@@ -66,6 +66,21 @@ describe('buildPositionMatrix', () => {
 })
 
 describe('buildLabelMatrix', () => {
+  it('gives labels that differ only in case one row', () => {
+    const matrix = buildLabelMatrix(
+      'sum',
+      [area('S1', 0, 0, 2, 2), area('S2', 0, 0, 1, 2)],
+      [['Apple', 'apple'], ['APPLE']],
+      { row: 9, column: 0 },
+    )
+    expect(matrix).toEqual([
+      [
+        { v: 'Apple' },
+        { f: '=SUMIF(S1!$A$1:$A$2,$A10,S1!B1:B2)+SUMIF(S2!$A$1:$A$1,$A10,S2!B1:B1)' },
+      ],
+    ])
+  })
+
   const areas = [area('Q1', 1, 0, 3, 2), area('Q2', 1, 3, 2, 2)]
   const labels = [['East', 'West', 'East'], ['West', 'North']]
 
