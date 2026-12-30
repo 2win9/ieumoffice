@@ -50,6 +50,20 @@ export const pl = {
   webdavErrNetwork: 'Nie można połączyć się z serwerem. Sprawdź adres i sieć.',
   webdavErrCertificate:
     'Ten komputer nie ufa certyfikatowi serwera, więc nie nawiązano połączenia. Jeśli NAS sam wystawił certyfikat, użyj zaufanego albo zarejestruj ten certyfikat na komputerze.',
+  webdavCertTitle:
+    'Ten komputer nie ufa certyfikatowi tego serwera, więc jeszcze się nie połączył.',
+  webdavCertNormal: 'To normalne, gdy NAS sam wystawił certyfikat.',
+  webdavCertBody:
+    'Porównaj poniższy odcisk z tym, który pokazuje ekran NAS, i zaufaj tylko wtedy, gdy są takie same. Hasło nie zostało wysłane.',
+  webdavCertFingerprint: 'Odcisk (SHA-256)',
+  webdavCertIssuer: 'Wystawca',
+  webdavCertExpires: 'Wygasa',
+  webdavCertTrust: 'Zaufaj certyfikatowi i połącz',
+  webdavCertChanged:
+    'Certyfikat serwera różni się od tego, któremu wcześniej zaufano. Jeśli nie był zmieniany, ktoś może przechwytywać połączenie: nie ufaj mu.',
+  webdavCertTrusted: 'Łączy się przy użyciu sprawdzonego przez Ciebie certyfikatu.',
+  webdavErrCertificateOpen:
+    'Ten komputer nie ufa certyfikatowi serwera, więc się nie połączył. Sprawdź certyfikat w Ustawienia → Integracje.',
   webdavErrLimit: 'Można połączyć maksymalnie 10 serwerów.',
   webdavErrTooLarge: 'Plik jest zbyt duży, aby go otworzyć.',
   webdavErrRateLimit: 'Serwer prosi o ponowną próbę później.',

@@ -49,6 +49,19 @@ export const tr = {
   webdavErrNetwork: 'Sunucuya ulaşılamıyor. Adresi ve ağınızı denetleyin.',
   webdavErrCertificate:
     'Bu bilgisayar sunucunun sertifikasına güvenmediği için bağlanmadı. NAS sertifikasını kendisi imzaladıysa güvenilir bir sertifika kullanın veya o sertifikayı bu bilgisayara kaydedin.',
+  webdavCertTitle: 'Bu bilgisayar bu sunucunun sertifikasına güvenmediği için henüz bağlanmadı.',
+  webdavCertNormal: 'Sertifikasını kendisi imzalayan bir NAS için bu olağandır.',
+  webdavCertBody:
+    'Aşağıdaki parmak izini NAS ekranınızda görünenle karşılaştırın ve yalnızca aynıysa güvenin. Parolanız gönderilmedi.',
+  webdavCertFingerprint: 'Parmak izi (SHA-256)',
+  webdavCertIssuer: 'Veren',
+  webdavCertExpires: 'Bitiş',
+  webdavCertTrust: 'Bu sertifikaya güven ve bağlan',
+  webdavCertChanged:
+    'Sunucunun sertifikası daha önce güvendiğiniz sertifika değil. Siz değiştirmediyseniz biri bağlantıyı dinliyor olabilir: güvenmeyin.',
+  webdavCertTrusted: 'Denetlediğiniz sertifikayla bağlanır.',
+  webdavErrCertificateOpen:
+    'Bu bilgisayar sunucunun sertifikasına güvenmediği için bağlanmadı. Sertifikayı Ayarlar → Entegrasyonlar bölümünde denetleyin.',
   webdavErrLimit: 'En fazla 10 sunucu bağlayabilirsiniz.',
   webdavErrTooLarge: 'Dosya açılamayacak kadar büyük.',
   webdavErrRateLimit: 'Sunucu daha sonra yeniden denemenizi istedi.',

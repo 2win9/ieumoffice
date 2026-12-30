@@ -49,6 +49,20 @@ export const cs = {
   webdavErrNetwork: 'Server není dostupný. Zkontrolujte adresu a síť.',
   webdavErrCertificate:
     'Tento počítač nedůvěřuje certifikátu serveru, proto se nepřipojil. Pokud si NAS certifikát vystavil sám, použijte důvěryhodný nebo jej v tomto počítači zaregistrujte.',
+  webdavCertTitle:
+    'Tento počítač nedůvěřuje certifikátu tohoto serveru, proto se zatím nepřipojil.',
+  webdavCertNormal: 'U NAS, který si certifikát vystavil sám, je to běžné.',
+  webdavCertBody:
+    'Porovnejte otisk níže s otiskem na obrazovce NAS a důvěřujte mu, jen když se shodují. Heslo nebylo odesláno.',
+  webdavCertFingerprint: 'Otisk (SHA-256)',
+  webdavCertIssuer: 'Vydavatel',
+  webdavCertExpires: 'Platnost do',
+  webdavCertTrust: 'Důvěřovat certifikátu a připojit',
+  webdavCertChanged:
+    'Certifikát serveru není ten, kterému jste dříve důvěřovali. Pokud jste ho neměnili, někdo může spojení odposlouchávat: nedůvěřujte mu.',
+  webdavCertTrusted: 'Připojuje se s certifikátem, který jste ověřili.',
+  webdavErrCertificateOpen:
+    'Tento počítač nedůvěřuje certifikátu serveru, proto se nepřipojil. Zkontrolujte certifikát v Nastavení → Integrace.',
   webdavErrLimit: 'Lze připojit nejvýše 10 serverů.',
   webdavErrTooLarge: 'Soubor je příliš velký na otevření.',
   webdavErrRateLimit: 'Server žádá, abyste to zkusili později.',

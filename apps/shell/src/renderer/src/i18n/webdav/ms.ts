@@ -50,6 +50,19 @@ export const ms = {
   webdavErrNetwork: 'Tidak dapat menghubungi pelayan. Semak alamat dan rangkaian anda.',
   webdavErrCertificate:
     'PC ini tidak mempercayai sijil pelayan, jadi sambungan tidak dibuat. Jika NAS anda menandatangani sijilnya sendiri, gunakan sijil yang dipercayai atau daftarkan sijil itu pada PC ini.',
+  webdavCertTitle: 'PC ini tidak mempercayai sijil pelayan ini, jadi belum disambungkan.',
+  webdavCertNormal: 'Ini biasa bagi NAS yang menandatangani sijilnya sendiri.',
+  webdavCertBody:
+    'Bandingkan cap jari di bawah dengan yang dipaparkan pada skrin NAS anda, dan percayai hanya jika sama. Kata laluan anda belum dihantar.',
+  webdavCertFingerprint: 'Cap jari (SHA-256)',
+  webdavCertIssuer: 'Dikeluarkan oleh',
+  webdavCertExpires: 'Tamat tempoh',
+  webdavCertTrust: 'Percayai sijil ini dan sambung',
+  webdavCertChanged:
+    'Sijil pelayan bukan sijil yang anda percayai sebelum ini. Jika anda tidak menukarnya, seseorang mungkin memintas sambungan: jangan percayainya.',
+  webdavCertTrusted: 'Menyambung dengan sijil yang telah anda semak.',
+  webdavErrCertificateOpen:
+    'PC ini tidak mempercayai sijil pelayan, jadi sambungan tidak dibuat. Semak sijil dalam Tetapan → Integrasi.',
   webdavErrLimit: 'Anda boleh menyambung sehingga 10 pelayan.',
   webdavErrTooLarge: 'Fail terlalu besar untuk dibuka.',
   webdavErrRateLimit: 'Pelayan meminta anda mencuba semula kemudian.',

@@ -49,6 +49,8 @@ export type WebDavNotice =
   | { kind: 'copy-failed'; name: string }
   /** the server refused the saved password; the save waits for a new one */
   | { kind: 'sign-in'; name: string; serverId: string }
+  /** the server showed a certificate this PC does not trust */
+  | { kind: 'certificate'; name: string; serverId: string }
 
 export interface WebDavFilesDeps {
   /** the client for a server, or null when it is gone or has no password */
@@ -58,6 +60,8 @@ export interface WebDavFilesDeps {
   isOpen: (path: string) => boolean
   ask: (question: WebDavQuestion) => Promise<WebDavAnswer>
   notify: (notice: WebDavNotice) => void
+  /** a save went up to a server whose refusal was told before */
+  reached?: (serverId: string) => void
   /** "{name} (copy)" in the UI language */
   copyName: (name: string) => string
   debounceMs?: number
@@ -117,8 +121,8 @@ export class WebDavFiles {
   private running = new Map<string, Promise<void>>()
   private rerun = new Set<string>()
   private failures = new Map<string, number>()
-  /** servers whose refused password was already told, until they are reconnected */
-  private signInTold = new Set<string>()
+  /** servers whose refusal (password or certificate) was already told, until they are reached again */
+  private refusalTold = new Set<string>()
   private unwatch: (() => void) | null = null
   private loaded: Promise<void> | null = null
 
@@ -166,7 +170,7 @@ export class WebDavFiles {
 
   /** A server came back or got its password: try every save still waiting on it */
   reconnected(serverId: string): void {
-    this.signInTold.delete(serverId)
+    this.refusalTold.delete(serverId)
     for (const [key, entry] of this.entries) {
       if (entry.serverId !== serverId) continue
       this.failures.delete(key)
@@ -378,11 +382,18 @@ export class WebDavFiles {
     while (this.running.size > 0) await Promise.all([...this.running.values()])
   }
 
-  private retryLater(key: string, entry: WebDavCacheEntry): void {
+  private tellRefusal(kind: 'sign-in' | 'certificate', entry: WebDavCacheEntry): void {
+    if (this.refusalTold.has(entry.serverId)) return
+    this.refusalTold.add(entry.serverId)
+    this.deps.notify({ kind, name: entry.name, serverId: entry.serverId })
+  }
+
+  private retryLater(key: string, entry: WebDavCacheEntry, quiet = false): void {
     const delays = this.deps.retryDelaysMs ?? DEFAULT_RETRIES
     const count = (this.failures.get(key) ?? 0) + 1
     this.failures.set(key, count)
-    if (count === delays.length) this.deps.notify({ kind: 'upload-failed', name: entry.name })
+    if (count === delays.length && !quiet)
+      this.deps.notify({ kind: 'upload-failed', name: entry.name })
     const delay = delays[Math.min(count - 1, delays.length - 1)]!
     clearTimeout(this.timers.get(key))
     this.timers.set(
@@ -397,9 +408,13 @@ export class WebDavFiles {
   private retryOrStop(key: string, entry: WebDavCacheEntry, error: DavError): void {
     // not-connected waits for reconnected(); said once, or the save would silently stay here
     if (error.kind === 'not-connected') {
-      if (this.signInTold.has(entry.serverId)) return
-      this.signInTold.add(entry.serverId)
-      this.deps.notify({ kind: 'sign-in', name: entry.name, serverId: entry.serverId })
+      this.tellRefusal('sign-in', entry)
+      return
+    }
+    if (error.kind === 'certificate') {
+      this.tellRefusal('certificate', entry)
+      // quietly again later: a hotel's sign-in page looks like this too, and goes away by itself
+      this.retryLater(key, entry, true)
       return
     }
     if (error.kind === 'too-large') {
@@ -465,6 +480,7 @@ export class WebDavFiles {
     entry.syncedSha = hash
     this.failures.delete(key)
     await this.saveIndex()
+    if (this.refusalTold.delete(entry.serverId)) this.deps.reached?.(entry.serverId)
   }
 
   /** "overwrite" is only offered for a file that still exists and is only changed */

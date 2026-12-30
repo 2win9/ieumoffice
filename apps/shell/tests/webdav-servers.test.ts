@@ -54,14 +54,32 @@ describe('WebDavServers', () => {
   it('remembers a refused password until a new one is set, and says when that is news', async () => {
     const servers = new WebDavServers(fileIn(), cipher())
     const id = (await servers.add(input))!
-    expect(servers.info()[0]).toMatchObject({ refused: false })
-    expect(servers.setRefused(id, true)).toBe(true)
-    expect(servers.setRefused(id, true)).toBe(false)
+    expect(servers.info()[0]).toMatchObject({ refused: false, distrusted: false })
+    expect(servers.setProblem(id, 'password')).toBe(true)
+    expect(servers.setProblem(id, 'password')).toBe(false)
     // the password itself stays: a server may refuse for a while and take it again
     expect(servers.info()[0]).toMatchObject({ refused: true, hasPassword: true })
     await servers.setPassword(id, 'new')
     expect(servers.info()[0]).toMatchObject({ refused: false })
-    expect(servers.setRefused('unknown', true)).toBe(false)
+    expect(servers.setProblem('unknown', 'password')).toBe(false)
+  })
+
+  it('keeps the trusted certificate across a restart and never one that is not a fingerprint', async () => {
+    const file = fileIn()
+    const first = new WebDavServers(file, cipher())
+    const id = (await first.add(input))!
+    expect(first.info()[0]).toMatchObject({ trustsCertificate: false })
+    await first.setCertificate(id, 'anything')
+    expect(first.saved(id).certificate).toBeNull()
+    first.setProblem(id, 'certificate')
+    expect(first.info()[0]).toMatchObject({ distrusted: true, refused: false })
+    const fingerprint = `sha256/${'A'.repeat(43)}=`
+    await first.setCertificate(id, fingerprint)
+    expect(first.info()[0]).toMatchObject({ trustsCertificate: true, distrusted: false })
+
+    const second = new WebDavServers(file, cipher())
+    await second.load()
+    expect(second.secrets(id)?.certificate).toBe(fingerprint)
   })
 
   it('treats an empty user name as an open server that needs no password', async () => {

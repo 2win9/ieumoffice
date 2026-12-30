@@ -341,6 +341,25 @@ describe('WebDavFiles saves', () => {
     expect(server.files.get('/a.md')!.bytes.toString()).toBe('v3')
   })
 
+  it('says once that the certificate is not trusted, tries again quietly, and says when it is back', async () => {
+    server.put('/a.md', 'v1')
+    const reached: string[] = []
+    const files = service({ reached: (id) => reached.push(id) })
+    await files.start()
+    await files.open('s1', '/a.md')
+    server.failAll = 'certificate'
+    writeFileSync(opened[0]!, 'v2')
+    onChange(opened[0]!)
+    await vi.waitFor(() => expect(notices).toHaveLength(1), { timeout: 5_000 })
+    // several retries later there is still the one notice, and no "could not be uploaded"
+    await new Promise((r) => setTimeout(r, 120))
+    expect(notices).toEqual([{ kind: 'certificate', name: 'a.md', serverId: 's1' }])
+    expect(reached).toEqual([])
+    server.failAll = null
+    await vi.waitFor(() => expect(reached).toEqual(['s1']), { timeout: 5_000 })
+    expect(server.files.get('/a.md')!.bytes.toString()).toBe('v2')
+  })
+
   it('waits quietly while the server has no sign-in', async () => {
     server.put('/a.md', 'v1')
     let signedIn = true
