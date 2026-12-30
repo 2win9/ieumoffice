@@ -76,6 +76,7 @@ import {
 } from '@genoffice/electron-utils/atomic-write'
 import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
+import { pageSource } from './document-text'
 import type { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import {
   copyImageIntoOwnedAssets,
@@ -1804,7 +1805,7 @@ function registerHtmlIpc(): void {
     const bytes = await readFile(path)
     // The reader's copy: this view's save guard compares against this state
     await rememberDiskState(e.sender.id, path, bytes)
-    return bytes.toString('utf8')
+    return pageSource(bytes)
   })
 
   ipcMain.handle(HTML_CHANNELS.recoveryOpen, (e) => recovery.resolveOpen(e.sender))
