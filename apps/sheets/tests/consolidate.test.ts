@@ -85,7 +85,7 @@ describe('buildLabelMatrix', () => {
     const matrix = buildLabelMatrix('average', areas, labels, { row: 0, column: 6 })
     if (typeof matrix === 'string') throw new Error(matrix)
     expect(matrix[2]?.[1]?.f).toBe(
-      '=(SUMIF(Q2!$D$2:$D$3,$G3,Q2!E2:E3))/(COUNTIF(Q2!$D$2:$D$3,$G3))',
+      '=(SUMIF(Q2!$D$2:$D$3,$G3,Q2!E2:E3))/(SUMPRODUCT(--EXACT(LOWER(Q2!$D$2:$D$3),LOWER($G3)),--ISNUMBER(Q2!E2:E3)))',
     )
   })
 

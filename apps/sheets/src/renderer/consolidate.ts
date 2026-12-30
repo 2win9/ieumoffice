@@ -155,9 +155,11 @@ export function buildLabelMatrix(
           ? `SUMPRODUCT(${matches[index]},${part.valueRange})`
           : `SUMIF(${part.labelRange},${criteria},${part.valueRange})`,
       )
-      const countIfs = parts.map((part, index) =>
-        literal ? `SUMPRODUCT(${matches[index]})` : `COUNTIF(${part.labelRange},${criteria})`,
-      )
+      const countIfs = parts.map((part, index) => {
+        // COUNTIF counts a matching label even when the value is blank or text.
+        if (fn === 'average') return `SUMPRODUCT(${matches[index]},--ISNUMBER(${part.valueRange}))`
+        return literal ? `SUMPRODUCT(${matches[index]})` : `COUNTIF(${part.labelRange},${criteria})`
+      })
       const formula =
         fn === 'sum'
           ? sumIfs.join('+')
