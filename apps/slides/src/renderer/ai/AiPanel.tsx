@@ -67,6 +67,13 @@ import {
   type SkillChipRef,
   type SkillUse,
   useImeEnterGuard,
+  DictationButton,
+  dictationKey,
+  DictationNoticeLine,
+  DictationRow,
+  DictationWords,
+  useDictation,
+  windowDictation,
   useSubscriptionUsageUpdates,
 } from '@genoffice/ui'
 import React, { useEffect, useRef, useState } from 'react'
@@ -870,6 +877,15 @@ export function AiPanel({
     textareaRef: inputRef,
   })
   const ime = useImeEnterGuard()
+  /** the microphone of this panel's own input, as the shared composer has it */
+  const dictation = useDictation({
+    bridge: windowDictation(),
+    lang,
+    value: input,
+    onChange: setInput,
+    textareaRef: inputRef,
+  })
+  const isDictating = dictation !== null && dictation.phase !== 'off'
   /** Stop following once the user scrolls up; re-attach when near the bottom */
   const stickToBottomRef = useRef(true)
   /** Current chat's projectId/chatId, set after resolve succeeds */
@@ -3477,7 +3493,8 @@ export function AiPanel({
           onToggleSpeakerNotes={setSpeakerNotesSeparate}
         />
         {projectPanel.hint}
-        <div className="ai-input-box">
+        <div className="ai-input-box" data-dictating={isDictating ? 'true' : undefined}>
+          {dictation && <DictationNoticeLine dictation={dictation} lang={lang} />}
           <AiQueueStrip
             items={msgQueue.queued}
             labels={AI_QUEUE_LABELS[lang]}
@@ -3578,6 +3595,7 @@ export function AiPanel({
             }}
             onBlur={picker.onBlur}
             onKeyDown={(e) => {
+              if (dictationKey(dictation, e)) return
               if (picker.onKeyDown(e)) return
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
@@ -3602,71 +3620,79 @@ export function AiPanel({
             }}
             rows={1}
           />
-          <div className="ai-input-footer">
-            <div className="ai-input-footer-start">
-              <AiAttachMenu
-                lang={lang}
-                onPickPc={() => void pickAttachments()}
-                onPickedDocs={attachFromDrive}
-                onPickedDrive={attachFromDrive}
-                memoAttach={{
-                  listMemos: async () => {
-                    const all = (await getAllCommentsRef.current?.().catch(() => [])) ?? []
-                    return slidesCommentsToReviewMemos(all)
-                  },
-                  onAttachMemos: (items) =>
-                    setAttachedMemos((prev) => {
-                      const seen = new Set(prev.map((m) => m.id))
-                      return [...prev, ...items.filter((m) => !seen.has(m.id))]
-                    }),
-                }}
-              />
-              {skills.composer && (
-                <button
-                  type="button"
-                  className="ai-composer-icon-btn ai-skill-trigger-btn"
-                  aria-haspopup="listbox"
-                  aria-expanded={Boolean(picker.manualOpen)}
-                  onClick={() => picker.toggleSkillMenu?.()}
-                  data-tip={aiPanelText(lang, 'skillButtonLabel')}
-                  aria-label={aiPanelText(lang, 'skillButtonLabel')}
-                >
-                  <IconSlash size={15} />
-                </button>
-              )}
-              <McpServerButton lang={lang} />
+          {isDictating ? (
+            <>
+              <DictationWords dictation={dictation} />
+              <DictationRow dictation={dictation} lang={lang} />
+            </>
+          ) : (
+            <div className="ai-input-footer">
+              <div className="ai-input-footer-start">
+                <AiAttachMenu
+                  lang={lang}
+                  onPickPc={() => void pickAttachments()}
+                  onPickedDocs={attachFromDrive}
+                  onPickedDrive={attachFromDrive}
+                  memoAttach={{
+                    listMemos: async () => {
+                      const all = (await getAllCommentsRef.current?.().catch(() => [])) ?? []
+                      return slidesCommentsToReviewMemos(all)
+                    },
+                    onAttachMemos: (items) =>
+                      setAttachedMemos((prev) => {
+                        const seen = new Set(prev.map((m) => m.id))
+                        return [...prev, ...items.filter((m) => !seen.has(m.id))]
+                      }),
+                  }}
+                />
+                {skills.composer && (
+                  <button
+                    type="button"
+                    className="ai-composer-icon-btn ai-skill-trigger-btn"
+                    aria-haspopup="listbox"
+                    aria-expanded={Boolean(picker.manualOpen)}
+                    onClick={() => picker.toggleSkillMenu?.()}
+                    data-tip={aiPanelText(lang, 'skillButtonLabel')}
+                    aria-label={aiPanelText(lang, 'skillButtonLabel')}
+                  >
+                    <IconSlash size={15} />
+                  </button>
+                )}
+                <McpServerButton lang={lang} />
+              </div>
+              <div className="ai-input-footer-end">
+                <AiModelPicker
+                  bridge={MODEL_BRIDGE}
+                  lang={lang}
+                  subscriptionStatuses={connection.statuses}
+                  onRefreshSubscriptions={connection.refresh}
+                />
+                {dictation && <DictationButton dictation={dictation} lang={lang} />}
+                {busy ? (
+                  <button
+                    type="button"
+                    className="ai-send-btn ai-stop-btn"
+                    onClick={cancel}
+                    data-tip={t('aiStopGeneration')}
+                    aria-label={t('aiStop')}
+                  >
+                    <IconStop size={14} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="ai-send-btn"
+                    onClick={run}
+                    disabled={!input.trim()}
+                    data-tip={t('aiSend')}
+                    aria-label={t('aiSend')}
+                  >
+                    <IconArrowUp size={15} />
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="ai-input-footer-end">
-              <AiModelPicker
-                bridge={MODEL_BRIDGE}
-                lang={lang}
-                subscriptionStatuses={connection.statuses}
-                onRefreshSubscriptions={connection.refresh}
-              />
-              {busy ? (
-                <button
-                  type="button"
-                  className="ai-send-btn ai-stop-btn"
-                  onClick={cancel}
-                  data-tip={t('aiStopGeneration')}
-                  aria-label={t('aiStop')}
-                >
-                  <IconStop size={14} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="ai-send-btn"
-                  onClick={run}
-                  disabled={!input.trim()}
-                  data-tip={t('aiSend')}
-                  aria-label={t('aiSend')}
-                >
-                  <IconArrowUp size={15} />
-                </button>
-              )}
-            </div>
-          </div>
+          )}
         </div>
         {/* the row under the input box, as the shared composer's footerBelow renders it */}
         {(projectPanel.picker || sessionUsage) && (

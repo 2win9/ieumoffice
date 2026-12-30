@@ -19,6 +19,7 @@ import { CONNECTOR_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/connector
 import { splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { createPrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { DICTATION_BRIDGE_KEY, dictationBridge } from '@genoffice/electron-utils/dictation-bridge'
 import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 
 import type { AiChatResponse, AiSettings, AiStreamChunk } from '@genoffice/ai-provider'
@@ -1023,6 +1024,7 @@ contextBridge.exposeInMainWorld('aiOfficeSplit', splitPaneBridge(ipcRenderer))
 const appChoice = appChoiceBridge()
 // Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
 contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
+contextBridge.exposeInMainWorld(DICTATION_BRIDGE_KEY, dictationBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
   get: appChoice.get,
   onChange: appChoice.onChange,

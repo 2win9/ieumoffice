@@ -21,7 +21,8 @@ export interface Span {
 }
 
 export interface Task {
-  step: 'voices' | 'words' | 'alike'
+  /** `dictate` is given its sound as it is said (`Input`), not as files. */
+  step: 'voices' | 'words' | 'alike' | 'dictate'
   kit: string
   model: string
   threads: number
@@ -58,11 +59,30 @@ export interface Comparison {
   b: [number, number][]
 }
 
+/** What somebody is saying, as far as it was heard. It takes the place of the last one. */
+export interface Saying {
+  kind: 'saying'
+  /** Heard the same way twice in a row: it hardly changes any more. */
+  settled: string
+  loose: string
+}
+
+/** What somebody said up to a pause. It does not change, and what is said next comes behind it. */
+export interface Said {
+  kind: 'said'
+  text: string
+}
+
+/** What the step `dictate` is sent after its task: 16 kHz sound, and that no more is to come. */
+export type Input = { kind: 'sound'; samples: Int16Array } | { kind: 'finish' }
+
 export type Message =
   | { kind: 'progress'; atMs: number }
   | { kind: 'voices'; stretches: Stretch[] }
   | HeardText
   | Comparison
+  | Saying
+  | Said
   | { kind: 'end' }
   /** `why` is a short name, never a path or words of the sound. */
   | { kind: 'error'; code: 'model' | 'sound' | 'engine'; why: string }
