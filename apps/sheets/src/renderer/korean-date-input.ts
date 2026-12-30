@@ -34,6 +34,7 @@ import {
 
 import { getSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import { getLang } from './i18n/locale'
+import { parseKoreanTimeText } from './korean-time'
 import type { UniverRuntime } from './univer-state'
 
 const HANGUL_WEEKDAY = '(?:일|월|화|수|목|금|토)'
@@ -123,14 +124,17 @@ export function installKoreanDateInput(
             numfmtService.getValue(params.unitId, params.subUnitId, rowIndex, colIndex)?.pattern
           if (isTextFormat(existing)) continue
           const serial = parseKoreanDateText(cell.v)
-          if (serial === null) continue
+          const time = serial === null ? parseKoreanTimeText(cell.v) : null
+          // a time of day is the same number in either epoch
+          const value = serial === null ? time?.value : serial - dateOffset
+          if (value === undefined) continue
           converted[rowIndex] ??= {}
-          converted[rowIndex][colIndex] = { v: serial - dateOffset, t: CellValueType.NUMBER }
+          converted[rowIndex][colIndex] = { v: value, t: CellValueType.NUMBER }
           convertedAny = true
           // Keep an explicit number format the user already chose; General
           // (or no format) gets the same short date Excel applies on input.
           if (!existing || existing === 'General') {
-            formatCells.push({ row: rowIndex, col: colIndex, pattern })
+            formatCells.push({ row: rowIndex, col: colIndex, pattern: time?.pattern ?? pattern })
           }
         }
       }
