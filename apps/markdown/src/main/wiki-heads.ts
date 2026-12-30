@@ -71,7 +71,7 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
       // a textblock, and both the resolver and the writer treat it so)
       const headingText = heading[2]!.replace(/(?:^|[ \t]+)#+[ \t]*$/, '')
       const marker = TRAILING_ID_RE.exec(headingText)
-      const text = headingText.replace(/\s*\^[A-Za-z0-9-]+\s*$/, '').trim()
+      const text = headingText.slice(0, marker?.index).trim()
       if (text) {
         if (headings < MAX_HEAD_ENTRIES_PER_KIND) {
           out.push({ kind: 'heading', text, level: heading[1]!.length })

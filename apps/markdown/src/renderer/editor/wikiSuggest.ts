@@ -69,10 +69,7 @@ export function docFragmentItems(doc: PmNode, fragmentQuery: string): WikiSugges
       // a trailing `^id` is the heading's own block marker, not its text —
       // the main-side parser strips it too, and a completion must not bake
       // `[[#Title ^id]]` into the link
-      const text = node.textContent
-        .replace(/\s+/g, ' ')
-        .replace(/\s*\^[A-Za-z0-9-]+\s*$/, '')
-        .trim()
+      const text = node.textContent.replace(/\s+/g, ' ').replace(TRAILING_ID_RE, '').trim()
       if (text && addressableHeading(text) && (!q || text.toLowerCase().includes(q))) {
         out.push({ kind: 'heading', text, level: Number(node.attrs.level ?? 1) })
       }
