@@ -27,6 +27,7 @@ import { ACP_TOOL_BRIDGE_KEY } from '@genoffice/electron-utils/acp-tool-channels
 import { acpToolBridge } from '@genoffice/electron-utils/acp-tool-bridge'
 import { userSkillsBridge } from '@genoffice/electron-utils/user-skills-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { DICTATION_BRIDGE_KEY, dictationBridge } from '@genoffice/electron-utils/dictation-bridge'
 import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import { VERSION_TIMELINE_BRIDGE_KEY } from '@genoffice/electron-utils/version-timeline-channels'
 import { versionTimelineBridge } from '@genoffice/electron-utils/version-timeline-bridge'
@@ -1434,6 +1435,7 @@ contextBridge.exposeInMainWorld('aiOfficeVideoAddon', videoAddonApi)
 // (EditorChoiceApi in ../shared/editor-choice)
 // Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
 contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
+contextBridge.exposeInMainWorld(DICTATION_BRIDGE_KEY, dictationBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, appChoiceBridge())
 
 // Home's launch recovery list (crash recovery spec 6): the rows the main

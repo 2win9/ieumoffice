@@ -195,6 +195,7 @@ import {
   type EditorItemId,
 } from '../shared/editor-choice'
 import { startMcpHub } from './mcp-client/hub-app'
+import { registerDictationIpc } from './dictation-main'
 import { refuseMicrophoneEverywhere } from './microphone-gate'
 import type { McpHub } from './mcp-client/hub'
 import { freeAiInUse, solarFreeTrains } from './drive/drive-consent'
@@ -13254,6 +13255,7 @@ app.whenReady().then(async () => {
   installUiScale()
   installPointerSize(app)
   installTabShortcuts()
+  registerDictationIpc()
   createShellWindow()
   if (voiceNotesOn()) {
     installVoiceShell({
