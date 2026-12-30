@@ -49,6 +49,19 @@ export const id = {
   webdavErrNetwork: 'Tidak dapat menjangkau server. Periksa alamat dan jaringan Anda.',
   webdavErrCertificate:
     'PC ini tidak memercayai sertifikat server, jadi tidak tersambung. Jika NAS Anda membuat sertifikatnya sendiri, gunakan sertifikat tepercaya atau daftarkan sertifikat itu di PC ini.',
+  webdavCertTitle: 'PC ini tidak memercayai sertifikat server ini, jadi belum tersambung.',
+  webdavCertNormal: 'Ini wajar untuk NAS yang membuat sertifikatnya sendiri.',
+  webdavCertBody:
+    'Bandingkan sidik jari di bawah dengan yang ditampilkan di layar NAS Anda, dan percayai hanya jika sama. Kata sandi Anda belum dikirim.',
+  webdavCertFingerprint: 'Sidik jari (SHA-256)',
+  webdavCertIssuer: 'Diterbitkan oleh',
+  webdavCertExpires: 'Berlaku hingga',
+  webdavCertTrust: 'Percayai sertifikat ini dan sambungkan',
+  webdavCertChanged:
+    'Sertifikat server bukan yang dulu Anda percayai. Jika Anda tidak menggantinya, mungkin ada yang menyadap sambungan: jangan percayai.',
+  webdavCertTrusted: 'Tersambung dengan sertifikat yang sudah Anda periksa.',
+  webdavErrCertificateOpen:
+    'PC ini tidak memercayai sertifikat server, jadi tidak tersambung. Periksa sertifikat di Pengaturan → Integrasi.',
   webdavErrLimit: 'Anda dapat menghubungkan hingga 10 server.',
   webdavErrTooLarge: 'File terlalu besar untuk dibuka.',
   webdavErrRateLimit: 'Server meminta Anda mencoba lagi nanti.',

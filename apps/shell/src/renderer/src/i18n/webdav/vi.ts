@@ -48,6 +48,19 @@ export const vi = {
   webdavErrNetwork: 'Không kết nối được máy chủ. Hãy kiểm tra địa chỉ và mạng.',
   webdavErrCertificate:
     'PC này không tin cậy chứng chỉ của máy chủ nên đã không kết nối. Nếu NAS tự ký chứng chỉ, hãy dùng chứng chỉ đáng tin cậy hoặc đăng ký chứng chỉ đó trên PC này.',
+  webdavCertTitle: 'PC này không tin cậy chứng chỉ của máy chủ này nên chưa kết nối.',
+  webdavCertNormal: 'Điều này bình thường với NAS tự ký chứng chỉ.',
+  webdavCertBody:
+    'Hãy so sánh dấu vân tay bên dưới với dấu vân tay hiển thị trên màn hình NAS và chỉ tin cậy khi chúng giống nhau. Mật khẩu của bạn chưa được gửi.',
+  webdavCertFingerprint: 'Dấu vân tay (SHA-256)',
+  webdavCertIssuer: 'Cấp bởi',
+  webdavCertExpires: 'Hết hạn',
+  webdavCertTrust: 'Tin cậy chứng chỉ này và kết nối',
+  webdavCertChanged:
+    'Chứng chỉ của máy chủ không phải là chứng chỉ bạn đã tin cậy trước đây. Nếu bạn không thay đổi nó, có thể ai đó đang chặn kết nối: đừng tin cậy.',
+  webdavCertTrusted: 'Kết nối bằng chứng chỉ bạn đã kiểm tra.',
+  webdavErrCertificateOpen:
+    'PC này không tin cậy chứng chỉ của máy chủ nên đã không kết nối. Hãy kiểm tra chứng chỉ trong Cài đặt → Tích hợp.',
   webdavErrLimit: 'Bạn có thể kết nối tối đa 10 máy chủ.',
   webdavErrTooLarge: 'Tệp quá lớn để mở.',
   webdavErrRateLimit: 'Máy chủ yêu cầu thử lại sau.',

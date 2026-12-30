@@ -51,6 +51,19 @@ export const ja = {
   webdavErrNetwork: 'サーバーに接続できません。アドレスとネットワークを確認してください。',
   webdavErrCertificate:
     'この PC はサーバーの証明書を信頼していないため、接続しませんでした。NAS が自分で発行した証明書の場合は、信頼できる証明書を使うか、その証明書をこの PC に登録してください。',
+  webdavCertTitle: 'この PC はこのサーバーの証明書を信頼していないため、まだ接続していません。',
+  webdavCertNormal: 'NAS が自分で発行した証明書ではよくあることです。',
+  webdavCertBody:
+    '下のフィンガープリントを NAS の管理画面に表示されるものと比べ、一致する場合だけ信頼してください。パスワードはまだ送信していません。',
+  webdavCertFingerprint: 'フィンガープリント (SHA-256)',
+  webdavCertIssuer: '発行者',
+  webdavCertExpires: '有効期限',
+  webdavCertTrust: 'この証明書を信頼して接続',
+  webdavCertChanged:
+    'サーバーの証明書が、以前に信頼したものと異なります。変更した覚えがなければ、接続が傍受されている可能性があるため、信頼しないでください。',
+  webdavCertTrusted: '確認済みの証明書で接続します。',
+  webdavErrCertificateOpen:
+    'この PC はサーバーの証明書を信頼していないため、接続しませんでした。設定 → 連携で証明書を確認してください。',
   webdavErrLimit: '接続できるサーバーは最大 10 台です。',
   webdavErrTooLarge: 'ファイルが大きすぎて開けません。',
   webdavErrRateLimit: 'サーバーから、しばらくしてからやり直すよう求められました。',

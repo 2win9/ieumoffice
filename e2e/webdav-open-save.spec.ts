@@ -1,6 +1,9 @@
-import { createServer, type Server } from 'node:http'
+import { createServer, type RequestListener } from 'node:http'
+import { createServer as createTlsServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { X509Certificate } from 'node:crypto'
 import { test, expect } from '@playwright/test'
+import forge from 'node-forge'
 import { closeAndSaveVideo, launchShell, screenshotPath, waitForPageWithUrl } from './helpers'
 
 /**
@@ -18,7 +21,10 @@ interface DavFile {
   etag: string
 }
 
-function davServer(files: Map<string, DavFile>): Server {
+function davHandler(
+  files: Map<string, DavFile>,
+  seen: (authorization: string | undefined) => void = () => {},
+): RequestListener {
   let counter = 0
   const tag = () => `"e${++counter}"`
   const entry = (path: string, file: DavFile | null) =>
@@ -27,7 +33,8 @@ function davServer(files: Map<string, DavFile>): Server {
         ? `<d:resourcetype/><d:getcontentlength>${Buffer.byteLength(file.text)}</d:getcontentlength><d:getetag>${file.etag}</d:getetag>`
         : '<d:resourcetype><d:collection/></d:resourcetype>'
     }</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`
-  return createServer((req, res) => {
+  return (req, res) => {
+    seen(req.headers.authorization)
     const basic = `Basic ${Buffer.from(`${USER}:${PASSWORD}`).toString('base64')}`
     const signedIn = req.headers.authorization === basic || /sid=1/.test(req.headers.cookie ?? '')
     const chunks: Buffer[] = []
@@ -69,13 +76,13 @@ function davServer(files: Map<string, DavFile>): Server {
         res.writeHead(405).end()
       }
     })
-  })
+  }
 }
 
 test('a WebDAV file opens from the home screen and each save goes back to the server', async () => {
   const path = '/dav/Reports/plan.md'
   const files = new Map<string, DavFile>([[path, { text: '# Plan\n\nfirst\n', etag: '"start"' }]])
-  const server = davServer(files)
+  const server = createServer(davHandler(files))
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/dav`
 
@@ -152,6 +159,114 @@ test('a WebDAV file opens from the home screen and each save goes back to the se
     expect(asked[0]).toContain('was changed on the WebDAV server')
   } finally {
     await closeAndSaveVideo(launched, 'webdav-open-save')
+    await new Promise((done) => server.close(done))
+  }
+})
+
+/** A certificate a NAS would make for itself: its own issuer, and no name that matches the address */
+function ownCertificate(name: string): { key: string; cert: string } {
+  const keys = forge.pki.rsa.generateKeyPair(2048)
+  const cert = forge.pki.createCertificate()
+  cert.publicKey = keys.publicKey
+  cert.serialNumber = '01'
+  cert.validity.notBefore = new Date(Date.now() - 86_400_000)
+  cert.validity.notAfter = new Date(Date.now() + 30 * 86_400_000)
+  const subject = [{ name: 'commonName', value: name }]
+  cert.setSubject(subject)
+  cert.setIssuer(subject)
+  cert.sign(keys.privateKey, forge.md.sha256.create())
+  return {
+    key: forge.pki.privateKeyToPem(keys.privateKey),
+    cert: forge.pki.certificateToPem(cert),
+  }
+}
+
+test('a certificate the NAS made itself is trusted only after a look, and never another one', async () => {
+  const path = '/dav/plan.md'
+  const files = new Map<string, DavFile>([[path, { text: '# Plan\n\nfirst\n', etag: '"start"' }]])
+  const signIns: string[] = []
+  const first = ownCertificate('nas-first')
+  const second = ownCertificate('nas-second')
+  const server = createTlsServer(
+    first,
+    davHandler(files, (authorization) => {
+      if (authorization) signIns.push(authorization)
+    }),
+  )
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  const url = `https://127.0.0.1:${(server.address() as AddressInfo).port}/dav`
+
+  const launched = await launchShell({ onboardingSeen: true, videoDir: 'webdav-certificate' })
+  try {
+    const { app, page } = launched
+    const openSettings = async () => {
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await page.locator('.set-nav-item', { hasText: 'Integrations' }).click()
+    }
+    await openSettings()
+    const card = page.getByTestId('webdav-settings')
+    const question = card.getByTestId('webdav-certificate')
+    await card.getByRole('button', { name: 'Add a server' }).click()
+    await card.getByLabel('Name', { exact: true }).fill('Home NAS')
+    await card.getByLabel('Server address').fill(url)
+    await card.getByLabel('User name').fill(USER)
+    await card.getByLabel(/password/i).fill(PASSWORD)
+    await card.getByRole('button', { name: 'Connect', exact: true }).click()
+
+    // the fingerprint is the one Node reads from the certificate, and nothing was sent yet
+    await expect(question).toContainText(new X509Certificate(first.cert).fingerprint256)
+    expect(signIns).toEqual([])
+    await question.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: screenshotPath('webdav-certificate') })
+    await question.getByRole('button', { name: 'Trust this certificate and connect' }).click()
+    await expect(card.getByText('Connects with the certificate you checked.')).toBeVisible()
+    expect(signIns.length).toBeGreaterThan(0)
+    await page.keyboard.press('Escape')
+
+    await page.getByTestId('home-webdav-nav').click()
+    const panel = page.getByTestId('webdav-panel')
+    await panel.getByRole('button', { name: 'plan.md' }).click()
+    const editorPage = await waitForPageWithUrl(app, '://markdown/')
+    const editor = editorPage.locator('.doc-editor')
+    await expect(editor.locator('h1')).toHaveText('Plan')
+
+    // another certificate on the same address: a save stops before the sign-in goes out
+    await app.evaluate(({ dialog }) => {
+      const told: string[] = []
+      ;(globalThis as { davTold?: string[] }).davTold = told
+      dialog.showMessageBox = (async (...args: unknown[]) => {
+        told.push((args[args.length - 1] as { message: string }).message)
+        return { response: 0, checkboxChecked: false }
+      }) as typeof dialog.showMessageBox
+    })
+    server.setSecureContext(second)
+    server.closeAllConnections()
+    signIns.length = 0
+    await editor.locator('p').first().click()
+    await editorPage.keyboard.press('End')
+    await editorPage.keyboard.type(' mine')
+    await editorPage.keyboard.press('Control+s')
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as { davTold?: string[] }).davTold ?? []), {
+        timeout: 20_000,
+      })
+      .toEqual([expect.stringContaining('doesn’t trust the server’s certificate')])
+    expect(signIns).toEqual([])
+    expect(files.get(path)!.text).not.toContain('mine')
+
+    // Settings shows the new one as a change; trusting it lets the waiting save go up
+    await page.locator('.tab-item.tab-home').click()
+    await openSettings()
+    await expect(question).toContainText('is not the one you trusted before')
+    await expect(question).toContainText(new X509Certificate(second.cert).fingerprint256)
+    await question.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: screenshotPath('webdav-certificate-changed') })
+    await question.getByRole('button', { name: 'Trust this certificate and connect' }).click()
+    await expect(question).toHaveCount(0)
+    await expect.poll(() => files.get(path)!.text, { timeout: 20_000 }).toContain('first mine')
+  } finally {
+    await closeAndSaveVideo(launched, 'webdav-certificate')
+    server.closeAllConnections()
     await new Promise((done) => server.close(done))
   }
 })

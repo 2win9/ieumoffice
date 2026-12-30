@@ -51,6 +51,20 @@ export const nl = {
   webdavErrNetwork: 'De server is niet bereikbaar. Controleer het adres en uw netwerk.',
   webdavErrCertificate:
     'Deze pc vertrouwt het certificaat van de server niet en heeft geen verbinding gemaakt. Als uw NAS het certificaat zelf heeft gemaakt, gebruik dan een vertrouwd certificaat of registreer het op deze pc.',
+  webdavCertTitle:
+    'Deze pc vertrouwt het certificaat van deze server niet en heeft nog geen verbinding gemaakt.',
+  webdavCertNormal: 'Dat is normaal bij een NAS die zijn eigen certificaat heeft gemaakt.',
+  webdavCertBody:
+    'Vergelijk de vingerafdruk hieronder met die op het scherm van uw NAS en vertrouw hem alleen als ze gelijk zijn. Uw wachtwoord is niet verzonden.',
+  webdavCertFingerprint: 'Vingerafdruk (SHA-256)',
+  webdavCertIssuer: 'Uitgegeven door',
+  webdavCertExpires: 'Verloopt op',
+  webdavCertTrust: 'Dit certificaat vertrouwen en verbinden',
+  webdavCertChanged:
+    'Het certificaat van de server is niet het certificaat dat u eerder vertrouwde. Als u het niet hebt gewijzigd, onderschept iemand mogelijk de verbinding: vertrouw het niet.',
+  webdavCertTrusted: 'Verbindt met het certificaat dat u hebt gecontroleerd.',
+  webdavErrCertificateOpen:
+    'Deze pc vertrouwt het certificaat van de server niet en heeft geen verbinding gemaakt. Controleer het certificaat via Instellingen → Integraties.',
   webdavErrLimit: 'U kunt maximaal 10 servers koppelen.',
   webdavErrTooLarge: 'Het bestand is te groot om te openen.',
   webdavErrRateLimit: 'De server vraagt het later opnieuw te proberen.',

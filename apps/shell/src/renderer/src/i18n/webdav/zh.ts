@@ -42,6 +42,18 @@ export const zh = {
   webdavErrNetwork: '无法连接服务器。请检查地址和网络。',
   webdavErrCertificate:
     '此电脑不信任服务器的证书，因此没有连接。如果是 NAS 自行签发的证书，请改用受信任的证书，或在这台电脑上注册该证书。',
+  webdavCertTitle: '这台电脑不信任该服务器的证书，因此尚未连接。',
+  webdavCertNormal: 'NAS 自行签发的证书会出现这种情况。',
+  webdavCertBody: '请将下面的指纹与 NAS 管理页面显示的证书指纹比对，一致时再信任。密码尚未发送。',
+  webdavCertFingerprint: '指纹 (SHA-256)',
+  webdavCertIssuer: '颁发者',
+  webdavCertExpires: '到期',
+  webdavCertTrust: '信任此证书并连接',
+  webdavCertChanged:
+    '服务器的证书与之前信任的不同。如果你没有更换过证书，可能有人在拦截连接，请不要信任。',
+  webdavCertTrusted: '使用你确认过的证书连接。',
+  webdavErrCertificateOpen:
+    '这台电脑不信任服务器的证书，因此没有连接。请在设置 → 集成中查看该证书。',
   webdavErrLimit: '最多只能连接 10 台服务器。',
   webdavErrTooLarge: '文件太大，无法打开。',
   webdavErrRateLimit: '服务器要求稍后再试。',
