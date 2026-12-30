@@ -5,11 +5,13 @@
  *
  * It is sent a task and answers with messages, the last of them `end` or `error`.
  * Only one that tells voices apart in a recording that goes on is sent more: the
- * same task with more of the sound. It says what went wrong in words of its own:
+ * same task with more of the sound. One that takes dictation is sent the sound itself,
+ * and stays for the next time with the model it has loaded. It says what went wrong in words of its own:
  * nothing here names a file or quotes what was said.
  */
 import { compareVoices } from './alike.mjs'
-import { speechFinder } from './detect.mjs'
+import { speechFinder, wordsFinder } from './detect.mjs'
+import { Dictation } from './dictate.mjs'
 import { loadDetector, loadModel } from './engine.mjs'
 import { Leveller } from './level.mjs'
 import { hearNote, PIECE_MS } from './pieces.mjs'
@@ -137,7 +139,40 @@ async function writeDown({ kit, model, threads, atOnce, tool, sounds, ...task },
   for await (const piece of pieces) tell(piece)
 }
 
-const STEPS = { voices: findVoices, words: writeDown, alike: findAlike }
+/** What is being said now. @type {Dictation | null} */
+let dictation = null
+/** The engines, which stay. Every dictation has the same. @type {ReturnType<typeof dictationEngines> | null} */
+let engines = null
+
+/** @param {Task} task */
+async function dictationEngines({ kit, model, threads }) {
+  const [detector, loaded] = await Promise.all([loadDetector(kit), loadModel(kit, model)])
+  return {
+    findSpeech: wordsFinder(detector.createVadSession({ nThreads: 1 })),
+    session: loaded.createSession({ nThreads: threads }),
+  }
+}
+
+/** @param {Task} task @param {(message: Message) => void} tell */
+async function takeDictation(task, tell) {
+  // At once: sound may come while the model is loaded.
+  const said = (dictation = new Dictation())
+  engines ??= dictationEngines(task)
+  const { findSpeech, session } = await loading(engines)
+  const { language } = task
+  await said.run({
+    findSpeech,
+    tell,
+    transcribe: (pcm) =>
+      session.run(pcm, {
+        timestamps: 'word',
+        transcriptStyle: 'clean',
+        ...(language === null ? {} : { language }),
+      }),
+  })
+}
+
+const STEPS = { voices: findVoices, words: writeDown, alike: findAlike, dictate: takeDictation }
 
 class ModelError extends Error {}
 
@@ -162,14 +197,21 @@ async function run(task, tell) {
   }
 }
 
+/** @param {Task | import('../src/messages').Input} message @param {(message: Message) => void} tell */
+function take(message, tell) {
+  if (!('kind' in message)) void run(message, tell)
+  else if (message.kind === 'sound') dictation?.add(message.samples)
+  else dictation?.finish()
+}
+
 const parent = /** @type {any} */ (process).parentPort
 if (parent) {
   parent.on('message', (/** @type {{ data: Task }} */ { data }) =>
-    run(data, (message) => parent.postMessage(message)),
+    take(data, (message) => parent.postMessage(message)),
   )
 } else if (process.send) {
   process.on('message', (task) =>
-    run(/** @type {Task} */ (task), (message) => process.send?.(message)),
+    take(/** @type {Task} */ (task), (message) => process.send?.(message)),
   )
   process.on('disconnect', () => process.exit())
 }

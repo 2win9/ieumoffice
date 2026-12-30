@@ -13,9 +13,11 @@ import {
   type Stretch,
 } from '@genoffice/voice-note'
 import { ALIKE_LIMIT_MS, alikeGroupsOf, alikePlan, PAUSE_MS } from './alike'
+import { Dictations, type DictateOptions, type Dictating } from './dictate'
+import { canHearBeside } from './effort'
 import { SpeechError } from './error'
 import { Listener } from './listener'
-import type { Comparison, Sound, Work } from './messages'
+import type { Comparison, Said, Saying, Sound, Work } from './messages'
 import { DIARIZE_MODEL, speechLanguage, TRANSCRIBE_MODEL, type SpeechModel } from './models'
 import { Hosts, type Answer, type StartHost } from './process'
 import { SpeechQueue } from './queue'
@@ -88,10 +90,13 @@ export class Speech {
   private readonly hosts: Hosts
   private readonly queue = new SpeechQueue()
   private listener: Listener | null = null
+  private readonly dictations: Dictations
+  private isRecording = false
 
   constructor(private readonly setup: SpeechSetup) {
     this.models = new ModelStore(setup.models, setup.olderModels, setup.fetch)
     this.hosts = new Hosts(setup.start, join(setup.host, 'run.mjs'))
+    this.dictations = new Dictations(this.hosts)
   }
 
   /** Whether this computer can hear at all. Looks for a file and loads nothing. */
@@ -101,12 +106,14 @@ export class Speech {
 
   /** Tells whether a recording is going on: hearing then makes way for it. */
   setRecording(recording: boolean): void {
+    this.isRecording = recording
     this.hosts.setRecording(recording)
+    if (recording) this.dictations.finish()
   }
 
   /** Ends everything, also what waits. Resolves when no process is left. */
   async stopAll(): Promise<void> {
-    await Promise.all([this.queue.stopAll(), this.listener?.close()])
+    await Promise.all([this.queue.stopAll(), this.listener?.close(), this.dictations.close()])
   }
 
   /** Ends what may be using them, then deletes the models. */
@@ -145,7 +152,7 @@ export class Speech {
           onProgress?.({ step: name, atMs: name === 'voices' ? 0 : note.fromMs })
           const work = { ...task, step: name, model: models.get(model)! }
           const onAnswer = (answer: Answer) => {
-            if (answer.kind === 'compared') return
+            if (answer.kind === 'compared' || isDictated(answer)) return
             if (answer.kind !== 'progress') write.add(answer)
             if (answer.kind === 'voices') {
               stretches = answer.stretches
@@ -270,6 +277,27 @@ export class Speech {
     )
   }
 
+  /**
+   * Takes down what is being said. It does not stand in the line, where an hour of
+   * recording may be ahead: it runs beside that when there is room, and is refused
+   * (`busy`) when there is not, or while something is recorded.
+   *
+   * No sound of it is written to a file.
+   */
+  dictate(language: string, options: DictateOptions): Dictating {
+    this.needsEngine()
+    if (this.isRecording || (this.queue.isBusy && !canHearBeside())) {
+      throw new SpeechError('busy', 'there is no room to take dictation now')
+    }
+    return this.dictations.start(async () => {
+      const models = await this.modelFiles([TRANSCRIBE_MODEL])
+      return {
+        ...this.taskFor({ sounds: [], durationMs: 0 }, speechLanguage(language)),
+        ...{ step: 'dictate', model: models.get(TRANSCRIBE_MODEL)!, gaps: [], fromMs: 0 },
+      }
+    }, options)
+  }
+
   private taskFor({ sounds, durationMs, tool = '' }: SoundToHear, language: string | null) {
     return { kit: this.setup.kit, tool, sounds: [...sounds], durationMs, language }
   }
@@ -289,6 +317,9 @@ export class Speech {
     return files
   }
 }
+
+const isDictated = (answer: Answer): answer is Saying | Said =>
+  answer.kind === 'saying' || answer.kind === 'said'
 
 const nameOf = ({ file, sha256 }: SpeechModel) => ({ file, sha256 })
 const MODEL_NAMES = { transcribe: nameOf(TRANSCRIBE_MODEL), diarize: nameOf(DIARIZE_MODEL) }

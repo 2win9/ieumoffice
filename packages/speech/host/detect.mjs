@@ -10,6 +10,12 @@ import { level } from './level.mjs'
 import { RATE } from './sound.mjs'
 
 const OPTIONS = { threshold: 0.15, minSpeechMs: 100, minSilenceMs: 300, speechPadMs: 500 }
+/**
+ * For dictation. There a pause has to be found within a moment, and the person sits
+ * at the microphone: nothing is evened out, which would bring up the room, and
+ * nothing is added around the words.
+ */
+const SPOKEN = { threshold: 0.3, minSpeechMs: 100, minSilenceMs: 300, speechPadMs: 0 }
 /** Silence shorter than this stays in: the engine takes it for the pause it is. */
 const SILENCE = 5 * RATE
 
@@ -18,6 +24,18 @@ const SILENCE = 5 * RATE
  * @property {(pcm: Float32Array, options: typeof OPTIONS) =>
  *   Promise<{ segments: { startSample: number, endSample: number }[] }>} run
  */
+
+/** @param {VadSession} session */
+export function wordsFinder(session) {
+  return async (/** @type {Float32Array} */ pcm) => {
+    if (pcm.length === 0) return []
+    const { segments } = await session.run(pcm, SPOKEN)
+    return segments.map(({ startSample, endSample }) => ({
+      from: startSample,
+      to: Math.min(endSample, pcm.length),
+    }))
+  }
+}
 
 /** @param {VadSession} session */
 export function speechFinder(session) {

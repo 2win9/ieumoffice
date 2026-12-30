@@ -4,7 +4,10 @@ import { availableParallelism, freemem, totalmem } from 'node:os'
 const GB = 1024 ** 3
 /** More of them made it no faster (8 cores, 2026-12-25). */
 const MOST_THREADS = 8
-/** While a recording runs, and for each of two pieces heard at once. */
+/**
+ * While a recording runs, for each of two pieces heard at once, and for dictation, whose short
+ * sounds more of them hardly made faster (0.21 and 0.18 s, 2026-12-31).
+ */
 const FEW_THREADS = 4
 /**
  * What a computer must have, and have to spare, for a transcription model that is not needed:
@@ -35,9 +38,9 @@ const thisComputer = (): Computer => ({
   platform: process.platform,
 })
 
-export function effortOf(recording: boolean, computer: Computer = thisComputer()): Effort {
+export function effortOf(few: boolean, computer: Computer = thisComputer()): Effort {
   const half = Math.max(1, Math.floor(computer.parallel / 2))
-  if (recording) return { threads: Math.min(FEW_THREADS, half), atOnce: 1 }
+  if (few) return { threads: Math.min(FEW_THREADS, half), atOnce: 1 }
   const threads = Math.min(MOST_THREADS, half)
   return { threads, atOnce: threads >= 2 * FEW_THREADS && isRoomy(computer) ? 2 : 1 }
 }
