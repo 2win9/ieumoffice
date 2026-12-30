@@ -1,5 +1,5 @@
 import { wikiEscapedAt } from './wikiEscape'
-import { Mark, Extension } from '@tiptap/core'
+import { Mark, Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { Selection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -146,7 +146,11 @@ export function collectWikiTargets(doc: PmNode): string[] {
  * marker is plain text at the line end, so ids authored by other tools land
  * without this schema carrying them.
  */
-export function wikiFragmentPosition(doc: PmNode, fragment: string): number | null {
+export function wikiFragmentPosition(
+  doc: PmNode,
+  fragment: string,
+  markdown?: Editor['markdown'],
+): number | null {
   const want = fragment.trim().replace(/\s+/g, ' ').toLowerCase()
   if (!want) return null
   if (want.startsWith('^')) return blockRefPosition(doc, want.slice(1))
@@ -157,6 +161,16 @@ export function wikiFragmentPosition(doc: PmNode, fragment: string): number | nu
     // The suggester omits a heading's block marker. Keep full-title links working too.
     if (title === want || title.replace(/ \^[a-z0-9-]+$/, '') === want) found = pos + 1
   })
+  // Other notes offer the raw heading source. Prefer an exact title, then
+  // let the same parser that opened this document interpret inline markup.
+  if (found === null && markdown && !/[\r\n]/.test(fragment)) {
+    const heading = markdown.parse(`# ${fragment}`).content?.[0]
+    if (heading?.type === 'heading') {
+      const visible = doc.type.schema.nodeFromJSON(heading).textContent
+      if (visible && !visible.startsWith('^') && visible !== fragment)
+        return wikiFragmentPosition(doc, visible)
+    }
+  }
   return found
 }
 
