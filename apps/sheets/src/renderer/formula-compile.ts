@@ -837,8 +837,9 @@ function conditional(
       }
       if (pairs.length === 1) growing.set(key, { first: area.first, next: from, found })
     } else {
-      const lastRow = Math.max(...areas.map(({ sheet }) => sheet.lastRow))
-      const rows = Math.max(0, Math.min(shape.rowCount, lastRow - shape.first + 1))
+      // Each area has its own origin. Stop only once every aligned row is empty.
+      const used = Math.max(...areas.map((area) => area.sheet.lastRow - area.first + 1))
+      const rows = Math.max(0, Math.min(shape.rowCount, used))
       for (let down = 0; down < rows; down += 1) {
         for (let across = 0; across < shape.width; across += 1) include(down, across)
       }
