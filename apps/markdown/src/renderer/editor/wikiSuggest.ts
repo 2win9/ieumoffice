@@ -213,13 +213,12 @@ export function wikiQueryOpen(query: string): boolean {
 function completionFor(entry: WikiNoteEntry, query: string, embed: boolean): string {
   const open = embed ? '![[' : '[['
   const suffix = querySuffixPart(query)
-  let target = entry.name
-  const typed = queryNamePart(query).replaceAll('\\', '/')
-  if (typed.includes('/')) {
-    const path = entry.relPath.replaceAll('\\', '/')
-    const explicit = typed.toLowerCase().endsWith(entry.file.toLowerCase())
-    target = explicit ? path : path.slice(0, -entry.file.length) + entry.name
-  }
+  const typed = queryNamePart(query).replace(/^\[\[/, '').replaceAll('\\', '/')
+  const explicit = typed.split('/').at(-1)?.toLowerCase() === entry.file.toLowerCase()
+  const file = explicit ? entry.file : entry.name
+  const target = typed.includes('/')
+    ? entry.relPath.replaceAll('\\', '/').slice(0, -entry.file.length) + file
+    : file
   return `${open}${target}${suffix}]]`
 }
 
