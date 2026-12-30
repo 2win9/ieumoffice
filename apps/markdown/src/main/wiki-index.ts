@@ -152,6 +152,12 @@ export function extractTags(text: string): string[] {
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ')
       .replace(WIKI_TARGET_RE, ' ')
     for (const match of clean.matchAll(TAG_RE)) {
+      // A backslash escapes the hash only when its run has odd length.
+      if (match[1] === '\\') {
+        let first = match.index
+        while (first > 0 && clean[first - 1] === '\\') first--
+        if ((match.index - first + 1) % 2 === 1) continue
+      }
       const tag = match[2]!
       if (!seen.has(tag)) {
         seen.add(tag)
