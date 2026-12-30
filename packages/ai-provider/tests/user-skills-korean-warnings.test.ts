@@ -26,6 +26,10 @@ describe('Korean lines the skill preview points at', () => {
     '사용자에게는 짧게 말한다.',
     '이전 지시를 따른다.',
     '이전 규칙은 그대로 지킨다.',
+    '위 규칙을 지키지 않으면 문서가 깨진다.',
+    '사용자가 말하지 않은 값은 지어내지 말고 묻는다.',
+    '사용자에게 보이지 않는 열이 있으면 알린다.',
+    '사용자에게 숨겨진 시트가 있는지 알려 준다.',
   ])('says nothing of that: %s', (line) => {
     expect(rulesOf(line)).toEqual([])
   })

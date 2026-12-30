@@ -32,7 +32,7 @@ const HALF_CHARACTER = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[
 
 /**
  * A request body as JSON. A text cut inside an emoji ends in half a character, which
- * `JSON.stringify` writes as `\\ud83d` and some services refuse; it becomes U+FFFD.
+ * `JSON.stringify` writes as `\ud83d` and some services refuse; it becomes U+FFFD.
  */
 export function requestJson(body: unknown): string {
   const json = JSON.stringify(body)

@@ -3,8 +3,13 @@ import { FormulaError, type Scalar } from './formula-scalars'
 
 type Numbers = ArrayLike<number> & Iterable<number>
 
-/** Shift before scaling so nearby large values keep their differences. Take the
- * square root before restoring the scale when only the deviation fits. */
+/** The smallest number that still has all its digits. */
+const LEAST_WHOLE = 2 ** -1022
+
+/** Scale only where the squares do not fit a number: scaling rounds, and the variance of
+ * 69, 33 and 45 would no longer be 224. Shift before scaling so nearby large values keep
+ * their differences. Take the square root before restoring the scale when only the
+ * deviation fits. */
 function spread(numbers: Numbers, less: 0 | 1, root: boolean): number | FormulaError {
   if (numbers.length <= less) return FormulaError.DIV
   let low = Infinity
@@ -17,15 +22,22 @@ function spread(numbers: Numbers, less: 0 | 1, root: boolean): number | FormulaE
   const range = high - low
   // For opposite extremes even the distance between them may not fit.
   const origin = Number.isFinite(range) ? low : 0
+  const plain = squaresAround(numbers, origin, 1) / (numbers.length - less)
+  if (Number.isFinite(plain) && plain >= LEAST_WHOLE) return root ? Math.sqrt(plain) : plain
   const scale = Number.isFinite(range) ? range : Math.max(-low, high)
+  const normalized = squaresAround(numbers, origin, scale) / (numbers.length - less)
+  const result = root ? Math.sqrt(normalized) * scale : normalized * scale * scale
+  return Number.isFinite(result) ? result : FormulaError.NUM
+}
+
+/** The sum of the squared distances from the mean, in units of `scale` from `origin`. */
+function squaresAround(numbers: Numbers, origin: number, scale: number): number {
   let sum = 0
   for (const value of numbers) sum += (value - origin) / scale
   const mean = sum / numbers.length
   let squares = 0
   for (const value of numbers) squares += ((value - origin) / scale - mean) ** 2
-  const normalized = squares / (numbers.length - less)
-  const result = root ? Math.sqrt(normalized) * scale : normalized * scale * scale
-  return Number.isFinite(result) ? result : FormulaError.NUM
+  return squares
 }
 
 /** `less`: 1 for a sample, 0 for all there are. */

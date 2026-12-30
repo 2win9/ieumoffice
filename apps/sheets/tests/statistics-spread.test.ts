@@ -17,6 +17,12 @@ it('keeps a small spread on top of a large offset', () => {
   expect(variance([1e15, 1e15 + 0.125], 0)).toBe(0.00390625)
 })
 
+it('gives ordinary numbers the exact answer they had', () => {
+  expect(variance([69, 33, 45], 0)).toBe(224)
+  expect(variance([19, 27, 39, 9], 0)).toBe(120.75)
+  expect(variance([96, 18, 51, 39, 26, 74, 8, 56, 58, 80], 0)).toBe(717.44)
+})
+
 it('retains sample, population and insufficient-data rules', () => {
   expect(variance([1, 3], 1)).toBe(2)
   expect(variance([1, 3], 0)).toBe(1)

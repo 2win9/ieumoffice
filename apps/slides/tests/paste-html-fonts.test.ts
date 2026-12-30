@@ -16,6 +16,7 @@ describe('the font of a pasted table', () => {
 
   it('is left to the deck when the list names none', () => {
     expect(fontOf('sans-serif')).toBeUndefined()
+    expect(fontOf('var(--body, sans-serif)')).toBeUndefined()
     expect(fontOf('system-ui, sans-serif')).toBeUndefined()
   })
 })
