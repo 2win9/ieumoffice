@@ -127,6 +127,15 @@ describe('dates with their day of the week', () => {
     ])
   })
 
+  it('lets a period run into the next year', () => {
+    expect(readWrongWeekdays('2026. 12. 30.(수)~1. 2.(토)')).toEqual([])
+    expect(readWrongWeekdays('2026. 12. 30.~1. 2.(토), 1. 4.(월)')).toEqual([])
+    // the day fits neither year: still wrong
+    expect(readWrongWeekdays('2026. 12. 30.(수)~1. 2.(일)')).toHaveLength(1)
+    // later in the same year: no other year is tried
+    expect(readWrongWeekdays('2026. 3. 2.(월)~3. 6.(토)')).toHaveLength(1)
+  })
+
   it('skips a date with no year to go by', () => {
     expect(readWrongWeekdays('3. 6.(목) 개최')).toEqual([])
   })
