@@ -180,13 +180,20 @@ export function stripClipboardFormulaMarkers(formula: string): string {
   return out
 }
 
-// Protect string literals and bracketed structured references during reference rewrites.
-const SKIP_LITERAL_OR_STRUCTURED_RE =
-  /((?:"(?:[^"]|"")*")|(?:(?<=[\p{L}\p{N}_.])\[(?:[^\][]|\[[^\][]*\])*\]))/u
-
-// Same guard for R1C1 formulas, without swallowing R[-1]/C[0] numeric bracket offsets.
-const SKIP_LITERAL_OR_STRUCTURED_R1C1_RE =
-  /((?:"(?:[^"]|"")*")|(?:(?<=[\p{L}\p{N}_.])\[(?!-?\d+\])(?:[^\][]|\[[^\][]*\])*\]))/u
+// Protect structured references, including table-local [Column] and [@Column].
+// A single quote escapes the following bracket inside a column name.
+function structuredEnd(formula: string, start: number): number {
+  let depth = 1
+  for (let at = start + 1; at < formula.length; at++) {
+    const ch = formula[at]
+    if (ch === "'") at++
+    else if (ch === '[') depth++
+    else if (ch === ']' && --depth === 0) return at + 1
+  }
+  // An unfinished reference owns the rest of the input. Do not rescan every
+  // nested opening bracket or rewrite a partial column name as a cell.
+  return formula.length
+}
 
 const A1_REF_RE =
   /(?<![\p{L}\p{N}_.$!])(?:(?:'((?:[^']|'')+)'|([\p{L}\p{N}_.]+))!)?(\$?)([A-Za-z]{1,3})(\$?)([0-9]{1,7})(?::(\$?)([A-Za-z]{1,3})(\$?)([0-9]{1,7}))?(?![\p{L}\p{N}_.(])/gu
@@ -199,9 +206,10 @@ const A1_ROW_SPAN_RE =
 
 /// Split protected strings/table spans without interpreting double quotes inside
 /// a single-quoted worksheet name as the start of a string literal.
-function splitClipboardFormula(formula: string, pattern: RegExp): string[] {
+function splitClipboardFormula(formula: string, r1c1 = false): string[] {
   const parts: string[] = []
-  const protectedSpan = new RegExp(pattern.source, 'uy')
+  const stringLiteral = /"(?:[^"]|"")*"/y
+  const offset = /\[-?\d+\]/y
   let start = 0
   let cursor = 0
   while (cursor < formula.length) {
@@ -217,12 +225,18 @@ function splitClipboardFormula(formula: string, pattern: RegExp): string[] {
       continue
     }
     if (formula[cursor] === '"' || formula[cursor] === '[') {
-      protectedSpan.lastIndex = cursor
-      const match = protectedSpan.exec(formula)
-      if (match) {
-        parts.push(formula.slice(start, cursor), match[0])
-        cursor += match[0].length
-        start = cursor
+      let end = cursor
+      if (formula[cursor] === '"') {
+        stringLiteral.lastIndex = cursor
+        if (stringLiteral.test(formula)) end = stringLiteral.lastIndex
+      } else {
+        offset.lastIndex = cursor
+        // Numeric offsets are part of the R1C1 token, not a table column.
+        if (!r1c1 || !offset.test(formula)) end = structuredEnd(formula, cursor)
+      }
+      if (end > cursor) {
+        parts.push(formula.slice(start, cursor), formula.slice(cursor, end))
+        cursor = start = end
         continue
       }
     }
@@ -248,7 +262,7 @@ const A1_REFERENCE_RE = new RegExp(
 /// Convert an A1 formula (located at 0-based `baseRow`, `baseCol`) into R1C1
 /// notation suitable for Google Sheets' `data-sheets-formula` attribute.
 export function a1FormulaToR1C1(formula: string, baseRow: number, baseCol: number): string {
-  const segments = splitClipboardFormula(formula, SKIP_LITERAL_OR_STRUCTURED_RE)
+  const segments = splitClipboardFormula(formula)
   return segments
     .map((segment, index) => {
       if (index % 2 === 1) return segment
@@ -314,7 +328,7 @@ function formatA1Point(
 /// Convert an R1C1 formula (e.g. Google Sheets `data-sheets-formula`) into an
 /// A1 formula anchored at 0-based `targetRow`, `targetCol`.
 export function r1c1FormulaToA1(formula: string, targetRow: number, targetCol: number): string {
-  const segments = splitClipboardFormula(formula, SKIP_LITERAL_OR_STRUCTURED_R1C1_RE)
+  const segments = splitClipboardFormula(formula, true)
   return segments
     .map((segment, index) => {
       if (index % 2 === 1) return segment
@@ -499,7 +513,7 @@ export function isOriginlessA1SafeForDefaultPaste(
   formula: string,
   availableSheetNames?: ReadonlySet<string>,
 ): boolean {
-  const segments = splitClipboardFormula(formula, SKIP_LITERAL_OR_STRUCTURED_RE)
+  const segments = splitClipboardFormula(formula)
   for (let index = 0; index < segments.length; index += 2) {
     const segment = segments[index] ?? ''
     for (const match of segment.matchAll(A1_REF_RE)) {
