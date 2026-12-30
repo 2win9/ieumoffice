@@ -2,6 +2,7 @@
 /// either by position or by left-column labels. Output cells are live
 /// formulas referencing the sources, so they journal and save like any edit.
 
+import { getNumfmtParseValueFilter } from '@univerjs/core'
 import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { t } from './i18n/locale'
@@ -101,6 +102,13 @@ export function buildPositionMatrix(
   return matrix
 }
 
+/// The number a criterion takes the label for, NaN when it stays text.
+function numberOf(label: string): number {
+  const text = label.normalize('NFKC').trim()
+  const parsed = text === '' ? undefined : (getNumfmtParseValueFilter(text)?.v ?? Number(text))
+  return typeof parsed === 'number' ? parsed : NaN
+}
+
 /// By left-column labels: rows are matched by their first-column value, in
 /// order of first appearance across areas, whatever their case: SUMIF and
 /// COUNTIF do not tell "Apple" from "apple". `areaLabels` holds each area's
@@ -129,6 +137,11 @@ export function buildLabelMatrix(
     }
   }
   if (labels.length === 0) return t('appConsolidateNoLabels')
+  const sameNumber = new Map<number, number>()
+  for (const label of labels) {
+    const number = numberOf(label)
+    if (!Number.isNaN(number)) sameNumber.set(number, (sameNumber.get(number) ?? 0) + 1)
+  }
   const valueColumns = Math.max(...areas.map((area) => area.columns)) - 1
   const matrix: OutputCell[][] = []
   labels.forEach((label, index) => {
@@ -152,16 +165,24 @@ export function buildLabelMatrix(
         continue
       }
       // EXACT keeps wildcard/operator characters literal; LOWER preserves case-insensitive matching.
-      const literal = /^[<>=]|[~*?]/.test(label)
+      // Criteria functions take text such as "01" and "1" for the same number. Only labels
+      // that clash need this: SUMIF passes over errors in other rows, and it finds a time
+      // such as 8:00, whose text has fewer digits than its value.
+      const literal = /^[<>=]|[~*?]/.test(label) || (sameNumber.get(numberOf(label)) ?? 0) > 1
       const matches = parts.map((part) => `--EXACT(LOWER(${part.labelRange}),LOWER(${criteria}))`)
       const sumIfs = parts.map((part, index) =>
         literal
           ? `SUMPRODUCT(${matches[index]},${part.valueRange})`
           : `SUMIF(${part.labelRange},${criteria},${part.valueRange})`,
       )
-      const countIfs = parts.map((part, index) =>
-        literal ? `SUMPRODUCT(${matches[index]})` : `COUNTIF(${part.labelRange},${criteria})`,
-      )
+      const countIfs = parts.map((part, index) => {
+        // A mean divides by the numbers alone, not by the blank and text cells of the label.
+        if (fn === 'average')
+          return literal
+            ? `SUMPRODUCT(${matches[index]},--ISNUMBER(${part.valueRange}))`
+            : `COUNTIFS(${part.labelRange},${criteria},${part.valueRange},"<9.99E+307")`
+        return literal ? `SUMPRODUCT(${matches[index]})` : `COUNTIF(${part.labelRange},${criteria})`
+      })
       const formula =
         fn === 'sum'
           ? sumIfs.join('+')

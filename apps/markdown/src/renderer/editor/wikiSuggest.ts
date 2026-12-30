@@ -30,6 +30,12 @@ function queryNamePart(query: string): string {
   return query.slice(0, cut)
 }
 
+function hasFragment(query: string): boolean {
+  const hash = query.indexOf('#')
+  const alias = query.indexOf('|')
+  return hash >= 0 && (alias < 0 || hash < alias)
+}
+
 /** the query part after the first `#`, '' while the query has none; a typed
  *  alias is not part of the fragment filter (`[[Note#Head|alias` narrows on `Head`) */
 function queryFragmentPart(query: string): string {
@@ -108,11 +114,13 @@ function fetchWikiHeads(getPath: () => string, name: string): Promise<WikiHeadEn
   // The browser test harness has no Electron channel; an unreadable target
   // just means an empty fragment list.
   if (typeof window.markdownApi?.wikiHeads !== 'function') {
-    pending = Promise.resolve([])
+    return Promise.resolve([])
   } else {
-    pending = window.markdownApi
-      .wikiHeads({ target: name, fromPath: getPath() })
-      .catch(() => [] as WikiHeadEntry[])
+    pending = window.markdownApi.wikiHeads({ target: name, fromPath: getPath() }).catch(() => {
+      // A request invalidated while in flight must not evict its replacement.
+      if (headsCache.get(key) === pending) headsCache.delete(key)
+      return [] as WikiHeadEntry[]
+    })
   }
   headsCache.set(key, pending)
   return pending
@@ -211,13 +219,12 @@ export function wikiQueryOpen(query: string): boolean {
 function completionFor(entry: WikiNoteEntry, query: string, embed: boolean): string {
   const open = embed ? '![[' : '[['
   const suffix = querySuffixPart(query)
-  let target = entry.name
-  const typed = queryNamePart(query).replaceAll('\\', '/')
-  if (typed.includes('/')) {
-    const path = entry.relPath.replaceAll('\\', '/')
-    const explicit = typed.toLowerCase().endsWith(entry.file.toLowerCase())
-    target = explicit ? path : path.slice(0, -entry.file.length) + entry.name
-  }
+  const typed = queryNamePart(query).replace(/^\[\[/, '').replaceAll('\\', '/')
+  const explicit = typed.split('/').at(-1)?.toLowerCase() === entry.file.toLowerCase()
+  const file = explicit ? entry.file : entry.name
+  const target = typed.includes('/')
+    ? entry.relPath.replaceAll('\\', '/').slice(0, -entry.file.length) + file
+    : file
   return `${open}${target}${suffix}]]`
 }
 
@@ -333,7 +340,7 @@ export const WikiSuggest = Extension.create<WikiSuggestOptions>({
     let visibleCreateName = ''
     // a fragment names something that exists; creation is the notes list's row
     const offeredCreateName = (props: SuggestionProps<WikiSuggestItem>): string =>
-      props.query.includes('#') ? '' : createNameOf(props)
+      hasFragment(props.query) ? '' : createNameOf(props)
     const toState = (props: SuggestionProps<WikiSuggestItem>): WikiSuggestState => {
       const embed = embedPrefixBefore(props.editor, props.range) === '!'
       return {
@@ -364,7 +371,7 @@ export const WikiSuggest = Extension.create<WikiSuggestOptions>({
           wikiQueryOpen(state.doc.textBetween(range.from, range.to, ' ')),
         minQueryLength: 0,
         items: ({ query }) => {
-          if (!query.includes('#')) {
+          if (!hasFragment(query)) {
             refreshWikiNotes()
             return wikiSuggestItems(query).map((entry) => ({ kind: 'note', entry }))
           }
