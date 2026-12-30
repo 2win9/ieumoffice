@@ -195,8 +195,10 @@ function structuredEnd(formula: string, start: number): number {
   return formula.length
 }
 
+// LOG10 can also be a cell. Exclude spaced calls without dropping the
+// left operand of a space intersection such as A1 ($A$1:$A$2).
 const A1_REF_RE =
-  /(?<![\p{L}\p{N}_.$!])(?:(?:'((?:[^']|'')+)'|([\p{L}\p{N}_.]+))!)?(\$?)([A-Za-z]{1,3})(\$?)([0-9]{1,7})(?::(\$?)([A-Za-z]{1,3})(\$?)([0-9]{1,7}))?(?![\p{L}\p{N}_.(])/gu
+  /(?<![\p{L}\p{N}_.$!])(?![Ll][Oo][Gg]10\s+\()(?:(?:'((?:[^']|'')+)'|([\p{L}\p{N}_.]+))!)?(\$?)([A-Za-z]{1,3})(\$?)([0-9]{1,7})(?::(\$?)([A-Za-z]{1,3})(\$?)([0-9]{1,7}))?(?![\p{L}\p{N}_.(])/gu
 
 const A1_COL_SPAN_RE =
   /(?<![\p{L}\p{N}_.$!:])(?:(?:'((?:[^']|'')+)'|([\p{L}\p{N}_.]+))!)?(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![\p{L}\p{N}_.($!:])/gu
