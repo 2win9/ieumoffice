@@ -30,6 +30,12 @@ function queryNamePart(query: string): string {
   return query.slice(0, cut)
 }
 
+function hasFragment(query: string): boolean {
+  const hash = query.indexOf('#')
+  const alias = query.indexOf('|')
+  return hash >= 0 && (alias < 0 || hash < alias)
+}
+
 /** the query part after the first `#`, '' while the query has none; a typed
  *  alias is not part of the fragment filter (`[[Note#Head|alias` narrows on `Head`) */
 function queryFragmentPart(query: string): string {
@@ -332,7 +338,7 @@ export const WikiSuggest = Extension.create<WikiSuggestOptions>({
     let visibleCreateName = ''
     // a fragment names something that exists; creation is the notes list's row
     const offeredCreateName = (props: SuggestionProps<WikiSuggestItem>): string =>
-      props.query.includes('#') ? '' : createNameOf(props)
+      hasFragment(props.query) ? '' : createNameOf(props)
     const toState = (props: SuggestionProps<WikiSuggestItem>): WikiSuggestState => {
       const embed = embedPrefixBefore(props.editor, props.range) === '!'
       return {
@@ -363,7 +369,7 @@ export const WikiSuggest = Extension.create<WikiSuggestOptions>({
           wikiQueryOpen(state.doc.textBetween(range.from, range.to, ' ')),
         minQueryLength: 0,
         items: ({ query }) => {
-          if (!query.includes('#')) {
+          if (!hasFragment(query)) {
             refreshWikiNotes()
             return wikiSuggestItems(query).map((entry) => ({ kind: 'note', entry }))
           }
