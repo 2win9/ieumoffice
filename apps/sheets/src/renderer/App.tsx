@@ -615,6 +615,8 @@ import { installCopyAnimationIdle } from './copy-animation-idle'
 import { installNumberAsTextAlertSeverity } from './number-as-text-alert'
 import { installFormulaStreamHold } from './formula-stream-hold'
 import { installRichTextBidiFix } from './rich-text-bidi-fix'
+import { installModalFocus } from './modal-focus'
+import { isModalOpen } from './global-shortcuts'
 import { installHanjaCompositionRestart } from './hanja-composition-restart'
 import { installRtlTextDirectionFix } from './rtl-text-fix'
 import { installRtlGridMirror } from './rtl-grid-mirror'
@@ -3128,6 +3130,8 @@ export function App({
     // registers it; without this the View tab's toggle would silently no-op.
     installRightToLeftCommand(runtime)
     installRichTextBidiFix()
+    // What is typed in a dialog must not go on in a cell.
+    installModalFocus()
     // The Hanja key on a composing letter (ㅁ → ※) must replace it, not type it twice (#443).
     installHanjaCompositionRestart()
     // Excel's "Center Across Selection": center anchor text over its run of
@@ -6614,7 +6618,7 @@ export function App({
       active !== document.body &&
       active.isConnected &&
       !active.closest('#univer-container')
-    if (chromeHoldsFocus) return
+    if (chromeHoldsFocus || isModalOpen()) return
     const editor = document.querySelector<HTMLElement>('#univer-container [contenteditable="true"]')
     if (editor?.closest('[inert]') && framesLeft > 0) {
       requestAnimationFrame(() => focusSheetGrid(framesLeft - 1))
