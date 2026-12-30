@@ -73,7 +73,7 @@ export function escapeHtmlAttr(value: string): string {
 
 export function decodeHtmlEntities(value: string): string {
   if (!value.includes('&')) return value
-  return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z]+));/g, (full, dec, hex, named) => {
+  return value.replace(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z]+));/g, (full, dec, hex, named) => {
     if (dec !== undefined) {
       const code = Number.parseInt(dec, 10)
       return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : full
