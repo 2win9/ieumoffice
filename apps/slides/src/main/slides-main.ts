@@ -5559,7 +5559,7 @@ export function registerSlidesIpc(): void {
       return {
         ok: true,
         path: session.path,
-        passwordPending: openPasswordOf(session).status.pending,
+        dirty: slidesIsDirty(e.sender.id),
         slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
       }
     } catch (err) {
@@ -5604,6 +5604,7 @@ export function registerSlidesIpc(): void {
       return {
         ok: true,
         path: written,
+        dirty: slidesIsDirty(e.sender.id),
         slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
       }
     } catch (err) {
@@ -5654,7 +5655,7 @@ export function registerSlidesIpc(): void {
       return {
         ok: true,
         path: target,
-        passwordPending: openPasswordOf(session).status.pending,
+        dirty: slidesIsDirty(e.sender.id),
         slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
       }
     } catch (err) {

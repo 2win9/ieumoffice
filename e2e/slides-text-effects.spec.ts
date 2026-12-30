@@ -85,6 +85,18 @@ test('slides: text effects of the ribbon, and the handle of a transform', async 
     await expect.poll(saved).not.toContain('<a:ln w="19050">')
     await effect(/^(?:Transform|변환)/, /^(?:No Transform|변환 없음)$/)
     await expect.poll(saved).not.toContain('textWave1')
+
+    // a pick right behind a save is not in that file: the Save button stays on for it
+    await effect(/^(?:Transform|변환)/, /^(?:Wave 1|물결: 아래로)$/)
+    const save = page.locator('.qa-btn').first()
+    await expect(save).toBeEnabled()
+    await button(/^(?:Text Effects|텍스트 효과)$/).click()
+    await button(/^(?:Transform|변환)/).click()
+    await button(/^(?:No Transform|변환 없음)$/, page.locator('.rb-fx-items')).evaluate((item) => {
+      document.querySelector<HTMLElement>('.qa-btn')!.click()
+      ;(item as HTMLElement).click()
+    })
+    await expect.poll(saved).not.toContain('textWave1')
   } finally {
     await closeAndSaveVideo(launched, 'slides-text-effects')
   }
