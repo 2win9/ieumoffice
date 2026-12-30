@@ -57,7 +57,9 @@ export function embedInner(raw: string): string {
 export function embedWidth(raw: string): number | null {
   const match = WIKI_EMBED_RE.exec(raw)
   const hint = match?.[2] ?? ''
-  return /^\d{1,4}$/.test(hint) ? Number(hint) : null
+  // Obsidian also writes `200x300`, and the size after a caption: `caption|200`
+  const size = /^(?:.*\|)?\s*(\d{1,4})(?:\s*x\s*\d{1,4})?\s*$/i.exec(hint)
+  return size ? Number(size[1]) : null
 }
 
 export interface WikiEmbedSpan {
