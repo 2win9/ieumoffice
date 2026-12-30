@@ -53,6 +53,9 @@ function createNameOf(props: SuggestionProps<WikiSuggestItem>): string {
 
 const TRAILING_ID_RE = /(?:^|\s)\^([A-Za-z0-9-]+)\s*$/
 
+/** one spelling for case and for Hangul in pieces, which file names from a Mac have */
+const fold = (text: string): string => text.normalize('NFC').toLowerCase()
+
 /** a heading whose text carries link syntax cannot sit in a `[[Note#title]]` fragment */
 const addressableHeading = (text: string): boolean => !/[[\]|]/.test(text)
 
@@ -61,7 +64,7 @@ const addressableHeading = (text: string): boolean => !/[[\]|]/.test(text)
  * document is the state the editor is holding.
  */
 export function docFragmentItems(doc: PmNode, fragmentQuery: string): WikiSuggestItem[] {
-  const q = fragmentQuery.replace(/^\^/, '').trim().toLowerCase()
+  const q = fold(fragmentQuery.replace(/^\^/, '').trim())
   const wantBlocks = fragmentQuery.startsWith('^')
   const out: WikiSuggestItem[] = []
   doc.descendants((node) => {
@@ -69,11 +72,8 @@ export function docFragmentItems(doc: PmNode, fragmentQuery: string): WikiSugges
       // a trailing `^id` is the heading's own block marker, not its text —
       // the main-side parser strips it too, and a completion must not bake
       // `[[#Title ^id]]` into the link
-      const text = node.textContent
-        .replace(/\s+/g, ' ')
-        .replace(/\s*\^[A-Za-z0-9-]+\s*$/, '')
-        .trim()
-      if (text && addressableHeading(text) && (!q || text.toLowerCase().includes(q))) {
+      const text = node.textContent.replace(/\s+/g, ' ').replace(TRAILING_ID_RE, '').trim()
+      if (text && addressableHeading(text) && (!q || fold(text).includes(q))) {
         out.push({ kind: 'heading', text, level: Number(node.attrs.level ?? 1) })
       }
     }
@@ -83,7 +83,7 @@ export function docFragmentItems(doc: PmNode, fragmentQuery: string): WikiSugges
       if (match) {
         const id = match[1]!
         const text = node.textContent.slice(0, match.index).trim()
-        if (!q || id.toLowerCase().includes(q) || text.toLowerCase().includes(q)) {
+        if (!q || fold(id).includes(q) || fold(text).includes(q)) {
           out.push({ kind: 'block', id, text })
         }
       }
@@ -128,7 +128,7 @@ export function filterWikiHeads(
   entries: WikiHeadEntry[],
   fragmentQuery: string,
 ): WikiSuggestItem[] {
-  const q = fragmentQuery.replace(/^\^/, '').trim().toLowerCase()
+  const q = fold(fragmentQuery.replace(/^\^/, '').trim())
   const wantBlocks = fragmentQuery.startsWith('^')
   return entries
     .filter((entry) => (entry.kind === 'heading' ? !wantBlocks : wantBlocks))
@@ -136,8 +136,8 @@ export function filterWikiHeads(
     .filter((entry) => {
       if (!q) return true
       return entry.kind === 'heading'
-        ? entry.text.toLowerCase().includes(q)
-        : entry.id.toLowerCase().includes(q) || entry.text.toLowerCase().includes(q)
+        ? fold(entry.text).includes(q)
+        : fold(entry.id).includes(q) || fold(entry.text).includes(q)
     })
     .slice(0, 50)
 }
@@ -190,13 +190,11 @@ function querySuffixPart(query: string): string {
 }
 
 export function filterWikiNotes(entries: WikiNoteEntry[], query: string): WikiNoteEntry[] {
-  const q = queryNamePart(query).trim().replaceAll('\\', '/').toLowerCase()
+  const q = fold(queryNamePart(query).trim().replaceAll('\\', '/'))
   if (!q) return entries
   if (q.includes('/'))
-    return entries.filter((entry) => entry.relPath.replaceAll('\\', '/').toLowerCase().includes(q))
-  return entries.filter(
-    (entry) => entry.name.toLowerCase().includes(q) || entry.file.toLowerCase().includes(q),
-  )
+    return entries.filter((entry) => fold(entry.relPath.replaceAll('\\', '/')).includes(q))
+  return entries.filter((entry) => fold(entry.name).includes(q) || fold(entry.file).includes(q))
 }
 
 /**

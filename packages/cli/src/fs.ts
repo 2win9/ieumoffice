@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import {
   chmodSync,
   existsSync,
@@ -21,6 +22,7 @@ import {
   sep,
 } from 'node:path'
 import { tempPathBeside } from '@genoffice/electron-utils/atomic-write'
+import { decodeCsv } from './formats/csv'
 import { assertNotOpenInGui } from './gui'
 import { assertPackageWithinLimits } from './limits'
 import { CliError, EXIT, type ErrorHints } from './result'
@@ -290,7 +292,8 @@ export function sniffUtf16WithoutBom(bytes: Uint8Array): 'utf-16le' | 'utf-16be'
 
 /**
  * A text file's bytes as text: UTF-16 with a byte order mark (what Windows PowerShell's `>` writes) is
- * decoded as UTF-16, BOM-less UTF-16 is recognised by its NUL pattern, anything else as UTF-8.
+ * decoded as UTF-16, BOM-less UTF-16 is recognised by its NUL pattern, and what is not UTF-8 is read
+ * in the legacy charset a CSV file would be (code page 949 of Korean Windows).
  * A UTF-8 BOM stays for `stripBom`, as before.
  */
 export function decodeText(bytes: Uint8Array): string {
@@ -306,7 +309,8 @@ export function decodeText(bytes: Uint8Array): string {
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
   const bomless = sniffUtf16WithoutBom(bytes)
   if (bomless) return new TextDecoder(bomless).decode(bytes)
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf-8')
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  return isUtf8(buffer) ? buffer.toString('utf-8') : decodeCsv(bytes)
 }
 
 export function readTextFile(path: string): string {

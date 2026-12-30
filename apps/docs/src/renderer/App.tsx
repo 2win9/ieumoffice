@@ -37,6 +37,7 @@ import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import { wordRangeAtCaret } from './editor/comments'
 import { isCommandLetter } from './command-letter'
 import { setFieldInstr, toggleAllFieldCodes, type FieldRange } from './editor/field-codes'
+import { fieldDateText } from './editor/field-dates'
 import { linkTarget } from './editor/link-actions'
 import { FieldDialog } from './components/FieldDialog'
 import { markdownPasteHtml } from './editor/markdown-paste'
@@ -369,7 +370,7 @@ import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { PasswordDialog } from './components/PasswordDialog'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
 import { PRODUCT_NAME } from '@genoffice/i18n'
-import { t, useI18n } from './i18n/locale'
+import { DATE_LOCALES, t, useI18n } from './i18n/locale'
 import {
   getActiveSubEditor,
   setActiveSubEditor,
@@ -2819,12 +2820,10 @@ export function App() {
       const kw = instr.trim().split(/\s+/)[0]?.toUpperCase()
       const now = new Date()
       switch (kw) {
+        // CREATEDATE and SAVEDATE are not of today: they stay as the file has them
         case 'DATE':
-        case 'CREATEDATE':
-        case 'SAVEDATE':
-          return now.toLocaleDateString('zh-CN')
         case 'TIME':
-          return now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+          return fieldDateText(instr, now, DATE_LOCALES[lang])
         case 'NUMPAGES':
           return String(pageTotalRef.current)
         case 'PAGE':
@@ -2840,7 +2839,7 @@ export function App() {
           return ''
       }
     },
-    [doc],
+    [doc, lang],
   )
 
   const insertField = useCallback(

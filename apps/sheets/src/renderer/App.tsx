@@ -400,6 +400,7 @@ import { mergeAttachedWorkbooks } from './merge-workbooks'
 import { createSearchSkill } from './ai/search-skill'
 import { createImageSkill } from './ai/image-skill'
 import { ATTACHMENT_IMAGE_EXTS } from '../shared/desktop-api'
+import { isOpenableLink } from '../shared/link-protocols'
 import type {
   AttachmentAddResult,
   AttachmentMeta,
@@ -4800,7 +4801,7 @@ export function App({
           journaled !== undefined
             ? journaled
             : fileHyperlinkAt(state, worksheet.getSheetId(), row, column)
-        if (target?.startsWith('http')) {
+        if (target && isOpenableLink(target)) {
           void window.desktopApi.openExternal(target)
         } else if (target?.startsWith('#')) {
           navigateToAnchor(runtime, target.slice(1), setMessage, state.file.definedNames)

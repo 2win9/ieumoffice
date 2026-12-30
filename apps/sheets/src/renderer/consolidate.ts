@@ -102,7 +102,8 @@ export function buildPositionMatrix(
 }
 
 /// By left-column labels: rows are matched by their first-column value, in
-/// order of first appearance across areas. `areaLabels` holds each area's
+/// order of first appearance across areas, whatever their case: SUMIF and
+/// COUNTIF do not tell "Apple" from "apple". `areaLabels` holds each area's
 /// label column values, aligned with `areas`. Value columns keep their
 /// by-position offsets (column 1..n of each area).
 export function buildLabelMatrix(
@@ -121,8 +122,9 @@ export function buildLabelMatrix(
   const seen = new Set<string>()
   for (const areaLabelList of areaLabels) {
     for (const label of areaLabelList) {
-      if (label === '' || seen.has(label)) continue
-      seen.add(label)
+      const key = label.toLowerCase()
+      if (label === '' || seen.has(key)) continue
+      seen.add(key)
       labels.push(label)
     }
   }
@@ -136,7 +138,9 @@ export function buildLabelMatrix(
       const parts = areas
         .map((area, areaIndex) => ({
           area,
-          hasLabel: areaLabels[areaIndex]?.includes(label) ?? false,
+          hasLabel:
+            areaLabels[areaIndex]?.some((one) => one.toLowerCase() === label.toLowerCase()) ??
+            false,
         }))
         .filter(({ area, hasLabel }) => hasLabel && column + 1 < area.columns)
         .map(({ area }) => ({

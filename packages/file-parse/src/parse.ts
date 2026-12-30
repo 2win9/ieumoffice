@@ -17,7 +17,7 @@ import { xmindToText } from './xmind'
 import { voiceNoteToText } from './voicenote'
 import { whiteboardToText } from './whiteboard'
 import { readZipTextParts } from './zip-text-parts'
-import { decodeCsvBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { decodeCsvBuffer, looksKorean } from '@genoffice/xlsx-gateway/gateway/csv-import'
 import { decodeHtmlBytes } from './html-charset'
 import { redactHtmlSource } from './html-redaction'
 import { redactMarkdownSource } from './markdown-redaction'
@@ -90,11 +90,13 @@ function looksLikeBinary(bytes: Buffer): boolean {
 }
 
 /**
- * BOM-aware text decode; invalid UTF-8 falls back to windows-1252 so callers
+ * BOM-aware text decode; invalid UTF-8 that is clearly Korean is read as the Korean
+ * Windows encoding, and any other falls back to windows-1252 so callers
  * index what survives. null only for a BOM-declared UTF-32 file.
  */
-function decodeTextBytes(bytes: Buffer): string | null {
-  if (isUtf32BomDeclared(bytes)) return null
+export function decodeTextBytes(source: Uint8Array): string | null {
+  if (isUtf32BomDeclared(source)) return null
+  const bytes = Buffer.from(source.buffer, source.byteOffset, source.byteLength)
   if (bytes[0] === 0xff && bytes[1] === 0xfe) {
     return bytes.toString('utf16le', 2)
   }
@@ -107,7 +109,16 @@ function decodeTextBytes(bytes: Buffer): string | null {
   try {
     return FATAL_UTF8_DECODER.decode(payload)
   } catch {
-    return WINDOWS_1252_DECODER.decode(payload)
+    return koreanText(payload) ?? WINDOWS_1252_DECODER.decode(payload)
+  }
+}
+
+function koreanText(bytes: Uint8Array): string | null {
+  try {
+    const text = new TextDecoder('euc-kr', { fatal: true }).decode(bytes)
+    return looksKorean(text) ? text : null
+  } catch {
+    return null
   }
 }
 

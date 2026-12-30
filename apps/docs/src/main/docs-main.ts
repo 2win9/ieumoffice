@@ -7539,7 +7539,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
   if (openPath) pendingWindowOpens.set(webContentsId, openPath)
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    const target = safeExternalUrl(url)
+    const target = safeExternalUrl(url, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
     if (target) void shell.openExternal(target)
     return { action: 'deny' }
   })
@@ -7747,7 +7747,7 @@ export function createDocsView(openPath?: string): WebContentsView {
   if (openPath) pendingWindowOpens.set(view.webContents.id, openPath)
 
   view.webContents.setWindowOpenHandler(({ url }) => {
-    const target = safeExternalUrl(url)
+    const target = safeExternalUrl(url, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
     if (target) void shell.openExternal(target)
     return { action: 'deny' }
   })
