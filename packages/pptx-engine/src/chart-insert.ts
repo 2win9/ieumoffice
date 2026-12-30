@@ -225,6 +225,11 @@ export interface NewChartOptions extends ChartStyleOptions {
   /** Several chart types over one set of categories, as a file had them: a rebuild keeps
    *  each series in its type. Takes the place of what `kind` would write */
   plots?: ChartPlotSpec[]
+  /**
+   * Number format of the data labels alone (c:dLbls/c:numFmt, e.g. "#,##0"), over `numberFormat`.
+   * Only written when data labels are on; unset, the labels follow `numberFormat` as before.
+   */
+  dataLabelFormat?: string
 }
 
 const CHART_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml'
@@ -381,6 +386,13 @@ function scatterXValues(categories: string[]): number[] {
   })
 }
 
+/** A data-label format code worth writing: non-empty, at most 64 characters, not "General". */
+function dataLabelFormatCode(code: string | undefined): string | undefined {
+  const trimmed = code?.trim()
+  if (!trimmed || trimmed.length > 64 || trimmed.toLowerCase() === 'general') return undefined
+  return trimmed
+}
+
 /**
  * Full c:chartSpace part XML. `externalDataRId` names the chart's relationship to its
  * embedded workbook, which PowerPoint opens for "Edit Data".
@@ -407,8 +419,12 @@ export function buildChartSpaceXml(opts: NewChartOptions, externalDataRId?: stri
   const numFmt = opts.numberFormat
     ? `<c:numFmt formatCode="${escapeXmlAttr(opts.numberFormat)}" sourceLinked="0"/>`
     : ''
+  const labelCode = dataLabelFormatCode(opts.dataLabelFormat)
+  const labelFmt = labelCode
+    ? `<c:numFmt formatCode="${escapeXmlAttr(labelCode)}" sourceLinked="0"/>`
+    : numFmt
   const labelFlags = (s: ChartLabelSpec | null): string =>
-    (s ? numFmt : '') +
+    (s ? labelFmt : '') +
     (s && posOk ? `<c:dLblPos val="${s.pos}"/>` : '') +
     `<c:showLegendKey val="0"/><c:showVal val="${s?.value ? 1 : 0}"/>` +
     `<c:showCatName val="${s?.categoryName ? 1 : 0}"/><c:showSerName val="${s?.seriesName ? 1 : 0}"/>` +

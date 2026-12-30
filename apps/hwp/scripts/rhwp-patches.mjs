@@ -133,6 +133,12 @@
  *   drops it on redo and on undoing a resize). Both formats now carry the block the way the
  *   studio's own block delete does.
  *
+ * studio-format-caret, studio-format-caret-place
+ *   A character or paragraph format leaves the caret where it is in the text, so the studio
+ *   did not ask the engine for its place again: after an alignment (or a font size over a
+ *   block) the caret was drawn where the text had been. The place is now asked for again
+ *   without touching the position or the block.
+ *
  * studio-format-copy-safety, studio-format-copy, studio-format-copy-state
  *   The studio's format copy takes the cell's field name and form-edit flag with
  *   the cell's look; copying a plain cell over a named cell in a cell block
@@ -2706,6 +2712,42 @@ const PATCHES = {
       },
     ],
   },
+  // The caret is drawn where a format moved the text to
+  'studio-format-caret': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    find: [
+      '            this.cursor.moveTo(newPos);',
+      '            this.cursor.resetPreferredX();',
+      '          }',
+      '          // [#4162] 삽입으로 캐럿이 전진한 것은',
+    ].join('\n'),
+    replace: [
+      '            this.cursor.moveTo(newPos);',
+      '            this.cursor.resetPreferredX();',
+      '          } else {',
+      '            // ieum: the text under the caret moved, though the caret did not move in it',
+      '            this.cursor.refreshPlace();',
+      '          }',
+      '          // [#4162] 삽입으로 캐럿이 전진한 것은',
+    ].join('\n'),
+  },
+  'studio-format-caret-place': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]cursor\.ts$/,
+    find: '  /** preferredX 초기화 (수평 이동/클릭/편집 시) */\n',
+    replace: [
+      '  /** ieum: where the caret is drawn after a format change; its position and block stay. */',
+      '  refreshPlace(): void {',
+      '    // the place a click gave is from before the change',
+      '    const { cursorRect: _hitRect, ...position } = this.position;',
+      '    this.position = position;',
+      '    this.preferredX = null;',
+      '    this.updateRect();',
+      '  }',
+      '',
+      '  /** preferredX 초기화 (수평 이동/클릭/편집 시) */',
+      '',
+    ].join('\n'),
+  },
   // Undoing a format given to a cell block brings the block back, as Hangul does
   'studio-cell-block-format-undo': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
@@ -4882,6 +4924,8 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-cell-block-empty',
   'studio-cell-edits',
   'studio-cell-block-format-undo',
+  'studio-format-caret',
+  'studio-format-caret-place',
   'studio-note-text',
   'studio-note-typing',
   'studio-submode-symbols',

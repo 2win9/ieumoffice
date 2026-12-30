@@ -27,6 +27,10 @@
 - 앱의 탭에 열려 있는 파일은 제자리에서 고치지 않는다(종료 코드 2, `detail.gui_pid`). `--force`면 쓴다.
 - 실행한 명령마다 `~/.ieumoffice/cli-audit.jsonl`에 한 줄을 남긴다(`ts`, `pid`, `command`, `argv`, `status`, `code`, `output_path`, `ms`, `cwd`). 2MB에서 돌린다.
 
+**슬라이드 차트 op.**
+
+- 슬라이드 op `addChart`는 고를 수 있는 모양 칸을 받는다(결정 0242): `textSizePt`(1~400pt), `textColor`(`#RRGGBB`), `dataLabelFormat`(64자 이하 숫자 형식), `legendPos`(`b`·`t`·`r`·`l`·`none`), `dataLabels`, `gridlines`, `catAxisTitle`, `valAxisTitle`, `pointColors`. 주지 않으면 결과는 전과 같다. 전에는 이 칸들을 읽지 않고 넘겼으므로, 틀린 값(예: `legendPos: "tr"`, `#RRGGBB`가 아닌 색)을 넣던 호출은 이제 그 op에서 거절된다. 칸 설명은 `ieumoffice guide`가 읽는 `packages/pptx-ops/src/prompts/ops/insert.md`에 있다.
+
 **ODT(`.odt`).**
 
 - `docs read`·`docs apply`는 `.odt`를 `.docx`와 같은 방식으로 받는다. `apply`는 `.odt`로 다시 쓰고(`--out`도 `.odt`), 고치지 않은 부분은 원래 바이트 그대로 둔다. `info`처럼 형식을 가리지 않는 명령도 `.odt`를 알아본다.
@@ -307,7 +311,7 @@ draw.io 다이어그램(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을 읽�
 - 표준 입출력과 이 PC 주소의 HTTP `/mcp`에서 `2026-07-28` 리비전의 `server/discover`와 이전 리비전의 `initialize`를 모두 받는다. 새 HTTP 요청은 요청별 메타데이터를 보내고 세션 ID를 쓰지 않는다. 이전 HTTP는 세션을 열어 계속 쓴다. 다른 기기에서 접속하도록 연 HTTP에서는 이전 리비전을 쓴다.
 - HTTP `/mcp`에 깨진 JSON을 보내면 400과 JSON-RPC 오류 `-32700`을 답한다.
 - MCP 스킬 확장(`io.modelcontextprotocol/skills`)을 지원하는 클라이언트는 서버에서 HWPX 편집(`ieumoffice-hwpx`)과 PPTX 만들기 및 확인(`ieumoffice-pptx`) 스킬을 찾을 수 있다. `skills/list`와 `skills/get`은 각 파일의 URI, SHA-256, UTF-8 바이트 수를 알려 준다. `resources/read`로 `skill://ieumoffice-hwpx/SKILL.md` 또는 `skill://ieumoffice-pptx/SKILL.md`의 본문을 읽는다. 확장을 지원하지 않는 클라이언트에서는 설치형 `ieumoffice` 스킬과 기존 MCP 도구를 쓴다. [MCP 스킬 확장 규격](https://modelcontextprotocol.io/extensions/skills/overview)
-- 등록 예: `claude mcp add --transport stdio ieumoffice -- ieumoffice mcp`. `ieumoffice mcp install <에이전트|all>`이 각 에이전트의 설정 파일에 `ieumoffice` 항목만 쓴다. 같은 이름의 항목이 다른 프로그램을 가리키면 `occupied`로 알리고 `--force` 없이는 건드리지 않는다.
+- 등록 예: `claude mcp add --transport stdio ieumoffice -- ieumoffice mcp`. `ieumoffice mcp install <에이전트|all>`이 각 에이전트의 설정 파일에 `ieumoffice` 항목만 쓴다. 에이전트 이름은 `claude-desktop`, `claude-code`, `codex`, `cursor`, `vscode`, `gemini`, `copilot`, `opencode`, `windsurf`다. Claude 데스크톱은 `claude_desktop_config.json`의 `mcpServers`, VS Code는 사용자 `mcp.json`의 `servers`에 쓴다. 같은 이름의 항목이 다른 프로그램을 가리키면 `occupied`로 알리고 `--force` 없이는 건드리지 않는다. 앱의 설정 → 연동 [연결]도 같은 표와 같은 항목을 쓴다(결정 0311).
 - 도구는 명령 동사마다 하나다(`docs_read`, `docs_apply`, `hwp_read`, `hwp_apply`, `diagram_read`, `diagram_apply`, `create_drawio`, `map_read`, `map_apply`, `map_create`, `sheet_apply`, `slides_render`, `convert`, `read_url`, `pdf_read`, `pdf_images`, `pdf_ai_read`, `pdf_translate`, `pdf_status`, `epub_translate`, `epub_status` 등). 매개변수는 명령의 옵션 목록에서 그대로 나온다(`allow-paid`는 `allow_paid`, `no-cover`는 `no_cover`). 두 표면이 어긋나지 않는다. `diagram_read`·`diagram_apply`·`convert`의 `page`는 다이어그램 쪽의 id나 이름(글자)이고, `create_drawio`의 `mermaid`는 Mermaid 글 그대로다.
 - `pdf_ai_read`·`pdf_translate`·`epub_translate`는 `yes`가 없으면 명령처럼 예상만 답한다. `yes`가 있으면 작업을 MCP 서버 프로세스 안에서 띄우고 바로 답한다(`detail.started: true`, `detail.estimate`). 진행, 멈춘 이유, `resetsAt`, 결과 파일 경로는 `pdf_status`(EPUB은 `epub_status`)의 `job`으로 본다. 이어하기는 같은 도구를 다시 부르면 된다.
 - 그 결과 파일은 작업이 끝날 때 쓴다. `partial: true`로 부른 작업은 멈출 때 끝난 부분만 반영해 쓴다. 위치 규칙은 명령어와 같고, 경로는 `job.outputs`로 알려 준다.

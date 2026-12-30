@@ -40,6 +40,7 @@ import {
   assertFileSaved,
 } from '@genoffice/electron-utils'
 import { askBeforeMakeAndOpen } from '@genoffice/electron-utils/editor-entrance'
+import { isOnAnotherHost } from '@genoffice/electron-utils/network-path'
 import { fetchImageBytes } from '@genoffice/electron-utils/fetch-image-bytes'
 import {
   ensurePrintLayoutIpc,
@@ -1624,6 +1625,8 @@ async function serveHtmlAsset(request: Request): Promise<Response> {
   }
   if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
   target = resolve(target)
+  const documents = new Set([...openPathByWc.values(), ...savePathByWc.values()])
+  if (isOnAnotherHost(target, [...documents])) return new Response(null, { status: 403 })
   const knownExt = PREVIEW_ASSET_EXTS.has(extname(target).toLowerCase())
   try {
     if (!(await stat(target)).isFile()) return new Response(null, { status: 404 })
@@ -1631,7 +1634,7 @@ async function serveHtmlAsset(request: Request): Promise<Response> {
     return new Response(null, { status: 404 })
   }
   let inDocDir = false
-  for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
+  for (const doc of documents) {
     const dir = resolve(dirname(doc))
     if (!isInDocDir(target, dir)) continue
     if (await resolveSafeRelativeImagePath(doc, relative(dir, target))) {
