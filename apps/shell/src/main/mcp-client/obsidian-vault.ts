@@ -799,6 +799,11 @@ async function readNoteTextForAi(absPath: string, deps: ObsidianVaultDeps): Prom
   }
 }
 
+/** One spelling for case and for Hangul in pieces, which vaults from a Mac have */
+function foldForSearch(text: string): string {
+  return text.normalize('NFC').toLowerCase()
+}
+
 export async function executeObsidianTool(
   toolName: string,
   input: Record<string, unknown>,
@@ -813,11 +818,12 @@ export async function executeObsidianTool(
     if (!picked.ok) return err(picked.error)
     const folderPrefix =
       typeof input.folder === 'string'
-        ? input.folder
-            .trim()
-            .replace(/\\/g, '/')
-            .replace(/^\/+|\/+$/g, '')
-            .toLowerCase()
+        ? foldForSearch(
+            input.folder
+              .trim()
+              .replace(/\\/g, '/')
+              .replace(/^\/+|\/+$/g, ''),
+          )
         : ''
     const tagFilter = normalizeTagFilter(input.tag)
     const limit = clampInt(input.limit, DEFAULT_LIST_LIMIT, 1, MAX_LIST_LIMIT)
@@ -827,7 +833,7 @@ export async function executeObsidianTool(
     for (const vault of picked.vaults) {
       const notes = await scanVaultNotes(vault.path, platform)
       for (const note of notes) {
-        if (folderPrefix && !note.relPath.toLowerCase().startsWith(`${folderPrefix}/`)) continue
+        if (folderPrefix && !foldForSearch(note.relPath).startsWith(`${folderPrefix}/`)) continue
         const text = await readNoteTextForAi(note.absPath, deps)
         const { tags } = text !== null ? extractFrontmatterAndTags(text) : { tags: [] as string[] }
         if (tagFilter && !tags.includes(tagFilter)) continue
@@ -862,7 +868,7 @@ export async function executeObsidianTool(
     if (!picked.ok) return err(picked.error)
     const tagFilter = normalizeTagFilter(input.tag)
     const limit = clampInt(input.limit, DEFAULT_SEARCH_LIMIT, 1, MAX_SEARCH_LIMIT)
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const terms = foldForSearch(query).split(/\s+/).filter(Boolean)
     const matches: {
       vault: string
       relPath: string
@@ -880,12 +886,12 @@ export async function executeObsidianTool(
         const { frontmatter, tags } =
           safeText !== null ? extractFrontmatterAndTags(safeText) : { frontmatter: '', tags: [] }
         if (tagFilter && !tags.includes(tagFilter)) continue
-        const text = safeText ?? ''
-        const lowerTitle = note.title.toLowerCase()
-        const lowerPath = note.relPath.toLowerCase()
-        const lowerFm = frontmatter.toLowerCase()
+        const text = (safeText ?? '').normalize('NFC')
+        const lowerTitle = foldForSearch(note.title)
+        const lowerPath = foldForSearch(note.relPath)
+        const lowerFm = foldForSearch(frontmatter)
         const lowerBody = text.toLowerCase()
-        const tagBlob = tags.map((t) => `#${t}`).join(' ')
+        const tagBlob = tags.map((t) => `#${t.normalize('NFC')}`).join(' ')
         let score = 0
         for (const term of terms) {
           const tClean = term.replace(/^#/, '')
