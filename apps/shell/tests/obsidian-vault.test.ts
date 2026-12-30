@@ -286,6 +286,24 @@ describe('security boundaries', () => {
     expect(res.output).toContain('Roadmap.md')
   })
 
+  it('follows wikilinks and image embeds whose pipe is escaped for a table', async () => {
+    await writeFile(join(vaultA, 'plan.png'), Buffer.from('89504e470d0a1a0a0000000d', 'hex'))
+    await writeFile(
+      join(vaultA, 'Table.md'),
+      '| Note | Picture |\n| --- | --- |\n| [[Projects/Alpha\\|Alpha]] | ![[plan.png\\|100]] |\n',
+      'utf8',
+    )
+    const cacheImageBytes = vi.fn(() => 'file:///cache/plan.png')
+    const read = await executeObsidianTool(
+      'read_note',
+      { vault: 'Personal', path: 'Table.md' },
+      vaults(),
+      makeDeps({ cacheImageBytes }),
+    )
+    expect(read.output).toContain('[[Projects/Alpha]] -> Projects/Alpha.md')
+    expect(read.output).toContain('(plan.png) -> file:///cache/plan.png')
+  })
+
   it('moves notes to OS trash on delete_note and NEVER falls back to unlink when trashItem fails', async () => {
     const failTrash = vi.fn(async () => {
       throw new Error('trash unavailable')
