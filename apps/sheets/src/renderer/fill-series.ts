@@ -196,7 +196,8 @@ export function parseSeriesNumber(
 ): number | null {
   const trimmed = text.trim()
   if (trimmed === '') return null
-  const numeric = Number(trimmed.replace(',', '.'))
+  const isGrouped = /^[+-]?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$/.test(trimmed)
+  const numeric = Number(isGrouped ? trimmed.replaceAll(',', '') : trimmed.replace(',', '.'))
   if (Number.isFinite(numeric)) return numeric
   if (!allowDate) return null
   // Date-only ISO text is UTC per spec; everything else parses as local time.
