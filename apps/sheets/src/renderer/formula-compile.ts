@@ -1517,7 +1517,13 @@ const FUNCTIONS: Record<string, Built> = {
     if (!hasWildcard(wanted)) {
       const folded = within.toLowerCase()
       const needle = wanted.toLowerCase()
-      if (folded.length === within.length && needle.length === wanted.length)
+      // Lowercasing a Greek sigma depends on whether it ends a word.
+      // Use the Unicode case-insensitive path for either spelling.
+      if (
+        folded.length === within.length &&
+        needle.length === wanted.length &&
+        !/[σς]/.test(needle)
+      )
         return folded.indexOf(needle, from)
       // Case folding can expand a character. Match against the original offsets.
       const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
