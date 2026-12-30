@@ -210,7 +210,11 @@ export class Place {
   }
 
   async remove(): Promise<void> {
-    for (const doc of this.docs) await doc.hearing.pause()
+    for (const doc of this.docs) {
+      await doc.hearing.pause()
+      // what follows a run that came to its end still writes into the folders
+      await doc.close({ keepDrafts: true })
+    }
     rmSync(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 }

@@ -37,6 +37,7 @@ import {
   noteSidecarCrash,
 } from './univer-sync'
 import { installEditorScrollFollow } from './editor-scroll-follow'
+import { installFocusHold } from './focus-hold'
 import { installGridGrowth } from './grid-growth'
 import { installAltEnterWrap } from './alt-enter-wrap'
 import { installCanvasResize } from './canvas-resize'
@@ -3030,6 +3031,8 @@ export function App({
     // Univer places the open cell editor once; keep it on its cell while the
     // grid scrolls (the bridge refresh is a no-op when no editor is open)
     const editorScrollFollow = installEditorScrollFollow(runtime)
+    // the first selected cell must not take the keyboard from a field that is typed in
+    const focusHold = installFocusHold(runtime)
     /// Zoom with a cell editor open. `worksheet.zoom()` runs
     /// SetZoomRatioCommand, whose handler returns false while the editor is
     /// visible (Excel zooms anyway); the operation it delegates to is the same
@@ -4830,6 +4833,7 @@ export function App({
       gridGrowthDispose()
       canvasResizeDispose()
       editorScrollFollow.dispose()
+      focusHold.dispose()
       wrapMeasureDisposable.dispose()
       templateFontRefreshDispose()
       prefersDark.removeEventListener('change', applyUniverDark)
