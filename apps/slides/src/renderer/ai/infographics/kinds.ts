@@ -20,6 +20,7 @@ import {
   parasHeight,
   pickLayout,
   ruleColor,
+  sharedTextOn,
   textOn,
   textShape,
   tint,
@@ -276,14 +277,19 @@ const compare: KindLayout = (ctx, x, y, w) => {
   const xs = [x + criterionW + u.gap, x + criterionW + 2 * u.gap + columnW]
   const shapes: Shape[] = []
 
-  const heads = [0, 1].map((i) => {
-    const fill = accent(kit, i)
+  const fills = [accent(kit, 0), accent(kit, 1)]
+  const shared = sharedTextOn(kit, fills)
+  const heads = fills.map((fill, i) => {
     return textShape(
       kit,
       xs[i]!,
       y,
       columnW,
-      paras(kit, rows[i]!.label, { size: kit.tier.label, bold: true, color: textOn(kit, fill) }),
+      paras(kit, rows[i]!.label, {
+        size: kit.tier.label,
+        bold: true,
+        color: shared ?? textOn(kit, fill),
+      }),
       { kind: 'roundRect', fill, inset: u.pad, anchor: 'ctr' },
     )
   })

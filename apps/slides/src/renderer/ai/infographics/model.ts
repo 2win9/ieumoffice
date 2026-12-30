@@ -3,7 +3,7 @@
  * measured at a type tier, and the conversion of each shape into the body of
  * an `apply_ops` `addElement` op (EMU geometry, paragraphs of runs).
  */
-import { contrastRatio, mix, READABLE_CONTRAST, readableOn } from './color'
+import { contrastRatio, LARGE_TEXT_CONTRAST, mix, READABLE_CONTRAST, readableOn } from './color'
 import { wrapSlideText, type MeasureSlideText } from './text'
 
 /** Text sizes in pt of one attempt; every one is at least 14 (decision 0222). */
@@ -114,6 +114,20 @@ export function textOn(kit: Kit, fill: string, preferred = kit.dark): string {
   const ink = readableOn(fill, preferred, kit.dark)
   if (ink !== '#000000' || [preferred, kit.dark].includes('#000000')) return ink
   return contrastRatio(fill, kit.background) >= READABLE_CONTRAST ? kit.background : ink
+}
+
+/**
+ * One text color for bold labels that stand side by side on different fills:
+ * of the colors each fill would take, the one that reads best on the fill it
+ * suits least. Labels are bold and at least 14pt, so 3:1 is enough (WCAG large
+ * text); null when no color reads on all of them.
+ */
+export function sharedTextOn(kit: Kit, fills: readonly string[]): string | null {
+  const worst = (ink: string) => Math.min(...fills.map((fill) => contrastRatio(fill, ink)))
+  const best = fills
+    .map((fill) => textOn(kit, fill))
+    .reduce((a, b) => (worst(b) > worst(a) ? b : a))
+  return worst(best) >= LARGE_TEXT_CONTRAST ? best : null
 }
 
 export interface ParaStyle {

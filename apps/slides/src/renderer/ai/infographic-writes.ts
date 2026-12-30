@@ -477,7 +477,6 @@ function chunks<T>(list: readonly T[], size: number): T[][] {
 /** The chart style as `addChart` fields; per-point colors as series → point arrays. */
 export function chartStyleFields(style: InfographicChartStyle): Record<string, unknown> {
   const out: Record<string, unknown> = { legendPos: style.legendPos, dataLabels: style.dataLabels }
-  if (style.gridlines !== undefined) out.gridlines = style.gridlines
   if (style.valAxisTitle) out.valAxisTitle = style.valAxisTitle
   if (style.catAxisTitle) out.catAxisTitle = style.catAxisTitle
   if (style.textColor) out.textColor = style.textColor

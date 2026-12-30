@@ -347,6 +347,39 @@ describe('placeSlideInfographic: content rules', () => {
     expect(result.chartStyle.dataLabels).toBe(true)
   })
 
+  it('writes both heads of a comparison in one color that reads on both', () => {
+    const heads = (palette: string[]) => {
+      const result = placeSlideInfographic({
+        verified: { request: FIXTURES.compare, sources: [] },
+        box: BOX,
+        deck: deck({ palette }),
+      })
+      if (!result.ok || result.type !== 'group') throw new Error('expected a group')
+      return result.elements
+        .filter((e) => e.kind === 'roundRect' && palette.includes(e.fill ?? ''))
+        .map((e) => ({ fill: e.fill!, ink: e.paragraphs![0]!.runs[0]!.color! }))
+    }
+    // white reads better on the red, black on the blue
+    const [blue, red] = heads(['#4F81BD', '#C0504D'])
+    expect(blue!.ink).toBe(red!.ink)
+    for (const head of [blue!, red!])
+      expect(contrastRatio(head.ink, head.fill)).toBeGreaterThanOrEqual(3)
+    // nothing reads on both of these: each keeps its own
+    const [navy, yellow] = heads(['#0B1F3A', '#FFD500'])
+    expect(navy!.ink).not.toBe(yellow!.ink)
+    for (const head of [navy!, yellow!])
+      expect(contrastRatio(head.ink, head.fill)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('draws no gridlines: every value is written on the chart', () => {
+    for (const kind of ['bar', 'line'] as const) {
+      const result = place(FIXTURES[kind])
+      if (!result.ok || result.type !== 'chart') throw new Error('expected a chart')
+      expect(result.chartStyle).not.toHaveProperty('gridlines')
+      expect(result.chartStyle.dataLabels).toBe(true)
+    }
+  })
+
   it('refuses a line with a missing time: a later edit would turn the gap into 0', () => {
     const rows = FIXTURES.line.rows.map((r) =>
       r.period === '2022' ? { ...r, value: null, unit: '' } : r,
