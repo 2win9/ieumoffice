@@ -148,7 +148,8 @@ export function buildLabelMatrix(
         continue
       }
       // EXACT keeps wildcard/operator characters literal; LOWER preserves case-insensitive matching.
-      const literal = /^[<>=]|[~*?]/.test(label)
+      // Criteria functions can coerce text such as "01" and "1" to the same number.
+      const literal = /^[<>=]|[~*?]|[0-9０-９]/.test(label)
       const matches = parts.map((part) => `--EXACT(LOWER(${part.labelRange}),LOWER(${criteria}))`)
       const sumIfs = parts.map((part, index) =>
         literal
