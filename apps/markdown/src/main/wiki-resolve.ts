@@ -129,12 +129,18 @@ function escapesVault(name: string): boolean {
   return name.split(/[\\/]/).some((segment) => segment === '..')
 }
 
+function explicitFile(ext: string): boolean {
+  return (
+    NOTE_EXTS.includes(ext.toLowerCase()) ||
+    /^\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i.test(ext)
+  )
+}
+
 /** the candidates a bare name can stand for, in the order they are tried */
 function candidatePaths(dir: string, name: string): string[] {
   const ext = extname(name).toLowerCase()
   const exact = join(dir, name)
-  if (NOTE_EXTS.includes(ext) || /^\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico)$/.test(ext))
-    return [exact]
+  if (explicitFile(ext)) return [exact]
   const notes = NOTE_EXTS.map((suffix) => exact + suffix)
   // A dotted stem such as Plan.v2 can still name the adjacent Plan.v2.md.
   return ext ? [exact, ...notes] : notes
@@ -248,7 +254,8 @@ export async function resolveWikiLinks(
             // an explicit `[[Figure 1.png]]` has to match the file as written
             const stem = basename(file, extname(file))
             const names = new Set([file])
-            if ((preferred.get(stem) ?? file) === file) names.add(stem)
+            if (!explicitFile(extname(stem)) && (preferred.get(stem) ?? file) === file)
+              names.add(stem)
             if (wantedPaths.length > 0 && relDir) {
               const spellings = [...names].map((name) => `${relDir}/${name}`)
               for (const key of wantedPaths) {
