@@ -57,6 +57,8 @@ export interface ProgramEnv {
    * and its own folder (so the registered launcher path) changes with every update
    */
   store?: boolean
+  /** whether a program of `platform` is on disk; a test of another system's paths brings its own */
+  exists?: (path: string) => boolean
 }
 
 /**
@@ -69,7 +71,7 @@ export function programLaunch(e: ProgramEnv): McpLaunch {
   const join = platform === 'win32' ? win32.join : posix.join
   return mcpLaunchFromLauncher(join(e.cliDir, launcherFileName(platform)), {
     platform,
-    exists: existsSync,
+    exists: e.exists ?? existsSync,
   })
 }
 
@@ -114,7 +116,7 @@ function startsNothing(entry: McpEntryState, e: ProgramEnv): boolean {
     entry.status === 'stale' &&
     entry.command !== null &&
     path.isAbsolute(entry.command) &&
-    !existsSync(entry.command)
+    !(e.exists ?? existsSync)(entry.command)
   )
 }
 

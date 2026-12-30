@@ -168,7 +168,14 @@ describe('the Microsoft Store build', () => {
     writeFileSync(join(root, 'IeumOffice.exe'), '')
     return { root, cliDir: join(root, 'resources', 'cli') }
   }
-  const store = (cliDir: string): ProgramEnv => ({ ...e, cliDir, platform: 'win32', store: true })
+  const store = (cliDir: string): ProgramEnv => ({
+    ...e,
+    cliDir,
+    platform: 'win32',
+    store: true,
+    // the launcher's path has backslashes, which only Windows finds on disk
+    exists: (path) => existsSync(path.replaceAll('\\', '/')),
+  })
   const roaming = () => join(home, 'AppData', 'Roaming')
 
   it('hands over the entry instead of creating a file under AppData', () => {
@@ -212,7 +219,7 @@ describe('the Microsoft Store build', () => {
 
     const next = store(install('1.1.0.0').cliDir)
     expect(programRows(next, skill, ledger)[0]).toMatchObject({ state: 'update' })
-    expect(anyProgramBroken(next)).toBe(process.platform !== 'win32')
+    expect(anyProgramBroken(next)).toBe(false)
     rmSync(old.root, { recursive: true })
     expect(programRows(next, skill, ledger)[0]).toMatchObject({ state: 'update', broken: true })
     expect(anyProgramBroken(next)).toBe(true)
