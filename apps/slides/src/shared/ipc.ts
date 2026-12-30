@@ -3064,7 +3064,8 @@ export interface SlidesApi {
     path?: string
     error?: string
     reason?: 'external-modified'
-    passwordPending?: boolean
+    /** edits made while the file was written, or a password change left out, are still unsaved */
+    dirty?: boolean
     slides?: RenderSlide[]
   }>
   /**
@@ -3078,7 +3079,8 @@ export interface SlidesApi {
     error?: string
     slides?: RenderSlide[]
     exportAs?: 'pdf' | 'png'
-    passwordPending?: boolean
+    /** as in `save` */
+    dirty?: boolean
   }>
   /**
    * Project folders (spec 6): an untitled deck whose handed-over run ended well
@@ -3091,6 +3093,8 @@ export interface SlidesApi {
     path?: string
     error?: string
     skipped?: boolean
+    /** as in `save` */
+    dirty?: boolean
     slides?: RenderSlide[]
   }>
   /** The close guard chose "Save": the main process asks the renderer to run the full save flow */
