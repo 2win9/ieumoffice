@@ -3,7 +3,7 @@
     "appleId": "6840882729",
     "startDate": "2026-12-08",
     "metric": "first-time-downloads",
-    "lastCheckedUtc": "2026-12-30T07:56:07.030Z",
+    "lastCheckedUtc": "2026-12-30T16:08:37.185Z",
     "daily": {
       "2026-12-08": 381,
       "2026-12-09": 184,
@@ -32,7 +32,7 @@
     "packageName": "com.ieumoffice.mobile",
     "startDate": "2026-12-01",
     "metric": "daily-user-installs",
-    "lastCheckedUtc": "2026-12-30T07:56:07.030Z",
+    "lastCheckedUtc": "2026-12-30T16:08:37.185Z",
     "completedMonths": [],
     "daily": {
       "2026-12-03": 10,
@@ -57,7 +57,8 @@
       "2026-12-22": 230,
       "2026-12-23": 208,
       "2026-12-24": 360,
-      "2026-12-25": 596
+      "2026-12-25": 596,
+      "2026-12-26": 647
     }
   }
 }
