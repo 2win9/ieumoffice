@@ -248,7 +248,8 @@ export function useDictation({
         (samples) => {
           if (run.current !== one || one.microphone === null) return
           bridge.sound(samples)
-          parts++
+          // only now is somebody who speaks heard
+          if (parts++ === 0) setPhase((now) => (now === 'starting' ? 'listening' : now))
           setLevels((before) => [...before.slice(1 - BARS), loudness(samples)])
           if (parts % 10 === 0) setSeconds(parts / 10)
           if (performance.now() - heardAt > SILENT_MS) finish()
@@ -260,7 +261,6 @@ export function useDictation({
       if (run.current !== one) return microphone.close()
       one.microphone = microphone
       heardAt = performance.now()
-      setPhase('listening')
     } catch {
       bridge.drop()
       fail('denied')

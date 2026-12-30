@@ -148,6 +148,16 @@ describe('dictation in the input box', () => {
     expect(onSend).not.toHaveBeenCalled()
   })
 
+  it('says that it listens only when sound comes', async () => {
+    await speaking()
+    expect(find('[role="status"]')!.textContent).toBe('준비하고 있습니다')
+    expect(find('.ai-dictation-wave')).toBeNull()
+    await act(async () => microphone.give(new Int16Array(1600)))
+    expect(find('[role="status"]')!.textContent).toBe('듣고 있습니다')
+    expect(find('.ai-dictation-wave')).not.toBeNull()
+    expect(bridge.sound).toHaveBeenCalledTimes(1)
+  })
+
   it('never sends: Enter ends it, and only another Enter sends', async () => {
     await speaking()
     await hear({ kind: 'saying', settled: '줄여', loose: ' 줘' })

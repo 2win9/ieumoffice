@@ -20,15 +20,25 @@ export interface Microphone {
   close(): void
 }
 
-/** `onLost`: the microphone was unplugged or taken away. */
+/**
+ * Resolves when it is open. Sound comes a moment later: whoever speaks before
+ * the first `onSamples` is not heard. `onLost`: the microphone was unplugged or
+ * taken away.
+ */
 export async function openMicrophone(
   onSamples: (samples: Int16Array) => void,
   onLost: () => void,
 ): Promise<Microphone> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  })
+  // Both take their time, the first time half a second each: so at once.
   const context = new AudioContext({ sampleRate: RATE })
+  const stream = await navigator.mediaDevices
+    .getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    })
+    .catch((error: unknown) => {
+      void context.close().catch(() => {})
+      throw error
+    })
   let isOpen = true
   let cancel = () => {}
   const close = () => {
