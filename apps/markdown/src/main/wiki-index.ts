@@ -9,6 +9,7 @@
  * tree once, re-reads only what changed, and the expensive half (resolving
  * every target to a file) runs just for those.
  */
+import { indentedCodeFilter } from './wiki-indent'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, join, relative } from 'node:path'
 
@@ -86,11 +87,13 @@ function withoutInlineCode(line: string): string {
 export function extractWikiTargets(text: string): string[] {
   const out: string[] = []
   const seen = new Set<string>()
+  const isCode = indentedCodeFilter()
   let inFence = false
   let fence = ''
   for (const line of text.split(/\r\n?|\n/)) {
-    const opens = /^\s{0,3}(```|~~~)/.exec(line)
+    const opens = /^ {0,3}(```|~~~)/.exec(line)
     if (opens) {
+      isCode('')
       const marker = opens[1]!
       if (!inFence) {
         inFence = true
@@ -101,7 +104,7 @@ export function extractWikiTargets(text: string): string[] {
       }
       continue
     }
-    if (inFence) continue
+    if (inFence || isCode(line)) continue
     const clean = withoutInlineCode(line)
     for (const match of clean.matchAll(WIKI_TARGET_RE)) {
       const target = match[1]!
@@ -130,11 +133,13 @@ const TAG_RE = /(^|[^\p{L}\p{N}\p{M}_#/])#(\p{L}[\p{L}\p{N}\p{M}/_-]*)/gu
 export function extractTags(text: string): string[] {
   const out: string[] = []
   const seen = new Set<string>()
+  const isCode = indentedCodeFilter()
   let inFence = false
   let fence = ''
   for (const line of text.split(/\r\n?|\n/)) {
-    const opens = /^\s{0,3}(```|~~~)/.exec(line)
+    const opens = /^ {0,3}(```|~~~)/.exec(line)
     if (opens) {
+      isCode('')
       const marker = opens[1]!
       if (!inFence) {
         inFence = true
@@ -145,7 +150,7 @@ export function extractTags(text: string): string[] {
       }
       continue
     }
-    if (inFence) continue
+    if (inFence || isCode(line)) continue
     const clean = withoutInlineCode(line)
       .replace(/\]\([^)\n]*\)/g, ']')
       .replace(/<[a-z][a-z0-9+.-]*:[^>\s]*>/gi, ' ')

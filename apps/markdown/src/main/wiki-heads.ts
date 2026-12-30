@@ -1,3 +1,4 @@
+import { indentedCodeFilter } from './wiki-indent'
 import { readFile } from 'node:fs/promises'
 import { nodeFs, resolveWikiLinks } from './wiki-resolve'
 import type { WikiHeadEntry } from '../shared/ipc'
@@ -39,6 +40,7 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
   }
   // the last non-blank line outside fences: a lone marker stands after a
   // blank line (that is Obsidian's layout) and still borrows its block
+  const isCode = indentedCodeFilter()
   let previous = ''
   for (; at < lines.length; at++) {
     const line = lines[at]!
@@ -48,6 +50,7 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
       const run = open?.[1]
       if (run && run[0] === fence[0] && run.length >= fence.length && line.trim() === run) {
         fence = null
+        isCode('')
         previous = ''
       }
       continue
@@ -57,7 +60,7 @@ export function parseWikiHeads(raw: string): WikiHeadEntry[] {
       previous = ''
       continue
     }
-    if (line.trim() === '') continue
+    if (isCode(line) || line.trim() === '') continue
     const lone = LONE_ID_RE.exec(line)
     if (lone) {
       if (blocks < MAX_HEAD_ENTRIES_PER_KIND) {
