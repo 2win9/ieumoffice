@@ -108,11 +108,13 @@ function fetchWikiHeads(getPath: () => string, name: string): Promise<WikiHeadEn
   // The browser test harness has no Electron channel; an unreadable target
   // just means an empty fragment list.
   if (typeof window.markdownApi?.wikiHeads !== 'function') {
-    pending = Promise.resolve([])
+    return Promise.resolve([])
   } else {
-    pending = window.markdownApi
-      .wikiHeads({ target: name, fromPath: getPath() })
-      .catch(() => [] as WikiHeadEntry[])
+    pending = window.markdownApi.wikiHeads({ target: name, fromPath: getPath() }).catch(() => {
+      // A request invalidated while in flight must not evict its replacement.
+      if (headsCache.get(key) === pending) headsCache.delete(key)
+      return [] as WikiHeadEntry[]
+    })
   }
   headsCache.set(key, pending)
   return pending
