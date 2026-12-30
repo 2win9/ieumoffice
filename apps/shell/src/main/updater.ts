@@ -226,7 +226,7 @@ const tUpd = createI18n({
     updDesc:
       '이 업데이트에는 성능 개선과 버그 수정이 포함되어 있습니다. 지금 업데이트하는 것을 권장합니다.',
     updDownload: '지금 업데이트',
-    updLater: '최소화',
+    updLater: '나중에',
     updInstall: '다시 시작 및 설치',
     updDownloading: '업데이트 다운로드 중…',
     updFailed: '업데이트 다운로드에 실패했습니다. 네트워크를 확인한 후 다시 시도하세요.',
