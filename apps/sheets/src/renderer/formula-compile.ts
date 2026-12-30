@@ -504,6 +504,11 @@ const test =
 function rounded(value: number, places: number, how: (size: number) => number): Scalar {
   const digits = Math.trunc(places)
   const scale = 10 ** Math.abs(digits)
+  if (!Number.isFinite(scale)) {
+    if (digits > 0 || value === 0) return value
+    // Only rounding away from zero would require an unrepresentable multiple.
+    return how(Number.MIN_VALUE) === 0 ? 0 : FormulaError.NUM
+  }
   const size = digits15(Math.abs(digits < 0 ? value / scale : value * scale))
   if (!Number.isFinite(size) || size >= 1e15) return value
   const result = digits < 0 ? how(size) * scale : how(size) / scale
