@@ -168,6 +168,7 @@ const api: MarkdownApi = {
   saveImage: (data) => ipcRenderer.invoke(MARKDOWN_CHANNELS.saveImage, data),
   readImage: (src) => ipcRenderer.invoke(MARKDOWN_CHANNELS.readImage, src),
   saveImageAs: (src) => ipcRenderer.invoke(MARKDOWN_CHANNELS.saveImageAs, src),
+  openMindMapInEditor: (tree) => ipcRenderer.invoke(MARKDOWN_CHANNELS.openMindMapInEditor, tree),
   getMarkdownTheme: async () => {
     const result: unknown = await ipcRenderer.invoke(MARKDOWN_CHANNELS.getMarkdownTheme)
     return normalizeMarkdownTheme(result)
