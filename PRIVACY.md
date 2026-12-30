@@ -939,6 +939,8 @@ only, until the app closes.
   need no network; when there is none for the language, it does not read. How a
   voice app from another company treats the text is up to that app.
 - **Google Drive (optional).** You connect it under **Settings → Google Drive**.
+  From version 1.0.9 this is in the iPhone and iPad app. The Android app is built
+  without it for now; what is said about Android here applies once it is on.
   The app may reach only the files you choose in Google's own window and the files
   it makes, not the rest of your Drive. On **Android**, Google Play services holds
   the sign-in and the app keeps a one-hour access token in memory only. On **iOS**,
