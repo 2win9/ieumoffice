@@ -420,6 +420,11 @@
 - **자리가 다 찼다.** Rust 라이브러리를 하나 더 붙일 때는 `apple_prelink::prelink`를 쓴다. 네 번째 언어나 `__gcc_personality_v0`(C의 `cleanup` 속성)를 쓰는 부품을 들이면 다시 넘친다. 그때는 그 부품을 앱 안의 동적 프레임워크로 뺀다(표가 따로 생긴다).
 - 검사는 둘이다. `mobile-ios-link.yml`은 서명 없이 링크만 하고, 휴대폰의 네이티브 코드를 고친 풀 리퀘스트마다 돈다. `src-tauri/ios-unwind-check/check.sh`는 앱처럼 붙인 프로그램에서 라이브러리마다 일부러 패닉과 예외를 내 본다(`voice-ios.yml`의 `unwind`).
 
+## 모바일 iOS 빌드: 우리 환경변수는 Rust까지 가지 않는다
+
+- **빌드 단계에 준 값이 iPhone 앱에만 들어가지 않고, 경고도 실패도 없다(2026-12-30, 1.0.9의 Google 드라이브).** `option_env!`로 읽는 값이 Android에는 들어갔다. Tauri CLI(2.13.1)는 `xcodebuild`를 새 환경으로 띄우며 정해 둔 이름만 넘긴다(`TAURI`·`WRY`·`CARGO_`·`RUST_`로 시작하는 것과 `PATH`, `TMPDIR`, `HOME` 등. 소스 `mobile/mod.rs`의 `env_vars`). `IEUM_…`은 버려지고 `option_env!`는 `None`이 된다. → cargo 설정의 `[env]`에 적는다. cargo는 누가 띄웠든 그 값을 rustc와 빌드 스크립트에 주고, 위 폴더들의 설정을 합쳐 읽는다. `apps/mobile/scripts/ios-google-client.mjs`가 빌드 동안만 적는다.
+- **빌드 로그로는 알 수 없다.** 비밀값이 단계에 `***`로 보여도 앱에 들어갔다는 뜻이 아니다. 만들어진 프로그램 안에서 값을 찾는다. 새 값을 `option_env!`로 읽게 할 때는 IPA를 살피는 단계에 같은 검사를 더한다.
+
 ## 모바일 편집기의 글 잃음 (2판 바탕, 결정 0193의 8~12번)
 
 규칙은 `apps/mobile/AGENTS.md`의 "글을 잃지 않는 규칙"에 있다. 아래는 증상과 까닭이다.
