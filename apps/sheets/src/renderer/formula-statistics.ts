@@ -3,20 +3,38 @@ import { FormulaError, type Scalar } from './formula-scalars'
 
 type Numbers = ArrayLike<number> & Iterable<number>
 
-/** `less`: 1 for a sample, 0 for all there are. */
-export function variance(numbers: Numbers, less: 0 | 1): number | FormulaError {
+/** Shift before scaling so nearby large values keep their differences. Take the
+ * square root before restoring the scale when only the deviation fits. */
+function spread(numbers: Numbers, less: 0 | 1, root: boolean): number | FormulaError {
   if (numbers.length <= less) return FormulaError.DIV
+  let low = Infinity
+  let high = -Infinity
+  for (const value of numbers) {
+    low = Math.min(low, value)
+    high = Math.max(high, value)
+  }
+  if (low === high) return 0
+  const range = high - low
+  // For opposite extremes even the distance between them may not fit.
+  const origin = Number.isFinite(range) ? low : 0
+  const scale = Number.isFinite(range) ? range : Math.max(-low, high)
   let sum = 0
-  for (const value of numbers) sum += value
+  for (const value of numbers) sum += (value - origin) / scale
   const mean = sum / numbers.length
   let squares = 0
-  for (const value of numbers) squares += (value - mean) ** 2
-  return squares / (numbers.length - less)
+  for (const value of numbers) squares += ((value - origin) / scale - mean) ** 2
+  const normalized = squares / (numbers.length - less)
+  const result = root ? Math.sqrt(normalized) * scale : normalized * scale * scale
+  return Number.isFinite(result) ? result : FormulaError.NUM
+}
+
+/** `less`: 1 for a sample, 0 for all there are. */
+export function variance(numbers: Numbers, less: 0 | 1): number | FormulaError {
+  return spread(numbers, less, false)
 }
 
 export function deviation(numbers: Numbers, less: 0 | 1): Scalar {
-  const spread = variance(numbers, less)
-  return typeof spread === 'number' ? Math.sqrt(spread) : spread
+  return spread(numbers, less, true)
 }
 
 export function product(numbers: Numbers): Scalar {
