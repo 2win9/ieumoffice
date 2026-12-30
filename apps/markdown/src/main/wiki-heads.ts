@@ -26,7 +26,7 @@ export const MAX_HEAD_ENTRIES_PER_KIND = 200
  * preview.
  */
 export function parseWikiHeads(raw: string): WikiHeadEntry[] {
-  const lines = raw.replace(/^\uFEFF/, '').split('\n')
+  const lines = raw.replace(/^\uFEFF/, '').split(/\r\n?|\n/)
   const out: WikiHeadEntry[] = []
   let headings = 0
   let blocks = 0

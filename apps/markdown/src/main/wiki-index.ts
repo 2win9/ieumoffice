@@ -88,7 +88,7 @@ export function extractWikiTargets(text: string): string[] {
   const seen = new Set<string>()
   let inFence = false
   let fence = ''
-  for (const line of text.split('\n')) {
+  for (const line of text.split(/\r\n?|\n/)) {
     const opens = /^\s{0,3}(```|~~~)/.exec(line)
     if (opens) {
       const marker = opens[1]!
@@ -132,7 +132,7 @@ export function extractTags(text: string): string[] {
   const seen = new Set<string>()
   let inFence = false
   let fence = ''
-  for (const line of text.split('\n')) {
+  for (const line of text.split(/\r\n?|\n/)) {
     const opens = /^\s{0,3}(```|~~~)/.exec(line)
     if (opens) {
       const marker = opens[1]!
