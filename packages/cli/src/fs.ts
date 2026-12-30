@@ -1,31 +1,13 @@
 import { isUtf8 } from 'node:buffer'
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
-import {
-  basename,
-  delimiter,
-  dirname,
-  extname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from 'node:path'
-import { tempPathBeside } from '@genoffice/electron-utils/atomic-write'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { delimiter, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { decodeCsv } from './formats/csv'
 import { assertNotOpenInGui } from './gui'
 import { assertPackageWithinLimits } from './limits'
+import { realizedPath, writeOutput } from './config-write'
 import { CliError, EXIT, type ErrorHints } from './result'
+
+export { realizedPath, writeOutput }
 
 const MISSING: ErrorHints = { reason: 'missing_argument' }
 
@@ -48,20 +30,6 @@ export function allowedRoots(env: NodeJS.ProcessEnv): string[] | null {
     .map((p) => p.trim())
     .filter(Boolean)
     .map((p) => realizedPath(resolve(p)))
-}
-
-/** Real location of a path that may not exist yet: the nearest existing ancestor's realpath plus the rest. */
-export function realizedPath(abs: string): string {
-  const tail: string[] = []
-  let dir = abs
-  while (!existsSync(dir)) {
-    tail.unshift(basename(dir))
-    const parent = dirname(dir)
-    if (parent === dir) break
-    dir = parent
-  }
-  const real = existsSync(dir) ? realpathSync(dir) : dir
-  return tail.length ? join(real, ...tail) : real
 }
 
 export function isInside(root: string, path: string): boolean {
@@ -139,59 +107,6 @@ export function resolveInput(path: string | undefined, ctx: PathContext): string
   if (!statSync(abs).isFile()) throw new CliError(EXIT.file, `not a file: ${abs}`)
   assertPackageWithinLimits(abs, extension(abs))
   return abs
-}
-
-/** Windows: antivirus or the indexer briefly locks the rename target. */
-const RETRYABLE_RENAME = new Set(['EPERM', 'EACCES', 'EBUSY'])
-const RENAME_RETRIES = 4
-
-/**
- * Same-directory temp file + rename. Mirrors the app's atomic-write:
- * the target's mode is kept, a locked target is retried with backoff and,
- * failing that, overwritten in place. If that fallback fails, keep the
- * completed temp as a rescue copy because the target may already be truncated,
- * and name it in the error (`detail.rescue_path`).
- */
-export function writeOutput(abs: string, bytes: Uint8Array | string): void {
-  const tmp = tempPathBeside(abs)
-  const mode = existsSync(abs) ? statSync(abs).mode & 0o7777 : undefined
-  let keepTempOnError = false
-  try {
-    writeFileSync(tmp, bytes, mode === undefined ? {} : { mode })
-    if (mode !== undefined) {
-      try {
-        chmodSync(tmp, mode)
-      } catch {
-        // a mount without permissions (gvfs) refuses chmod; the temp was created with this mode, less the umask
-      }
-    }
-    for (let attempt = 0; ; attempt++) {
-      try {
-        renameSync(tmp, abs)
-        return
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException).code ?? ''
-        if (!RETRYABLE_RENAME.has(code)) throw err
-        if (attempt >= RENAME_RETRIES) {
-          keepTempOnError = true
-          writeFileSync(abs, bytes)
-          rmSync(tmp, { force: true })
-          return
-        }
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * 2 ** attempt)
-      }
-    }
-  } catch (err) {
-    if (!keepTempOnError) rmSync(tmp, { force: true })
-    else if (existsSync(tmp)) {
-      // the caller must learn where the finished edit went, or the rescue copy is lost too
-      const why = err instanceof Error ? err.message : String(err)
-      throw new CliError(EXIT.conversion, `${why}; the finished edit is kept in ${tmp}`, {
-        rescue_path: tmp,
-      })
-    }
-    throw err
-  }
 }
 
 export interface OutputOptions {
