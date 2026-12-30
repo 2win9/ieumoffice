@@ -37,6 +37,7 @@
     "@genoffice/print-layout": "*",
     "@genoffice/sheets": "*",
     "@genoffice/slides": "*",
+    "@genoffice/speech": "*",
     "@genoffice/ui": "*",
     "@genoffice/webdav": "*",
     "@genoffice/whiteboard": "*",

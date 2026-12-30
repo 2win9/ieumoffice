@@ -87,5 +87,5 @@ export function loudness(samples: Int16Array): number {
   let sum = 0
   for (const x of samples) sum += (x / 32768) ** 2
   const decibels = 10 * Math.log10(sum / Math.max(1, samples.length) + 1e-9)
-  return Math.max(0, Math.min(1, (decibels + 55) / 40))
+  return Math.max(0, Math.min(1, (decibels + 58) / 50))
 }

@@ -27,6 +27,9 @@ const LOOK = 4
 /** @typedef {import('../src/messages').Saying} Saying */
 /** @typedef {import('../src/messages').Said} Said */
 
+/** The model ends every sound like a sentence, also one that is in the middle of being said. */
+const END = /[.。]+$/u
+
 const LETTER = /[\p{L}\p{N}]/u
 
 /**
@@ -148,7 +151,8 @@ export class Dictation {
         continue
       }
       const began = now()
-      const { text } = await hearPiece(pcm.subarray(from), transcribe)
+      const heard = await hearPiece(pcm.subarray(from), transcribe)
+      const text = heard.text.replace(END, '')
       const at = settledEnd(before, text)
       tell({ kind: 'saying', settled: text.slice(0, at), loose: text.slice(at) })
       before = text

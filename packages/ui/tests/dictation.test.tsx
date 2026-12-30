@@ -131,6 +131,8 @@ describe('dictation in the input box', () => {
     await hear({ kind: 'saying', settled: '표 맨', loose: ' 아래' })
     expect(find('.ai-dictation-words')!.textContent).toBe('앞 표 맨 아래 뒤')
     expect(find('.ai-dictation-loose')!.textContent).toBe(' 아래')
+    await hear({ kind: 'saying', settled: '', loose: '표 맨 아래' })
+    expect(find('.ai-dictation-words')!.textContent).toBe('앞 표 맨 아래 뒤')
     // the text itself is not touched while somebody speaks
     expect(box().value).toBe('앞 뒤')
     await hear({ kind: 'said', text: '표 맨 아래에' })
@@ -274,7 +276,7 @@ describe('the parts of dictation', () => {
       Int16Array.from({ length: 1600 }, (_, i) => (i % 2 ? loud : -loud))
     expect(loudness(tone(0))).toBe(0)
     expect(loudness(tone(400))).toBeGreaterThan(0.3)
-    expect(loudness(tone(12_000))).toBe(1)
+    expect(loudness(tone(12_000))).toBeGreaterThan(0.9)
   })
 
   it('has every word in every language', () => {

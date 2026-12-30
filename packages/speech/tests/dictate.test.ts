@@ -90,6 +90,16 @@ describe('Dictation', () => {
     ])
   })
 
+  it('does not end a sentence that is still being said', async () => {
+    const how = fakes(['줄여.', '줄여 줘.', '줄여 줘.'])
+    const { told } = await dictated([[200], [201]], how)
+    expect(told).toEqual([
+      { kind: 'saying', settled: '', loose: '줄여' },
+      { kind: 'saying', settled: '줄여', loose: ' 줘' },
+      { kind: 'said', text: '줄여 줘.' },
+    ])
+  })
+
   it('ends a stretch at a pause and lets go of its sound', async () => {
     const how = fakes()
     const { said, dictation } = await dictated([[200], [201], [0], [0], [203]], how)

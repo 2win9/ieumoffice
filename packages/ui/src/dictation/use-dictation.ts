@@ -201,12 +201,13 @@ export function useDictation({
     let heardAt = performance.now()
     const show = (settled: string, loose: string) => {
       one.seen = { ...place, settled, loose }
-      const spoken = joinWords(one.said, settled)
+      // with the spaces they get in the text, also where nothing is settled yet
+      const sure = joinWords(place.before, joinWords(one.said, settled))
+      const all = joinWords(place.before, joinWords(one.said, settled + loose))
       setWords({
         ...place,
-        settled: joinWords(place.before, spoken).slice(place.before.length),
-        // the space between what is settled and what is not belongs to one of them
-        loose: settled === '' ? joinWords(one.said, loose).slice(one.said.length) : loose,
+        settled: sure.slice(place.before.length),
+        loose: all.slice(sure.length),
       })
     }
     show('', '')

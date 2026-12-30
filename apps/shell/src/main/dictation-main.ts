@@ -38,7 +38,12 @@ import {
   type Dictating,
 } from '@genoffice/speech'
 
-/** An installed app offers dictation from the version on in which every editor has it. */
+/**
+ * An installed app offers dictation once a person has tried it with a real
+ * microphone. With this go: the help topic of the AI panel, PRIVACY.md and the
+ * site's policy, what the settings say about the speech models, and what a Mac
+ * says when it asks for the microphone (voice-packaging.cjs).
+ */
 const RELEASED = false
 
 /** The page sends a tenth of a second at a time; nothing that is much more comes from it. */
