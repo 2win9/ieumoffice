@@ -34,13 +34,13 @@ export type McpAgentId = AgentId | 'claude-desktop' | 'vscode'
 export type McpEntryStatus =
   /** no ieumoffice entry in the file */
   | 'absent'
-  /** ieumoffice entry starting our launcher, exactly as this CLI would write it */
+  /** ieumoffice entry starting our launcher as this CLI would; what the person added to it does not count */
   | 'registered'
-  /** an ieumoffice launcher, but another path or extra fields */
+  /** an ieumoffice launcher, but another path or launch values */
   | 'stale'
   /** an entry named ieumoffice that starts something else */
   | 'occupied'
-  /** the file cannot be edited safely (unparsable, or a shape we do not know) */
+  /** the file cannot be edited safely (unreadable, unparsable, or a shape we do not know) */
   | 'manual'
 
 export interface McpEntryState {
@@ -302,9 +302,7 @@ export function readMcpEntry(id: McpAgentId, file: string, launch: McpLaunch): M
   const entry = map[MCP_SERVER_NAME]
   if (entry === undefined) return { status: 'absent', command: null }
   const { command, args } = def.shape.launchOf(entry)
-  if (JSON.stringify(entry) === JSON.stringify(def.shape.entry(launch))) {
-    return { status: 'registered', command }
-  }
+  if (startsAs(def.shape, entry, launch)) return { status: 'registered', command }
   return { status: isGenofficeLauncher(command, args) ? 'stale' : 'occupied', command }
 }
 
@@ -313,7 +311,58 @@ export interface McpWriteOptions {
   inPlace?: boolean
 }
 
-/** Set the ieumoffice entry (replacing any existing one); the caller has already decided that is allowed. */
+/** The one variable this app puts in an entry's environment (mcp-launch.ts); any other is the person's. */
+const OUR_ENV = 'ELECTRON_RUN_AS_NODE'
+
+/** `launch` with the arguments a person added behind `mcp` in the entry it replaces (`--compact-schemas`). */
+function withOwnArgs(launch: McpLaunch, oldArgs: string[]): McpLaunch {
+  const at = oldArgs.indexOf('mcp')
+  return at < 0 ? launch : { ...launch, args: [...launch.args, ...oldArgs.slice(at + 1)] }
+}
+
+const startsWithAll = (all: string[], first: string[]) => first.every((w, i) => all[i] === w)
+
+const envKeyOf = (shape: JsonShape) => (shape.key === 'mcp' ? 'environment' : 'env')
+
+/** Whether the entry starts the server as `launch` does, whatever else it says. */
+function startsAs(shape: JsonShape, entry: unknown, launch: McpLaunch): boolean {
+  if (!isRecord(entry)) return false
+  const { command, args } = shape.launchOf(entry)
+  const env = entry[envKeyOf(shape)]
+  const { type } = shape.entry(launch)
+  return (
+    command === launch.command &&
+    startsWithAll(args, launch.args) &&
+    (entry.type === undefined || entry.type === type) &&
+    Object.entries(launch.env ?? {}).every(([k, v]) => isRecord(env) && env[k] === v)
+  )
+}
+
+/** Our own older entry with only what starts the server changed: a switch, tool permissions and the like stay. */
+function updatedEntry(
+  shape: JsonShape,
+  old: Record<string, unknown>,
+  launch: McpLaunch,
+): Record<string, unknown> {
+  const envKey = envKeyOf(shape)
+  const next = shape.entry(withOwnArgs(launch, shape.launchOf(old).args))
+  const { [envKey]: oldEnv, ...rest } = old
+  const { [OUR_ENV]: _ours, ...theirs } = isRecord(oldEnv) ? oldEnv : {}
+  const env = { ...theirs, ...launch.env }
+  return {
+    ...next,
+    ...rest,
+    ...('type' in next ? { type: next.type } : {}),
+    command: next.command,
+    ...('args' in next ? { args: next.args } : {}),
+    ...(Object.keys(env).length ? { [envKey]: env } : {}),
+  }
+}
+
+/**
+ * Set the ieumoffice entry; the caller has already decided that is allowed. An
+ * entry of ours keeps what the person added to it, any other is replaced whole.
+ */
 export function writeMcpEntry(
   id: McpAgentId,
   file: string,
@@ -322,14 +371,17 @@ export function writeMcpEntry(
 ): void {
   const def = MCP_AGENTS.find((a) => a.id === id)!
   const text = existsSync(file) ? readConfig(file) : ''
-  if (text === null) throw new Error(`${file} is not UTF-8 text`)
+  if (text === null) throw new Error(`${file} cannot be read as UTF-8 text`)
   if (def.shape.kind === 'toml') {
-    if (tomlUneditable(text))
+    const mine = tomlState(text, launch).status
+    if (mine === 'manual') {
       throw new Error(`${file} keeps its MCP servers in a form not edited here`)
+    }
     const eol = eolOf(text)
+    const extras = mine === 'stale' || mine === 'registered' ? tomlExtras(text, launch) : undefined
     const stripped = removeTomlTable(text)
     const body = stripped.length && !stripped.endsWith('\n') ? `${stripped}${eol}` : stripped
-    const table = tomlTable(launch).replaceAll('\n', eol)
+    const table = tomlTable(launch, extras).replaceAll('\n', eol)
     save(file, `${body}${body.trim().length ? eol : ''}${table}`, opts)
     return
   }
@@ -339,7 +391,13 @@ export function writeMcpEntry(
   if (map !== undefined && !isRecord(map)) {
     throw new Error(`"${def.shape.key}" in ${file} is not an object`)
   }
-  doc[def.shape.key] = { ...map, [MCP_SERVER_NAME]: def.shape.entry(launch) }
+  const old = map?.[MCP_SERVER_NAME]
+  const { command, args } = def.shape.launchOf(old)
+  const entry =
+    isRecord(old) && isGenofficeLauncher(command, args)
+      ? updatedEntry(def.shape, old, launch)
+      : def.shape.entry(launch)
+  doc[def.shape.key] = { ...map, [MCP_SERVER_NAME]: entry }
   save(file, jsonLike(text, doc), opts)
 }
 
@@ -348,7 +406,7 @@ export function removeMcpEntry(id: McpAgentId, file: string, opts: McpWriteOptio
   const def = MCP_AGENTS.find((a) => a.id === id)!
   if (!existsSync(file)) return false
   const text = readConfig(file)
-  if (text === null) throw new Error(`${file} is not UTF-8 text`)
+  if (text === null) throw new Error(`${file} cannot be read as UTF-8 text`)
   if (def.shape.kind === 'toml') {
     const next = removeTomlTable(text)
     if (next === text) return false
@@ -427,19 +485,23 @@ function jsoncTwin(file: string): string {
   return file.replace(/\.json$/, '.jsonc')
 }
 
-/** The file as text; null when it is not UTF-8, which a rewrite would garble. */
+/** The file as text; null when it cannot be read (another account's, locked) or is not UTF-8, which a rewrite would garble. */
 function readConfig(file: string): string | null {
-  const bytes = readFileSync(file)
-  return isUtf8(bytes) ? bytes.toString('utf-8') : null
+  try {
+    const bytes = readFileSync(file)
+    return isUtf8(bytes) ? bytes.toString('utf-8') : null
+  } catch {
+    return null
+  }
 }
 
 const eolOf = (text: string) => (text.includes('\r\n') ? '\r\n' : '\n')
 
-/** `doc` laid out as `text` was: its indent, line ends and final newline. */
+/** `doc` laid out as `text` was: its indent, line ends and final newline. A one-line file is spread out. */
 function jsonLike(text: string, doc: Record<string, unknown>): string {
   const indent = /^\s*\{\r?\n([ \t]+)"/.exec(text)?.[1] ?? '  '
   const out = JSON.stringify(doc, null, indent).replaceAll('\n', eolOf(text))
-  return text.trim() && !text.endsWith('\n') ? out : `${out}${eolOf(text)}`
+  return text.includes('\n') && !text.endsWith('\n') ? out : `${out}${eolOf(text)}`
 }
 
 /** An integer JavaScript cannot hold would come back changed from a rewrite. */
@@ -468,12 +530,87 @@ const TOML_HEADER =
   /^\s*\[\s*mcp_servers\s*\.\s*(?:"ieumoffice"|'ieumoffice'|ieumoffice)\s*(\.[^\]]*)?\]/
 
 /** `env` becomes the `[mcp_servers.ieumoffice.env]` sub-table Codex reads its `env` map from. */
-function tomlTable(launch: McpLaunch): string {
-  const head = `[mcp_servers.${MCP_SERVER_NAME}]\ncommand = ${JSON.stringify(launch.command)}\nargs = ${JSON.stringify(launch.args)}\n`
-  const env = Object.entries(launch.env ?? {})
-  if (!env.length) return head
-  const body = env.map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n')
-  return `${head}\n[mcp_servers.${MCP_SERVER_NAME}.env]\n${body}\n`
+function tomlTable(launch: McpLaunch, extras?: TomlExtras): string {
+  const args = [...launch.args, ...(extras?.args ?? [])]
+  const own = [
+    `command = ${JSON.stringify(launch.command)}`,
+    `args = ${JSON.stringify(args)}`,
+    ...(extras?.own ?? []),
+  ]
+  const env = [
+    ...(extras?.envInOwn ? [] : Object.entries(launch.env ?? {})).map(
+      ([k, v]) => `${k} = ${JSON.stringify(v)}`,
+    ),
+    ...(extras?.env ?? []),
+  ]
+  const tables = [
+    [`[mcp_servers.${MCP_SERVER_NAME}]`, ...own],
+    ...(env.length ? [[`[mcp_servers.${MCP_SERVER_NAME}.env]`, ...env]] : []),
+    ...(extras?.tables ?? []),
+  ]
+  return tables.map((lines) => `${lines.join('\n')}\n`).join('\n')
+}
+
+/** What a person added to our Codex table, as the lines they wrote. */
+interface TomlExtras {
+  /** arguments behind `mcp` */
+  args: string[]
+  own: string[]
+  env: string[]
+  /** the environment is an inline table or dotted keys in the server's own table */
+  envInOwn: boolean
+  /** sub-tables other than `env`, header included */
+  tables: string[][]
+}
+
+const TOML_ENV_IN_OWN = /^\s*env\s*[.=]/
+
+/** The line after the value that starts on line `at`: an array may run over several. */
+function tomlValueEnd(lines: string[], at: number): number {
+  let depth = 0
+  for (let i = at; i < lines.length; i++) {
+    const bare = lines[i]!.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '').replace(/#.*/, '')
+    depth += (bare.match(/[[{]/g)?.length ?? 0) - (bare.match(/[\]}]/g)?.length ?? 0)
+    if (depth <= 0) return i + 1
+  }
+  return lines.length
+}
+
+/** `block` without the values of `keys`, blank lines at the end dropped. */
+function tomlWithout(block: string[], keys: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < block.length;) {
+    const end = tomlValueEnd(block, i)
+    const key = /^\s*["']?([\w-]+)["']?\s*=/.exec(block[i]!)?.[1]
+    if (!key || !keys.includes(key)) out.push(...block.slice(i, end))
+    i = end
+  }
+  while (out.length && !out[out.length - 1]!.trim()) out.pop()
+  return out
+}
+
+/** Our table and its sub-tables: the part of the header behind the name, and the lines below it. */
+function tomlOurs(text: string): Array<{ sub: string; header: string; body: string[] }> {
+  const lines = text.split('\n').map((l) => l.replace(/\r$/, ''))
+  return tomlTableLines(lines).map(([start, end]) => ({
+    sub: (TOML_HEADER.exec(lines[start]!)?.[1] ?? '').replace(/[\s"'.]/g, ''),
+    header: lines[start]!,
+    body: lines.slice(start + 1, end),
+  }))
+}
+
+function tomlExtras(text: string, launch: McpLaunch): TomlExtras {
+  const ours = tomlOurs(text)
+  const own = ours.find((t) => !t.sub)?.body ?? []
+  return {
+    args: withOwnArgs(launch, tomlStrings(own, 'args')).args.slice(launch.args.length),
+    own: tomlWithout(own, ['command', 'args']),
+    env: ours.filter((t) => t.sub === 'env').flatMap((t) => tomlWithout(t.body, [OUR_ENV])),
+    envInOwn: own.some((l) => TOML_ENV_IN_OWN.test(l)),
+    tables: ours
+      .filter((t) => t.sub && t.sub !== 'env')
+      .map((t) => [t.header, ...tomlWithout(t.body, [])]),
+  }
 }
 
 /** The `[mcp_servers.ieumoffice]` table and its sub-tables (`[mcp_servers.ieumoffice.env]`), as line ranges. */
@@ -520,23 +657,27 @@ function tomlUneditable(text: string): boolean {
   return false
 }
 
-const meaningful = (lines: string[]) =>
-  lines.map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
-
 function tomlState(text: string, launch: McpLaunch): McpEntryState {
   if (tomlUneditable(text)) return { status: 'manual', command: null }
-  const lines = text.split('\n')
-  const ranges = tomlTableLines(lines)
-  if (!ranges.length) return { status: 'absent', command: null }
-  const own = ranges.find(([start]) => !TOML_HEADER.exec(lines[start]!)?.[1])
-  const block = own ? lines.slice(own[0], own[1]) : []
-  const command = tomlString(block, 'command')
-  const written = ranges.flatMap(([s, e]) => meaningful(lines.slice(s, e)))
-  if (written.join('\n') === meaningful(tomlTable(launch).split('\n')).join('\n')) {
+  const ours = tomlOurs(text)
+  if (!ours.length) return { status: 'absent', command: null }
+  const own = ours.find((t) => !t.sub)?.body ?? []
+  const command = tomlString(own, 'command')
+  const args = tomlStrings(own, 'args')
+  const inOwn = own.filter((l) => TOML_ENV_IN_OWN.test(l)).join('\n')
+  const envTable = ours.filter((t) => t.sub === 'env').flatMap((t) => t.body)
+  const env = Object.entries(launch.env ?? {})
+  const envSet = env.every(([k, v]) =>
+    inOwn
+      ? new RegExp(`\\b${k}["']?\\s*=\\s*["']${v}["']`).test(inOwn)
+      : tomlString(envTable, k) === v,
+  )
+  if (command === launch.command && startsWithAll(args, launch.args) && envSet) {
     return { status: 'registered', command }
   }
-  const args = tomlStrings(block, 'args')
-  return { status: isGenofficeLauncher(command, args) ? 'stale' : 'occupied', command }
+  if (!isGenofficeLauncher(command, args)) return { status: 'occupied', command }
+  // an environment written inside the table cannot get our value from a second `env`
+  return inOwn && !envSet ? { status: 'manual', command } : { status: 'stale', command }
 }
 
 function tomlValue(block: string[], key: string): string | null {
@@ -557,13 +698,19 @@ function tomlString(block: string[], key: string): string | null {
 }
 
 function tomlStrings(block: string[], key: string): string[] {
-  const raw = tomlValue(block, key)
-  if (!raw) return []
-  try {
-    return strings(JSON.parse(raw.replace(/,\s*\]$/, ']')))
-  } catch {
-    return []
-  }
+  const at = block.findIndex((l) => new RegExp(`^\\s*${key}\\s*=\\s*\\[`).test(l))
+  if (at < 0) return []
+  const value = block.slice(at, tomlValueEnd(block, at)).join('\n')
+  // strings and comments in the order they stand, so a # inside a string is no comment
+  return [...value.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'|#.*/g)].flatMap((m) => {
+    if (m[2] !== undefined) return [m[2]]
+    if (m[1] === undefined) return []
+    try {
+      return [JSON.parse(`"${m[1]}"`) as string]
+    } catch {
+      return []
+    }
+  })
 }
 
 function removeTomlTable(text: string): string {
