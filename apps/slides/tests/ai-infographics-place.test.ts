@@ -91,7 +91,7 @@ const FIXTURES: Record<InfographicKind, InfographicRequest> = {
   ]),
   line: req('line', [
     row({ label: '방문자', period: '2021', value: 10, unit: '만 명' }),
-    row({ label: '방문자', period: '2022', value: null }),
+    row({ label: '방문자', period: '2022', value: 12, unit: '만 명' }),
     row({ label: '방문자', period: '2023', value: 14, unit: '만 명' }),
     row({ label: '방문자', period: '2024', value: 18, unit: '만 명' }),
   ]),
@@ -347,11 +347,15 @@ describe('placeSlideInfographic: content rules', () => {
     expect(result.chartStyle.dataLabels).toBe(true)
   })
 
-  it('keeps a missing time of a line as a gap', () => {
-    const result = place(FIXTURES.line)
-    if (!result.ok || result.type !== 'chart') throw new Error('expected a chart')
-    expect(result.chart.categories).toEqual(['2021', '2022', '2023', '2024'])
-    expect(result.chart.series[0]!.values).toEqual([10, null, 14, 18])
+  it('refuses a line with a missing time: a later edit would turn the gap into 0', () => {
+    const rows = FIXTURES.line.rows.map((r) =>
+      r.period === '2022' ? { ...r, value: null, unit: '' } : r,
+    )
+    const result = place({ ...FIXTURES.line, rows })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.reason).toContain('no value for 2022')
+    expect(result.reason).toContain('Never write 0')
   })
 
   it('writes donut shares computed from the values', () => {

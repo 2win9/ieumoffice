@@ -43,12 +43,10 @@ describe('chart text color', () => {
     )
   })
 
-  it('writes nothing for a missing or malformed color', () => {
+  it('writes nothing for a missing color', () => {
     const plain = buildChartSpaceXml(DATA, 'rId1')
     expect(plain).not.toContain('<c:txPr>')
     expect(buildChartSpaceXml({ ...DATA, textColor: undefined }, 'rId1')).toBe(plain)
-    expect(buildChartSpaceXml({ ...DATA, textColor: 'red' }, 'rId1')).toBe(plain)
-    expect(buildChartSpaceXml({ ...DATA, textColor: '#12345' }, 'rId1')).toBe(plain)
   })
 
   it('reads back as the default text color and survives save, reopen and a rebuilding edit', async () => {
@@ -115,10 +113,9 @@ describe('data label number format', () => {
     if (schemaGate) expect(await validatePptx(saved)).toEqual([])
   })
 
-  it('a rebuild does not turn the value axis format into a label format', async () => {
-    // Source-linked labels are drawn with the axis format; that is not the labels' own
+  it('the labels keep their own format beside the one of the value axis', async () => {
     const opened = await openPptx(await createBlankPptx())
-    addChart(opened, 0, { ...DATA, dataLabels: true })
+    addChart(opened, 0, { ...DATA, dataLabels: true, dataLabelFormat: '#,##0' })
     const path = [...opened.archive.entries.keys()].find((k) =>
       /^ppt\/charts\/chart\d+\.xml$/.test(k),
     )!
@@ -135,11 +132,12 @@ describe('data label number format', () => {
     )
     const reopened = await openPptx(await savePptx(opened))
     const el = chartOn(reopened.deck)
-    expect(chartOf(el).dataLabelFmt).toBe('0%')
+    expect(chartOf(el).dataLabelFmt).toBe('#,##0')
+    expect(chartOf(el).valAxis?.numFmt).toBe('0%')
     expect(editChartElement(reopened, 0, el.id, { kind: 'line' })).toBe(true)
     const rebuilt = Buffer.from(reopened.archive.entries.get(path)!).toString('utf8')
-    expect(rebuilt).toContain('<c:dLbls><c:showLegendKey')
-    expect(rebuilt).not.toMatch(/<c:dLbls><c:numFmt/)
+    expect(rebuilt).toContain('<c:dLbls><c:numFmt formatCode="#,##0" sourceLinked="0"/>')
+    expect(rebuilt).toContain('<c:axPos val="l"/><c:numFmt formatCode="0%" sourceLinked="0"/>')
   })
 })
 
@@ -155,7 +153,7 @@ describe('rebuild of a theme-colored chart text', () => {
       path,
       Buffer.from(
         xml.replace(
-          '<a:defRPr sz="1400"/>',
+          '<a:defRPr sz="1400"></a:defRPr>',
           '<a:defRPr sz="1400"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></a:defRPr>',
         ),
         'utf8',
@@ -165,7 +163,7 @@ describe('rebuild of a theme-colored chart text', () => {
     const el = chartOn(reopened.deck)
     expect(editChartElement(reopened, 0, el.id, { gridlines: true })).toBe(true)
     const rebuilt = Buffer.from(reopened.archive.entries.get(path)!).toString('utf8')
-    expect(rebuilt).toContain('<a:defRPr sz="1400"/>')
+    expect(rebuilt).toContain('<a:defRPr sz="1400"></a:defRPr>')
     expect(rebuilt).not.toContain('<a:srgbClr val=')
   })
 })

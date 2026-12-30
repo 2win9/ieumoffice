@@ -84,13 +84,34 @@ export function textCardEvidence(
 }
 
 /**
+ * What a stored user message adds to the material when its conversation is
+ * opened again. A stored card answer ("[title]", then "- question: answer"
+ * lines) no longer has its card, so the numbers go out of the title and out of
+ * everything before a line's last colon; other messages count as they are.
+ */
+export function restoredUserText(text: string): string {
+  const card = /^\[([^\n]*)\]/.exec(text)
+  if (!card) return text
+  const title = `[${withoutNumbers(card[1]!)}]`
+  return (title + text.slice(card[0].length))
+    .split('\n')
+    .map((line) => {
+      const at = line.startsWith('- ') ? line.lastIndexOf(': ') : -1
+      return at < 0 ? line : `- ${withoutNumbers(line.slice(2, at))}${line.slice(at)}`
+    })
+    .join('\n')
+}
+
+/**
  * The material of this conversation an infographic or a chart value may
  * draw on: what the user wrote (and answered on question cards), and the
  * text of the attachments, pages, Drive files and search results the AI
  * read, exactly as the model received them. What the model wrote (replies,
  * plans, briefs, tool arguments) and what the deck tools echoed back is not
- * material. User messages and answers carry no name, so a figure built from
- * them shows no source line; a file or page is named as the tool named it.
+ * material, and nor are the loop's own user messages, which hold the deck
+ * outline as well: the person's words come in `userTexts`. They carry no
+ * name, so a figure built from them shows no source line; a file or page is
+ * named as the tool named it.
  * Same rules as the HTML editor's `conversationInfographicSources`.
  */
 export function conversationInfographicSources(
@@ -102,15 +123,14 @@ export function conversationInfographicSources(
   for (const text of userTexts) if (text.trim()) out.push({ name: '', text })
   const questions = new Map<string, unknown>()
   for (const message of messages) {
-    if (message.role === 'user') {
-      if (message.text.trim()) out.push({ name: '', text: message.text })
-      continue
-    }
     if (message.role === 'assistant') {
       for (const call of message.toolCalls ?? [])
         if (call.name === ASK_QUESTIONS_TOOL) questions.set(call.id, call.input)
       continue
     }
+    // a user message of the loop also carries what the app wrote around the person's
+    // words (the deck outline, a summary, a stopped run): only `userTexts` are theirs
+    if (message.role !== 'tool') continue
     for (const result of message.results) {
       if (result.isError) continue
       if (result.name === ASK_QUESTIONS_TOOL) {

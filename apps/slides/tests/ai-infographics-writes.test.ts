@@ -22,6 +22,7 @@ import {
 } from '../src/renderer/ai/infographic-evidence'
 import {
   conversationInfographicSources,
+  restoredUserText,
   textCardEvidence,
 } from '../src/renderer/ai/infographic-conversation'
 import {
@@ -461,6 +462,28 @@ describe('evidence', () => {
     const ok = await call('insert_infographic', { slideIndex: 0, box: BOX, request })
     expect(ok.isError).toBeFalsy()
     expect(allText(deck.slides)).toContain('City report')
+  })
+
+  it('counts the words of the person, not what the app sent around them', async () => {
+    const { call } = await setup()
+    // the deck outline and a summary of the conversation travel in the loop's user messages
+    conv.messages.push({
+      role: 'user',
+      text: 'Draw it\n\n<deck outline>\nDaegu had 18 stores\n</deck outline>',
+    })
+    const request = {
+      ...bar(),
+      rows: [
+        bar().rows[0]!,
+        { label: 'Daegu', text: '', value: 18, unit: '', period: '', evidence: 'Daegu had 18' },
+      ],
+    }
+    const refused = await call('insert_infographic', { slideIndex: 0, box: BOX, request })
+    expect(refused.isError).toBe(true)
+    expect(deck.sent).toHaveLength(0)
+    conv.userTexts.push('Daegu had 18 stores')
+    const ok = await call('insert_infographic', { slideIndex: 0, box: BOX, request })
+    expect(ok.isError).toBeFalsy()
   })
 })
 
@@ -1341,6 +1364,21 @@ describe('textCardEvidence', () => {
     expect(text).not.toContain('120')
     expect(text).not.toContain('2023')
     expect(text).toContain('Busan had 25 stores')
+  })
+})
+
+describe('restoredUserText', () => {
+  it('takes the numbers of the AI out of a stored card answer and keeps the answers', () => {
+    const text = restoredUserText(
+      '[Chart for 2023]\n- Draw sales of 120 billion won: Yes\n- Anything to add?: Busan had 25 stores',
+    )
+    expect(text).not.toMatch(/2023|120/)
+    expect(text).toContain('Busan had 25 stores')
+  })
+
+  it('leaves any other message as it was sent', () => {
+    const text = 'Sales by city:\n- Seoul: 40 stores\n- Busan: 25 stores'
+    expect(restoredUserText(text)).toBe(text)
   })
 })
 

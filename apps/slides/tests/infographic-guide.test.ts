@@ -147,6 +147,12 @@ describe('chat instructions', () => {
       expect(INFOGRAPHIC_CHAT_RULES).toContain(part)
   })
 
+  it('say when a diagram is SmartArt and when it is an infographic', () => {
+    expect(INFOGRAPHIC_CHAT_RULES).toContain('only when the user says SmartArt')
+    expect(INFOGRAPHIC_CHAT_RULES).toContain('is changed with the SmartArt ops')
+    expect(INFOGRAPHIC_CHAT_RULES).toContain('never turn to SmartArt')
+  })
+
   it('tell the chat-only connection about the page spec element', () => {
     expect(DECK_WRITER_NOTE).toContain(`"type":"${INFOGRAPHIC_ELEMENT_TYPE}"`)
     const writeSlides = DECK_WRITER_TOOLS.find((t) => t.name === 'write_slides')!

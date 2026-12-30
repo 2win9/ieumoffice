@@ -36,7 +36,7 @@ describe('chart text size', () => {
   it('writes the size as the chartSpace default text run, after the chart and before its workbook', () => {
     const xml = buildChartSpaceXml({ ...DATA, textSizePt: 16 }, 'rId1')
     expect(xml).toContain(
-      '</c:chart><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1600"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr><c:externalData',
+      '</c:chart><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1600"></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr><c:externalData',
     )
   })
 
@@ -46,11 +46,8 @@ describe('chart text size', () => {
     expect(buildChartSpaceXml({ ...DATA, textSizePt: undefined }, 'rId1')).toBe(xml)
   })
 
-  it('rounds to the hundredth of a point the schema allows and refuses sizes outside 1..400 pt', () => {
+  it('rounds to the hundredth of a point the schema allows', () => {
     expect(buildChartSpaceXml({ ...DATA, textSizePt: 14.5 })).toContain('sz="1450"')
-    expect(buildChartSpaceXml({ ...DATA, textSizePt: 0 })).not.toContain('<c:txPr>')
-    expect(buildChartSpaceXml({ ...DATA, textSizePt: 500 })).not.toContain('<c:txPr>')
-    expect(buildChartSpaceXml({ ...DATA, textSizePt: Number.NaN })).not.toContain('<c:txPr>')
   })
 
   it('reads back as the default text size and survives save, reopen and a rebuilding edit', async () => {

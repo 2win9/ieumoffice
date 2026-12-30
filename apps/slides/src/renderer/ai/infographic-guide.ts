@@ -34,6 +34,7 @@ export const INFOGRAPHIC_DRAWING_NOTE =
   `The app draws the figure itself: ${SHAPE_KINDS.join(', ')} as a group of editable shapes; ` +
   `${INFOGRAPHIC_CHART_KINDS.join(', ')} as a native PowerPoint chart. ` +
   `No text in it is smaller than ${PRESENTATION_MIN_TEXT_PT}pt: give it a box large enough for every row at that size. ` +
+  'On a slide a line needs a value for every time: with a missing one, ask for it, draw only the consecutive times that have values, or use bar. ' +
   'A request that does not fit its box, or fails the checks, is refused and the reasons come back: enlarge the box, split the rows over two figures or pages, or ask for the missing data. Never shrink or crop it to make it fit.'
 
 /** The page spec element, one line, as the page format lists its other elements. */
@@ -75,7 +76,8 @@ export const INFOGRAPHIC_CHAT_RULES = [
   '2. Adding one to an existing page: insert_infographic. Every other element of the page stays as it is; give a box in an empty area, or where the user pointed.',
   '3. Turning an existing table, chart or text into one ("make this table a graph"): insert_infographic with replace = the ids of the elements it takes the place of; they are removed in the same edit, and only they are.',
   '- 2 and 3 only when the user clearly asks for a chart, a diagram or an infographic. "Make it prettier", tidying, a full redesign or restyle, and fixing typos or wording are not such a request: add none and convert none. When several pages, tables or elements fit and you cannot tell which one is meant, ask with ask_questions first.',
-  '- Prefer insert_infographic for a new chart or diagram on an existing page; apply_ops addChart remains for charts the kinds do not cover (several series, stacked bars, areas).',
+  '- Prefer insert_infographic for a new chart or diagram on an existing page; apply_ops addChart remains for charts the kinds do not cover (several series, stacked, area, scatter, combo, waterfall, funnel and the like, and any chart type the user names that is not a kind).',
+  '- SmartArt is another thing: apply_ops addSmartArt or convertToSmartArt only when the user says SmartArt, or wants a layout the kinds do not have (an organization chart, a Venn diagram, a picture list). For steps, a cycle, a timeline, a pyramid, a matrix or a comparison without that word, insert_infographic. A SmartArt diagram already on the page is changed with the SmartArt ops, not replaced by an infographic, unless the user asks for that. Never put both on the page for one request, and never turn to SmartArt, a table or shapes for numbers a check refused.',
   `- ${INFOGRAPHIC_DRAWING_NOTE}`,
   'Numbers:',
   NO_HAND_DRAWN_CHARTS,

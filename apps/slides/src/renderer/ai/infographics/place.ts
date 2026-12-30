@@ -319,7 +319,26 @@ function placeGroup(s: Setup): SlideInfographicResult {
   return failure(s, needed, cut)
 }
 
+/**
+ * Why a line with an empty time is not drawn, or null. The chart would hold the
+ * gap, but the engine writes a gap back as 0 when any later edit rebuilds the
+ * chart (findings.md), and a 0 in a line is a figure nobody gave.
+ */
+function gapProblem({ request }: Setup): string | null {
+  if (request.kind !== 'line') return null
+  const missing = request.rows.filter((row) => row.value === null).map((row) => row.period)
+  if (missing.length === 0) return null
+  return (
+    `The line infographic "${request.title}" has no value for ${missing.join(', ')}. ` +
+    'A line on a slide needs a value for every time: an empty one could turn into 0 when the chart is edited later. ' +
+    'Never write 0 or an estimate for it. Ask the user for the missing value, draw only the consecutive times that have one, ' +
+    'or show the times that have one as a bar infographic; say in the page text which time is missing.'
+  )
+}
+
 function placeChart(s: Setup): SlideInfographicResult {
+  const gap = gapProblem(s)
+  if (gap) return invalid(gap)
   const ctx = context(s, FLOOR)
   const heightFor = (box: SlideBox, request = s.request) =>
     tryLayout(() => {

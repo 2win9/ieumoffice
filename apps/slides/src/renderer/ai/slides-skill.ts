@@ -3802,7 +3802,10 @@ async function executeTool(
         sample = call.input.dataSource === 'sample'
         op.series = (call.input.series as Array<{ name: unknown; values: unknown[] }>).map((s) => ({
           name: String(s.name ?? ''),
-          values: (Array.isArray(s.values) ? s.values : []).map(Number),
+          // a gap stays a gap: written as 0 it would be a figure nobody gave
+          values: (Array.isArray(s.values) ? s.values : []).map((v) =>
+            v === null ? null : Number(v),
+          ) as number[],
         }))
       }
       // New values and renamed categories are checked on the data as it will
