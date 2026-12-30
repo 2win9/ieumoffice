@@ -120,6 +120,40 @@ describe('AI app rows', () => {
     expect(readFileSync(file, 'utf-8')).toBe('{\n  // mine\n  "servers": {}\n}\n')
   })
 
+  it('one config that cannot be read costs that row alone', () => {
+    mkdirSync(join(home, '.cursor', 'mcp.json'), { recursive: true })
+    mkdirSync(join(home, '.codex', 'config.toml'), { recursive: true })
+    mkdirSync(join(home, '.claude'))
+    expect(programRows(e, skill, ledger).map((r) => [r.id, r.state])).toEqual([
+      ['claude-code', 'notConnected'],
+      ['codex', 'manual'],
+      ['cursor', 'manual'],
+    ])
+    expect(anyProgramBroken(e)).toBe(false)
+    expect(connectProgram('cursor', {}, e, skill, ledger).state).toBe('manual')
+    expect(disconnectProgram('codex', e, skill, ledger).state).toBe('manual')
+    expect(connectProgram('claude-code', {}, e, skill, ledger).state).toBe('connected')
+  })
+
+  it('an update keeps the off switch the person set, and the row reads connected with it', () => {
+    mkdirSync(join(home, '.cursor'))
+    const file = join(home, '.cursor', 'mcp.json')
+    writeFileSync(
+      file,
+      JSON.stringify({
+        mcpServers: { ieumoffice: { command: '/old/ieumoffice', args: ['mcp'], disabled: true } },
+      }),
+    )
+    expect(programRows(e, skill, ledger)[0]!.state).toBe('update')
+    expect(connectProgram('cursor', {}, e, skill, ledger).state).toBe('connected')
+    expect(json(file).mcpServers.ieumoffice).toEqual({
+      type: 'stdio',
+      command: '/opt/IeumOffice/resources/cli/ieumoffice',
+      args: ['mcp'],
+      disabled: true,
+    })
+  })
+
   it('refuses an id that is not an AI app', () => {
     expect(() => connectProgram('agents', {}, e, skill, ledger)).toThrow('unknown program')
     expect(() => connectProgram('../../x', {}, e, skill, ledger)).toThrow('unknown program')

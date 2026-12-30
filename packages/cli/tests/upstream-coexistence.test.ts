@@ -199,7 +199,10 @@ describe('an upstream [mcp_servers.genoffice] table in the Codex config', () => 
       command: '/old/IeumOffice.app/Contents/Resources/cli/ieumoffice',
     })
     writeMcpEntry('codex', file, OURS)
-    expect(readFileSync(file, 'utf-8')).toBe(`${head}${tail}\n${table(OURS)}`)
+    // the person's variable in our own table stays with it
+    expect(readFileSync(file, 'utf-8')).toBe(
+      `${head}${tail}\n${table(OURS)}\n[mcp_servers.ieumoffice.env]\nBAR = "2"\n`,
+    )
     expect(removeMcpEntry('codex', file)).toBe(true)
     expect(readFileSync(file, 'utf-8')).toBe(head + tail)
   })

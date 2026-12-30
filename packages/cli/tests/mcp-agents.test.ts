@@ -254,3 +254,167 @@ describe('what an edit leaves as it was', () => {
     expect(readdirSync(dir)).toEqual(['mcp.json'])
   })
 })
+
+describe('a config that cannot be read', () => {
+  it.each(['cursor', 'codex', 'claude-desktop'] as const)('%s: is for the person', (id) => {
+    // a folder of that name fails to read on every system, as a file of another account does
+    const file = join(tempDir(), 'config')
+    mkdirSync(file)
+    expect(readMcpEntry(id, file, WIN_APP)).toEqual({ status: 'manual', command: null })
+    expect(() => writeMcpEntry(id, file, WIN_APP)).toThrow('cannot be read')
+    expect(() => removeMcpEntry(id, file)).toThrow('cannot be read')
+  })
+})
+
+describe('what a person added to our entry', () => {
+  const NEXT: McpLaunch = { command: '/new/ieumoffice', args: ['mcp'] }
+  const oldWin = {
+    command: 'C:\\old\\IeumOffice.exe',
+    args: ['C:\\old\\resources\\cli\\genoffice.cjs', 'mcp', '--compact-schemas'],
+  }
+  const roundTrip = (id: 'cursor' | 'copilot' | 'opencode', entry: object, launch: McpLaunch) => {
+    const file = join(tempDir(), 'config.json')
+    const key = id === 'opencode' ? 'mcp' : 'mcpServers'
+    writeFileSync(file, JSON.stringify({ [key]: { ieumoffice: entry, other: { url: 'x' } } }))
+    expect(readMcpEntry(id, file, launch).status).toBe('stale')
+    writeMcpEntry(id, file, launch)
+    expect(readMcpEntry(id, file, launch).status).toBe('registered')
+    const map = JSON.parse(readFileSync(file, 'utf-8'))[key]
+    expect(map.other).toEqual({ url: 'x' })
+    return map.ieumoffice
+  }
+
+  it('JSON: an update changes only what starts the server', () => {
+    const added = { disabled: true, alwaysAllow: ['docx_read'] }
+    const old = {
+      type: 'stdio',
+      ...oldWin,
+      env: { ELECTRON_RUN_AS_NODE: '1', HTTPS_PROXY: 'http://p' },
+      ...added,
+    }
+    expect(roundTrip('cursor', old, WIN_APP)).toEqual({
+      type: 'stdio',
+      command: WIN_APP.command,
+      args: [...WIN_APP.args, '--compact-schemas'],
+      env: { ELECTRON_RUN_AS_NODE: '1', HTTPS_PROXY: 'http://p' },
+      ...added,
+    })
+    // our own variable goes when the new launch has none
+    expect(roundTrip('cursor', old, NEXT)).toEqual({
+      type: 'stdio',
+      command: '/new/ieumoffice',
+      args: ['mcp', '--compact-schemas'],
+      env: { HTTPS_PROXY: 'http://p' },
+      ...added,
+    })
+  })
+
+  it('JSON: a tool list and an off switch we write by default stay as the person set them', () => {
+    expect(
+      roundTrip(
+        'copilot',
+        { type: 'local', command: '/old/ieumoffice', args: ['mcp'], tools: ['docx_read'] },
+        NEXT,
+      ),
+    ).toEqual({ type: 'local', command: '/new/ieumoffice', args: ['mcp'], tools: ['docx_read'] })
+    expect(
+      roundTrip(
+        'opencode',
+        { type: 'local', command: ['/old/ieumoffice', 'mcp'], enabled: false },
+        WIN_APP,
+      ),
+    ).toEqual({
+      type: 'local',
+      command: [WIN_APP.command, ...WIN_APP.args],
+      enabled: false,
+      environment: { ELECTRON_RUN_AS_NODE: '1' },
+    })
+  })
+
+  it('JSON: additions do not make a working entry look outdated', () => {
+    const file = join(tempDir(), 'mcp.json')
+    const entry = { ...WIN_APP, env: { ...WIN_APP.env, A: 'b' }, disabled: true }
+    writeFileSync(file, JSON.stringify({ mcpServers: { ieumoffice: entry } }))
+    expect(readMcpEntry('cursor', file, WIN_APP).status).toBe('registered')
+    // a missing or other value of what starts it does
+    writeFileSync(
+      file,
+      JSON.stringify({ mcpServers: { ieumoffice: { ...entry, env: { A: 'b' } } } }),
+    )
+    expect(readMcpEntry('cursor', file, WIN_APP).status).toBe('stale')
+  })
+
+  it('JSON: another program’s entry is replaced whole', () => {
+    const file = join(tempDir(), 'mcp.json')
+    writeFileSync(
+      file,
+      JSON.stringify({ mcpServers: { ieumoffice: { command: 'npx', env: { KEY: 'k' }, x: 1 } } }),
+    )
+    writeMcpEntry('cursor', file, NEXT)
+    expect(JSON.parse(readFileSync(file, 'utf-8')).mcpServers.ieumoffice).toEqual({
+      type: 'stdio',
+      ...NEXT,
+    })
+  })
+
+  const TOML_OLD =
+    'model = "x"\n\n[mcp_servers.ieumoffice]\nenabled = false # off for now\n' +
+    'command = "C:\\\\old\\\\IeumOffice.exe"\n' +
+    'args = [\n  "C:\\\\old\\\\#1\\\\genoffice.cjs", # the server\n  \'mcp\',\n  "--compact-schemas",\n]\n' +
+    'enabled_tools = [\n  "docx_read",\n]\n\n' +
+    '[mcp_servers.ieumoffice.env]\nELECTRON_RUN_AS_NODE = "1"\nHTTPS_PROXY = "http://p"\n\n' +
+    '[mcp_servers.ieumoffice.tools.docx_read]\napproval_mode = "approve"\n\n' +
+    '[mcp_servers.other]\ncommand = "npx"\n'
+  const REST = 'model = "x"\n\n[mcp_servers.other]\ncommand = "npx"\n'
+
+  it.each(['\n', '\r\n'])('TOML: switch, tool rules, variables and arguments stay (%j)', (eol) => {
+    const file = join(tempDir(), 'config.toml')
+    writeFileSync(file, TOML_OLD.replaceAll('\n', eol))
+    expect(readMcpEntry('codex', file, WIN_APP)).toEqual({
+      status: 'stale',
+      command: 'C:\\old\\IeumOffice.exe',
+    })
+    writeMcpEntry('codex', file, WIN_APP)
+    const expected =
+      `${REST}\n[mcp_servers.ieumoffice]\ncommand = ${JSON.stringify(WIN_APP.command)}\n` +
+      `args = ${JSON.stringify([...WIN_APP.args, '--compact-schemas'])}\n` +
+      'enabled = false # off for now\nenabled_tools = [\n  "docx_read",\n]\n\n' +
+      '[mcp_servers.ieumoffice.env]\nELECTRON_RUN_AS_NODE = "1"\nHTTPS_PROXY = "http://p"\n\n' +
+      '[mcp_servers.ieumoffice.tools.docx_read]\napproval_mode = "approve"\n'
+    expect(readFileSync(file, 'utf-8')).toBe(expected.replaceAll('\n', eol))
+    expect(readMcpEntry('codex', file, WIN_APP).status).toBe('registered')
+    // written again it does not change
+    writeMcpEntry('codex', file, WIN_APP)
+    expect(readFileSync(file, 'utf-8')).toBe(expected.replaceAll('\n', eol))
+    expect(removeMcpEntry('codex', file)).toBe(true)
+    expect(readFileSync(file, 'utf-8')).toBe(REST.replaceAll('\n', eol))
+  })
+
+  it('TOML: an environment written inside the table is never defined twice', () => {
+    const file = join(tempDir(), 'config.toml')
+    const inline = (env: string) =>
+      `[mcp_servers.ieumoffice]\ncommand = "C:\\\\old\\\\IeumOffice.exe"\nargs = ["C:\\\\old\\\\genoffice.cjs", "mcp"]\n${env}\n`
+    writeFileSync(file, inline('env = { ELECTRON_RUN_AS_NODE = "1", A = "b" }'))
+    writeMcpEntry('codex', file, WIN_APP)
+    const text = readFileSync(file, 'utf-8')
+    expect(text).toContain('env = { ELECTRON_RUN_AS_NODE = "1", A = "b" }')
+    expect(text).not.toContain('ieumoffice.env]')
+    expect(readMcpEntry('codex', file, WIN_APP).status).toBe('registered')
+
+    const without = inline('env = { A = "b" }')
+    writeFileSync(file, without)
+    expect(readMcpEntry('codex', file, WIN_APP).status).toBe('manual')
+    expect(() => writeMcpEntry('codex', file, WIN_APP)).toThrow()
+    expect(readFileSync(file, 'utf-8')).toBe(without)
+  })
+
+  it('TOML: another program’s table is replaced whole', () => {
+    const file = join(tempDir(), 'config.toml')
+    writeFileSync(
+      file,
+      '[mcp_servers.ieumoffice]\ncommand = "npx"\nx = 1\n\n[mcp_servers.ieumoffice.env]\nKEY = "k"\n',
+    )
+    writeMcpEntry('codex', file, NEXT)
+    expect(readFileSync(file, 'utf-8')).toBe(mcpSnippet('codex', NEXT))
+  })
+})
