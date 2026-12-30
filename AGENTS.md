@@ -56,6 +56,7 @@ openoffice/
 │   │   ├── slides-powerpoint-parity.md ← 슬라이드 편집기를 PowerPoint와 맞추기 계획(확정, 진행 중)
 │   │   ├── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
 │   │   ├── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
+│   │   ├── voice-input.md         ← AI 창의 음성(말로 적기, 음성 대화) 계획(초안)
 │   │   └── voice-note.md          ← 녹음 노트(녹음, 화자 나눈 받아쓰기) 계획(PC와 모바일 배포, 실기기 확인 남음)
 │   └── tracking/
 │       ├── status.md              ← 된 것과 남은 것
