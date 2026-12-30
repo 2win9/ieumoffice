@@ -27,6 +27,10 @@
 - 앱의 탭에 열려 있는 파일은 제자리에서 고치지 않는다(종료 코드 2, `detail.gui_pid`). `--force`면 쓴다.
 - 실행한 명령마다 `~/.ieumoffice/cli-audit.jsonl`에 한 줄을 남긴다(`ts`, `pid`, `command`, `argv`, `status`, `code`, `output_path`, `ms`, `cwd`). 2MB에서 돌린다.
 
+**슬라이드 차트 op.**
+
+- 슬라이드 op `addChart`는 고를 수 있는 모양 칸을 받는다(결정 0242): `textSizePt`(1~400pt), `textColor`(`#RRGGBB`), `dataLabelFormat`(64자 이하 숫자 형식), `legendPos`(`b`·`t`·`r`·`l`·`none`), `dataLabels`, `gridlines`, `catAxisTitle`, `valAxisTitle`, `pointColors`. 주지 않으면 결과는 전과 같다. 전에는 이 칸들을 읽지 않고 넘겼으므로, 틀린 값(예: `legendPos: "tr"`, `#RRGGBB`가 아닌 색)을 넣던 호출은 이제 그 op에서 거절된다. 칸 설명은 `ieumoffice guide`가 읽는 `packages/pptx-ops/src/prompts/ops/insert.md`에 있다.
+
 **ODT(`.odt`).**
 
 - `docs read`·`docs apply`는 `.odt`를 `.docx`와 같은 방식으로 받는다. `apply`는 `.odt`로 다시 쓰고(`--out`도 `.odt`), 고치지 않은 부분은 원래 바이트 그대로 둔다. `info`처럼 형식을 가리지 않는 명령도 `.odt`를 알아본다.
