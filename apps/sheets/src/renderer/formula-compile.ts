@@ -572,7 +572,8 @@ function monthsOn(day: number, months: number, end: boolean): Scalar {
   // Work back from the next month in serial days so February 1900 includes day 60.
   const last = daySerial(year, target + 1, 1) - 1
   const serial = end ? last : Math.min(daySerial(year, target, 1) + of - 1, last)
-  return serial < 0 || serial > LAST_DAY ? FormulaError.NUM : serial
+  // A month outside the host calendar can produce NaN.
+  return serial >= 0 && serial <= LAST_DAY ? serial : FormulaError.NUM
 }
 
 const inMonths =
