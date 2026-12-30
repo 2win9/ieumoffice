@@ -18,3 +18,23 @@ it('does not open a fence on a tab-indented sample', () => {
   expect(extractWikiTargets(source)).toEqual(['Real'])
   expect(extractTags(source)).toEqual(['real'])
 })
+
+it.each([
+  ['a nested item', '- item\n\n    - nested [[Real]] #real ^id'],
+  ['a tabbed item', '- item\n\n\t- nested [[Real]] #real ^id'],
+  ['a second paragraph', '1. item\n\n    more [[Real]] #real ^id'],
+  ['a paragraph after two blank lines', '* item\n\n\n    more [[Real]] #real ^id'],
+  ['a block under a paragraph of the item', '- item\n\n  text\n\n    - deep [[Real]] #real ^id'],
+  ['a footnote', '[^1]: note\n\n    more [[Real]] #real ^id'],
+])('indexes %s after a blank line', (_, source) => {
+  expect(extractWikiTargets(source)).toEqual(['Real'])
+  expect(extractTags(source)).toEqual(['real'])
+  expect(parseWikiHeads(source)).toMatchObject([{ kind: 'block', id: 'id' }])
+})
+
+it.each(['Text', '# Title', '---'])('takes an indent after a list and %j for code again', (end) => {
+  const source = `- item\n\n${end}\n\n    [[Fake]] #fake ^fake`
+  expect(extractWikiTargets(source)).toEqual([])
+  expect(extractTags(source)).toEqual([])
+  expect(parseWikiHeads(source).filter((entry) => entry.kind === 'block')).toEqual([])
+})
