@@ -53,7 +53,7 @@ import {
   isForeignPasteHtml,
   pushDownWebInlineStyles,
 } from './editor/paste-web-html'
-import { normalizeWebTableLayout } from './editor/paste-web-table'
+import { markPastedTables } from './editor/paste-web-table'
 import {
   beginForeignPaste,
   caretParaFormat,
@@ -566,17 +566,18 @@ function posFromAnchor(view: Editor['view'], anchor: LineAnchor): number | undef
 /** Clean pasted Word/web HTML: mso conditional comments, <o:p>, and unwrapping <li><p>x</p></li>;
  *  foreign fragments also get block-level font/size/color pushed down onto
  *  spans so whole-paragraph web copies keep their formatting (r181), and their
- *  tables' lines, column widths and padding marked for the parse rules */
-function cleanPastedHtml(html: string): string {
+ *  tables' lines, column widths and padding marked for the parse rules, unless
+ *  the paste goes into a table (`view` is there) */
+function cleanPastedHtml(html: string, view?: Editor['view']): string {
   const cleaned = unwrapSingleCellTable(
     html
       .replace(/<!--\[if[\s\S]*?<!\[endif\]-->/g, '')
       .replace(/<o:p>[\s\S]*?<\/o:p>/g, '')
       .replace(/<li([^>]*)>\s*<p[^>]*>([\s\S]*?)<\/p>\s*<\/li>/g, '<li$1>$2</li>'),
   )
-  return isForeignPasteHtml(html)
-    ? pushDownWebInlineStyles(normalizeWebTableLayout(cleaned))
-    : cleaned
+  const foreign = isForeignPasteHtml(html)
+  const marked = markPastedTables(cleaned, foreign, view?.state)
+  return foreign ? pushDownWebInlineStyles(marked) : marked
 }
 
 /** Plain text for a text-mode paste whose clipboard carries no text/plain

@@ -22,10 +22,16 @@
  * readers accept nothing they have not checked: the values end up in inline
  * CSS and in the document XML.
  *
+ * A paste into an existing table takes no markers at all (`markPastedTables`):
+ * its cells join that table, and a column width they brought along would be
+ * taken over by every row of it.
+ *
  * `cellspacing` is not carried: the docx writer has no place for it on a new
  * table, so the screen would show gaps that the saved file does not have.
  */
 import type { CellBorder, CellBorders, CellMargins, TableBorders } from '@genoffice/docx-engine'
+import type { EditorState } from '@tiptap/pm/state'
+import { isInTable } from '@tiptap/pm/tables'
 
 const TABLE_MARKER = 'data-iu-tbl'
 const CELL_MARKER = 'data-iu-cell'
@@ -159,6 +165,36 @@ function checkedMargins(value: unknown): CellMargins | null {
 // ── writing the markers (HTML side) ────────────────────────────────────────
 
 /**
+ * The paste lane's step: marks the tables of a foreign fragment that will stand
+ * as tables of their own. With the caret or a cell selection in a table
+ * (`isInTable`, what the table plugin's paste asks too) the pasted cells go into
+ * that table, which keeps its own widths, lines and padding.
+ */
+export function markPastedTables(html: string, foreign: boolean, state?: EditorState): string {
+  if (state && isInTable(state)) return withoutMarkers(html)
+  return foreign ? normalizeWebTableLayout(html) : html
+}
+
+/** Markers the clipboard already carried, taken out; anything else is returned as it came. */
+function withoutMarkers(html: string): string {
+  if (!html.includes(TABLE_MARKER) && !html.includes(CELL_MARKER)) return html
+  try {
+    const { body } = new window.DOMParser().parseFromString(html, 'text/html')
+    removeMarkers(body)
+    return body.innerHTML
+  } catch {
+    return html
+  }
+}
+
+function removeMarkers(root: Element): void {
+  for (const marked of root.querySelectorAll(`[${TABLE_MARKER}],[${CELL_MARKER}]`)) {
+    marked.removeAttribute(TABLE_MARKER)
+    marked.removeAttribute(CELL_MARKER)
+  }
+}
+
+/**
  * Write each table's layout onto the markers. Returns the input unchanged when
  * the fragment has no table or cannot be read.
  */
@@ -168,10 +204,7 @@ export function normalizeWebTableLayout(html: string): string {
     const doc = new window.DOMParser().parseFromString(html, 'text/html')
     const body = doc.body
     // markers are ours alone: whatever the source put there goes
-    for (const marked of body.querySelectorAll(`[${TABLE_MARKER}],[${CELL_MARKER}]`)) {
-      marked.removeAttribute(TABLE_MARKER)
-      marked.removeAttribute(CELL_MARKER)
-    }
+    removeMarkers(body)
     const tables = [...body.querySelectorAll('table')].filter(
       (table) => !table.classList.contains('doc-table'),
     )
