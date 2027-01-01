@@ -129,6 +129,7 @@ import {
   visibleNoteThreads,
 } from './note-threads'
 import type { NoteInput, NoteThreadItem, SavedNoteAnnot } from './note-threads'
+import { FontSizeInput } from './FontSizeInput'
 import { FormLayer } from './FormLayer'
 import {
   FormDesignLayer,
@@ -16475,15 +16476,12 @@ export default function App() {
                   />
                   <label className="pdf-field">
                     <span>{t('formTextSize')}</span>
-                    <input
+                    <FontSizeInput
                       className="pdf-modal-input"
-                      type="number"
                       min={6}
                       max={72}
                       value={staticTextSize}
-                      onChange={(e) =>
-                        setStaticTextSize(Math.min(72, Math.max(6, Number(e.target.value) || 14)))
-                      }
+                      onChange={setStaticTextSize}
                     />
                   </label>
                   <div className="pdf-field-grid">
